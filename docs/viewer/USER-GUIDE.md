@@ -253,7 +253,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *Follow target when zoomed* (L) | Auto, AF box or Subject, the same choice as the *Follow* button of the rail (Auto follows *Rating*). See [Zoom and pan](#zoom-and-pan). |
 | Scores | *Focus levels* (h), *Rating mode* (M) | Same as the toolbar controls. |
 | Rating | *Subject mode · AF box level when no subject* | A frame with no subject measurement shows its AF-box level in the Subject mode, marked *AF box*, instead of no data. A subject selected with T or by Auto Seed replaces it. Default: on. A viewer setting saved in `field/_viewer/config.json` (`subject_af_fallback`). |
-| Rating | *Rating tools* | The tools for rating frames yourself, to build a labelled set: the grade and tag buttons in the AF panel and the summary, keys 1 to 7 and Delete, the Shift+click in-focus mark, the *Your in-focus mark* overlay entry, the *Rated by me* (filters) filters, the rating chips on thumbnails and in the filmstrip, `you:` and the rated count in the status bar, the automatic blind mode of folders named `blind`, and their rows in the key help. Off: all of these are hidden, and the rating keys and Shift+click do nothing (they do not fall through to other keys). The focus levels, P(sharp), the rating mode and everything else stay. Your ratings file is kept as it is, and the blur-scale panel's automatic reference still uses your Sharp ratings. Default: off for a new user, on when the ratings file already holds a rating. Your own choice, once made, holds for every browser and after a restart: a viewer setting saved in `field/_viewer/config.json` (`rating_tools`). |
+| Rating | *Rating tools* | The tools for rating frames yourself, to build a labelled set: the grade and tag buttons in the AF panel and the summary, keys 1 to 7 and Delete, the Shift+click in-focus mark, the *Your in-focus mark* overlay entry, the *My ratings* section of the Filter panel, the rating chips on thumbnails and in the filmstrip, `you:` and the rated count in the status bar, the automatic blind mode of folders named `blind`, and their rows in the key help. Off: all of these are hidden, and the rating keys and Shift+click do nothing (they do not fall through to other keys). The focus levels, P(sharp), the rating mode and everything else stay. Your ratings file is kept as it is, and the blur-scale panel's automatic reference still uses your Sharp ratings. Default: off for a new user, on when the ratings file already holds a rating. Your own choice, once made, holds for every browser and after a restart: a viewer setting saved in `field/_viewer/config.json` (`rating_tools`). |
 | | *Reference noise* | *Matched* (default) or *Clean*: whether the [blur-scale swatches](#the-blur-scale-panel) carry the noise of the frame on screen. Display only. A viewer setting saved in `field/_viewer/config.json` (`blur_noise`). |
 | Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
 | Subject detector | *Detector* | On by default. The neural networks: the YOLO subject detector, used only when you press T (the candidates on the whole frame, the subject mask of every frame of the tracked burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask. The Detector Tracker is then greyed, and the detector settings say *no effect*. A viewer setting saved in `field/_viewer/config.json` (`neural_networks`). Greyed (*forced off by* the variable) when `--detector off`, `MAGPIE_DETECTOR=off` or `MAGPIE_SUBJECT=0` turned the detector off. |
@@ -285,7 +285,7 @@ These behaviours are fixed (earlier versions had a switch for each):
 - *Shooting-info rows*: *Edit rows* under the Autofocus and Exposure & lens sections of the AF panel opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout).
 - *Collapsible details*: the AF panel groups its tables into sections (*Exposure & lens*, *Rating*, *Autofocus*, *AF box*, *Focus distance*, *Burst*, *Subject*, *Library numbers*). Each section header is a band across the panel, and the key / value tables of all sections share one label column. Each section shows a one-line summary and opens on a click. *Exposure & lens* and *Rating* are open at first; each section remembers open or closed. The file head at the top (name, folder, burst position bar, pre-capture mark) is always visible.
 - Compact style: small toolbar and buttons, tight rows, a narrow AF panel.
-- One term per concept: *Levels* (toolbar), *Focus levels* (settings), *My in-focus mark*, *Rated by me* (filters), *Library view*. The rating switch is *Rating* everywhere, the follow switch is *AF box / Subject*, and the AF panel calls the tracker's rectangle *Subject box*.
+- One term per concept: *Levels* (toolbar), *Focus levels* (settings), *My in-focus mark*, *My ratings* (Filter panel section), *Library view*. The rating switch is *Rating* everywhere, the follow switch is *AF box / Subject*, and the AF panel calls the tracker's rectangle *Subject box*.
 - Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
 - Collapsible settings: each section of the settings page has a title you click to open or close it. *Performance* and *Caches* start closed; every section remembers open or closed in this browser.
 - Narrow layout: in a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button of the top bar or `i` cycles hidden, compact (the card stays) and extended (the overlay), `Esc` closes the overlay, and the *AF panel* setting is left alone; the state is kept for the session only and starts as compact when the setting is extended. The filmstrip burst labels are short (*B3 · 12*).
@@ -515,28 +515,14 @@ Click a burst header to jump to its best frame (or its first frame when it has n
 
 ## Filters
 
-The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Filters apply only after the folder analysis has finished. The level filters, the best-of-burst filters and *disagree with level* use the levels of the rating mode in use (and of the selected subject in a burst that has one).
+The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). The level sections and the rating sections of the *Filter* panel (see [EXIF filters](#exif-filters)) do the rest. Filters apply only after the folder analysis has finished. The best-of-burst filters, the level sections and *disagree with level* use the levels of the rating mode in use (and of the selected subject in a burst that has one).
 
 | Filter | Shows |
 |---|---|
 | All frames | Everything. |
 | Best of each burst ★ | Rank 1 in bursts with at least two ranked frames. |
 | Top 3 of each burst | Ranks 1 to 3 in such bursts. |
-| Level: sharp | *sharp*. |
-| Level: sharp or likely | *sharp* and *likely*. |
-| Level: unsure | *unsure*. |
-| Level: soft / no edge | *soft* and *no edge*. |
-| Level: beyond calibrated noise | *beyond calibrated noise* (no p, noise above the fitted range). |
-| Level: wrong part sharp | *wrong part*; listed only with `MAGPIE_WRONGPART=1`. |
-| Level: no subject found (Subject) | *no subject found*: in a burst with a selected subject, the frames where the tracker has no box. |
 | Picked / Rejected / Unmarked | The frames you marked with `p`, with Shift+X, or with neither (see [Culling](#culling-c-and-c-c)). |
-| Lost (no box) | *lost*. |
-| Frozen box | Frames with a frozen box. |
-| Rated by me: rated | Frames you have rated. |
-| Rated by me: tracked, not rated | Single-box frames you have not rated. Useful for rating a folder systematically. |
-| Rated by me: disagree with level | Frames where your rating and the level disagree (`disagree`), see below. |
-| Rated by me: with a situation tag | Frames whose scale v2 rating has at least one tag (Motion, Wrong part in focus, No subject). |
-| Rated by me: wrong part / no subject, no point | Frames tagged *Wrong part in focus* or *No subject* whose in-focus point is not marked yet. Useful for adding the points in one pass. |
 
 The disagreement test uses the question your rating answers for the focus model (its *focus class*): a tag decides it, *No subject* first, then *Wrong part in focus*, then *Motion*; without a tag, the grade decides it. For example, *Sharp + Wrong part in focus* counts as *wrong part*, and *Slight + Motion* counts as *motion*. A frame counts as a disagreement when:
 
@@ -549,9 +535,11 @@ Ratings tagged *No subject* (and the older v1 *no bird* ratings) never count as 
 
 ### EXIF filters
 
-The *Filter* button next to *Show* opens a panel of chips, one section per property: *Focal length*, *Aperture*, *Shutter*, *ISO*, *Camera*, *Lens* and *Date*. Each chip shows how many frames of the folder have that value. Only values that occur are listed. A section with a single value is greyed out.
+The *Filter* button next to *Show* opens a panel of chips, one section per property: *Focal length*, *Aperture*, *Shutter*, *ISO*, *Camera*, *Lens* and *Date*, then the two sections *Level* and *My ratings*. Each chip shows how many frames of the folder have that value. Only values that occur are listed. A section with a single value is greyed out.
 
-- Chips in one section combine with OR; sections combine with AND, and with the *Show* list. *Clear* resets the EXIF filters. The button reads *Filter · N* for N sections in use, and a message names how many frames are shown.
+- *Level*: *sharp*, *likely*, *unsure*, *soft / no edge*, *beyond calibrated noise*, *wrong part sharp* (listed only with `MAGPIE_WRONGPART=1`), *no subject found* (in a burst with a selected subject, the frames where the tracker has no box), *lost (no box)* and *frozen box* (frames with a frozen box). The chips are greyed out and ignored while the scores are hidden (h).
+- *My ratings* (shown with *Rating tools* on): *rated*; *tracked, not rated* (single-box frames you have not rated, useful for rating a folder systematically); *disagree with level* (greyed out and ignored while the scores are hidden, see below); *with a situation tag* (frames whose scale v2 rating has at least one tag: Motion, Wrong part in focus, No subject); *wrong part / no subject, no point* (frames tagged *Wrong part in focus* or *No subject* whose in-focus point is not marked yet, useful for adding the points in one pass).
+- Chips in one section combine with OR; sections combine with AND, and with the *Show* list. A frame can carry several chips of one section (a frozen box with its level, a rating with its tags). *Clear* resets all the filter sections. The button reads *Filter · N* for N sections in use, and a message names how many frames are shown.
 - Buckets, so a zoom lens or a wide ISO range does not give one chip per value:
   - Focal length: steps of about 1.4x on the lens ladder 10, 14, 18, 24, 28, 35, 50, 70, 85, 105, 135, 200, 300, 400, 500, 600, 800, 1200 mm, for example *300–399 mm*.
   - Aperture: full stops f/1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22. A chip covers one stop up to the next and shows the real range seen, so f/7.1 is in *f/5.6–7.1*.

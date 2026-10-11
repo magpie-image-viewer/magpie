@@ -202,6 +202,10 @@
       font-style: normal;
     }
 
+    #fpanel .fc.blind {
+      opacity: .5;
+    }
+
     #fpanel .fc:has(input:checked) {
       background: var(--sel2);
       border-color: var(--sel);
@@ -4699,20 +4703,6 @@
           <option value="picked">Culling: picked</option>
           <option value="rejected">Culling: rejected</option>
           <option value="unmarked">Culling: not marked</option>
-          <option value="sharp">Level: sharp</option>
-          <option value="ok">Level: sharp or likely</option>
-          <option value="unsure">Level: unsure</option>
-          <option value="soft">Level: soft / no edge</option>
-          <option value="overnoise">Level: beyond calibrated noise</option>
-          <option value="wrongpart">Level: wrong part sharp</option>
-          <option value="nosubject">Level: no subject found (Subject)</option>
-          <option value="lost">Lost (no box)</option>
-          <option value="frozen">Frozen box</option>
-          <option class="rt" value="rated">Rated by me: rated</option>
-          <option class="rt" value="unrated">Rated by me: tracked, not rated</option>
-          <option class="rt" value="disagree">Rated by me: disagree with level</option>
-          <option class="rt" value="tagged">Rated by me: with a situation tag</option>
-          <option class="rt" value="nopoint">Rated by me: wrong part / no subject, no point</option>
         </select></label>
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
@@ -6061,39 +6051,28 @@
       hudRefresh();
       asKick();
     }
-    // filters that select by focus level or rank: disabled while the scores are hidden, so blind rating stays blind
-    const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'overnoise', 'wrongpart', 'nosubject', 'disagree']);
+    // Show filters that select by rank: disabled while the scores are hidden, so blind rating stays blind
+    const SCORE_FILTERS = new Set(['best', 'top3']);
+    // the XF sections that select by focus level or by a disagreement with it (see XF, blind): cleared while the scores are hidden
     function syncFilter() {
-      const sel = $('#filter');
-      for (const o of sel.options) {
-        o.disabled = !scoresOn() && SCORE_FILTERS.has(o.value);
-        if (o.value === 'wrongpart') o.hidden = o.disabled = !S.wrongpart;
+      const sel = $('#filter'), sc = scoresOn();
+      let ch = false;
+      for (const o of sel.options) o.disabled = !sc && SCORE_FILTERS.has(o.value);
+      if (!sc && SCORE_FILTERS.has(S.filter)) { S.filter = 'all'; sel.value = 'all'; ch = true; }
+      for (const d of XF) {
+        const st = S.xf[d.id]; if (!st || sc || !d.blind) continue;
+        for (const k of [...st]) if (d.blind(k) && st.delete(k)) ch = true;
       }
-      if (!S.wrongpart && S.filter === 'wrongpart') { S.filter = 'all'; sel.value = 'all'; return true; }
-      if (!scoresOn() && SCORE_FILTERS.has(S.filter)) { S.filter = 'all'; sel.value = 'all'; return true; }
-      return false;
+      if (!S.wrongpart && S.xf.level && S.xf.level.delete('wrongpart')) ch = true;
+      return ch;
     }
     function passes(fr) {
       switch (S.filter) {
         case 'best': return fr.rank === 1 && fr.n_ranked >= 2;
         case 'top3': return fin(fr.rank) && fr.rank <= 3 && fr.n_ranked >= 2;
-        case 'sharp': return fr.level === 'sharp';
-        case 'ok': return fr.level === 'sharp' || fr.level === 'likely';
-        case 'unsure': return fr.level === 'unsure';
-        case 'soft': return fr.level === 'soft' || fr.level === 'noedge';
-        case 'overnoise': return fr.level === 'overnoise';
-        case 'wrongpart': return fr.level === 'wrongpart';
-        case 'nosubject': return fr.level === 'nosubject';
-        case 'lost': return fr.level === 'lost';
-        case 'frozen': return fr.frozen === 1;
         case 'picked': return markOf(fr) === 'p';
         case 'rejected': return markOf(fr) === 'r';
         case 'unmarked': return !markOf(fr);
-        case 'rated': return S.rates.has(fr.file);
-        case 'unrated': return fr.af_mode === 'single' && !S.rates.has(fr.file);
-        case 'disagree': return disagree(fr);
-        case 'tagged': { const r = S.rates.get(fr.file); return !!(r && r.scale === 'v2' && r.tags && r.tags.length); }
-        case 'nopoint': { const r = S.rates.get(fr.file); return !!(r && r.scale === 'v2' && !r.focus && (r.tags || []).some(t => t === 'wrongpart' || t === 'nosubject')); }
       }
       return true;
     }
@@ -6113,6 +6092,11 @@
     const AP_STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
     const bkt = (edges, v) => { let k = -1; for (let i = 0; i < edges.length; i++) if (v >= edges[i] * 0.99) k = i; return k; };
     const dateOf = t => /^\d{4}[-:]\d\d[-:]\d\d/.test(t || '') ? t.slice(0, 10).replace(/:/g, '-') : null;
+    // the Level and My ratings sections: a frame can match several options (a frozen box with its level, a rating with its tags), so key returns a list
+    const LV_KEYS = ['sharp', 'likely', 'unsure', 'soft', 'overnoise', 'wrongpart', 'nosubject', 'lost', 'frozen'];
+    const LV_NAMES = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft / no edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', frozen: 'frozen box' };
+    const MR_KEYS = ['rated', 'unrated', 'disagree', 'tagged', 'nopoint'];
+    const MR_NAMES = { rated: 'rated', unrated: 'tracked, not rated', disagree: 'disagree with level', tagged: 'with a situation tag', nopoint: 'wrong part / no subject, no point' };
     const XF = [
       {
         id: 'fl', name: 'Focal length', key: f => fin(f.fl) && f.fl > 0 ? bkt(FL_EDGES, f.fl) : null,
@@ -6133,26 +6117,55 @@
       { id: 'Model', name: 'Camera', key: f => f.Model || null, label: k => k },
       { id: 'LensModel', name: 'Lens', key: f => f.LensModel || null, label: k => k },
       { id: 'date', name: 'Date', key: f => dateOf(f.time), label: k => k },
+      {
+        id: 'level', name: 'Level', order: LV_KEYS, label: k => LV_NAMES[k], blind: k => k !== 'lost' && k !== 'frozen',
+        key: f => {
+          const a = [], l = f.level === 'noedge' ? 'soft' : f.level;
+          if (LV_KEYS.includes(l) && (l !== 'wrongpart' || S.wrongpart)) a.push(l);
+          if (f.frozen === 1) a.push('frozen');
+          return a;
+        }
+      },
+      {
+        id: 'myrate', name: 'My ratings', rt: true, order: MR_KEYS, label: k => MR_NAMES[k], blind: k => k === 'disagree',
+        key: f => {
+          const r = S.rates.get(f.file), a = [];
+          if (S.rates.has(f.file)) a.push('rated');
+          if (f.af_mode === 'single' && !S.rates.has(f.file)) a.push('unrated');
+          if (disagree(f)) a.push('disagree');
+          if (r && r.scale === 'v2' && r.tags && r.tags.length) a.push('tagged');
+          if (r && r.scale === 'v2' && !r.focus && (r.tags || []).some(t => t === 'wrongpart' || t === 'nosubject')) a.push('nopoint');
+          return a;
+        }
+      },
     ];
     const xfActive = () => XF.some(d => S.xf[d.id] && S.xf[d.id].size);
+    // the keys of one section for one frame: [] when the frame has no value (not analysed yet)
+    const xfKeys = (d, f) => { const k = d.key(f); return k === null ? [] : Array.isArray(k) ? k : [k]; };
+    // a selected option of a blind section (d.blind) is ignored while the scores are hidden
+    const xfOn = (d, st) => [...st].filter(k => !(d.blind && d.blind(k) && !scoresOn()));
     function passesX(fr) {
       for (const d of XF) {
         const st = S.xf[d.id];
-        if (st && st.size) { const k = d.key(fr); if (k === null || !st.has(String(k))) return false; }
+        if (!st || !st.size || (d.rt && !RT.on)) continue;
+        const on = xfOn(d, st), ks = xfKeys(d, fr).map(String);
+        if (on.length && !on.some(k => ks.includes(k))) return false;
       }
       return true;
     }
-    // the options of one section over the whole folder: [{k, n, lo, hi}] in order (numeric keys ascending, text keys sorted)
+    // the options of one section over the whole folder: [{k, n, lo, hi}] in order (order list, else numeric keys ascending, text keys sorted)
     function xfOptions(d) {
       const m = new Map();
       for (const f of S.list) {
-        const k = d.key(f); if (k === null) continue;
-        let o = m.get(k); if (!o) m.set(k, o = { k: String(k), n: 0, lo: Infinity, hi: -Infinity, raw: k });
-        o.n++;
-        if (d.num) { const v = d.num(f); if (v < o.lo) o.lo = v; if (v > o.hi) o.hi = v; }
+        for (const k of xfKeys(d, f)) {
+          let o = m.get(k); if (!o) m.set(k, o = { k: String(k), n: 0, lo: Infinity, hi: -Infinity, raw: k });
+          o.n++;
+          if (d.num) { const v = d.num(f); if (v < o.lo) o.lo = v; if (v > o.hi) o.hi = v; }
+        }
       }
       const a = [...m.values()];
-      a.sort((x, y) => typeof x.raw === 'number' ? x.raw - y.raw : x.raw < y.raw ? -1 : 1);
+      if (d.order) a.sort((x, y) => d.order.indexOf(x.raw) - d.order.indexOf(y.raw));
+      else a.sort((x, y) => typeof x.raw === 'number' ? x.raw - y.raw : x.raw < y.raw ? -1 : 1);
       if (d.id === 'fnum') for (const o of a) { o.lo = +o.lo.toFixed(1); o.hi = +o.hi.toFixed(1); }
       return a;
     }
@@ -6165,10 +6178,13 @@
       if (!p.classList.contains('open')) return;
       let h = `<div class="fh"><b>Filter by EXIF</b><button data-xclear="1"${n ? '' : ' disabled'}>Clear</button><button data-xclose="1">×</button></div>`;
       for (const d of XF) {
+        if (d.rt && !RT.on) continue;
         const os = xfOptions(d), st = S.xf[d.id] || new Set();
         if (!os.length) continue;
-        h += `<div class="fs${os.length < 2 ? ' one' : ''}"><span>${d.name}</span>` + os.map(o =>
-          `<label class="fc"><input type="checkbox" data-x="${d.id}" data-k="${esc(o.k)}"${st.has(o.k) ? ' checked' : ''}${os.length < 2 ? ' disabled' : ''}>${esc(d.label(o.raw, o))} <i>${o.n}</i></label>`).join('') + '</div>';
+        h += `<div class="fs${os.length < 2 ? ' one' : ''}"><span>${d.name}</span>` + os.map(o => {
+          const bl = d.blind && d.blind(o.raw) && !scoresOn();   // greyed and off while the scores are hidden (h)
+          return `<label class="fc${bl ? ' blind' : ''}"${bl ? ' title="Hidden while the scores are hidden (h)"' : ''}><input type="checkbox" data-x="${d.id}" data-k="${esc(o.k)}"${st.has(o.k) ? ' checked' : ''}${os.length < 2 || bl ? ' disabled' : ''}>${esc(d.label(o.raw, o))} <i>${o.n}</i></label>`;
+        }).join('') + '</div>';
       }
       const tot = S.list.length;
       h += `<div class="fn">${n ? `${S.view.length} of ${tot} frames shown. ` : ''}A section with one value only is greyed. Frames not analysed yet have no EXIF here and are hidden while a filter is on.</div>`;
@@ -11359,7 +11375,7 @@
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
       b += '<h4>Rating</h4>';
-      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the Rated by me filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
+      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
       const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–4, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
@@ -11597,7 +11613,7 @@
       if (!!on === S.wrongpart) return;
       S.wrongpart = !!on;
       if (syncFilter()) return buildView(S.view[S.sel]?.file);
-      refresh();
+      refresh(); xfRender();
     }
     function setOcc(o) {
       if (!o || !!o.on === S.occ.on) return;
@@ -11646,7 +11662,7 @@
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     // the Rating tools setting (GET / POST /api/ratetools, config.json rating_tools): off hides every rating-only part of
-    // the page (grade buttons, rating keys, Shift+click mark, blind folders, Rated by me filters, rating chips, help rows)
+    // the page (grade buttons, rating keys, Shift+click mark, blind folders, My ratings filters, rating chips, help rows)
     // by leaving S.rates empty and adding html.norate; the ratings file and /api/rate stay as they are
     const RT = { on: false, setting: null, rated: 0 };
     RT.ready = getJSON('/api/ratetools').then(j => applyRT(j)).catch(() => { });
@@ -11682,8 +11698,9 @@
       if (d && RT.on) S.rates = new Map(Object.entries(await getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({}))));
       else S.rates = new Map();
       if (d !== S.dir) return;
-      if (!RT.on && ['rated', 'unrated', 'disagree', 'tagged', 'nopoint'].includes(S.filter)) { S.filter = 'all'; $('#filter').value = 'all'; buildView(S.view[S.sel]?.file); }
+      if (!RT.on && S.xf.myrate) { delete S.xf.myrate; buildView(S.view[S.sel]?.file); }
       else refresh();
+      xfRender();
       setRender();
       toast(on ? 'Rating tools on: grade keys 1–7, Delete and Shift+click rate the frame' : 'Rating tools off: the rating buttons and keys are hidden (your ratings are kept)');
     }
@@ -11691,7 +11708,7 @@
       S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
       if (!S.blind) store.set('scores', S.showScores);
       if (syncFilter()) return buildView(S.view[S.sel]?.file);
-      refresh();
+      refresh(); xfRender();
     }
     function refresh() {
       const k = S.sel; renderGrid(); select(k, true);
