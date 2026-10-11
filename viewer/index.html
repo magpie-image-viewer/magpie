@@ -8387,15 +8387,17 @@
       const file = CU.file, dir = CU.dir;
       CU.quick = true;
       try {
-        cullDone(await cullPost('/api/cull', { path: dir + '/' + file, last: true }), file, dir);
+        cullDone(await cullOne({ path: dir + '/' + file, last: true }, file), file, dir);
       } catch (e) {
-        if (e.status === 412) { toast('Pick a target folder first (C)'); cullOpen('Pick a target folder first: nothing has been copied into yet.'); }   // no last folder: ask
+        if (e.quiet) toast('Not copied: ' + e.message);
+        else if (e.status === 412) { toast('Pick a target folder first (C)'); cullOpen('Pick a target folder first: nothing has been copied into yet.'); }   // no last folder: ask
         else toast('Not copied: ' + e.message, true);
       } finally { CU.quick = false; }
     }
     function cullDone(j, file, dir) {
       if (S.dir === dir) { const l = S.culls.get(file) || []; if (!l.includes(j.dest)) l.push(j.dest); S.culls.set(file, l); }
-      toast(j.status === 'already' ? `${j.file} was already in ${j.dest_path}` : `Copied ${j.file} → ${j.dest_path}`);
+      const as = j.file !== file ? ` as ${j.file}` : '';
+      toast(j.status === 'already' ? `${file} was already in ${j.dest_path}${as}` : `Copied ${file}${as} → ${j.dest_path}`);
       if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
     }
     async function cullOpen(hint) {
@@ -8422,7 +8424,7 @@
         : CU.folders.length ? 'new folder: a full path, or a name to put next to the selected folder (Tab)' : 'new folder: a full path (Tab)';
       const gb = b => fin(b) ? `${(b / 2 ** 30).toFixed(0)} GB free` : '';
       $('#cull-list').innerHTML = CU.folders.map((f, i) => {
-        const why = !f.exists ? 'not found' : f.blocked ? 'inside a browsed folder' : '';
+        const why = !f.exists ? 'not found' : f.blocked ? 'a camera mount' : '';
         return `<div class="cf${i === CU.sel ? ' sel' : ''}${why ? ' gone' : ''}" data-i="${i}" title="${esc(f.path)}">` +
           `<span class="nm">${esc(f.name)}</span><span class="pp">${esc(f.parent)}</span>` +
           (f.path === r.last ? '<span class="d">last used</span>' : '') +
@@ -8440,8 +8442,17 @@
     async function cullPost(u, body) {
       const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-      if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
+      if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status, suggest: j.suggest });
       return j;
+    }
+    // POST /api/cull; on a name clash (409 with a suggested free name) ask once and copy under the numbered name
+    async function cullOne(body, file) {
+      try { return await cullPost('/api/cull', body); }
+      catch (e) {
+        if (e.status !== 409 || !e.suggest) throw e;
+        if (!confirm(`${e.message}.\n\nCopy ${file} as ${e.suggest}?`)) throw Object.assign(new Error('a different file of that name is there'), { quiet: true });
+        return await cullPost('/api/cull', { ...body, rename: true });
+      }
     }
     async function cullCopy(dest, isNew) {
       const f = CU.folders[CU.sel];
@@ -8454,9 +8465,10 @@
       const file = CU.file, dir = CU.dir;
       CU.busy = true; cullMsg(`copying ${file} → ${dest}…`);
       try {
-        const j = await cullPost('/api/cull', { path: dir + '/' + file, dest, new: !!isNew, near: f?.path });
+        const j = await cullOne({ path: dir + '/' + file, dest, new: !!isNew, near: f?.path }, file);
         cullClose(); cullDone(j, file, dir);
       } catch (e) {
+        if (e.quiet) return cullMsg('Not copied: ' + e.message, true);
         cullMsg('Not copied: ' + e.message, true); toast('Not copied: ' + e.message, true);
       } finally { CU.busy = false; }
     }
@@ -8534,15 +8546,19 @@
       const dir = CU.dir, files = CU.batch.map(f => dir + '/' + f);
       CU.busy = true; cullMsg(`starting the copy of ${files.length} picked frames → ${dest}…`);
       try {
-        const j = await cullPost('/api/cull/batch', { files, dest });
+        await cbStart(files, dest, false);
         cullClose();
-        Object.assign(CB, { id: j.id, n: j.n, dest, running: true, fails: 0, cancelling: false });
-        act.set('copypicks', `Copying picks 0/${j.n} (Esc cancels)`, 0, 2);
-        cbPoll();
-        if (S.mode === 'view') dockPaint(curFrame());
       } catch (e) {
         cullMsg('Not copied: ' + e.message, true); toast('Not copied: ' + e.message, true);
       } finally { CU.busy = false; }
+    }
+    // rename: the files whose name is taken by a different file in dest go in under a numbered name, NAME (1).EXT
+    async function cbStart(files, dest, rename) {
+      const j = await cullPost('/api/cull/batch', { files, dest, rename });
+      Object.assign(CB, { id: j.id, n: j.n, dest, running: true, fails: 0, cancelling: false });
+      act.set('copypicks', `Copying picks 0/${j.n} (Esc cancels)`, 0, 2);
+      cbPoll();
+      if (S.mode === 'view') dockPaint(curFrame());
     }
     function cbPoll() {
       clearTimeout(CB.tm);
@@ -8565,12 +8581,15 @@
       const bad = !!st.error || (st.failed || 0) > 0 || (st.conflict || 0) > 0;
       const cut = CB.cancelling && (st.done || 0) < (st.n || CB.n);
       const msg = st.error ? 'Copy of picks failed: ' + st.error
-        : `${cut ? 'Copy cancelled. ' : ''}Copied ${st.copied || 0}, skipped ${st.skipped || 0} (already there)${st.conflict ? `, skipped ${st.conflict} (exists, different file)` : ''}, failed ${st.failed || 0}`;
+        : `${cut ? 'Copy cancelled. ' : ''}Copied ${st.copied || 0}${st.renamed ? ` (${st.renamed} under a numbered name)` : ''}, skipped ${st.skipped || 0} (already there)${st.conflict ? `, skipped ${st.conflict} (exists, different file)` : ''}, failed ${st.failed || 0}`;
       const errs = (st.errors || []).slice(0, 5).map(e => typeof e === 'string' ? e : (e.file ? e.file + ': ' : '') + (e.error || e.msg || JSON.stringify(e)));
       act.idle = { text: msg, err: bad, tip: errs.join('\n') }; act.draw();
       toast(msg, bad);
       setTimeout(() => { if (act.idle.text === msg) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 12000);
       if (S.mode === 'view') dockPaint(curFrame());
+      const cf = !cut && st.conflicts || [];
+      if (cf.length && confirm(`${cf.length} picked frame${cf.length === 1 ? ' has' : 's have'} a different file of the same name in ${CB.dest}.\n\nCopy ${cf.length === 1 ? 'it' : 'them'} with a number added, like NAME (1).CR3?`))
+        cbStart(cf, CB.dest, true).catch(e => toast('Not copied: ' + e.message, true));
     }
     async function cbCancel() {
       if (!CB.running || CB.cancelling) return;
@@ -11917,7 +11936,7 @@
           `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero${KL('⇧H')}</button>` +
           `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…${KL('C')}</button>` +
           (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy${KL('Esc')}</button>`
-            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped, and so are those whose name belongs to a different file there (never overwritten); progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
+            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped, a different file of the same name is never overwritten (you are offered a numbered name, NAME (1).CR3); progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
           `<span class="lb">${pk} picked · ${rj} rejected in this folder</span></div>`;
       }
       if (DK.mode !== 'cull') { const r = rateBar(fr); if (r) h += `<div id="dockRate">${r}</div>`; }

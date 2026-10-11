@@ -48,8 +48,9 @@ analysis-scripts/focus_abs/refit.py reads the ratings file.
 
 Culling: key C opens a dialog with the folders copied into most recently (saved in
 field/_viewer/config.json), where C or Enter copies the current frame into the chosen one or into a new folder
-anywhere outside the browsed roots; C C within half a second copies into the last used folder without the
-dialog. Only copies: never a move, never an overwrite; every attempt is appended to field/_viewer/culls.csv.
+anywhere (a browsed folder too); C C within half a second copies into the last used folder without the
+dialog. Only copies: never a move, never an overwrite (a different file of the same name: the page offers a
+numbered name, NAME (1).EXT); every attempt is appended to field/_viewer/culls.csv.
 
 With ROOT given, the server binds to 0.0.0.0 by default, which makes the files under the roots
 readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (folders are picked in the
@@ -415,7 +416,7 @@ BURST_COLS = [
 # culling (instant "C C" copy): copies of loaded frames into folders picked in the C dialog
 CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
 CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
-CULL_COLS = ['time', 'path', 'dest', 'status']
+CULL_COLS = ['time', 'path', 'dest', 'status', 'name']  # name: the copy's file name in dest (empty: the source's)
 CULL_MARGIN = 256 * 1024 * 1024  # free space kept on the destination drive after a copy
 CULL_RECENT = 20  # copy folders kept in the C dialog's list (config.json cull_recent)
 CULL_BATCH_MAX = 5000  # files in one bulk copy (POST /api/cull/batch)
@@ -1348,9 +1349,9 @@ def safe_name(name):
 
 
 class CullError(Exception):
-    def __init__(self, code, msg):
+    def __init__(self, code, msg, suggest=None):
         super().__init__(msg)
-        self.code = code
+        self.code, self.suggest = code, suggest  # suggest: a free file name for a name clash (409)
 
 
 def inside(p, root):
@@ -1373,13 +1374,20 @@ class Cull:
         self.batches, self.batch_seq = {}, 0  # bulk copies by id (batch_start)
         self.src_roots = [os.path.realpath(r) for r in src_roots]
         self.by_path = {}  # source path -> {dest folder: time} (copied or already there)
+        self.names = {}  # (source path, dest folder) -> the copy's file name, when it is not the source's
         self.used = {}  # dest folder -> time of the last copy into it
         if os.path.exists(csv_path):
             with open(csv_path, newline='') as f:
-                for r in csv.DictReader(f):
+                # a culls.csv started before the name column has the name of later rows in the rest fields
+                for r in csv.DictReader(f, restkey='_rest'):
                     if r.get('status') in ('copied', 'already'):
                         self.by_path.setdefault(r['path'], {})[r['dest']] = r['time']
                         self.used[r['dest']] = r['time']
+                        nm = r.get('name') or (r.get('_rest') or [''])[0]
+                        if nm and nm != os.path.basename(r['path']):
+                            self.names[(r['path'], r['dest'])] = nm
+                        else:
+                            self.names.pop((r['path'], r['dest']), None)
         # the list: the saved one as it is (a folder removed from it stays removed), or, before a list was
         # ever saved, the folders from culls.csv by last use, then the subfolders of the old single cull root
         seen, out = set(), []
@@ -1398,8 +1406,6 @@ class Cull:
         """-> why folder rp (resolved) cannot take copies, or ''"""
         if mounts.camera_mount(rp):
             return 'a camera mount (PTP/MTP) cannot take copies'
-        if any(inside(rp, r) for r in self.src_roots):
-            return 'inside a folder the viewer browses (raws are read-only)'
         return ''
 
     def last(self):
@@ -1488,34 +1494,60 @@ class Cull:
             update_config(cull_recent=self.recent)
         return self.folders()
 
-    def copy(self, src, dest, new=False, near=None, last=False):
+    def copy(self, src, dest, new=False, near=None, last=False, rename=False):
         with self.lock:
             if last:
                 dest = self.last()
                 if not dest:
                     raise CullError(412, 'no folder has been copied into yet')
             dd = self.dest_dir(dest, new, near)
-            out = self.copy_into(src, dd)
+            out = self.copy_into(src, dd, rename)
             self.remember(str(dd))
             return out
 
-    def copy_into(self, src, dd):
-        """copy file src into folder dd (resolved, already checked by dest_dir; lock held) -> the reply dict, or
-        CullError: a file of that name there is 'already' when it has the same size and time, else 409 (never
-        overwritten); every attempt is appended to culls.csv"""
-        s = os.stat(src)
-        target = dd / os.path.basename(src)
-        status = None
-        if os.path.lexists(target):
+    @staticmethod
+    def same_file(s, t):
+        """whether stat results s and t are one image: the same size and time (2 s for FAT)"""
+        return t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2
+
+    def free_name(self, src, dd, s):
+        """-> (name, 'already' or None) for a copy of src (stat s) into folder dd under a numbered name: the first
+        NAME (n).EXT that is free, or one that already holds the same file"""
+        stem, ext = os.path.splitext(os.path.basename(src))
+        for n in range(1, 10000):
+            nm = f'{stem} ({n}){ext}'
+            t = dd / nm
+            if not os.path.lexists(t):
+                return nm, None
             try:
-                t = os.stat(target)
+                if self.same_file(s, os.stat(t)):
+                    return nm, 'already'
+            except OSError:
+                pass
+        raise CullError(409, f'no free name for {os.path.basename(src)} in {dd.name}')
+
+    def copy_into(self, src, dd, rename=False):
+        """copy file src into folder dd (resolved, already checked by dest_dir; lock held) -> the reply dict, or
+        CullError: a file of that name there is 'already' when it has the same size and time; a different file of that
+        name is never overwritten: 409 with a suggested free name NAME (n).EXT, or, with rename, the copy goes to that
+        name. Every attempt is appended to culls.csv"""
+        s = os.stat(src)
+        name = os.path.basename(src)
+        status = None
+        if os.path.lexists(dd / name):
+            try:
+                t = os.stat(dd / name)
             except OSError:
                 t = None
-            if t and t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2:
+            if t and self.same_file(s, t):
                 status = 'already'
             else:
-                self.log(src, dd, 'error: a different file of that name exists')
-                raise CullError(409, f'a different file named {target.name} is already in {dd.name}')
+                alt, st = self.free_name(src, dd, s)
+                if not rename and st != 'already':  # a numbered copy of this very file is there already
+                    self.log(src, dd, 'error: a different file of that name exists')
+                    raise CullError(409, f'a different file named {name} is already in {dd.name}', alt)
+                name, status = alt, st
+        target = dd / name
         if status is None:
             free = shutil.disk_usage(dd).free
             if free < s.st_size + CULL_MARGIN:
@@ -1536,12 +1568,16 @@ class Cull:
                     pass
                 raise
             status = 'copied'
-        self.log(src, dd, status)
+        self.log(src, dd, status, name)
         self.by_path.setdefault(src, {})[str(dd)] = time.strftime('%Y-%m-%d %H:%M:%S')
         self.used[str(dd)] = self.by_path[src][str(dd)]
-        return dict(status=status, file=os.path.basename(src), dest=dd.name, dest_path=str(dd), size=s.st_size)
+        if name != os.path.basename(src):
+            self.names[(src, str(dd))] = name
+        else:
+            self.names.pop((src, str(dd)), None)
+        return dict(status=status, file=name, dest=dd.name, dest_path=str(dd), size=s.st_size)
 
-    def batch_start(self, files, bad, dest):
+    def batch_start(self, files, bad, dest, rename=False):
         """bulk copy: files (absolute paths of loaded frames) into folder dest (a folder of the list, else an
         absolute path or one level of a new folder, as Cull.dest_dir with new) on a background thread; bad: the
         paths already refused (counted as failed). The destination is checked here, so a refusal raises CullError
@@ -1557,6 +1593,8 @@ class Cull:
                 copied=0,
                 skipped=0,
                 conflict=0,
+                conflicts=[],  # the source paths of the conflicts, for a second batch with rename
+                renamed=0,
                 failed=len(bad),
                 running=True,
                 errors=list(bad[:CULL_BATCH_ERRORS]),
@@ -1568,10 +1606,10 @@ class Cull:
                 if old is None:
                     break
                 del self.batches[old]
-        threading.Thread(target=self.batch_run, args=(b, files, dd), name='cull-batch', daemon=True).start()
+        threading.Thread(target=self.batch_run, args=(b, files, dd, rename), name='cull-batch', daemon=True).start()
         return dict(id=bid, n=b['n'])
 
-    def batch_run(self, b, files, dd):
+    def batch_run(self, b, files, dd, rename=False):
         """the batch thread: one file at a time under the lock, so a single copy and the batch never interleave"""
         try:
             for src in files:
@@ -1579,12 +1617,15 @@ class Cull:
                     break
                 try:
                     with self.lock:
-                        r = self.copy_into(src, dd)
+                        r = self.copy_into(src, dd, rename)
                     b['copied' if r['status'] == 'copied' else 'skipped'] += 1
+                    b['renamed'] += r['status'] == 'copied' and r['file'] != os.path.basename(src)
                 except CullError as e:
                     # a different file of that name: a conflict, never overwritten, named in errors; no room or another
                     # error: failed
                     b['conflict' if e.code == 409 else 'failed'] += 1
+                    if e.code == 409:
+                        b['conflicts'].append(src)
                     if len(b['errors']) < CULL_BATCH_ERRORS:
                         b['errors'].append(f'{os.path.basename(src)}: {e}')
                 except OSError as e:
@@ -1612,14 +1653,22 @@ class Cull:
         b['cancel'] = True
         return self.batch_status(bid)
 
-    def log(self, src, dd, status):
+    def log(self, src, dd, status, name=''):
         os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
         new = not os.path.exists(self.csv_path)
         with open(self.csv_path, 'a', newline='') as f:
             w = csv.writer(f)
             if new:
                 w.writerow(CULL_COLS)
-            w.writerow([time.strftime('%Y-%m-%d %H:%M:%S'), src, str(dd), status])
+            w.writerow(
+                [
+                    time.strftime('%Y-%m-%d %H:%M:%S'),
+                    src,
+                    str(dd),
+                    status,
+                    '' if name == os.path.basename(src) else name,
+                ]
+            )
 
     def culls(self, d=None):
         """-> {file name: [dest folder names]} for folder d (or {path: [...]} for all). culls.csv names paths only, so
@@ -1629,22 +1678,22 @@ class Cull:
             out = {}
             for p, dests in self.by_path.items():
                 if d is None or os.path.dirname(p) == d:
-                    ds = [x for x in dests if d is None or self.copy_same(p, x)]
+                    ds = [x for x in dests if d is None or self.copy_same(p, x, self.names.get((p, x)))]
                     if ds:
                         out[os.path.basename(p) if d else p] = sorted(os.path.basename(x) for x in ds)
             return out
 
-    @staticmethod
-    def copy_same(src, dest):
-        """whether folder dest holds a copy of the file now at src: a file of that name with the same size and time
-        (as copy_into's 'already'). A dest folder that cannot be reached (an unplugged drive) keeps the copy"""
+    def copy_same(self, src, dest, name=None):
+        """whether folder dest holds a copy of the file now at src: a file of that name (name: the numbered name it
+        was copied as) with the same size and time (as copy_into's 'already'). A dest folder that cannot be reached (an
+        unplugged drive) keeps the copy"""
         if not os.path.isdir(dest):
             return True
         try:
-            s, t = os.stat(src), os.stat(os.path.join(dest, os.path.basename(src)))
+            s, t = os.stat(src), os.stat(os.path.join(dest, name or os.path.basename(src)))
         except OSError:
             return False
-        return t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2
+        return self.same_file(s, t)
 
 
 read_head = cr3.read_head  # CR3 header bytes up to mdat, without the full JPEG
@@ -5830,7 +5879,7 @@ class H(BaseHTTPRequestHandler):
         rp = os.path.realpath(p)
         with CULL.lock:
             if rp not in CULL.src_roots:
-                CULL.src_roots.append(rp)  # copy folders inside it are refused from now on (raws are read-only)
+                CULL.src_roots.append(rp)
         ap = STORE.add_root(p)
         with CONFIG_LOCK:
             c = load_config()
@@ -5891,9 +5940,14 @@ class H(BaseHTTPRequestHandler):
             if not st or ap not in st['paths']:
                 return self.json(dict(error='path is not a frame of a loaded folder'), 403)
             near = q.get('near') if isinstance(q.get('near'), str) else None
-            return self.json(dict(CULL.copy(ap, q.get('dest'), bool(q.get('new')), near, bool(q.get('last'))), ok=True))
+            return self.json(
+                dict(
+                    CULL.copy(ap, q.get('dest'), bool(q.get('new')), near, bool(q.get('last')), bool(q.get('rename'))),
+                    ok=True,
+                )
+            )
         except CullError as e:
-            return self.json(dict(error=str(e)), e.code)
+            return self.json(dict(error=str(e), suggest=e.suggest) if e.suggest else dict(error=str(e)), e.code)
         except OSError as e:
             traceback.print_exc()
             return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
@@ -5908,8 +5962,8 @@ class H(BaseHTTPRequestHandler):
 
     def post_cull_batch(self, path):
         """POST /api/cull/batch {files: [paths], dest}: copy the frames of loaded folders into folder dest on a
-        background thread (the rules of Cull.copy: copy only, never overwrite, one new folder level, outside the
-        browsed roots) -> {id, n}; POST /api/cull/batch/cancel {id}: stop after the file being copied"""
+        background thread (the rules of Cull.copy: copy only, never overwrite, one new folder level; rename: a name
+        clash goes in under a numbered name) -> {id, n}; POST /api/cull/batch/cancel {id}: stop after the file being copied"""
         n = self.clen(4 * 1024 * 1024)
         if n is None:
             return
@@ -5950,7 +6004,7 @@ class H(BaseHTTPRequestHandler):
                     bad.append(f'{src if isinstance(src, str) else "?"}: not a frame of a loaded folder')
             if not good:
                 return self.json(dict(error='no file is a frame of a loaded folder'), 403)
-            return self.json(CULL.batch_start(good, bad, dest))
+            return self.json(CULL.batch_start(good, bad, dest, bool(q.get('rename'))))
         except CullError as e:
             return self.json(dict(error=str(e)), e.code)
         except OSError as e:
