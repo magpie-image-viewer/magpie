@@ -59,6 +59,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Shift+X | Mark the frame as rejected (again: clear the mark). A mark only: nothing is deleted. |
 | Shift+H | Make the frame the hero of its burst: the card on top of its stack in the Stacks view (again: remove). Without a hero the best frame (rank 1) is the hero while scores are shown. |
 | Shift+D | The dock under the image: each press goes to the next state, culling and rating, rating only, culling only, hidden (remembered). Same as the *Dock* button in **Options**. |
+| Shift+S | RAW view (experimental): cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode) and the RAW pruned (the faster, softer decode). A RAW source uses the full-size image at every zoom, shows a corner badge (*RAW*, *RAW pruned*, or *JPEG (no RAW: reason)* when the file cannot be rendered), and is remembered in this browser. Thumbnails and the preview stay the camera's. Same as the *RAW view* button of the image-control bar. |
 
 ## Browse mode
 
@@ -148,6 +149,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Fit* | Same as `z`: cycles fit, target fit and 100 %; its tip names the step it is in and the step it goes to. |
 | *Focus map* | Same as `g`. |
 | *Motion* (image-control bar, and under **Options**) | Same as `d`. |
+| *RAW view* (image-control bar) | Same as Shift+S (experimental). |
 | *Pan Diff* | Same as `n`. Hidden until the experimental Pan Diff overlay is enabled in Settings. |
 | *Levels* | Same as `h`. |
 
