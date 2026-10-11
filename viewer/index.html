@@ -461,7 +461,8 @@
     }
 
     @media (max-width: 1250px) {
-      #toolbar .title {
+      #toolbar .title,
+      #toolbar .title + .sep {
         display: none;
       }
 
@@ -4742,7 +4743,7 @@
           <use href="#ic-full" />
         </svg>Full</button>
       <button id="t-more"
-        title="Options: Focus map, Blur scale, EXIF, Library, Motion, Copy to folder, Edit EXIF rows">Options</button>
+        title="Options: Copy to folder, Edit EXIF rows; in the image view also Focus map, Blur scale, EXIF, Library, Motion, Dock, Strip, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
@@ -5168,7 +5169,7 @@
             <tr>
               <td>m</td>
               <td><span>Rating: AF box / Subject</span> (in Subject mode the rejected tiles
-                hatched red); with Auto Seed on (Settings, off by default), switching to Subject selects a subject in
+                hatched red); with Auto Seed on (top-bar button, off by default), switching to Subject selects a subject in
                 every burst by itself</td>
             </tr>
             <tr>
@@ -5289,7 +5290,7 @@
       <p class="note"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
         camera's box;
         <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass.
-        It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> setting on the Subject mode
+        It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> button on the Subject mode
         selects one in every burst by itself (the detected subject closest to the AF box). Without a selection a frame
         shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
         crosses the subject are left out and hatched red.
@@ -6058,10 +6059,6 @@
       let ch = false;
       for (const o of sel.options) o.disabled = !sc && SCORE_FILTERS.has(o.value);
       if (!sc && SCORE_FILTERS.has(S.filter)) { S.filter = 'all'; sel.value = 'all'; ch = true; }
-      for (const d of XF) {
-        const st = S.xf[d.id]; if (!st || sc || !d.blind) continue;
-        for (const k of [...st]) if (d.blind(k) && st.delete(k)) ch = true;
-      }
       if (!S.wrongpart && S.xf.level && S.xf.level.delete('wrongpart')) ch = true;
       return ch;
     }
@@ -11706,7 +11703,7 @@
     function toggleScores() {
       S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
       if (!S.blind) store.set('scores', S.showScores);
-      if (syncFilter()) return buildView(S.view[S.sel]?.file);
+      if (syncFilter() || xfActive()) { buildView(S.view[S.sel]?.file); return xfRender(); }   // a Level pick stays, ignored while hidden
       refresh(); xfRender();
     }
     function refresh() {
