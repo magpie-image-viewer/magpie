@@ -4849,6 +4849,7 @@
     <div id="stage"><canvas id="vcanvas"></canvas>
       <div id="tl">
         <div id="vexif" class="exif"></div>
+        <div id="rawbadge" class="exif"></div>
       </div>
       <canvas id="ccanvas"></canvas>
       <div id="cmpbar" title="Drag to move the divider"></div>
@@ -4951,6 +4952,11 @@
             <rect x="2.5" y="8.5" width="5" height="5" />
             <rect x="8.5" y="8.5" width="5" height="5" />
             <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
+          </svg></button><button id="lt-raw" data-tipt="RAW view"
+          data-tip="RAW view: experimental. Cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode) and the RAW pruned (about 3 times faster decode, softer). The RAW source is used at every zoom; a badge in the image corner names it. Fixed tone curve, no lens correction, no denoise; the first view of a frame takes a moment."
+          aria-label="RAW view" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="11" height="9" />
+            <path d="M2.5 8h11M8 3.5v9" />
           </svg></button><button id="lt-scores" data-tipt="Levels"
           data-tip="Levels: show or hide the focus levels. Hide them to rate blind." aria-label="Levels"
           aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -5176,6 +5182,7 @@
       ov: { box: true, lab: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
       afs: { dash: false, alpha: 0.6 },
       subjMode: subjModeInit(), // the subject display: 'off' | 'box' | 'outline'
+      fullSrc: ['raw', 'rawp'].includes(store0('fullSrc', 'jpeg')) ? store0('fullSrc', 'jpeg') : 'jpeg', // the full image source (experimental, Shift+S): 'jpeg' camera JPEG | 'raw' RAW view, full decode | 'rawp' RAW view, pruned decode
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
@@ -5217,7 +5224,7 @@
     // why a frame has no depth of field or magnification: the thin lens needs the focus distance >= 4 x the focal length
     const unkOptics = fr => { const s = fin(fr.fd_img) ? fr.fd_img : fr.fd_mm; return fin(s) && fin(fr.fl) && s < 4 * fr.fl ? 'unknown (closer than thin-lens limit)' : 'unknown'; };
     const IMAGE_V = '__IMAGE_V__';   // the server puts its image version here; it keeps the browser's cached images in step
-    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
+    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}${kind === 'full' && S.fullSrc !== 'jpeg' ? '&r=' + S.fullSrc : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
     const scoresOn = () => S.showScores;
     function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
     // ---------- EXIF readout (key E) ----------
@@ -6641,6 +6648,7 @@
     }
 
     // ---------- image loading ----------
+    const RAWFB = new Map();       // url of a RAW view full image -> why the server sent the camera JPEG instead (header X-Raw-Fallback)
     const blobCache = new Map();   // endpoint -> Map(url -> Promise<Blob>), one LRU per endpoint in insertion order
     function fetchBlob(u, max, signal) {
       // one LRU bucket per endpoint (/api/prvw vs /api/full: a full image is ~8 MB, so few are kept)
@@ -6648,7 +6656,7 @@
       let m = blobCache.get(ep);
       if (!m) blobCache.set(ep, m = new Map());
       if (m.has(u)) { const p = m.get(u); m.delete(u); m.set(u, p); return p; }
-      const p = fetch(u, { signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+      const p = fetch(u, { signal }).then(r => { if (!r.ok) throw new Error(r.status); const fb = r.headers.get('X-Raw-Fallback'); if (fb) RAWFB.set(u, fb); return r.blob(); });
       p.catch(() => { if (m.get(u) === p) m.delete(u); });
       m.set(u, p);
       const lim = max || 400;
@@ -7017,6 +7025,7 @@
       ['On the image', '', [
         ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
+        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW full / RAW pruned', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction, no denoise. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red soft, green sharp, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
@@ -7649,7 +7658,7 @@
     const FULL_WAIT_MS = 800;      // a frame switch waits this long for the full-size image, then shows the preview at the same geometry
     const SUBJ_WAIT_MS = 800;      // a zoomed frame switch waits this long for the new frame's subject, then holds the view
     const sleep = ms => new Promise(r => setTimeout(r, ms));
-    const needFull = (fr, z) => z * (fr.img_w || 8192) > PRVW_W * 1.05;
+    const needFull = (fr, z) => S.fullSrc !== 'jpeg' || z * (fr.img_w || 8192) > PRVW_W * 1.05;   // the RAW view always uses the full image, so what is on screen is the chosen source
     function shownFrame() {        // the frame the canvas shows (curFrame() is the selected one, which may still be loading)
       const k = V.bmpKey;
       return k ? (S.frames.get(k) || S.view.find(f => f.file === k) || { file: k }) : null;
@@ -7679,7 +7688,7 @@
     }
     function commit(fr, bmp, full, view) {
       if (view.fit) view = fitView($('#vcanvas'), fr, bmp);     // the window may have been resized while waiting
-      V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.view = view; V.req = null;
+      V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.fsrc = full ? S.fullSrc : null; V.view = view; V.req = null;
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
       render();
@@ -7689,6 +7698,28 @@
       lvUpdate();
     }
     const loadBmp = bmpGet;
+    // ---------- RAW view (experimental, Shift+S) ----------
+    // The full image source cycles camera JPEG -> RAW view (full decode) -> RAW view (pruned decode) (S.fullSrc, remembered in this
+    // browser). A RAW source uses the full-size image at every zoom, so the image on screen is always the chosen source; the
+    // server (GET /api/full?r=raw|rawp) falls back to the camera JPEG and says why in X-Raw-Fallback. The badge names what the
+    // canvas shows. Thumbnails and the preview stay the camera's.
+    const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full', rawp: 'RAW pruned' };
+    function rawBadge() {
+      const el = $('#rawbadge'); if (!el) return;
+      const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}`) : null;
+      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? `JPEG (no RAW: ${fb})` : V.fsrc === 'raw' ? 'RAW' : 'RAW pruned';
+      el.textContent = t; el.classList.toggle('on', !!t);
+    }
+    function fullSrcCycle() {
+      const m = ['jpeg', 'raw', 'rawp'];
+      S.fullSrc = m[(m.indexOf(S.fullSrc) + 1) % m.length];
+      store.set('fullSrc', S.fullSrc);
+      if (V.fullJob) { V.fullJob.ctl.abort(); V.fullJob = null; }
+      toast(`Full image source (experimental): ${FULLSRC_NAME[S.fullSrc]}. Shift+S cycles camera JPEG, RAW full, RAW pruned.`);
+      tbSync();
+      if (S.mode === 'view') present();
+      else rawBadge();
+    }
     function ensureFull(key) {     // the full-size load of a frame, shared by present() and the prefetch
       if (!V.fullJob) {
         const ctl = new AbortController();
@@ -7734,7 +7765,7 @@
       const view = adaptView(src, fr, !manual && V.bmpKey !== key);
       if (tfit) V.zs = { ...V.zs, z: view.z, t: ftEff(fr).hold ? V.zs.t : ftEff(fr).t };      // target fit keeps its step at the new frame's own target fit
       V.req = { view, manual };
-      const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp;
+      const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp && (!V.full || V.fsrc === S.fullSrc);   // not the shown bitmap when it is a full image of another source
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
       busyOn(`loading ${key}${want ? ' (full size)' : ''}…`);
       let bmp = null, full = false, job = null;
@@ -7744,7 +7775,7 @@
         if (want) {
           job = ensureFull(key);
           // a zoom-in on the shown frame waits for the full size; a frame switch shows the preview after FULL_WAIT_MS
-          const b = await (same ? job.p.catch(() => null)
+          const b = await (same || S.fullSrc !== 'jpeg' ? job.p.catch(() => null)
             : Promise.race([job.p.catch(() => null), sleep(FULL_WAIT_MS).then(() => undefined)]));
           if (tok !== V.tok) { return; }
           if (b) { bmp = b; full = true; }
@@ -7757,7 +7788,7 @@
           if (!b || b === V.bmp) return;
           if (V.fullJob !== job || V.bmpKey !== key || V.full || S.mode !== 'view') return;
           V.fullJob = null;
-          V.bmp = b; V.full = true; render(); bmcTrim();
+          V.bmp = b; V.full = true; V.fsrc = S.fullSrc; render(); bmcTrim();
         }).catch(() => { });
       }
       if (!want) {
@@ -7815,7 +7846,7 @@
           lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
           over: (ctx, g) => { mvDrawOver(ctx, g, fr); bmDrawOver(ctx, g, fr); tkDrawOver(ctx, g, fr); }
         });
-      hudRefresh(fr); tkInd(); fitPaint();
+      hudRefresh(fr); tkInd(); fitPaint(); rawBadge();
       $('#stage').classList.toggle('zoomed', !V.view.fit);
       $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
       cmpPaint();
@@ -10617,7 +10648,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-raw', 'Shift+S'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
@@ -10809,7 +10840,7 @@
       }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
       document.getElementById('t-mv').hidden = !S.mvx;
-      on('t-mv', MV.on); on('t-bm', bmShown()); on('lt-bm', bmShown()); mvSync();
+      on('t-mv', MV.on); on('t-bm', bmShown()); on('lt-bm', bmShown()); on('lt-raw', S.fullSrc !== 'jpeg'); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', fmShown());
       on('t-info', infoOn()); on('t-ltools', ltoolsOn());
       on('t-stk', STK.on); on('t-sec', !STK.on); on('t-cmp', cmpOn()); on('t-dock', DK.mode !== 'off');
@@ -11775,7 +11806,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
+        d: () => bmToggle(), S: fullSrcCycle, n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
         k: tkKind, s: subjModeCycle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), M: () => mvToggle(),
         Delete: rateClear,
