@@ -2872,6 +2872,23 @@ def frame_id(f):
     return str((f or {}).get('time') or '')
 
 
+def file_id(d, name, fmap=None):
+    """frame_id of the file `name` now in folder d, read from the file's header (the EXIF readout, cached by size and
+    mtime like GET /api/exif), else from its analysed row; '' when neither is known. The header comes first: the
+    folder's rows describe the files of the last scan, so right after another card with the same file names is
+    inserted they still name the old images"""
+    p = os.path.join(d, name)
+    try:
+        fid = str(EXIFS.get(sig(p), lambda: exif_fields(p)).get('time') or '')
+    except Exception:
+        fid = ''
+    if fid:
+        return fid
+    if fmap is None:
+        fmap = (STORE.folders.get(d) or {}).get('fmap') or {}
+    return frame_id(fmap.get(name))
+
+
 def tracked_folder(t, d):
     """the applied selections of folder d (from tracked_load() t) on the folder's current bursts ->
     {burst (str): overlay}. Burst numbers are positions in capture order and shift when files are added or
@@ -3044,7 +3061,7 @@ def marks_of(d):
         for nm, m in ents.items():
             if not isinstance(m, dict):
                 continue
-            fid = frame_id(fmap.get(nm))
+            fid = file_id(d, nm, fmap)
             if m.get('id') and fid and m['id'] != fid:
                 continue
             if not m.get('id') and fid:
@@ -5008,7 +5025,7 @@ class H(BaseHTTPRequestHandler):
             t = marks_load()
             ents = t.get(d) if isinstance(t.get(d), dict) else {}
             cur = ents.get(name) if isinstance(ents.get(name), dict) else {}
-            fid = frame_id(((STORE.folders.get(d) or {}).get('fmap') or {}).get(name))
+            fid = file_id(d, name)
             if cur.get('id') and fid and cur['id'] != fid:
                 cur = {}  # the file name now holds another image
             mark = {k: int(bool(cur.get(k))) for k in MARK_KEYS}
