@@ -18,7 +18,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Key | Action |
 |---|---|
 | `?` | Show or hide the help table. |
-| Esc | Close the open layer, one per press: the help table, the settings page, the ⋯ menu, the Filter panel or the EXIF editor. With none open, Esc does what the mode's table below says (so Esc with the ⋯ menu open does not also leave the viewer). |
+| Esc | Close the open layer, one per press: the help table, the settings page, the Options menu, the Filter panel or the EXIF editor. With none open, Esc does what the mode's table below says (so Esc with the Options menu open does not also leave the viewer). |
 | `o` | Open or close the settings page (see [USER-GUIDE.md](USER-GUIDE.md#settings)). |
 | `f` | Full screen on or off (the browser's full screen; remembered). The top bar floats over the image; every bar fades after about 2 s and returns on a mouse move or a key; the top bar stays while something is loading. The sharpness card stays hidden in blind mode. If the browser wants a click to re-enter after a reload, a hint appears. Also the *Full* button in the top bar. |
 | PageDown | First frame of the next burst. |
@@ -32,7 +32,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `Shift+E` | Edit the EXIF readout: reorder, hide, set levels, add line breaks. Done or Esc closes it. See [USER-GUIDE.md](USER-GUIDE.md#edit-the-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; with the *Auto Seed* button in the top bar on (default off), switching to the Subject mode selects a subject in every burst by itself; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
-| `d` | Motion view on or off (remembered): the Blur Meter's tiles on the image, each with a stroke along its motion direction as long as the blur in full-size pixels, coloured by level, with a legend and a scale bar. It rates the AF box, or the subject in Subject mode (`m`). Hidden with the scores (`h`). Same as the *Motion* button in the image-control bar (and in **⋯**). See [USER-GUIDE.md](USER-GUIDE.md#the-motion-view). |
+| `d` | Motion view on or off (remembered): the Blur Meter's tiles on the image, each with a stroke along its motion direction as long as the blur in full-size pixels, coloured by level, with a legend and a scale bar. It rates the AF box, or the subject in Subject mode (`m`). Hidden with the scores (`h`). Same as the *Motion* button in the image-control bar (and in **Options**). See [USER-GUIDE.md](USER-GUIDE.md#the-motion-view). |
 | `n` | Experimental, off by default (Settings, *Experimental*, *Pan Diff overlay*; with it off the key does nothing): Pan Diff overlay: the pan arrow, the moving blobs with their id and the track of a seeded target on the main image, for the burst of the frame. View only. Same as the *Pan Diff* button. See [USER-GUIDE.md](USER-GUIDE.md#the-pan-diff-overlay). |
 | `Shift+M` | Same as `n`: the Pan Diff overlay on or off (experimental; with the switch off the key does nothing). |
 | `Ctrl+click`, `Ctrl+drag` | With the experimental Pan Diff overlay on: place a User Anchor on this frame (click: the blob or subject box under it, else a default box; drag: your own box). The motion target then follows it both ways. `Cmd` works like `Ctrl` on macOS. Shift+click and Alt+click stay the in-focus mark. |
@@ -58,7 +58,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Shift+P | Copy picks: copy every picked frame of the folder into a folder you choose (the copy dialog's folder list), in one background batch. Frames already in the folder are skipped; a different file of the same name there is never overwritten and counts as its own skip. Progress shows in the top bar, and the result is one line, `Copied X, skipped Y (already there), skipped Z (exists, different file), failed W` (the second skip only when it happened). Esc (or *Cancel copy* in the dock) cancels; frames already copied stay. |
 | Shift+X | Mark the frame as rejected (again: clear the mark). A mark only: nothing is deleted. |
 | Shift+H | Make the frame the hero of its burst: the card on top of its stack in the Stacks view (again: remove). Without a hero the best frame (rank 1) is the hero while scores are shown. |
-| Shift+D | The dock under the image: each press goes to the next state, culling and rating, rating only, culling only, hidden (remembered). Same as the *Dock* button in **⋯**. |
+| Shift+D | The dock under the image: each press goes to the next state, culling and rating, rating only, culling only, hidden (remembered). Same as the *Dock* button in **Options**. |
 
 ## Browse mode
 
@@ -92,7 +92,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `Shift+U` | Remove all User Anchors of the burst. |
 | `i` | AF panel: each press goes to the next state, hidden, compact, extended, then hidden again (remembered; an older setting of on reads as extended, off as hidden). Hidden is the image alone. Compact is a two-line semi-transparent card at the upper right of the image (the EXIF readout is at the upper left): the level colour, name and P(sharp), then the motion blur (`≋ 14 px` and a stroke along its direction, `?` when weak) and the source of the level (AF box, Subject, tracked, AF box (no subject)); no level and no P with the levels hidden (h). Extended is the full panel on the right. Compact and extended bring the image tools column with them until you use `y`; the filmstrip is separate (`w`). In a window narrower than 900 px it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
 | `Shift+I` | Zoom navigator on or off (viewer mode, remembered, on by default): a small picture of the whole frame at the lower left of the image with a rectangle for the visible part. It shows only while the view is zoomed beyond fit, and not beside the library view. A click on it (a press that does not move, inside the rectangle too) centres the view there, a drag moves the rectangle (pans), the wheel zooms by the main view's step around the spot (the spot becomes the centre). It follows every zoom, pan, frame change and window resize. In an unlinked Split Compare it follows the active half (rectangle white for A, blue for B). Same as the *Zoom navigator* setting. |
-| `w` | Filmstrip on or off (viewer mode, remembered, on by default). It does not depend on the AF panel (`i`); the *Strip* button in **⋯** and the *Filmstrip* setting do the same. |
+| `w` | Filmstrip on or off (viewer mode, remembered, on by default). It does not depend on the AF panel (`i`); the *Strip* button in **Options** and the *Filmstrip* setting do the same. |
 | `y` | The image tools column at the left of the image: each press goes to the next state, hidden, compact (icons), extended (icons with the name and the hotkey of each button; the column is about 190 px wide and the image area is that much narrower), then hidden again. The state is remembered. Its buttons' keys work in every state. Also the *Tools* button in the top bar. |
 | `z` | Cycles three zooms: Fit, then target fit (the followed target, the Subject or the AF box, fills about 80 % of the view, at most 250 %; skipped when there is no target or it would zoom in by less than 5 %), then 100 % centred on the target (the image centre with no target), then Fit again. The top-bar chip and the *Zoom* rail button name the step: `fit 17%`, `subject fit 64%` or `AF box fit 64%`, `100%`. A zoom of your own (wheel, `x`) leaves the cycle; the next `z` goes to Fit. Your saved zoom is not touched. Target fit and 100 % stay in their step when you move to another frame (target fit is fitted again to the new frame's target, so a bigger or smaller subject still fills about 80 % of the view; 100 % stays 100 %); only a zoom of your own goes back to the saved zoom on a frame switch. The target is: by default the AF box (on a frame without a single AF box, such as one with many in-focus points, nothing moves); in the Subject mode or with the Subject followed, the selected subject, or the AF box when the frame has none (see `l`). |
 | `x` | 200 % at the image centre. |
@@ -147,7 +147,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Labels* | No key; same switch as in Settings. |
 | *Fit* | Same as `z`: cycles fit, target fit and 100 %; its tip names the step it is in and the step it goes to. |
 | *Focus map* | Same as `g`. |
-| *Motion* (image-control bar, and under **⋯**) | Same as `d`. |
+| *Motion* (image-control bar, and under **Options**) | Same as `d`. |
 | *Pan Diff* | Same as `n`. Hidden until the experimental Pan Diff overlay is enabled in Settings. |
 | *Levels* | Same as `h`. |
 
