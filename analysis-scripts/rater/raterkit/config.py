@@ -220,6 +220,7 @@ def page_config(cfg):
         cards=[dict(key=c['key'], title=c['title'], hotkey=c['hotkey']) for c in cfg['cards']],
         info=[dict(field=x['field'], label=x.get('label', x['field']), digits=x['digits']) for x in cfg['info']],
         view=str(cfg['crop']['view']),
+        crop_policy=cfg['crop']['policy'],
         fit_margin=cfg['crop']['fit_margin'],
         levels=cfg['crop']['levels'],
         pinch=bool(cfg['crop']['pinch']),

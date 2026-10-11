@@ -24,6 +24,9 @@ ROW (keys of the dict of one frame):
               CSS class of the verdict line, e.g. sharp / soft), sub (small text), image (a PIL image, array, bytes or file
               path of the card visual), rank (optional, a within-band rank 0..1 for the strict pick rule)
   info        cards mode: dict of the config's info fields (iso, gamma, ...)
+  areas       optional list of (x0, y0, x1, y1, kind) boxes in the stored frame that the page's Area toggle (z) shows on the
+              crop: kind 'measure' is the measured area (the rest of the crop is dimmed), 'af' the camera's AF box (red
+              outline); without areas the zone is the measured area (policy subject: no area)
   highlight   optional image aligned to the frame (the stored frame size) or to the zone (the zone size), RGBA or L; it is
               cropped and rotated like the crop and saved as <n>_h.png
 
@@ -44,7 +47,12 @@ import numpy as np
 
 from . import config, crop, exclude
 
-SERVED_BLIND = {'idx', 'id', 'x', 'h'}  # keys an item of a blind round may have
+SERVED_BLIND = {
+    'idx',
+    'id',
+    'x',
+    'h',
+}  # x holds geometry only: size, zone, m (the Area toggle's boxes)  # keys an item of a blind round may have
 
 
 def parse_box(b):
@@ -83,12 +91,18 @@ def shuffle(rows, seed):
 def _job(job):
     """(n, source, box, orientation, crop table, img folder, highlight, cards, card_max) -> dict(n, x, h, cards): writes the
     files of one item (a process-pool worker)"""
-    n, source, box, ori, ct, img, hl, cards, card_max = job
+    n, source, box, ori, ct, img, hl, cards, card_max, areas = job
     r = crop.make(source, box, ori, ct, os.path.join(img, '%d_x.jpg' % n),
                   os.path.join(img, '%d_h.png' % n) if hl is not None else None, hl)  # fmt: skip
     for c in cards:
         if c.get('image') is not None:
             crop.save_card(c['image'], os.path.join(img, '%d_c%s.jpg' % (n, c['key'])), card_max, ct['quality'])
+    if areas is None:
+        areas = [] if ct['policy'] == 'subject' else [r['zone'] + ['measure']]
+    else:
+        areas = [b + [str(a[4])] for a in areas if (b := crop.box_in_crop(a[:4], r['win'], ori))]
+    if areas:
+        r['m'] = areas  # geometry only: the areas the Area toggle draws
     extra = dict(win=r.pop('win'), frame=r.pop('frame'))  # private: not part of the served item
     return dict(n=n, x=r, h=hl is not None, **extra)
 
@@ -155,7 +169,7 @@ def build(rows, cfg, force=False, jobs=6, registry=None, log=print):
     os.makedirs(img, exist_ok=True)
     ct = cfg['crop']
     todo = [(n, r['source'], r['box'], r['orientation'], ct, img, r.get('highlight') if cfg['highlight'] else None,
-             r['cards'], ct['card_max']) for n, r in enumerate(rows)]  # fmt: skip
+             r['cards'], ct['card_max'], r.get('areas')) for n, r in enumerate(rows)]  # fmt: skip
     if jobs > 1 and len(todo) > 1:
         with get_context('spawn').Pool(min(jobs, len(todo))) as P:
             res = {d['n']: d for d in P.imap_unordered(_job, todo, chunksize=2)}
@@ -175,7 +189,11 @@ def build(rows, cfg, force=False, jobs=6, registry=None, log=print):
             raise AssertionError('blind item carries %s' % sorted(set(it) - SERVED_BLIND))
         items.append(it)
     _dump(os.path.join(out, 'items.json'), dict(items=items))
-    _dump(os.path.join(out, 'config.json'), config.page_config(cfg))
+    # build: a token the page puts into every image URL, so a phone never shows a cached image of another round served on
+    # the same address and port (the image names repeat across rounds)
+    _dump(
+        os.path.join(out, 'config.json'), dict(config.page_config(cfg), build='%s-%x' % (cfg['name'], int(t0 * 1000)))
+    )
     _dump(os.path.join(out, 'server.json'), dict(host=cfg['server']['host'], port=cfg['server']['port']))  # private
     fields = []
     for r in rows:
