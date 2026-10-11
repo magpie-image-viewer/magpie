@@ -5122,9 +5122,10 @@ class H(BaseHTTPRequestHandler):
         says so: mode (the one shown), asked, fallback {to, why}. Subject: then the AF box. AF box: then the
         subject. AF+Subject: the AF box when the source found no subject, else the subject. Last, for every mode:
         the square at the image centre (mode centre), so the view is never empty while the library can run.
-        dec=raw (either path): measure the RAW's grey crop (the Scoring Tone grey of the RAW Box, rawcrop.box_grey, no
-        JPEG pixel) instead of the embedded JPEG's; the page asks for it by default. A file that is not a CR3 is read as
-        its JPEG; when a CR3's RAW cannot be decoded (no rawpy) the reply says so instead of falling back.
+        The RAW is measured by default (the Scoring Tone grey of the RAW Box, rawcrop.box_grey, no JPEG pixel); dec=jpeg
+        asks for the embedded JPEG's crop instead (no page button does). A file that is not a CR3 is always read as its
+        JPEG (the reply's dec is then jpeg); when a CR3's RAW cannot be decoded (no rawpy) the reply says so instead of
+        falling back.
         Every reply with a view (scores shown) carries merged: the headline score, the merged model's P(sharp) of
         the frame's AF box (the RAW Box and RAW Detail features, field/merged.py; the JPEG-only J5 without a RAW
         reading, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
@@ -5142,10 +5143,10 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        if q.get('dec') == 'raw' and not p.lower().endswith('.cr3'):
-            q = dict(
-                q, dec='jpeg'
-            )  # the page asks for the RAW decode by default; a file without a CR3 RAW is read as its JPEG
+        if q.get('dec') != 'jpeg' and p.lower().endswith('.cr3'):
+            q = dict(q, dec='raw')  # the RAW is the default decode (the scoring decode)
+        else:
+            q = dict(q, dec='jpeg')  # a file without a CR3 RAW is read as its JPEG
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)

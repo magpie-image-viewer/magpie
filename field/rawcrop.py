@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Grey crops of a CR3 frame made from the RAW sensor data instead of the embedded JPEG (the library view's RAW
-decode switch, field/libview.py).
+decode, field/libview.py).
 
 grey(path, R, ref) -> uint8 array: the luma of the RAW over the JPEG-pixel region R = (x0, y0, x1, y1), with the
 grey levels of ref (the embedded JPEG's grey crop of the same region), so the C++ library's grey-level gates and
