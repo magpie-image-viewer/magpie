@@ -345,7 +345,7 @@ def set_occ_reject(on):
 
 
 def set_parts(on):
-    """switch the experimental Part Stage (field/parts.py: eye, head and body of the subject, the Subject Fusion zone
+    """switch the Part Stage (field/parts.py: eye, head and body of the subject, the Subject Fusion zone
     taken from the first of them found) in this process; its version is part of a selection's stamp (tracked_stamp)"""
     parts.ENABLED = bool(on)
 
@@ -1229,7 +1229,7 @@ def subject_af_fallback():
 
 
 def auto_seed_setting():
-    """the Subject mode setting 'Auto Seed' (config.json auto_seed, default off): on, the Subject mode selects a subject
+    """the Subject mode setting 'AutoSubject' (config.json auto_seed, default off): on, the Subject mode selects a subject
     in every burst by itself (detector on a seed frame, then the track); off, a subject is selected only with T. The
     page runs the queue (index.html asKick); the server only keeps the choice"""
     v = load_config().get('auto_seed')
@@ -1949,7 +1949,7 @@ class Store:
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
-        # Part Stage: experimental, off until switched on in the settings page (config.json part_stage, POST /api/parts)
+        # Part Stage: off until switched on (the Detailed subject top-bar button, or the settings page; config.json part_stage)
         set_parts(bool(load_config().get('part_stage', False)))
         t0 = time.time()
         cache, own, nseeds, self.index = self._seed_rows(self.roots)
@@ -2554,7 +2554,7 @@ class Store:
         update_config(occluder_reject=subject_cpu.REJECT)
 
     def set_parts(self, on):
-        """switch the experimental Part Stage on or off (kept in config.json): its version is in the stamp of a
+        """switch the Part Stage on or off (kept in config.json): its version is in the stamp of a
         selection (tracked_stamp), so the selections made the other way are measured again when asked for"""
         set_parts(on)
         update_config(part_stage=parts.ENABLED)
@@ -2788,7 +2788,7 @@ DEFOCUSVIEWS = LRU(12)  # Defocus map layers of the last frames (GET /api/defocu
 DV_V = 'dv4'  # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
 DV_FILES = 64
 TRACKS = LRU(8)  # burst subject tracks and their measurements (POST /api/track; display only)
-# one frame's track measurement by everything it depends on (track_burst's frame_key): Auto Seed measures its seed
+# one frame's track measurement by everything it depends on (track_burst's frame_key): AutoSubject measures its seed
 # frame for the page at once, and the burst track that follows finds that frame here instead of measuring it again
 FRAME_MEAS = LRU(64)
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
@@ -3182,7 +3182,7 @@ def _state_rel(p):
 
 
 def tracked_counts():
-    """-> (selections in tracked.json, of them picked by Auto Seed (ov['auto'], set by POST /api/track auto:true))"""
+    """-> (selections in tracked.json, of them picked by AutoSubject (ov['auto'], set by POST /api/track auto:true))"""
     n = auto = 0
     for bursts in tracked_load().values():
         for ov in bursts.values() if isinstance(bursts, dict) else ():
@@ -3259,17 +3259,17 @@ def caches_info():
         dict(
             id='tracks',
             name='Subject tracks',
-            what='Selected subjects per burst (T and Auto Seed) with their measurements. Reset: Auto Seed runs again on the '
+            what='Selected subjects per burst (T and AutoSubject) with their measurements. Reset: AutoSubject runs again on the '
             'bursts it had filled',
             where=f'{_state_rel(TRACKED_PATH)} and memory',
-            entries=f'{nt} selections ({na} Auto Seed, {nt - na} by hand), {len(TRACKS.d)} in memory',
+            entries=f'{nt} selections ({na} AutoSubject, {nt - na} by hand), {len(TRACKS.d)} in memory',
             bytes=tb,
             buttons=[
                 dict(
                     id='tracks_auto',
                     label='Automatic tracks',
-                    tip='Drop the selections Auto Seed made; your own T selections stay',
-                    confirm=f'Remove the {na} selections made by Auto Seed?\n\nYour own T selections stay. Auto Seed '
+                    tip='Drop the selections AutoSubject made; your own T selections stay',
+                    confirm=f'Remove the {na} selections made by AutoSubject?\n\nYour own T selections stay. AutoSubject '
                     'selects the subject of those bursts again.',
                 ),
                 dict(
@@ -3377,10 +3377,10 @@ def mask_cover(mask, box, k, af, scale=4):
 
 def track_candidates(p, nn, af=None, motion_blobs=False):
     """the subject candidates on frame p for seeding the burst tracker: with the neural networks on and a model
-    installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or Auto Seed), else none
+    installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or AutoSubject), else none
     -> ([{id, src, box (image px), conf, cls [, cover]}], error text or ''). With the AF box af and a segmentation
     model, cover is the share of the AF box covered by the candidate's instance mask (mask_cover; the mask itself
-    is never kept). motion_blobs (the experimental Motion overlay is on; the T press only, never Auto Seed): the
+    is never kept). motion_blobs (the experimental Motion overlay is on; the T press only, never AutoSubject): the
     Pan Diff blobs of the burst join the candidates as src 'motion'"""
     cands = []
 
@@ -3505,7 +3505,7 @@ def _box_rule(pool):
 
 
 def autoseed_pick(cands, af):
-    """Auto Seed's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
+    """AutoSubject's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
     with how, or None. Without an AF box, the most confident candidate. Else three rules, in this order:
     1. Mask (candidates with cover, the share of the AF box under their instance mask; segmentation model only):
        when one covers at least AUTOSEED_COVER_MIN, the best coverage wins; candidates within AUTOSEED_COVER_TIE of
@@ -3538,9 +3538,9 @@ def autoseed_pick(cands, af):
 
 
 def autoseed_order(n, start=0, share=0.3):
-    """Auto Seed's seed frames for a burst of n frames, in the order to try them -> list of frame indices. The
+    """AutoSubject's seed frames for a burst of n frames, in the order to try them -> list of frame indices. The
     first is start (the AF-box frame, the first frame by default); the rest are spread evenly through the burst.
-    The list holds max(1, ceil(share * n)) frames, so Auto Seed stops after that share of the burst at most"""
+    The list holds max(1, ceil(share * n)) frames, so AutoSubject stops after that share of the burst at most"""
     if n <= 0:
         return []
     start = min(max(int(start), 0), n - 1)
@@ -3631,7 +3631,7 @@ def tracked_overlay(out, burst, fmap):
 def selected_frame(p, auto=True, tracked=None):
     """(the frame's entry of its burst's applied subject selection [p, level, rank, n, how, box, af_level, af_p,
     subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
-    auto=False: an automatic selection (Auto Seed) counts as none, for the AF box mode, where only a selection
+    auto=False: an automatic selection (AutoSubject) counts as none, for the AF box mode, where only a selection
     made with T replaces the AF box. tracked: the already loaded tracked.json (tracked_load()) of a caller that
     asks for many frames, so that the file is read once; None reads it"""
     d, name = os.path.dirname(p), os.path.basename(p)
@@ -3713,7 +3713,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)."""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; AutoSubject's picks only)."""
     t0 = time.perf_counter()
 
     def read(i):  # read on use: a burst's JPEGs are not all held in memory
@@ -3745,7 +3745,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         try:
             jpg, W, H = read(i)
             if nn and len(paths) == 1 and TRACK_MEASURE_JOBS > 1:
-                # one frame (Auto Seed's seed frame) has the pool to itself: the box measurement runs on a
+                # one frame (AutoSubject's seed frame) has the pool to itself: the box measurement runs on a
                 # second thread next to the subject's (they are independent; the subject's is dropped when
                 # the box measurement fails, as if it never ran)
                 fm = ex.submit(track.measure, paths[i], jpg, fr, box_i)
@@ -3793,7 +3793,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         if r.get('box') is None or not seed_cls or (nn and seed_cls[0] is None):
             return
         _, fk = frame_key(i, r['box'], seed_cls[0])
-        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (Auto Seed measured the seed frame)
+        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (AutoSubject measured the seed frame)
             spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0]))
 
     def run():
@@ -4403,7 +4403,7 @@ class H(BaseHTTPRequestHandler):
     def motion_seeds(d, fmap, name):
         """the seed boxes (full px, up to motion.MAX_SEEDS) of the Pan Diff target tracks of a window whose first frame
         is `name` in folder d, from what the viewer already has cached, never from a new detection run: the subject
-        selected in the frame's burst (T or Auto Seed, tracked.json), else the boxes of the frame's own subject
+        selected in the frame's burst (T or AutoSubject, tracked.json), else the boxes of the frame's own subject
         column (the subject stage of the AF-box mode; a ';'-joined list when the cache holds several). [] when there
         is none: the library then picks its own seed (motion.track)"""
         sel, _ = selected_frame(os.path.join(d, name), True)
@@ -4534,7 +4534,7 @@ class H(BaseHTTPRequestHandler):
     @staticmethod
     def motion_cands(d, fmap, names):
         """-> (cands, source): per frame of names [] or [[x0, y0, x1, y1]] in full px, the viewer's own subject box:
-        the selection of the frame's burst (T or Auto Seed, tracked.json), else the first valid box of the frame's
+        the selection of the frame's burst (T or AutoSubject, tracked.json), else the first valid box of the frame's
         subj_box column; never a new detection run. source: 'selection' | 'subject' | ''"""
         cands, src = [], ''
         with TRACKED_LOCK:
@@ -4789,7 +4789,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_autoseed(self):
         """POST /api/autoseed {p}: seed a subject selection for the burst of frame p without a click (the page's
-        Subject mode; Auto Seed in docs/viewer/ALGORITHMS.md). Seed frame: p when it has a single AF box, else the
+        Subject mode; AutoSubject in docs/viewer/ALGORITHMS.md). Seed frame: p when it has a single AF box, else the
         burst's first frame with one, else the burst's first frame; when that frame has no candidates, further
         frames spread evenly through the burst are tried (autoseed_order), at most ceil(30%) of the burst, and the
         first frame with candidates is the seed (file). Candidates: the detector's whole-frame
@@ -4907,7 +4907,7 @@ class H(BaseHTTPRequestHandler):
         with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its level), next to the stored AF-box
-        result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
+        result. auto (true from AutoSubject) marks the stored selection as picked automatically and, for the combined
         tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a level or a cache.
         With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
         Subject-mode measurement (track_subject): the zone of Subject Tiles is scored with the Fusion Score (Subject
@@ -4959,7 +4959,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
-        merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: Auto Seed's picks only
+        merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: AutoSubject's picks only
         key = (
             tuple(sig(x) for x in paths),
             tuple(int(round(v)) for v in box),
@@ -4989,7 +4989,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='the frame has no burst yet'), 409)
         ov = tracked_overlay(out, b, fmap)
         if q.get('auto'):
-            ov['auto'] = True  # picked by Auto Seed, not by the user
+            ov['auto'] = True  # picked by AutoSubject, not by the user
         with TRACKED_LOCK:
             t = tracked_load()
             cur = tracked_folder(t, d)
@@ -5736,7 +5736,7 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(ok=True, on=subject_af_fallback()))
 
     def post_autoseedset(self):
-        """POST /api/autoseedset {on}: switch Auto Seed (the Subject mode selecting a subject in every burst by itself) on or
+        """POST /api/autoseedset {on}: switch AutoSubject (the Subject mode selecting a subject in every burst by itself) on or
         off (config.json auto_seed). The page starts or cancels its queue; nothing cached changes"""
         n = self.clen(4096)
         if n is None:
@@ -5765,7 +5765,7 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(ok=True, on=subject_cpu.REJECT))
 
     def post_parts(self):
-        """POST /api/parts {on}: switch the experimental Part Stage (eye, head, body of the subject) on or off; 409 when
+        """POST /api/parts {on}: switch the Part Stage (eye, head, body of the subject) on or off; 409 when
         it is asked on and cannot run here (no onnxruntime or no part model in the models folder)"""
         n = self.clen(4096)
         if n is None:

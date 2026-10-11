@@ -543,7 +543,7 @@ def _run_region(jpg, R, det_long=None, first=False):
     REGION_MEMO_N calls are kept, keyed by what they depend on (the JPEG bytes by length and hash, the decoded
     region and scale, the input size and the session), and the same call again returns a copy of them: the model
     call is deterministic, so the result is the same (a selection's seed frame is detected on the same crop by
-    Auto Seed's measurement and by the tracker)"""
+    AutoSubject's measurement and by the tracker)"""
     det_long = det_long or DET_LONG
     long_ = max(R[2] - R[0], R[3] - R[1])
     sc = 1
