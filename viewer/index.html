@@ -461,8 +461,9 @@
     }
 
     @media (max-width: 1250px) {
+
       #toolbar .title,
-      #toolbar .title + .sep {
+      #toolbar .title+.sep {
         display: none;
       }
 
@@ -4782,7 +4783,8 @@
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <button id="t-aseed"
-        title="Auto Seed: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until Auto Seed is toggled again.">Auto Seed</button>
+        title="Auto Seed: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until Auto Seed is toggled again.">Auto
+        Seed</button>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
@@ -4999,8 +5001,8 @@
     <button id="t-dock" class="vonly"
       title="Dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
-    <button id="t-fd" class="vonly"
-      title="Focus distance: per-burst trace in the strip, own scale per burst">Focus distance</button>
+    <button id="t-fd" class="vonly" title="Focus distance: per-burst trace in the strip, own scale per burst">Focus
+      distance</button>
     <button id="t-fit" class="vonly" title="Zoom (Z): cycles fit, target fit and 100 %">Fit</button>
   </div>
   <div id="tip" role="tooltip"></div>
@@ -5020,43 +5022,66 @@
       <div class="hhead"><b>Keys</b><span class="note">keys work in both views unless tagged <i>grid</i> or
           <i>image</i> · <b>?</b> opens the details</span><button class="hx" title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
-      <div class="hnote"><div><b>Focus level</b>: the Fusion Score's P(sharp) cut at sharp ≥ <span class="h-lv0">0.67</span>, likely ≥ <span class="h-lv1">0.34</span>, unsure ≥ <span class="h-lv2">0.10</span>, else soft. <button class="hq" aria-expanded="false" title="More">?</button></div>
-        <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your own
-        grades. The level is the Fusion Score's P(sharp) cut at:
-        sharp (p ≥ <span class="h-lv0">0.67</span>), likely (≥ <span class="h-lv1">0.34</span>), unsure (≥ <span
-          class="h-lv2">0.10</span>), soft;
-        the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
-        the box has crisp edges; "beyond calibrated noise" = no crisp edge either, but the measured noise is above the
-        noise the Fusion Score was fitted on (σ ≤ <span class="h-nmax">6.4</span>), so the edge test cannot tell and the
-        frame gets no score (a scored frame above that noise is marked "extrapolated");
-        "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
-        soft (an automatic level only when the server runs with MAGPIE_WRONGPART=1; off by default).
-        No burst reference, so single frames compare. Motion blur is not separated.
-        Nothing finds the subject until you ask: turn on Auto Seed, or press T, select the subject (click a candidate or drag a box) and the
-        neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come from
-        the subject; Shift+T clears it).</div></div>
-      <div class="hnote"><div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject. <button class="hq" aria-expanded="false" title="More">?</button></div>
+      <div class="hnote">
+        <div><b>Focus level</b>: the Fusion Score's P(sharp) cut at sharp ≥ <span class="h-lv0">0.67</span>, likely ≥
+          <span class="h-lv1">0.34</span>, unsure ≥ <span class="h-lv2">0.10</span>, else soft. <button class="hq"
+            aria-expanded="false" title="More">?</button>
+        </div>
+        <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your
+          own
+          grades. The level is the Fusion Score's P(sharp) cut at:
+          sharp (p ≥ <span class="h-lv0">0.67</span>), likely (≥ <span class="h-lv1">0.34</span>), unsure (≥ <span
+            class="h-lv2">0.10</span>), soft;
+          the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
+          the box has crisp edges; "beyond calibrated noise" = no crisp edge either, but the measured noise is above the
+          noise the Fusion Score was fitted on (σ ≤ <span class="h-nmax">6.4</span>), so the edge test cannot tell and
+          the
+          frame gets no score (a scored frame above that noise is marked "extrapolated");
+          "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
+          soft (an automatic level only when the server runs with MAGPIE_WRONGPART=1; off by default).
+          No burst reference, so single frames compare. Motion blur is not separated.
+          Nothing finds the subject until you ask: turn on Auto Seed, or press T, select the subject (click a candidate
+          or drag a box) and the
+          neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come
+          from
+          the subject; Shift+T clears it).</div>
+      </div>
+      <div class="hnote">
+        <div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject.
+          <button class="hq" aria-expanded="false" title="More">?</button>
+        </div>
         <div class="hmore"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
-        camera's box;
-        <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass.
-        It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> button on the Subject mode
-        selects one in every burst by itself (the detected subject closest to the AF box). Without a selection a frame
-        shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
-        crosses the subject are left out and hatched red.
-        Levels in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected),
-        "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the levels
-        in Subject mode only, a selection made with T as well; AF box mode rates on the AF box.</div></div>
-      <div class="hnote rt"><div><b>Your grades</b> measure the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3, Soft 3–6, Very soft &gt; 6 px. <button class="hq" aria-expanded="false" title="More">?</button></div>
+          camera's box;
+          <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still
+          pass.
+          It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> button on the Subject mode
+          selects one in every burst by itself (the detected subject closest to the AF box). Without a selection a frame
+          shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
+          crosses the subject are left out and hatched red.
+          Levels in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile
+          rejected),
+          "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the
+          levels
+          in Subject mode only, a selection made with T as well; AF box mode rates on the AF box.
+        </div>
+      </div>
+      <div class="hnote rt">
+        <div><b>Your grades</b> measure the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3, Soft 3–6, Very soft &gt; 6 px.
+          <button class="hq" aria-expanded="false" title="More">?</button>
+        </div>
         <div class="hmore">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px,
-        Soft 3–6 px, Very soft &gt; 6 px
-        (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot and
-        the focus miss it means).
-        Tags 5–7 combine with a grade, which then means: no tag, the subject in the AF box; Motion, the size of the
-        motion blur;
-        Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with
-        Shift+click in the viewer.
-        They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with the
-        levels hidden (h) they are recorded as blind.</div></div>
+          Soft 3–6 px, Very soft &gt; 6 px
+          (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot
+          and
+          the focus miss it means).
+          Tags 5–7 combine with a grade, which then means: no tag, the subject in the AF box; Motion, the size of the
+          motion blur;
+          Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with
+          Shift+click in the viewer.
+          They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with
+          the
+          levels hidden (h) they are recorded as blind.</div>
+      </div>
     </div>
   </div>
 
