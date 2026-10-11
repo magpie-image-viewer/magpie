@@ -4932,7 +4932,7 @@
             viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
           </svg></button><button id="lt-fmap" data-tipt="Focus map"
-          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp). On a manual-focus stack frame it opens by itself as the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
+          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp). On a frame without an AF box (manual focus, a stack) it opens by itself as the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
           aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="5" height="5" />
@@ -4980,7 +4980,7 @@
   <div id="fpanel"></div>
   <div id="tmore">
     <button id="t-fmap" class="vonly"
-      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). On a manual-focus frame of a stack it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
+      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
     <button id="t-exif" class="vonly" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
@@ -6989,7 +6989,7 @@
         ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
-        ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red soft, green sharp, a white frame on the sharpest chunk. About 0.3 s per frame. On a manual-focus stack it becomes the Stack Map. Leave it off while rating blind.'],
+        ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red soft, green sharp, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
         ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
