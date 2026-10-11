@@ -1622,13 +1622,29 @@ class Cull:
             w.writerow([time.strftime('%Y-%m-%d %H:%M:%S'), src, str(dd), status])
 
     def culls(self, d=None):
-        """-> {file name: [dest folder names]} for folder d (or {path: [...]} for all)"""
+        """-> {file name: [dest folder names]} for folder d (or {path: [...]} for all). culls.csv names paths only, so
+        for folder d a copy counts only while it matches the file now at that path (copy_same): another card with the
+        same file names shows no copy marks"""
         with self.lock:
             out = {}
             for p, dests in self.by_path.items():
                 if d is None or os.path.dirname(p) == d:
-                    out[os.path.basename(p) if d else p] = sorted(os.path.basename(x) for x in dests)
+                    ds = [x for x in dests if d is None or self.copy_same(p, x)]
+                    if ds:
+                        out[os.path.basename(p) if d else p] = sorted(os.path.basename(x) for x in ds)
             return out
+
+    @staticmethod
+    def copy_same(src, dest):
+        """whether folder dest holds a copy of the file now at src: a file of that name with the same size and time
+        (as copy_into's 'already'). A dest folder that cannot be reached (an unplugged drive) keeps the copy"""
+        if not os.path.isdir(dest):
+            return True
+        try:
+            s, t = os.stat(src), os.stat(os.path.join(dest, os.path.basename(src)))
+        except OSError:
+            return False
+        return t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2
 
 
 read_head = cr3.read_head  # CR3 header bytes up to mdat, without the full JPEG
