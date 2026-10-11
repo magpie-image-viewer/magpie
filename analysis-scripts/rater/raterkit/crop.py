@@ -117,6 +117,26 @@ def window(box, ori, size, crop):
     return (cx0, cy0, cx0 + rw, cy0 + rh), [int(zx), int(zy), int(zw), int(zh)]
 
 
+def box_in_crop(box, win, ori):
+    """[x, y, w, h] in the displayed crop of window win (x0, y0, x1, y1, stored frame) with orientation ori of the box
+    (x0, y0, x1, y1) in the stored frame, clipped to the crop; None when nothing of it is inside (the inverse of to_frame)"""
+    cx0, cy0, cx1, cy1 = win
+    rw, rh = cx1 - cx0, cy1 - cy0
+    bx0, by0 = max(box[0] - cx0, 0), max(box[1] - cy0, 0)
+    bx1, by1 = min(box[2] - cx0, rw), min(box[3] - cy0, rh)
+    if bx1 <= bx0 or by1 <= by0:
+        return None
+    if ori == 'Rotate 270 CW':  # ROTATE_90: (x, y) -> (y, w - x)
+        x, y, w, h = by0, rw - bx1, by1 - by0, bx1 - bx0
+    elif ori == 'Rotate 90 CW':  # ROTATE_270: (x, y) -> (h - y, x)
+        x, y, w, h = rh - by1, bx0, by1 - by0, bx1 - bx0
+    elif ori == 'Rotate 180':
+        x, y, w, h = rw - bx1, rh - by1, bx1 - bx0, by1 - by0
+    else:
+        x, y, w, h = bx0, by0, bx1 - bx0, by1 - by0
+    return [int(round(x)), int(round(y)), int(round(w)), int(round(h))]
+
+
 def overlay_frame(hl, size, box):
     """the highlight as a transparent RGBA image of the stored frame: a highlight of the frame's size is used as it is, one
     of the zone's size is pasted at the zone, anything else is an error"""
