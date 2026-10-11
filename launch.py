@@ -1630,6 +1630,78 @@ def export_python(args):
     return py, None
 
 
+PART_MODELS = [  # the Part Stage's models (field/parts.py): file in the models folder, URL, SHA-256 of the file, source archive (url, SHA-256, member)
+    (
+        'rtmpose-m_body7_256x192.onnx',
+        'https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/'
+        'rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.zip',
+        'f7fbb6c5c11a1bb70f3d445e4ddec5d144ea89ad5649c081ef976f9b24a0b741',
+        '5c0a4bf67953e6d2ac43ce15e77dc9d5d354ae18430a47d2c5963a7bc5683e3c',
+    ),
+    (
+        'rtmpose-m_ap10k_256x256.onnx',
+        'https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/'
+        'rtmpose-m_simcc-ap10k_pt-aic-coco_210e-256x256-7a041aa1_20230206.zip',
+        '2d75445331cf2f21d6e164430f96ffa765cd874872965ae1736932dda03987f0',
+        '1cfd1c86e0d9e5d5f95178bcd95ee9a4e8386a624cd3c57519f27ff58cac7f28',
+    ),
+    (
+        'yunet_2023mar.onnx',
+        'https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx',
+        '',
+        '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
+    ),
+]
+
+
+def get_part_models(d):
+    """download the Part Stage models (PART_MODELS) into the models folder d, each checked against its SHA-256;
+    -> list of problems. RTMPose (OpenMMLab MMPose: the body7 person model and the AP-10K animal model) is
+    Apache-2.0, YuNet (OpenCV Zoo) is MIT; see NOTICE and docs/getting-started/DETECTOR.md"""
+    import tempfile
+    import urllib.request
+    import zipfile
+
+    def sha(path):
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for b in iter(lambda: f.read(1 << 20), b''):
+                h.update(b)
+        return h.hexdigest()
+
+    d.mkdir(parents=True, exist_ok=True)
+    problems = []
+    for name, url, zsha, msha in PART_MODELS:
+        dst = d / name
+        if dst.exists() and sha(dst) == msha:
+            note(f'{name}: already there')
+            continue
+        with tempfile.TemporaryDirectory(dir=d) as tmp:
+            got = Path(tmp) / 'dl'
+            try:
+                note(f'{name}: downloading {url}')
+                with urllib.request.urlopen(url, timeout=120) as r, open(got, 'wb') as f:
+                    shutil.copyfileobj(r, f)
+                if zsha:
+                    if sha(got) != zsha:
+                        problems.append(f'{name}: the downloaded archive does not match its SHA-256')
+                        continue
+                    with zipfile.ZipFile(got) as z:
+                        m = [n for n in z.namelist() if n.endswith('end2end.onnx')]
+                        if len(m) != 1:
+                            problems.append(f'{name}: no end2end.onnx in the archive')
+                            continue
+                        got = Path(z.extract(m[0], tmp))
+                if sha(got) != msha:
+                    problems.append(f'{name}: the model does not match its SHA-256')
+                    continue
+                shutil.move(str(got), str(dst))
+                note(f'{name}: done')
+            except Exception as e:
+                problems.append(f'{name}: {type(e).__name__}: {e}')
+    return problems
+
+
 def export_models(d, args):
     """download the YOLO11 weights and export the ONNX and ncnn models into d; -> list of problems"""
     note('the YOLO11 weights are AGPL-3.0 (or an Ultralytics enterprise license); see NOTICE')
@@ -1936,6 +2008,12 @@ def parse_args(argv):
         'without asking (otherwise it is asked on a terminal)',
     )
     ap.add_argument(
+        '--get-part-models',
+        dest='get_part_models',
+        action='store_true',
+        help='download the experimental Part Stage models (RTMPose person and animal, YuNet; about 110 MB) into the models folder',
+    )
+    ap.add_argument(
         '--no-detector', action='store_true', help='skip the detector: no install, start with --detector off'
     )
     ap.add_argument('--venv', help='virtual environment to use or create (default: see the description)')
@@ -2075,6 +2153,8 @@ def setup(args, modify):
             problems += export_models(mdir, args)
         elif not have_model(mdir):
             note('no model found; --get-models downloads and exports it (see docs/getting-started/DETECTOR.md)')
+        if args.get_part_models and not args.check_only:
+            problems += get_part_models(mdir)
 
     step('6. Summary')
     res = probe(py, 'off' if args.no_detector else 'on')

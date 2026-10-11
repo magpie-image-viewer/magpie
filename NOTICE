@@ -94,6 +94,12 @@ for this project. It reads the output of an exported model; it does not
 contain Ultralytics code.
 
 
+Part Stage models (optional, downloaded by launch.py --get-part-models, not part
+of this repository): RTMPose-m body7 and AP-10K from OpenMMLab MMPose (Apache-2.0)
+and YuNet from the OpenCV Zoo (MIT). The pre- and post-processing in field/parts.py
+is original code.
+
+
 Trademarks
 ==========
 

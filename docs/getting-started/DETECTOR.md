@@ -120,3 +120,11 @@ py -3.14 launch.py --get-models D:\photos\cr3
 ```
 
 For a DirectX 12 GPU, install `onnxruntime-directml` into the viewer's environment before you run the launcher. The launcher installs plain `onnxruntime` only when no onnxruntime package is there.
+
+## Part Stage models (experimental)
+
+The Part Stage (Settings, Experimental, *Eye / head / body parts (Subject)*) needs three small ONNX models in the models folder. `python launch.py --get-part-models` downloads them and checks each SHA-256. onnxruntime runs them on the CPU. Birds need no model: the sharplib eye detector is used.
+
+- `rtmpose-m_body7_256x192.onnx` (person pose, OpenMMLab MMPose RTMPose-m body7, Apache-2.0): URL and hashes in `PART_MODELS` in `launch.py`.
+- `rtmpose-m_ap10k_256x256.onnx` (mammal pose, RTMPose-m AP-10K, Apache-2.0): URL and hashes in `PART_MODELS` in `launch.py`.
+- `yunet_2023mar.onnx` (face and eye points, OpenCV Zoo YuNet, MIT): URL and hash in `PART_MODELS` in `launch.py`.
