@@ -5305,7 +5305,8 @@
       'br8', 'camburst', 'ext', 'ismode', 'afsees', 'br9', 'temp', 'poweron', 'lensdrive', 'exitpupil', 'blackout'];
     const RX = {
       order: [].concat(store.get('ui.rorder', [])), hidden: [].concat(store.get('ui.rhidden', [])), lvl: store.get('ui.rlevel', {}) || {},
-      edit: false, prev: 0, dragId: null
+      edit: false, prev: 0, dragId: null,
+      menuWas: false   // the EXIF editor was open when Options opened (Options closes it); Edit EXIF rows then only closes
     };
     const rxIsBr = id => /^br\d+$/.test(id), rxField = id => RXF.find(f => f.id === id);
     const rxCustom = () => RX.order.length > 0;
@@ -7036,7 +7037,7 @@
     }
     function uiMenuToggle(open) {
       const m = $('#tmore'), o = open ?? !m.classList.contains('open');
-      if (o) overlayCloseOthers('tmore');
+      if (o) { RX.menuWas = RX.edit; overlayCloseOthers('tmore'); }
       m.classList.toggle('open', o);
       if (o) { const r = $('#t-more').getBoundingClientRect(); m.style.top = (r.bottom + 2) + 'px'; m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px'; }
     }
@@ -7058,7 +7059,7 @@
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
       ['shutter', 'exp', 'Shutter', fr => `${shutter(fr.exp_s)} · ${esc(fr.ShutterMode)}`],
       ['apiso', 'exp', 'Aperture / ISO', fr => `f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}`],
-      ['lens', 'exp', 'Lens', fr => `${esc(fr.LensModel)} @ ${fmt(fr.fl, 0, ' mm')}${rxNone(fr.Extender) ? '' : ` + ${esc(String(fr.Extender).replace(/^Extender /, ''))}`}`],
+      ['lens', 'exp', 'Lens', fr => `${esc(fr.LensModel)} @ ${fmt(fr.fl, 0, ' mm')}${rxNone(fr.Extender) || /extender/i.test(fr.LensModel) ? '' : ` + ${esc(String(fr.Extender).replace(/^Extender /, ''))}`}`],
       ['is', 'exp', 'IS', fr => `${esc(fr.ImageStabilization)}${rxNone(fr.ImageStabilizationMode) ? '' : ` · ${esc(String(fr.ImageStabilizationMode).toLowerCase())}`}`],
       ['drive', 'exp', 'Drive', fr => esc(fr.ContinuousDrive)],
       ['pstyle', 'exp', 'Picture style', fr => `${esc(fr.PictureStyle)} · sharpness ${esc(fr.Sharpness)}`],
@@ -7254,6 +7255,9 @@
     function legendHtml() {
       return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
     }
+    // the focus-distance source (meta.focus_mm fd_src) as text: 0x4058 is the lens's own focus report, not a Canon tag to read
+    const FDSRC = { '0x4058': 'lens focus tag', 'bracket': 'focus bracket midpoint', 'bracket-inf': 'bracket open to infinity', 'olympus': 'lens focus info', 'none': 'no source' };
+    const fdSrc = s => esc(FDSRC[s] ?? s ?? '');
     function afPanel(fr) {
       const el = $('#afpanel');
       ratePaint(fr && fr.file ? fr : null);
@@ -7278,7 +7282,7 @@
         ]), `${kindLabel(fr)}${fin(fr.box_size_img) ? ' \u00b7 ' + fmt(100 * fr.box_size_img, 1, ' %') : ''}`) +
         sect('fd', 'Focus distance', kv([
           ['At exposure (lag-corrected)', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 3, ' m') : '–'],
-          ['Tag / bracket', `${fin(fr.fd_mm) ? fmt(fr.fd_mm / 1000, 3, ' m') : '–'} · ${fmt(fr.fd_lo, 2)}–${fmt(fr.fd_hi, 2)} m (${esc(fr.fd_src)})`],
+          ['Tag / bracket', `${fin(fr.fd_mm) ? fmt(fr.fd_mm / 1000, 3, ' m') : '–'} · ${fmt(fr.fd_lo, 2)}–${fmt(fr.fd_hi, 2)} m (${fdSrc(fr.fd_src)})`],
           ['Depth of field', (fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)) + (fin(fr.coc_mm) ? ` (CoC ${fmt(fr.coc_mm * 1000, 1, ' µm')})` : '')],
           ['Magnification', fin(fr.mag) ? `1:${fmt(1 / fr.mag, fr.mag > 0.1 ? 2 : 0)} · f/${fmt(fr.fnum, 1)} acts as f/${fmt(fr.fnum * (1 + fr.mag), 1)}` : unkOptics(fr)],
           ['Sensor / pitch', fin(fr.sensor_mm) && fin(fr.img_w) && fin(fr.img_h) ? `${fmt(fr.sensor_mm, 1, ' mm')} diagonal · ${fmt(1000 * fr.sensor_mm / Math.hypot(fr.img_w, fr.img_h), 2, ' µm')} pitch` : undefined],
@@ -7376,6 +7380,7 @@
     }
     function closeViewer() {
       if (CMP.on) cmpToggle(false);
+      UI.edit = '';                         // leaving the view ends the AF panel's Edit rows, as Done does
       S.mode = 'browse';
       $('#viewer').classList.remove('open');
       document.documentElement.classList.remove('inview');
@@ -9376,7 +9381,7 @@
           const lo = i ? m[i - 1] : [0, 0], hi = i < 3 ? m[i] : ['inf', 'inf'];
           return `<tr style="--c:${RATE[g.key].col}"><td>${esc(g.name)}</td><td>${cell(lo[0], hi[0], 'in front')}</td><td>${cell(lo[1], hi[1], 'behind')}</td></tr>`;
         }).join('');
-        miss = `<div class="bn">Focus missed by, at <b>${fmt(o.fl, 0)} mm f/${fmt(o.fnum, 1)}, ${fmt(o.fd_m, 2)} m</b> (${esc(o.fd_src)}):</div>` +
+        miss = `<div class="bn">Focus missed by, at <b>${fmt(o.fl, 0)} mm f/${fmt(o.fnum, 1)}, ${fmt(o.fd_m, 2)} m</b> (${fdSrc(o.fd_src)}):</div>` +
           `<table class="ms">${rows}</table>` + bsDof(o, w);
       } else miss = `<div class="bn">Focus miss not shown: ${esc(o.reason)}. The grades are blur sizes in px at 100 %.</div>`;
       const pit = `pixel pitch ${fmt(d.pitch_um, 2)} µm, ${esc(d.pitch_src)}`;
@@ -11589,7 +11594,7 @@
       $('#ticks').onclick = e => { const i = e.target.closest('i[data-k]'); if (i) select(+i.dataset.k, true); };
       $('#t-back').onclick = e => { e.currentTarget.blur(); closeViewer(); };
       $('#t-copy').onclick = () => cullKeyC({ repeat: false });
-      $('#t-exed').onclick = () => rxOpen(!RX.edit);
+      $('#t-exed').onclick = () => rxOpen(!RX.edit && !RX.menuWas);   // Options had closed an open editor: this click leaves it closed
       $('#t-fit').onclick = e => { e.currentTarget.blur(); viewFit(); };
       // the image controls bar: the same actions as their keys (T, Shift+T, L, M, 0, G, H)
       const lt = (id, f) => { $('#lt-' + id).onclick = e => { e.currentTarget.blur(); f(); tbSync(); }; };
@@ -11723,7 +11728,7 @@
         const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-          Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
+          Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
           q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
           i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
