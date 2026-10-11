@@ -135,49 +135,6 @@
       border-color: var(--sel);
     }
 
-    #qchips {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    #qchips:empty {
-      display: none;
-    }
-
-    .qchip {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-      padding: 0 5px;
-    }
-
-    .qchip .tbi {
-      margin-right: 0;
-    }
-
-    .qchip .qm {
-      font-size: 11px;
-    }
-
-    .qchip.q-grey .tbi {
-      opacity: .45;
-    }
-
-    .qchip.q-hide {
-      background: var(--sel2);
-      border-color: var(--sel);
-    }
-
-    #fpanel .qs {
-      margin-left: 6px;
-      padding: 0 4px;
-    }
-
-    #fpanel .qs .tbi {
-      margin-right: 0;
-    }
-
     #fpanel {
       position: fixed;
       top: 35px;
@@ -4805,8 +4762,7 @@
           <option value="rejected">Culling: rejected</option>
           <option value="unmarked">Culling: not marked</option>
         </select></label>
-      <button id="t-qshow" class="noview" title="Quick filter: show this section as a chip in the top bar"><svg class="tbi" aria-hidden="true"><use href="#ic-speedo" /></svg></button>
-      <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button><span id="qchips"></span>
+      <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <button id="t-aseed"
         title="Auto Seed: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until Auto Seed is toggled again.">Auto Seed</button>
@@ -5488,7 +5444,7 @@
     const levelOf = fr => (fr && fr.level) || 'nodata';
     const S = {
       dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
-      ready: false, blind: false, showScores: true, filter: 'all', xf: {}, qst: {}, rates: new Map(),
+      ready: false, blind: false, showScores: true, filter: 'all', xf: {}, rates: new Map(),
       order: [], rev: 0, state: null, det: null, tDelta: 0,   // progressive analysis: frame order, revision, pass states
       culls: new Map(),    // file -> [cull folders it was copied to]
       // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
@@ -5953,7 +5909,7 @@
       FW.tok++; FW.loading = false; FW.d = null; FW.dir = null;   // the Fusion weights card keeps no preview of the old folder (it loads again when the Library View shows it)
       if (S.mode === 'view') closeViewer();
       S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
-      S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {}; S.qst = {};
+      S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
       S.files = []; S.list = []; S.view = []; S.loading = true;
       TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear(); bmReset();
@@ -6174,16 +6130,9 @@
       }
       return true;
     }
-    // the quick sections (speedometer toggle, 'show' = the Show select): their picks show as a chip in the top bar, and
-    // each chip has a state per folder (S.qst): off = ignored, grey = frames stay in the view (greyed(fr)), hide = filters as usual
-    const QS = new Set(store.get('quick', []));
-    const QS_NEXT = { off: 'grey', grey: 'hide', hide: 'off' }, QS_MARK = { off: '○', grey: '◐', hide: '●' };
-    const qsOf = id => S.qst[id] || 'hide';
-    // the frames the toolbar filters let through: the Show select and the EXIF filters (Filter button) together;
-    // a quick Show that is off or grey removes no frame here
+    // the frames the toolbar filters let through: the Show select and the EXIF filters (Filter button) together
     function viewOf() {
-      const sh = !QS.has('show') || qsOf('show') === 'hide';
-      return S.filter === 'all' && !xfActive() ? S.list.slice() : S.list.filter(fr => (!sh || passes(fr)) && passesX(fr));
+      return S.filter === 'all' && !xfActive() ? S.list.slice() : S.list.filter(fr => passes(fr) && passesX(fr));
     }
     // ---------- EXIF filters ----------
     // Sections: OR inside a section, AND across sections. A frame without the field (not analysed yet) fails an
@@ -6251,22 +6200,12 @@
     const xfOn = (d, st) => [...st].filter(k => !(d.blind && d.blind(k) && !scoresOn()));
     function passesX(fr) {
       for (const d of XF) {
-        if (QS.has(d.id) && qsOf(d.id) !== 'hide') continue;   // a quick section that is off or grey removes no frame here
-        if (xfFails(d, fr)) return false;
+        const st = S.xf[d.id];
+        if (!st || !st.size || (d.rt && !RT.on)) continue;
+        const on = xfOn(d, st), ks = xfKeys(d, fr).map(String);
+        if (on.length && !on.some(k => ks.includes(k))) return false;
       }
       return true;
-    }
-    // true when the section's picks are set and the frame has none of them (a frame without the field fails)
-    function xfFails(d, fr) {
-      const st = S.xf[d.id];
-      if (!st || !st.size || (d.rt && !RT.on)) return false;
-      const on = xfOn(d, st), ks = xfKeys(d, fr).map(String);
-      return on.length > 0 && !on.some(k => ks.includes(k));
-    }
-    // export: true when fr fails a quick section in the grey state (or the quick Show in grey); the grey look itself is not drawn here
-    function greyed(fr) {
-      for (const d of XF) if (QS.has(d.id) && qsOf(d.id) === 'grey' && xfFails(d, fr)) return true;
-      return QS.has('show') && qsOf('show') === 'grey' && S.filter !== 'all' && !passes(fr);
     }
     // the options of one section over the whole folder: [{k, n, lo, hi}] in order (order list, else numeric keys ascending, text keys sorted)
     function xfOptions(d) {
@@ -6289,7 +6228,6 @@
     function xfRender() {
       const n = xfCount(), b = $('#fbtn');
       b.textContent = n ? `Filter · ${n}` : 'Filter'; b.classList.toggle('on', n > 0);
-      qchipsRender();
       const p = $('#fpanel');
       if (!p.classList.contains('open')) return;
       let h = `<div class="fh"><b>Filter by EXIF</b><button data-xclear="1"${n ? '' : ' disabled'}>Clear</button><button data-xclose="1">×</button></div>`;
@@ -6297,8 +6235,7 @@
         if (d.rt && !RT.on) continue;
         const os = xfOptions(d), st = S.xf[d.id] || new Set();
         if (!os.length) continue;
-        const qn = QS.has(d.id);
-        h += `<div class="fs${os.length < 2 ? ' one' : ''}"><span>${d.name}</span><button class="qs${qn ? ' on' : ''}" data-qs="${d.id}" aria-pressed="${qn}" title="Quick filter: show this section as a chip in the top bar"><svg class="tbi" aria-hidden="true"><use href="#ic-speedo" /></svg></button>` + os.map(o => {
+        h += `<div class="fs${os.length < 2 ? ' one' : ''}"><span>${d.name}</span>` + os.map(o => {
           const bl = d.blind && d.blind(o.raw) && !scoresOn();   // greyed and off while the scores are hidden (h)
           return `<label class="fc${bl ? ' blind' : ''}"${bl ? ' title="Hidden while the scores are hidden (h)"' : ''}><input type="checkbox" data-x="${d.id}" data-k="${esc(o.k)}"${st.has(o.k) ? ' checked' : ''}${os.length < 2 || bl ? ' disabled' : ''}>${esc(d.label(o.raw, o))} <i>${o.n}</i></label>`;
         }).join('') + '</div>';
@@ -6309,36 +6246,8 @@
     }
     function xfChange(id, k, on) {
       const st = S.xf[id] || (S.xf[id] = new Set());
-      if (on && !st.size) S.qst[id] = 'hide';   // the first pick of a section starts its chip at hide
       on ? st.add(k) : st.delete(k);
       xfApply();
-    }
-    // the speedometer toggle of a section (panel header, or #t-qshow for 'show'): entering quick starts at hide, leaving quick re-filters
-    function qsToggle(id) {
-      const was = QS.has(id);
-      if (was) QS.delete(id); else { QS.add(id); S.qst[id] = 'hide'; }
-      store.set('quick', [...QS]);
-      if (was) buildView(S.view[S.sel]?.file); else xfRender();
-    }
-    // the section name and the picked labels of one quick section; null when it has no selection to show
-    function qsPicks(id) {
-      if (id === 'show') { const f = $('#filter'); return S.filter === 'all' ? null : { name: 'Show', picks: [f.options[f.selectedIndex].textContent] }; }
-      const d = XF.find(x => x.id === id), st = S.xf[id];
-      if (!d || !st || !st.size || (d.rt && !RT.on)) return null;
-      const os = xfOptions(d);
-      return { name: d.name, picks: [...st].map(k => { const o = os.find(x => x.k === String(k)); return o ? d.label(o.raw, o) : String(k); }) };
-    }
-    // the top bar chips: one per quick section with a selection, in the order Show then the XF sections; the toggle of #t-qshow shows its state
-    function qchipsRender() {
-      $('#t-qshow').classList.toggle('on', QS.has('show'));
-      let h = '';
-      for (const id of ['show', ...XF.map(d => d.id)]) {
-        const q = QS.has(id) && qsPicks(id);
-        if (!q) continue;
-        const st = qsOf(id);
-        h += `<button class="qchip q-${st}" data-qc="${id}" title="${esc(`${q.name}: ${q.picks.join(', ')} · ${st}`)}"><svg class="tbi" aria-hidden="true"><use href="#ic-q-${id}" /></svg><span class="qm">${QS_MARK[st]}</span></button>`;
-      }
-      $('#qchips').innerHTML = h;
     }
     function xfApply() {
       buildView(S.view[S.sel]?.file);
@@ -11916,18 +11825,9 @@
       };
       $('#fpanel').addEventListener('change', e => { const c = e.target; if (c.dataset.x) xfChange(c.dataset.x, c.dataset.k, c.checked); });
       $('#fpanel').addEventListener('click', e => {
-        const q = e.target.closest('[data-qs]');
-        if (q) qsToggle(q.dataset.qs);
-        else if (e.target.dataset.xclear) { S.xf = {}; xfApply(); }
+        if (e.target.dataset.xclear) { S.xf = {}; xfApply(); }
         else if (e.target.dataset.xclose) $('#fpanel').classList.remove('open');
       });
-      $('#t-qshow').onclick = e => { e.currentTarget.blur(); qsToggle('show'); };
-      $('#qchips').addEventListener('click', e => {
-        const c = e.target.closest('[data-qc]'); if (!c) return;
-        S.qst[c.dataset.qc] = QS_NEXT[qsOf(c.dataset.qc)]; c.blur();
-        buildView(S.view[S.sel]?.file);
-      });
-      qchipsRender();
       document.addEventListener('mousedown', e => { if (!e.target.closest('#fpanel, #fbtn')) $('#fpanel').classList.remove('open'); });
       $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
       const grid = $('#grid');
