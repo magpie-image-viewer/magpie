@@ -4715,10 +4715,8 @@
           <option class="rt" value="nopoint">Rated by me: wrong part / no subject, no point</option>
         </select></label>
       <span class="sep noview"></span>
-      <span class="seg"><span class="lbl keep">Rating [M]</span><button id="t-mbox"
-          title="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF
-          box</button><button id="t-msub"
-          title="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
+      <button id="t-aseed"
+        title="Auto Seed: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until Auto Seed is toggled again.">Auto Seed</button>
       <span class="sep noview"></span>
       <span class="sep noview"></span>
       <button id="t-trk"
@@ -5723,7 +5721,6 @@
     }
     function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); ratePaint(); }
     function modeUI() {
-      for (const m of ['box', 'sub']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
       ratePaint();
     }
     // the Rating button of the image tools (M): one button, its icon, name and tip follow the mode in use
@@ -10711,7 +10708,7 @@
     // into the tip of every matching button as "Name (K): what it does" (title, or data-tip for the custom #tip popup),
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
-      ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
+      ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-set', 'O'], ['#t-help', '?'],
       ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
@@ -10873,7 +10870,7 @@
         ob.dataset.tipt = 'Subject display: ' + S.subjMode;
         ob.dataset.tip = `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.');
       }
-      ratePaint(); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
+      ratePaint(); on('t-aseed', ASET.on);
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) {
         const can = ftAvail(fr).includes('subj') || burstSubj(fr), sub = fe.t === 'subj', ovr = !!V.ft;
@@ -11361,8 +11358,6 @@
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
-      const ast = 'Subject mode: select a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst), when you switch to the Subject mode, open a folder or new bursts arrive. Off (default): nothing looks for subjects until you press T, and bursts without a selection show the level of their AF box (see the setting above). Switching it off stops a running queue. Saved in the viewer config';
-      b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the Rated by me filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
@@ -11560,7 +11555,6 @@
         if (d.rt) return switchRT(d.rt === '1');
         if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
         if (d.sf) return switchSF(d.sf === '1');
-        if (d.as) return switchAS(d.as === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
         if (d.subjmode) return subjModeSet(d.subjmode);
@@ -11664,7 +11658,10 @@
       const [code, j] = await postJSON('/api/autoseedset', { on });
       if (code !== 200 || !j.ok) return toast(j.error || `Auto Seed: HTTP ${code}`, true);
       ASET.on = !!j.on;
-      asSetting();
+      // Auto Seed decides the rating mode: setRating runs asMode (the queue starts or is cancelled), else asSetting does that
+      if (S.rmode !== (ASET.on ? 'sub' : 'box')) setRating(ASET.on ? 'sub' : 'box');
+      else asSetting();
+      tbSync();
       toast(ASET.on ? (S.rmode === 'sub' ? 'Auto Seed on: the Subject mode selects a subject in every burst by itself' : 'Auto Seed on: it starts when you switch to the Subject mode')
         : 'Auto Seed off: only T selects a subject');
       if (S.dir) refresh();
@@ -11738,8 +11735,7 @@
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
-      $('#t-mbox').onclick = e => { setRating('box'); e.currentTarget.blur(); };
-      $('#t-msub').onclick = e => { setRating('sub'); e.currentTarget.blur(); };
+      $('#t-aseed').onclick = e => { e.currentTarget.blur(); if (ASET.on || confirm('Subject recognition can take a lot of time and might not produce the best subject masks. Are you sure you want to proceed?')) switchAS(!ASET.on); };
       modeUI();
       document.addEventListener('click', e => {
         const b = e.target.closest('.rate button');
