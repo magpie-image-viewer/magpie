@@ -510,9 +510,13 @@ def _demosaic(m, cfa):
     return R, G, B
 
 
-def luma(path, R):
-    """linear luma (float32, about 0..1) of the RAW over the JPEG-pixel region R = (x0, y0, x1, y1)"""
-    m0 = _measure(_frame(path))
+def luma(path, R, plane_mask=15, black=None):
+    """linear luma (float32, about 0..1) of the RAW over the JPEG-pixel region R = (x0, y0, x1, y1). plane_mask: the
+    crxfast plane mask (15: full decode; 15 | PRUNE_HF: the pruned decode, about 3 x faster, used by box_grey). black:
+    the frame's four black levels in info() order (R, G1, G2, B) when the caller measured them on its own read of the
+    margin rows (rawfeat.measure_rows); None: the dark strip is measured here (one more decode of the margin rows)"""
+    f0 = _frame(path)
+    m0 = f0.meta if black is not None else _measure(f0)
     cl, ct, cw, chh = m0['crop']
     x0, y0, x1, y1 = R
     if not (0 <= x0 < x1 <= cw and 0 <= y0 < y1 <= chh):
@@ -521,14 +525,15 @@ def luma(path, R):
     W, H = m0['size']
     if sx0 < 0 or sy0 < 0 or sx1 > W or sy1 > H:
         raise Unavailable('the region reaches the edge of the sensor data')
-    f, win = _window(path, sx0, sy0, sx1, sy1)
-    meta = _measure(f)  # the backend that decoded the window
+    f, win = _window(path, sx0, sy0, sx1, sy1, plane_mask=plane_mask)
+    meta = f.meta if black is not None else _measure(f)  # the backend that decoded the window
+    bl = meta['black'] if black is None else np.array([black[0], black[1], black[3], black[2]], np.float32)
     ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
     cfa = meta['ph'][ys[:, None], xs[None, :]]
     m = win.astype(np.float32)
-    black = meta['black'][:3][cfa]  # per-colour black (the two greens share one here)
-    gain = meta['wb'][cfa] / (meta['white'] - meta['black'].mean())
-    m = np.maximum(m - black, 0) * gain
+    bk = bl[:3][cfa]  # per-colour black (the two greens share one here)
+    gain = meta['wb'][cfa] / (meta['white'] - bl.mean())
+    m = np.maximum(m - bk, 0) * gain
     r, g, b = _demosaic(m, cfa)
     M = meta['rgb_cam']
     wy = np.array([0.299, 0.587, 0.114], np.float32) @ M  # luma weights of camera RGB via sRGB
@@ -563,3 +568,22 @@ def grey(path, R, ref):
         raise Unavailable(f'the RAW crop is {y.shape}, the JPEG crop {ref.shape}')
     xp, fp = tone_curve(y, ref)
     return np.clip(np.rint(np.interp(y, xp, fp)), 0, 255).astype(np.uint8)
+
+
+TONE_MID = 0.18  # linear luma the median of the window is moved to before the sRGB gamma (tone_m)
+
+
+def tone_m(y):
+    """uint8 grey of linear luma y without any JPEG: a gain that puts the median of y at TONE_MID, then the sRGB
+    gamma, rounded to 0..255 (the Scoring Tone, variant M of the raw-first spike). The gain is per window, so the
+    grey scale of a frame does not depend on its exposure"""
+    v = np.clip(y * (TONE_MID / max(float(np.median(y)), 1e-6)), 0.0, 1.0)
+    v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1 / 2.4) - 0.055)
+    return np.clip(np.rint(255 * v), 0, 255).astype(np.uint8)
+
+
+def box_grey(path, R, black=None):
+    """uint8 grey crop of the RAW over the JPEG-pixel region R, from the pruned decode (PRUNE_HF), a full-resolution
+    Malvar-He-Cutler demosaic and the camera-matrix luma, with the Scoring Tone: what the library measures for the
+    RAW box features (rawgate.box_features). No JPEG is read. black as in luma()"""
+    return tone_m(luma(path, R, plane_mask=15 | PRUNE_HF, black=black))

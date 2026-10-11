@@ -14,12 +14,11 @@ pixels the cpp box backend measured, and turns what the library returns into JSO
 The noise blocks and the steepness tiles go into the JSON (the page draws them), with the per-offset medians,
 the model terms and the stored row's values for comparison.
 
-Headline. The view's headline score is the merged model's P(sharp) (field/merged.py, merged_view): the five
-JPEG features of the stored row and the burst focus score with the two RAW features of the AF box
-(raw_features, one crxfast/rawpy window decode plus field/rawfeat_cpp.py), with the noise interaction (the
-stored row's fa_sn). It does not depend on the JPEG/RAW decode switch. With the noise gate off for the frame, the
-JPEG noise unknown, or without the RAW features (not a CR3, no RAW decoder, a box too small) it is the JPEG-only
-model J5, and the reply says why. The library p of the
+Headline. The view's headline score is the merged model's P(sharp) (field/merged.py, merged_view): the RAW Box
+features of the AF box (the library's features of the RAW grey image, stored as rb_*), the RAW Detail and Edge Width
+readings (raw_features, one crxfast window decode plus field/rawfeat_cpp.py), with the noise interaction (the
+RAW noise rb_sn). It does not depend on the JPEG/RAW decode switch. Without the RAW readings (not a CR3, no RAW
+decoder, a box under 32 px) it is the JPEG-only model J5, and the reply says why. The library p of the
 current decode stays as a secondary value.
 
 Region. fastframe.analyse (the cpp backend) decodes a region with an even origin that holds the AF box plus
@@ -609,14 +608,13 @@ def centre_box(W, H):
 
 def _grey(jpg, R, raw):
     """the grey crop the library analyses over region R: the embedded JPEG's luma, or with raw (the CR3 path) the
-    RAW's luma on the JPEG's grey scale (field/rawcrop.py)"""
-    crop = tjdec.decode_gray(jpg, R)
+    RAW's own grey, the one the RAW Box scores (the Scoring Tone, field/rawcrop.py box_grey; no JPEG pixel)"""
     if raw:
         try:
-            crop = rawcrop.grey(raw, R, crop)
+            return rawcrop.box_grey(raw, R)
         except rawcrop.Unavailable as e:
             raise Unavailable(f'RAW decode: {e}')
-    return crop
+    return tjdec.decode_gray(jpg, R)
 
 
 def analyse(row, jpg, centre=False, raw=None, path=None):
@@ -693,8 +691,8 @@ def raw_features(path, row):
 
 def raw_for_view(path, row):
     """(RAW features or None, why not) for merged_view: the ones the analysis pass stored in the row, or, for a
-    row the pass did not gate (another backend, an older row), computed now when the noise gate
-    (rawgate.gate) is on; a gated-off frame is not decoded"""
+    row the pass did not read (another backend, an older row), computed now (every CR3 frame is read from its RAW:
+    rawgate.gate has no threshold since GATE_V g8)"""
     rawf, why = rawgate.stored(row)
     if rawf or why:
         return rawf, why
@@ -709,36 +707,41 @@ def raw_for_view(path, row):
 
 def merged_view(fr, row, rawf, why_raw=None, uw=None):
     """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
-    the same whichever decode the view measures. fr: the frame's scored row (iso; af_mode; fa_p for
-    other backends); row: its stored row (fa_tile75, fa_sn, and fa_p: the
-    library's box-only p of a cpp row, cppmodel.lib_level, so the detector's subject stage does not move it; the
-    scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
-    -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, fa_sn, why (J5 only), raw (the RAW features and their
-    timings, or None), version, mine (the user's fusion weights were applied)); uw: the user's fusion weights (balance per noise band, field/fusion_user.py) or None; None when the frame has no single AF box, no library p or no measurable edge tile (merged.no_edge)"""
+    the same whichever decode the view measures. fr: the frame's scored row (iso; af_mode); row: its stored row (the
+    lib_* features of the JPEG box and the rb_* features of the RAW Box, cppmodel.scoring_box says which box the
+    score reads); rawf: raw_features() or rawgate.stored() or None, with why_raw saying why not; a rawf computed
+    now carries the RAW Box under 'rb', which stands in for the row's rb_* columns; uw: the user's fusion balance per noise
+    band (merged.score) or None.
+    -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, rb_sn, fa_sn (the
+    JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None), version, mine (the user's
+    fusion weights were applied)); None when the
+    frame has no single AF box, no box p or no measurable edge tile (merged.no_edge)"""
     if not fr or fr.get('af_mode') != 'single':
         return None
-    feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG + merged.NOISE}
-    feats['fa_p'] = cppmodel.lib_level(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
-    feats['fa_tile75'] = diffraction.tile75(
-        {**fr, **row}
-    )  # Diffraction Correction of the steepness (field/diffraction.py)
+    r = {**fr, **row}
+    if rawf and isinstance(rawf.get('rb'), dict):
+        r.update(rawf['rb'])
+    lp, _, tile, sn = cppmodel.scoring_box(r)
+    raw_box = cppmodel.has_raw_box(r)
+    feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
     if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None
     if rawf:
         feats.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
     out = merged.explain(feats, uw)
     out.update(
-        mine=uw is not None and out['model'] == 'main',
         iso=_f(fr.get('iso')),
-        fa_sn=_f(feats.get('fa_sn')),
+        rb_sn=_f(feats.get('rb_sn')),
+        fa_sn=_f(row.get('fa_sn', fr.get('fa_sn'))),
         version=merged.MODEL_V,
+        mine=uw is not None and out['model'] == 'main',
         raw=rawf or None,
         raw_gated=bool(rawf.get('raw_gated', False)) if rawf else False,
         raw_gamma=float(rawf.get('raw_gamma', 1.0)) if rawf else 1.0,
         raw_mask_px=int(rawf.get('raw_mask_px', 0)) if rawf else 0,
     )
     if out['model'] == 'J5':
-        out['why'] = merged.why_j5(feats, rawf, why_raw)
+        out['why'] = merged.why_j5(feats, rawf, why_raw if why_raw else None if raw_box else rawgate.raw_box_why(r))
     return out
 
 

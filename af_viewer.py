@@ -246,6 +246,7 @@ FRAME_COLS = [
     'mg_p',
     'mg_model',
     'mg_why',
+    'rb_noise_sigma',
     'raw_gate',
     'raw_why',
     'raw_a_used',
@@ -260,7 +261,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -543,7 +544,9 @@ def rescore(df):
             cols = [
                 c
                 for c in df.columns
-                if c.startswith((cppmodel.PREFIX, 'fa_', 'mg_')) or c == 'iso' or c in diffraction.INPUTS
+                if c.startswith((cppmodel.PREFIX, cppmodel.RAW_PREFIX, 'fa_', 'mg_'))
+                or c == 'iso'
+                or c in diffraction.INPUTS
             ]
             for i, r in zip(np.nonzero(cpp)[0], df.loc[cpp, cols].to_dict('records')):
                 pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
@@ -564,7 +567,7 @@ def source_levels(df, pb_yolo):
     need = [
         c
         for c in df.columns
-        if c.startswith(cppmodel.PREFIX)
+        if c.startswith((cppmodel.PREFIX, cppmodel.RAW_PREFIX))
         or c.startswith(('fa_', 'mg_'))
         or c in ('iso', 'af_mode')
         or c in diffraction.INPUTS  # the Diffraction Correction of the Subject Score's widths needs the aperture
@@ -2293,26 +2296,6 @@ class Store:
         except Exception:
             pass  # a shut-down pool (exit, cache reset): the next use makes a new one
 
-    def _calibrated(self, d, st, summary, err):
-        """first_pass callback: the Noise Anchor calibration (field/rawgate.py) of the folder is done. The
-        summary goes to st['gate'] (the API) and the log; on an error the anchor threshold gates the frames"""
-        st['phase'] = ''
-        if err is not None:
-            if st.get('cancel'):  # a cache reset shut the pool down; _run sees the flag next
-                return
-            traceback.print_exception(err)
-            st['gate'] = dict(error=f'{type(err).__name__}: {err}')
-            return
-        st['gate'] = summary
-        if summary is not None:
-            print(
-                f"{d}: noise gate calibration, {summary['headers']} headers, {summary['measured']} "
-                f"frames measured, {summary['ms'] / 1e3:.1f} s",
-                file=sys.stderr,
-            )
-        for line in rawgate.describe_calibration(summary):
-            print(f'  {line}', file=sys.stderr)
-
     def _run(self, d, st):
         """box-only analysis of the uncached files in name order; the score loop publishes the frames analysed so far"""
         try:
@@ -2334,14 +2317,12 @@ class Store:
                 if st.get('cancel'):
                     raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
-                st['phase'] = 'calibrating the noise gate'  # until the calibration frames are analysed
                 rows = af_field.first_pass(
                     pool,
                     cr3compat.work,
                     [p for p, _ in todo],
                     d,
                     self.jobs,
-                    on_cal=lambda summary, err: self._calibrated(d, st, summary, err),
                     cancelled=lambda: st.get('cancel'),  # reset_focus: the rows and this state are dropped
                 )
                 for k, r in rows:
@@ -2517,9 +2498,15 @@ class Store:
         fr['n'] = fr.groupby('burst').file.transform('size')
         # best of burst = highest absolute p_sharp among the frames with a single AF box; 'wrongpart' frames
         # (crisp grass or leaf, soft bird) rank below every other frame
-        ok = (fr.af_mode == 'single') & fr.fa_p.notna()
+        # The ranking reads the full RAW model (rawgate.score_frames mg_rank) of every frame that has a RAW reading,
+        # also one whose level is withheld (no edge tile, beyond calibrated noise); fa_p stands in for a frame
+        # without one (the JPEG-only fallback).
+        rp = pd.to_numeric(fr['mg_rank'], errors='coerce') if 'mg_rank' in fr else pd.Series(np.nan, index=fr.index)
+        rp = rp.where(rp.notna(), fr.fa_p)
+        fr['rank_raw'] = rp.notna() & fr.fa_p.isna()  # ranked while the level is withheld
+        ok = (fr.af_mode == 'single') & rp.notna()
         fr['rank'] = np.nan
-        key = fr.fa_p - (fr.level == 'wrongpart')
+        key = rp - (fr.level == 'wrongpart')
         fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
         fr['n_ranked'] = fr.burst.map(fr[ok].groupby('burst').size()).fillna(0)
         best = fr[fr['rank'] == 1].set_index('burst').file
@@ -2529,10 +2516,11 @@ class Store:
         kb, kbest, kcnt = {}, {}, {}
         for k in LEVEL_KEYS:
             pk = pd.to_numeric(fr['p_' + k], errors='coerce')
+            qk = pk.where(pk.notna(), rp) if k == 'box.yolo' else pk  # the AF-box key ranks on the RAW model too
             bk = pd.Series(np.where(lost, 'lost', fr['b_' + k].fillna('nodata').astype(str)), index=fr.index)
-            okk = (~lost) & pk.notna().to_numpy()
+            okk = (~lost) & qk.notna().to_numpy()
             rk = pd.Series(np.nan, index=fr.index)
-            rk[okk] = (pk - (bk == 'wrongpart'))[okk].groupby(fr.burst[okk]).rank(ascending=False, method='first')
+            rk[okk] = (qk - (bk == 'wrongpart'))[okk].groupby(fr.burst[okk]).rank(ascending=False, method='first')
             nk = fr.burst.map(fr[okk].groupby('burst').size()).fillna(0)
             kb[k] = (pk.to_numpy(), bk.to_numpy(), rk.to_numpy(), nk.to_numpy())
             kbest[k] = fr[rk == 1].set_index('burst').file
@@ -2548,9 +2536,9 @@ class Store:
         pcs = precap.annotate(fr)  # pre-capture state and press frame of each CR3 frame (field/precap.py)
         frames = []
         for i, r in enumerate(
-            fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
+            fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'rank_raw', 'sources']].to_dict('records')
             if 'sources' in fr
-            else fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records')
+            else fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'rank_raw']].to_dict('records')
         ):
             r = clean(r)
             if not isinstance(r.get('sources'), list):
@@ -2810,7 +2798,7 @@ def tracked_load():
 
 def tracked_stamp():
     """the version of a selection's measurement: the tracker module, the mask network, the Subject-mode features,
-    the library model, the box p of focus_abs (the Subject Score's p_leg), the merged model and its noise gate, the box backend in use and the Subject Score's
+    the library model, the box p of focus_abs (the Subject Score's p_leg), the merged model, the box backend in use and the Subject Score's
     coefficients and thresholds. An applied selection (tracked.json) whose stamp differs is re-measured from its
     stored boxes (tracked_remeasure), so a change of any of them needs no hand-made bump for the selections"""
     try:
@@ -3099,8 +3087,8 @@ def tracked_counts():
 
 
 def calib_files():
-    """-> [(module, calibration file or None when off)] of the two calibrations"""
-    return [(m, m.calib_path()) for m in (rawgate, lensfloor)]
+    """-> [(module, calibration file or None when off)] of the calibrations (the Lens Floor; the Noise Anchor is retired)"""
+    return [(m, m.calib_path()) for m in (lensfloor,)]
 
 
 def caches_info():
@@ -3190,8 +3178,7 @@ def caches_info():
         dict(
             id='calib',
             name='Calibrations',
-            what='Noise Anchor (noise gate per camera setting) and Lens Floor (sharpest measurable blur per lens setting); '
-            'measured again when a folder is analysed',
+            what='Lens Floor (sharpest measurable blur per lens setting); measured again when a folder is analysed',
             where=' and '.join(_state_rel(p) if p else 'off' for _, p in calib_files()),
             entries=', '.join(f'{n} settings' for _, n, _ in cal),
             bytes=sum(b or 0 for _, _, b in cal),
@@ -3200,9 +3187,8 @@ def caches_info():
                     id='calib',
                     label='Reset',
                     tip='Delete the calibration files so that they are measured again',
-                    confirm='Reset the calibrations?\n\nNoise Anchor and Lens Floor are deleted and measured again '
-                    'from the next folder pass. Frames analysed with the old gate keep their values until '
-                    'they are analysed again (Reset all or Focus results).',
+                    confirm='Reset the calibrations?\n\nThe Lens Floor calibration is deleted and measured again '
+                    'from the next folder pass.',
                 )
             ],
         ),
@@ -3895,7 +3881,6 @@ class H(BaseHTTPRequestHandler):
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
-                out['gate'] = rawgate.api_state(st.get('gate'))
                 out['levels'] = list(
                     merged.LEVELS
                 )  # the Fusion Score's level cut-offs (sharp, likely, unsure) for the help text
@@ -5137,11 +5122,12 @@ class H(BaseHTTPRequestHandler):
         says so: mode (the one shown), asked, fallback {to, why}. Subject: then the AF box. AF box: then the
         subject. AF+Subject: the AF box when the source found no subject, else the subject. Last, for every mode:
         the square at the image centre (mode centre), so the view is never empty while the library can run.
-        dec=raw (either path): measure the RAW's grey crop instead of the embedded JPEG's (field/rawcrop.py);
-        when the RAW cannot be decoded (not a CR3, no rawpy) the reply says so instead of falling back to the JPEG.
+        dec=raw (either path): measure the RAW's grey crop (the Scoring Tone grey of the RAW Box, rawcrop.box_grey, no
+        JPEG pixel) instead of the embedded JPEG's; the page asks for it by default. A file that is not a CR3 is read as
+        its JPEG; when a CR3's RAW cannot be decoded (no rawpy) the reply says so instead of falling back.
         Every reply with a view (scores shown) carries merged: the headline score, the merged model's P(sharp) of
-        the frame's AF box (JPEG and RAW features, field/merged.py; the JPEG-only J5 when the noise gate is off or
-        without a RAW, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
+        the frame's AF box (the RAW Box and RAW Detail features, field/merged.py; the JPEG-only J5 without a RAW
+        reading, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
         library's own p on the decode shown.
         GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&sel=1][&dec=raw]: one layer as PNG of
         exactly that mode (the reply's URLs name the mode shown) (field/libview.py). With dec=raw, l=denoise is the
@@ -5156,6 +5142,10 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        if q.get('dec') == 'raw' and not p.lower().endswith('.cr3'):
+            q = dict(
+                q, dec='jpeg'
+            )  # the page asks for the RAW decode by default; a file without a CR3 RAW is read as its JPEG
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
@@ -5318,8 +5308,7 @@ class H(BaseHTTPRequestHandler):
     def merged_of(self, p, s, row):
         """(the library view's headline score, field/libview.merged_view, or None; why it is None): the merged
         model's P(sharp) of the frame's AF box from its scored row (the JPEG features and the burst focus score)
-        and the RAW features the analysis pass stored (field/rawgate.py), else computed once per frame when the
-        noise gate is on and cached; the same in both decode modes and, for cpp rows, equal to the stored mg_p"""
+        and the RAW features the analysis pass stored (field/rawgate.py), else computed once per frame and cached; the same in both decode modes and, for cpp rows, equal to the stored mg_p"""
         st = STORE.folders.get(os.path.dirname(p)) or {}
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
@@ -5330,8 +5319,7 @@ class H(BaseHTTPRequestHandler):
         # the scored frame carries the Frame Noise chain's a (raw_a_used, raw_step); the stored row its own estimate
         rawf, why = rawgate.stored({**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')})
         if not (rawf or why):
-            # a row the analysis pass did not gate (another box backend): the noise gate decides, and a computed
-            # set of RAW features is cached per frame
+            # a row the analysis pass has no RAW step for (another box backend): computed once and cached per frame
             def make():
                 f, w = libview.raw_for_view(p, row)
                 return f if f else dict(error=w)
@@ -5346,7 +5334,7 @@ class H(BaseHTTPRequestHandler):
             else (
                 None,
                 merged.OVERNOISE_WHY
-                if merged.over_noise(dict(fa_sn=fr.get('fa_sn')))
+                if merged.over_noise(dict(rb_sn=row.get('rb_noise_sigma', fr.get('rb_noise_sigma'))))
                 else 'the frame has no library p or no measurable edge tile in its AF box',
             )
         )
@@ -5457,14 +5445,15 @@ class H(BaseHTTPRequestHandler):
         return self.send(404, 'not found', 'text/plain')
 
     def get_fusionweights(self, q, saved=''):
-        """GET /api/fusionweights[?d=FOLDER][&b=b0,b1,b2,b3]: the user's fusion weights (field/fusion_user.py).
-        -> dict(model (merged.MODEL_V), saved (the id of the set a POST just saved, else ''), apply, active (the id in force or ''), current (the latest set: id, t, b, or
-        None), history (the last 30 sets, newest first), b (the balance shown: the query's, else the latest set's, else
-        zeros), s0, lo, hi, bands (fusion_user.bands: Ln and JPEG-noise sigma edges, and for a loaded FOLDER the median
-        ISO and the frame count of each band), inputs (per input: name, label, group, shipped and user effective weights
-        at the band centres), preview (12 frames of FOLDER spanning the bands, ordered by noise: file, iso, fa_sn, ln,
-        band, p_old, level_old, p_new, level_new; the shipped weights against the balance b), nmain (frames the main
-        model scores in FOLDER; J5 frames are not touched)). Read only"""
+        """GET /api/fusionweights[?d=FOLDER][&b=b0,b1,b2,b3]: the user's fusion weights (field/fusion_user.py), Edges /
+        Detail per RAW-noise band. -> dict(model (merged.MODEL_V), saved (the id of the set a POST just saved, else ''),
+        apply, active (the id in force or ''), current (the latest set: id, t, b, or None), history (the last 30 sets,
+        newest first), old (sets of an older weight-set model: kept, not applied), b (the balance shown: the query's, else
+        the latest set's, else zeros), s0, lo, hi, bands (fusion_user.bands: Ln and RAW noise sigma edges, and for a loaded
+        FOLDER the median ISO and the frame count of each band), inputs (per row: name, label, group, inputs, shipped and
+        user effective weights at the band centres), preview (12 frames of FOLDER spanning the bands, ordered by noise:
+        file, iso, rb_sn, ln, band, p_old, level_old, p_new, level_new; the shipped weights against the balance b), nmain
+        (frames the main model scores in FOLDER; J5 frames are not touched)). Read only"""
         cur = FUSION.current()
         b = None
         if q.get('b'):
@@ -5485,7 +5474,7 @@ class H(BaseHTTPRequestHandler):
             sig_of = {os.path.basename(p): sg for p, sg in zip(paths, sigs)}
             main = []
             for fn, f in fmap.items():
-                ln = merged.noise_term({'fa_sn': f.get('fa_sn')}) if f.get('mg_model') == 'main' else None
+                ln = merged.noise_term({'rb_sn': f.get('rb_noise_sigma')}) if f.get('mg_model') == 'main' else None
                 if ln is not None:
                     main.append((ln, fn))
             main.sort()
@@ -5513,7 +5502,7 @@ class H(BaseHTTPRequestHandler):
                         dict(
                             file=fn,
                             iso=fnum(f.get('iso')),
-                            fa_sn=fnum(f.get('fa_sn')),
+                            rb_sn=fnum(f.get('rb_noise_sigma')),
                             ln=ln,
                             band=merged.band_of(ln),
                             p_old=old,
@@ -5524,7 +5513,7 @@ class H(BaseHTTPRequestHandler):
                     )
         inputs = []
         for r in fusion_user.table():
-            sgn = -1.0 if r['group'] == 'jpeg' else 1.0
+            sgn = -1.0 if r['group'] == 'edges' else 1.0
             r['user'] = [round(w * 2.0 ** (sgn * b[k]), 4) for k, w in enumerate(r['shipped'])]
             inputs.append(r)
         act = FUSION.active()
@@ -5537,6 +5526,7 @@ class H(BaseHTTPRequestHandler):
                     active=act[0] if act else '',
                     current=cur,
                     history=FUSION.history(),
+                    old=FUSION.old,
                     b=b,
                     s0=merged.MAIN['s0'],
                     lo=merged.MAIN['lo'],
@@ -5550,11 +5540,11 @@ class H(BaseHTTPRequestHandler):
         )
 
     def post_fusionweights(self):
-        """POST /api/fusionweights {b: [b0, b1, b2, b3]} and / or {apply: true|false}: save the user's balance per noise
-        band as a new weight set (a set equal to the latest one is not saved again) and / or turn the user's weights on
-        or off. A change of the set while Apply is on, or a change of Apply, re-scores every loaded folder (levels,
-        ranking and filters follow). -> the same body as GET without a folder, plus saved (the id of the set the call
-        saved, or '')"""
+        """POST /api/fusionweights {b: [b0, b1, b2, b3]} and / or {apply: true|false}: save the user's Edges / Detail
+        balance per RAW-noise band as a new weight set (a set equal to the latest one is not saved again) and / or turn
+        the user's weights on or off. A change of the set while Apply is on, or a change of Apply, re-scores every loaded
+        folder (levels, ranking and filters follow). -> the same body as GET without a folder, plus saved (the id of the
+        set the call saved, or '')"""
         n = self.clen(4096)
         if n is None:
             return
@@ -5933,9 +5923,6 @@ def main():
         set_state_dir(os.path.abspath(a.state_dir))
         if a.ratings == RATINGS_PATH_DEFAULT:
             a.ratings = RATINGS_PATH
-    # the noise gate's calibration file (field/rawgate.py, Noise Anchor), inherited by the pool workers; the
-    # environment variable, when set, names another file or turns the calibration off
-    os.environ.setdefault(rawgate.CAL_ENV, os.path.join(CACHE_DIR, 'gate_calib.json'))
     os.environ.setdefault('MAGPIE_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))  # developed ORF images (field/orf.py)
     os.environ.setdefault(lensfloor.CAL_ENV, os.path.join(CACHE_DIR, 'lens_floor.json'))  # Lens Floor
     cfg = load_config()
