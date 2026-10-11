@@ -105,7 +105,7 @@ from field import fastframe  # noqa: E402
 from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
-from field import subject, subject_cpu  # noqa: E402
+from field import parts, subject, subject_cpu  # noqa: E402
 from field import fusion_user, merged  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
@@ -341,6 +341,12 @@ def set_occ_reject(on):
     """switch the Subject mode's occluder tile rejection (subject_cpu.REJECT) in this process; the burst
     tracker's subject measurement carries it in its version"""
     subject_cpu.REJECT = bool(on)
+
+
+def set_parts(on):
+    """switch the experimental Part Stage (field/parts.py: eye, head and body of the subject, the Subject Fusion zone
+    taken from the first of them found) in this process; its version is part of a selection's stamp (tracked_stamp)"""
+    parts.ENABLED = bool(on)
 
 
 LEVEL_KEYS = cppmodel.LEVEL_KEYS
@@ -1869,6 +1875,8 @@ class Store:
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
+        # Part Stage: experimental, off until switched on in the settings page (config.json part_stage, POST /api/parts)
+        set_parts(bool(load_config().get('part_stage', False)))
         t0 = time.time()
         cache, own, nseeds, self.index = self._seed_rows(self.roots)
         self.cache.update(cache)
@@ -2471,6 +2479,12 @@ class Store:
         set_occ_reject(on)
         update_config(occluder_reject=subject_cpu.REJECT)
 
+    def set_parts(self, on):
+        """switch the experimental Part Stage on or off (kept in config.json): its version is in the stamp of a
+        selection (tracked_stamp), so the selections made the other way are measured again when asked for"""
+        set_parts(on)
+        update_config(part_stage=parts.ENABLED)
+
     def score(self, rows, errs):
         if not rows:
             return self.merge_errors([], errs), [], {}
@@ -2816,6 +2830,7 @@ def tracked_stamp():
             mods[0],
             subject.version(),
             subject_cpu.sm_version(),
+            parts.version(),
             cppmodel.MODEL_V,
             mods[1],
             rawgate.GATE_V,
@@ -3485,6 +3500,8 @@ def tracked_overlay(out, burst, fmap):
                 sp=f.get('sub_p'),
                 slevel=f.get('sub_level'),
                 fusion=f.get('fusion'),
+                parts=f.get('parts'),
+                part=f.get('part'),
                 blur=f.get('blur'),
                 blur_zone=f.get('blur_zone'),
             )
@@ -3584,6 +3601,14 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
         cls=seg.get('cls'),
         zone=cols.get('fa_sm_zone') or '',
     )
+    if parts.ENABLED and seg.get('cls') is not None:
+        # Part Stage: the Fusion zone is the eye, else the head, else the upper body when found; else the zone above
+        pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor and anchor[1] else None)
+        zs = parts.zones(pr)
+        keep['parts'] = parts.brief(pr)
+        if zs:
+            keep['part'], z = zs[0]
+            keep['zone'] = ','.join(str(v) for v in z)
     if level not in SUBJ_LEVELS:
         return dict(src='box', why=level, **keep)
     return dict(src=src, p=p, level=level, **keep)
@@ -3645,6 +3670,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                     # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
                     try:
                         sj['fusion'] = track.measure_zone(paths[i], jpg, fr, sj.get('zone'))
+                        if sj.get('part'):
+                            sj['fusion']['part'] = sj['part']
                     except Exception as e:
                         sj['fusion'] = dict(
                             fa_sm_zone=sj.get('zone') or '',
@@ -3751,6 +3778,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 sub_p=sj.get('p') if onmask else None,
                 sub_level=sj.get('level') if onmask else None,
                 fusion=fu or None,
+                parts=sj.get('parts') if onmask else None,
+                part=sj.get('part') if onmask else None,
                 blur=zblur or m.get('blur'),
                 blur_zone='subject zone' if zblur else 'tracked box',
                 how_p='fusion' if zfu else 'subject' if onmask else 'box',
@@ -3880,6 +3909,7 @@ class H(BaseHTTPRequestHandler):
                     box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                out['parts'] = dict(on=parts.ENABLED, ok=parts.available(), models=parts.installed())
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
                 out['levels'] = list(
                     merged.LEVELS
@@ -4040,6 +4070,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/occluder':
                 return self.post_occluder()
+            if urlparse(self.path).path == '/api/parts':
+                return self.post_parts()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
             if urlparse(self.path).path == '/api/engine':
@@ -4842,6 +4874,7 @@ class H(BaseHTTPRequestHandler):
             subject.version(),
             cppmodel.MODEL_V,
             merge,
+            parts.version(),
         )
         try:
             with TRACK_LOCK:
@@ -5272,6 +5305,8 @@ class H(BaseHTTPRequestHandler):
                 sp=sj.get('sp'),
                 slevel=sj.get('slevel'),
                 fusion=sj.get('fusion'),
+                parts=sj.get('parts'),
+                part=sj.get('part'),
             )
         elif not out.get('blind'):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
@@ -5632,6 +5667,29 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         STORE.set_occ(q['on'])
         return self.json(dict(ok=True, on=subject_cpu.REJECT))
+
+    def post_parts(self):
+        """POST /api/parts {on}: switch the experimental Part Stage (eye, head, body of the subject) on or off; 409 when
+        it is asked on and cannot run here (no onnxruntime or no part model in the models folder)"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        if q['on'] and not parts.available():
+            return self.json(
+                dict(
+                    error='no part model in the models folder (python launch.py --get-part-models)',
+                    models=parts.installed(),
+                ),
+                409,
+            )
+        STORE.set_parts(q['on'])
+        return self.json(dict(ok=True, on=parts.ENABLED))
 
     def post_engine(self):
         """POST /api/engine {id, value}: choose a model or backend (Store.set_engine); 409 when it cannot run here

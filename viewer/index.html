@@ -5419,6 +5419,8 @@
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
+      // the experimental Part Stage (server, POST /api/parts): eye, head and body boxes of the subject, the Fusion zone on the first found; ok: a part model is installed
+      parts: { on: false, ok: false },
       // the automatic wrong part sharp level (server, MAGPIE_WRONGPART=1); off: no frame has it, no filter or legend entry
       wrongpart: false,
       // the largest RAW noise sigma the Fusion Score was fitted on (server, field/merged.py noise_max): above it a level is extrapolated
@@ -5981,7 +5983,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         S.state = st.state; S.det = st.det;
-        setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
+        setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         progress(st);
         fwSetBadge(!!st.fusion?.active); fwSettle(st);
         const settled = st.state !== 'running' && !reboxing(st);
@@ -6019,7 +6021,7 @@
     }
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-      setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
+      setOcc(r.occ); setParts(r.parts); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
       progress(r);
       if (r.fusion) fwSetBadge(!!r.fusion.active);
       for (const f of r.frames) S.frames.set(f.file, f);
@@ -6522,6 +6524,29 @@
     // and dropped when the frame's analysis changes (applyDelta) or the selection changes (taRefresh)
     const SJ = new Map();
     const SJP = new Map();   // key -> promise that settles when that frame's subject request ends (present() waits on it for a zoomed switch)
+    // Part Stage: the eye, head and body boxes of the selected subject (stored with the selection), each labelled with its
+    // confidence; the part whose zone sets the Fusion Score is drawn thicker. Boxes are full-res px: the caller's tx / ty / view.z map them.
+    const PART_COL = { eye: '#ffd400', head: '#2ee6c8', body: '#c18cff' };
+    function partsDraw(ctx, dpr, W, H, r, fr, tx, ty, z, cw, ch, labels) {
+      const a = S.parts.on ? taShownOf(fr) : null, pr = a && a[8] && a[8].parts;
+      if (!pr) return;
+      for (const k of ['body', 'head', 'eye']) {
+        const v = pr[k];
+        if (!v || !v.box) continue;
+        const q = rotBox(v.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * z, h = (q[3] - q[1]) * z;
+        const used = a[8].part === k;
+        ctx.setLineDash(used ? [] : [4 * dpr, 3 * dpr]);
+        ctx.lineWidth = Math.max(2, (used ? 4.5 : 3.5) * dpr); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeRect(x0, y0, w, h);
+        ctx.lineWidth = Math.max(1.5, (used ? 2.5 : 1.5) * dpr); ctx.strokeStyle = PART_COL[k]; ctx.strokeRect(x0, y0, w, h);
+        ctx.setLineDash([]);
+        if (!labels) continue;
+        const t = `${k.toUpperCase()} ${fin(v.conf) ? (+v.conf).toFixed(2) : ''}${used ? ' · measured' : ''}`;
+        ctx.font = `600 ${10 * dpr}px Segoe UI, Tahoma, sans-serif`;
+        const tw = ctx.measureText(t).width + 8 * dpr, th = 14 * dpr, ly = y0 - th - 2 * dpr < 0 ? y0 + h + 2 * dpr : y0 - th - 2 * dpr;
+        ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
+        ctx.fillStyle = PART_COL[k]; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 10.5 * dpr);
+      }
+    }
     function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
     // refresh: the frame's data changed (a selection or a row): the old entry stays on screen until the new one lands, so the
     // outline and box of the open frame never vanish in between; a stale request that lands later is dropped (SJV)
@@ -6737,6 +6762,7 @@
           ctx.fillStyle = VCOL[fr.level] || '#ffffff'; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 12 * dpr);
         }
       }
+      partsDraw(ctx, dpr, W, H, r, fr, tx, ty, view.z, cw, ch, S.ov.lab && opts.labels !== false);
       if (S.ov.box && box) {
         const q = rotBox(box, W, H, r);
         const col = sc && fr.level && !sub ? VCOL[fr.level] : '#ffffff';
@@ -9373,7 +9399,8 @@
       const n = v => fmt(v, 3);
       const fusRows = [
         sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${esc(VNAME[av[1]] || av[1])} · P(sharp) ${n(av[0])} on the zone (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
-        sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · P(sharp) ${n(av[8].sp)}`] : null
+        sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · P(sharp) ${n(av[8].sp)}`] : null,
+        sc && av && av[8] && av[8].parts ? ['Part Stage', ['eye', 'head', 'body'].map(k => { const v = av[8].parts[k]; return v ? `${k} ${fin(v.conf) ? (+v.conf).toFixed(2) : ''}${av[8].part === k ? ' (measured)' : ''}` : `${k} –`; }).join(' · ') + ` · ${esc(av[8].parts.src || '')}${fin(av[8].parts.ms) ? ', ' + av[8].parts.ms + ' ms' : ''}${av[8].parts.why ? ' · ' + esc(av[8].parts.why) : ''}`] : null
       ];
       if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
       return sect('trk', 'Subject', kv([
@@ -10172,7 +10199,7 @@
     // the selected subject's headline: the Fusion Score of its zone (Subject Fusion), else the Subject Score
     function lvSelSrc(sel) {
       const f = sel.fusion;
-      if (sel.how_p === 'fusion') return 'Subject Fusion · zone · ' + (f.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)');
+      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' zone' : 'zone') + ' · ' + (f.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)');
       return 'Subject Score' + (f && f.fa_sm_mg_why ? ' · no Fusion Score: ' + f.fa_sm_mg_why : '');
     }
     function lvSelTitle(sel) {
@@ -11375,6 +11402,8 @@
       if (S.xshow) {
         const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
+        const pt = 'Subject mode (T): a second detection on the selected subject finds its eye, then its head, then its upper body (RTMPose for people and mammals, the Bird Eye detector for birds), draws them on the image and sets the Fusion zone to the first one found, so the sharpness is read at the eye. Needs the part models (python launch.py --get-part-models); the Subject Score stays on its own zone. Switching it measures the selected subjects again when asked for; saved in the viewer config';
+        b += row('Eye / head / body parts · Subject<span class="xp">experimental</span>', '', sw(`data-parts="${S.parts.on ? 0 : 1}"`, S.parts.on, pt), pt);
         const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
@@ -11534,6 +11563,7 @@
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
         if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
         if (d.occ) return switchOcc(d.occ === '1');
+        if (d.parts) return switchParts(d.parts === '1');
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
         if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
@@ -11587,6 +11617,20 @@
       if (!o || !!o.on === S.occ.on) return;
       S.occ = { on: !!o.on };
       setRender(); if (S.mode === 'view') render();
+    }
+    // the server's Part Stage state (/api/folder, /api/status)
+    function setParts(o) {
+      if (!o || (!!o.on === S.parts.on && !!o.ok === S.parts.ok)) return;
+      S.parts = { on: !!o.on, ok: !!o.ok };
+      setRender(); if (S.mode === 'view') render();
+    }
+    async function switchParts(on) {
+      const [code, j] = await postJSON('/api/parts', { on });
+      if (code !== 200 || !j.ok) return toast(j.error || `Part Stage: HTTP ${code}`, true);
+      setParts(j);
+      toast(on ? 'Eye / head / body parts on (experimental): press T on a burst again to measure its subject at the eye'
+        : 'Eye / head / body parts off: the subject is measured on its own zone again');
+      if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     // the server's Neural networks state (/api/folder, /api/status)
     function setNN(n) {
