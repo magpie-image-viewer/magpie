@@ -12,6 +12,11 @@ It serves exactly: the page (page.html of this package), config.json and items.j
                     item replaces the earlier one when the file is read back (the last row wins)
   POST /api/undo    {idx}  takes back the current pick of the item (an undo row)
 
+Tap mode (config mode = tap) adds GET /api/taps ({idx: [cx, cy, zoom]} of the items whose current pick is a tap) and lets a
+`next` pick carry x, y (the tapped point in crop pixels) and zoom (the page scale). The server maps the point to the stored
+frame with the item's crop window and orientation from the private strata.csv and records cx, cy, fx, fy, zoom in picks.csv
+(columns TAP_COLS); `noeye` and `cant` carry no point. Rounds of the other modes keep the five columns.
+
 Nothing else is reachable: strata.csv, server.json, picks files and the work folders stay private. picks.csv and
 picks.log.csv (columns time, item, id, pick, undo) are append-only: every action appends one row to both, nothing is ever
 rewritten, and an existing file is read at start and continued. The state is the replay of picks.csv.
@@ -35,10 +40,11 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import net
+from . import crop, net
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = ['time', 'item', 'id', 'pick', 'undo']
+TAP_COLS = COLS + ['cx', 'cy', 'fx', 'fy', 'zoom']  # tap mode: crop px, stored-frame px, page scale
 IMG = re.compile(r'^\d+_(x\.jpg|h\.png|c[a-z0-9]+\.jpg)$')
 CTYPE = {'.jpg': 'image/jpeg', '.png': 'image/png'}
 
@@ -51,18 +57,21 @@ class App:
         self.lock = threading.Lock()
         self.items = json.load(open(os.path.join(self.dir, 'items.json')))['items']
         cfg = json.load(open(os.path.join(self.dir, 'config.json')))
+        self.tap = cfg.get('mode') == 'tap'
+        self.cols = TAP_COLS if self.tap else COLS
         self.allowed = {b['value'] for b in cfg['buttons']} | {c['key'] for c in cfg['cards']}
         if cfg['skip']:
             self.allowed.add('skip')
         self.csv = os.path.join(self.dir, 'picks.csv')
         self.log = os.path.join(self.dir, 'picks.log.csv')
         self.state = replay(self.csv)
+        self.last = replay_rows(self.csv)
+        self.geom = tap_geometry(self.dir) if self.tap else {}
 
-    @staticmethod
-    def append(path, row):
+    def append(self, path, row):
         new = not os.path.isfile(path)
         with open(path, 'a', newline='') as f:
-            w = csv.DictWriter(f, COLS)
+            w = csv.DictWriter(f, self.cols, restval='')
             if new:
                 w.writeheader()
             w.writerow(row)
@@ -73,7 +82,13 @@ class App:
         with self.lock:
             return dict(self.state)
 
-    def add(self, idx, pick, undo):
+    def taps(self):
+        with self.lock:
+            return {i: [float(r['cx']), float(r['cy']), float(r['zoom'])] for i, r in self.last.items()
+                    if i in self.state and r.get('cx') not in (None, '')}  # fmt: skip
+
+    def add(self, idx, pick, undo, tap=None):
+        """append one pick (or undo) row; tap = (x, y, zoom) in crop px for a tap-mode `next` pick"""
         with self.lock:
             if undo:
                 pick = self.state.pop(idx, '')
@@ -82,8 +97,38 @@ class App:
             row = dict(
                 time=time.strftime('%Y-%m-%dT%H:%M:%S'), item=idx, id=self.items[idx]['id'], pick=pick, undo=int(undo)
             )
+            if tap is not None:
+                win, ori = self.geom[idx]
+                fx, fy = crop.to_frame(win, ori, tap[0], tap[1])
+                row.update(cx='%.1f' % tap[0], cy='%.1f' % tap[1], fx='%.1f' % fx, fy='%.1f' % fy, zoom='%.3f' % tap[2])
+            if undo:
+                self.last.pop(idx, None)
+            else:
+                self.last[idx] = row
             self.append(self.csv, row)
             self.append(self.log, row)
+
+
+def tap_geometry(d):
+    """{item: (crop window (x0, y0, x1, y1) in the stored frame, orientation text)} from the private strata.csv of a tap round"""
+    out = {}
+    with open(os.path.join(d, 'strata.csv'), newline='') as f:
+        for r in csv.DictReader(f):
+            out[int(r['idx'])] = (tuple(int(v) for v in r['crop_win'].split(',')), r['orientation'])
+    return out
+
+
+def replay_rows(path):
+    """{item: row dict} of the current pick of every item of a picks.csv (the last row wins, an undo row clears it)"""
+    state = {}
+    if os.path.isfile(path):
+        with open(path, newline='') as f:
+            for r in csv.DictReader(f):
+                if r['undo'] == '1':
+                    state.pop(int(r['item']), None)
+                else:
+                    state[int(r['item'])] = r
+    return state
 
 
 def replay(path):
@@ -127,6 +172,8 @@ def make_handler(app):
                 return self.file(os.path.join(app.dir, p[1:]), 'application/json')
             if p == '/api/picks':
                 return self.send(200, json.dumps(app.picks()).encode())
+            if p == '/api/taps' and app.tap:
+                return self.send(200, json.dumps(app.taps()).encode())
             if p.startswith('/img/') and IMG.match(p[5:]):
                 return self.file(os.path.join(app.dir, 'img', p[5:]), CTYPE[os.path.splitext(p)[1]], 'max-age=86400')
             self.send(404, b'not found', 'text/plain')
@@ -142,9 +189,15 @@ def make_handler(app):
                 pick = '' if undo else j['pick']
                 if not 0 <= idx < len(app.items) or (not undo and pick not in app.allowed):
                     raise ValueError('bad item or pick')
+                tap = None
+                if app.tap and pick == 'next':  # the confirm button needs the tapped point, inside the crop
+                    w, h = app.items[idx]['x']['size']
+                    tap = (float(j['x']), float(j['y']), float(j['zoom']))
+                    if not (0 <= tap[0] <= w and 0 <= tap[1] <= h and tap[2] > 0):
+                        raise ValueError('tap outside the crop')
             except (ValueError, KeyError, TypeError) as e:
                 return self.send(400, json.dumps({'error': str(e)}).encode())
-            app.add(idx, pick, undo)
+            app.add(idx, pick, undo, tap)
             self.send(200, b'{"ok":true}')
 
     return H

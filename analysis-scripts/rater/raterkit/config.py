@@ -4,8 +4,9 @@ A round config is a TOML file (round.toml, Python 3.11 and later) or a JSON file
 
   name      round name (letters, digits, - and _); names the folder and the registry entries
   title     page title (default: name)
-  mode      'blind' (one grade per crop, from the buttons) or 'cards' (readings are shown as cards, the pick is the card
-            the user agrees with)
+  mode      'blind' (one grade per crop, from the buttons), 'cards' (readings are shown as cards, the pick is the card
+            the user agrees with) or 'tap' (the user taps a point in the crop, for example an eye, then confirms with the
+            Next button; see below)
   seed      seed of the item shuffle (no two frames of one burst next to each other); omit to keep the row order
   dir       round folder (items.json, img/, picks.csv, ...); environment variables are expanded; default
             $MAGPIE_SCRATCH/raterkit/<name>
@@ -19,6 +20,13 @@ A round config is a TOML file (round.toml, Python 3.11 and later) or a JSON file
             the stage; upscaling is pixelated, downscaling smooth; the scale is shown) or '100' (fixed 100 %, one image pixel
             per css px, the zone centred); levels (the scales the double-tap cycles after fit, default [1, 2] = 100 % and
             200 %); pinch (two-finger zoom, default true). Swipes change the item only at the fit scale.
+            Tap mode: the row's `box` is the subject box; the crop is that box padded by crop.pad_frac on every side (at least
+            crop.min_side px a side) with policy 'subject', and the page fits the whole crop to the screen. A single short tap
+            (no movement, not part of a pinch or double-tap) puts a marker at that image point, a later tap moves it. The
+            buttons are `next` (confirm the marker, advance, the only one that needs a marker), `noeye` and `cant`; when no
+            [[buttons]] are given the three defaults TAP_BUTTONS are used. picks.csv then also records the tapped point in
+            crop pixels (cx, cy), in stored-frame pixels (fx, fy; the crop window and orientation of the item map it back)
+            and the zoom (page scale, 1 = one crop pixel per css px) when it was tapped. skip is off in tap mode.
   instruction  optional one line shown above the crop (for example 'Rate the highlighted edges')
   [highlight]  optional per-item overlay (PNG aligned to the crop, see items.build): label (button text, default 'Overlay'),
                hotkey (default 'h'), default_on (shown at the start, default true). The button toggles it.
@@ -39,6 +47,12 @@ NAME_RE = re.compile(r'^[A-Za-z0-9_-]+$')
 KEY_RE = re.compile(r'^[a-z0-9]+$')
 VALUE_RE = re.compile(r'^[a-z0-9_]+$')
 
+TAP_BUTTONS = [
+    dict(label='Next', value='next', hotkey='n', size='main', weight=1.3),
+    dict(label='No eye visible', value='noeye', hotkey='x', size='main', weight=1),
+    dict(label="Can't tell", value='cant', hotkey='c', size='main', weight=1),
+]  # tap mode defaults
+
 DEFAULTS = dict(
     title='',
     mode='blind',
@@ -49,6 +63,8 @@ DEFAULTS = dict(
     server=dict(host='auto', port=8120),
     crop=dict(
         policy='wide',
+        pad_frac=0.15,
+        min_side=160,
         width=560,
         height=720,
         margin=60,
@@ -112,12 +128,12 @@ def check(cfg):
     """cfg itself after checking it; ValueError names the first problem"""
     if not NAME_RE.match(str(cfg.get('name', ''))):
         raise ValueError('name: letters, digits, - and _ only')
-    if cfg['mode'] not in ('blind', 'cards'):
-        raise ValueError('mode: blind or cards')
+    if cfg['mode'] not in ('blind', 'cards', 'tap'):
+        raise ValueError('mode: blind, cards or tap')
     if cfg['exclusion'] not in ('error', 'drop', 'allow'):
         raise ValueError('exclusion: error, drop or allow')
-    if cfg['crop']['policy'] not in ('wide', 'zone'):
-        raise ValueError('crop.policy: wide or zone')
+    if cfg['crop']['policy'] not in ('wide', 'zone', 'subject'):
+        raise ValueError('crop.policy: wide, zone or subject')
     if str(cfg['crop']['view']) not in ('fit', '100'):
         raise ValueError('crop.view: fit or 100')
     keys = []
@@ -135,11 +151,18 @@ def check(cfg):
         keys.append('skip')
     if len(set(keys)) != len(keys):
         raise ValueError('button values and card keys must be unique (skip is reserved when skip = true)')
-    if cfg['mode'] == 'blind':
+    if cfg['mode'] in ('blind', 'tap'):
         if cfg['cards'] or cfg['info']:
-            raise ValueError('blind mode: no cards and no info fields (the page must show the crop only)')
+            raise ValueError('%s mode: no cards and no info fields (the page must show the crop only)' % cfg['mode'])
         if not cfg['buttons']:
-            raise ValueError('blind mode: at least one button')
+            raise ValueError('%s mode: at least one button' % cfg['mode'])
+        if cfg['mode'] == 'tap':
+            if 'next' not in keys:
+                raise ValueError('tap mode: a button with the value next (confirms the marker)')
+            if cfg['skip']:
+                raise ValueError('tap mode: skip = false (the buttons already cover no eye and cannot tell)')
+            if cfg['crop']['policy'] != 'subject':
+                raise ValueError('tap mode: crop.policy = subject')
     else:
         if not cfg['cards']:
             raise ValueError('cards mode: at least one card')
@@ -157,6 +180,15 @@ def check(cfg):
 def normalise(raw):
     """a raw config dict with the defaults laid in: card hotkeys 1..N when not given, button defaults, resolved dir/registry"""
     cfg = merge(raw, DEFAULTS)
+    if cfg['mode'] == 'tap':
+        if not raw.get('buttons'):
+            cfg['buttons'] = [dict(b) for b in TAP_BUTTONS]
+        if 'skip' not in raw:
+            cfg['skip'] = False
+        if 'policy' not in raw.get('crop', {}):
+            cfg['crop']['policy'] = 'subject'
+        if 'fit_margin' not in raw.get('crop', {}):
+            cfg['crop']['fit_margin'] = 0  # the whole crop fills the stage
     cfg['title'] = cfg['title'] or str(cfg.get('name', ''))
     cfg['buttons'] = [dict({'size': 'main', 'weight': 1}, **b) for b in cfg['buttons']]
     cfg['cards'] = [dict(c, title=c.get('title', c.get('key', ''))) for c in cfg['cards']]

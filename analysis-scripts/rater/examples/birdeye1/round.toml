@@ -1,0 +1,20 @@
+# Round birdeye1: tap the bird's eye. Human ground truth for the eye position (the camera's AF area lags and is unreliable).
+# Rows come from rows.py (bird subject boxes, COCO class 14). TAP mode: the crop is the subject box padded, the rater taps the eye.
+name = "birdeye1"
+title = "Where is the eye?"
+mode = "tap"
+seed = 20261021
+exclusion = "drop"       # frames an earlier round showed are left out, not an error
+instruction = "Tap the bird's eye, then Next"
+
+[server]
+host = "auto"            # the Wi-Fi address; never 0.0.0.0
+port = 8121
+
+[crop]
+policy = "subject"       # the subject box padded by pad_frac, at least min_side px
+pad_frac = 0.15
+min_side = 160
+quality = 90
+view = "fit"             # the page fits the whole crop
+levels = [1, 2]          # double-tap cycle after fit: 100 %, 200 %
