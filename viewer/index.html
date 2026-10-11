@@ -9253,7 +9253,8 @@
       const el = $('#bscale');
       el.classList.toggle('on', BS.on && !!BS.data && S.mode === 'view');   // hidden on the overview grid, back in the viewer
       el.classList.toggle('view', S.mode === 'view');
-      el.classList.toggle('wide', S.mode === 'view' && $('#viewer').classList.contains('noinfo'));
+      // the wide placement (over the AF panel's space, right edge) would cover the library column: it stays left of it
+      el.classList.toggle('wide', S.mode === 'view' && $('#viewer').classList.contains('noinfo') && !(lvShown() && (LV.mode === 'side' || LV.side)));
     }
     function bsUpdate(force) {
       bsPlace();
@@ -9653,6 +9654,7 @@
       el.classList.toggle('onimg', show && LV.mode === 'img');
       el.classList.toggle('split', show && LV.mode === 'side');
       el.classList.toggle('noside', !LV.side && !!LV.data?.region);   // a 'no view' message stays visible
+      bsPlace();   // the blur scale panel keeps clear of the library column
       el.classList.toggle('help', show && LV.help);
       if (lvLayout() && S.mode === 'view') lvRelaid();
       if (!show) return;
@@ -10160,7 +10162,11 @@
       if (a) a.innerHTML = fwBody();
       const hl = $('#libview .lvs .fwh');
       if (hl) { hl.title = fwHistTip(FW.d); hl.innerHTML = fwHistText(FW.d); }
-      if (sliders && s) s.innerHTML = fwSliders();
+      if (sliders && s) {   // the rebuilt sliders take the keyboard focus back: a replaced <input> loses it, and the arrows stop
+        const fk = s.contains(document.activeElement) ? document.activeElement.dataset.fwk : undefined;
+        s.innerHTML = fwSliders();
+        if (fk !== undefined) s.querySelector(`input[data-fwk="${fk}"]`)?.focus({ preventScroll: true });
+      }
       lvFitSide();
     }
     async function fwLoad(b) {   // b: a draft for the preview only; without it the server's latest set is shown
@@ -10370,21 +10376,22 @@
       else if (g.r === 180) { ctx.translate(g.w, g.h); ctx.rotate(Math.PI); }
       else if (g.r === 270) { ctx.translate(0, g.w); ctx.rotate(-Math.PI / 2); }
     }
-    // The explanation column never scrolls: when it is taller than the window it becomes two columns (the crop
+    // The explanation column fits the window first: when it is taller than the window it becomes two columns (the crop
     // gets less width), then a smaller font. In a narrow view (side by side) the smaller font comes first, so the
-    // two columns do not take the crop's whole width.
+    // two columns do not take the crop's whole width. A column that still overflows scrolls, so its tail stays reachable.
     function lvFitSide() {
       const s = $('#libview .lvs');
       if (!s || !lvShown() || getComputedStyle(s).display === 'none') return;
       const over = () => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1;
-      s.classList.remove('wide', 'tight');
-      s.classList.toggle('scroll', !!(LV.det || FW.open));   // Details or Fusion weights open: the column scrolls
-      if (LV.det || FW.open || !over()) return;
+      s.classList.remove('wide', 'tight', 'scroll');
+      if (LV.det || FW.open) { s.classList.add('scroll'); return; }   // Details or Fusion weights open: the column scrolls
+      if (!over()) return;
       if ($('#libview').clientWidth < 900) { s.classList.add('tight'); if (!over()) return; s.classList.remove('tight'); }
       s.classList.add('wide');
       if (over()) s.classList.add('tight');
-      // two columns must leave the picture room; otherwise one tight column, its tail cut off
+      // two columns must leave the picture room; otherwise one tight column
       if ($('#libview .lvc').clientWidth < 240 && LV.mode !== 'img') { s.classList.remove('wide'); s.classList.add('tight'); }
+      s.classList.toggle('scroll', over());
     }
     // Side by side: the stage's --lvw sets the view's width and the main canvas's right edge. lvLayout returns true
     // when the split turned on or off, so the caller refits the main image (lvRelaid).
@@ -11668,6 +11675,8 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
       const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
+      // Enter on a focused button, link or <summary> activates that control only; it does not also open or close the viewer
+      if (k === 'Enter' && e.target.closest?.('button, a[href], summary, [role="button"]')) return;
       if (k === 'Escape' && CB.running && !$('#help').classList.contains('open') && !$('#settings').classList.contains('open')) { cbCancel(); return e.preventDefault(); }
       if (k === '?') { helpToggle(); return e.preventDefault(); }
       if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }

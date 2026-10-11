@@ -66,7 +66,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 |---|---|
 | ← / → | Previous / next frame. |
 | ↑ / ↓ | The thumbnail visually above / below (by screen position, across burst headers). |
-| Enter | Open the viewer. |
+| Enter | Open the viewer. With a button, link or summary focused, Enter activates that control instead. |
 | `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows) and Enter opens the card's hero frame. Same as the *Stacks* and *Sections* buttons. |
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
@@ -83,7 +83,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 |---|---|
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
-| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. While Split Compare is on, Esc leaves it first. |
+| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. While Split Compare is on, Esc leaves it first. With a button, link or summary focused, Enter activates that control instead. |
 | `q` | Split Compare on or off: the frame stays on the left of a draggable divider and a partner frame (the next frame of the list, at first) fills the right with the same zoom and pan. Same as the *Compare* button. Each half has a corner label (`A · file · #position`, `B · file · #position`; `#` is the frame's position in its burst, or the frame number counted from the press on a pre-capture burst) and the filmstrip marks the two frames with A and B. Turning it on closes the library view (a toast says so). |
 | `[` / `]` | Split Compare: the previous / next frame as the partner. The B label and the filmstrip badge follow. |
 | Shift+Q | Split Compare: link or unlink the two halves (same as the *Linked* button in the Compare bar). Linked: one pan and zoom for both. Unlinked: a click or the wheel over a half makes it the active one (outlined), and pan and zoom move only that half. Linking again keeps the offset between the halves. |
