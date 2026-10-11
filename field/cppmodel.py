@@ -209,33 +209,70 @@ def has_features(r):
 def lib_level(r):
     """(p, level) of the box-only contrast model for a cpp row (library features under PREFIX): the library's
     own score with the Diffraction Correction of its widths (field/diffraction.py; a row without the aperture or the
-    pixel pitch is not corrected), and the merged model's fa_p feature"""
+    pixel pitch is not corrected). The JPEG box: the display level before the RAW step and the J5 fallback's fa_p; the
+    Fusion Score reads the RAW Box (raw_level, scoring_box)"""
     from field import diffraction
 
     return classify(diffraction.lib_row(r, PREFIX), prefix=PREFIX)
 
 
+RAW_PREFIX = (
+    'rb_'  # the library's features of the RAW box (RAW Box: field/rawgate.py box_features); rb_rc 0 when measured
+)
+
+
+def has_raw_box(r):
+    """row r carries a measured RAW Box (rb_rc 0, field/rawgate.py box_features)"""
+    return _f(r.get(RAW_PREFIX + 'rc')) == 0.0
+
+
+def raw_level(r):
+    """(p, level) of the box-only contrast model on the RAW Box features (columns rb_*), with the Diffraction Correction of
+    its widths as lib_level has: the merged model's fa_p feature. Needs has_raw_box(r)"""
+    from field import diffraction
+
+    return classify(diffraction.lib_row(r, RAW_PREFIX), prefix=RAW_PREFIX)
+
+
+def scoring_box(r):
+    """(p, level, tile, noise) of the box the Fusion Score reads for row r: the RAW Box when the row has one (p and level of
+    raw_level, tile its es_q75 with the Diffraction Correction, noise its noise sigma, the model's noise input), else the
+    JPEG box (lib_level, fa_tile75, noise NaN: the J5 fallback has no noise term)"""
+    from field import diffraction
+
+    if has_raw_box(r):
+        p, b = raw_level(r)
+        return p, b, diffraction.tile75(r, RAW_PREFIX + 'es_q75'), _f(r.get(RAW_PREFIX + 'noise_sigma'))
+    p, b = lib_level(r)
+    return p, b, diffraction.tile75(r), math.nan
+
+
 def _wrongpart(r, m=None):
-    """the contrast model's wrong-part rule: >= ob_min_n outline points with a median outline blur >= ob_soft"""
+    """the contrast model's wrong-part rule: >= ob_min_n outline points with a median outline blur >= ob_soft, on the box the
+    Fusion Score reads (the RAW Box when the row has one)"""
     m = m or CPP_MODEL
-    ob_n, ob_med = _f(r.get(PREFIX + 'ob_n')), np.float32(_f(r.get(PREFIX + 'ob_med')))
+    pre = RAW_PREFIX if has_raw_box(r) else PREFIX
+    ob_n, ob_med = _f(r.get(pre + 'ob_n')), np.float32(_f(r.get(pre + 'ob_med')))
     return ob_n >= m['ob_min_n'] and np.isfinite(ob_med) and ob_med >= np.float32(m['ob_soft'])
 
 
 def box_level(r):
     """(p, level) of the AF box alone for a cpp row: the merged model's P(sharp) and its level (field/merged.py
-    LEVELS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the library's contrast
-    level (lib_level). noedge / nodata of the library stand (no library p, no merged p); a noedge box whose
-    measured noise fa_sn is above the range the Fusion Score was fitted on gets overnoise instead (Noise Ceiling,
-    merged.noedge_level); the wrong-part rule applies to a passing merged level as to the library's"""
+    LEVELS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the box-only contrast
+    level of the box the Fusion Score reads (scoring_box: the RAW Box, else the JPEG box). noedge / nodata of that box
+    stand (no p, no merged p); a noedge box whose RAW noise rb_noise_sigma is above the range the Fusion Score was
+    fitted on gets overnoise instead (Noise Ceiling, merged.noedge_level); the wrong-part rule applies to a passing merged
+    level as to the library's"""
     from field import merged
 
-    p, b = lib_level(r)
+    p, b, tile, sn = scoring_box(r)
     mp = _f(r.get('mg_p'))
-    if not math.isfinite(_f(r.get('fa_tile75'))) and b not in ('noedge', 'nodata'):
-        return math.nan, merged.noedge_level(r)  # texture fallback without an edge tile: no p (merged.no_edge)
+    if not math.isfinite(tile) and b not in ('noedge', 'nodata'):
+        return math.nan, merged.noedge_level(
+            dict(rb_sn=sn)
+        )  # texture fallback without an edge tile: no p (merged.no_edge)
     if not math.isfinite(mp) or b in ('noedge', 'nodata'):
-        return p, merged.noedge_level(r) if b == 'noedge' else b
+        return p, merged.noedge_level(dict(rb_sn=sn)) if b == 'noedge' else b
     nb = merged.level(mp)
     if WRONGPART and nb in PASS and _wrongpart(r):
         nb = 'wrongpart'

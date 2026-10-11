@@ -1,11 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Merged sharpness model: P(sharp) of a frame from the embedded JPEG and the RAW (J5+N2 x JPEG noise).
+"""Merged sharpness model (Fusion Score): P(sharp) of a frame from the RAW alone (box tiles of the RAW, RAW Detail, RAW Edge
+Width, with the RAW noise). Since merged10 no JPEG pixel enters the score.
+
+merged10 (2026-10-11, user decision: "Scoring: let's go for the RAW ... Let's go with RAW only ... okay with the JPEGs being
+used in required places"). The two box inputs fa_p and fa_tile75 are the C++ library's box features of a RAW-derived grey
+image of the AF window (field/rawgate.py box_features: crxfast pruned decode, full-resolution demosaic, camera-matrix luma,
+the Scoring Tone of field/rawcrop.py tone_m; row columns rb_*), not of the embedded JPEG. The noise input is the library's
+noise sigma of that same grey image (rb_sn; 8-bit units of the Scoring Tone, median 2.2 on the labelled shoot against 3.3 for
+the JPEG's), with s0, lo and hi refitted. The model is refitted on the 835 usable rows of the 854 human-graded set
+(analysis-scripts/rawnoise/rawscore/p1_fit.py; the form, lambda 5 and the ISO >= 1600 fit rows are merged9's). Leave-one-burst-out
+AUC 0.914 [0.884, 0.938] against 0.908 [0.875, 0.937] for merged9n as shipped (J5 below JPEG noise 2.3, the main model above),
+paired +0.006 [-0.013, +0.023]; JPEG-noise tertile 3 0.877 against 0.858; ISO >= 6400 0.915 against 0.884. Every CR3 frame
+gets the main model: the Noise Gate (Noise Anchor) is retired. J5 (the JPEG-only model, JPEG inputs fa_p and fa_tile75 of the
+embedded image) scores only a frame without a RAW reading: not a CR3, a decode failure or a box under 32 px; the score says
+why. The levels LEVELS are unchanged (refitting them on the new scores does not beat the shipped cuts: balanced accuracy 0.550
+shipped against 0.542 refitted, paired -0.008 [-0.060, +0.027]). The Diffraction Correction applies to the RAW box widths
+as it did to the JPEG's (scaling it by 0, 0.5 or 1 moves the AUC by under 0.001, so it is kept at 1). The user fusion weights
+stay, reworked for the RAW-only model: one Edges / Detail balance per RAW-noise band (see User overlay).
 
 Model. A logistic regression on five features of the measured region (the AF box, or another box the caller
 measured):
 
-  JPEG (J5)  fa_p, fa_tile75   the C++ library's box p and its steepness of the sharpest tiles, as stored in the
-                               frame's row (field/cppmodel.py legacy_fa). Until merged4 three more inputs entered
+  box (J5)   fa_p, fa_tile75   the C++ library's box p and its steepness of the sharpest tiles, of the RAW box
+                               (merged10; of the embedded JPEG before, and in J5). Until merged4 three more inputs entered
                                (es, fa_hf, fa_ob); the 854 graded frames showed no loss without them
                                (notes/2026-10-06-rawnoise-v3.md, step 3)
   RAW  (N2)  lum_r2post, lum_z2_log10            noise-free fine-detail features of the Bayer mosaic
@@ -17,20 +34,21 @@ measured):
 
 with a measured-noise interaction:
 
-  logit = w0 + sum_i w_i z_i + sum_i w'_i z_i Ln + w_N Ln,   Ln = clip(log2(fa_sn / s0), lo, hi)
+  logit = w0 + sum_i w_i z_i + sum_i w'_i z_i Ln + w_N Ln,   Ln = clip(log2(rb_sn / s0), lo, hi)
   z_i = clip((x_i - mu_i) / sd_i, -6, 6), a missing x_i (None / NaN) replaced by median_i first
   P(sharp) = 1 / (1 + exp(-logit))
 
-fa_sn is the library's JPEG noise sigma of the same region (8-bit units; the row's fa_sn for the AF box), so the
+rb_sn is the library's noise sigma of the RAW grey image of the same region (8-bit units; the row's rb_noise_sigma for the AF box), so the
 weights follow the noise the JPEG features have to read through and not the ISO setting: a noisier body at the
 same ISO, or a stronger in-camera noise reduction, moves the model as the noise does. Until merged2 the term was
-L = log2(ISO / 1600). s0 is the median fa_sn of the labelled ISO 1600 frames; lo and hi (p2 and p98 of Ln on the
-fitted frames, fa_sn 2.02 to 6.64) keep a frame noisier or cleaner than any labelled frame at the noise of the
+L = log2(ISO / 1600). s0 is the median noise sigma of the labelled ISO 1600 frames; lo and hi (p2 and p98 of Ln on the
+fitted frames) keep a frame noisier or cleaner than any labelled frame at the noise of the
 edge of the labelled set instead of extrapolating the line.
 
-User overlay. score, logit and explain take an optional uw, the user's four JPEG / RAW balances b in [-1, +1], one
-per band of Ln (N_BANDS bands of equal width over [lo, hi], balance_at interpolates b linearly in Ln between the band
-centres). The effective weight w_i + w'_i Ln of a JPEG input (GROUP) is multiplied by 2^-b and of a RAW input by 2^+b
+User overlay. score, logit and explain take an optional uw, the user's four Edges / Detail balances b in [-1, +1], one
+per band of Ln (N_BANDS bands of equal width over [lo, hi] of the RAW noise, balance_at interpolates b linearly in Ln
+between the band centres). The effective weight w_i + w'_i Ln of an Edges input (GROUP: fa_p, fa_tile75 of the RAW box and
+the RAW Edge Width x_E) is multiplied by 2^-b and of a Detail input (RAW Detail lum_r2post, lum_z2_log10) by 2^+b
 (user_factor); the intercept and the noise term are unchanged and J5 ignores uw. uw is a runtime preference
 (field/fusion_user.py), not a fit, so MODEL_V does not change; uw=None is the shipped model bit for bit.
 
@@ -57,12 +75,11 @@ whose edge reading is missing keeps the fit's median x_E, so its p is the merged
 
 Fallback. The JPEG-only model J5 (the same two JPEG features, no noise term, refitted as the study's gating
 did: lambda 5, all 854 frames; its leave-one-burst-out AUC is 0.802, 0.797 with five inputs) scores a frame when the RAW features are
-missing (the Noise Gate is off for it, it is not a CR3, the decode failed or the box is too small) or fa_sn is
-unknown. There is no ISO floor: the ISO does not enter the model or the gate.
+missing (since merged10: it is not a CR3, the RAW decode failed, the box is under 32 px, or no noise slope is known for it).
+There is no ISO floor: the ISO does not enter the model.
 
-Gate. Whether a frame gets RAW features at all is decided before the RAW decode by field/rawgate.py: the
-library's noise sigma of the AF box in the JPEG (fa_sn) against a threshold calibrated per camera setting when
-a folder is opened (Noise Anchor; 2.3 on the labelled R5 Mark II shoot). A frame gated off is scored with J5.
+Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 single-box frame (GATE_V g8). The Noise Anchor
+calibration that decided it per camera setting is retired.
 
 Levels. LEVELS are the merged p's level thresholds (sharp >= 0.78, likely >= 0.31, unsure >= 0.14, else soft). The
 levels follow the user's four grades: sharp = sharp, likely = slight, unsure = soft, soft = very soft. The cuts are
@@ -74,8 +91,8 @@ its frames graded sharp) 0.97 -> 0.91 and its reach (share of graded-sharp frame
 unchanged: the score is the same p. The former cuts kept the library levels' sharp share per level and left few
 frames in the middle levels (docs/viewer/FOCUS-MODEL.md, "Merged model: levels").
 
-Noise Ceiling (merged9n). noise_max() = s0 * 2^hi, about 6.4, is the largest JPEG noise sigma the model was fitted on
-(the 854 labelled frames have 20 rows at fa_sn >= 6 and 5 at >= 7: notes/2026-10-11-rawonly-high-noise.md). A frame above
+Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = s0 * 2^hi, about 6.8, is the p98 of the RAW noise sigma
+of the fit rows (the largest the model was fitted on; the maximum row is 12.1, a handful of frames: notes/2026-10-11-rawonly-high-noise.md). A frame above
 it whose box has no measurable edge tile would get the noedge level, which says "no crisp edge" where the edge test may
 simply have failed in the noise; it gets the overnoise level (no p) instead. A frame above it that does get a p keeps its
 level; the viewer marks it "extrapolated".
@@ -83,65 +100,64 @@ level; the viewer marks it "extrapolated".
 
 import math
 
-MODEL_V = 'merged9n'  # merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+MODEL_V = 'merged10'  # merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
 LEVELS = (0.78, 0.31, 0.14)  # sharp, likely, unsure
 
-JPEG = ('fa_p', 'fa_tile75')
+JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ('lum_r2post', 'lum_z2_log10')
 EDGE = (
     'x_E',
 )  # RAW Edge Width (field/rawedge.py): the fifth input of the main model; missing = median, not a J5 trigger
-NOISE = ('fa_sn',)  # the noise input of the main model: the JPEG noise sigma of the measured region
+NOISE = ('rb_sn',)  # the noise input of the main model: the noise sigma of the RAW grey image of the measured region
 
-# (feature, w_main, w_x_noise, median, mu, sd) of the main model J5+N2 x noise: fitted by
-# analysis-scripts/rawnoise/noise/refit_fusion.py (the merged5 form and procedure of
-# analysis-scripts/jpegslim/refit_slim.py: lambda 5, ISO >= 1600 rows) on the 785 main-model rows of the 835 decoded
-# frames of the 854 study table, with the RAW features computed from each frame's own noise slope (Frame Noise,
-# field/framenoise.py), the JPEG inputs as merged6 and x_E (empirical-Bayes prior of the 854 readings, field/rawedge.py); s0 = median fa_sn of the 247 ISO 1600 rows, lo / hi = p2 / p98 of
-# Ln on the fitted rows
+# (feature, w_main, w_x_noise, median, mu, sd) of the main model (merged10): fitted by
+# analysis-scripts/rawnoise/rawscore/p1_fit.py (the merged9 form and procedure of analysis-scripts/rawnoise/calib/c6_merged9_fit.py: lambda 5,
+# ISO >= 1600 rows) on the 835 usable frames of the 854 study table (785 fit rows), with the box inputs fa_p, fa_tile75 and the
+# noise sigma of the RAW box (Diffraction-corrected widths), RAW Detail from each frame's own noise slope (Frame Noise) and x_E
+# (empirical-Bayes prior of the 854 readings); s0 = median RAW noise sigma of the ISO 1600 fit rows, lo / hi = p2 / p98 of Ln
 MAIN = dict(
-    bias=0.24403160373971067,
-    w_noise=0.19709352162532673,
-    s0=2.658925771713257,
-    lo=-0.4918292775118539,
-    hi=1.2739763395193764,
+    bias=0.2895577026729113,
+    w_noise=0.42909139823569425,
+    s0=1.8103349208831787,
+    lo=-0.24116041210069966,
+    hi=1.9020177882132212,
     terms=(
         (
             'fa_p',
-            0.11872407173307187,
-            -0.8277789758651357,
-            0.6396093809834688,
-            0.5630682459604671,
-            0.34068159525695246,
+            0.1986011340115478,
+            0.40885298461090724,
+            0.09995531290769577,
+            0.11734995794082861,
+            0.09311964550653136,
         ),
         (
             'fa_tile75',
-            1.1060343299384798,
-            -0.3794921662229532,
-            0.25353841684312395,
-            0.2509965627536718,
-            0.05782712601086771,
+            0.9012750034882194,
+            -0.5758408176311081,
+            0.15107424398308106,
+            0.15289827453996394,
+            0.027178349866306163,
         ),
         (
             'lum_r2post',
-            1.1177367105467362,
-            0.5766435443751856,
+            1.518918048834383,
+            -0.028218203297915075,
             -0.6454466891261804,
             -0.7494936282615469,
             0.39654984588990677,
         ),
         (
             'lum_z2_log10',
-            0.24073898844274128,
-            0.5190287484156518,
+            0.4151253547307333,
+            0.2225407577713725,
             2.208591603272738,
             2.0479700696703556,
             0.7762012702932456,
         ),
         (
             'x_E',
-            0.37638444230855517,
-            0.11681580680458321,
+            0.393622138534044,
+            -0.16774594207805787,
             -0.39304790446015525,
             -0.3620851469786237,
             0.5552438301734667,
@@ -159,9 +175,9 @@ J5 = dict(
 )
 
 
-# the user's fusion weights (field/fusion_user.py), a runtime overlay on MAIN: one balance b in [-1, +1] per noise band,
-# the band's JPEG group scaled by 2^-b and its RAW group by 2^+b. The shipped model is not changed
-GROUP = dict(fa_p='jpeg', fa_tile75='jpeg', lum_r2post='raw', lum_z2_log10='raw', x_E='raw')  # input -> group
+# the user's fusion weights (field/fusion_user.py), a runtime overlay on MAIN: one balance b in [-1, +1] per RAW-noise band,
+# the band's Edges group scaled by 2^-b and its Detail group by 2^+b. The shipped model is not changed
+GROUP = dict(fa_p='edges', fa_tile75='edges', x_E='edges', lum_r2post='detail', lum_z2_log10='detail')  # input -> group
 N_BANDS = 4  # noise bands of the fusion weights: equal widths in Ln over [lo, hi]
 B_MAX = 1.0  # the balance range: |b| <= 1 is a factor of 2 either way
 
@@ -185,7 +201,7 @@ def band_of(ln):
 
 
 def balance_at(uw, ln):
-    """the JPEG / RAW balance b of the user weight set uw (N_BANDS values) at Ln: linear in Ln between the band
+    """the Edges / Detail balance b of the user weight set uw (N_BANDS values) at Ln: linear in Ln between the band
     centres, the end values held beyond the first and last centre"""
     c = band_centres()
     if ln <= c[0]:
@@ -198,11 +214,11 @@ def balance_at(uw, ln):
 
 
 def user_factor(uw, ln, name):
-    """the factor of the user weight set uw on input `name` at Ln: 2^-b for a JPEG input, 2^+b for a RAW one; 1 without a set"""
+    """the factor of the user weight set uw on input `name` at Ln: 2^-b for an Edges input, 2^+b for a Detail one; 1 without a set"""
     if uw is None:
         return 1.0
     b = balance_at(uw, ln)
-    return 2.0 ** (-b if GROUP[name] == 'jpeg' else b)
+    return 2.0 ** (-b if GROUP[name] == 'edges' else b)
 
 
 def _num(v):
@@ -235,16 +251,16 @@ OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitt
 
 
 def noise_max():
-    """the largest JPEG noise sigma (fa_sn, 8-bit units) the main model was fitted on: s0 * 2^hi, the sigma at which Ln
+    """the largest RAW noise sigma (rb_sn, 8-bit units of the Scoring Tone) the main model was fitted on: s0 * 2^hi, the sigma at which Ln
     reaches its upper clip (about 6.4). A frame above it is scored at the edge of the fitted set (Ln clipped), which
     is an extrapolation: the 854 labelled frames have only a handful above it"""
     return MAIN['s0'] * 2.0 ** MAIN['hi']
 
 
 def over_noise(features):
-    """True when the measured fa_sn of these inputs is above noise_max() (the Noise Ceiling); False when it is
+    """True when the measured rb_sn of these inputs is above noise_max() (the Noise Ceiling); False when it is
     missing or not above"""
-    sn = _num(features.get('fa_sn'))
+    sn = _num(features.get('rb_sn'))
     return sn is not None and sn > noise_max()
 
 
@@ -255,9 +271,9 @@ def noedge_level(features):
 
 
 def noise_term(features):
-    """Ln = clip(log2(fa_sn / s0), lo, hi) of the main model for these inputs; None when fa_sn is missing or not
+    """Ln = clip(log2(rb_sn / s0), lo, hi) of the main model for these inputs; None when rb_sn is missing or not
     positive"""
-    sn = _num(features.get('fa_sn'))
+    sn = _num(features.get('rb_sn'))
     if sn is None or sn <= 0:
         return None
     return min(MAIN['hi'], max(MAIN['lo'], math.log2(sn / MAIN['s0'])))
@@ -273,8 +289,9 @@ def which(features):
 
 
 def logit(features, uw=None):
-    """decision value of score(); features: mapping with the JPEG and RAW feature names (missing = median) and
-    fa_sn; uw: the user's balance per noise band (N_BANDS values) or None for the shipped weights. J5 ignores uw"""
+    """decision value of score(); features: mapping with the box and RAW feature names (missing = median) and
+    rb_sn (the RAW box noise sigma); uw: the user's balance per noise band (N_BANDS values) or None for the shipped
+    weights. J5 ignores uw"""
     if which(features) == 'J5':
         return J5['bias'] + sum(w * _z(features.get(k), med, mu, sd) for k, w, med, mu, sd in J5['terms'])
     L = noise_term(features)
@@ -287,7 +304,7 @@ def logit(features, uw=None):
 
 def score(features, uw=None):
     """P(sharp) in [0, 1] of a frame: features = dict of fa_p, fa_tile75 (the frame row),
-    lum_r2post, lum_z2_log10 (field/rawfeat.py), x_E (field/rawedge.py) and fa_sn (the JPEG noise sigma of the same region);
+    lum_r2post, lum_z2_log10 (field/rawfeat.py), x_E (field/rawedge.py) and rb_sn (the RAW box noise sigma of the same region);
     uw: the user's balance per noise band, or None"""
     s = logit(features, uw)
     return 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
@@ -296,16 +313,16 @@ def score(features, uw=None):
 def explain(features, uw=None):
     """score() with its terms, for a display (uw as in logit): dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
     the noise term of the main model), terms [dict(name, value (None: missing, the median used), term)], noise
-    (main model: dict(value fa_sn, ln the clipped Ln, clipped None / 'low' / 'high'); J5: None))"""
+    (main model: dict(value rb_sn, ln the clipped Ln, clipped None / 'low' / 'high'); J5: None))"""
     m = which(features)
     noise = None
     if m == 'J5':
         bias, terms = J5['bias'], J5['terms']
     else:
         L = noise_term(features)
-        raw = math.log2(float(features['fa_sn']) / MAIN['s0'])
+        raw = math.log2(float(features['rb_sn']) / MAIN['s0'])
         noise = dict(
-            value=_num(features.get('fa_sn')),
+            value=_num(features.get('rb_sn')),
             ln=L,
             clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None,
         )
@@ -328,10 +345,10 @@ def level(p):
 
 
 def why_j5(features, rawf, why_raw=None):
-    """why a frame is scored with J5: the JPEG noise is unknown, the gate or the missing RAW features (why_raw),
-    or a box too small for the RAW features (rawf given, features missing)"""
+    """why a frame is scored with J5: it has no RAW box reading (why_raw: not a CR3, the decode failed, the box is under 32 px,
+    or the row predates the RAW step), or no RAW Detail, or the RAW noise is unknown"""
+    if why_raw:
+        return why_raw
     if noise_term(features) is None:
-        return 'the JPEG noise of the box is unknown'
-    if not rawf:
-        return why_raw or 'no RAW features'
-    return 'the AF box is too small for the RAW features'
+        return 'the RAW noise of the box is unknown'
+    return 'no RAW Detail reading'

@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The user's fusion weights: a runtime overlay on the merged model's weights (field/merged.py), kept per viewer state.
 
-The shipped model (merged.MAIN) weighs five inputs: two JPEG ones (fa_p, fa_tile75) and three RAW ones (lum_r2post,
-lum_z2_log10, x_E). The user steers the balance between the two groups per noise band with one slider each. A band is
-a range of the model's own noise input Ln = clip(log2(fa_sn / s0), lo, hi) (the JPEG noise sigma of the measured box),
-four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise sigma range and
-only the typical ISO of the frames of the open folder that fall into it. Slider b in [-1, +1] scales the band's JPEG
-inputs by 2^-b and its RAW inputs by 2^+b; b between the band centres is interpolated linearly in Ln (merged.balance_at),
-so levels do not jump at a band edge. The intercept and the noise term are unchanged, and the JPEG-only fallback J5
-(frames without RAW features) has no bands and is not touched.
+The shipped model (merged.MAIN, merged10, scored from the RAW alone) weighs five inputs in two groups. Edges: the box
+inputs fa_p and fa_tile75 (the library's features of the RAW Box) and the RAW Edge Width x_E. Detail: RAW Detail
+(lum_r2post, lum_z2_log10). The user steers the balance between the two groups per noise band with one slider each. A
+band is a range of the model's own noise input Ln = clip(log2(rb_sn / s0), lo, hi) (the RAW noise sigma of the scored
+box), four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise sigma range and
+only the typical ISO of the frames of the open folder that fall into it. Slider b in [-1, +1] scales the band's Edges
+inputs by 2^-b and its Detail inputs by 2^+b; b between the band centres is interpolated linearly in Ln
+(merged.balance_at), so levels do not jump at a band edge. The intercept and the noise term are unchanged, and the
+JPEG-only fallback J5 (frames without a RAW reading) has no bands and is not touched.
 
 A weight set is the four values b. Every saved set gets an id (time stamp and a hash of the values) and is appended to
 fusion_user.json in the viewer state folder, so the history of the user's weights stays readable for a later analysis
 (per noise band, and against the ratings: the ratings file's weights_set column holds the id of the set in force when
 a frame was rated, empty when the user's weights were off). The file also holds the Apply flag. With Apply on, the
 folder build (levels, ranking, filters) scores with the latest set, from the stored features: nothing is analysed again.
+
+Old sets. Every set carries the weight-set model it was made for (key model, GROUPS_V). Sets of an older model
+(the merged9n JPEG / RAW balance, which has no model key) are for a different grouping and a different noise scale: they
+are kept in the file, counted as `old` for the card's note, never applied, and the Apply flag of such a file starts off.
 """
 
 import hashlib
@@ -26,14 +31,17 @@ import time
 from field import merged
 
 FILE = 'fusion_user.json'  # in the viewer state folder
+GROUPS_V = (
+    'edges-detail-1'  # the weight-set model: Edges / Detail on the RAW noise bands of merged10 (older files have none)
+)
 KEEP = 400  # sets kept in the file; the oldest drop out first (the ids in the ratings file stay valid text)
 LABELS = dict(
-    fa_p=('JPEG box p', 'jpeg'),
-    fa_tile75=('JPEG tiles', 'jpeg'),
-    lum_r2post=('RAW detail', 'raw'),
-    lum_z2_log10=('RAW z', 'raw'),
-    x_E=('RAW edge w.', 'raw'),
-)  # input -> (row label of the card, group)
+    fa_p=('Edge tiles', 'edges'),
+    fa_tile75=('Edge tiles', 'edges'),
+    x_E=('Edge width', 'edges'),
+    lum_r2post=('Fine detail', 'detail'),
+    lum_z2_log10=('Fine detail', 'detail'),
+)  # input -> (row label of the card, group); the card merges the rows of a label
 
 
 def clean_b(b):
@@ -56,19 +64,23 @@ def set_id(b, t):
 
 
 def table():
-    """the effective weight of each input at each band centre: list of dict(name, label, group, shipped [N_BANDS]),
-    shipped = w + w' Ln(centre) of merged.MAIN (the user's balance multiplies it by 2^-b for the JPEG group and 2^+b
-    for the RAW group)"""
+    """the effective weight of each row of the card at each band centre: list of dict(name (the row's first input),
+    label, group, inputs, shipped [N_BANDS]); a row sums w + w' Ln(centre) of merged.MAIN over its inputs (the user's balance
+    multiplies it by 2^-b for the Edges group and 2^+b for the Detail group)"""
     ln = merged.band_centres()
-    rows = []
+    rows = {}
     for k, w, wl, _med, _mu, _sd in merged.MAIN['terms']:
         lab, grp = LABELS[k]
-        rows.append(dict(name=k, label=lab, group=grp, shipped=[round(w + wl * x, 4) for x in ln]))
-    return rows
+        r = rows.setdefault(lab, dict(name=k, label=lab, group=grp, inputs=[], shipped=[0.0] * merged.N_BANDS))
+        r['inputs'].append(k)
+        r['shipped'] = [r['shipped'][i] + w + wl * x for i, x in enumerate(ln)]
+    for r in rows.values():
+        r['shipped'] = [round(v, 4) for v in r['shipped']]
+    return list(rows.values())
 
 
 def bands(iso_median=None, counts=None):
-    """the band descriptions: list of dict(lo, hi (Ln edges), centre (Ln), sn_lo, sn_hi (the JPEG noise sigma at the
+    """the band descriptions: list of dict(lo, hi (Ln edges), centre (Ln), sn_lo, sn_hi (the RAW noise sigma at the
     edges, s0 2^Ln), iso (median ISO of the open folder's frames in the band, or None), n (their count))"""
     e, c = merged.band_edges(), merged.band_centres()
     s0 = merged.MAIN['s0']
@@ -92,20 +104,28 @@ class Store:
 
     def __init__(self, path):
         self.path, self.lock = path, threading.Lock()
-        self.apply, self.sets = False, []
+        self.apply, self.sets, self.old = False, [], 0  # old: sets of an older weight-set model (kept, never applied)
+        self._old_sets = []
         try:
             with open(path, encoding='utf-8') as f:
                 d = json.load(f)
-            self.apply = bool(d.get('apply'))
+            mine = d.get('model') == GROUPS_V
+            self.apply = bool(d.get('apply')) and mine
             for s in d.get('sets') or []:
+                if not isinstance(s, dict):
+                    continue
+                if s.get('model') != GROUPS_V:
+                    self._old_sets.append(s)
+                    continue
                 b = clean_b(s.get('b'))
                 if b is not None and isinstance(s.get('id'), str):
-                    self.sets.append(dict(id=s['id'], t=s.get('t', ''), b=b))
+                    self.sets.append(dict(id=s['id'], t=s.get('t', ''), b=b, model=GROUPS_V))
+            self.old = len(self._old_sets)
         except (OSError, ValueError, AttributeError):
             pass
 
     def _save(self):
-        d = dict(apply=self.apply, sets=self.sets[-KEEP:])
+        d = dict(model=GROUPS_V, apply=self.apply, sets=self._old_sets[-KEEP:] + self.sets[-KEEP:])
         os.makedirs(os.path.dirname(self.path) or '.', exist_ok=True)
         tmp = self.path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
@@ -131,7 +151,7 @@ class Store:
             if self.sets and self.sets[-1]['b'] == b:
                 return dict(self.sets[-1])
             t = time.time()
-            s = dict(id=set_id(b, t), t=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(t)), b=b)
+            s = dict(id=set_id(b, t), t=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(t)), b=b, model=GROUPS_V)
             self.sets.append(s)
             self._save()
             return dict(s)
