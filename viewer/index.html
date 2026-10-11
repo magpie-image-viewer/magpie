@@ -418,7 +418,6 @@
     }
 
     /* in the image view the main image controls live in the left bar (#ltools), not in the top bar */
-    html.inview #t-trk,
     html.inview #toolbar .seg,
     html.inview #toolbar .sep,
     html.inview #toolbar .noview {
@@ -4812,10 +4811,6 @@
       <button id="t-aseed"
         title="Auto Seed: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until Auto Seed is toggled again.">Auto Seed</button>
       <span class="sep noview"></span>
-      <span class="sep noview"></span>
-      <button id="t-trk"
-        title="Select subject (T): select a subject and follow it through the burst. Shift+T clears the selection.">Select
-        subject</button>
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
         weights</button>
@@ -10875,7 +10870,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
@@ -11025,7 +11020,7 @@
     function tbSync() {
       const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
       const fr = S.mode === 'view' ? curFrame() : null;
-      on('t-trk', TK.sel || (fr && taBurst(fr.burst))); on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
+      on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
       on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', FM.on);
       on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
       const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
@@ -11875,7 +11870,6 @@
       setupRx();
       $('#t-scores').onclick = toggleScores;
       $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
-      $('#t-trk').onclick = e => { e.currentTarget.blur(); if (TK.sel) tkCancel(); else tkStart(); };
       $('#t-lv').onclick = e => { e.currentTarget.blur(); lvToggle(); tbSync(); };
       $('#t-mv').onclick = e => { e.currentTarget.blur(); mvToggle(); tbSync(); };
       $('#t-bm').onclick = e => { e.currentTarget.blur(); bmToggle(); };
