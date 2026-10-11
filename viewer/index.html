@@ -2694,7 +2694,8 @@
     }
 
     #lvtools button.dis,
-    #ltools button.dis {
+    #ltools button.dis,
+    #tmore button.dis {
       opacity: .45;
       cursor: default;
     }
@@ -5883,7 +5884,7 @@
         }
       },
     ];
-    const xfActive = () => XF.some(d => S.xf[d.id] && S.xf[d.id].size);
+    const xfActive = () => xfCount() > 0;
     // the keys of one section for one frame: [] when the frame has no value (not analysed yet)
     const xfKeys = (d, f) => { const k = d.key(f); return k === null ? [] : Array.isArray(k) ? k : [k]; };
     // a selected option of a blind section (d.blind) is ignored while the scores are hidden
@@ -5913,7 +5914,8 @@
       if (d.id === 'fnum') for (const o of a) { o.lo = +o.lo.toFixed(1); o.hi = +o.hi.toFixed(1); }
       return a;
     }
-    function xfCount() { return XF.filter(d => S.xf[d.id] && S.xf[d.id].size).length; }
+    // the sections with a pick that applies: a blind Level pick is not counted while the levels are hidden (xfOn), a My ratings pick not while the rating tools are off (passesX)
+    function xfCount() { return XF.filter(d => (!d.rt || RT.on) && xfOn(d, S.xf[d.id] || new Set()).length).length; }
     // the button label and, when the panel is open, the panel body (counts follow S.list, checks follow S.xf)
     function xfRender() {
       const n = xfCount(), b = $('#fbtn');
@@ -7773,7 +7775,7 @@
       syncView(fr);
       fmUpdate(fr);
       tkUpdate(fr);
-      const lvOn = lvOnImage(fr), fmOn = fmReady(fr);
+      const lvOn = lvOnImage(fr), fmOn = fmShown() && fmReady(fr);
       drawFrame($('#vcanvas'), V.bmp, fr, V.view,
         {
           lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
@@ -8564,7 +8566,9 @@
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
     const FM = { on: false, off: false, key: '', d: null, err: '' };   // off: switched off by hand (a no-AF frame then stays without the Stack Map)
+    const fmShown = () => FM.on && scoresOn();   // hidden with the levels (h): FM.on, the user's choice, is kept and comes back with them
     function fmToggle() {
+      if (!scoresOn()) return toast('Focus map is hidden with the levels (h)');
       if (S.mode !== 'view') { FM.on = true; if (S.sel < 0) select(0, true); openViewer(); }
       else FM.on = !FM.on;
       FM.off = !FM.on;
@@ -8574,7 +8578,7 @@
     function fmUpdate(fr) {
       // a frame without AF data (manual focus, a stack) has nothing else to show: the map opens by itself with its Stack Map
       if (!FM.on && !FM.off && fr && fr.af_mode === 'none' && S.mode === 'view') { FM.on = true; $('#t-fmap').classList.toggle('on', true); }
-      if (!FM.on || !fr || !S.dir) return;
+      if (!fmShown() || !fr || !S.dir) return;   // no request while hidden: the scores are not computed for a hidden map
       const key = S.dir + '/' + fr.file;
       if (key === FM.key) return;
       FM.key = key; FM.d = null; FM.err = '';
@@ -8615,7 +8619,7 @@
       ctx.restore();
     }
     function fmHud(fr) {
-      if (!FM.on || !fr) return '';
+      if (!fmShown() || !fr) return '';
       if (FM.err) return `  ·  <span style="color:#f88">focus map: ${esc(FM.err)}</span>`;
       if (!fmReady(fr)) return '  ·  focus map …';
       const f = FM.d.features || {}, n = v => v === null || v === undefined ? '–' : (+v).toFixed(2);
@@ -9174,7 +9178,7 @@
       D('tk-seed', tb && TK.phase === 'seed', 'measuring the subject…', null, 1);
       D('tk-track', tb && TK.phase !== 'seed', 'following the subject through the burst…', null, 1);
       D('autoseed', AS.run, AS.total > 1 ? `finding the subject ${Math.min(AS.done + 1, AS.total)}/${AS.total}` : 'finding the subject…', AS.total > 1 ? AS.done / AS.total : null, 3);
-      D('fmap', !!fr && FM.on && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
+      D('fmap', !!fr && fmShown() && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
       D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
       D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
       D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
@@ -10693,12 +10697,24 @@
       return !!(so && ((so.outline && so.outline.length) || so.box));
     }
     const OSUB_OFF = '. No subject is selected in this burst: T selects one.';
+    // a button of the focus map or the Motion view while the levels are hidden (h): greyed, its tip starts with why; the tip it had comes back with the levels
+    function hidTip(b, hid, why) {
+      if (!b) return;
+      const a = b.hasAttribute('data-tip') ? 'data-tip' : 'title';
+      if (b.dataset.tipKeep === undefined) b.dataset.tipKeep = b.getAttribute(a) || '';
+      b.setAttribute(a, hid ? why + ' ' + b.dataset.tipKeep : b.dataset.tipKeep);
+      b.classList.toggle('dis', hid);
+    }
     // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
     function tbSync() {
       const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
       const fr = S.mode === 'view' ? curFrame() : null;
       on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
-      on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', FM.on);
+      on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown());
+      hidTip(document.getElementById('lt-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
+      hidTip(document.getElementById('t-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
+      hidTip(document.getElementById('lt-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
+      hidTip(document.getElementById('t-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
       on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
       const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
       if (ob) {
@@ -10722,8 +10738,8 @@
       }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
       document.getElementById('t-mv').hidden = !S.mvx;
-      on('t-mv', MV.on); on('t-bm', BM.on); on('lt-bm', BM.on); mvSync();
-      on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
+      on('t-mv', MV.on); on('t-bm', bmShown()); on('lt-bm', bmShown()); mvSync();
+      on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', fmShown());
       on('t-info', infoOn()); on('t-ltools', ltoolsOn());
       on('t-stk', STK.on); on('t-sec', !STK.on); on('t-cmp', cmpOn()); on('t-dock', DK.mode !== 'off');
       ltoolsLabels(); panelIcons();
@@ -10952,7 +10968,9 @@
     // on demand from the file, nothing cached in the rows); the frame's number is the one of the grid. Display only.
     const BM = { on: !!store.get('bmov', false), cache: new Map(), err: new Map(), key: null, timer: null, ctl: null, sent: false };
     const BM_WHY = { flat: 'no edge to measure', misfit: 'tile did not fit the model', cap: 'beyond the tile cap' };
+    const bmShown = () => BM.on && scoresOn();   // hidden with the levels (h): BM.on, the user's choice, is kept and comes back with them
     function bmToggle(open) {
+      if (!scoresOn()) return toast('Motion view is hidden with the levels (h)');
       const on = open ?? !BM.on;
       if (on && S.mode !== 'view') return;
       BM.on = on; store.set('bmov', on); if (!on) bmCancel();
@@ -11527,7 +11545,7 @@
       toast(on ? 'Rating tools on: grade keys 1–7, Delete and Shift+click rate the frame' : 'Rating tools off: the rating buttons and keys are hidden (your ratings are kept)');
     }
     function toggleScores() {
-      S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
+      S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores); tbSync();
       if (!S.blind) store.set('scores', S.showScores);
       if (syncFilter() || xfActive()) { buildView(S.view[S.sel]?.file); return xfRender(); }   // a Level pick stays, ignored while hidden
       refresh(); xfRender();
