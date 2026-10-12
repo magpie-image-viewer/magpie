@@ -125,6 +125,7 @@ Opened from Settings, Experimental, *Pair Rating · page*.
 | R | Show or hide the fit table. |
 | N | Show or hide the file names in the fit table. |
 | E | Download the fit as CSV. |
+| B | Open the next burst of the set that has no judgement yet. |
 
 ## Copy dialog
 

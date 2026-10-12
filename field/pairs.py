@@ -746,6 +746,17 @@ class Manager:
             os.fsync(f.fileno())
         self.rows.append({c: str(row.get(c, '')) for c in PICK_COLS})
 
+    def judged(self, key):
+        """the judgements stored for the burst key in picks.csv: the L, R and T rows less the undo rows (never below 0), so
+        the burst list can show where the rating stands without opening the burst -> int"""
+        n = 0
+        with self.lock:
+            for r in self.rows:
+                if r.get('burst') != key:
+                    continue
+                n = max(0, n - 1) if r.get('pick') == 'undo' else n + 1
+        return n
+
     def get(self, sid):
         """the burst of an opaque id, or None"""
         return self.by_sid.get(sid)
