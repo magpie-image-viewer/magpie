@@ -18,7 +18,8 @@ Crop pipeline (one burst, prepare())
      the reference's mean, white noise added up to the noisiest item's level (the identical shrink then treats all alike,
      ISO cannot leak into the judgement).
   6  the same a trous B3 Wiener shrink on every Bayer plane (2 levels, strength 0.5; none when the common noise is below
-     relative noise 0.02), the same demosaic (Malvar-He-Cutler), camera matrix and one common tone, no sharpening; stored
+     relative noise 0.02), the RAW view's develop (field/rawrender.py maths: black, white balance, highlight clip, Malvar-He-Cutler, camera matrix),
+     its one fixed tone LUT (no per-crop stretch) and, from relative noise 0.06, the View Pass chroma step, no sharpening; stored
      as 8 bit sRGB.
 Pair render (render_pair()), every time a pair is shown: the two cached pictures side by side
   7  PNG, lossless (a JPEG adds spurious high-pass energy to edges and texture).
@@ -42,7 +43,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr2-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr3-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
 PAD_R = 96  # registration margin around the crop, sensor px (the largest shift the registration can take is PAD_R - 4)
 PAD = 2  # demosaic margin (rawcrop.PAD)
@@ -60,6 +61,7 @@ REPEAT_SHARE = 0.05
 REFIT_EVERY = 5
 SHRINK_J, SHRINK_K = 2, 0.5  # a trous levels and strength of the shared Wiener shrink
 SHRINK_MIN_R = 0.02  # no shrink below this relative noise
+CHROMA_MIN_R = 0.06  # the View Pass chroma step on the crops from this relative noise (about ISO 8000 at mid grey)
 NCC_MIN = 0.8  # registration content check
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline')
@@ -506,21 +508,36 @@ class Burst:
 
     # -- rendering ---------------------------------------------------------------------------------------------------
     def develop(self, mos):
-        """a mosaic block (DN above black, equalised and shrunk) -> linear sRGB float32 (3, CS, CS)"""
+        """a mosaic block (DN above black, equalised and shrunk) -> linear sRGB float32 (3, CS, CS), the RAW view's maths
+        (field/rawrender.py): per-colour white balance and 1 / (white - mean black), the highlight clip to 1.0 before
+        the demosaic, Malvar-He-Cutler, the camera matrix, a clamp to 0..1"""
         from field import rawcrop
 
         m = self.meta
         cfa = m['cfa']
         g = m['wb'][cfa] / (m['white'] - float(np.mean(m['black'])))
-        r, gg, b = rawcrop._demosaic(np.maximum(mos, 0) * g.astype(np.float32), cfa)
-        return np.einsum('ij,jhw->ihw', m['rgb_cam'], np.stack([r, gg, b]))
+        w = np.minimum(np.maximum(mos, 0) * g.astype(np.float32), 1.0)
+        r, gg, b = rawcrop._demosaic(w, cfa)
+        return np.clip(np.einsum('ij,jhw->ihw', m['rgb_cam'], np.stack([r, gg, b])), 0.0, 1.0)
 
-    def build_cache(self, say=None):
+    def tone(self, lin, chroma):
+        """linear sRGB (3, CS, CS) -> uint8 (CS, CS, 3) through the RAW view's one fixed tone LUT (rawrender.lut(): gain
+        EXPOSURE_K, highlight shoulder, sRGB gamma), the same for every item; chroma: the View Pass chroma step on the
+        result (guided filter of Cb, Cr on Y)"""
+        from field import rawcrop, rawrender, viewpass
+
+        t = rawrender.lut()
+        rgb = np.ascontiguousarray(t[np.rint(lin * (rawrender.LUT_N - 1)).astype(np.intp)].transpose(1, 2, 0))
+        if chroma:
+            viewpass.apply(rgb, True, self.meta['iso'], rawcrop._crxfast())
+        return rgb
+
+    def build_cache(self, say=None, stages=None):
         """the cached picture of every registered frame and every anchor (self.pix, None for an unregistered frame):
         equalise (exposure to the reference's mean, noise up to the noisiest item's level, a seeded draw per item),
-        shrink, develop, one common tone, sRGB, 8 bit. The pairs then differ only in which two pictures meet"""
-        from field import rawcrop
-
+        shrink, develop (the RAW view's black, white balance, clip, matrix), the RAW view's one fixed tone, chroma step of
+        the View Pass above relative noise CHROMA_MIN_R, sRGB, 8 bit. The pairs then differ only in which two pictures
+        meet. stages: a dict that receives {'eq', 'shrunk', 'lin'} per item (a debug hook)"""
         say = say or (lambda s: None)
         items = [i for i in range(self.n) if i >= self.nf or self.ok[i]]
         m_t = max(float(self.mos[self.ref].mean()), 1e-6)
@@ -528,21 +545,19 @@ class Burst:
         scaled = {i: (self.noise[i][0] * g[i], self.noise[i][1] * g[i] ** 2) for i in items}
         n_t = max(scaled.values(), key=lambda n: noise_var(n, m_t))
         r = math.sqrt(max(noise_var(n_t, m_t), 0)) / m_t
-        lin = {}
+        self.pix = [None] * self.n
         for k, i in enumerate(items):
             say(f'crops {k + 1}/{len(items)}')
             rng = np.random.default_rng(zlib.crc32(f'{self.key}|{i}'.encode()))
             x = equalise_to(self.mos[i], self.noise[i], m_t, n_t, rng)
+            st = {'eq': x}
             if r >= SHRINK_MIN_R:
                 x = shrink_mosaic(x, self.meta['offs'], n_t[0], n_t[1])
-            lin[i] = self.develop(x)
-        lum = lambda x: 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2]  # noqa: E731
-        gain = rawcrop.TONE_MID / max(float(np.median(lum(lin[self.ref]))), 1e-6)
-        self.pix = [None] * self.n
-        for i, v in lin.items():
-            v = np.clip(v * gain, 0.0, 1.0)
-            v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1 / 2.4) - 0.055)
-            self.pix[i] = np.ascontiguousarray(np.clip(np.rint(255 * v), 0, 255).astype(np.uint8).transpose(1, 2, 0))
+            st['shrunk'] = x
+            st['lin'] = lin = self.develop(x)
+            if stages is not None:
+                stages[i] = st
+            self.pix[i] = self.tone(lin, r >= CHROMA_MIN_R)
 
     def render_pair(self, i, j, rep=0):
         """the PNG of the pair (i on the left, j on the right): the two cached pictures side by side, lossless. rep: the
@@ -596,6 +611,7 @@ def prepare(b, ref, part_fn, progress=None):
         black=tuple(inf0['black']),
         rgb_cam=np.asarray(inf0['rgb_cam'], np.float32),
         offs=offs_b,
+        iso=inf0.get('iso'),
     )
     b.crop = f'{x0 + PAD_R},{y0 + PAD_R},{CS}'
     wins, planes, noise, infos = [], [], [], []
