@@ -4047,8 +4047,10 @@ def pair_set():
 
 
 def pair_part(path, fr=None):
-    """the part of the reference frame Pair Rating compares: the head the Part Stage finds on the subject around the
-    AF box, else the AF box itself; (x0, y0, x1, y1) in JPEG px of the frame, or None (no AF box: the centre of the frame).
+    """the part of the reference frame Pair Rating compares -> (box, name). box: (x0, y0, x1, y1) in JPEG px of the frame,
+    or None (no AF box: the centre of the frame). name: 'eye' or 'head' (the Part Stage's, when its model is installed and
+    finds the part with confidence: parts.run on the subject the network finds around the AF box, whether or not the
+    Detailed switch is on), else 'zone' (the subject's Anchor Zone), else 'af' (the AF box), else 'centre'.
     fr: the frame's row (af_mode, af_boxes, mbox, iso) when the viewer has it, else it is read from the file's maker notes"""
     from field import meta as fmeta
 
@@ -4066,15 +4068,26 @@ def pair_part(path, fr=None):
         )
     box = parse_box(fr.get('af_boxes') or '') if fr.get('af_mode') == 'single' else parse_box(fr.get('mbox') or '')
     if box is None:
-        return None
+        return None, 'centre'
     try:
-        r = track_subject(jpg, W, H, box, float(fr.get('iso') or math.nan), None, anchor_of(fr, box), fr)
-        z = parse_box(r.get('zone') or '') if r.get('src') == 'mask' else None
-        if z is not None and z[2] - z[0] >= 32:
-            return tuple(z)
+        anchor = anchor_of(fr, box)
+        seg = subject.segment_box(jpg, box, W, H, None, anchor=anchor[0]) if subject.available() else None
+        if seg is not None and seg.get('mask') is not None:
+            if parts.available() and seg.get('cls') is not None:
+                pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor[1] else None)
+                zs = dict(parts.zones(pr))
+                for nm in ('eye', 'head'):
+                    if nm in zs:
+                        return tuple(zs[nm]), nm
+            cols = frame.subject_sources(
+                jpg, box, seg, W, H, float(fr.get('iso') or math.nan), anchor=anchor[0] if anchor[1] else None
+            )
+            z = parse_box(cols.get('fa_sm_zone') or '')
+            if z is not None and z[2] - z[0] >= 32:
+                return tuple(z), 'zone'
     except Exception as e:  # the AF box stands in
         print(f'pair rating: no part for {os.path.basename(path)}: {type(e).__name__}: {e}', file=sys.stderr)
-    return tuple(box)
+    return tuple(box), 'af'
 
 
 class H(BaseHTTPRequestHandler):
@@ -5987,9 +6000,10 @@ class H(BaseHTTPRequestHandler):
 
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set, loaded folders),
-        status?k=KEY, next?k=KEY (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
-        lossless PNG; header X-Render-Ms), fit?k=KEY[&format=csv] (per frame px with a 95 % band; names inside: shown on
-        request only)"""
+        status?k=ID, next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
+        lossless PNG; header X-Render-Ms), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
+        opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
+        the rating page holds a file name"""
         if what == 'sets':
             fol = []
             with STORE.lock:
@@ -6000,10 +6014,7 @@ class H(BaseHTTPRequestHandler):
                             dict(
                                 dir=d,
                                 name=os.path.basename(d),
-                                bursts=[
-                                    dict(burst=b['burst'], n=b['n'], first=b['first_file'], best=b.get('best'))
-                                    for b in bl
-                                ],
+                                bursts=[dict(burst=b['burst'], n=b['n']) for b in bl],
                             )
                         )
             ps = pair_set()
@@ -6041,13 +6052,13 @@ class H(BaseHTTPRequestHandler):
                     'no-store',
                     headers={'Content-Disposition': 'attachment; filename="pair-fit.csv"'},
                 )
-            r = PAIRS.fit(q.get('k', ''))
+            r = PAIRS.fit(q.get('k', ''), q.get('names') == '1')
             return self.json(r, 404 if 'error' in r else 200)
         return self.json(dict(error='unknown'), 404)
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k, ...status}), pick {k, t, side: L|R|T, ms}, undo {k}"""
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}"""
         n = self.clen(4096)
         if n is None:
             return
@@ -6095,8 +6106,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
         real = os.path.realpath(files[0])
         key = f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
-        PAIRS.open(key, label, files, ref, lambda p: pair_part(p, fr_of(p)))
-        return self.json(dict(k=key, **PAIRS.status(key)))
+        b = PAIRS.open(key, label, files, ref, lambda p: pair_part(p, fr_of(p)))
+        return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
 
     def get_weightsview(self, q):
         """GET /api/weightsview?p=FILE[&rmode=box|sub]: the Model Weights page's data for the burst of FILE (read only, nothing
