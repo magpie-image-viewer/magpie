@@ -78,6 +78,40 @@
       border-color: var(--sel);
     }
 
+    /* AutoSubject and its Detailed checkbox: two joined buttons that read as one control */
+    .subjgrp {
+      display: inline-flex;
+      flex: none;
+    }
+
+    .subjgrp button+button {
+      border-left-width: 0;
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .subjgrp button:first-child {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .subjgrp .cb {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      margin-left: 2px;
+      border: 1px solid var(--edge);
+      border-radius: 2px;
+      vertical-align: -1px;
+      line-height: 10px;
+      text-align: center;
+      font-size: 10px;
+    }
+
+    .subjgrp button.on .cb::after {
+      content: "\2713";
+    }
+
     select {
       background: var(--panel2);
       border: 1px solid var(--edge);
@@ -4782,11 +4816,11 @@
         </select></label>
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
-      <button id="t-aseed"
-        title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again.">AutoSubject</button>
-      <button id="t-detail"
-        title="Detailed subject: measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works on subjects selected by AutoSubject or T (Subject mode).">Detailed
-        subject</button>
+      <span class="subjgrp" id="t-subj"><button id="t-aseed"
+          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode).">AutoSubject</button><button
+          id="t-detail"
+          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode)."
+          role="checkbox" aria-checked="false">Detailed <span class="cb"></span></button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
@@ -10827,6 +10861,7 @@
         ob.dataset.tip = `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.');
       }
       ratePaint(); on('t-aseed', ASET.on); on('t-detail', S.parts.on);
+      const dtb0 = document.getElementById('t-detail'); if (dtb0) dtb0.setAttribute('aria-checked', S.parts.on ? 'true' : 'false');
       const dtb = document.getElementById('t-detail');   // greyed and disabled while no part model is installed
       if (dtb) { hidTip(dtb, !S.parts.ok, 'No part model installed: run python launch.py --get-part-models first.'); dtb.disabled = !S.parts.ok; }
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
