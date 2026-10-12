@@ -9,8 +9,9 @@ scale. Nothing here reads a rating, a score or a verdict of the viewer: the judg
 
 Crop pipeline (one burst, prepare())
   1  the content gate: the reference frame's window around each of its parts in turn (PART_ORDER) until the G1 x G2 cross
-     power of the window has GATE_BINS bins with z >= 3 above 0.06 cycles per sensor px (a window of noise or of a smooth
-     patch has none, the planes share no signal). No part passes: the burst is "not ratable" (NotRatable). Then one common
+     power of the window has GATE_BINS bins with |z| >= 3 above 0.06 cycles per sensor px (a window of noise or of a smooth
+     patch has none, the planes share no signal; a sharp bright window has its cross power mostly negative, aliasing
+     near the plane Nyquist, so the sign does not count). No part passes: the burst is "not ratable" (NotRatable). Then one common
      window of the sensor around the part, decoded for every frame (rawcrop.sensor, full decode).
   2  registration of every frame to the reference frame (phase correlation of the low-passed G1 plane, whole window,
      then the centre when the content check fails; integer half px, so the Bayer phase is kept) and the content check.
@@ -88,7 +89,7 @@ D0_GRID = np.geomspace(
 CALIB_D = (4.2, 6.0)  # the calibration pairs: the base against these anchors, CALIB_REP times each
 CALIB_REP = 2
 CALIB_WINS = 3  # the base must win this many of the CALIB_REP * len(CALIB_D) calibration pairs, else the burst is offered for skipping
-GATE_BINS = 5  # content gate: this many cross-power bins with z >= GATE_Z ...
+GATE_BINS = 5  # content gate: this many cross-power bins with |z| >= GATE_Z ...
 GATE_Z = 3.0
 GATE_F = 0.06  # ... above this spatial frequency, cycles per sensor px, else the next part is tried
 EXPO_P = 90  # exposure gain: percentile of the base crop's linear luma ...
@@ -335,13 +336,13 @@ def cross_radial(G1, G2, off2, n_bins=N_BINS):
 
 
 def content_bins(G1, G2, off2, n_pl=256):
-    """the content gate's reading of a window: the number of G1 x G2 cross-power bins with z = C / se >= GATE_Z above the
+    """the content gate's reading of a window: the number of G1 x G2 cross-power bins with |z| = |C| / se >= GATE_Z above the
     spatial frequency GATE_F (cycles per sensor px), on the middle n_pl x n_pl block of the two planes -> int"""
     h, w = min(G1.shape[0], G2.shape[0]), min(G1.shape[1], G2.shape[1])
     n = min(n_pl, h, w)
     y0, x0 = (h - n) // 2, (w - n) // 2
     f, C, se, _n = cross_radial(G1[y0 : y0 + n, x0 : x0 + n], G2[y0 : y0 + n, x0 : x0 + n], off2)
-    return int(np.sum((f > GATE_F) & (C > GATE_Z * np.maximum(se, 1e-12))))
+    return int(np.sum((f > GATE_F) & (np.abs(C) >= GATE_Z * np.maximum(se, 1e-12))))
 
 
 def anchor_ladder(iso):
@@ -558,7 +559,7 @@ class Burst:
         self.legacy = {}  # item -> D (px) of the anchors of older pipeline versions (no picture, never paired, fitted)
         self.d0 = None  # the fitted blur of the base crop, dict(cur, legacy) (solve())
         self.gain = 1.0  # the burst's one exposure gain (build_cache)
-        self.gate = []  # the content gate's tries: (part, bins with z >= GATE_Z above GATE_F)
+        self.gate = []  # the content gate's tries: (part, bins with |z| >= GATE_Z above GATE_F)
         self.override = False  # the user went on after a failed calibration
         self.skipped = False  # the user skipped the burst after a failed calibration
         self.streak = 0  # judgements in a row that changed no frame's most likely grade
