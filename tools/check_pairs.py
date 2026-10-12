@@ -24,14 +24,23 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from field import pairs  # noqa: E402
 
 
+TRUE_D0 = [1.0]
+
+
 def simulate(n_judgements, W, seed, n_frames=20):
     rng = np.random.default_rng(seed)
     true = np.log2(rng.uniform(1.6, 7.0, n_frames))
     b = pairs.Burst('sim', 'sim', [f'f{i}' for i in range(n_frames)])
-    b.items = list(b.names) + [f'anchor:{d:g}' for d in pairs.ANCHOR_D]
+    b.set_ladder(pairs.ANCHOR_D_HIGH)
+    b.items = list(b.names) + [f'anchor:{d:g}' for d in b.ladder]
     b.ok = [True] * n_frames
     b.mach = [None] * n_frames
-    logD = np.concatenate([true, np.log2(np.hypot(pairs.ANCHOR_D, pairs.D_BASE))])
+    b.ref = int(np.argmin(true))
+    TRUE_D0[0] = float(2 ** true[b.ref])  # the base: the sharpest frame
+    b.override = True
+    logD = np.concatenate(
+        [true, np.log2(np.hypot(b.ladder, 2 ** true[b.ref]))]
+    )  # an anchor adds its disc to the base's own
     beta = math.log(3) / W
     for _ in range(n_judgements):
         pr = b.next_pair(rng)
@@ -96,6 +105,98 @@ def check_registration():
     return bad
 
 
+def check_pacing():
+    """the pr5 rules: the ladder by ISO, the anchors' noise, the pair limits, the stops, the calibration, the gate, the gain"""
+    bad = 0
+    ok = pairs.anchor_ladder(1600) == pairs.ANCHOR_D and pairs.anchor_ladder(3200) == (1.5, 2.1, 3.0, 4.2, 6.0, 8.5)
+    print('ladder: ISO 1600 old, ISO 3200 from 1.5 to 8.5 px:', ok)
+    bad += not ok
+    ok = pairs.MAX_PAIR == 1 and pairs.REPEAT_SHARE == 0.05 and pairs.GAP_MIN == 0.3
+    ok = ok and pairs.SE_STOP == 0.25 and pairs.STOP_P == 0.9 and pairs.BUDGET == 10 and pairs.STREAK_STOP == 10
+    print('pacing constants:', ok)
+    bad += not ok
+    # the anchors' noise: a blurred flat plane with the top-up has the noise level of the plane
+    r = np.random.default_rng(3)
+    a, b = 0.5, 4.0
+    P = 500.0 + np.sqrt(a * 500 + b) * r.standard_normal((256, 256))
+    worst = 0.0
+    for D in pairs.ANCHOR_D_HIGH:
+        Q = pairs.anchor_plane(P, D, a, b, r)
+        worst = max(worst, abs(Q[16:-16, 16:-16].var() / P[16:-16, 16:-16].var() - 1))
+    print(f'anchor noise: worst variance error over the ladder {worst:.3f} (must stay under 0.15)')
+    bad += not (worst < 0.15)
+    # the pair limits: a burst with every frame at one strength draws no pair once every frame has K_MIN judgements
+    r = np.random.default_rng(4)
+    n = 6
+    bu = pairs.Burst('t', 't', [f'f{i}' for i in range(n)])
+    bu.set_ladder(pairs.ANCHOR_D_HIGH)
+    bu.items = list(bu.names) + [f'anchor:{d:g}' for d in bu.ladder]
+    bu.ok, bu.mach, bu.ref, bu.override = [True] * n, [None] * n, 0, True
+    seen = {}
+    for _ in range(400):
+        pr = bu.next_pair(r)
+        if pr is None:
+            break
+        i, j = pr
+        k = (min(i, j), max(i, j))
+        seen[k] = seen.get(k, 0) + 1
+        bu.comps.append((i, j, 0.5, i))
+        bu.pair_n[k] = seen[k]
+    mx = max(seen.values()) if seen else 0
+    rep = sum(v - 1 for v in seen.values()) / max(sum(seen.values()), 1)
+    print(
+        f'pairs: {sum(seen.values())} judgements, most per pair {mx} (limit {pairs.REPEAT_MAX}), repeat share {rep:.2f}'
+    )
+    bad += not (mx <= pairs.REPEAT_MAX and rep < 0.12)
+    # the burst stop: the streak ends the burst
+    bu.streak = pairs.STREAK_STOP
+    ok = bu.burst_done()
+    bu.streak = 0
+    print('burst stops after', pairs.STREAK_STOP, 'judgements that change no grade:', ok)
+    bad += not ok
+    # the calibration: the base wins 3 of 4 against the anchors, or the burst is offered for skipping
+    for wins, want in ((4, 'pass'), (3, 'pass'), (2, 'fail')):
+        c = pairs.Burst('c', 'c', ['a', 'b'])
+        c.set_ladder(pairs.ANCHOR_D_HIGH)
+        c.ref = 0
+        ids = [c.nf + c.ladder.index(d) for d in pairs.CALIB_D for _ in range(pairs.CALIB_REP)]
+        c.comps = [(0, j, 1.0 if k < wins else 0.0, 0) for k, j in enumerate(ids)]
+        got = c.calib_state()
+        print(f'calibration, base wins {wins} of 4: {got}')
+        bad += got != want
+    c.override = False
+    ok = c.burst_done()
+    c.skipped = True
+    ok = ok and c.calib_state() == 'skipped'
+    print('failed calibration stops the burst until the user goes on:', ok)
+    bad += not ok
+    # the gate: a textured window has detail bins, noise alone does not
+    r = np.random.default_rng(5)
+    n0 = 320
+    tex = r.standard_normal((n0, n0))
+    k = np.ones(3) / 3
+    tex = np.apply_along_axis(lambda v: np.convolve(v, k, 'same'), 0, tex)
+    base = 200.0 + 30.0 * tex
+    g1, g2 = base + 3 * r.standard_normal(base.shape), base + 3 * r.standard_normal(base.shape)
+    n1, n2 = (200.0 + 3 * r.standard_normal(base.shape) for _ in range(2))
+    bt, bn = pairs.content_bins(g1, g2, (0, 0)), pairs.content_bins(n1, n2, (0, 0))
+    print(f'content gate: textured {bt} bins, noise only {bn} bins (need at least {pairs.GATE_BINS} / under)')
+    bad += not (bt >= pairs.GATE_BINS and bn < pairs.GATE_BINS)
+    # the exposure gain: the 90th percentile of a dark crop goes to the target; a bright crop keeps gain 1
+    from field import rawrender
+
+    r = np.random.default_rng(6)
+    dark = (0.01 + 0.02 * r.random((3, 64, 64))).astype(np.float32)
+    bright = (0.6 + 0.3 * r.random((3, 64, 64))).astype(np.float32)
+    bg = pairs.Burst('g', 'g', ['a'])
+    gd, gb = bg.exposure_gain(dark), bg.exposure_gain(bright)
+    y = np.tensordot(np.array([0.2126, 0.7152, 0.0722], np.float32), np.minimum(dark * gd, 1.0), axes=1)
+    shown = rawrender.lut()[int(np.rint(np.percentile(y, pairs.EXPO_P) * (rawrender.LUT_N - 1)))] / 255.0
+    print(f'exposure gain: dark {gd:.2f} (P90 shown at {shown:.2f}, target {pairs.EXPO_TARGET}), bright {gb:.2f}')
+    bad += not (abs(shown - pairs.EXPO_TARGET) < 0.05 and gb == 1.0 and gd > 1.0)
+    return bad
+
+
 def main():
     bad = 0
     t, cov = pairs.fit_bt(2, [(0, 1, 1.0)] * 3)
@@ -125,6 +226,7 @@ def main():
     )
     bad += not (abs(va - vb) < 0.1 * vb)
     bad += check_registration()
+    bad += check_pacing()
     print('FAIL' if bad else 'OK')
     return 1 if bad else 0
 

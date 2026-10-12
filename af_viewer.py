@@ -6089,7 +6089,7 @@ class H(BaseHTTPRequestHandler):
         return self.get_weightsets(saved)
 
     def get_pair(self, what, q):
-        """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set, loaded folders),
+        """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
         status?k=ID, next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
         lossless PNG; header X-Render-Ms), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
@@ -6111,7 +6111,13 @@ class H(BaseHTTPRequestHandler):
             return self.json(
                 dict(
                     near_miss=[
-                        dict(id=b['id'], n=len(b['files']), iso=b.get('iso'), picks=PAIRS.judged(pair_key(b['files'])))
+                        dict(
+                            id=b['id'],
+                            n=len(b['files']),
+                            iso=b.get('iso'),
+                            picks=PAIRS.judged(pair_key(b['files'])),
+                            ratable=not PAIRS.unratable(pair_key(b['files'])),
+                        )
                         for b in ps
                     ],
                     folders=fol,
@@ -6151,7 +6157,8 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}"""
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, skip {k} and go {k} (after a failed calibration: mark the burst
+        not ratable, or rate it anyway)"""
         n = self.clen(4096)
         if n is None:
             return
@@ -6171,6 +6178,9 @@ class H(BaseHTTPRequestHandler):
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'undo':
             r = PAIRS.undo(str(q.get('k')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what in ('skip', 'go'):  # after a failed calibration: skip the burst (not ratable) or rate it anyway
+            r = PAIRS.skip(str(q.get('k'))) if what == 'skip' else PAIRS.go_on(str(q.get('k')))
             return self.json(r, 400 if 'error' in r else 200)
         if what != 'open':
             return self.json(dict(error='unknown'), 404)
