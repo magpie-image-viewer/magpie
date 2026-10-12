@@ -9,7 +9,9 @@ judges the pairs the adaptive pairing picks, for a 20-frame burst with true D fr
 fit must put the frames back on the px scale: the median error of log2 D and the rank correlation are checked against
 limits (W 0.35, 300 judgements: error below 0.35 log2 units, rho above 0.88), and the Davidson fit is checked on
 a hand case (a clear win gives t_i > t_j). Also the a trous shrink on pure noise (it must remove most of the variance)
-and the equalisation (both crops end with the noisier one's variance). Exit status 1 on a failure.
+and the equalisation (both crops end with the noisier one's variance). The registration (match_part) on synthetic
+scenes: a template cut from a noisy scene is found at the shifted place in a noisier copy (position exact, score over
+SCORE_MIN even where the plain correlation is lower), and a different scene is refused. Exit status 1 on a failure.
 """
 
 import math
@@ -52,6 +54,48 @@ def simulate(n_judgements, W, seed, n_frames=20):
     return float(np.median(np.abs(est - true))), float(rho), cover, len(b.comps)
 
 
+def check_registration():
+    """match_part on synthetic G1 planes -> number of failed checks"""
+    bad = 0
+    rng = np.random.default_rng(3)
+    H = pairs.SEARCH // 2 - 1
+    t = pairs.TMPL // 2
+
+    def scene(seed):
+        r = np.random.default_rng(seed)
+        z = pairs.lowpass(r.standard_normal((H + 80, H + 80)), 5.0)
+        return 800.0 + 70.0 * z / z.std()
+
+    def noisy(x, a, b, r):
+        return x + np.sqrt(a * x + b) * r.standard_normal(x.shape)
+
+    S = scene(1)
+    iy, ix = 37, 52  # where the template lies in the search plane
+    for name, (a, b), (a2, b2) in (
+        ('same noise', (0.5, 4.0), (0.5, 4.0)),
+        ('very noisy frame', (0.5, 4.0), (60.0, 400.0)),
+    ):
+        T = noisy(S[60 : 60 + t, 60 : 60 + t], a, b, rng)
+        B = noisy(S[60 - iy : 60 - iy + H, 60 - ix : 60 - ix + H], a2, b2, rng)
+        m = pairs.match_part(T, B, (a, b), (a2, b2))
+        ok = (
+            (m['iy'], m['ix']) == (iy, ix)
+            and not m['edge']
+            and m['score'] >= pairs.SCORE_MIN
+            and m['ncc'] >= pairs.NCC_MIN
+        )
+        print(
+            f"registration, {name}: found ({m['iy']}, {m['ix']}) of ({iy}, {ix}), ncc {m['ncc']:.2f}, ceil {m['ceil']:.2f}, score {m['score']:.2f}"
+        )
+        bad += not ok
+    T = noisy(S[60 : 60 + t, 60 : 60 + t], 0.5, 4.0, rng)
+    B = noisy(scene(2)[:H, :H], 0.5, 4.0, rng)
+    m = pairs.match_part(T, B, (0.5, 4.0), (0.5, 4.0))
+    print(f"registration, other scene: ncc {m['ncc']:.2f}, score {m['score']:.2f} (must stay under {pairs.SCORE_MIN})")
+    bad += not (m['score'] < pairs.SCORE_MIN)
+    return bad
+
+
 def main():
     bad = 0
     t, cov = pairs.fit_bt(2, [(0, 1, 1.0)] * 3)
@@ -80,6 +124,7 @@ def main():
         f'equalise: var A {va:.0f}, var B {vb:.0f} (A started at {0.5 * 500 + 4:.0f}, target {ab[0] * 500 + ab[1]:.0f})'
     )
     bad += not (abs(va - vb) < 0.1 * vb)
+    bad += check_registration()
     print('FAIL' if bad else 'OK')
     return 1 if bad else 0
 

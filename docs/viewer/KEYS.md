@@ -122,6 +122,7 @@ Opened from Settings, Experimental, *Pair Rating · page*.
 | Right arrow, 2 | The right crop is sharper. |
 | Down arrow, 3 | Cannot tell. |
 | U, Backspace | Undo the last pick. |
+| + , - | Zoom both crops in or out (1x to 3x, steps of 0.25; the *Zoom* slider in the top bar does the same). |
 | R | Show or hide the fit table. |
 | N | Show or hide the file names in the fit table. |
 | E | Download the fit as CSV. |

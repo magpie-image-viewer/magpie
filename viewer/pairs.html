@@ -29,15 +29,22 @@
     html,
     body {
       margin: 0;
-      height: 100%;
+      min-height: 100%;
       background: var(--bg);
       color: var(--fg);
       font: 14px/1.4 system-ui, sans-serif;
     }
 
+    body {
+      width: max-content;
+      min-width: 100%;
+    }
+
     #bar {
       position: sticky;
       top: 0;
+      left: 0;
+      width: var(--vw, 100vw);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -93,7 +100,7 @@
     #stage {
       display: flex;
       flex-direction: column;
-      align-items: center;
+      align-items: safe center;
       gap: 12px;
       padding: 18px 12px 30px;
     }
@@ -124,6 +131,14 @@
     #picks {
       display: flex;
       gap: 12px;
+      position: sticky;
+      left: 0;
+      bottom: 8px;
+      align-self: flex-start;
+      z-index: 2;
+      width: var(--vw, 100vw);
+      margin: 0 -12px;
+      justify-content: center;
     }
 
     #picks button {
@@ -205,6 +220,9 @@
       burst</button>
     <span id="act"></span>
     <span id="prog"></span>
+    <label id="zl" title="Zoom both crops together, 1x to 3x, without smoothing (+ and -). Wider than the window: scroll sideways. Remembered">Zoom
+      <input id="zoom" type="range" min="1" max="3" step="0.25" value="1" style="width:90px;vertical-align:middle">
+      <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="resb"
       title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
@@ -230,6 +248,26 @@
   <script>
     const $ = id => document.getElementById(id);
     const S = { set: [], k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null, names: false, part: '' };
+    // the zoom of both crops (1x to 3x), kept in localStorage
+    const ZMIN = 1, ZMAX = 3, ZSTEP = 0.25;
+    let zoom = parseFloat(localStorage.getItem('pair.zoom'));
+    if (!(zoom >= ZMIN && zoom <= ZMAX)) zoom = 1;
+    function applyZoom() {
+      $('zoom').value = zoom; $('zv').textContent = zoom + 'x';
+      const im = $('pair');
+      if (im.naturalWidth) im.style.width = (im.naturalWidth / (window.devicePixelRatio || 1) * zoom) + 'px';
+      setVw();
+    }
+    // bar and pick row are as wide as the visible page (100vw would include the scrollbar)
+    function setVw() {
+      document.documentElement.style.setProperty('--vw', document.documentElement.clientWidth + 'px');
+    }
+    window.addEventListener('resize', setVw);
+    function setZoom(z) {
+      zoom = Math.min(ZMAX, Math.max(ZMIN, Math.round(z / ZSTEP) * ZSTEP));
+      localStorage.setItem('pair.zoom', String(zoom));
+      applyZoom();
+    }
     const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre' };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const act = t => { $('act').textContent = t || ''; };
@@ -318,7 +356,7 @@
       act('Rendering the pair...');
       const im = $('pair');
       im.onload = () => {
-        im.style.width = (im.naturalWidth / (window.devicePixelRatio || 1)) + 'px';
+        applyZoom();
         $('imgwrap').hidden = false; $('picks').hidden = false;
         S.busy = false; S.shown = performance.now(); act('');
       };
@@ -382,6 +420,8 @@
     $('resb').onclick = () => showRes(false);
     $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
     $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
+    $('zoom').oninput = () => setZoom(parseFloat($('zoom').value));
+    applyZoom();
     $('bl').onclick = () => pick('L');
     $('br').onclick = () => pick('R');
     $('bt').onclick = () => pick('T');
@@ -391,6 +431,8 @@
       if (k === 'ArrowLeft' || k === '1') pick('L');
       else if (k === 'ArrowRight' || k === '2') pick('R');
       else if (k === 'ArrowDown' || k === '3') pick('T');
+      else if (k === '+' || k === '=') setZoom(zoom + ZSTEP);
+      else if (k === '-' || k === '_') setZoom(zoom - ZSTEP);
       else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
       else if (k === 'r' || k === 'R') showRes(false);
       else if (k === 'n' || k === 'N') $('nmb').click();
