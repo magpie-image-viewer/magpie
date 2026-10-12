@@ -280,10 +280,15 @@ flowchart LR
   LUT --> PASS["View Pass (rawv only): chroma NR, luma NR, cored sharpen"]
   PASS --> JPG["JPEG q92"]
   LUT -.-> JPG
+  PASS --> PIX["RGBA pixels, uncompressed (Lossless full view, this computer only)"]
+  LUT -.-> PIX
   JPG -.-> FULL(["full image of the viewer, badge RAW / RAW + pass"])
+  PIX -.-> FULL
 ```
 
 The View Pass (`rawv`) is the only step that looks at the frame: its noise scale s is measured on it. The gain `EXPOSURE_K` is one global number, fitted once so that the median grey of the render matches the camera JPEG's across the noise bands (`analysis-scripts/rawview/calib_k.py`). The render is cached apart from the camera JPEG and changes no stored value, level or cache version.
+
+Lossless full view is the one transport switch of this view (Settings > Browser, off by default, kept in this browser). On, the page asks `GET /api/full?r=raw|rawv&fmt=rgba` and the server sends the same render as uncompressed RGBA (alpha 255) with the headers `X-Image-Width`, `X-Image-Height` and `X-Pixel-Format`; the page builds an `ImageData` and a bitmap from it with no decode, so the pixels are exactly the render (the q92 JPEG differs by tens of grey levels at the worst places and adds about 10 % false high-pass energy in the scratch benchmark). Its browser time to pixels after the bytes arrive was 152 ms against 201 ms for the JPEG there, but the 179 MB transfer and the RGBA copy (about 0.3 s on 16 threads) cost more than the JPEG's encode, so end to end it is not faster; its value is exactness. The frames are about 179 MB each (RGBA, 45 MP), so the server keeps two (`RAWPIX`, apart from the JPEG LRU `RAWFULLS`), and the page keeps its usual 3 full bitmaps. A client that is not on a loopback address gets the JPEG and the header `X-Fmt-Fallback`. The camera JPEG source is not affected.
 
 ### Pair Rating (rating page, experimental)
 
@@ -389,7 +394,7 @@ Three experimental readers, all behind the Pan Diff overlay switch (off by defau
 | Noise Matching | Settings, Rating: *Reference noise* Matched (default) / Clean; `blur_noise` in `config.json` (`POST /api/scale/config {noise}`). Pattern references get no noise. | Clean swatches (blurred reference only). |
 | Library View | Library view panel; needs sharplib with the debug API. | Unavailable (the page says why). |
 | Tone Match | The Bayer Denoiser's output levels. The Library View's RAW decode (the only one for a CR3 since 2026-10-11, no switch; it uses the Scoring Tone). | Not a CR3 or no RAW decoder: the reply says why and stays on the JPEG. |
-| RAW View *(proposed)* | Shift+S in the viewer cycles camera JPEG / RAW / RAW + pass (saved in the browser, default camera JPEG; a stored pruned value reads as RAW); `GET /api/full?r=raw` or `rawv`. Uses crxfast's `crxfast_render` when the library exports it. | Not a CR3 or no RAW decoder: the server sends the camera JPEG with the header `X-Raw-Fallback` and the badge says why. A library without `crxfast_render` renders with numpy (several seconds per frame); one without `crxfast_viewpass` runs the View Pass with numpy (over a minute more, much memory). |
+| RAW View *(proposed)* | Shift+S in the viewer cycles camera JPEG / RAW / RAW + pass (saved in the browser, default camera JPEG; a stored pruned value reads as RAW); `GET /api/full?r=raw` or `rawv`. Uses crxfast's `crxfast_render` when the library exports it. Settings > Browser > Lossless full view (default off, saved in the browser) adds `&fmt=rgba`: uncompressed RGBA instead of the JPEG, local clients only. | Not a CR3 or no RAW decoder: the server sends the camera JPEG with the header `X-Raw-Fallback` and the badge says why. A library without `crxfast_render` renders with numpy (several seconds per frame); one without `crxfast_viewpass` runs the View Pass with numpy (over a minute more, much memory). |
 | Bayer Denoiser | Setting *Bayer Denoiser · RAW panel* (experimental, saved in the browser, default off); needs sharplib with the denoiser and a RAW decoder. | No denoised panel; the page says why. |
 | Detector Tracker | Burst tracker (T) with *Neural networks* on; the default tracker then. K cycles the tracker (saved in the browser); `tracker` in `POST /api/track`. | With *Neural networks* off (or the detector turned off) the Template Tracker runs alone. |
 | Template Tracker | Burst tracker (T), picked with K; the default with *Neural networks* off; needs sharplib with `sharp_track_peaks`. | The tracker reply is unavailable and says why. |

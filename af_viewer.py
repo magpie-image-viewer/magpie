@@ -1850,6 +1850,30 @@ def raw_full(path, view_pass=False):
         return display_bytes(path), why or 'RAW unavailable'
 
 
+def raw_full_rgba(path, view_pass=False):
+    """(RGBA bytes, width, height) of the RAW view of a frame, for GET /api/full?fmt=rgba (the same render as raw_full,
+    uncompressed, with an opaque alpha channel so the page builds an ImageData from it without a conversion loop), or
+    None when the frame has no RAW view (rawcrop.Unavailable: the caller then serves raw_full's JPEG fallback)"""
+    try:
+        rgb = rawrender.render(os.fspath(path), False, view_pass)
+    except rawcrop.Unavailable:
+        return None
+    h, w = rgb.shape[:2]
+    out = np.empty((h, w, 4), np.uint8)
+    n = max(
+        1, min(16, os.cpu_count() or 1)
+    )  # row slabs copied in parallel: the strided copy of 134 MB is slow on one thread
+
+    def fill(i):
+        sl = slice(i * h // n, (i + 1) * h // n)
+        out[sl, :, :3] = rgb[sl]
+        out[sl, :, 3] = 255
+
+    with ThreadPoolExecutor(n) as ex:
+        list(ex.map(fill, range(n)))
+    return out.reshape(-1).data, w, h
+
+
 def display_bytes(path):
     """the JPEG the viewer shows at every zoom: an ORF's embedded camera JPEG (the develop is for the analysis
     only, so the tone never jumps when the zoom swaps images), anything else as full_bytes"""
@@ -2867,6 +2891,9 @@ RAW_VIEWS = ('raw', 'rawv')
 RAWFULLS = LRUOnce(
     4
 )  # the RAW-view JPEGs sent by GET /api/full?r=raw|rawv, keyed (sig, r): (bytes, fallback reason or ''); rendering has its own lock (rawrender.RENDER_LOCK)
+RAWPIX = LRUOnce(
+    2
+)  # the uncompressed RAW views sent by GET /api/full?r=raw|rawv&fmt=rgba, keyed (sig, r): (RGBA bytes, width, height) or None when the frame has no RAW view (about 179 MB each for 45 MP, so two); its own lock like RAWFULLS, rendering shares rawrender.RENDER_LOCK
 FULLS = LRUOnce(
     6
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
@@ -3417,7 +3444,7 @@ def caches_reset(what, d=None):
         n = STORE.reset_focus(d)
         return f'focus results dropped, {len(n)} folder(s) analysed again' if n else 'focus results dropped'
     if what == 'previews':
-        for c in (THUMBS, PRVWS, FULLS, EXIFS):
+        for c in (THUMBS, PRVWS, FULLS, EXIFS, RAWPIX):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
@@ -4322,7 +4349,15 @@ class H(BaseHTTPRequestHandler):
                     s = sig(p)
                     # stable across restarts
                     raw = q.get('r') if u.path == '/api/full' and q.get('r') in RAW_VIEWS else None
-                    etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V + (raw or '')).encode()).hexdigest()[:16]
+                    # fmt=rgba: the RAW view as uncompressed pixels, for a browser on this computer only (179 MB per frame)
+                    want_px = bool(raw) and q.get('fmt') == 'rgba'
+                    px = want_px and self.local()
+                    etag = (
+                        '"%s"'
+                        % hashlib.sha1(
+                            (s + u.path + IMAGE_V + (raw or '') + ('rgba' if px else '')).encode()
+                        ).hexdigest()[:16]
+                    )
                     if etag in (self.headers.get('If-None-Match') or ''):
                         self.send_response(304)
                         self.send_header('ETag', etag)
@@ -4332,10 +4367,23 @@ class H(BaseHTTPRequestHandler):
                         body = THUMBS.get(s, lambda: thumb_bytes(p))
                     elif u.path == '/api/prvw':
                         body = PRVWS.get(s, lambda: preview_bytes(p))
+                    elif px and (pix := RAWPIX.get((s, raw), lambda: raw_full_rgba(p, raw == 'rawv'))):
+                        data, w, h = pix  # no-store: the browser must not keep 179 MB in its disk cache
+                        return self.send(
+                            200,
+                            data,
+                            'application/octet-stream',
+                            'no-store',
+                            etag,
+                            headers={'X-Pixel-Format': 'rgba', 'X-Image-Width': str(w), 'X-Image-Height': str(h)},
+                        )
                     elif raw:  # the experimental RAW view: (JPEG bytes, why it is the camera JPEG instead or '')
                         body, why = RAWFULLS.get((s, raw), lambda: raw_full(p, raw == 'rawv'))
                         if why:  # a fallback is not cached by the browser: the page reads the header on each load
                             return self.send(200, body, 'image/jpeg', 'no-store', None, headers={'X-Raw-Fallback': why})
+                        if want_px and not px:  # a client on another computer never gets the pixels: the JPEG, and why
+                            fb = {'X-Fmt-Fallback': 'uncompressed pixels are for this computer only'}
+                            return self.send(200, body, 'image/jpeg', 'no-store', etag, headers=fb)
                     else:
                         body = FULLS.get(s, lambda: display_bytes(p))
                     return self.send(200, body, 'image/jpeg', 'private, max-age=86400', etag)
