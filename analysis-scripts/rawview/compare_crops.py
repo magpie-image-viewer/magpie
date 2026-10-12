@@ -14,7 +14,6 @@ A RENDERER is NAME=SPEC or just SPEC (the name is then the spec). SPEC is one of
   raw        the RAW view, full decode (field/rawrender.py render(path, False))
   rawp       the RAW view, pruned decode (field/rawrender.py render(path, True))
   rawv       the RAW view, full decode with the view pass (render(path, False, True))
-  rawpv      the RAW view, pruned decode with the chroma-only view pass (render(path, True, True))
   MODULE:FUNC  any python callable func(path) -> uint8 RGB array (height x width x 3) of the frame's JPEG area
                (path is the CR3 file as a string); MODULE is imported from the python path, so run with
                PYTHONPATH set or give a file next to the repository root. An array of another size than the
@@ -64,18 +63,18 @@ def camera_jpeg(path):
 
 
 def make_renderer(spec):
-    """func(path) -> RGB8 array for a renderer spec (jpeg, raw, rawp, rawv, rawpv or MODULE:FUNC); ValueError for anything else"""
+    """func(path) -> RGB8 array for a renderer spec (jpeg, raw, rawp, rawv or MODULE:FUNC); ValueError for anything else"""
     if spec == 'jpeg':
         return camera_jpeg
-    if spec in ('raw', 'rawp', 'rawv', 'rawpv'):
+    if spec in ('raw', 'rawp', 'rawv'):
         from field import rawrender
 
-        pruned, view_pass = spec in ('rawp', 'rawpv'), spec in ('rawv', 'rawpv')
+        pruned, view_pass = spec == 'rawp', spec == 'rawv'
         return lambda path: rawrender.render(path, pruned, view_pass)
     if ':' in spec:
         mod, func = spec.split(':', 1)
         return getattr(importlib.import_module(mod), func)
-    raise ValueError("renderer %r: expected jpeg, raw, rawp, rawv, rawpv or MODULE:FUNC" % spec)
+    raise ValueError("renderer %r: expected jpeg, raw, rawp, rawv or MODULE:FUNC" % spec)
 
 
 def af_centre(path):
@@ -115,7 +114,7 @@ def grid(title, panels, fnt):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('renderers', nargs='+', help='NAME=SPEC or SPEC: jpeg, raw, rawp, rawv, rawpv or MODULE:FUNC')
+    ap.add_argument('renderers', nargs='+', help='NAME=SPEC or SPEC: jpeg, raw, rawp, rawv or MODULE:FUNC')
     ap.add_argument('--out', default=None, help='output folder (default: MAGPIE_SCRATCH)')
     ap.add_argument('--crop', default='af', help='af (AF box centre) or X,Y,SIZE in camera JPEG pixels')
     ap.add_argument('--size', type=int, default=SIZE, help='crop side for --crop af (default %d)' % SIZE)
