@@ -11362,6 +11362,8 @@
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
         const wt = 'Model Weights page: every term of the AF box score of the open frame, the burst as P(sharp) bars with the edge blur against the Blur Scale limits, and sliders that preview a changed weight set on the burst. A saved set can score the viewer. Opens in this tab; the back button returns to this frame';
         b += row('Model Weights · page<span class="xp">experimental</span>', '', `<button data-wpage="1"${curFrame() ? '' : ' disabled'} title="${esc(wt)}">Open page</button>`, wt);
+        const pt = 'Pair Rating page: you judge which of two registered 100 % crops of the same part is sharper, blind; the picks are fitted to defocus in px against the Blur Scale limits. Opens with the burst of the open frame; the page also lists the near-miss set';
+        b += row('Pair Rating · page<span class="xp">experimental</span>', '', `<button data-ppage="1"${curFrame() && curFrame().burst != null ? '' : ' disabled'} title="${esc(pt)}">Open page</button>`, pt);
       }
       el.querySelector('.scols').innerHTML = setFold(a) + setFold(b);
     }
@@ -11524,6 +11526,7 @@
         if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
         if (d.sf) return switchSF(d.sf === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
+        if (d.ppage) { const f = curFrame(); if (f && f.burst != null) location.href = '/pairs.html?d=' + encodeURIComponent(S.dir) + '&burst=' + encodeURIComponent(f.burst); return; }
         if (d.wpage) { const f = curFrame(); if (f) location.href = '/weights.html?p=' + encodeURIComponent(S.dir + '/' + f.file); return; }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
         if (d.subjmode) return subjModeSet(d.subjmode);

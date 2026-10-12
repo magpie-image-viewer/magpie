@@ -110,6 +110,7 @@ from field import parts, subject, subject_cpu  # noqa: E402
 from field import fusion_user, merged  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
+from field import pairs  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 
@@ -2763,6 +2764,7 @@ def frame_files(d, names):
 STORE = None
 RATES = None
 FUSION = None  # fusion_user.Store: the user's fusion weights (GET/POST /api/fusionweights)
+PAIRS = None  # pairs.Manager: Pair Rating's bursts and picks.csv (GET/POST /api/pair/*, page /pairs.html)
 CULL = None
 
 
@@ -3921,6 +3923,72 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     )
 
 
+PAIR_SET_ENV = (
+    'MAGPIE_PAIR_SET'  # JSON file of bursts for Pair Rating: noise_bands.json's near_miss, or {"bursts": [...]}
+)
+
+
+def pair_set():
+    """the burst list Pair Rating offers besides the loaded folders: the file named by MAGPIE_PAIR_SET (default
+    <repo>/analysis-scripts/testsets/noise_bands.json when it exists), read as data (never imported): either
+    {"near_miss": {"bursts": [...]}} or {"bursts": [...]}; each burst is {id, iso?, frames: [{path, es_rel?}]} with
+    paths relative to MAGPIE_RAWS or absolute. -> list of dict(id, files, ref, iso)"""
+    p = os.environ.get(PAIR_SET_ENV, '').strip() or os.path.join(
+        HERE, 'analysis-scripts', 'testsets', 'noise_bands.json'
+    )
+    try:
+        with open(p, encoding='utf-8') as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return []
+    bl = (j.get('near_miss') or j).get('bursts') if isinstance(j, dict) else None
+    from field import paths as fpaths
+
+    root = str(fpaths.raws() or '')
+    out = []
+    for b in bl or []:
+        try:
+            fs = [x['path'] if os.path.isabs(x['path']) else os.path.join(root, x['path']) for x in b['frames']]
+            es = [x.get('es_rel') or 0 for x in b['frames']]
+            out.append(
+                dict(id=str(b['id']), files=fs, ref=int(max(range(len(fs)), key=lambda i: es[i])), iso=b.get('iso'))
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    return [b for b in out if all(os.path.isfile(x) for x in b['files'])]
+
+
+def pair_part(path, fr=None):
+    """the part of the reference frame Pair Rating compares: the head the Part Stage finds on the subject around the
+    AF box, else the AF box itself; (x0, y0, x1, y1) in JPEG px of the frame, or None (no AF box: the centre of the frame).
+    fr: the frame's row (af_mode, af_boxes, mbox, iso) when the viewer has it, else it is read from the file's maker notes"""
+    from field import meta as fmeta
+
+    jpg = full_bytes(path)
+    W, H, _ = tjdec.header(jpg)
+    if fr is None:
+        e, _h, _j = fastframe._meta(path, os.path.basename(path), False)
+        boxes = fmeta.af_boxes(e, W, H)
+        mode, use, mbox = fastframe._use_box(boxes, frame._in_focus_points(e), W, H)
+        fr = dict(
+            af_mode=mode,
+            af_boxes=';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else '',
+            mbox=','.join(str(round(v)) for v in mbox) if mbox else '',
+            iso=e.get('ISO'),
+        )
+    box = parse_box(fr.get('af_boxes') or '') if fr.get('af_mode') == 'single' else parse_box(fr.get('mbox') or '')
+    if box is None:
+        return None
+    try:
+        r = track_subject(jpg, W, H, box, float(fr.get('iso') or math.nan), None, anchor_of(fr, box), fr)
+        z = parse_box(r.get('zone') or '') if r.get('src') == 'mask' else None
+        if z is not None and z[2] - z[0] >= 32:
+            return tuple(z)
+    except Exception as e:  # the AF box stands in
+        print(f'pair rating: no part for {os.path.basename(path)}: {type(e).__name__}: {e}', file=sys.stderr)
+    return tuple(box)
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -3979,6 +4047,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(
                     200, open(os.path.join(STATIC, 'weights.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
                 )
+            if u.path == '/pairs.html':  # Pair Rating (proposed): the pairwise sharpness comparison page
+                return self.send(
+                    200, open(os.path.join(STATIC, 'pairs.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
+                )
+            if u.path.startswith('/api/pair/'):
+                return self.get_pair(u.path[len('/api/pair/') :], q)
             if u.path.startswith('/icons/'):
                 # only files that sit directly in viewer/icons/ (the name may not contain a path separator)
                 name = u.path[len('/icons/') :]
@@ -4187,6 +4261,8 @@ class H(BaseHTTPRequestHandler):
             err = self.cross_site()
             if err:
                 return self.json(dict(error=err), 403)
+            if urlparse(self.path).path.startswith('/api/pair/'):
+                return self.post_pair(urlparse(self.path).path[len('/api/pair/') :])
             if urlparse(self.path).path in ('/api/cull', '/api/cull/pick', '/api/cull/forget'):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/cull/batch', '/api/cull/batch/cancel'):
@@ -5811,6 +5887,119 @@ class H(BaseHTTPRequestHandler):
         self.fusion_changed(before)
         return self.get_weightsets(saved)
 
+    def get_pair(self, what, q):
+        """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set, loaded folders),
+        status?k=KEY, next?k=KEY (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
+        lossless PNG; header X-Render-Ms), fit?k=KEY[&format=csv] (per frame px with a 95 % band; names inside: shown on
+        request only)"""
+        if what == 'sets':
+            fol = []
+            with STORE.lock:
+                for d, st in STORE.folders.items():
+                    bl = st.get('bursts') or []
+                    if bl:
+                        fol.append(
+                            dict(
+                                dir=d,
+                                name=os.path.basename(d),
+                                bursts=[
+                                    dict(burst=b['burst'], n=b['n'], first=b['first_file'], best=b.get('best'))
+                                    for b in bl
+                                ],
+                            )
+                        )
+            ps = pair_set()
+            return self.json(
+                dict(
+                    near_miss=[dict(id=b['id'], n=len(b['files']), iso=b.get('iso')) for b in ps],
+                    folders=fol,
+                    pipeline=pairs.VERSION,
+                    cs=pairs.CS,
+                )
+            )
+        if what == 'status':
+            return self.json(PAIRS.status(q.get('k', '')))
+        if what == 'next':
+            r = PAIRS.next(q.get('k', ''))
+            return self.json(r, 404 if 'error' in r else 200)
+        if what == 'img':
+            try:
+                got = PAIRS.image(q.get('t', ''))
+            except Exception as e:
+                return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
+            if got is None:
+                return self.send(404, b'stale', 'text/plain')
+            png, ms = got
+            return self.send(200, png, 'image/png', 'no-store', headers={'X-Render-Ms': '%.0f' % ms})
+        if what == 'fit':
+            if q.get('format') == 'csv':
+                t = PAIRS.fit_csv(q.get('k', ''))
+                if t is None:
+                    return self.json(dict(error='burst not ready'), 404)
+                return self.send(
+                    200,
+                    t,
+                    'text/csv; charset=utf-8',
+                    'no-store',
+                    headers={'Content-Disposition': 'attachment; filename="pair-fit.csv"'},
+                )
+            r = PAIRS.fit(q.get('k', ''))
+            return self.json(r, 404 if 'error' in r else 200)
+        return self.json(dict(error='unknown'), 404)
+
+    def post_pair(self, what):
+        """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
+        preparation in the background -> {k, ...status}), pick {k, t, side: L|R|T, ms}, undo {k}"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        if what == 'pick':
+            r = PAIRS.pick(
+                str(q.get('k')),
+                str(q.get('t')),
+                str(q.get('side')),
+                q.get('ms') if isinstance(q.get('ms'), (int, float)) else 0,
+            )
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'undo':
+            r = PAIRS.undo(str(q.get('k')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what != 'open':
+            return self.json(dict(error='unknown'), 404)
+        if q.get('src') == 'set':
+            b = next((x for x in pair_set() if x['id'] == q.get('id')), None)
+            if b is None:
+                return self.json(dict(error='unknown burst'), 404)
+            files, ref, label, fr_of = b['files'], b['ref'], b['id'], lambda _p: None
+        else:
+            d = STORE.allowed(q.get('d'), want_dir=True)
+            st = STORE.folders.get(d) if d else None
+            if not st or not st.get('fmap'):
+                return self.json(dict(error='the folder is not loaded'), 404)
+            with STORE.lock:
+                fmap, order = dict(st['fmap']), list(st['forder'])
+                bm = {b['burst']: b for b in st.get('bursts') or []}
+            names = [x for x in order if x in fmap and str(fmap[x].get('burst')) == str(q.get('burst'))]
+            if not names:
+                return self.json(dict(error='unknown burst'), 404)
+            files = [os.path.join(d, x) for x in names]
+            best = (bm.get(int(q.get('burst'))) or {}).get('best') if str(q.get('burst')).isdigit() else None
+            ref = names.index(best) if best in names else len(names) // 2
+            label = f'{os.path.basename(d)} burst {q.get("burst")}'
+            fr_of = lambda p: fmap.get(os.path.basename(p))  # noqa: E731
+        if len(files) < 2:
+            return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
+        real = os.path.realpath(files[0])
+        key = f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
+        PAIRS.open(key, label, files, ref, lambda p: pair_part(p, fr_of(p)))
+        return self.json(dict(k=key, **PAIRS.status(key)))
+
     def get_weightsview(self, q):
         """GET /api/weightsview?p=FILE[&rmode=box|sub]: the Model Weights page's data for the burst of FILE (read only, nothing
         is stored). -> dict(file, burst, model, consts (the fitted constants: MAIN, J5, levels, noise_max, band edges, the
@@ -6284,7 +6473,7 @@ def lan_ip():
 
 
 def main():
-    global STORE, RATES, CULL, FUSION
+    global STORE, RATES, CULL, FUSION, PAIRS
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument(
@@ -6418,6 +6607,7 @@ def main():
     # HTTP and measuring threads keep running while a frame is on the GPU (field/det_backend.serve_in_process)
     det_backend.serve_child = True
     FUSION = fusion_user.Store(os.path.join(CACHE_DIR, fusion_user.FILE))
+    PAIRS = pairs.Manager(CACHE_DIR)
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))

@@ -112,6 +112,19 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | *What the library sees* (AF panel) | Same as `v`. |
 | Library view buttons | A vertical column of icon buttons at the left of the view; wide windows also show the labels. Hover a button, or focus it with Tab, for a popup that says what it does. *Tiles*, *Edges*, *Points*, *Defocus* and *Noise map*, *Noise blocks* (in the header of each explanation card): layers on or off. *Defocus* (off by default) draws the Defocus View colour map (blue 0.5 px sharp to red 16 px blurred) aligned to the view's crop, with a legend, and shows the blur and, where the Lens Floor exists, the distance from the focus plane in mm under the pointer. *Side by side* (default): the main image on the left, the view on the right; drag the divider to resize. *Full*: the view over the whole image area. *On image*: draw the layers on the main image (zoom and pan as usual). *Details* (on image only): the explanation column on or off. *Help*: a help card that explains the buttons, layers, colours and numbers. *×* (in the header): same as `v`. All are remembered. |
 
+## Pair Rating page
+
+Opened from Settings, Experimental, *Pair Rating · page*.
+
+| Key | Action |
+|---|---|
+| Left arrow, 1 | The left crop is sharper. |
+| Right arrow, 2 | The right crop is sharper. |
+| Down arrow, 3 | Cannot tell. |
+| U, Backspace | Undo the last pick. |
+| R | Show or hide the fit table. |
+| E | Download the fit as CSV. |
+
 ## Copy dialog
 
 While the dialog is open, every key goes to it (`cullKey`).
