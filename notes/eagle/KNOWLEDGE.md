@@ -467,7 +467,38 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 - park1 field settings (40-file sample): Spot AF or Flexible Zone 1, Animal detection, AI Servo, f/7.1, 1/1600 s typical,
   electronic shutter, IS on. C-RAW file size 19-41 MB, rising with ISO.
 
+## 5j. Burst 46 (park1/101EOSR5, R52_0961-0983) and level strictness (eagle 2026-10-12; `notes/2026-10-12-burst46-diagnosis.md`)
+
+- Burst ids depend on the viewer root: rooted at park1 the same frames are burst 223.
+- Soft frames 0962-0964 (ISO 10000, the user calls them soft; **agent** eye 3-5 px) score merged11 p 0.42 / 0.35 / 0.42
+  (likely). Every input ranks the burst correctly.
+  - What lifts them: bias + w_noise Ln = +0.90..+0.94 (the noise term alone +0.63).
+  - fa_tile75 enters at 25 % of its weight at Ln 1.5 (w' -0.672).
+  - Their RAW Detail sits at the 854 mean (term about 0).
+  - x_E sits at its 0.40 px floor on all sharp and slight frames (weight 0.065).
+  - The AF box is about 40 % background and 15 % branch.
+- On the 854 set (**human**, v1 grades), frames at p 0.34-0.67 are graded slight or sharp (soft 5 of 132): the likely
+  level is calibrated for v1.
+- Weight candidates (854 LOBO / near-miss, **human**):
+  - No noise prior (w_noise 0, refit): binary -0.001 [-0.004, +0.005], ISO >= 6400 +0.009 [+0.000, +0.035]; near-miss
+    -0.003. Neutral, not a fix.
+  - Detail x2 in the noisy bands: near-miss BA 0.575 to 0.450. Rejected.
+- Blur Estimate (ordered logit of the grade on the Fusion logit, limits fixed at 1.5 / 3 / 6 px with the Airy disc in
+  quadrature). The Sharp limit lands at p 0.84 on near-miss v2 grades (a 1.377, b 0.161, s 0.186; in sample) and at
+  p 0.57 on 854 v1 grades: the user's v2 standard is stricter. Slight / Soft limits are uncalibrated (4 v2 soft frames).
+- Cuts, sharp / likely. Shipped 0.67 / 0.34: 854 exact 0.628, purity 0.898; near-miss exact 0.724, purity 0.826.
+  - 0.75 / 0.45: 854 0.593 / 0.924, 78 frames down; near-miss 0.683 / 0.841, 18 down. Fixes burst 46.
+  - 0.82 / 0.45: 854 0.521 / 0.947; near-miss 0.683 / 0.905.
+- Subject Fusion vs AF box (zone found on 510 / 835 frames of the 854 set and 69 / 199 of the near-miss set; **human**):
+  - Full defer: 854 binary -0.054 [-0.168, -0.001].
+  - Veto min(box, zone): -0.008 [-0.050, +0.010], purity 0.898 to 0.904; near-miss -0.004, purity 0.826 to 0.842.
+- RAW Edge Width as an absolute disc (4 s) is off the user's px scale: on the 854 set, graded-sharp frames have a median
+  of 4.4 px. Not usable as a hard cap.
+
 ## 6. Open questions
+
+- Sensor-anchored levels: refit the Blur Estimate LOBO on v2 grades and collect 30+ v2 soft / very soft grades to
+  calibrate the Slight and Soft limits in px (2026-10-12, burst 46).
 
 - Burst verdict at high ISO: the es_rel >= 0.75 cut calls every frame of park30sep b34 (ISO 12800) sharp while the level
   and RAW Detail rank it well (human near-miss grades). Should the cut scale with the burst's es_rel spread or the noise
