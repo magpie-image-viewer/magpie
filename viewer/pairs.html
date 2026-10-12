@@ -243,6 +243,12 @@
       <button id="bt" title="Cannot tell (Down arrow or 3)">Cannot tell <kbd>&darr;</kbd></button>
       <button id="br" title="The right crop is sharper (Right arrow or 2)">Right sharper <kbd>&rarr;</kbd></button>
     </div>
+    <div id="mot" hidden>
+      <button id="ml"
+        title="Mark the left frame as motion blur, or take the mark off (M, then 1 or the left arrow). It is not a judgement: the frame stays in the fit, flagged in the table and the CSV, and is left out of a focus ground truth">Left is motion <kbd>M 1</kbd></button>
+      <button id="mr"
+        title="Mark the right frame as motion blur, or take the mark off (M, then 2 or the right arrow). It is not a judgement: the frame stays in the fit, flagged in the table and the CSV, and is left out of a focus ground truth">Right is motion <kbd>M 2</kbd></button>
+    </div>
     <div id="cal" hidden>
       <button id="skipb"
         title="Mark this burst not ratable and stop: the near-miss list shows it as not ratable. You can open it again and rate on anyway">Skip
@@ -255,7 +261,7 @@
   </div>
   <script>
     const $ = id => document.getElementById(id);
-    const S = { set: [], k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null, names: false, part: '' };
+    const S = { set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
     // the zoom of both crops (1x to 3x), kept in localStorage
     const ZMIN = 1, ZMAX = 3, ZSTEP = 0.25;
     let zoom = parseFloat(localStorage.getItem('pair.zoom'));
@@ -325,7 +331,7 @@
 
     function stopRating() {
       S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
-      $('imgwrap').hidden = true; $('picks').hidden = true; $('res').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
     }
 
     async function pollStatus() {
@@ -334,7 +340,7 @@
       if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
       S.ready = true; S.part = s.part || '';
       act('');
-      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
+      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
       showProg(s);
       next();
     }
@@ -355,7 +361,7 @@
       if (r.done) {
         S.done = true; S.token = null;
         S.busy = false; act('');
-        $('imgwrap').hidden = true; $('picks').hidden = true;
+        $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true;
         $('cal').hidden = true;
         if (r.calib === 'skipped') {
           $('msg').textContent = 'This burst is marked not ratable. Pick another burst, or open this one again and use "Rate anyway".';
@@ -377,7 +383,7 @@
       const im = $('pair');
       im.onload = () => {
         applyZoom();
-        $('imgwrap').hidden = false; $('picks').hidden = false;
+        $('imgwrap').hidden = false; $('picks').hidden = false; $('mot').hidden = false;
         S.busy = false; S.shown = performance.now(); act('');
       };
       im.onerror = () => { act('The pair could not be rendered.'); };
@@ -392,6 +398,23 @@
       const r = await post('/api/pair/pick', { k: S.k, t: S.token, side, ms });
       if (r.error) { S.busy = false; act(r.error); return; }
       show(r);
+      if (!$('res').hidden) showRes(true);
+    }
+
+    // M arms the motion mark: the next 1 / 2 (or left / right arrow, or a click on a motion button) marks that frame of the
+    // pair instead of judging it. The same mark again takes it off. No judgement is stored; the pair stays.
+    function armMotion(on) {
+      S.arm = on && S.ready && !!S.token && !S.done;
+      $('ml').style.borderColor = $('mr').style.borderColor = S.arm ? '#ffd84a' : '';
+      if (S.arm) act('Motion mark: press 1 (left frame) or 2 (right frame); M or Esc cancels.');
+      else if ($('act').textContent.startsWith('Motion mark:')) act('');
+    }
+    async function motion(side) {
+      armMotion(false);
+      if (!S.ready || S.busy || !S.token || S.done) return;
+      const r = await post('/api/pair/motion', { k: S.k, t: S.token, side });
+      if (r.error) { act(r.error); return; }
+      act((side === 'L' ? 'Left' : 'Right') + (r.marked ? ' frame marked as motion.' : ' frame: motion mark removed.'));
       if (!$('res').hidden) showRes(true);
     }
 
@@ -424,10 +447,10 @@
       const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
       let h = `<p class="dim">Total blur diameter of the crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
       h += `<p class="dim">The px are the frame's whole blur diameter, read from the anchors: the base crop (the frame the machine reads sharpest) has a blur of its own, fitted for this burst, and each anchor adds a known disc to it. The machine reading is relative to the base crop and negative for a frame sharper than the base.</p>`;
-      h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th title="The machine Registered Spectral Ratio reading against the reference crop; negative: sharper than the reference">Machine px</th><th></th></tr>';
+      h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th title="The machine Registered Spectral Ratio reading against the reference crop; negative: sharper than the reference">Machine px</th><th title="Frames you marked as motion blur stay in the fit but are left out of a focus ground truth">Motion</th></tr>';
       for (const r of f.frames) {
         h += `<tr><td>${esc(r.name || r.id)}</td><td>${r.n}</td><td>${r.px === undefined ? (r.registered ? '' : 'not registered') : fx(r.px)}</td><td>${bandHTML(r, f.limits)}${r.px === undefined ? '' : `<span class="dim">${fx(r.lo)} to ${fx(r.hi)}</span>`}</td>`;
-        h += `<td>${r.grade ? r.grade.map(v => v.toFixed(2)).join(' / ') : ''}</td><td>${fx(r.machine_px)}</td><td></td></tr>`;
+        h += `<td>${r.grade ? r.grade.map(v => v.toFixed(2)).join(' / ') : ''}</td><td>${fx(r.machine_px)}</td><td>${r.motion ? 'motion' : ''}</td></tr>`;
       }
       h += '</table>';
       box.innerHTML = h;
@@ -455,13 +478,20 @@
     $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
     $('zoom').oninput = () => setZoom(parseFloat($('zoom').value));
     applyZoom();
+    $('ml').onclick = () => motion('L');
+    $('mr').onclick = () => motion('R');
     $('bl').onclick = () => pick('L');
     $('br').onclick = () => pick('R');
     $('bt').onclick = () => pick('T');
     addEventListener('keydown', e => {
       if (e.target.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return;
       const k = e.key;
-      if (k === 'ArrowLeft' || k === '1') pick('L');
+      if (S.arm && (k === 'ArrowLeft' || k === '1')) motion('L');
+      else if (S.arm && (k === 'ArrowRight' || k === '2')) motion('R');
+      else if (S.arm && (k === 'Escape' || k === 'm' || k === 'M')) armMotion(false);
+      else if (S.arm) return;
+      else if (k === 'm' || k === 'M') armMotion(true);
+      else if (k === 'ArrowLeft' || k === '1') pick('L');
       else if (k === 'ArrowRight' || k === '2') pick('R');
       else if (k === 'ArrowDown' || k === '3') pick('T');
       else if (k === '+' || k === '=') setZoom(zoom + ZSTEP);

@@ -112,7 +112,16 @@ def check_pacing():
     print('ladder: ISO 1600 old, ISO 3200 from 1.5 to 8.5 px:', ok)
     bad += not ok
     ok = pairs.MAX_PAIR == 1 and pairs.REPEAT_SHARE == 0.05 and pairs.GAP_MIN == 0.3
-    ok = ok and pairs.SE_STOP == 0.25 and pairs.STOP_P == 0.9 and pairs.BUDGET == 10 and pairs.STREAK_STOP == 10
+    ok = (
+        ok
+        and pairs.SE_STOP == 0.4
+        and pairs.NU == 1.0
+        and pairs.PRIOR_SD == 5.0
+        and pairs.VERSION == 'pr6-png'
+        and pairs.STOP_P == 0.9
+        and pairs.BUDGET == 10
+        and pairs.STREAK_STOP == 10
+    )
     print('pacing constants:', ok)
     bad += not ok
     # the anchors' noise: a blurred flat plane with the top-up has the noise level of the plane
@@ -197,6 +206,59 @@ def check_pacing():
     return bad
 
 
+def check_motion():
+    """the motion mark: a row 'motion' (frame in column a, note 'motion' / 'clear'), toggled by the same call, no judgement,
+    no anchor, replayed from picks.csv, flagged in the fit and the CSV (focus_gt 0), the stop decision uses STOP_LIMITS"""
+    import csv
+    import tempfile
+
+    bad = 0
+    with tempfile.TemporaryDirectory() as d:
+        m = pairs.Manager(d)
+        b = pairs.Burst('k', 'k', ['f0', 'f1', 'f2'])
+        b.set_ladder(pairs.ANCHOR_D)
+        b.items = list(b.names) + [f'anchor:{x:g}' for x in b.ladder]
+        b.ok, b.mach, b.state = [True] * 3, [None] * 3, 'ready'
+        m.bursts['k'], m.by_sid[b.sid] = b, b
+        b.queue = [dict(token='tok', i=1, j=3, rep=0, fut=None)]  # frame f1 on the left, an anchor on the right
+        r1 = m.motion(b.sid, 'tok', 'L')
+        r2 = m.motion(b.sid, 'tok', 'R')
+        r3 = m.motion(b.sid, 'bad', 'L')
+        ok = r1.get('marked') is True and 'error' in r2 and 'error' in r3 and b.motion == {1} and not b.comps
+        rows = list(csv.DictReader(open(m.path)))
+        ok = (
+            ok
+            and len(rows) == 1
+            and rows[0]['pick'] == 'motion'
+            and rows[0]['a'] == 'f1'
+            and rows[0]['note'] == 'motion'
+        )
+        ok = ok and m.judged('k') == 0 and b.pending is not None
+        f = m.fit(b.sid, names=True)
+        ok = ok and [x['motion'] for x in f['frames']] == [False, True, False]
+        txt = m.fit_csv(b.sid)
+        hdr = txt.splitlines()[0].split(',')
+        ok = ok and 'motion' in hdr and 'focus_gt' in hdr
+        print('motion mark: row, anchor refused, no judgement, table flag:', ok)
+        bad += not ok
+        m2 = pairs.Manager(d)  # a new viewer reads the file; the burst replays the mark
+        b2 = pairs.Burst('k', 'k', ['f0', 'f1', 'f2'])
+        b2.items = list(b2.names)
+        m2._replay(b2)
+        ok = b2.motion == {1}
+        r4 = m.motion(b.sid, 'tok', 'L')  # the same call again takes the mark off
+        m3 = pairs.Manager(d)
+        b3 = pairs.Burst('k', 'k', ['f0', 'f1', 'f2'])
+        b3.items = list(b3.names)
+        m3._replay(b3)
+        ok = ok and r4.get('marked') is False and b.motion == set() and b3.motion == set()
+        print('motion mark: replay and undo of the mark:', ok)
+        bad += not ok
+    ok = pairs.STOP_LIMITS == pairs.LIMITS and pairs.MOTION == 'motion' and 'pr5-png' in pairs.TRUSTED
+    print('stop limits, old picks kept (pr5-png trusted):', ok)
+    return bad + (not ok)
+
+
 def main():
     bad = 0
     t, cov = pairs.fit_bt(2, [(0, 1, 1.0)] * 3)
@@ -227,6 +289,7 @@ def main():
     bad += not (abs(va - vb) < 0.1 * vb)
     bad += check_registration()
     bad += check_pacing()
+    bad += check_motion()
     print('FAIL' if bad else 'OK')
     return 1 if bad else 0
 

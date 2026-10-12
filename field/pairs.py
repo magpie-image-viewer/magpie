@@ -39,13 +39,14 @@ Calibration, pairing, stops
   after STREAK_STOP judgements in a row that changed no frame's most likely grade.
 
 Fit (fit())
-  Bradley-Terry with Davidson ties, strengths t with a N(0, 3^2) prior, Newton steps with the exact Hessian. The
+  Bradley-Terry with Davidson ties, strengths t with a N(0, 5^2) prior, Newton steps with the exact Hessian. The
   anchors give t = c0 - c1 log2 hypot(D, D0) (weighted least squares), the base frame t = c0 - c1 log2 D0; D0, the base's
   own blur, is fitted per burst on D0_GRID (the smallest chi square). A frame's log2 D = (c0 - t) / c1 is its total blur
   diameter in sensor px (a frame as sharp as the base reads D0). Mixed versions: see Manager._replay (TRUSTED; the legacy
   anchors of pr3 and pr4 are items of their own with a D0 of their own).
 
-Storage: picks.csv in the viewer state folder, append only, every row flushed and fsync'd; an undo is a row too.
+Storage: picks.csv in the viewer state folder, append only, every row flushed and fsync'd; an undo is a row too, and so is a frame's motion mark (pick 'motion', the frame in column a, note
+'motion' or 'clear').
 """
 
 import csv
@@ -59,11 +60,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr5-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr6-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+SAME_CROPS = (
+    'pr5-png',
+    'pr6-png',
+)  # versions with the same crops and anchors (pr6 changes the fit and the stop only): their anchor picks are the burst's own anchors
 TRUSTED = (
     'pr3-png',
     'pr4-png',
     'pr5-png',
+    'pr6-png',
 )  # the versions whose picks the fit uses; pr2-png (per-crop stretch) is not trusted. The picks of the older ones join the fit through their own anchor items (see Manager._replay)
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
 PAD_R = 24  # margin around the crop of a frame's decoded window, sensor px (the anchors' blur and the machine reading need it)
@@ -96,11 +102,12 @@ EXPO_P = 90  # exposure gain: percentile of the base crop's linear luma ...
 EXPO_TARGET = 0.45  # ... that goes to this display level (0..1, after the tone LUT)
 EXPO_MAX = 16.0  # the largest burst gain (4 stops)
 GAP_MIN = 0.3  # a pair of two items with K_MIN judgements each is skipped when their strengths differ by less than this, logit
-SE_STOP = 0.25  # a frame is finished when the se of its log2 D is at most this
+SE_STOP = 0.4  # a frame is finished when the se of its log2 D is at most this (pr5 judged 10 per frame and se reached 0.25-0.5)
 STREAK_STOP = 10  # a burst is finished after this many judgements in a row that change no frame's most likely grade
-LIMITS = (1.5, 3.0, 6.0)  # the Blur Scale's grade limits, px
-NU = 0.5  # Davidson tie parameter
-PRIOR_SD = 3.0  # strengths' prior, log units
+LIMITS = (1.5, 3.0, 6.0)  # the Blur Scale's grade limits, px (shown, and the grade probabilities of the fit table)
+STOP_LIMITS = LIMITS  # the grade limits of the stop decision only, px (shown limits stay LIMITS). (3.0, 6.0) (first grade below 3 px, the user's own sharp / slight boundary) would have saved 103 of 396 picks (26 %) on the pr5 replay but changed 10 of 56 frames' displayed grades at the burst stop (kill rule: 1 in 10), so it is not adopted
+NU = 1.0  # Davidson tie parameter (fitted 1.0 on the pr3-pr5 picks)
+PRIOR_SD = 5.0  # strengths' prior, log units (looser: saturated anchors are not pulled to 0)
 K_MIN = 4  # judgements every frame gets at least
 BUDGET = 10  # judgements per frame at most
 STOP_P = 0.9  # a frame is finished when one grade has this posterior probability
@@ -116,6 +123,7 @@ SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling 
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
+MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
 PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline', 'note')
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
@@ -564,6 +572,9 @@ class Burst:
         self.skipped = False  # the user skipped the burst after a failed calibration
         self.streak = 0  # judgements in a row that changed no frame's most likely grade
         self.last_grade = None
+        self.motion = (
+            set()
+        )  # frames (indices) the user marked as motion: they stay in the fit, flagged in the table and the CSV
         self.hist = []  # per comp: (streak, last_grade) before it, for undo
 
     def set_ladder(self, ladder):
@@ -634,19 +645,20 @@ class Burst:
 
     def frame_done(self, i, cnt, sol):
         """a frame is finished at BUDGET judgements, or (K_MIN judgements and the scale fixed) when one grade has a posterior
-        of STOP_P or the se of its log2 D is at most SE_STOP"""
+        of STOP_P (under STOP_LIMITS) or the se of its log2 D is at most SE_STOP"""
         if cnt[i] >= BUDGET:
             return True
         if cnt[i] < K_MIN or not sol['ok_scale']:
             return False
-        return max(grade_probs(sol['u'][i], sol['se'][i])) >= STOP_P or sol['se'][i] <= SE_STOP
+        return max(grade_probs(sol['u'][i], sol['se'][i], STOP_LIMITS)) >= STOP_P or sol['se'][i] <= SE_STOP
 
     def grades(self, sol):
-        """the most likely grade of every frame under the fit (-1: no px yet) -> tuple"""
+        """the most likely grade of every frame under the fit, by the stop limits (-1: no px yet) -> tuple"""
         if not sol['ok_scale']:
             return tuple([-1] * self.nf)
         return tuple(
-            int(np.argmax(grade_probs(sol['u'][i], sol['se'][i]))) if self.ok[i] else -1 for i in range(self.nf)
+            int(np.argmax(grade_probs(sol['u'][i], sol['se'][i], STOP_LIMITS))) if self.ok[i] else -1
+            for i in range(self.nf)
         )
 
     def note_grades(self):
@@ -1149,7 +1161,7 @@ class Manager:
         n = 0
         with self.lock:
             for r in self.rows:
-                if r.get('burst') != key or r.get('pick') in MARKS:
+                if r.get('burst') != key or r.get('pick') in MARKS or r.get('pick') == MOTION:
                     continue
                 n = max(0, n - 1) if r.get('pick') == 'undo' else n + 1
         return n
@@ -1213,7 +1225,7 @@ class Manager:
     def _replay(self, b):
         """the burst's judgements from picks.csv, then the streak of the burst stop is rebuilt. Which rows count:
         - the same crop and the same part as the burst now has (the content gate may have moved the part: then none count);
-        - the pipeline version in TRUSTED. pr2-png is out (a per-crop stretch). pr5-png rows join as they are.
+        - the pipeline version in TRUSTED. pr2-png is out (a per-crop stretch). pr5-png and pr6-png rows join as they are.
         - pr3-png and pr4-png rows (same crops, anchors built on another base frame, no exposure gain, white top-up noise)
           keep their frame-against-frame picks as they are (a frame is one strength in the fit, whichever version judged
           it), and their anchors become legacy anchor items 'anchor:<D>@legacy' of their own: known D, their own strengths,
@@ -1223,6 +1235,12 @@ class Manager:
         seq = []  # per pick row of the burst: whether it was replayed
         for r in self.rows:
             if r.get('burst') != b.key or r.get('pick') in MARKS:
+                continue
+            if (
+                r['pick'] == MOTION
+            ):  # a frame's motion mark, kept whatever the pipeline version: the last row of a frame wins
+                if r.get('a') in b.names:
+                    (b.motion.add if r.get('note') == 'motion' else b.motion.discard)(b.names.index(r['a']))
                 continue
             if r['pick'] == 'undo':
                 if seq and seq.pop():
@@ -1240,11 +1258,11 @@ class Manager:
 
     @staticmethod
     def _item(b, idx, name, ver):
-        """the item of a name in a picks row of the version ver: a frame, one of the burst's anchors (a pr5-png row) or a
+        """the item of a name in a picks row of the version ver: a frame, one of the burst's anchors (a pr5-png or pr6-png row) or a
         legacy anchor (an older version's: created on first use); None when the burst has no such item"""
         if not name.startswith('anchor:'):
             return idx.get(name) if idx.get(name, b.nf) < b.nf else None
-        if ver == VERSION:
+        if ver in SAME_CROPS:
             return idx.get(name)
         key = name + '@legacy'
         if key not in idx:
@@ -1411,6 +1429,37 @@ class Manager:
             self._fill(b)
         return self.next(sid)
 
+    def motion(self, sid, token, side):
+        """mark the frame on the side 'L' or 'R' of the pending pair as motion blur, or take the mark off when it is on (the
+        same call twice undoes it): a row 'motion' with the frame in column a and the note 'motion' or 'clear'. The mark is
+        no judgement: the pair stays pending, the frame stays in the fit. An anchor cannot be marked. Returns dict(marked,
+        ...status) or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        if side not in ('L', 'R'):
+            return dict(error='bad side')
+        with b.lock:
+            p = b.pending
+            if p is None or p['token'] != token:
+                return dict(error='stale pair')
+            i = p['i'] if side == 'L' else p['j']
+            if i >= b.nf:
+                return dict(error='an anchor cannot be marked')
+            on = i not in b.motion
+            self._append(
+                dict(
+                    time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
+                    burst=b.key,
+                    a=b.items[i],
+                    pick=MOTION,
+                    note='motion' if on else 'clear',
+                    pipeline=VERSION,
+                )
+            )
+            (b.motion.add if on else b.motion.discard)(i)
+        return dict(self.status(sid), marked=on)
+
     def undo(self, sid):
         """drop the last judgement (a row 'undo' is appended; the file stays append only), show that pair again: the
         queue is thrown away and rebuilt behind it"""
@@ -1453,7 +1502,9 @@ class Manager:
             cnt = b.counts()
             rows = []
             for i in range(b.nf):
-                r = dict(id=b.fid[i], n=int(cnt[i]), registered=bool(b.ok[i]), machine_px=b.mach[i])
+                r = dict(
+                    id=b.fid[i], n=int(cnt[i]), registered=bool(b.ok[i]), machine_px=b.mach[i], motion=i in b.motion
+                )
                 if names:
                     r['name'] = b.names[i]
                 if sol['ok_scale'] and b.ok[i] and cnt[i] > 0:
@@ -1503,6 +1554,8 @@ class Manager:
                 'px_lo95',
                 'px_hi95',
                 'machine_px',
+                'motion',
+                'focus_gt',
                 'p_below1.5',
                 'p_1.5_3',
                 'p_3_6',
@@ -1521,6 +1574,10 @@ class Manager:
                     int(r['registered']),
                     *[('%.3f' % r[k]) if k in r else '' for k in ('px', 'lo', 'hi')],
                     '' if r['machine_px'] is None else '%.3f' % r['machine_px'],
+                    int(r['motion']),
+                    int(
+                        not r['motion'] and 'px' in r
+                    ),  # 1: the frame may enter a focus ground truth (a marked frame blurs by motion)
                     *g,
                     VERSION,
                 ]

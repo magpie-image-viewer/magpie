@@ -6157,7 +6157,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, skip {k} and go {k} (after a failed calibration: mark the burst
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
         not ratable, or rate it anyway)"""
         n = self.clen(4096)
         if n is None:
@@ -6178,6 +6178,9 @@ class H(BaseHTTPRequestHandler):
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'undo':
             r = PAIRS.undo(str(q.get('k')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'motion':  # mark (or unmark) the frame on one side of the pending pair as motion blur
+            r = PAIRS.motion(str(q.get('k')), str(q.get('t')), str(q.get('side')))
             return self.json(r, 400 if 'error' in r else 200)
         if what in ('skip', 'go'):  # after a failed calibration: skip the burst (not ratable) or rate it anyway
             r = PAIRS.skip(str(q.get('k'))) if what == 'skip' else PAIRS.go_on(str(q.get('k')))
