@@ -1,0 +1,65 @@
+{
+  "about": "Noise-band frames shared by every benchmark of the RAW view and the noise work. Paths are relative to the testsets root (MAGPIE_TESTSETS, else $MAGPIE_DATA/testsets, else $MAGPIE_RAWS/testsets); see README.md. Use fieldlib/testsets.py to resolve them.",
+  "bands": [
+    {
+      "id": "f100-iso400",
+      "iso": 400,
+      "testset": "f100",
+      "primary": [
+        "f100/R52_0199.CR3"
+      ],
+      "extra": [],
+      "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
+    },
+    {
+      "id": "f100-iso2000",
+      "iso": 2000,
+      "testset": "f100",
+      "primary": [
+        "f100/R52_0142.CR3"
+      ],
+      "extra": [],
+      "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
+    },
+    {
+      "id": "f100-iso3200",
+      "iso": 3200,
+      "testset": "f100",
+      "primary": [
+        "f100/R52_0148.CR3"
+      ],
+      "extra": [],
+      "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
+    },
+    {
+      "id": "f100-iso6400",
+      "iso": 6400,
+      "testset": "f100",
+      "primary": [
+        "f100/R52_0155.CR3"
+      ],
+      "extra": [],
+      "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
+    },
+    {
+      "id": "f100-iso8000",
+      "iso": 8000,
+      "testset": "f100",
+      "primary": [
+        "f100/R52_0178.CR3"
+      ],
+      "extra": [],
+      "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
+    },
+    {
+      "id": "f300-iso12800",
+      "iso": 12800,
+      "testset": "f300",
+      "primary": [
+        "f300/R52_0278.CR3"
+      ],
+      "extra": [],
+      "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
+    }
+  ]
+}

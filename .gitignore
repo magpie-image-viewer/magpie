@@ -33,6 +33,7 @@ analysis-scripts/**/*.npy
 analysis-scripts/**/*.csv
 analysis-scripts/**/*.tsv
 analysis-scripts/**/*.json
+!analysis-scripts/testsets/noise_bands.json
 analysis-scripts/**/*.mp4
 
 # Python and tooling
