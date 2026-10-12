@@ -533,6 +533,29 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   user's px scale.
 - Cost: whole-frame map numpy 13-17 s per 45 MP frame per core; full decode 0.12-0.38 s; region pick 0.35-0.65 s.
 
+## 5l. Pair Rating early check (eagle 2026-10-13; `notes/2026-10-13-pair-rating-early-check.md`)
+
+- Data: 187 kept judgements (**human**), 4 bursts (park30sep b23, b34 window, R52_0854+2, cam0929-card1 b9). Excluded:
+  5 pr2-png rows (they are on b45) and 12 undo rows. Median response time 3.7 s, not 2 s.
+- Repeats: MAX_PAIR 2 gives 36 % second judgements, not 5 %.
+  - Decisive-only consistency: 33 / 41 = 0.80.
+  - With ties counted as disagreement: 0.63.
+  - Flips: 8 / 67.
+  - Ties: 0.21 overall, 0.28 on frame pairs.
+- Discrimination: Davidson BT with anchors at hypot(D_a, D0), D0 fitted per burst. Pooled c1 3.5 (95 % 2.5-6), so
+  W75 = 0.31 log2 (0.18-0.44); b9 dominates (c1 8 alone).
+  - On the dark or featureless crops (b23, b34, 0854), D0 is at least 4 px and c1 is not identified.
+  - The runtime fit (D_BASE 0) gives b34 c1 0.09: no px.
+- b9 (contrasty eye region, ISO 12800): px 0.65-1.3 for frames the user grades sharp and 2.0-2.6 for slight. That is
+  7 of 8 at the 1.5 px limit; first half against all within 0.4 px.
+- Faults found:
+  - The anchor base by es_rel max was a user-slight frame (b34 R52_0974).
+  - D_BASE 0 compresses the anchor line.
+  - Anchor noise is not white: PSD ratio to the frames 1.10-1.84 at low f and 0.78-0.95 above 0.2 cycles per sensor px
+    (D 1-6, derived and checked). Served high-pass luma noise: anchors 4.6-6.1 against frames 6.2-6.4 (b9).
+  - Dark crops: mean luma 31-38 of 255, so detail is only below about 0.1 cycles per px and discs under about 4 px are
+    invisible.
+
 ## 6. Open questions
 
 - The user's pairwise discrimination step W (log2 D at 75 %) and whether 1.5 px is visible to him on 100 % crops:
