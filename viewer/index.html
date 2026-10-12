@@ -11633,7 +11633,7 @@
       if (!!o.on === was) return;
       if (typeof helpBuild === 'function') helpBuild();
       bmReset(); tbSync(); setRender();
-      if (S.mode === 'view') { render(); if (vFrame()) afPanel(vFrame()); }
+      if (S.ready) refresh();   // grid thumbnails, filmstrip bars, panel and image
     }
     async function switchBmeter(on) {
       const [code, j] = await postJSON('/api/blurmeter', { on });
