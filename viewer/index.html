@@ -10689,7 +10689,7 @@
     function tipShow(b) {
       const el = $('#tip');
       if (!el || !b.isConnected) return;
-      el.innerHTML = (b.dataset.tipt ? `<b>${esc(b.dataset.tipt)}</b>` : '') + esc(b.dataset.tip);
+      el.innerHTML = (b.dataset.tipt && !b.dataset.tip.startsWith(b.dataset.tipt) ? `<b>${esc(b.dataset.tipt)}</b>` : '') + esc(b.dataset.tip);   // no heading when the text already opens with the same name
       const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, m = 8, gap = 6;
       el.style.maxWidth = Math.min(300, vw - 2 * m) + 'px';
       el.style.visibility = 'hidden';
@@ -11701,6 +11701,7 @@
       lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
       lt('fit', viewFit); lt('fmap', fmToggle); lt('scores', toggleScores);
       lt('bm', () => bmToggle());
+      lt('raw', fullSrcCycle);
       $('#vcanvas').addEventListener('mousemove', dfHover);
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
@@ -12209,6 +12210,7 @@
       if (on && cur && CMP.file === cur) { cmpPartner(1); return; }
       const sk = on ? cur + '|' + CMP.file : '';   // the strip marks A and B: redraw its items when the pair changes
       if (sk !== CMP.sk) { CMP.sk = sk; if (S.mode === 'view') { stripRender(true); const fr = shownFrame(); if (fr) { TKS.key = ''; ticksRefresh(fr); } } }
+      $('#tl').style.top = on && V.view ? ($('#vcanvas').offsetTop + 32) + 'px' : '';   // split compare: the readouts (RAW badge, EXIF) sit below the A and B chips
       if (!on || !V.view) return;
       const vc = $('#vcanvas');
       cv.style.left = vc.offsetLeft + 'px'; cv.style.top = vc.offsetTop + 'px'; cv.style.width = vc.offsetWidth + 'px'; cv.style.height = vc.offsetHeight + 'px';
