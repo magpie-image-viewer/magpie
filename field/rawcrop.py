@@ -205,6 +205,14 @@ def _crxfast():
             except imgapi.ImgError as e:
                 errs.append(f'{p}: {e}; rebuild crxfast')
                 continue
+            if hasattr(lib, 'crxfast_check_cpu'):  # a build for a newer ISA than this CPU: its message, not a SIGILL
+                lib.crxfast_last_error.restype = C.c_char_p
+                lib.crxfast_check_cpu.restype = C.c_int32
+                if lib.crxfast_check_cpu() < 0:
+                    msg = (lib.crxfast_last_error() or b'').decode(errors='replace')
+                    log.warning('crxfast %s unusable: %s', p, msg)
+                    errs.append(f'{p}: {msg}')
+                    continue
             lib.crxfast_open.argtypes = [C.c_char_p, C.POINTER(C.c_void_p)]
             lib.crxfast_close.restype = None
             lib.crxfast_close.argtypes = [C.c_void_p]

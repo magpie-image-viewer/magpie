@@ -1830,13 +1830,13 @@ def full_bytes(path):
     return jpeg_upright_tag(open(path, 'rb').read())
 
 
-def raw_full(path, pruned, view_pass=False):
-    """(JPEG bytes, reason) of the experimental RAW view of a frame (rawrender.full_jpeg; pruned: the pruned decode;
+def raw_full(path, view_pass=False):
+    """(JPEG bytes, reason) of the experimental RAW view of a frame (rawrender.full_jpeg, the full decode;
     view_pass: with the view pass, field/viewpass.py).
     A file that cannot be rendered gives the display JPEG and the reason (str of rawcrop.Unavailable), sent to the
     page as X-Raw-Fallback; the reason is '' when the RAW view was made."""
     try:
-        return rawrender.full_jpeg(path, pruned, view_pass), ''
+        return rawrender.full_jpeg(path, False, view_pass), ''
     except rawcrop.Unavailable as e:
         why = ' '.join(str(e).split()).encode('ascii', 'replace').decode()[:200]  # one header line, ASCII
         return display_bytes(path), why or 'RAW unavailable'
@@ -2772,13 +2772,11 @@ TREE_SECONDS = 0.8  # time spent scanning per request,
 TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
-# the r values of GET /api/full: full, pruned, full + view pass, pruned + view pass (chroma only)
-RAW_VIEWS = ('raw', 'rawp', 'rawv', 'rawpv')
-RAW_PRUNED = ('rawp', 'rawpv')
-RAW_PASS = ('rawv', 'rawpv')
+# the r values of GET /api/full: the RAW view, and the RAW view + view pass
+RAW_VIEWS = ('raw', 'rawv')
 RAWFULLS = LRUOnce(
     4
-)  # the RAW-view JPEGs sent by GET /api/full?r=raw|rawp|rawv|rawpv, keyed (sig, r): (bytes, fallback reason or ''); rendering has its own lock (rawrender.RENDER_LOCK)
+)  # the RAW-view JPEGs sent by GET /api/full?r=raw|rawv, keyed (sig, r): (bytes, fallback reason or ''); rendering has its own lock (rawrender.RENDER_LOCK)
 FULLS = LRUOnce(
     6
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
@@ -4146,7 +4144,7 @@ class H(BaseHTTPRequestHandler):
                     elif u.path == '/api/prvw':
                         body = PRVWS.get(s, lambda: preview_bytes(p))
                     elif raw:  # the experimental RAW view: (JPEG bytes, why it is the camera JPEG instead or '')
-                        body, why = RAWFULLS.get((s, raw), lambda: raw_full(p, raw in RAW_PRUNED, raw in RAW_PASS))
+                        body, why = RAWFULLS.get((s, raw), lambda: raw_full(p, raw == 'rawv'))
                         if why:  # a fallback is not cached by the browser: the page reads the header on each load
                             return self.send(200, body, 'image/jpeg', 'no-store', None, headers={'X-Raw-Fallback': why})
                     else:

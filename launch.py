@@ -1496,7 +1496,11 @@ def build_crxfast(args):
     if not (cx / 'CMakeLists.txt').exists():
         raise Fail(EXIT_NATIVE, f'crxfast: no checkout at {cx}. {CRXFAST_HELP}')
     note(f'crxfast at {cx} ({why}); the first configure downloads LibRaw')
-    if not cmake_build(cx, cx / 'build', [], 'crxfast', args.clean_build, imgcore=True):
+    # --portable: x86-64-v3 (AVX2, BMI2, FMA; Intel Skylake and AMD Zen 1 and later) in place of -march=native
+    defs = ['CRXFAST_MARCH=x86-64-v3'] if args.portable else []
+    if args.portable:
+        note('crxfast: portable, built for x86-64-v3 (needs AVX2, BMI2 and FMA)')
+    if not cmake_build(cx, cx / 'build', defs, 'crxfast', args.clean_build, imgcore=True):
         raise Fail(EXIT_NATIVE, f'crxfast did not build (see the lines above). {CRXFAST_HELP}')
     return []
 
@@ -2002,7 +2006,7 @@ def parse_args(argv):
     ap.add_argument(
         '--portable',
         action='store_true',
-        help='build field/native without -march=native, for a copy that runs on other CPUs',
+        help='build field/native without -march=native and crxfast for x86-64-v3 (AVX2; Intel Skylake, AMD Zen 1 and later), for a copy that runs on other CPUs',
     )
     ap.add_argument(
         '--get-sharplib',
