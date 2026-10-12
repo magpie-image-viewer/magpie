@@ -122,6 +122,7 @@ Opened from Settings, Experimental, *Pair Rating · page*.
 | Right arrow, 2 | The right crop is sharper. |
 | Down arrow, 3 | Cannot tell. |
 | U, Backspace | Undo the last pick. |
+| M, then 1 or 2 (or the arrows) | Mark the left or right frame of the pair as motion blur; the same again takes the mark off. No judgement is stored; M or Esc cancels. |
 | + , - | Zoom both crops in or out (1x to 3x, steps of 0.25; the *Zoom* slider in the top bar does the same). |
 | R | Show or hide the fit table. |
 | N | Show or hide the file names in the fit table. |
