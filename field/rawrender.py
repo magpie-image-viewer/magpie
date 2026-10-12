@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The RAW view of a CR3 frame (experimental): the whole JPEG area rendered from the sensor data instead of the
-embedded camera JPEG, for the viewer's full-image source switch (GET /api/full?r=raw|rawp).
+embedded camera JPEG, for the viewer's full-image source switch (GET /api/full?r=raw|rawp|rawv|rawpv).
 
-full_jpeg(path, pruned) -> JPEG bytes (quality JPEG_QUALITY): the RAW over the JPEG's area (the sensor crop of
-rawcrop.info), same pixel size and orientation as the camera JPEG. Raises rawcrop.Unavailable (str() says why) for
-a file that is not a CR3 or that rawcrop cannot read.
+full_jpeg(path, pruned, view_pass=False) -> JPEG bytes (quality JPEG_QUALITY): the RAW over the JPEG's area (the
+sensor crop of rawcrop.info), same pixel size and orientation as the camera JPEG. Raises rawcrop.Unavailable (str()
+says why) for a file that is not a CR3 or that rawcrop cannot read.
 
 The pipeline (docs/viewer/ALGORITHMS.md, "RAW view render"):
 
@@ -19,7 +19,10 @@ The pipeline (docs/viewer/ALGORITHMS.md, "RAW view render"):
      EXPOSURE_K was fitted once so that the median grey of the render matches the camera JPEG's across the noise
      bands (analysis-scripts/rawview/calib_k.py).
 
-No lens correction (vignetting, distortion, chromatic aberration), no denoise, no sharpening, no colour grading.
+No lens correction (vignetting, distortion, chromatic aberration), no colour grading. No denoise and no sharpening,
+unless view_pass is set: then the finished RGB8 frame goes through the view pass (field/viewpass.py, "View Pass" in the
+algorithms doc) before the encode: chroma noise reduction, light luma noise reduction and a cored unsharp mask for the
+full decode, the chroma step alone for the pruned decode.
 
 Two implementations with the same maths: the crxfast library's crxfast_render (C++, several threads), used when the
 loaded library exports it, and a numpy fallback in row strips (slow: several seconds). Both take the same LUT.
@@ -39,7 +42,7 @@ import threading
 import numpy as np
 from PIL import Image
 
-from field import cpus, imgapi, rawcrop
+from field import cpus, imgapi, rawcrop, viewpass
 
 LUT_N = 16384  # CRXFAST_RENDER_LUT_N: entries of the tone LUT (linear 0..1 -> sRGB 8 bit)
 EXPOSURE_K = 1.74  # global exposure gain in front of the shoulder (set by analysis-scripts/rawview/calib_k.py)
@@ -174,8 +177,9 @@ def _render_crx(f, lib, tone, pruned):
     return out
 
 
-def render(path, pruned):
-    """RGB8 array (JPEG height x width x 3) of the RAW view of path; raises rawcrop.Unavailable"""
+def render(path, pruned, view_pass=False):
+    """RGB8 array (JPEG height x width x 3) of the RAW view of path, with view_pass through the view pass; raises
+    rawcrop.Unavailable"""
     if not path.lower().endswith('.cr3'):
         raise rawcrop.Unavailable('not a CR3 file')
     tone = lut()
@@ -183,8 +187,13 @@ def render(path, pruned):
         f = rawcrop._frame(path)
         lib = rawcrop._crxfast()
         if isinstance(f, rawcrop._CrxFrame) and lib is not None and _binding(lib):
-            return _render_crx(f, lib, tone, pruned)
-        return _render_numpy(path, pruned, tone)
+            rgb = _render_crx(f, lib, tone, pruned)
+        else:
+            rgb = _render_numpy(path, pruned, tone)
+            lib = None
+        if view_pass:
+            viewpass.apply(rgb, pruned, rawcrop.info(path)['iso'], lib)
+        return rgb
 
 
 def _jpeg_binding(lib):
@@ -219,10 +228,11 @@ def _encode_crx(lib, rgb):
         lib.crxfast_free(buf)
 
 
-def full_jpeg(path, pruned):
-    """JPEG bytes (quality JPEG_QUALITY) of the RAW view of path: the full decode, or with pruned the pruned one.
+def full_jpeg(path, pruned, view_pass=False):
+    """JPEG bytes (quality JPEG_QUALITY) of the RAW view of path: the full decode, or with pruned the pruned one, with
+    view_pass after the view pass.
     Raises rawcrop.Unavailable when the file is not a CR3 or cannot be rendered (str() says why)."""
-    rgb = render(os.fspath(path), bool(pruned))
+    rgb = render(os.fspath(path), bool(pruned), bool(view_pass))
     lib = rawcrop._crxfast()
     if lib is not None and _jpeg_binding(lib):
         jpg = _encode_crx(lib, rgb)

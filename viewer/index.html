@@ -4953,7 +4953,7 @@
             <rect x="8.5" y="8.5" width="5" height="5" />
             <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
           </svg></button><button id="lt-raw" data-tipt="RAW view"
-          data-tip="RAW view: experimental. Cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode) and the RAW pruned (about 3 times faster decode, softer). The RAW source is used at every zoom; a badge in the image corner names it. Fixed tone curve, no lens correction, no denoise; the first view of a frame takes a moment."
+          data-tip="RAW view: experimental. Cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode), the same with the view pass (light chroma and luma denoise and a cored sharpen) and the pruned decode (about 3 times faster, softer) with the chroma-only view pass. The RAW source is used at every zoom; a badge in the image corner names it. Fixed tone curve, no lens correction; the first view of a frame takes a moment."
           aria-label="RAW view" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" />
             <path d="M2.5 8h11M8 3.5v9" />
@@ -5182,7 +5182,7 @@
       ov: { box: true, lab: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
       afs: { dash: false, alpha: 0.6 },
       subjMode: subjModeInit(), // the subject display: 'off' | 'box' | 'outline'
-      fullSrc: ['raw', 'rawp'].includes(store0('fullSrc', 'jpeg')) ? store0('fullSrc', 'jpeg') : 'jpeg', // the full image source (experimental, Shift+S): 'jpeg' camera JPEG | 'raw' RAW view, full decode | 'rawp' RAW view, pruned decode
+      fullSrc: (v => v === 'rawp' ? 'raw' : ['raw', 'rawv', 'rawpv'].includes(v) ? v : 'jpeg')(store0('fullSrc', 'jpeg')), // the full image source (experimental, Shift+S): 'jpeg' camera JPEG | 'raw' RAW view, full decode | 'rawv' RAW view, full decode + view pass | 'rawpv' RAW view, pruned decode + chroma-only view pass (a stored 'rawp', no longer in the cycle, reads as 'raw')
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
@@ -7025,7 +7025,7 @@
       ['On the image', '', [
         ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
-        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW full / RAW pruned', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction, no denoise. A badge in the image corner names the source.'],
+        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass / RAW pruned + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variants add a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red soft, green sharp, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
@@ -7699,23 +7699,23 @@
     }
     const loadBmp = bmpGet;
     // ---------- RAW view (experimental, Shift+S) ----------
-    // The full image source cycles camera JPEG -> RAW view (full decode) -> RAW view (pruned decode) (S.fullSrc, remembered in this
+    // The full image source cycles camera JPEG -> RAW view (full decode) -> RAW view + view pass -> RAW view pruned + view pass (S.fullSrc, remembered in this
     // browser). A RAW source uses the full-size image at every zoom, so the image on screen is always the chosen source; the
-    // server (GET /api/full?r=raw|rawp) falls back to the camera JPEG and says why in X-Raw-Fallback. The badge names what the
+    // server (GET /api/full?r=raw|rawv|rawpv) falls back to the camera JPEG and says why in X-Raw-Fallback. The badge names what the
     // canvas shows. Thumbnails and the preview stay the camera's.
-    const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full', rawp: 'RAW pruned' };
+    const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full', rawv: 'RAW full + view pass', rawpv: 'RAW pruned + view pass' };
     function rawBadge() {
       const el = $('#rawbadge'); if (!el) return;
       const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}`) : null;
-      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? `JPEG (no RAW: ${fb})` : V.fsrc === 'raw' ? 'RAW' : 'RAW pruned';
+      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? `JPEG (no RAW: ${fb})` : V.fsrc === 'raw' ? 'RAW' : V.fsrc === 'rawv' ? 'RAW + pass' : 'RAW pruned + pass';
       el.textContent = t; el.classList.toggle('on', !!t);
     }
     function fullSrcCycle() {
-      const m = ['jpeg', 'raw', 'rawp'];
+      const m = ['jpeg', 'raw', 'rawv', 'rawpv'];
       S.fullSrc = m[(m.indexOf(S.fullSrc) + 1) % m.length];
       store.set('fullSrc', S.fullSrc);
       if (V.fullJob) { V.fullJob.ctl.abort(); V.fullJob = null; }
-      toast(`Full image source (experimental): ${FULLSRC_NAME[S.fullSrc]}. Shift+S cycles camera JPEG, RAW full, RAW pruned.`);
+      toast(`Full image source (experimental): ${FULLSRC_NAME[S.fullSrc]}. Shift+S cycles camera JPEG, RAW full, RAW full + view pass, RAW pruned + view pass.`);
       tbSync();
       if (S.mode === 'view') present();
       else rawBadge();
