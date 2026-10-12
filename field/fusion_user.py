@@ -228,18 +228,30 @@ class Store:
             return (s['id'], wset(s)) if self.apply and s else None
 
     def put(self, b, ext=None):
-        """save b (with the extras ext, as clean_ext returns them) as a new weight set, select it and return it; the same
-        values and extras as the selected set save nothing and return that set (a slider released where it was). The name
-        is not part of the comparison"""
+        """save b (with the extras ext, as clean_ext returns them) as a weight set, select it and return it. A name that
+        an existing set already carries updates that set in place (same id, new values) and selects it; a new name always
+        makes a new set, even with values identical to another set (the id hashes the time and the name, not the values
+        alone). Without a name, the same values and extras as the selected set save nothing and return that set (a
+        slider released where it was)"""
         ext = dict(ext or {})
+        name = ext.get('name')
         with self.lock:
-            cur = self._picked()
-            strip = lambda d: {k: v for k, v in d.items() if k != 'name'}
-            if cur and cur['b'] == b and strip({k: cur[k] for k in ext_keys(cur)}) == strip(ext):
-                if ext.get('name') and ext['name'] != cur.get('name'):
-                    cur['name'] = ext['name']
+            if name:
+                old = next((s for s in self.sets if s.get('name') == name), None)
+                if old is not None:
+                    for k in ('b', 'w', 'c', 'n', 'h', 'cuts', 'ext'):
+                        old.pop(k, None)
+                    old['b'] = b
+                    old.update(ext)
+                    if any(k in ext for k in ('w', 'c', 'n', 'h', 'cuts')):
+                        old['ext'] = EXT_V
+                    self.sel = old['id']
                     self._save()
-                return dict(cur)
+                    return dict(old)
+            else:
+                cur = self._picked()
+                if cur and cur['b'] == b and {k: cur[k] for k in ext_keys(cur) if k != 'name'} == ext:
+                    return dict(cur)
             t = time.time()
             s = dict(
                 id=set_id(b, t, ext),
@@ -265,12 +277,16 @@ class Store:
             return True
 
     def delete(self, sid):
-        """drop the set sid; the selection falls back to the latest remaining set. False when there is no such set"""
+        """drop the set sid; the selection falls back to the latest remaining set, and Apply turns off when sid was the set in force. False when there is no such set"""
         with self.lock:
             n = len(self.sets)
+            cur = self._picked()
+            in_force = self.apply and cur is not None and cur['id'] == sid
             self.sets = [s for s in self.sets if s['id'] != sid]
             if len(self.sets) == n:
                 return False
+            if in_force:
+                self.apply = False  # the set in force is gone: score with the fitted model, not the next set
             if self.sel == sid:
                 self.sel = ''
             self._save()

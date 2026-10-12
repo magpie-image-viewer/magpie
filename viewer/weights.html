@@ -587,8 +587,8 @@
       });
       h += '<h2 style="margin-top:10px">Intercept and noise</h2>';
       h += sliderRow('c', 'Intercept shift', `logit; fitted ${C.main.bias.toFixed(2)}`, -R.c, R.c, 0.05, T.c);
-      h += sliderRow('n', 'Noise prior', `scales the noise weight, shown as a factor; fitted 1 = ${C.main.w_noise.toFixed(2)}`, -R.n, 0, 0.05, T.n);
-      h += sliderRow('h', 'Box weight at high noise', 'scales the noise slope of the edge tile steepness; 1 = fitted', -R.h, 0, 0.05, T.h);
+      h += sliderRow('n', 'Noise prior', '', -R.n, 0, 0.05, T.n);
+      h += sliderRow('h', 'Box weight at high noise', '', -R.h, 0, 0.05, T.h);
       h += '<h2 style="margin-top:10px">Level cuts (AF box)</h2>';
       h += '<div class="row">' + PRESETS.map((q, i) => `<button data-preset="${i}" title="${esc(q[2])}">${q[0]}</button>`).join('') + '</div>';
       CUTR.forEach((r, i) => { h += sliderRow('cut' + i, r[2], r[3] + `; fitted ${C.levels[i]}`, r[0], r[1], 0.01, cutsOf(T)[i], C.levels[i]); });
@@ -626,6 +626,10 @@
         const id = row.dataset.row, el = $(id), v = +el.value;
         $(id + '_v').textContent = id === 'n' || id === 'h' ? (1 + v).toFixed(2) + 'x' : /^cut/.test(id) ? v.toFixed(2) : (v > 0 ? '+' : '') + v.toFixed(2);
         row.classList.toggle('dirty', v !== +row.dataset.ref);
+        if (id === 'n' || id === 'h') {
+          const f = id === 'n' ? C.main.w_noise : (C.main.terms.find(t => t.name === 'fa_tile75') || {}).wl, e = f * (1 + v);
+          row.querySelector('small').textContent = id === 'n' ? `noise weight ${f.toFixed(2)} → ${e.toFixed(2)}` : `edge tile noise slope ${f.toFixed(2)} → ${e.toFixed(2)}`;
+        }
       });
       const cu = cutsOf(T);
       const n = $('cutsnote');
@@ -666,7 +670,7 @@
           + `<div class="lvlrow" style="margin-top:3px">${lvl(lv)}</div>`
           + `<small>${p == null ? '-' : p.toFixed(2)}</small>`
           + `<div class="bl">${eff.map(l => `<span class="lim" style="bottom:${ly(l)}%"></span>`).join('')}<i style="height:${bp == null ? 0 : ly(bp)}%;background:${bcol}"></i></div>`
-          + `<small>${bp == null ? 'no edge reading' : bp.toFixed(1) + ' px'}</small>`
+          + `<small>${bp == null ? 'no edge blur (px)' : bp.toFixed(1) + ' px'}</small>`
           + `<small>${esc(fr.file.replace(/\.[^.]*$/, ''))}</small></div>`;
       });
       $('strip').innerHTML = h;
@@ -752,8 +756,8 @@
       const S = state.sets;
       if (!S) return;
       const act = S.active;
-      $('inforce').textContent = act ? 'Viewer scores with: ' + ((S.sets.find(s => s.id === act) || {}).name || act) : 'Viewer scores with: fitted model';
-      $('inforce').title = act ? 'The set the viewer scores the AF box with now (Apply on)' : 'The user weights are off: the viewer scores with the fitted model';
+      $('inforce').textContent = act ? 'Viewer scores with: ' + ((S.sets.find(s => s.id === act) || {}).name || act) : 'Viewer scores with: fitted model (no set in force)';
+      $('inforce').title = act ? 'The set the viewer scores the AF box with now (Apply on)' : 'No set is in force (Apply is off, or the set in force was deleted): the viewer scores with the fitted model';
       let h = '';
       if (!S.sets.length) h = '<div class="note">No saved sets yet.</div>';
       else {
