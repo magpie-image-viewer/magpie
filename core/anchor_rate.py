@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blind rating page for the user's own anchor ratings of bird sharpness.
 
-usage: python3 core/anchor_rate.py ITEMS_DIR RATINGS_CSV [--port 8053] [--host 0.0.0.0]
+usage: python3 core/anchor_rate.py ITEMS_DIR RATINGS_CSV [--port 8073] [--host 0.0.0.0]
 
 ITEMS_DIR holds <ID>.jpg (the 1:1 crop), <ID>_ctx.jpg (context), order.txt
 (one ID per line) and optionally config.json (question, rating keys and help
@@ -123,7 +123,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('items')
     ap.add_argument('ratings')
-    ap.add_argument('--port', type=int, default=8053)
+    ap.add_argument('--port', type=int, default=8073)
     ap.add_argument('--host', default='0.0.0.0')
     a = ap.parse_args()
     app = App(os.path.abspath(a.items), os.path.abspath(a.ratings))

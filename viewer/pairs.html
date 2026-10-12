@@ -1,0 +1,375 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Pair Rating</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <style>
+    :root {
+      --bg: #262626;
+      --panel: #1b1b1b;
+      --fg: #e6e6e6;
+      --dim: #9a9a9a;
+      --line: #3a3a3a;
+      --acc: #4c8dff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.4 system-ui, sans-serif;
+    }
+
+    #bar {
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 14px;
+      padding: 6px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      z-index: 3;
+    }
+
+    #bar b {
+      font-variant-numeric: tabular-nums;
+    }
+
+    #act {
+      color: #ffd84a;
+      min-width: 22ch;
+    }
+
+    #prog {
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button,
+    select {
+      background: #333;
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--acc);
+    }
+
+    button:disabled {
+      opacity: .4;
+      cursor: default;
+    }
+
+    kbd {
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      padding: 0 4px;
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    #stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 12px 30px;
+    }
+
+    #imgwrap {
+      position: relative;
+      line-height: 0;
+      background: #000;
+      border: 1px solid var(--line);
+    }
+
+    #pair {
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    #mid {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      margin-left: -1px;
+      background: #888;
+      opacity: .5;
+    }
+
+    #picks {
+      display: flex;
+      gap: 12px;
+    }
+
+    #picks button {
+      padding: 8px 20px;
+      font-size: 15px;
+    }
+
+    #msg {
+      color: var(--dim);
+      max-width: 900px;
+      text-align: center;
+    }
+
+    #res {
+      width: min(1100px, 96vw);
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+
+    #res table {
+      border-collapse: collapse;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #res th,
+    #res td {
+      text-align: left;
+      padding: 3px 8px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .band {
+      position: relative;
+      height: 14px;
+      width: 360px;
+      background: #1b1b1b;
+      border: 1px solid var(--line);
+    }
+
+    .band i {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--acc);
+      opacity: .55;
+    }
+
+    .band em {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #fff;
+    }
+
+    .band u {
+      position: absolute;
+      top: -1px;
+      bottom: -1px;
+      width: 1px;
+      background: #ff6a4a;
+      text-decoration: none;
+    }
+
+    .dim {
+      color: var(--dim);
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <b>Pair Rating</b>
+    <select id="src" title="Burst to rate: the near-miss set, or a burst of a folder the viewer has loaded"></select>
+    <button id="open" title="Prepare the burst: decode the part, register the frames, build the anchors">Open</button>
+    <span id="act"></span>
+    <span id="prog"></span>
+    <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
+    <button id="resb"
+      title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
+    <button id="csv" title="Download the fit of this burst as CSV (E)">Export CSV</button>
+    <a href="/" style="color:var(--dim)" title="Back to the viewer">viewer</a>
+  </div>
+  <div id="stage">
+    <div id="msg">Pick a burst and press Open. You see two crops of the same part; say which one is sharper. The sides
+      are
+      random and nothing identifies the frames.</div>
+    <div id="imgwrap" hidden><img id="pair" alt="two crops">
+      <div id="mid"></div>
+    </div>
+    <div id="picks" hidden>
+      <button id="bl" title="The left crop is sharper (Left arrow or 1)">Left sharper <kbd>&larr;</kbd></button>
+      <button id="bt" title="Cannot tell (Down arrow or 3)">Cannot tell <kbd>&darr;</kbd></button>
+      <button id="br" title="The right crop is sharper (Right arrow or 2)">Right sharper <kbd>&rarr;</kbd></button>
+    </div>
+    <div id="res" hidden></div>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const S = { k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null };
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const act = t => { $('act').textContent = t || ''; };
+    const post = (u, o) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.json());
+    const qs = new URLSearchParams(location.search);
+
+    async function loadSets() {
+      act('Loading the burst list...');
+      const j = await (await fetch('/api/pair/sets')).json();
+      const o = [];
+      if (j.near_miss.length) o.push('<optgroup label="Near-miss set">' + j.near_miss.map(b => `<option value="set|${esc(b.id)}">${esc(b.id)} (${b.n} frames)</option>`).join('') + '</optgroup>');
+      for (const f of j.folders) o.push(`<optgroup label="${esc(f.name)}">` + f.bursts.filter(b => b.n > 1).map(b => `<option value="folder|${esc(f.dir)}|${b.burst}">burst ${b.burst} (${b.n} frames)</option>`).join('') + '</optgroup>');
+      $('src').innerHTML = o.join('') || '<option value="">no burst available</option>';
+      if (qs.get('d') && qs.get('burst')) $('src').value = `folder|${qs.get('d')}|${qs.get('burst')}`;
+      act('');
+    }
+
+    async function open() {
+      const v = $('src').value.split('|');
+      if (!v[0]) return;
+      const body = v[0] === 'set' ? { src: 'set', id: v[1] } : { src: 'folder', d: v[1], burst: v[2] };
+      stopRating();
+      act('Opening the burst...');
+      const r = await post('/api/pair/open', body);
+      if (r.error) { act(r.error); return; }
+      S.k = r.k;
+      pollStatus();
+    }
+
+    function stopRating() {
+      S.ready = false; S.done = false; S.token = null; clearTimeout(S.poll);
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('res').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
+    }
+
+    async function pollStatus() {
+      const s = await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json();
+      if (s.state === 'failed') { act('Failed: ' + s.why); return; }
+      if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
+      S.ready = true;
+      act('');
+      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
+      showProg(s);
+      next();
+    }
+
+    function showProg(s) {
+      $('prog').textContent = `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+      $('undo').disabled = !s.can_undo;
+    }
+
+    async function next() {
+      const r = await (await fetch('/api/pair/next?k=' + encodeURIComponent(S.k))).json();
+      show(r);
+    }
+
+    function show(r) {
+      if (r.error) { act(r.error); return; }
+      showProg(r);
+      if (r.done) {
+        S.done = true; S.token = null;
+        $('imgwrap').hidden = true; $('picks').hidden = true;
+        $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence (or its judgement budget).';
+        showRes(true);
+        return;
+      }
+      S.token = r.token; S.busy = true;
+      act('Rendering the pair...');
+      const im = $('pair');
+      im.onload = () => {
+        im.style.width = (im.naturalWidth / (window.devicePixelRatio || 1)) + 'px';
+        $('imgwrap').hidden = false; $('picks').hidden = false;
+        S.busy = false; S.shown = performance.now(); act('');
+      };
+      im.onerror = () => { act('The pair could not be rendered.'); };
+      im.src = '/api/pair/img?t=' + r.token;
+    }
+
+    async function pick(side) {
+      if (!S.ready || S.busy || !S.token || S.done) return;
+      S.busy = true;
+      const ms = Math.round(performance.now() - S.shown);
+      act('Saving...');
+      const r = await post('/api/pair/pick', { k: S.k, t: S.token, side, ms });
+      if (r.error) { S.busy = false; act(r.error); return; }
+      show(r);
+      if (!$('res').hidden) showRes(true);
+    }
+
+    async function undo() {
+      if (!S.ready || S.busy || $('undo').disabled) return;
+      S.busy = true;
+      S.done = false;
+      act('Undoing...');
+      const r = await post('/api/pair/undo', { k: S.k });
+      if (r.error) { S.busy = false; act(r.error); return; }
+      show(r);
+      if (!$('res').hidden) showRes(true);
+    }
+
+    function bandHTML(r, lim) {
+      const lo = Math.log2(0.8), hi = Math.log2(16), W = 360;
+      const x = v => Math.max(0, Math.min(W, (Math.log2(Math.max(v, 0.8)) - lo) / (hi - lo) * W));
+      const mk = lim.map(l => `<u style="left:${x(l)}px" title="limit ${l} px"></u>`).join('');
+      if (r.px === undefined) return `<div class="band">${mk}</div>`;
+      return `<div class="band">${mk}<i style="left:${x(r.lo)}px;width:${Math.max(2, x(r.hi) - x(r.lo))}px"></i><em style="left:${x(r.px)}px"></em></div>`;
+    }
+
+    async function showRes(force) {
+      const box = $('res');
+      if (!S.k) return;
+      if (!force && !box.hidden) { box.hidden = true; return; }
+      const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k))).json();
+      if (f.error) { act(f.error); return; }
+      const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
+      let h = `<p class="dim">Defocus diameter beyond the reference crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
+      h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th>Machine px</th><th></th></tr>';
+      for (const r of f.frames) {
+        h += `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.px === undefined ? (r.registered ? '' : 'not registered') : fx(r.px)}</td><td>${bandHTML(r, f.limits)}${r.px === undefined ? '' : `<span class="dim">${fx(r.lo)} to ${fx(r.hi)}</span>`}</td>`;
+        h += `<td>${r.grade ? r.grade.map(v => v.toFixed(2)).join(' / ') : ''}</td><td>${fx(r.machine_px)}</td><td></td></tr>`;
+      }
+      h += '</table>';
+      box.innerHTML = h;
+      box.hidden = false;
+    }
+
+    $('open').onclick = open;
+    $('undo').onclick = undo;
+    $('resb').onclick = () => showRes(false);
+    $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
+    $('bl').onclick = () => pick('L');
+    $('br').onclick = () => pick('R');
+    $('bt').onclick = () => pick('T');
+    addEventListener('keydown', e => {
+      if (e.target.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return;
+      const k = e.key;
+      if (k === 'ArrowLeft' || k === '1') pick('L');
+      else if (k === 'ArrowRight' || k === '2') pick('R');
+      else if (k === 'ArrowDown' || k === '3') pick('T');
+      else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
+      else if (k === 'r' || k === 'R') showRes(false);
+      else if (k === 'e' || k === 'E') $('csv').click();
+      else return;
+      e.preventDefault();
+    });
+    loadSets().then(() => { if (qs.get('d') && qs.get('burst')) open(); });
+  </script>
+</body>
+
+</html>
