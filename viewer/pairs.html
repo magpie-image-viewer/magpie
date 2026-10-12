@@ -243,6 +243,14 @@
       <button id="bt" title="Cannot tell (Down arrow or 3)">Cannot tell <kbd>&darr;</kbd></button>
       <button id="br" title="The right crop is sharper (Right arrow or 2)">Right sharper <kbd>&rarr;</kbd></button>
     </div>
+    <div id="cal" hidden>
+      <button id="skipb"
+        title="Mark this burst not ratable and stop: the near-miss list shows it as not ratable. You can open it again and rate on anyway">Skip
+        this burst</button>
+      <button id="gob"
+        title="Rate this burst anyway: the calibration pairs showed no difference you could see between the base crop and a 4 to 6 px blur">Rate
+        anyway</button>
+    </div>
     <div id="res" hidden></div>
   </div>
   <script>
@@ -280,8 +288,8 @@
       const j = await (await fetch('/api/pair/sets')).json();
       const o = [];
       S.set = j.near_miss;
-      const left = j.near_miss.filter(b => !b.picks).length;
-      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.picks ? b.picks + ' judgements' : 'not rated'})</option>`).join('') + '</optgroup>');
+      const left = j.near_miss.filter(b => !b.picks && b.ratable !== false).length;
+      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.ratable === false ? 'not ratable' : b.picks ? b.picks + ' judgements' : 'not rated'})</option>`).join('') + '</optgroup>');
       for (const f of j.folders) o.push(`<optgroup label="${esc(f.name)}">` + f.bursts.filter(b => b.n > 1).map(b => `<option value="folder|${esc(f.dir)}|${b.burst}">burst ${b.burst} (${b.n} frames)</option>`).join('') + '</optgroup>');
       $('src').innerHTML = o.join('') || '<option value="">no burst available</option>';
       if (cur && [...$('src').options].some(x => x.value === cur)) $('src').value = cur;
@@ -297,8 +305,8 @@
       const set = S.set || [];
       if (!set.length) return;
       const at = Math.max(0, set.findIndex(b => 'set|' + b.id === cur));
-      const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks);
-      if (!pick) { act('Every burst of the set has a judgement.'); return; }
+      const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks && b.ratable !== false);
+      if (!pick) { act('Every ratable burst of the set has a judgement.'); return; }
       $('src').value = 'set|' + pick.id;
       open();
     }
@@ -317,7 +325,7 @@
 
     function stopRating() {
       S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
-      $('imgwrap').hidden = true; $('picks').hidden = true; $('res').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('res').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
     }
 
     async function pollStatus() {
@@ -345,10 +353,22 @@
       if (r.error) { act(r.error); return; }
       showProg(r);
       if (r.done) {
-        S.done = true; S.names = true; S.token = null;
+        S.done = true; S.token = null;
         S.busy = false; act('');
         $('imgwrap').hidden = true; $('picks').hidden = true;
-        $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence (or its judgement budget).';
+        $('cal').hidden = true;
+        if (r.calib === 'skipped') {
+          $('msg').textContent = 'This burst is marked not ratable. Pick another burst, or open this one again and use "Rate anyway".';
+          $('cal').hidden = false; $('skipb').hidden = true; $('gob').hidden = false;
+          return;
+        }
+        if (r.calib === 'fail' && !r.override) {
+          $('msg').textContent = 'Calibration failed: the base crop won fewer than 3 of its 4 pairs against the 4.2 and 6 px blurs, so the crops show too little detail to tell sharp from soft. Skip this burst (it is marked not ratable), or rate it anyway.';
+          $('cal').hidden = false; $('skipb').hidden = false; $('gob').hidden = false;
+          return;
+        }
+        S.names = true;
+        $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence or its judgement budget, or 10 judgements in a row changed no grade.';
         showRes(true);
         return;
       }
@@ -402,8 +422,8 @@
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
       if (f.error) { act(f.error); return; }
       const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
-      let h = `<p class="dim">Defocus diameter beyond the burst's reference crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
-      h += `<p class="dim">The px are relative to the reference crop, the burst's best frame, which is the origin: a frame as sharp as the reference reads about 0 px (below 1 px in the fit), and the machine reading is negative for a frame sharper than the reference. They are not the absolute blur of the frame.</p>`;
+      let h = `<p class="dim">Total blur diameter of the crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
+      h += `<p class="dim">The px are the frame's whole blur diameter, read from the anchors: the base crop (the frame the machine reads sharpest) has a blur of its own, fitted for this burst, and each anchor adds a known disc to it. The machine reading is relative to the base crop and negative for a frame sharper than the base.</p>`;
       h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th title="The machine Registered Spectral Ratio reading against the reference crop; negative: sharper than the reference">Machine px</th><th></th></tr>';
       for (const r of f.frames) {
         h += `<tr><td>${esc(r.name || r.id)}</td><td>${r.n}</td><td>${r.px === undefined ? (r.registered ? '' : 'not registered') : fx(r.px)}</td><td>${bandHTML(r, f.limits)}${r.px === undefined ? '' : `<span class="dim">${fx(r.lo)} to ${fx(r.hi)}</span>`}</td>`;
@@ -414,6 +434,19 @@
       box.hidden = false;
     }
 
+    async function calAct(what) {
+      if (!S.ready || S.busy) return;
+      S.busy = true;
+      $('cal').hidden = true;
+      const r = await post('/api/pair/' + what, { k: S.k });
+      S.busy = false;
+      if (r.error) { act(r.error); return; }
+      S.done = false;
+      if (what === 'go') $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
+      show(r);
+    }
+    $('skipb').onclick = () => calAct('skip');
+    $('gob').onclick = () => calAct('go');
     $('open').onclick = open;
     $('nextb').onclick = nextBurst;
     $('undo').onclick = undo;

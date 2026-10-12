@@ -8,26 +8,41 @@ and says which is sharper (or that they cannot tell). Known-blur anchors, the bu
 scale. Nothing here reads a rating, a score or a verdict of the viewer: the judgement is the only input to the fit.
 
 Crop pipeline (one burst, prepare())
-  1  one common window of the sensor around the part, decoded for every frame (rawcrop.sensor, full decode).
+  1  the content gate: the reference frame's window around each of its parts in turn (PART_ORDER) until the G1 x G2 cross
+     power of the window has GATE_BINS bins with z >= 3 above 0.06 cycles per sensor px (a window of noise or of a smooth
+     patch has none, the planes share no signal). No part passes: the burst is "not ratable" (NotRatable). Then one common
+     window of the sensor around the part, decoded for every frame (rawcrop.sensor, full decode).
   2  registration of every frame to the reference frame (phase correlation of the low-passed G1 plane, whole window,
      then the centre when the content check fails; integer half px, so the Bayer phase is kept) and the content check.
   3  the frame's noise model var = a m + b (Frame Noise a, the green read variance b) of the frame.
-  4  anchors: the reference window blurred plane by plane by a disc (FFT, radial OTF table), the lost noise topped up by
-     white noise at the model's level.
+  4  the base: the frame with the smallest machine reading (Registered Spectral Ratio against the reference), the reference
+     when none reads sharper. Anchors: the base window blurred plane by plane by a disc (FFT, radial OTF table), the lost
+     noise topped up by noise shaped by sqrt(1 - |H|^2) and scaled by sqrt(a m + b), so that the anchor carries the frames'
+     white noise spectrum. The ladder is ANCHOR_D below ISO 3200, ANCHOR_D_HIGH from it.
   5  one cached picture per frame and anchor (build_cache()), deterministic in the burst and the item: exposure scaled to
-     the reference's mean, white noise added up to the noisiest item's level (the identical shrink then treats all alike,
+     the base's mean, white noise added up to the noisiest item's level (the identical shrink then treats all alike,
      ISO cannot leak into the judgement).
   6  the same a trous B3 Wiener shrink on every Bayer plane (2 levels, strength 0.5; none when the common noise is below
-     relative noise 0.02), the RAW view's develop (field/rawrender.py maths: black, white balance, highlight clip, Malvar-He-Cutler, camera matrix),
-     its one fixed tone LUT (no per-crop stretch) and, from relative noise 0.06, the View Pass chroma step, no sharpening; stored
-     as 8 bit sRGB.
+     relative noise 0.02), the RAW view's develop (field/rawrender.py maths: black, white balance, the burst's one exposure
+     gain, highlight clip, Malvar-He-Cutler, camera matrix), its one fixed tone LUT and, from relative noise 0.06, the View
+     Pass chroma step, no sharpening; stored as 8 bit sRGB. The exposure gain is one number per burst: the base crop's 90th
+     percentile of luma goes to 0.45 on the display (1 to 16), the same for every item (not a per-crop stretch).
 Pair render (render_pair()), every time a pair is shown: the two cached pictures side by side
   7  PNG, lossless (a JPEG adds spurious high-pass energy to edges and texture).
 
+Calibration, pairing, stops
+  The first four pairs are the base against the 4.2 and 6 px anchors, twice each. The base must win 3 of 4, else the page
+  offers to skip the burst (marked "not ratable" in the set list, a row of picks.csv). Then one judgement per pair
+  (MAX_PAIR; 5 % of the draws repeat a pair once), pairs whose strengths differ by under GAP_MIN logit are not asked once both
+  items have K_MIN judgements. A frame is finished at grade posterior 0.9, se(log2 D) 0.25 or 10 judgements; the burst
+  after STREAK_STOP judgements in a row that changed no frame's most likely grade.
+
 Fit (fit())
   Bradley-Terry with Davidson ties, strengths t with a N(0, 3^2) prior, Newton steps with the exact Hessian. The
-  anchors give t = c0 - c1 log2 D (weighted least squares), a frame's log2 D = (c0 - t) / c1. D is the disc diameter
-  in sensor px of the blur the frame has beyond the reference crop (D_BASE 0: the reference crop is the origin).
+  anchors give t = c0 - c1 log2 hypot(D, D0) (weighted least squares), the base frame t = c0 - c1 log2 D0; D0, the base's
+  own blur, is fitted per burst on D0_GRID (the smallest chi square). A frame's log2 D = (c0 - t) / c1 is its total blur
+  diameter in sensor px (a frame as sharp as the base reads D0). Mixed versions: see Manager._replay (TRUSTED; the legacy
+  anchors of pr3 and pr4 are items of their own with a D0 of their own).
 
 Storage: picks.csv in the viewer state folder, append only, every row flushed and fsync'd; an undo is a row too.
 """
@@ -43,7 +58,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr4-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr5-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+TRUSTED = (
+    'pr3-png',
+    'pr4-png',
+    'pr5-png',
+)  # the versions whose picks the fit uses; pr2-png (per-crop stretch) is not trusted. The picks of the older ones join the fit through their own anchor items (see Manager._replay)
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
 PAD_R = 24  # margin around the crop of a frame's decoded window, sensor px (the anchors' blur and the machine reading need it)
 SEARCH = (
@@ -52,15 +72,39 @@ SEARCH = (
 TMPL = 360  # side of the reference's template, sensor px: the centre of its crop, where the part is
 PART_ORDER = ('head', 'eye', 'zone', 'af')  # the part a burst's crops centre on: the first one the reference frame has
 PAD = 2  # demosaic margin (rawcrop.PAD)
-ANCHOR_D = (1.0, 1.5, 2.1, 3.0, 4.2, 6.0)  # known blur of the anchors, disc diameter sensor px
-D_BASE = 0.0  # blur of the reference crop itself, px (anchor effective D = hypot(D, D_BASE)); 0: px are relative to the reference
+ANCHOR_D = (1.0, 1.5, 2.1, 3.0, 4.2, 6.0)  # known blur of the anchors below ANCHOR_ISO, disc diameter sensor px
+ANCHOR_D_HIGH = (
+    1.5,
+    2.1,
+    3.0,
+    4.2,
+    6.0,
+    8.5,
+)  # the ladder from ANCHOR_ISO: the anchors under 1.5 px drew ties and inverted picks on noisy crops
+ANCHOR_ISO = 3200  # the ISO from which the high ladder is used
+D0_GRID = np.geomspace(
+    0.5, 6.0, 12
+)  # the base crop's own blur D0, px, searched per burst (anchor effective D = hypot(D, D0))
+CALIB_D = (4.2, 6.0)  # the calibration pairs: the base against these anchors, CALIB_REP times each
+CALIB_REP = 2
+CALIB_WINS = 3  # the base must win this many of the CALIB_REP * len(CALIB_D) calibration pairs, else the burst is offered for skipping
+GATE_BINS = 5  # content gate: this many cross-power bins with z >= GATE_Z ...
+GATE_Z = 3.0
+GATE_F = 0.06  # ... above this spatial frequency, cycles per sensor px, else the next part is tried
+EXPO_P = 90  # exposure gain: percentile of the base crop's linear luma ...
+EXPO_TARGET = 0.45  # ... that goes to this display level (0..1, after the tone LUT)
+EXPO_MAX = 16.0  # the largest burst gain (4 stops)
+GAP_MIN = 0.3  # a pair of two items with K_MIN judgements each is skipped when their strengths differ by less than this, logit
+SE_STOP = 0.25  # a frame is finished when the se of its log2 D is at most this
+STREAK_STOP = 10  # a burst is finished after this many judgements in a row that change no frame's most likely grade
 LIMITS = (1.5, 3.0, 6.0)  # the Blur Scale's grade limits, px
 NU = 0.5  # Davidson tie parameter
 PRIOR_SD = 3.0  # strengths' prior, log units
 K_MIN = 4  # judgements every frame gets at least
 BUDGET = 10  # judgements per frame at most
 STOP_P = 0.9  # a frame is finished when one grade has this posterior probability
-MAX_PAIR = 2  # judgements per pair at most (repeats included)
+MAX_PAIR = 1  # judgements per pair by the adaptive pairing (the REPEAT_SHARE draws may add one more: REPEAT_MAX)
+REPEAT_MAX = 2  # judgements per pair at most, repeats included
 ANCHOR_SHARE = 0.2
 REPEAT_SHARE = 0.05
 REFIT_EVERY = 5
@@ -70,6 +114,7 @@ CHROMA_MIN_R = 0.06  # the View Pass chroma step on the crops from this relative
 SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling its noise allows (see match_part)
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
+MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
 PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline')
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
@@ -289,6 +334,37 @@ def cross_radial(G1, G2, off2, n_bins=N_BINS):
     return np.array(f_mid), np.array(Cm), np.array(se), np.array(cnt)
 
 
+def content_bins(G1, G2, off2, n_pl=256):
+    """the content gate's reading of a window: the number of G1 x G2 cross-power bins with z = C / se >= GATE_Z above the
+    spatial frequency GATE_F (cycles per sensor px), on the middle n_pl x n_pl block of the two planes -> int"""
+    h, w = min(G1.shape[0], G2.shape[0]), min(G1.shape[1], G2.shape[1])
+    n = min(n_pl, h, w)
+    y0, x0 = (h - n) // 2, (w - n) // 2
+    f, C, se, _n = cross_radial(G1[y0 : y0 + n, x0 : x0 + n], G2[y0 : y0 + n, x0 : x0 + n], off2)
+    return int(np.sum((f > GATE_F) & (C > GATE_Z * np.maximum(se, 1e-12))))
+
+
+def anchor_ladder(iso):
+    """the anchors' disc diameters (px) for a frame of this ISO: ANCHOR_D_HIGH from ANCHOR_ISO, else ANCHOR_D"""
+    return ANCHOR_D_HIGH if iso is not None and iso >= ANCHOR_ISO else ANCHOR_D
+
+
+class NotRatable(Exception):
+    """the content gate found no detail at any part of the burst's reference frame"""
+
+
+def anchor_plane(P, D, a, b, rng):
+    """one Bayer plane (DN above black, with the noise of the model var = a m + b) blurred by a disc of D sensor px, with
+    the lost noise put back: white noise shaped in the Fourier domain by sqrt(max(1 - H^2, 0)) (H the disc's OTF on the
+    plane's grid) and scaled by the local sqrt(a m + b). The blurred noise has the spectrum sigma^2 H^2, the top-up
+    sigma^2 (1 - H^2): together the frames' flat sigma^2 -> float64 array"""
+    P = np.asarray(P, np.float64)
+    H, _gain = disc_otf_grid(D, *P.shape)
+    Pb = np.real(np.fft.ifft2(np.fft.fft2(P) * H))
+    z = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal(P.shape)) * np.sqrt(np.maximum(1.0 - H**2, 0.0))))
+    return Pb + np.sqrt(np.maximum(a * np.maximum(Pb, 0) + b, 0)) * z
+
+
 def fit_relative_disc(f, CX, seX, CY, seY, z_min=3.0):
     """Registered Spectral Ratio: fit ln(CX / CY) = ln k + 2 ln |OTF_disc(D f)| over the bins where both cross powers are
     positive with z >= z_min (weighted least squares, grid over D). Returns dict(D, k, se_D, n_bins, chi2r) or None"""
@@ -384,6 +460,47 @@ def anchor_scale(t, cov, anchors):
     return float(c[0]), float(c[1]), np.linalg.inv(M)
 
 
+def anchor_scale_d0(t, cov, pts, base=None):
+    """the anchor scale with the base crop's own blur D0 as a nuisance. pts: list of (item, D, legacy): the anchor items,
+    their disc diameter D in px and whether they belong to the legacy group (the anchors of an older pipeline version, built
+    on another base crop, so with a D0 of their own). base: the base frame's item, or None. Each anchor sits at
+    t = c0 - c1 log2 hypot(D, D0), the base frame at t = c0 - c1 log2 D0 (it carries no added blur). For every D0 on D0_GRID
+    (a grid of two when there is a legacy group; flat in log D0) the line c0, c1 is a weighted least squares fit (weights
+    1 / var t); the fits get the weights exp(-chi2 / 2) of their chi square. D0 is poorly fixed by a few judgements, so the
+    caller averages over the fits instead of taking the best one. Returns a list of dict(w, c0, c1, cc, d0, d0l), w summing
+    to 1"""
+    idx = np.array([p[0] for p in pts])
+    D = np.array([p[1] for p in pts], float)
+    leg = np.array([bool(p[2]) for p in pts])
+    var = np.maximum(np.diag(cov), 1e-6)
+    w = 1.0 / var[idx]
+    y = t[idx]
+    if base is not None:
+        w = np.append(w, 1.0 / var[base])
+        y = np.append(y, t[base])
+    fits = []
+    for d0n in D0_GRID:
+        for d0l in D0_GRID if leg.any() else (None,):
+            d0 = np.where(leg, d0l if d0l is not None else 1.0, d0n)
+            x = np.log2(np.hypot(D, d0))
+            if base is not None:
+                x = np.append(x, math.log2(d0n))
+            A = np.stack([np.ones_like(x), -x], 1)
+            M = A.T @ (A * w[:, None])
+            try:
+                c = np.linalg.solve(M, A.T @ (w * y))
+            except np.linalg.LinAlgError:
+                continue
+            chi = float(np.sum(w * (y - A @ c) ** 2))
+            fits.append(dict(chi=chi, c0=float(c[0]), c1=float(c[1]), cc=np.linalg.inv(M), d0=float(d0n), d0l=d0l))
+    chi0 = min(f['chi'] for f in fits)
+    wt = np.array([math.exp(-0.5 * (f['chi'] - chi0)) for f in fits])
+    wt /= wt.sum()
+    for f, v in zip(fits, wt):
+        f['w'] = float(v)
+    return fits
+
+
 def log2d_of(t, cov, c0, c1, cc):
     """frame log2 D = (c0 - t) / c1 and its standard error by the delta method (the strength's variance and the scale's
     covariance). t, cov: the frames' strengths and covariance; cc: cov of (c0, c1). Returns (u, se)"""
@@ -437,6 +554,20 @@ class Burst:
         self.t = None
         self.n_picks = 0
         self.rev = 0
+        self.ladder = ANCHOR_D  # the anchors' disc diameters of this burst, px (anchor_ladder(iso))
+        self.legacy = {}  # item -> D (px) of the anchors of older pipeline versions (no picture, never paired, fitted)
+        self.d0 = None  # the fitted blur of the base crop, dict(cur, legacy) (solve())
+        self.gain = 1.0  # the burst's one exposure gain (build_cache)
+        self.gate = []  # the content gate's tries: (part, bins with z >= GATE_Z above GATE_F)
+        self.override = False  # the user went on after a failed calibration
+        self.skipped = False  # the user skipped the burst after a failed calibration
+        self.streak = 0  # judgements in a row that changed no frame's most likely grade
+        self.last_grade = None
+        self.hist = []  # per comp: (streak, last_grade) before it, for undo
+
+    def set_ladder(self, ladder):
+        """the anchors of the burst: items nf .. nf + len(ladder) - 1 with these disc diameters"""
+        self.ladder = tuple(ladder)
 
     @property
     def pending(self):
@@ -452,8 +583,14 @@ class Burst:
         return len(self.items)
 
     @property
+    def n_cur(self):
+        """the items that have a picture: the frames and the burst's own anchors"""
+        return self.nf + len(self.ladder)
+
+    @property
     def anchors(self):
-        return {self.nf + k: math.log2(math.hypot(d, D_BASE)) for k, d in enumerate(ANCHOR_D)}
+        """the burst's own anchors: item -> disc diameter D, px"""
+        return {self.nf + k: float(d) for k, d in enumerate(self.ladder)}
 
     def counts(self):
         c = np.zeros(self.n, int)
@@ -463,43 +600,116 @@ class Burst:
         return c
 
     def solve(self):
-        """the fit of the judgements so far: dict(t, cov, c0, c1, cc, u, se, ok_scale); u, se: per frame log2 D and its se,
-        None when the anchors do not fix the scale (c1 <= 0.3 or too few anchor judgements)"""
+        """the fit of the judgements so far: dict(t, cov, c0, c1, cc, d0, u, se, ok_scale); u, se: per frame log2 D (the
+        frame's own total blur diameter, with D0 fitted: a frame as sharp as the base reads D0) and its se, None when the
+        anchors do not fix the scale (c1 <= 0.3 or too few anchor judgements)"""
         out = dict(t=np.zeros(self.n), cov=np.eye(self.n) * PRIOR_SD**2, ok_scale=False, u=None, se=None)
         if not self.comps:
             return out
         t, cov = fit_bt(self.n, [(i, j, o) for i, j, o, _l in self.comps])
         out.update(t=t, cov=cov)
         c = self.counts()
-        anc = {i: x for i, x in self.anchors.items() if c[i] > 0}
-        if len(anc) >= 3:
-            c0, c1, cc = anchor_scale(t, cov, anc)
-            out.update(c0=c0, c1=c1, cc=cc)
+        pts = [(i, d, False) for i, d in self.anchors.items() if c[i] > 0]
+        pts += [(i, d, True) for i, d in self.legacy.items() if c[i] > 0]
+        if len(pts) >= 3:
+            fits = anchor_scale_d0(t, cov, pts, self.ref if self.ref < self.nf and self.ok[self.ref] else None)
+            wt = np.array([f['w'] for f in fits])
+            c0, c1 = (float(np.sum(wt * [f[k] for f in fits])) for k in ('c0', 'c1'))
+            d0 = dict(
+                cur=float(np.exp(np.sum(wt * np.log([f['d0'] for f in fits])))),
+                legacy=float(np.exp(np.sum(wt * np.log([f['d0l'] for f in fits])))) if self.legacy else None,
+            )
+            out.update(c0=c0, c1=c1, d0=d0)
             if c1 > 0.3:
-                u, se = log2d_of(t[: self.nf], cov[: self.nf, : self.nf], c0, c1, cc)
+                # the mixture over D0: its mean, and its variance with the spread between the fits (D0's uncertainty)
+                us, ses = zip(
+                    *(log2d_of(t[: self.nf], cov[: self.nf, : self.nf], f['c0'], f['c1'], f['cc']) for f in fits)
+                )
+                us, ses = np.array(us), np.array(ses)
+                u = wt @ us
+                se = np.sqrt(np.maximum(wt @ (ses**2 + us**2) - u**2, 0))
                 out.update(u=u, se=se, ok_scale=True)
         return out
 
     def frame_done(self, i, cnt, sol):
+        """a frame is finished at BUDGET judgements, or (K_MIN judgements and the scale fixed) when one grade has a posterior
+        of STOP_P or the se of its log2 D is at most SE_STOP"""
         if cnt[i] >= BUDGET:
             return True
         if cnt[i] < K_MIN or not sol['ok_scale']:
             return False
-        return max(grade_probs(sol['u'][i], sol['se'][i])) >= STOP_P
+        return max(grade_probs(sol['u'][i], sol['se'][i])) >= STOP_P or sol['se'][i] <= SE_STOP
+
+    def grades(self, sol):
+        """the most likely grade of every frame under the fit (-1: no px yet) -> tuple"""
+        if not sol['ok_scale']:
+            return tuple([-1] * self.nf)
+        return tuple(
+            int(np.argmax(grade_probs(sol['u'][i], sol['se'][i]))) if self.ok[i] else -1 for i in range(self.nf)
+        )
+
+    def note_grades(self):
+        """update the burst-stop streak after a judgement was added: judgements in a row that left every frame's most
+        likely grade as it was (the streak only counts while the scale is fixed)"""
+        self.hist.append((self.streak, self.last_grade))
+        sol = self.solve()
+        g = self.grades(sol)
+        self.streak = self.streak + 1 if sol['ok_scale'] and g == self.last_grade else 0
+        self.last_grade = g
+
+    def forget_grades(self):
+        """undo of note_grades for the judgement just dropped"""
+        if self.hist:
+            self.streak, self.last_grade = self.hist.pop()
+
+    def calib_state(self):
+        """the calibration of the burst: the base crop against the anchors CALIB_D, CALIB_REP times each. -> 'pending' (fewer
+        judged than planned), 'pass' (the base won at least CALIB_WINS), 'fail' or 'skipped'. A tie is not a win"""
+        if self.skipped:
+            return 'skipped'
+        ids = {self.nf + self.ladder.index(d) for d in CALIB_D}
+        n = wins = 0
+        for i, j, o, _l in self.comps:
+            if i == self.ref and j in ids:
+                n += 1
+                wins += o == 1.0
+            elif j == self.ref and i in ids:
+                n += 1
+                wins += o == 0.0
+        if n < CALIB_REP * len(CALIB_D):
+            return 'pending'
+        return 'pass' if wins >= CALIB_WINS else 'fail'
+
+    def burst_done(self):
+        """no more pairs: skipped, calibration failed and not overridden, or STREAK_STOP judgements changed no grade"""
+        cal = self.calib_state()
+        return cal == 'skipped' or (cal == 'fail' and not self.override) or self.streak >= STREAK_STOP
 
     def next_pair(self, rng, held=()):
-        """the next pair (i, j) by expected information p (1 - p) of the current fit; None when every frame is finished.
-        At most MAX_PAIR judgements per pair, 20 % of the pairs hold an anchor, 5 % repeat an earlier pair. held: the
-        pairs (i, j) already queued: they count as judged for MAX_PAIR, and a pair sharing an item with them is
-        weighted down (0.6 per shared item) so that the queue spreads over the frames"""
+        """the next pair (i, j). First the calibration pairs (the base against the anchors CALIB_D, CALIB_REP times each).
+        Then by expected information p (1 - p) of the current fit; None when every frame is finished or the burst is
+        (burst_done()). One judgement per pair (MAX_PAIR); 5 % of the draws repeat an earlier pair (up to REPEAT_MAX); 20 %
+        of the pairs hold an anchor; a pair of two items that both have K_MIN judgements is skipped when the fit puts
+        them under GAP_MIN logit apart (it would be a tie or a coin toss). held: the pairs (i, j) already queued: they
+        count as judged, and a pair sharing an item with them is weighted down (0.6 per shared item) so that the queue
+        spreads over the frames"""
         used = {}
+        inq = {}
         for i, j in held:
             k = (min(i, j), max(i, j))
             used[k] = used.get(k, 0) + 1
-        inq = {}
-        for i, j in held:
             inq[i] = inq.get(i, 0) + 1
             inq[j] = inq.get(j, 0) + 1
+        cal = self.calib_state()
+        if cal == 'pending':
+            for d in CALIB_D:
+                a = self.nf + self.ladder.index(d)
+                k = (min(self.ref, a), max(self.ref, a))
+                if self.pair_n.get(k, 0) + used.get(k, 0) < CALIB_REP:
+                    return k
+            return None
+        if self.burst_done():
+            return None
         sol = self.solve()
         cnt = self.counts()
         live = [i for i in range(self.nf) if self.ok[i] and not self.frame_done(i, cnt, sol)]
@@ -509,53 +719,59 @@ class Burst:
             cand = [
                 (i, j)
                 for i, j, _o, _l in self.comps
-                if self.pair_n.get((min(i, j), max(i, j)), 0) + used.get((min(i, j), max(i, j)), 0) < MAX_PAIR
+                if i < self.n_cur
+                and j < self.n_cur
+                and self.pair_n.get((min(i, j), max(i, j)), 0) + used.get((min(i, j), max(i, j)), 0) < REPEAT_MAX
                 and (i in live or j in live)
             ]
             if cand:
                 return cand[int(rng.integers(len(cand)))]
+        anchors = self.anchors
         seed = np.array(
             [-SLOPE * math.log2(max(m, 0.7)) if m is not None else 0.0 for m in self.mach]
-            + [-SLOPE * a for a in self.anchors.values()]
+            + [-SLOPE * math.log2(math.hypot(d, 1.0)) for d in anchors.values()]
+            + [0.0] * (self.n - self.n_cur)
         )
         t = np.where(cnt >= 2, sol['t'], seed)
-        anchors = self.anchors
         want_anchor = rng.random() < ANCHOR_SHARE
         need = [i for i in live if cnt[i] < K_MIN]
         cand = []
-        for i in range(self.n):
+        for i in range(self.n_cur):
             if (i < self.nf and not self.ok[i]) or (i >= self.nf and i not in anchors):
                 continue
-            for j in range(i + 1, self.n):
+            for j in range(i + 1, self.n_cur):
                 if (j < self.nf and not self.ok[j]) or (i in anchors and j in anchors):
                     continue
                 if i not in live and j not in live:
                     continue
                 if self.pair_n.get((i, j), 0) + used.get((i, j), 0) >= MAX_PAIR:
                     continue
-                if want_anchor and not (i in anchors or j in anchors):
+                if cnt[i] >= K_MIN and cnt[j] >= K_MIN and abs(t[i] - t[j]) < GAP_MIN:
                     continue
                 p = 1 / (1 + math.exp(-(t[i] - t[j])))
                 info = p * (1 - p) * 0.6 ** (inq.get(i, 0) + inq.get(j, 0))
                 if need and i not in need and j not in need:
                     info *= 0.3
-                cand.append((info + 1e-3 * rng.random(), i, j))
+                cand.append((info + 1e-3 * rng.random(), i, j, i in anchors or j in anchors))
+        if want_anchor and any(c[3] for c in cand):
+            cand = [c for c in cand if c[3]]
         if not cand:
             return None
         cand.sort(reverse=True)
         return cand[0][1], cand[0][2]
 
     # -- rendering ---------------------------------------------------------------------------------------------------
-    def develop(self, mos):
+    def develop(self, mos, gain=1.0):
         """a mosaic block (DN above black, equalised and shrunk) -> linear sRGB float32 (3, CS, CS), the RAW view's maths
-        (field/rawrender.py): per-colour white balance and 1 / (white - mean black), the highlight clip to 1.0 before
-        the demosaic, Malvar-He-Cutler, the camera matrix, a clamp to 0..1"""
+        (field/rawrender.py): per-colour white balance and 1 / (white - mean black), the burst's exposure gain (the same
+        for every item) in front of the highlight clip to 1.0 (so the highlights clip properly, before the demosaic),
+        Malvar-He-Cutler, the camera matrix, a clamp to 0..1"""
         from field import rawcrop
 
         m = self.meta
         cfa = m['cfa']
         g = m['wb'][cfa] / (m['white'] - float(np.mean(m['black'])))
-        w = np.minimum(np.maximum(mos, 0) * g.astype(np.float32), 1.0)
+        w = np.minimum(np.maximum(mos, 0) * (g * gain).astype(np.float32), 1.0)
         r, gg, b = rawcrop._demosaic(w, cfa)
         return np.clip(np.einsum('ij,jhw->ihw', m['rgb_cam'], np.stack([r, gg, b])), 0.0, 1.0)
 
@@ -571,29 +787,49 @@ class Burst:
             viewpass.apply(rgb, True, self.meta['iso'], rawcrop._crxfast())
         return rgb
 
+    def exposure_gain(self, lin):
+        """the burst's one exposure gain from the base crop's linear sRGB (3, CS, CS): the gain that brings the EXPO_P
+        percentile of its luma to the display level EXPO_TARGET through the fixed tone LUT; at least 1 (a bright subject is
+        left alone), at most EXPO_MAX"""
+        from field import rawrender
+
+        y = np.tensordot(np.array([0.2126, 0.7152, 0.0722], np.float32), lin, axes=1)
+        p = max(float(np.percentile(y, EXPO_P)), 1e-4)
+        lut = rawrender.lut()
+        at = int(np.searchsorted(lut, int(round(255 * EXPO_TARGET)), side='left'))
+        x = min(at, rawrender.LUT_N - 1) / (rawrender.LUT_N - 1)
+        return float(min(max(x / p, 1.0), EXPO_MAX))
+
     def build_cache(self, say=None, stages=None):
         """the cached picture of every registered frame and every anchor (self.pix, None for an unregistered frame):
         equalise (exposure to the reference's mean, noise up to the noisiest item's level, a seeded draw per item),
-        shrink, develop (the RAW view's black, white balance, clip, matrix), the RAW view's one fixed tone, chroma step of
+        shrink, develop (the RAW view's black, white balance, the burst's one exposure gain, clip, matrix), the RAW view's one fixed tone, chroma step of
         the View Pass above relative noise CHROMA_MIN_R, sRGB, 8 bit. The pairs then differ only in which two pictures
         meet. stages: a dict that receives {'eq', 'shrunk', 'lin'} per item (a debug hook)"""
         say = say or (lambda s: None)
-        items = [i for i in range(self.n) if i >= self.nf or self.ok[i]]
+        items = [i for i in range(self.n_cur) if i >= self.nf or self.ok[i]]
         m_t = max(float(self.mos[self.ref].mean()), 1e-6)
         g = {i: m_t / max(float(self.mos[i].mean()), 1e-6) for i in items}
         scaled = {i: (self.noise[i][0] * g[i], self.noise[i][1] * g[i] ** 2) for i in items}
         n_t = max(scaled.values(), key=lambda n: noise_var(n, m_t))
         r = math.sqrt(max(noise_var(n_t, m_t), 0)) / m_t
-        self.pix = [None] * self.n
-        for k, i in enumerate(items):
-            say(f'crops {k + 1}/{len(items)}')
+        self.pix = [None] * self.n_cur
+
+        def prep(i):
             rng = np.random.default_rng(zlib.crc32(f'{self.key}|{i}'.encode()))
             x = equalise_to(self.mos[i], self.noise[i], m_t, n_t, rng)
-            st = {'eq': x}
+            eq = x
             if r >= SHRINK_MIN_R:
                 x = shrink_mosaic(x, self.meta['offs'], n_t[0], n_t[1])
-            st['shrunk'] = x
-            st['lin'] = lin = self.develop(x)
+            return eq, x
+
+        eq0, x0 = prep(self.ref)  # the base crop, developed once at gain 1 to find the burst's gain
+        self.gain = self.exposure_gain(self.develop(x0))
+        for k, i in enumerate(items):
+            say(f'crops {k + 1}/{len(items)}')
+            eq, x = (eq0, x0) if i == self.ref else prep(i)
+            st = {'eq': eq, 'shrunk': x}
+            st['lin'] = lin = self.develop(x, self.gain)
             if stages is not None:
                 stages[i] = st
             self.pix[i] = self.tone(lin, r >= CHROMA_MIN_R)
@@ -655,13 +891,32 @@ def prepare(b, ref, part_fn, progress=None):
     inf0 = rawcrop.info(paths[ref])
     crop0 = inf0['crop']
     b.ref = ref
-    b.part = next((k for k in PART_ORDER if cands[ref].get(k)), 'centre')
-    c0, _k0 = part_centre(cands[ref], b.part, crop0) if b.part != 'centre' else (None, None)
     cl, ct, cw, ch = crop0
-    cx, cy = c0 if c0 else (cl + cw / 2, ct + ch / 2)
     FW = CS + 2 * PAD_R
-    x0, y0 = _origin(cx, cy, crop0, FW)
     ph = inf0['ph']
+    # the content gate: the reference's window of each part it has, in PART_ORDER, until the cross power of its G1 and G2
+    # planes (the signal the two planes share; their noise is independent) shows detail
+    kinds = [k for k in PART_ORDER if cands[ref].get(k)] or ['centre']
+    got = None
+    b.gate = []
+    for kind in kinds:
+        say(f'content check: {kind}')
+        c0, _k0 = part_centre(cands[ref], kind, crop0) if kind != 'centre' else (None, None)
+        cx, cy = c0 if c0 else (cl + cw / 2, ct + ch / 2)
+        x0, y0 = _origin(cx, cy, crop0, FW)
+        win = rawcrop.sensor(paths[ref], x0, y0, x0 + FW, y0 + FW)
+        pl, g1 = rawedge.planes_of(win, ph, (x0, y0), inf0['black'])
+        off_w = rawedge.offsets_from_plane_offsets(rawfeat_cpp.plane_offsets(ph, (x0, y0)))
+        nb = content_bins(pl['G1'], pl['G2'], (off_w['G2'][0], off_w['G2'][1]))
+        b.gate.append((kind, nb))
+        if nb >= GATE_BINS:
+            got = (kind, cx, cy, x0, y0, win, pl, rawfeat_cpp.plane_offsets(ph, (x0, y0))[1])
+            break
+    if got is None:
+        raise NotRatable(
+            'no detail at any part (' + ', '.join(f'{k} {n} bins' for k, n in b.gate) + f'; {GATE_BINS} needed)'
+        )
+    b.part, cx, cy, x0, y0, win_r, pl_r, g1_r = got
     offs_w = rawfeat_cpp.plane_offsets(ph, (x0, y0))
     bx, by = x0 + PAD_R - PAD, y0 + PAD_R - PAD  # the block (crop + demosaic margin) in the reference window
     offs_b = [tuple(int(v) for v in o) for o in rawfeat_cpp.plane_offsets(ph, (bx, by))]
@@ -701,8 +956,7 @@ def prepare(b, ref, part_fn, progress=None):
         pl, off = rawedge.planes_of(win, infos[k]['ph'], (wx, wy), infos[k]['black'])
         return win, pl, rawfeat_cpp.plane_offsets(infos[k]['ph'], (wx, wy))[1]
 
-    # the reference window and its template (the centre TMPL px of its crop, a G1 plane block)
-    win_r, pl_r, g1_r = decode(ref, x0, y0, FW)
+    # the reference window (decoded by the content gate) and its template (the centre TMPL px of its crop, a G1 plane block)
     off_r = rawedge.offsets_from_plane_offsets(rawfeat_cpp.plane_offsets(ph, (x0, y0)))
     G1r = pl_r['G1']
     t0 = (FW - TMPL) // 4  # plane index of the template's top-left
@@ -789,28 +1043,38 @@ def prepare(b, ref, part_fn, progress=None):
                     mach[k] = float((r1['D'] if r1 else 0.0) - (r2['D'] if r2 else 0.0))
             except Exception:
                 pass
+    # the base: the frame the anchors are blurred from and the exposure and the noise are equalised to. The smallest machine
+    # reading (the sharpest frame by the Registered Spectral Ratio against the first reference); the reference itself when no
+    # frame reads sharper. The readings are then taken against the base
+    cand = [k for k in range(n) if b.ok[k] and mach[k] is not None]
+    base_k = min(cand, key=lambda k: mach[k]) if cand else ref
+    if mach[base_k] is None or mach[base_k] >= 0.0:
+        base_k = ref
+    m0 = mach[base_k] or 0.0
+    mach = [None if m is None else (0.0 if k == base_k else float(m - m0)) for k, m in enumerate(mach)]
+    b.ref = base_k
     b.mach = mach
     b.noise = list(noise)
-    # anchors: the reference window blurred plane by plane, noise topped up to the reference's level
+    # anchors: the base window blurred plane by plane by a disc; the lost noise is topped up by white noise shaped by
+    # sqrt(1 - |H|^2) (so that the blurred noise |H|^2 and the top-up add to the frames' flat spectrum) and scaled by the
+    # local sqrt(a m + b) of the base's noise line
     say('anchors')
-    a_ref, b_ref = noise[ref]
-    base = win_r.astype(np.float32)
+    ladder = anchor_ladder(b.meta.get('iso'))
+    b.set_ladder(ladder)
+    a_ref, b_ref = noise[base_k]
+    win_b = wins[base_k][0]
+    base = win_b.astype(np.float32)
     for q, (oy, ox) in enumerate(offs_w):
-        base[oy::2, ox::2] -= float(inf0['black'][q])
-    for k, D in enumerate(ANCHOR_D):
+        base[oy::2, ox::2] -= float(infos[base_k]['black'][q])
+    for k, D in enumerate(ladder):
         out = np.empty_like(base)
-        gain = 1.0
-        for oy, ox in offs_w:
-            P = base[oy::2, ox::2].astype(np.float64)
-            H, gain = disc_otf_grid(D, *P.shape)
-            out[oy::2, ox::2] = np.real(np.fft.ifft2(np.fft.fft2(P) * H))
-        blk = out[PAD_R - PAD : PAD_R - PAD + BS, PAD_R - PAD : PAD_R - PAD + BS].copy()
         rng = np.random.default_rng(1000 + k)
-        var = (1.0 - gain) * (a_ref * np.maximum(blk, 0) + b_ref)
-        b.mos.append((blk + np.sqrt(np.maximum(var, 0)) * rng.standard_normal(blk.shape)).astype(np.float32))
+        for oy, ox in offs_w:
+            out[oy::2, ox::2] = anchor_plane(base[oy::2, ox::2], D, a_ref, b_ref, rng)
+        b.mos.append(out[PAD_R - PAD : PAD_R - PAD + BS, PAD_R - PAD : PAD_R - PAD + BS].astype(np.float32))
         b.noise.append((a_ref, b_ref))
         b.reg.append((0, 0))
-    b.items = list(b.names) + [f'anchor:{d:g}' for d in ANCHOR_D]
+    b.items = list(b.names) + [f'anchor:{d:g}' for d in ladder]
     b.build_cache(say)
     say('ready')
 
@@ -881,10 +1145,29 @@ class Manager:
         n = 0
         with self.lock:
             for r in self.rows:
-                if r.get('burst') != key:
+                if r.get('burst') != key or r.get('pick') in MARKS:
                     continue
                 n = max(0, n - 1) if r.get('pick') == 'undo' else n + 1
         return n
+
+    def unratable(self, key):
+        """whether the burst is marked not ratable: the last of its 'unratable' and 'ratable' rows is 'unratable' -> bool"""
+        with self.lock:
+            last = [r['pick'] for r in self.rows if r.get('burst') == key and r.get('pick') in MARKS]
+        return bool(last) and last[-1] == 'unratable'
+
+    def mark(self, key, how, why=''):
+        """append the row 'unratable' (the content gate or the calibration says there is nothing to judge) or 'ratable'
+        (the user rates on anyway); why: the reason, in the part column"""
+        self._append(
+            dict(
+                time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
+                burst=key,
+                pick=how,
+                part=why,
+                pipeline=VERSION,
+            )
+        )
 
     def get(self, sid):
         """the burst of an opaque id, or None"""
@@ -909,6 +1192,10 @@ class Manager:
                 b.state = 'ready'
                 with b.lock:
                     self._fill(b)
+            except NotRatable as e:  # the content gate: nothing to judge in this burst
+                b.state, b.why = 'failed', f'Not ratable: {e}'
+                if not self.unratable(key):
+                    self.mark(key, 'unratable', 'no detail')
             except Exception as e:  # shown on the page, without the frames' names
                 msg = f'{type(e).__name__}: {e}'
                 for nm in b.names + [os.path.dirname(p) for p in b.paths]:
@@ -920,27 +1207,51 @@ class Manager:
         return b
 
     def _replay(self, b):
-        """the burst's judgements from picks.csv (the same pipeline version and the same crop only; an undo drops the
-        last pick of the file, whether it was replayed or not)"""
+        """the burst's judgements from picks.csv, then the streak of the burst stop is rebuilt. Which rows count:
+        - the same crop and the same part as the burst now has (the content gate may have moved the part: then none count);
+        - the pipeline version in TRUSTED. pr2-png is out (a per-crop stretch). pr5-png rows join as they are.
+        - pr3-png and pr4-png rows (same crops, anchors built on another base frame, no exposure gain, white top-up noise)
+          keep their frame-against-frame picks as they are (a frame is one strength in the fit, whichever version judged
+          it), and their anchors become legacy anchor items 'anchor:<D>@legacy' of their own: known D, their own strengths,
+          never paired again, and one common base blur D0 of their own in the scale fit (anchor_scale_d0)
+        An undo drops the last pick of the file, whether it was replayed or not."""
         idx = {nm: i for i, nm in enumerate(b.items)}
         seq = []  # per pick row of the burst: whether it was replayed
         for r in self.rows:
-            if r.get('burst') != b.key:
+            if r.get('burst') != b.key or r.get('pick') in MARKS:
                 continue
             if r['pick'] == 'undo':
                 if seq and seq.pop():
                     self._drop(b, b.done_stack.pop())
                 continue
-            ok = (
-                r['pipeline'] == VERSION
-                and r['a'] in idx
-                and r['b'] in idx
-                and r.get('crop', '') == b.crop
-                and r.get('part', '') == b.part
-            )
+            ver = r['pipeline']
+            ok = ver in TRUSTED and r.get('crop', '') == b.crop and r.get('part', '') == b.part
+            ia = ib = None
+            if ok:
+                ia, ib = (self._item(b, idx, r[c], ver) for c in ('a', 'b'))
+                ok = ia is not None and ib is not None
             seq.append(ok)
             if ok:
-                self._add(b, idx[r['a']], idx[r['b']], r['pick'])
+                self._add(b, ia, ib, r['pick'])
+
+    @staticmethod
+    def _item(b, idx, name, ver):
+        """the item of a name in a picks row of the version ver: a frame, one of the burst's anchors (a pr5-png row) or a
+        legacy anchor (an older version's: created on first use); None when the burst has no such item"""
+        if not name.startswith('anchor:'):
+            return idx.get(name) if idx.get(name, b.nf) < b.nf else None
+        if ver == VERSION:
+            return idx.get(name)
+        key = name + '@legacy'
+        if key not in idx:
+            try:
+                d = float(name[7:])
+            except ValueError:
+                return None
+            idx[key] = len(b.items)
+            b.items.append(key)
+            b.legacy[idx[key]] = d
+        return idx[key]
 
     def _add(self, b, i, j, pick):
         o = {'L': 1.0, 'R': 0.0, 'T': 0.5}[pick]
@@ -949,12 +1260,14 @@ class Manager:
         b.pair_n[k] = b.pair_n.get(k, 0) + 1
         b.done_stack.append(len(b.comps) - 1)
         b.n_picks += 1
+        b.note_grades()
 
     def _drop(self, b, ci):
         i, j, _o, _l = b.comps.pop(ci)
         k = (min(i, j), max(i, j))
         b.pair_n[k] = max(0, b.pair_n.get(k, 1) - 1)
         b.n_picks -= 1
+        b.forget_grades()
 
     def _queue(self, b, i, j, rep):
         """put the pair (i left, j right) at the end of the queue and start its render"""
@@ -967,12 +1280,12 @@ class Manager:
     def _fill(self, b):
         """top the queue up to QUEUE pairs (each chosen by the current fit, the queued ones held out); the pairs queued
         whose frames are all finished since are dropped first, the shown one stays"""
-        if len(b.queue) > 1:
+        if len(b.queue) > 1 and b.calib_state() != 'pending':
             sol, cnt = b.solve(), b.counts()
             live = [i for i in range(b.nf) if b.ok[i] and not b.frame_done(i, cnt, sol)]
             keep = [b.queue[0]]
             for p in b.queue[1:]:
-                if p['i'] in live or p['j'] in live:
+                if (p['i'] in live or p['j'] in live) and not b.burst_done():
                     keep.append(p)
                 else:
                     self.tokens.pop(p['token'], None)
@@ -1006,8 +1319,39 @@ class Manager:
                 unregistered=sum(1 for o in b.ok if not o),
                 done=b.pending is None,
                 can_undo=bool(b.done_stack),
+                calib=b.calib_state(),
+                override=b.override,
+                gain=round(b.gain, 2),
             )
         return out
+
+    def skip(self, sid):
+        """the user skips the burst after a failed calibration: the burst is marked not ratable (a row of picks.csv, the set
+        list shows it), no more pairs. Returns the status or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            if b.calib_state() != 'fail':
+                return dict(error='the calibration has not failed')
+            b.skipped = True
+            self.mark(b.key, 'unratable', 'calibration')
+            for p in b.queue:
+                self.tokens.pop(p['token'], None)
+            b.queue = []
+        return self.next(sid)
+
+    def go_on(self, sid):
+        """the user rates on after a failed calibration: the burst is marked ratable again, the pairs go on"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            b.override, b.skipped = True, False
+            if self.unratable(b.key):
+                self.mark(b.key, 'ratable', 'user')
+            self._fill(b)
+        return self.next(sid)
 
     def next(self, sid):
         """the pending pair of a ready burst -> dict(token, n, ...) with no frame identity, or done"""
@@ -1117,10 +1461,10 @@ class Manager:
                     )
                 rows.append(r)
             anc = [
-                dict(name=b.items[i], n=int(cnt[i]), t=float(sol['t'][i]), px=ANCHOR_D[i - b.nf])
-                for i in range(b.nf, b.n)
+                dict(name=b.items[i], n=int(cnt[i]), t=float(sol['t'][i]), px=b.ladder[i - b.nf])
+                for i in range(b.nf, b.n_cur)
             ]
-            sc = dict(ok=sol['ok_scale'], c0=sol.get('c0'), c1=sol.get('c1'))
+            sc = dict(ok=sol['ok_scale'], c0=sol.get('c0'), c1=sol.get('c1'), d0=sol.get('d0'))
             return dict(
                 frames=rows,
                 anchors=anc,
@@ -1128,7 +1472,8 @@ class Manager:
                 limits=list(LIMITS),
                 picks=b.n_picks,
                 pipeline=VERSION,
-                d_base=D_BASE,
+                gain=b.gain,
+                legacy_anchors=len(b.legacy),
                 part=b.part,
             )
 
