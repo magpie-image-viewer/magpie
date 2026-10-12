@@ -72,19 +72,31 @@ CRX_SHRINK_PARAMS_V = 1  # CRXFAST_SHRINK_PARAMS_VERSION of crxfast.h
 SHRINK_MARGIN = 16  # sensor px decoded around a region that is shrunk, so the transform's edge effect stays outside it
 
 
+# the shipped strength of the RAW Box shrink (the Wiener gain): the Fusion Score (merged11) is fitted on it
+SHRINK_K = 1.0
+
+
 def _shrink_strength():
-    """the strength k of the RAW Box shrink from MAGPIE_RAW_BOX_SHRINK: unset, empty, 0 or not a number is off (the pruned
-    decode), 1 is the Wiener gain, another positive number is that k (a study switch)"""
+    """the strength k of the RAW Box shrink from MAGPIE_RAW_BOX_SHRINK: unset or empty is SHRINK_K (on, as shipped); 0 is
+    off (the pruned decode); another positive number is that k (a study switch). Any value other than SHRINK_K puts the RAW
+    Box on another scale than the Fusion Score was fitted on; rawgate.GATE_V and af_field.CACHE_V then carry a suffix
+    (shrink_tag), so such rows never mix with the shipped ones. Not a number: SHRINK_K"""
     v = os.environ.get('MAGPIE_RAW_BOX_SHRINK', '').strip()
     try:
-        k = float(v) if v else 0.0
+        k = float(v) if v else SHRINK_K
     except ValueError:
-        return 0.0
-    return k if 0 < k < float('inf') else 0.0
+        return SHRINK_K
+    return k if 0 <= k < float('inf') else SHRINK_K
 
 
-# RAW Box shrink (proposed): 0 off = the pruned decode; k > 0 = shrink of the finest wavelet level
+# RAW Box shrink: k > 0 = shrink of the finest wavelet level (SHRINK_K by default); 0 = the pruned decode (study switch)
 BOX_SHRINK = _shrink_strength()
+
+
+def shrink_tag():
+    """'' for the shipped RAW Box shrink (BOX_SHRINK == SHRINK_K), else '+k<k>' (k 0: the pruned decode): the suffix of
+    rawgate.GATE_V and af_field.CACHE_V"""
+    return '' if BOX_SHRINK == SHRINK_K else f'+k{BOX_SHRINK:g}'
 
 
 class Unavailable(Exception):

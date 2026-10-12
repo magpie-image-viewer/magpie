@@ -6,7 +6,7 @@ merged10 (2026-10-11, user decision: "Scoring: let's go for the RAW ... Let's go
 used in required places"). The two box inputs fa_p and fa_tile75 are the C++ library's box features of a RAW-derived grey
 image of the AF window (field/rawgate.py box_features: crxfast pruned decode, full-resolution demosaic, camera-matrix luma,
 the Scoring Tone of field/rawcrop.py tone_m; row columns rb_*), not of the embedded JPEG. The noise input is the library's
-noise sigma of that same grey image (rb_sn; 8-bit units of the Scoring Tone, median 2.2 on the labelled shoot against 3.3 for
+noise sigma of that same grey image (rb_sn; 8-bit units of the Scoring Tone, median 2.7 on the labelled shoot against 3.3 for
 the JPEG's), with s0, lo and hi refitted. The model is refitted on the 835 usable rows of the 854 human-graded set
 (analysis-scripts/rawnoise/rawscore/p1_fit.py; the form, lambda 5 and the ISO >= 1600 fit rows are merged9's). Leave-one-burst-out
 AUC 0.914 [0.884, 0.938] against 0.908 [0.875, 0.937] for merged9n as shipped (J5 below JPEG noise 2.3, the main model above),
@@ -94,9 +94,20 @@ On the merged10 out-of-fold p, against the cuts 0.78 / 0.31 / 0.14: balanced acc
 significant), exact level 0.576 -> 0.662 (+0.086 [+0.053, +0.114]), three-class agreement 0.684 -> 0.763; the sharp reach 0.68 -> 0.85,
 its purity 0.926 -> 0.904. The cuts are fitted on the same rows they are scored on (a leave-one-burst-out refit gives balanced
 accuracy 0.542); the ranking is unchanged.
+merged11 (2026-10-12, user decision: ship the RAW Box shrink with a refit): the RAW Box grey is the shrink of the finest wavelet
+level (field/rawcrop.py BOX_SHRINK 1, crxfast_shrink_hf) in place of the pruned decode, so every rb_* value moves (rb_sn median
+2.69 against 2.21). The weights, s0, lo and hi are refitted by the same procedure on the RAW Box as rawgate.features computes it
+(835 rows, human grades; notes/eagle/proto/2026-10-12-shrink-refit-fit.py, which reproduces the merged10 constants exactly from
+the merged10 box rows); LEVELS and J5 are kept. Leave one burst out against the same refit on the pruned RAW Box: within-burst
+binary pair accuracy 0.927 against 0.919 (+0.008 [-0.000, +0.016]), ordinal +0.007 [+0.001, +0.016], pooled AUC 0.919 against
+0.914 (+0.004 [-0.005, +0.014]); ISO >= 6400 pooled -0.006 [-0.023, +0.005] (12 bursts). On the user's near-miss grades (13
+bursts, 200 frames, not used in the fit): binary +0.031 [+0.013, +0.050], pooled AUC 0.857 against 0.844. The old constants
+on the shrunk grey would lose (near-miss pooled AUC -0.052): the refit is required. On park1 and park30sep (8804 frames) 1064
+frames (12 %) change level, 568 lower, 357 higher, 134 newly withheld (noedge / overnoise: the noisier grey leaves no edge tile
+on some noisy boxes, 120 of them at ISO >= 5000; 73 of them were soft). notes/2026-10-12-raw-signal-for-algos.md, section 10.
 
-Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = s0 * 2^hi, about 6.8, is the p98 of the RAW noise sigma
-of the fit rows (the largest the model was fitted on; the maximum row is 12.1, a handful of frames: notes/2026-10-11-rawonly-high-noise.md). A frame above
+Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = s0 * 2^hi, about 8.9 (6.8 before merged11), is the p98 of the RAW noise sigma
+of the fit rows (the largest the model was fitted on; the maximum row is 16.5 on the shrunk grey, 12.1 on the pruned one, a handful of frames: notes/2026-10-11-rawonly-high-noise.md). A frame above
 it whose box has no measurable edge tile would get the noedge level, which says "no crisp edge" where the edge test may
 simply have failed in the noise; it gets the overnoise level (no p) instead. A frame above it that does get a p keeps its
 level; the viewer marks it "extrapolated".
@@ -104,7 +115,7 @@ level; the viewer marks it "extrapolated".
 
 import math
 
-MODEL_V = 'merged10b'  # merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+MODEL_V = 'merged11'  # merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
 LEVELS = (0.67, 0.34, 0.10)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
@@ -114,54 +125,56 @@ EDGE = (
 )  # RAW Edge Width (field/rawedge.py): the fifth input of the main model; missing = median, not a J5 trigger
 NOISE = ('rb_sn',)  # the noise input of the main model: the noise sigma of the RAW grey image of the measured region
 
-# (feature, w_main, w_x_noise, median, mu, sd) of the main model (merged10): fitted by
-# analysis-scripts/rawnoise/rawscore/p1_fit.py (the merged9 form and procedure of analysis-scripts/rawnoise/calib/c6_merged9_fit.py: lambda 5,
-# ISO >= 1600 rows) on the 835 usable frames of the 854 study table (785 fit rows), with the box inputs fa_p, fa_tile75 and the
-# noise sigma of the RAW box (Diffraction-corrected widths), RAW Detail from each frame's own noise slope (Frame Noise) and x_E
-# (empirical-Bayes prior of the 854 readings); s0 = median RAW noise sigma of the ISO 1600 fit rows, lo / hi = p2 / p98 of Ln
+# (feature, w_main, w_x_noise, median, mu, sd) of the main model (merged11): the merged10 form and procedure
+# (analysis-scripts/rawnoise/rawscore/p1_fit.py: lambda 5, ISO >= 1600 rows) refitted on the 835 usable frames of the 854 study
+# table (785 fit rows) with the RAW Box of the RAW Box shrink (rawcrop.BOX_SHRINK 1: box inputs fa_p, fa_tile75 with the
+# Diffraction Correction, and the noise sigma of the shrunk grey), as rawgate.features computes them, RAW Detail from each
+# frame's own noise slope (Frame Noise) and x_E (empirical-Bayes prior of the 854 readings); s0 = median RAW noise sigma of the
+# ISO 1600 fit rows, lo / hi = p2 / p98 of Ln (notes/eagle/proto/2026-10-12-shrink-refit-fit.py; the same script refits the
+# merged10 constants exactly from the merged10 box rows)
 MAIN = dict(
-    bias=0.2895577026729113,
-    w_noise=0.42909139823569425,
-    s0=1.8103349208831787,
-    lo=-0.24116041210069966,
-    hi=1.9020177882132212,
+    bias=0.280361234435105,
+    w_noise=0.4315447226984305,
+    s0=2.10038161277771,
+    lo=-0.21091073250140494,
+    hi=2.0894913287535988,
     terms=(
         (
             'fa_p',
-            0.1986011340115478,
-            0.40885298461090724,
-            0.09995531290769577,
-            0.11734995794082861,
-            0.09311964550653136,
+            0.4184687132827833,
+            0.15739110735995954,
+            0.26153600215911865,
+            0.3264816293254336,
+            0.2524057026376239,
         ),
         (
             'fa_tile75',
-            0.9012750034882194,
-            -0.5758408176311081,
-            0.15107424398308106,
-            0.15289827453996394,
-            0.027178349866306163,
+            1.3290674741742186,
+            -0.6721761208710235,
+            0.2067818591407675,
+            0.20440839658844565,
+            0.047903152468782566,
         ),
         (
             'lum_r2post',
-            1.518918048834383,
-            -0.028218203297915075,
+            1.164174929364091,
+            0.08361183704153898,
             -0.6454466891261804,
             -0.7494936282615469,
             0.39654984588990677,
         ),
         (
             'lum_z2_log10',
-            0.4151253547307333,
-            0.2225407577713725,
+            0.13967527812236474,
+            0.28191598104295695,
             2.208591603272738,
             2.0479700696703556,
             0.7762012702932456,
         ),
         (
             'x_E',
-            0.393622138534044,
-            -0.16774594207805787,
+            0.06546330419216849,
+            0.02723690270888739,
             -0.39304790446015525,
             -0.3620851469786237,
             0.5552438301734667,
@@ -256,7 +269,7 @@ OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitt
 
 def noise_max():
     """the largest RAW noise sigma (rb_sn, 8-bit units of the Scoring Tone) the main model was fitted on: s0 * 2^hi, the sigma at which Ln
-    reaches its upper clip (about 6.4). A frame above it is scored at the edge of the fitted set (Ln clipped), which
+    reaches its upper clip (about 8.9 since merged11). A frame above it is scored at the edge of the fitted set (Ln clipped), which
     is an extrapolation: the 854 labelled frames have only a handful above it"""
     return MAIN['s0'] * 2.0 ** MAIN['hi']
 

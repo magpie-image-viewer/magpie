@@ -23,11 +23,13 @@ import math
 import os
 import time
 
+from field import rawcrop as _rawcrop  # BOX_SHRINK and shrink_tag for GATE_V (rawcrop does not import rawgate)
+
 log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
-GATE_V = 'g8' + (
-    '+gx2' if GATED_CROSS else ''
+GATE_V = (
+    'g9' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
 )  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
@@ -35,6 +37,9 @@ GATE_V = 'g8' + (
 # g6: Noise Anchor ratio measured at equal RAW noise (srel) instead of equal ISO (CAL_V na2)
 # g7: the RAW features are the ungated sums again (Edge Gated Cross left the rating pass; '+gx2' marks the switch)
 # g8: no noise gate (every CR3 frame is read) and no Noise Anchor; + the RAW Box columns rb_* (RAW Box, Scoring Tone)
+# g9: the RAW Box grey is the RAW Box shrink (the finest wavelet level shrunk by the noise model, rawcrop.BOX_SHRINK 1) in place
+#     of the pruned decode: every rb_* value moves (rb_noise_sigma median 2.21 -> 2.69 on the 854 set); '+k<k>' marks another
+#     strength (MAGPIE_RAW_BOX_SHRINK, '+k0' the pruned decode), on which the Fusion Score is not fitted
 # +gx2: Edge Gated Cross mask variance uses the signal above the black level (+gx rows had the black level in it)
 RB_KEYS = (
     'es_c50',
@@ -255,20 +260,22 @@ _shrink_noted = set()  # why lines already logged (once per process)
 
 def shrink_plan(est, obv, read=None):
     """the shrink argument of rawcrop.box_grey for a frame, or None for the pruned decode. None when the RAW Box shrink is
-    off (rawcrop.BOX_SHRINK is 0, MAGPIE_RAW_BOX_SHRINK), when the crxfast build has no crxfast_shrink_hf (an old build:
-    one log line, the pruned decode stays) or when the frame has no usable noise slope (est['a'] not finite or not above 0:
-    the Wiener gain cannot be formed). est: the Frame Noise estimate (framenoise.estimate); obv: the 4 Dark Strip read
+    off (rawcrop.BOX_SHRINK is 0, MAGPIE_RAW_BOX_SHRINK=0, a study switch) or when the frame has no usable noise slope
+    (est['a'] not finite or not above 0: the Wiener gain cannot be formed; such a frame keeps the pruned decode). Raises
+    Unavailable when the shrink is on and the crxfast build has no crxfast_shrink_hf (an old build: the frame gets no RAW
+    reading and J5 scores it, with the reason; one log line). est: the Frame Noise estimate (framenoise.estimate); obv: the 4 Dark Strip read
     variances (R, G1, G2, B); read: (mosaic, (X0, Y0)) of the shared decode (_noise_read box_read), or None"""
     from field import rawcrop
 
     k = rawcrop.BOX_SHRINK
     if not k > 0:
         return None
+    # the Fusion Score is fitted on the shrunk grey: no silent fallback to the pruned one
     if not rawcrop.shrink_available():
         if 'lib' not in _shrink_noted:
             _shrink_noted.add('lib')
-            log.warning('RAW Box shrink is on but this crxfast build has no crxfast_shrink_hf; using the pruned decode')
-        return None
+            log.warning('RAW Box shrink is on but this crxfast build has no crxfast_shrink_hf: rebuild crxfast')
+        raise Unavailable('this crxfast build has no crxfast_shrink_hf (the RAW Box shrink): rebuild crxfast')
     a = _f(est.get('a'))
     if not (math.isfinite(a) and a > 0):
         return None
