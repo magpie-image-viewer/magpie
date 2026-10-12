@@ -362,6 +362,53 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   vs J 0.831 (-0.026 [-0.069, +0.042]); fa_p loses at ISO >= 6400 (burst 106; library p was fitted on JPEG greys,
   WN noise sigma 1.1 vs J 3.3). Spike protocol in the review note.
 
+## 5g. RAW signal preprocessing per reading (eagle 2026-10-12; `notes/2026-10-12-raw-signal-for-algos.md`)
+
+- crxfast PRUNE_HF = the L0 high bands (HL, LH, HH) of the CRX LeGall 5/3 transform of each Bayer plane set to zero:
+  a float 5/3 with zeroed L0 reproduces the pruned decode to 0.35 DN rms (ISO 12800, 512 x 512, checked). 5/3 phase =
+  window origin / 2 parity (origin multiple of 4 sensor px gives phase 0).
+- L0 local Wiener shrink (d' = d max(0, 1 - k v_d / E_loc), v_d = (a m + b) g, g 1.078 HL/LH, 2.25 HH, m = LL - black,
+  E_loc 3 x 3 mean of d^2, k 1) instead of pruning, RAW Box input (**human**, 835 rows): box-alone within-burst binary
+  pair accuracy fa_p 0.827 vs pruned 0.742 (+0.085 [+0.036, +0.118]), tile75 0.861 vs 0.749 (+0.112 [+0.092, +0.141]);
+  no-tile 2 (full decode 65). Fusion merged10 form LOBO: binary 0.927 vs 0.918 (+0.009 [+0.000, +0.016]), pooled +0.005
+  [-0.003, +0.014], ISO 1600-5000 binary +0.011 [+0.002, +0.022], ISO >= 6400 -0.003. k 0.5 and k 2 worse overall.
+- Refuted or neutral on the 854 set (Fusion binary / pooled vs shipped): lateral CA alignment of R, B to G for RAW Detail
+  -0.006 / -0.004 (univariate -0.008 [-0.018, -0.002]; synthetic recovery exact); G1 x G2-only cross spectrum -0.018 /
+  -0.017; all six pairs -0.007 / -0.004; Dark Strip row destriping +0.001; four-plane RAW Edge Width (G1 + R) x (G2 + B)
+  +0.002 / -0.000 (synthetic sd of log2 s -20 to -27 %, real jackknife se unchanged 0.176: scene-dominated); censoring-aware
+  edge-width se +0.000.
+- R5 Mark II Dark Strip pattern (testsets, no labels): row-pair correlation inside sensor-row pairs (2k, 2k+1) 0.41-0.56,
+  across pairs 0.05-0.12 (all ISO); column pattern shared by adjacent columns: pure-noise 256 px strip chunks read G1 x G2
+  zREF +22 / +7 / +1.2 (ISO < 1600 / 1600-5000 / >= 9000), removed by per-plane column means; G x RB keeps zB2 about +2
+  after rows and columns. On scene windows the correction changes r2post by <= 0.01: not a practical bias.
+- Low-ISO false sharp (round 3, **human**, 14 tiles ISO < 1600): user-soft r2post -0.10 to -0.75, user-sharp -1.45 to
+  -1.65; unchanged by pattern correction. Cause is the band ratio on low-contrast tiles, not the input.
+- C-RAW: park1 (the 854 set) and park30sep are C-RAW. L0 coefficient comb (G1 plane, 5 frames): HL step 40, HH 80 DN at ISO
+  2000-12800; 36 / 72 at ISO 400 (HL noise sd 48): at low ISO an in-camera hard threshold at about one noise sd (inferred).
+- Near-miss bursts park30sep 23, 34, 45 (user-named; **agent** labels, eagle visual): every RAW reading separates sharp from
+  soft (81 pairs, 1.000) except the full-decode box (0.790); ordinal (131 pairs) GG 0.885, GRB 0.863, x_E 0.840, pruned box
+  0.771, shrink box 0.718, JPEG fa_p 0.817.
+
+## 5h. RAW view display pass: chroma NR and cored USM (eagle 2026-10-12; `notes/2026-10-12-raw-view-denoise-sharpen.md`)
+
+- RGB8 RAW-view render (crxfast, tone LUT k 1.74), R5 Mark II testsets: the robust high-pass luma noise s (8-bit,
+  MAD of Y minus the mean of its 4 neighbours at distance 2) is 1.8 / 3.8 / 5.3 / 7.4 / 8.8 / 11.5 at ISO 400 / 2000 /
+  3200 / 6400 / 8000 / 12800. That matches the flat-tile std 1.9-10.3. Fit: s = 1.8 (ISO/400)^0.53. Flat-tile
+  chroma std is 1.6-10.8, against 0.42-0.79 in the camera JPEG, and the camera JPEG luma is 1.9-5.9.
+- The pruned decode has no high band: s from the frame reads 0.3-0.9. Use the ISO fallback there.
+- A fast guided filter of Cb/Cr with Y as the guide (quarter-grid statistics, r 1 or 2, eps (3 s)^2) brings chroma to
+  0.25-0.54, with mean chroma kept (+-0.6 levels p99). q92 files shrink by 3 % (ISO 400) to 23 % (ISO >= 6400).
+- Cored USM (sigma 0.8, amount 0.5, core 2 s), synthetic, checked numerically:
+  - the 10-90 width ratio of sigma 1.4 to sigma 0.7 edges widens from 1.98-2.01 to 2.21-2.32;
+  - sigma 3 edges are unchanged;
+  - without coring, luma noise rises by 30 %.
+- Real near-miss check:
+  - park30sep b34, ISO 12800, 25 frames, automatic proxy D: rank rho 0.99, spread 1.43 -> 1.40;
+  - 10 pairs graded by the user (**human**): the sharp/slight D ratio changes by median x1.007 (0.954-1.052);
+  - box D agrees with the label on 6 of 10 pairs, a weak proxy.
+- C++ timing model, second phase, 64 x 512 tiles, 16 threads, untuned: 46-67 ms (chroma + USM), 72-81 ms with luma
+  NR. Full-width bands are memory-bound and 4x slower.
+
 ## 6. Open questions
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
@@ -401,7 +448,8 @@ Cited (Canon specifications and reviews; checked 2026-10-07):
 - EOS R6 Mark III: 32.5 MP, pitch 5.16 um, low-pass filter; 12-bit RAW at 40 fps electronic shutter.
 - EOS R5: 45 MP front-illuminated, 4.39 um. EOS R8 5.98 um, RP 5.76 um, EOS R 5.36 um.
 - C-RAW is lossy (CRX wavelet quantisation); published comparisons show noise-spectrum differences only at ISO >= 25600.
-- Local CR3 files checked (9,401 files, `notes/2026-10-06-raw-bit-depth.md`): all 14-bit.
+- Local CR3 files checked (9,401 files, `notes/2026-10-06-raw-bit-depth.md`): all 14-bit. park1 (7,389 frames, the 854
+  set) and park30sep are Quality CRAW (lossy); every 854-set result is on C-RAW (section 5g).
 - LibRaw R6 Mark III: black level issue, true black 512 (`notes/libraw-r6-mark-iii.md`).
 - Dual pixel: the CR3 main image is the sum of the two photodiodes; no DPAF trace in the R1 summed RAW (r1 probe:
   per-site gain difference < 0.010 % at ISO 100, direction response inside the control spread).
