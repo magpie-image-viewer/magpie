@@ -1,10 +1,13 @@
 """Side-by-side crops of the shared noise-band frames, one labelled grid JPEG per frame, every panel at 100 %.
 
   python analysis-scripts/rawview/compare_crops.py [--out DIR] [--crop af|X,Y,SIZE] [--size N] [--all]
+                                                   [--set noise_bands|near_miss]
                                                    [--bands ID,ID] [--quality Q] RENDERER [RENDERER ...]
 
 The frames come from analysis-scripts/testsets/noise_bands.json (see analysis-scripts/testsets/README.md); the
-primary frame of each band, or with --all its extra frames too (--bands keeps only the listed band ids).
+primary frame of each band, or with --all its extra frames too (--bands keeps only the listed band ids). --set near_miss
+uses the manifest's near-miss set instead: every frame of the park30sep bursts 23, 34 and 45 (needs MAGPIE_RAWS), the
+title of each grid carrying the frame's tag (an af_field verdict, not a rating); --all has no effect there.
 
 A RENDERER is NAME=SPEC or just SPEC (the name is then the spec). SPEC is one of
   jpeg       the camera's embedded full-size JPEG
@@ -114,6 +117,9 @@ def main(argv=None):
     ap.add_argument('--out', default=None, help='output folder (default: MAGPIE_SCRATCH)')
     ap.add_argument('--crop', default='af', help='af (AF box centre) or X,Y,SIZE in camera JPEG pixels')
     ap.add_argument('--size', type=int, default=SIZE, help='crop side for --crop af (default %d)' % SIZE)
+    ap.add_argument(
+        '--set', default='noise_bands', choices=('noise_bands', 'near_miss'), help='frame set (default noise_bands)'
+    )
     ap.add_argument('--all', action='store_true', help='include the extra frames of each band')
     ap.add_argument('--bands', default='', help='comma separated band ids to keep (default: all)')
     ap.add_argument('--quality', type=int, default=95, help='JPEG quality of the grids')
@@ -131,7 +137,7 @@ def main(argv=None):
     keep = {b for b in a.bands.split(',') if b}
     fnt = font()
     items = []
-    for band in testsets.noise_bands(primary_only=not a.all):
+    for band in testsets.near_miss() if a.set == 'near_miss' else testsets.noise_bands(primary_only=not a.all):
         if keep and band['id'] not in keep:
             continue
         for k, path in enumerate(band['paths']):
@@ -157,10 +163,12 @@ def main(argv=None):
                 x0, y0, x1, y1 = (int(round(v * s)) for v, s in zip(win, (sx, sy, sx, sy)))
                 x1, y1 = x0 + win[2] - win[0], y0 + win[3] - win[1]
                 panels.append((label, np.ascontiguousarray(img[y0:y1, x0:x1])))
-            title = '%s  ISO %d  %s  crop x%d y%d %dpx (100%%)' % (
+            tag = '  [%s]' % band['tags'][k] if band.get('tags') and band['tags'][k] else ''
+            title = '%s  ISO %d  %s%s  crop x%d y%d %dpx (100%%)' % (
                 band['id'],
                 band['iso'],
                 os.path.basename(path),
+                tag,
                 win[0],
                 win[1],
                 win[2] - win[0],

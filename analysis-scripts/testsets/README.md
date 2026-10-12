@@ -14,10 +14,18 @@ Load the frames:
 
 `noise_bands` raises `TestsetError` when the root or a listed file is missing.
 
+Near-miss set: `noise_bands.json` also holds `near_miss`, the frames of `park30sep` bursts 23 (ISO 10000, 5 frames
+R52_0907-0911), 34 (ISO 12800, 25 frames R52_0951-0975) and 45 (ISO 3200, 3 frames R52_1084-1086), named as candidates for
+AF pulsing and near misses. Burst ids are the viewer's (`field/burst.py` `group`, 1-based over the folder by capture
+time). Paths are relative to `MAGPIE_RAWS`; `testsets.near_miss()` raises `TestsetError` when it is unset. Each frame
+carries the `af_field.py` verdict (`sharp` or `soft`) and `es_rel`. That is a model verdict, not a human rating or an
+agent label: no research rating covers these frames. Load with `testsets.near_miss()`; the dicts add `burst`, `tags`
+and `es_rel`.
+
 Compare renderers side by side (crop of the AF box centre at 100 %, one labelled grid per band, plus `index.html`):
 
     python analysis-scripts/rawview/compare_crops.py --out <scratch>/crops jpeg raw rawp mymod:myfunc
 
-`--crop X,Y,SIZE`, `--size`, `--bands` and `--all` are described in the script's docstring. A custom renderer is a
+`--set near_miss` runs the near-miss set (grids titled with the tag); `--crop X,Y,SIZE`, `--size`, `--bands` and `--all` are described in the script's docstring. A custom renderer is a
 python callable `func(path) -> uint8 RGB array` of the frame's JPEG area. To add a frame, append its path (relative
 to the testsets root) to a band's `extra` list.

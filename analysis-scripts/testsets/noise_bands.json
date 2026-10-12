@@ -61,5 +61,202 @@
       "extra": [],
       "note": "Frame of the RAW view performance work (hawk-rawview contract.json, validate.py, endpoint_bench.py). 8192x5464 JPEG area, 400 mm f/5.6, 1/3200 s, single AF box."
     }
-  ]
+  ],
+  "near_miss": {
+    "tag_source": "af_field.py runtime verdict of the frames (es_rel = box edge steepness over the burst's 75th percentile; sharp at >= 0.75 or by the box model), from the rawnoise disagreement base af/park30sep/frames.csv. It is a model verdict, not a human rating and not an agent label. No rating of the research ratings copy covers these frames.",
+    "bursts": [
+      {
+        "id": "park30sep-b23",
+        "burst": 23,
+        "iso": 10000,
+        "folder": "park30sep",
+        "frames": [
+          {
+            "path": "park30sep/R52_0907.CR3",
+            "tag": "sharp",
+            "es_rel": 0.901
+          },
+          {
+            "path": "park30sep/R52_0908.CR3",
+            "tag": "sharp",
+            "es_rel": 1.095
+          },
+          {
+            "path": "park30sep/R52_0909.CR3",
+            "tag": "sharp",
+            "es_rel": 0.972
+          },
+          {
+            "path": "park30sep/R52_0910.CR3",
+            "tag": "soft",
+            "es_rel": 0.738
+          },
+          {
+            "path": "park30sep/R52_0911.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0
+          }
+        ],
+        "note": "Burst 23 of park30sep as the viewer numbers it (field/burst.py group, 1-based over the folder by capture time); 700 mm; user-named candidate for AF pulsing and near misses."
+      },
+      {
+        "id": "park30sep-b34",
+        "burst": 34,
+        "iso": 12800,
+        "folder": "park30sep",
+        "frames": [
+          {
+            "path": "park30sep/R52_0951.CR3",
+            "tag": "sharp",
+            "es_rel": 0.8
+          },
+          {
+            "path": "park30sep/R52_0952.CR3",
+            "tag": "sharp",
+            "es_rel": 0.951
+          },
+          {
+            "path": "park30sep/R52_0953.CR3",
+            "tag": "sharp",
+            "es_rel": 0.955
+          },
+          {
+            "path": "park30sep/R52_0954.CR3",
+            "tag": "sharp",
+            "es_rel": 1.013
+          },
+          {
+            "path": "park30sep/R52_0955.CR3",
+            "tag": "sharp",
+            "es_rel": 0.989
+          },
+          {
+            "path": "park30sep/R52_0956.CR3",
+            "tag": "sharp",
+            "es_rel": 1.002
+          },
+          {
+            "path": "park30sep/R52_0957.CR3",
+            "tag": "sharp",
+            "es_rel": 0.984
+          },
+          {
+            "path": "park30sep/R52_0958.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0
+          },
+          {
+            "path": "park30sep/R52_0959.CR3",
+            "tag": "sharp",
+            "es_rel": 1.013
+          },
+          {
+            "path": "park30sep/R52_0960.CR3",
+            "tag": "sharp",
+            "es_rel": 0.97
+          },
+          {
+            "path": "park30sep/R52_0961.CR3",
+            "tag": "sharp",
+            "es_rel": 1.014
+          },
+          {
+            "path": "park30sep/R52_0962.CR3",
+            "tag": "sharp",
+            "es_rel": 0.985
+          },
+          {
+            "path": "park30sep/R52_0963.CR3",
+            "tag": "sharp",
+            "es_rel": 0.981
+          },
+          {
+            "path": "park30sep/R52_0964.CR3",
+            "tag": "sharp",
+            "es_rel": 0.978
+          },
+          {
+            "path": "park30sep/R52_0965.CR3",
+            "tag": "sharp",
+            "es_rel": 0.99
+          },
+          {
+            "path": "park30sep/R52_0966.CR3",
+            "tag": "sharp",
+            "es_rel": 1.003
+          },
+          {
+            "path": "park30sep/R52_0967.CR3",
+            "tag": "sharp",
+            "es_rel": 0.978
+          },
+          {
+            "path": "park30sep/R52_0968.CR3",
+            "tag": "sharp",
+            "es_rel": 0.785
+          },
+          {
+            "path": "park30sep/R52_0969.CR3",
+            "tag": "sharp",
+            "es_rel": 0.805
+          },
+          {
+            "path": "park30sep/R52_0970.CR3",
+            "tag": "sharp",
+            "es_rel": 0.821
+          },
+          {
+            "path": "park30sep/R52_0971.CR3",
+            "tag": "sharp",
+            "es_rel": 0.945
+          },
+          {
+            "path": "park30sep/R52_0972.CR3",
+            "tag": "sharp",
+            "es_rel": 0.969
+          },
+          {
+            "path": "park30sep/R52_0973.CR3",
+            "tag": "sharp",
+            "es_rel": 0.959
+          },
+          {
+            "path": "park30sep/R52_0974.CR3",
+            "tag": "sharp",
+            "es_rel": 1.01
+          },
+          {
+            "path": "park30sep/R52_0975.CR3",
+            "tag": "sharp",
+            "es_rel": 0.982
+          }
+        ],
+        "note": "Burst 34 of park30sep as the viewer numbers it (field/burst.py group, 1-based over the folder by capture time); 700 mm; user-named candidate for AF pulsing and near misses."
+      },
+      {
+        "id": "park30sep-b45",
+        "burst": 45,
+        "iso": 3200,
+        "folder": "park30sep",
+        "frames": [
+          {
+            "path": "park30sep/R52_1084.CR3",
+            "tag": "sharp",
+            "es_rel": 1.314
+          },
+          {
+            "path": "park30sep/R52_1085.CR3",
+            "tag": "sharp",
+            "es_rel": 1.336
+          },
+          {
+            "path": "park30sep/R52_1086.CR3",
+            "tag": "sharp",
+            "es_rel": 1.058
+          }
+        ],
+        "note": "Burst 45 of park30sep as the viewer numbers it (field/burst.py group, 1-based over the folder by capture time); 700 mm; user-named candidate for AF pulsing and near misses."
+      }
+    ]
+  }
 }
