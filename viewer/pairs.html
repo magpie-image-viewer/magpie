@@ -287,6 +287,7 @@
       showProg(r);
       if (r.done) {
         S.done = true; S.names = true; S.token = null;
+        S.busy = false; act('');
         $('imgwrap').hidden = true; $('picks').hidden = true;
         $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence (or its judgement budget).';
         showRes(true);
