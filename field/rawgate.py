@@ -18,7 +18,12 @@ RAW box (merged_inputs).
 GATE_V is stored in every row the step ran on (raw_gv); a change of the rules bumps it and af_field.CACHE_V.
 """
 
-import math, os, time
+import logging
+import math
+import os
+import time
+
+log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = 'g8' + (
@@ -146,11 +151,14 @@ def _box(row):
     return tuple(b)
 
 
-def _noise_read(path, row):
+def _noise_read(path, row, box_read=False):
     """the RAW read both features() and cal_raw() start from: one decode of the AF window's rows (plus the rows above
     them for the Frame Noise band) from sensor column 0, the Dark Strip measured on it, the read-noise variances and the
-    Frame Noise estimate. -> dict(inf, window (sensor px), win (mosaic of the window), obv, est, ms_decode, ms_noise);
-    raise Unavailable(why)"""
+    Frame Noise estimate. -> dict(inf, window (sensor px), win (mosaic of the window), obv, est, box_read, ms_decode,
+    ms_noise); raise Unavailable(why). box_read: when the RAW Box shrink is on (rawcrop.BOX_SHRINK, and the library has
+    it), the decode is widened to the window of the RAW Box (rawcrop.shrink_box) so the same pixels serve it; the
+    Dark Strip, the Frame Noise band and the window are slices of it, the same values as without the widening, and
+    box_read is (mosaic, (X0, Y0)) of the whole read; otherwise box_read is None"""
     from field import framenoise, rawcrop, rawfeat, rawfeat_cpp
 
     box = _box(row)
@@ -173,7 +181,17 @@ def _noise_read(path, row):
         # above them up to OB_BAND_ROWS + OB_BAND_LEAD in all; the decoder reads those rows anyway
         by0, by1 = rawfeat.band_rows(oy0, oy1, tm, H)
         X1 = max(sx1, lm + rawfeat.OB_SCAN_PAST + 1) + 1 & ~1
-        m = rawcrop.sensor(path, 0, by0, X1, by1)  # full decode: model weights calibrated on full-decode features
+        shared, ey0, eX1, ey1 = None, by0, X1, by1
+        if box_read and rawcrop.BOX_SHRINK > 0 and rawcrop.shrink_available():
+            reg = box_region(box, inf['crop'][2], inf['crop'][3])
+            if reg is not None:  # widen the read to the RAW Box window: its rows are decoded anyway, only copied wider
+                bx0, by0b, bx1, bby1 = rawcrop.shrink_box(reg[0], inf['crop'], inf['sensor'])
+                ey0, eX1, ey1 = min(by0, by0b) & ~3, max(X1, bx1), max(by1, bby1)
+        # full decode: model weights calibrated on full-decode features
+        big = rawcrop.sensor(path, 0, ey0, eX1, ey1)
+        m = big[by0 - ey0 : by1 - ey0, :X1]
+        if (ey0, eX1, ey1) != (by0, X1, by1):
+            shared = (big, (0, ey0))
         ob, blk, note, _ = rawfeat.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
         if ob is None:  # no measurable dark strip wide enough for the read noise
             raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
@@ -207,6 +225,7 @@ def _noise_read(path, row):
         win=win,
         obv=obv,
         est=est,
+        box_read=shared,
         ms_decode=1e3 * (t1 - t0),
         ms_noise=1e3 * (t2 - t1),
     )
@@ -231,14 +250,43 @@ def box_region(box, cw, ch):
     return Rd, ib, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1])
 
 
-def box_features(path, box, iso, inf):
+_shrink_noted = set()  # why lines already logged (once per process)
+
+
+def shrink_plan(est, obv, read=None):
+    """the shrink argument of rawcrop.box_grey for a frame, or None for the pruned decode. None when the RAW Box shrink is
+    off (rawcrop.BOX_SHRINK is 0, MAGPIE_RAW_BOX_SHRINK), when the crxfast build has no crxfast_shrink_hf (an old build:
+    one log line, the pruned decode stays) or when the frame has no usable noise slope (est['a'] not finite or not above 0:
+    the Wiener gain cannot be formed). est: the Frame Noise estimate (framenoise.estimate); obv: the 4 Dark Strip read
+    variances (R, G1, G2, B); read: (mosaic, (X0, Y0)) of the shared decode (_noise_read box_read), or None"""
+    from field import rawcrop
+
+    k = rawcrop.BOX_SHRINK
+    if not k > 0:
+        return None
+    if not rawcrop.shrink_available():
+        if 'lib' not in _shrink_noted:
+            _shrink_noted.add('lib')
+            log.warning('RAW Box shrink is on but this crxfast build has no crxfast_shrink_hf; using the pruned decode')
+        return None
+    a = _f(est.get('a'))
+    if not (math.isfinite(a) and a > 0):
+        return None
+    ov = [_f(v) for v in obv]
+    if not all(math.isfinite(v) and v >= 0 for v in ov):
+        return None
+    return dict(a=a, obv=ov, k=k, read=read)
+
+
+def box_features(path, box, iso, inf, shrink=None):
     """the library's box features of the RAW itself (RAW Box): a grey image of the AF window made from the pruned decode
-    of the RAW (crxfast PRUNE_HF), a full-resolution demosaic, the camera-matrix luma and the Scoring Tone
+    of the RAW (crxfast PRUNE_HF) or, with shrink, from the full decode with the finest wavelet level shrunk by the noise
+    model (RAW Box shrink, proposed; shrink_plan), a full-resolution demosaic, the camera-matrix luma and the Scoring Tone
     (rawcrop.box_grey), measured by the same C++ library as the JPEG's. No JPEG pixel enters. box: (x0, y0, x1, y1) in
     JPEG pixels (the crop of the sensor); iso: the row's ISO; inf: rawcrop.info() of the frame with its black levels
-    (the ones measured on the frame's own margin read in features()). -> dict(rb_rc 0 when measured, rb_<RB_KEYS>,
-    rb_ms); raises Unavailable(why) when the RAW window cannot be decoded; rb_rc is the library's negative status when
-    the box is too small"""
+    (the ones measured on the frame's own margin read in features()); shrink: shrink_plan() or None. -> dict(rb_rc 0
+    when measured, rb_<RB_KEYS>, rb_ms); raises Unavailable(why) when the RAW window cannot be decoded; rb_rc is the
+    library's negative status when the box is too small"""
     from field import cppbox, rawcrop
 
     cw, ch = inf['crop'][2], inf['crop'][3]
@@ -250,7 +298,7 @@ def box_features(path, box, iso, inf):
     Rd, ib, bx = reg
     t0 = time.perf_counter()
     try:
-        img = rawcrop.box_grey(path, Rd, black=inf['black'])
+        img = rawcrop.box_grey(path, Rd, black=inf['black'], shrink=shrink)
     except rawcrop.Unavailable as e:
         raise Unavailable(str(e))
     rc, f = cppbox.measure_u8(img, bx, iso)
@@ -330,12 +378,11 @@ def features(path, row, threads=0):
     threads: rawfeat_cpp threads (0: the library default)"""
     from field import diffraction, framenoise, rawedge, rawfeat, rawfeat_cpp
 
-    rd = _noise_read(path, row)
+    rd = _noise_read(path, row, box_read=True)
     inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
     sx0, sy0, sx1, sy1 = rd['window']
-    rb = box_features(
-        path, _box(row), _f(row.get('iso')), inf
-    )  # RAW Box: its own pruned decode, black levels of this read
+    # RAW Box: the pruned decode of its own, or (RAW Box shrink on) the shared full decode with the finest level shrunk
+    rb = box_features(path, _box(row), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read']))
     t2 = time.perf_counter()
 
     if GATED_CROSS:

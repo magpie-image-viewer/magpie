@@ -133,6 +133,7 @@ The Pan Diff overlay (key N) is experimental and off by default: switch it on in
 |---|---|---|
 | `MAGPIE_WRONGPART` | `1` (also `on`, `true`, `yes`) turns the automatic *wrong part sharp* level back on (the Outline Blur rule and the Subject Veto's demotion; the AF+Subject case `offsub`). Off by default since 2026-10-10: a box keeps the level of its p and the page hides the level. The switch sets `focus_abs.MODEL_V` to `fa4e` (on) or `fa4f` (off); no cache key changes, the levels are recomputed from the stored features at every folder build. Not in the Settings page. | off |
 | `MAGPIE_RAW_GATED_CROSS` | `1` switches on the Edge Gated Cross (proposed, research): the RAW cross-spectrum sums are gated by the noise anchor, so the stored RAW values differ. It adds `+gx2` to `GATE_V` (`field/rawgate.py`) and to `af_field.CACHE_V`, so every cache key changes and the folder is analysed again when you switch it. Leave it off for rating. | off |
+| `MAGPIE_RAW_BOX_SHRINK` | The RAW Box shrink (proposed, research): the RAW Box grey comes from the full decode with the finest wavelet level shrunk by the noise model, in place of the pruned decode. The value is the strength `k`: `1` is the Wiener gain, `0.5` milder, `0` or unset is the pruned decode. It needs a crxfast build with `crxfast_shrink_hf` (an older build keeps the pruned decode and logs a line). The stored `rb_*` values differ and `af_field.CACHE_V` is not bumped, so use a scratch state folder when you compare, and do not rate on a cache that mixes the two. | off |
 
 ## Command-line options
 
