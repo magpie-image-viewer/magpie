@@ -22,6 +22,8 @@ carries the `af_field.py` verdict (`sharp` or `soft`) and `es_rel`. That is a mo
 agent label: no research rating covers these frames. Load with `testsets.near_miss()`; the dicts add `burst`, `tags`
 and `es_rel`.
 
+The manifest also lists 13 more bursts (of `park1`, `park30sep` and `cam0929-card1`) marked `"needs_user_grade": true`: in each the model level flips between sharp and unsure or soft and back. They wait for the user's hand grades and are listed in `TO_RATE.md`. Their tags are the runtime level names, still model verdicts, and the frames carry `fa_p` besides `es_rel`.
+
 Compare renderers side by side (crop of the AF box centre at 100 %, one labelled grid per band, plus `index.html`):
 
     python analysis-scripts/rawview/compare_crops.py --out <scratch>/crops jpeg raw rawp mymod:myfunc
