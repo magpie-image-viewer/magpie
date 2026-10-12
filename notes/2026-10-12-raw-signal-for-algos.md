@@ -443,3 +443,140 @@ sits below the JPEG fa_p and below RAW Detail at ISO >= 10000.
   `user_grade_region` per burst, `needs_user_grade` false where graded, `user_excluded` for 03 and 11, the caveats in
   each burst note, `user_grade_source` naming them human). `testsets.near_miss()` loads (16 bursts, 255 frames) but does
   not return `user_grade` yet.
+
+## 10. Refit for the shipped RAW Box shrink (merged11, 2026-10-12)
+
+Request (magpie, user approval to ship the shrink with a refit and a `CACHE_V` bump): refit the Fusion Score and the Noise
+Ceiling on the runtime shrink, report old against new on both human sets, give the constants and a patch.
+
+Labels: **human** throughout (854 set: 835 usable rows, 47 bursts; near-miss set: `testsets.near_miss()` `user_grade`, bursts
+with `user_excluded` out, frames tagged motion / nosubject or ungraded dropped, park1-b206 out of the main set as in
+section 9). Level shift on park1 / park30sep: no labels.
+
+Implementation measured: magpie branch `shrink-box` (2945f02), crxfast `shrink-hf` (c27128d) built in
+`_scratch/shrink-build`. Every feature comes from the branch's `rawgate.features` (the function af_field.py's RAW step calls),
+once with `rawcrop.BOX_SHRINK` 0 (pruned, as on main) and once with 1. No numpy emulation.
+
+Code (all "PROTOTYPE, not runtime code"): `notes/eagle/proto/2026-10-12-shrink-refit-run.py` (features, both switches),
+`-fit.py` (854 refit, LOBO and final), `-nearmiss.py` (near-miss scoring through `rawgate.score_frames`), `-cuts.py`
+(level cuts), `-levels.py` (whole-shoot level shift through `af_field.rescore_merged`). Scratch:
+`_scratch/eagle-refit/` (`f854.csv`, `fnm.csv`, `main_fits.json`, `eval854.txt`, `evalnm.txt`, `cuts.txt`,
+`lev_p30.txt`, `lev_p1.txt`, `af_p30/`, `af_p1/`, the patch `shrink-refit.patch`).
+
+### 10.1 Checks
+
+- Procedure: the final fit on the merged10 box rows (`merged10-fix/rb_feat.csv`) reproduces the shipped `MAIN` exactly (max
+  difference of any constant 0).
+- The runtime pruned RAW Box (`rb0`) differs slightly from `rb_feat.csv` (black level from the frame's own margin read,
+  not `info(measure=True)`): refits on the two agree within 0.001 on every metric.
+- Shrink on: all 835 + 255 frames shrunk (every one had its own noise slope); RAW Detail, z2 and RAW Edge Width identical
+  with the switch off and on on every frame (`same_other`).
+- Near-miss cached rows (rate viewer, main's runtime) equal `rb0` exactly (rb_noise_sigma relative difference 0).
+- Whole-shoot rescoring of `frames.csv` with the shipped `MAIN` reproduces `fa_level` on 100 % of rows.
+- The patched copy (branch + patch): `MAGPIE_RAW_BOX_SHRINK` unset gives `BOX_SHRINK` 1, `GATE_V` g9, `CACHE_V` c10, `MODEL_V`
+  merged11, `noise_max` 8.939, and `rawgate.features` equals the refit's `rb1` bit for bit on 3 frames; `=0` gives `g9+k0` /
+  `c10+k0`; a crxfast without the export raises `Unavailable` ("rebuild crxfast"). py_compile, `tools/check_imports.py` OK,
+  ruff format clean, no new ruff findings.
+
+### 10.2 854 set (human), merged10 form, leave one burst out
+
+Pruned = the same LOBO refit on `rb0` (the fair "shipped" form); shrink = LOBO refit on `rb1`. Paired, 1000-burst bootstrap.
+- Pooled AUC 0.919 [0.890, 0.942] vs 0.914 [0.885, 0.939], +0.004 [-0.005, +0.014].
+- Within-burst binary pair accuracy 0.927 [0.902, 0.948] vs 0.919, +0.008 [-0.000, +0.016].
+- Ordinal 0.901 vs 0.894, +0.007 [+0.001, +0.016]. Top-1 0.906 vs 0.938, -0.031 [-0.107, 0.000] (one burst, 100EOSR5/96,
+  ISO 12800: binary 0.925 -> 0.800).
+- ISO 1600-5000 (601 rows, 32 bursts): pooled +0.010 [-0.001, +0.021], binary +0.011 [+0.001, +0.021], top-1 equal.
+- ISO >= 6400 (184 rows, 12 bursts): pooled -0.006 [-0.023, +0.005], binary -0.004 [-0.038, +0.009], top-1 0.800 vs 0.900.
+- ISO < 1600: one class only (50 rows).
+- In-sample, final constants (like for like with the shipped constants on `rb0`): pooled 0.928 vs 0.924 (+0.004 [-0.003,
+  +0.011]), binary 0.931 vs 0.922 (+0.009 [+0.003, +0.015]).
+- Same numbers as the numpy prototype of section 1 (+0.009 binary, +0.005 pooled) within 0.001.
+- Levels with the kept cuts (LOBO p): balanced accuracy 0.544 vs 0.568 (-0.024 [-0.058, +0.011]); exact 0.628 vs 0.662.
+  A cut refit does not help out of fold (cand_B 0.516; all-OOF cuts 0.757 / 0.230 / 0.087 give 0.568 in sample only).
+  Keep `LEVELS`.
+
+### 10.3 Near-miss set (human), constants fixed (not fitted on these frames)
+
+Old = pruned `rb0` with the shipped `MAIN`; new = `rb1` with the refit `MAIN`; score = `mg_rank` from `rawgate.score_frames`
+(the folder's Frame Noise chain included). 2000-burst bootstrap, paired.
+- All ISO (13 bursts, 200 frames): binary 0.846 [0.734, 0.961] vs 0.815 [0.697, 0.942], +0.031 [+0.013, +0.050]; ordinal
+  +0.030 [+0.013, +0.048]; top-1 0.846 both; pooled AUC 0.857 vs 0.844, +0.013 [-0.008, +0.035].
+- With park1-b206: binary +0.030 [+0.014, +0.048].
+- ISO >= 10000 (7 bursts, 527 pairs): binary +0.028 [+0.016, +0.042], pooled +0.014 [+0.007, +0.034].
+- ISO 1600-8000 (4 bursts, 211 pairs): binary +0.038 [+0.000, +0.087]. ISO < 1600 (2 bursts, 9 pairs): equal.
+- Per burst (binary): no burst loses; park1-b57 0.556 -> 0.644, cam0929-card1-b9 0.781 -> 0.844, park30sep-b34 0.875 -> 0.910,
+  park30sep-b35 0.968 -> 1.000.
+- Shrink inputs with the old constants: pooled AUC -0.052 [-0.092, -0.005]. The refit is required.
+- Levels: 28 of 255 frames change (12 unsure -> likely, 8 likely -> sharp, 4 sharp -> likely, 1 soft -> overnoise, ...).
+
+### 10.4 Level shift on park1 and park30sep (no labels)
+
+`af_field.py` of the branch (shrink off) on the whole shoots, then the shrink RAW Box and the refit `MAIN` through
+`af_field.rescore_merged`:
+- park1: 821 of 7389 frames change level (11.1 %): 459 lower, 273 higher, 89 into or out of the withheld levels; sharp 4191
+  -> 4066. ISO < 1600 107 of 759, 1600-5000 482 of 4343, >= 6400 232 of 2287.
+- park30sep: 243 of 1415 (17.2 %): 109 lower, 84 higher, 50 withheld moves; sharp 546 -> 501; ISO >= 6400 164 of 877.
+- Both: 1064 of 8804 (12.1 %). Burst verdicts unchanged (0).
+- Newly withheld (noedge or overnoise): 134 frames (park1 86, park30sep 48), 120 of them at ISO >= 5000; by old level 73
+  soft, 18 unsure, 23 likely, 20 sharp. Cause: the library's edge-tile count `rb_tiles` (behind `fa_tile75`) drops to 0
+  while `rb_tiles_c` is unchanged; the shrunk grey's noise sigma is about 1.3 x the pruned one on these boxes, so the
+  noise-relative tile test rejects the last 1-2 tiles. On the human sets this is 1 frame (854: 1 -> 2 rows without a tile;
+  near-miss: one user-slight frame soft -> overnoise).
+- Over the Noise Ceiling: park1 438 -> 421, park30sep 283 -> 272 (the ceiling follows the sigma scale).
+
+### 10.5 Consumers of the RAW Box values (`rb_*`) in the runtime
+
+- `field/merged.py`: `MAIN` (s0, lo, hi, weights of `fa_p`, `fa_tile75`), `noise_term` (Ln of `rb_sn`), `noise_max` /
+  `over_noise` / `noedge_level` (Noise Ceiling), `no_edge` (`fa_tile75` missing). Refitted (all from the one fit).
+- `field/fusion_user.py`: the four RAW-noise bands are equal widths of `[lo, hi]` of `MAIN`; they follow the refit, no own
+  constant. A user's stored balances keep their band index; the band edges move with lo / hi (-0.211 .. 2.089 against
+  -0.241 .. 1.902).
+- `field/cppmodel.py`: `classify` on the `rb_` prefix (the library's contrast model `DEFAULT`: b0, b_es, b_es2, b_ob,
+  ob_missing, the 0.8 / 0.5 / 0.2 level cuts, the texture fallback `p_tex`, noedge at `tiles_c` 0) gives `fa_p` and the
+  box-only level; `scoring_box` (`rb_es_q75` -> `fa_tile75`, `rb_noise_sigma` -> `rb_sn`); `box_level` (Noise Ceiling on
+  noedge); `_wrongpart` (`rb_ob_n`, `rb_ob_med` against `ob_min_n` 22, `ob_soft` 3.0; off by default, `MAGPIE_WRONGPART`).
+  Not refitted: `DEFAULT` is the library's own model, and merged10 kept it on the RAW Box too; the Fusion refit absorbs
+  the scale through `fa_p`'s mu / sd / weights. The wrong-part rule is off; if it is switched on, note that the shrink
+  changes `rb_ob_n` strongly (4811 -> 2813 on one frame).
+- `field/rawgate.py`: `merged_inputs`, `rank_inputs`, `score_frames` (through `scoring_box`, `merged`).
+- `field/libview.py` `merged_view`, `field/track.py` `measure` / `measure_zone`, `af_viewer.py` (`rb_noise_sigma` column,
+  Noise Ceiling flag, fusion-weights page), `viewer/index.html` (display of `rb_noise_sigma`, `noiseMax` from the API, band
+  of the fusion weights): all read through `merged` / `cppmodel`; no own constant. Library View `dec=raw` still draws the
+  pruned grey (display; its score reads `rawgate.features`, so the shrink).
+- `LEVELS` (0.67 / 0.34 / 0.10) read the p, not `rb_*`: kept (10.2).
+
+### 10.6 Constants and files to change (patch `_scratch/eagle-refit/shrink-refit.patch`, against `shrink-box` 2945f02)
+
+- `field/merged.py`: `MODEL_V = 'merged11'`; `MAIN`:
+  - bias 0.280361234435105, w_noise 0.4315447226984305, s0 2.10038161277771, lo -0.21091073250140494, hi 2.0894913287535988
+    (Noise Ceiling `s0 * 2^hi` = 8.939181873089243; was 6.766);
+  - terms (feature, w, w x Ln, median, mu, sd):
+    - fa_p 0.4184687132827833, 0.15739110735995954, 0.26153600215911865, 0.3264816293254336, 0.2524057026376239
+    - fa_tile75 1.3290674741742186, -0.6721761208710235, 0.2067818591407675, 0.20440839658844565, 0.047903152468782566
+    - lum_r2post 1.164174929364091, 0.08361183704153898, -0.6454466891261804, -0.7494936282615469, 0.39654984588990677
+    - lum_z2_log10 0.13967527812236474, 0.28191598104295695, 2.208591603272738, 2.0479700696703556, 0.7762012702932456
+    - x_E 0.06546330419216849, 0.02723690270888739, -0.39304790446015525, -0.3620851469786237, 0.5552438301734667
+  - docstring: merged11 paragraph, Noise Ceiling 8.9, rb_sn median 2.7. `LEVELS` and `J5` unchanged.
+- `field/rawcrop.py`: `SHRINK_K = 1.0`; `MAGPIE_RAW_BOX_SHRINK` unset means `SHRINK_K` (on); `0` the pruned decode; new
+  `shrink_tag()` ('' at `SHRINK_K`, else `+k<k>`).
+- `field/rawgate.py`: `GATE_V = 'g9' + gx2 suffix + rawcrop.shrink_tag()`; `shrink_plan` raises `Unavailable` ("rebuild
+  crxfast") when the shrink is on and crxfast lacks `crxfast_shrink_hf` (no silent pruned fallback on the merged11 scale; the
+  frame gets J5 with the reason, the same policy as a sharplib without its RAW exports).
+- `af_field.py`: `CACHE_V = 'c10' + gx2 suffix + rawcrop.shrink_tag()`.
+- Docs: `docs/viewer/ALGORITHMS.md` (Box Shrink row no longer proposed, RAW Box and Fusion Score rows, diagram, switches
+  table), `docs/viewer/DEVELOPMENT.md` (current versions c10 / g9 / merged11), `docs/getting-started/CONFIGURATION.md`
+  (`MAGPIE_RAW_BOX_SHRINK` default 1), `docs/viewer/FOCUS-MODEL.md` (merged11 section).
+- Bumps (`docs/viewer/DEVELOPMENT.md`): RAW reading change, so `CACHE_V` c9 -> c10 and `GATE_V` g8 -> g9; coefficient change,
+  so `MODEL_V` merged10b -> merged11. `track.VERSION` needs no bump (the tracked selections carry `merged.MODEL_V` and
+  `rawgate.GATE_V` in their stamp). `cppmodel.MODEL_V` unchanged (the library model and its coefficients are unchanged).
+- Ship conditions: the crxfast `shrink-hf` export must be in the build that `launch.py` makes (else every frame falls to J5
+  with "rebuild crxfast"); the RAW Edge Width / RAW Detail identity holds (10.1).
+
+### 10.7 Verdict
+
+Kill rule (magpie): refit Fusion on the 854 set not worse than shipped, and no near-miss regression beyond its CI. 854:
+binary +0.008 [-0.000, +0.016], pooled +0.004 [-0.005, +0.014], ordinal +0.007 [+0.001, +0.016]; the only loss is top-1 by
+one burst. Near-miss: binary +0.031 [+0.013, +0.050], no burst loses. Section 3A's rule (no band with >= 10 bursts losing more
+than 0.01 pooled AUC): ISO >= 6400 -0.006. **Ship.** Watch items: 134 of 8804 park frames newly withheld at high ISO (mostly
+soft), level balanced accuracy -0.024 (not significant), `x_E` and z2 weights fall (the round-2 grass-over-sky gain of
+merged9 is not re-checked here).

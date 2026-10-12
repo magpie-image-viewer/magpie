@@ -372,6 +372,17 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   pair accuracy fa_p 0.827 vs pruned 0.742 (+0.085 [+0.036, +0.118]), tile75 0.861 vs 0.749 (+0.112 [+0.092, +0.141]);
   no-tile 2 (full decode 65). Fusion merged10 form LOBO: binary 0.927 vs 0.918 (+0.009 [+0.000, +0.016]), pooled +0.005
   [-0.003, +0.014], ISO 1600-5000 binary +0.011 [+0.002, +0.022], ISO >= 6400 -0.003. k 0.5 and k 2 worse overall.
+- Runtime shrink (crxfast_shrink_hf, branch shrink-box) refit = merged11 (2026-10-12, **human**; note section 10):
+  runtime rb_* reproduce the numpy prototype within 0.001 on every metric. 854 LOBO vs same refit on runtime pruned:
+  binary 0.927 vs 0.919 (+0.008 [-0.000, +0.016]), pooled 0.919 vs 0.914 (+0.004 [-0.005, +0.014]), ordinal +0.007
+  [+0.001, +0.016], top-1 -1 burst (ISO 12800); ISO >= 6400 pooled -0.006 [-0.023, +0.005]. Near-miss (user grades, 13
+  bursts, 200 frames, constants fixed): binary 0.846 vs 0.815 (+0.031 [+0.013, +0.050]), no burst loses; old constants on
+  the shrunk grey pooled -0.052 (refit required). New constants: s0 2.100, hi 2.089, Noise Ceiling 8.94 (was 6.77);
+  weights shift to the box (fa_tile75 1.33), x_E 0.39 -> 0.07, z2 0.41 -> 0.14. Level BA with kept cuts -0.024 [-0.058,
+  +0.011]. Whole shoots park1 + park30sep (8804 frames): 12.1 % change level, more down than up; 134 newly noedge /
+  overnoise (120 at ISO >= 5000): shrunk grey sigma about 1.3 x pruned makes the library's noise-relative tile test drop the
+  last 1-2 edge tiles (rb_tiles 0, rb_tiles_c unchanged). Refit procedure check: refit on merged10 rb_feat.csv reproduces
+  shipped merged10 MAIN exactly.
 - Refuted or neutral on the 854 set (Fusion binary / pooled vs shipped): lateral CA alignment of R, B to G for RAW Detail
   -0.006 / -0.004 (univariate -0.008 [-0.018, -0.002]; synthetic recovery exact); G1 x G2-only cross spectrum -0.018 /
   -0.017; all six pairs -0.007 / -0.004; Dark Strip row destriping +0.001; four-plane RAW Edge Width (G1 + R) x (G2 + B)
@@ -439,6 +450,22 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   transform is about 5 % of RAW-view samples vs 45 % entropy, so reading coefficients without the inverse saves about a
   tenth of the decode (estimate). Near-miss set (16 bursts; model labels and eagle own-eye agent labels): L0 excess 0.977 /
   ordinal 0.871 (model), RAW Detail 1.000 / 0.904, pruned box fa_p 0.943 / 0.603.
+
+## 5i. stack0929 forensics and the capture protocol (eagle 2026-10-12; `notes/2026-10-12-capture-protocol.md`)
+
+- stack0929 (388 CR3, read from EXIF and maker notes): Canon focus bracketing, increment 4, 50 shots (one of 30), RF70-200
+  F2.8 Z + RF2x at 400 mm, about 3 m, ISO 12800 in 7 of 8 stacks (one ISO 1600), f/5.6 / 11 / 16, C-RAW, electronic
+  shutter, IS on, AI Servo, Flexible Zone AF 1, exposure smoothing and depth composite on. Scene: white plush owl on a
+  shelf against a plain wall, at night (low contrast, few edges).
+- Step size (inferred from the coarse focus-distance bins, thin lens): about 16 mm per step at f/5.6 and 44 mm at f/16,
+  both about 10 px of blur-disc growth per step (Canon scales the step with N). The Sharp grade ends at 1.5 px, so each
+  stack had 1-2 sharp frames, then heavy defocus. Bracketing only moves away from the start point: no front focus.
+- Thin-lens blur per mm of miss (pitch 4.39 um, computed): 500 mm f/7.1 at 6 m 0.243 px/mm (1.5 / 3 / 6 px at 6 / 12 /
+  25 mm); 700 f/10 at 6 m 0.351; 1000 f/14 at 6 m 0.542; 200 f/2.8 at 4 m 0.214; 500 f/7.1 at 15 m 0.037.
+- Protocol choice: move the target on a slide with focus locked (exact miss mm, both sides) instead of in-camera
+  bracketing. Physical labels from the setup are "setup labels": neither human nor agent.
+- park1 field settings (40-file sample): Spot AF or Flexible Zone 1, Animal detection, AI Servo, f/7.1, 1/1600 s typical,
+  electronic shutter, IS on. C-RAW file size 19-41 MB, rising with ISO.
 
 ## 6. Open questions
 
