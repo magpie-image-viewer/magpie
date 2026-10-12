@@ -5194,6 +5194,7 @@
       noiseMax: NaN,
       nn: { on: true, setting: true, forced: '', state: '', loaded: false },
       // the experimental denoised RAW panel of the library view (display only, kept in this browser)
+      lossless: !!store0('lossless', false),   // the RAW views of Shift+S as uncompressed pixels (fmt=rgba, a browser on the server's computer only); off by default
       dn: !!store0('denoise', false),
       // experimental options: the section is hidden until shown (settings, kept in this browser)
       xshow: !!store0('xshow', false),
@@ -5224,7 +5225,7 @@
     // why a frame has no depth of field or magnification: the thin lens needs the focus distance >= 4 x the focal length
     const unkOptics = fr => { const s = fin(fr.fd_img) ? fr.fd_img : fr.fd_mm; return fin(s) && fin(fr.fl) && s < 4 * fr.fl ? 'unknown (closer than thin-lens limit)' : 'unknown'; };
     const IMAGE_V = '__IMAGE_V__';   // the server puts its image version here; it keeps the browser's cached images in step
-    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}${kind === 'full' && S.fullSrc !== 'jpeg' ? '&r=' + S.fullSrc : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
+    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}${kind === 'full' && S.fullSrc !== 'jpeg' ? '&r=' + S.fullSrc + (S.lossless ? '&fmt=rgba' : '') : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
     const scoresOn = () => S.showScores;
     function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
     // ---------- EXIF readout (key E) ----------
@@ -6648,7 +6649,20 @@
     }
 
     // ---------- image loading ----------
-    const RAWFB = new Map();       // url of a RAW view full image -> why the server sent the camera JPEG instead (header X-Raw-Fallback)
+    const RAWFB = new Map();       // url of a RAW view full image -> why the server sent the camera JPEG instead (header X-Raw-Fallback), or a JPEG of the RAW view instead of the pixels (X-Fmt-Fallback)
+    // Lossless full view (fmt=rgba): the server sends uncompressed RGBA, which becomes an ImageData and a bitmap without a
+    // decode. The 179 MB body is never kept (no blob cache): the bitmap cache holds the result. A server that answers with a
+    // JPEG instead (a client on another computer, no RAW) is decoded as usual.
+    async function fetchPixels(u, signal) {
+      const r = await fetch(u, { signal });
+      if (!r.ok) throw new Error(r.status);
+      const fb = r.headers.get('X-Raw-Fallback') || r.headers.get('X-Fmt-Fallback'); if (fb) RAWFB.set(u, fb);
+      if (r.headers.get('Content-Type') !== 'application/octet-stream') return decode(await r.blob());
+      const w = +r.headers.get('X-Image-Width'), h = +r.headers.get('X-Image-Height');
+      const buf = await r.arrayBuffer();
+      if (!w || !h || buf.byteLength !== w * h * 4) throw new Error('bad pixel data');
+      return createImageBitmap(new ImageData(new Uint8ClampedArray(buf), w, h), { imageOrientation: 'none' });
+    }
     const blobCache = new Map();   // endpoint -> Map(url -> Promise<Blob>), one LRU per endpoint in insertion order
     function fetchBlob(u, max, signal) {
       // one LRU bucket per endpoint (/api/prvw vs /api/full: a full image is ~8 MB, so few are kept)
@@ -6673,7 +6687,7 @@
       const e = BMC.get(u);
       if (e) { BMC.delete(u); BMC.set(u, e); return e.p; }
       const n = { p: null, bmp: null };
-      n.p = fetchBlob(u, max, signal).then(decode).then(b => {
+      n.p = (u.includes('&fmt=rgba') ? fetchPixels(u, signal) : fetchBlob(u, max, signal).then(decode)).then(b => {
         if (BMC.get(u) !== n) { b.close(); throw new Error('evicted'); }
         n.bmp = b; return b;
       });
@@ -7707,8 +7721,8 @@
     const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full', rawv: 'RAW full + view pass' };
     function rawBadge() {
       const el = $('#rawbadge'); if (!el) return;
-      const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}`) : null;
-      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? `JPEG (no RAW: ${fb})` : V.fsrc === 'raw' ? 'RAW' : 'RAW + pass';
+      const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}${S.lossless ? '&fmt=rgba' : ''}`) : null;
+      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? (fb.startsWith('uncompressed') ? `RAW as JPEG (${fb})` : `JPEG (no RAW: ${fb})`) : (V.fsrc === 'raw' ? 'RAW' : 'RAW + pass') + (S.lossless ? ' lossless' : '');
       el.textContent = t; el.classList.toggle('on', !!t);
     }
     function fullSrcCycle() {
@@ -7721,6 +7735,16 @@
       if (cmpOn()) { CMP.fullFor = null; CMP.loading = null; cmpLoad(); }   // B follows the source too
       if (S.mode === 'view') present();
       else rawBadge();
+    }
+    function switchLossless(on) {      // the full-size RAW views come as pixels or as JPEG: load them again in the other form
+      S.lossless = on; store.set('lossless', on);
+      toast(`Lossless full view: ${on ? 'on' : 'off'}${S.fullSrc === 'jpeg' ? '. It applies to the RAW views (Shift+S).' : ''}`);
+      if (S.fullSrc === 'jpeg') return setRender();
+      if (V.fullJob) { V.fullJob.ctl.abort(); V.fullJob = null; }
+      if (V.full) V.full = false;                  // the shown full image is of the other form: present() loads the new one
+      if (cmpOn()) { CMP.fullFor = null; CMP.loading = null; cmpLoad(); }
+      if (S.mode === 'view') present(); else rawBadge();
+      setRender();
     }
     function ensureFull(key) {     // the full-size load of a frame, shared by present() and the prefetch
       if (!V.fullJob) {
@@ -11334,6 +11358,8 @@
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
       b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
+      const llt = 'Lossless full view: the full-size RAW views (Shift+S: RAW, RAW + pass) reach the browser as uncompressed pixels instead of a JPEG, so they are exact: a JPEG changes pixels by tens of grey levels at the worst places and adds some false fine detail. Local machine only (any other computer gets the JPEG): about 134 MB of pixels per frame (180 MB sent as RGBA), about 0.5 GB more server memory (two frames kept), about 180 MB per frame in the browser. The camera JPEG is not affected. Off by default. Kept in this browser';
+      b += row('Lossless full view · local', '', sw(`data-lossless="${S.lossless ? 0 : 1}"`, S.lossless, llt), llt);
       // Subject detector: the YOLO network (on/off, model, mode); Burst tracker: which tracker T uses and which are on;
       // Performance: what runs it (backends, provider, threads), shut by default
       b += '<h4>Subject detector</h4>';
@@ -11525,6 +11551,7 @@
         if (d.sf) return switchSF(d.sf === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.wpage) { const f = curFrame(); if (f) location.href = '/weights.html?p=' + encodeURIComponent(S.dir + '/' + f.file); return; }
+        if (d.lossless) return switchLossless(d.lossless === '1');
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
         if (d.subjmode) return subjModeSet(d.subjmode);
         if (d.tkon) {
