@@ -1974,6 +1974,8 @@ def measure(path, jpg, row, box):
     crop_d = tjdec.decode_gray(jpg, Rd)
     t1 = time.perf_counter()
     try:  # the Blur Meter of the measured box on the crop already decoded for its sharpness (no second decode)
+        if not blurmeter.ENABLED:  # the viewer's Motion switch is off: not rated
+            raise RuntimeError('Blur Meter off')
         blur = blurmeter.row_cols(
             blurmeter.rate_region(crop_d[ib[1] - Rd[1] : ib[3] - Rd[1], ib[0] - Rd[0] : ib[2] - Rd[0]]),
             exp_s=row.get('exp_s'),
