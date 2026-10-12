@@ -4953,7 +4953,7 @@
             <rect x="8.5" y="8.5" width="5" height="5" />
             <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
           </svg></button><button id="lt-raw" data-tipt="RAW view"
-          data-tip="RAW view: experimental. Cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode), the same with the view pass (light chroma and luma denoise and a cored sharpen) and the pruned decode (about 3 times faster, softer) with the chroma-only view pass. The RAW source is used at every zoom; a badge in the image corner names it. Fixed tone curve, no lens correction; the first view of a frame takes a moment."
+          data-tip="RAW view: experimental. Cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode), and the same with the view pass (light chroma and luma denoise and a cored sharpen). The RAW source is used at every zoom; a badge in the image corner names it. Fixed tone curve, no lens correction; the first view of a frame takes a moment."
           aria-label="RAW view" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" />
             <path d="M2.5 8h11M8 3.5v9" />
@@ -5182,7 +5182,7 @@
       ov: { box: true, lab: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
       afs: { dash: false, alpha: 0.6 },
       subjMode: subjModeInit(), // the subject display: 'off' | 'box' | 'outline'
-      fullSrc: (v => v === 'rawp' ? 'raw' : ['raw', 'rawv', 'rawpv'].includes(v) ? v : 'jpeg')(store0('fullSrc', 'jpeg')), // the full image source (experimental, Shift+S): 'jpeg' camera JPEG | 'raw' RAW view, full decode | 'rawv' RAW view, full decode + view pass | 'rawpv' RAW view, pruned decode + chroma-only view pass (a stored 'rawp', no longer in the cycle, reads as 'raw')
+      fullSrc: (v => v === 'rawp' || v === 'rawpv' ? 'raw' : v === 'raw' || v === 'rawv' ? v : 'jpeg')(store0('fullSrc', 'jpeg')), // the full image source (experimental, Shift+S): 'jpeg' camera JPEG | 'raw' RAW view, full decode | 'rawv' RAW view, full decode + view pass (a stored 'rawp' or 'rawpv', no longer in the cycle, reads as 'raw')
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
@@ -6684,6 +6684,7 @@
     function bmcKeep() {           // urls of the frames the viewer is using or about to use: never evicted
       const ks = new Set();
       for (const k of [V.bmpKey, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file), CMP.on ? CMP.file : null]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
+      if (CMP.on && CMP.bmpUrl) ks.add(CMP.bmpUrl);   // the bitmap B shows, so a source cycle never closes it before the new one arrives
       return ks;
     }
     function bmcTrim() {           // evict the least recently used bitmaps beyond the per-kind limits
@@ -7025,7 +7026,7 @@
       ['On the image', '', [
         ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
-        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass / RAW pruned + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variants add a light denoise and sharpen. A badge in the image corner names the source.'],
+        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red soft, green sharp, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
@@ -7699,24 +7700,25 @@
     }
     const loadBmp = bmpGet;
     // ---------- RAW view (experimental, Shift+S) ----------
-    // The full image source cycles camera JPEG -> RAW view (full decode) -> RAW view + view pass -> RAW view pruned + view pass (S.fullSrc, remembered in this
+    // The full image source cycles camera JPEG -> RAW view (full decode) -> RAW view + view pass (S.fullSrc, remembered in this
     // browser). A RAW source uses the full-size image at every zoom, so the image on screen is always the chosen source; the
-    // server (GET /api/full?r=raw|rawv|rawpv) falls back to the camera JPEG and says why in X-Raw-Fallback. The badge names what the
+    // server (GET /api/full?r=raw|rawv) falls back to the camera JPEG and says why in X-Raw-Fallback. The badge names what the
     // canvas shows. Thumbnails and the preview stay the camera's.
-    const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full', rawv: 'RAW full + view pass', rawpv: 'RAW pruned + view pass' };
+    const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full', rawv: 'RAW full + view pass' };
     function rawBadge() {
       const el = $('#rawbadge'); if (!el) return;
       const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}`) : null;
-      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? `JPEG (no RAW: ${fb})` : V.fsrc === 'raw' ? 'RAW' : V.fsrc === 'rawv' ? 'RAW + pass' : 'RAW pruned + pass';
+      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? `JPEG (no RAW: ${fb})` : V.fsrc === 'raw' ? 'RAW' : 'RAW + pass';
       el.textContent = t; el.classList.toggle('on', !!t);
     }
     function fullSrcCycle() {
-      const m = ['jpeg', 'raw', 'rawv', 'rawpv'];
+      const m = ['jpeg', 'raw', 'rawv'];
       S.fullSrc = m[(m.indexOf(S.fullSrc) + 1) % m.length];
       store.set('fullSrc', S.fullSrc);
       if (V.fullJob) { V.fullJob.ctl.abort(); V.fullJob = null; }
-      toast(`Full image source (experimental): ${FULLSRC_NAME[S.fullSrc]}. Shift+S cycles camera JPEG, RAW full, RAW full + view pass, RAW pruned + view pass.`);
+      toast(`Full image source (experimental): ${FULLSRC_NAME[S.fullSrc]}. Shift+S cycles camera JPEG, RAW full, RAW full + view pass.`);
       tbSync();
+      if (cmpOn()) { CMP.fullFor = null; CMP.loading = null; cmpLoad(); }   // B follows the source too
       if (S.mode === 'view') present();
       else rawBadge();
     }
@@ -12075,7 +12077,7 @@
     // B CMP.pv; a click on a half makes it the active one (CMP.act) and pan, zoom and the keys z and x move only that half.
     // Relinking keeps the offset the halves have then. Reset (Shift+Z cycles, or the buttons) centres both halves on the
     // chosen target at the active half's zoom.
-    const CMP = { on: false, file: null, x: 0.5, bmp: null, tok: 0, fullFor: null, link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, sk: '', hk: '', drag: null };
+    const CMP = { on: false, file: null, x: 0.5, bmp: null, bmpUrl: null, tok: 0, fullFor: null, loading: null, link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, sk: '', hk: '', drag: null };
     const CMP_RESETS = [['subj', 'Subject'], ['ctr', 'Centre'], ['af', 'AF zone']];   // the reset targets, in Shift+Z cycle order
     function cmpOn() { return CMP.on && S.mode === 'view'; }
     const cmpUnl = () => cmpOn() && !CMP.link;
@@ -12091,7 +12093,7 @@
       }
       CMP.on = !!on;
       if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
-      else { CMP.bmp = null; CMP.tok++; CMP.fullFor = null; Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }
+      else { CMP.bmp = null; CMP.bmpUrl = null; CMP.tok++; CMP.fullFor = null; CMP.loading = null; act.clear('cmp'); Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }
       cmpPaint();
     }
     function cmpPartner(d) {
@@ -12102,15 +12104,23 @@
       CMP.file = S.view[k].file; CMP.fullFor = null;
       cmpLoad();
     }
-    async function cmpLoad(full) {
+    // B's bitmap: the preview, or the full image (always with a RAW source, so B shows the source A shows, like the
+    // main canvas; else when B is zoomed past the preview). fullFor is the full image's url (it carries r), so a
+    // source cycle makes it stale and cmpPaint loads the new one.
+    async function cmpLoad(full = S.fullSrc !== 'jpeg') {
       const file = CMP.file, tok = ++CMP.tok;
       if (!file) return;
+      const u = url(full ? 'full' : 'prvw', file);
+      CMP.loading = u;
+      if (full && S.fullSrc !== 'jpeg') act.set('cmp', 'Loading the RAW view of B…', null, 2);
       try {
-        const b = await bmpGet(url(full ? 'full' : 'prvw', file));
+        const b = await bmpGet(u);
         if (tok !== CMP.tok || file !== CMP.file) return;
-        CMP.bmp = b; if (full) CMP.fullFor = file;
+        CMP.bmp = b; CMP.bmpUrl = u; CMP.fullFor = full ? u : null;
+        bmcTrim();
         cmpPaint();
       } catch (e) { }
+      finally { if (tok === CMP.tok) { CMP.loading = null; act.clear('cmp'); } }
     }
     // the view the partner is drawn with: its own while unlinked, else A's pan and zoom plus the offset (fit stays fit)
     function cmpView(cv, fr) {
@@ -12208,7 +12218,8 @@
       const fb = cmpFrame(), fa = curFrame();
       if (CMP.bmp && fb) {
         const view = cmpView(cv, fb);
-        if (!view.fit && CMP.fullFor !== CMP.file && view.z * (fb.img_w || CMP.bmp.width) / CMP.bmp.width > 1.5) cmpLoad(true);
+        const fu = url('full', CMP.file);
+        if (CMP.fullFor !== fu && CMP.loading !== fu && (S.fullSrc !== 'jpeg' || (!view.fit && view.z * (fb.img_w || CMP.bmp.width) / CMP.bmp.width > 1.5))) cmpLoad(true);
         drawFrame(cv, CMP.bmp, fb, view);
       }
       const lab = (id, h, f) => { const el = $(id), n = cmpNo(f); el.innerHTML = `<b>${h}</b>${esc(f ? f.file : '')}${n ? ' · #' + esc(n) : ''}`; return el; };
