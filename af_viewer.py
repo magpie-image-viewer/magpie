@@ -4080,48 +4080,83 @@ def pair_key(files):
     return f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
 
 
-def pair_part(path, fr=None):
-    """the part of the reference frame Pair Rating compares -> (box, name). box: (x0, y0, x1, y1) in JPEG px of the frame,
-    or None (no AF box: the centre of the frame). name: 'eye' or 'head' (the Part Stage's, when its model is installed and
-    finds the part with confidence: parts.run on the subject the network finds around the AF box, whether or not the
-    Detailed switch is on), else 'zone' (the subject's Anchor Zone), else 'af' (the AF box), else 'centre'.
-    fr: the frame's row (af_mode, af_boxes, mbox, iso) when the viewer has it, else it is read from the file's maker notes"""
+PAIR_PART_V = 'pp1'  # version of the stored Pair Rating parts: bump when the choice of the boxes changes
+_PAIR_PARTS = {}  # 'path|size|mtime|version' -> dict(name -> box or None); the store is <state>/pair_parts.json
+_PAIR_PARTS_LOCK = threading.Lock()
+
+
+def _pair_parts_file():
+    return os.path.join(CACHE_DIR, 'pair_parts.json')
+
+
+def _pair_parts_load():
+    if _PAIR_PARTS:
+        return
+    try:
+        with open(_pair_parts_file(), encoding='utf-8') as f:
+            _PAIR_PARTS.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+
+
+def pair_cands(path):
+    """the parts of one frame Pair Rating can centre its crop on, computed once and stored: the first call for a file reads
+    the frame, runs the subject network and the Part Stage's models, and writes the result to <state>/pair_parts.json (key:
+    path, size, modification time, PAIR_PART_V and whether the subject network is installed); every later call, in any viewer run on that state folder, returns the
+    stored boxes, so an item always uses the same part, whether or not the networks are loaded at that moment. The AF box is
+    read from the file's maker notes, never from the viewer's own frame row, so the folder and the set routes agree.
+    -> dict(head, eye, zone, af): each a box (x0, y0, x1, y1) in JPEG px of the frame, or None when not found (no AF box:
+    all None). head, eye: the Part Stage's, on the subject the network finds around the AF box (whether or not the Detailed
+    switch is on); zone: the subject's Anchor Zone; af: the AF box. When the subject network is installed but does not
+    open, or a model run fails, this raises: nothing is stored and no weaker part stands in (a viewer without any network
+    installed gives the AF box, and that is stored too)."""
     from field import meta as fmeta
 
+    st = os.stat(path)
+    key = f'{os.path.realpath(path)}|{st.st_size}|{int(st.st_mtime)}|{PAIR_PART_V}|{int(bool(subject.installed()))}'
+    with _PAIR_PARTS_LOCK:
+        _pair_parts_load()
+        got = _PAIR_PARTS.get(key)
+    if got is not None:
+        return {k: (tuple(v) if v else None) for k, v in got.items()}
     jpg = full_bytes(path)
     W, H, _ = tjdec.header(jpg)
-    if fr is None:
-        e, _h, _j = fastframe._meta(path, os.path.basename(path), False)
-        boxes = fmeta.af_boxes(e, W, H)
-        mode, use, mbox = fastframe._use_box(boxes, frame._in_focus_points(e), W, H)
-        fr = dict(
-            af_mode=mode,
-            af_boxes=';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else '',
-            mbox=','.join(str(round(v)) for v in mbox) if mbox else '',
-            iso=e.get('ISO'),
-        )
+    e, _h, _j = fastframe._meta(path, os.path.basename(path), False)
+    boxes = fmeta.af_boxes(e, W, H)
+    mode, use, mbox = fastframe._use_box(boxes, frame._in_focus_points(e), W, H)
+    fr = dict(
+        af_mode=mode,
+        af_boxes=';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else '',
+        mbox=','.join(str(round(v)) for v in mbox) if mbox else '',
+        iso=e.get('ISO'),
+    )
     box = parse_box(fr.get('af_boxes') or '') if fr.get('af_mode') == 'single' else parse_box(fr.get('mbox') or '')
-    if box is None:
-        return None, 'centre'
-    try:
+    out = dict(head=None, eye=None, zone=None, af=tuple(box) if box is not None else None)
+    if box is not None and subject.installed():
+        if not subject.available():  # opens the network now, or says it cannot
+            raise RuntimeError('the subject network is installed but does not open')
         anchor = anchor_of(fr, box)
-        seg = subject.segment_box(jpg, box, W, H, None, anchor=anchor[0]) if subject.available() else None
+        seg = subject.segment_box(jpg, box, W, H, None, anchor=anchor[0])
         if seg is not None and seg.get('mask') is not None:
             if parts.available() and seg.get('cls') is not None:
                 pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor[1] else None)
-                zs = dict(parts.zones(pr))
-                for nm in ('eye', 'head'):
-                    if nm in zs:
-                        return tuple(zs[nm]), nm
+                for nm, z in parts.zones(pr):
+                    if nm in ('eye', 'head'):
+                        out[nm] = tuple(z)
             cols = frame.subject_sources(
                 jpg, box, seg, W, H, float(fr.get('iso') or math.nan), anchor=anchor[0] if anchor[1] else None
             )
             z = parse_box(cols.get('fa_sm_zone') or '')
             if z is not None and z[2] - z[0] >= 32:
-                return tuple(z), 'zone'
-    except Exception as e:  # the AF box stands in
-        print(f'pair rating: no part for {os.path.basename(path)}: {type(e).__name__}: {e}', file=sys.stderr)
-    return tuple(box), 'af'
+                out['zone'] = tuple(z)
+    with _PAIR_PARTS_LOCK:
+        _PAIR_PARTS[key] = {k: (list(v) if v else None) for k, v in out.items()}
+        tmp = _pair_parts_file() + '.new'
+        os.makedirs(os.path.dirname(tmp), exist_ok=True)
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(_PAIR_PARTS, f)
+        os.replace(tmp, _pair_parts_file())
+    return out
 
 
 class H(BaseHTTPRequestHandler):
@@ -6143,7 +6178,7 @@ class H(BaseHTTPRequestHandler):
             b = next((x for x in pair_set() if x['id'] == q.get('id')), None)
             if b is None:
                 return self.json(dict(error='unknown burst'), 404)
-            files, ref, label, fr_of = b['files'], b['ref'], b['id'], lambda _p: None
+            files, ref, label = b['files'], b['ref'], b['id']
         else:
             d = STORE.allowed(q.get('d'), want_dir=True)
             st = STORE.folders.get(d) if d else None
@@ -6159,11 +6194,10 @@ class H(BaseHTTPRequestHandler):
             best = (bm.get(int(q.get('burst'))) or {}).get('best') if str(q.get('burst')).isdigit() else None
             ref = names.index(best) if best in names else len(names) // 2
             label = f'{os.path.basename(d)} burst {q.get("burst")}'
-            fr_of = lambda p: fmap.get(os.path.basename(p))  # noqa: E731
         if len(files) < 2:
             return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
         key = pair_key(files)
-        b = PAIRS.open(key, label, files, ref, lambda p: pair_part(p, fr_of(p)))
+        b = PAIRS.open(key, label, files, ref, pair_cands)
         return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
 
     def get_weightsview(self, q):

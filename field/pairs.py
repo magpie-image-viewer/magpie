@@ -43,9 +43,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr3-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr4-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
-PAD_R = 96  # registration margin around the crop, sensor px (the largest shift the registration can take is PAD_R - 4)
+PAD_R = 24  # margin around the crop of a frame's decoded window, sensor px (the anchors' blur and the machine reading need it)
+SEARCH = (
+    600  # side of the window a frame is searched in, sensor px (the crop plus 25 %), centred on a guess of the part
+)
+TMPL = 360  # side of the reference's template, sensor px: the centre of its crop, where the part is
+PART_ORDER = ('head', 'eye', 'zone', 'af')  # the part a burst's crops centre on: the first one the reference frame has
 PAD = 2  # demosaic margin (rawcrop.PAD)
 ANCHOR_D = (1.0, 1.5, 2.1, 3.0, 4.2, 6.0)  # known blur of the anchors, disc diameter sensor px
 D_BASE = 0.0  # blur of the reference crop itself, px (anchor effective D = hypot(D, D_BASE)); 0: px are relative to the reference
@@ -62,7 +67,8 @@ REFIT_EVERY = 5
 SHRINK_J, SHRINK_K = 2, 0.5  # a trous levels and strength of the shared Wiener shrink
 SHRINK_MIN_R = 0.02  # no shrink below this relative noise
 CHROMA_MIN_R = 0.06  # the View Pass chroma step on the crops from this relative noise (about ISO 8000 at mid grey)
-NCC_MIN = 0.8  # registration content check
+SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling its noise allows (see match_part)
+NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline')
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
@@ -194,35 +200,67 @@ def lowpass(P, sigma=2.0):
     return np.real(np.fft.ifft2(np.fft.fft2(P) * np.exp(-2 * (math.pi * sigma) ** 2 * (fy**2 + fx**2))))
 
 
-def register(ref, mov, sigma=2.0):
-    """integer (dy, dx) such that mov[y + dy, x + dx] ~ ref[y, x] (phase correlation of the low-passed planes) and the
-    normalised correlation of the aligned overlap (content check). ref, mov: planes of one shape"""
-    A, B = lowpass(ref - ref.mean(), sigma), lowpass(mov - mov.mean(), sigma)
-    w = hann2(*A.shape)
-    Fa, Fb = np.fft.fft2(A * w), np.fft.fft2(B * w)
-    X = Fb * np.conj(Fa)
-    X /= np.maximum(np.abs(X), 1e-12)
-    c = np.real(np.fft.ifft2(X))
-    dy, dx = np.unravel_index(np.argmax(c), c.shape)
-    n0, n1 = c.shape
-    dy = dy - n0 if dy > n0 // 2 else dy
-    dx = dx - n1 if dx > n1 // 2 else dx
-    Bs = np.roll(B, (-dy, -dx), axis=(0, 1))
-    m = (slice(abs(dy) + 2, n0 - abs(dy) - 2), slice(abs(dx) + 2, n1 - abs(dx) - 2))
-    ncc = float(np.corrcoef(A[m].ravel(), Bs[m].ravel())[0, 1])
-    return int(dy), int(dx), ncc
+_LP_GAIN = {}
 
 
-def register_robust(ref, mov):
-    """register() on the whole window; when the content check fails, once more on the centre half (a background that
-    moved no longer drags the peak). Returns (dy, dx, ncc) of the better one"""
-    r = register(ref, mov)
-    if r[2] >= NCC_MIN:
-        return r
-    n0, n1 = ref.shape
-    sl = (slice(n0 // 4, n0 - n0 // 4), slice(n1 // 4, n1 - n1 // 4))
-    r2 = register(ref[sl], mov[sl])
-    return r2 if r2[2] > r[2] else r
+def lowpass_noise_gain(shape, sigma=2.0):
+    """the factor the lowpass() of sigma multiplies the variance of white noise by (the mean squared transfer function
+    over the frequency grid of shape) -> float; cached"""
+    key = (tuple(shape), sigma)
+    if key not in _LP_GAIN:
+        fy = np.fft.fftfreq(shape[0])[:, None]
+        fx = np.fft.fftfreq(shape[1])[None, :]
+        _LP_GAIN[key] = float(np.mean(np.exp(-4 * (math.pi * sigma) ** 2 * (fy**2 + fx**2))))
+    return _LP_GAIN[key]
+
+
+def ncc_map(T, S):
+    """zero-mean normalised cross-correlation of the template T (th, tw) with every valid position of S (H, W) -> array
+    (H - th + 1, W - tw + 1); entry (i, j) is the correlation of T with S[i : i + th, j : j + tw]. FFT for the sums,
+    integral images for the local mean and energy"""
+    th, tw = T.shape
+    H, W = S.shape
+    Tz = T - T.mean()
+    sT = math.sqrt(float((Tz**2).sum()))
+    cc = np.fft.irfft2(np.fft.rfft2(S, (H, W)) * np.fft.rfft2(Tz[::-1, ::-1], (H, W)), (H, W))[th - 1 :, tw - 1 :]
+    I = np.pad(S, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    I2 = np.pad(S**2, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+
+    def box(M):
+        return (M[th:, tw:] - M[:-th, tw:] - M[th:, :-tw] + M[:-th, :-tw])[: H - th + 1, : W - tw + 1]
+
+    var = np.maximum(box(I2) - box(I) ** 2 / (th * tw), 1e-9)
+    return cc / (sT * np.sqrt(var))
+
+
+def match_part(T, B, nT, nB, sigma=2.0):
+    """find the template T (the reference's part) in the search plane B (a frame's window). T, B: G1 planes (black
+    subtracted, DN); nT, nB: their (a, b) noise lines (variance = a m + b). Both planes are low-passed (sigma plane px) and
+    matched by zero-mean normalised correlation at every position of T inside B. The noise the low-pass leaves is
+    subtracted from the variance of T and of the matched block of B, which gives the ceiling the correlation of two noisy
+    copies of the same content can reach; the score is the correlation over that ceiling, so a noisy frame is judged by
+    what its noise leaves and not by a fixed correlation.
+    -> dict(iy, ix, ncc, ceil, score, edge): (iy, ix) the top-left of the match in B (plane px); edge: the best match is at the
+    border of the search (the true one may lie outside); ceil 0 when the noise leaves no signal"""
+    A, Bl = _lp0(T, sigma), _lp0(B, sigma)
+    th, tw = A.shape
+    M = ncc_map(A, Bl)
+    iy, ix = np.unravel_index(np.argmax(M), M.shape)
+    g = lowpass_noise_gain(T.shape, sigma)
+    keep = []
+    for X, Xraw, (a, b) in ((A, T, nT), (Bl[iy : iy + th, ix : ix + tw], B[iy : iy + th, ix : ix + tw], nB)):
+        v = float(X.var())
+        nv = g * (a * max(float(Xraw.mean()), 0.0) + b)
+        keep.append(max(v - nv, 0.0) / v if v > 0 else 0.0)
+    ceil = math.sqrt(keep[0] * keep[1])
+    ncc = float(M[iy, ix])
+    edge = iy in (0, M.shape[0] - 1) or ix in (0, M.shape[1] - 1)
+    return dict(iy=int(iy), ix=int(ix), ncc=ncc, ceil=ceil, score=ncc / ceil if ceil > 0 else 0.0, edge=bool(edge))
+
+
+def _lp0(P, sigma=2.0):
+    """lowpass() of the plane without its mean"""
+    return lowpass(P - P.mean(), sigma)
 
 
 def cross_radial(G1, G2, off2, n_bins=N_BINS):
@@ -384,6 +422,7 @@ class Burst:
         self.mach = []  # per frame: machine reading against the reference, px, or None
         self.items = []  # item names: file names, then 'anchor:<D>'
         self.crop = ''
+        self.why_reg = []  # per frame: the registration's correlation and score, for the log
         self.part = ''  # the part the crop is centred on: eye, head, zone, af (AF box) or centre
         self.ref = 0  # index of the reference frame
         self.sid = os.urandom(6).hex()  # the page's opaque id of the burst (the page never sees the key or a file name)
@@ -570,33 +609,58 @@ class Burst:
 
 
 def _origin(cx, cy, crop, size):
-    """top-left (x, y) of the WS x WS sensor window centred on (cx, cy) sensor px, inside the crop area, multiples of 4"""
+    """top-left (x, y) of the size x size sensor window centred on (cx, cy) sensor px, kept inside the crop area, multiples
+    of 4 (so that every window has the Bayer phase of the others)"""
     cl, ct, cw, ch = crop
-    WS = CS + 2 * PAD_R
-    if cw < WS or ch < WS:
+    if cw < size or ch < size:
         raise ValueError('the frame is smaller than the comparison window')
-    x0 = min(max(int(cx - WS / 2) & ~3, (cl + 3) & ~3), (cl + cw - WS) & ~3)
-    y0 = min(max(int(cy - WS / 2) & ~3, (ct + 3) & ~3), (ct + ch - WS) & ~3)
+    x0 = min(max(int(cx - size / 2) & ~3, (cl + 3) & ~3), (cl + cw - size) & ~3)
+    y0 = min(max(int(cy - size / 2) & ~3, (ct + 3) & ~3), (ct + ch - size) & ~3)
     return x0, y0
 
 
+def part_centre(cands, kind, crop):
+    """the centre (sensor px) of the part of a frame and the kind used. cands: dict kind -> (x0, y0, x1, y1) in the RAW
+    crop's JPEG px or None (pair_cands); kind: the burst's part. The frame's own kind when it has it, else the next one in
+    PART_ORDER; (None, None) when it has none"""
+    cl, ct = crop[0], crop[1]
+    order = PART_ORDER[PART_ORDER.index(kind) :] if kind in PART_ORDER else ()
+    for k in order:
+        box = cands.get(k)
+        if box:
+            return ((box[0] + box[2]) / 2 + cl, (box[1] + box[3]) / 2 + ct), k
+    return None, None
+
+
 def prepare(b, ref, part_fn, progress=None):
-    """fill the Burst b: window decode, noise model, registration, machine reading and anchors. ref: index of the
-    reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> ((x0, y0, x1, y1), name): the box of the
-    part in the RAW crop's JPEG px and its name (eye, head, zone, af), or (None, 'centre') (the centre of the frame). Raises on a failure; b.state is set by
-    the caller. progress(text) reports"""
+    """fill the Burst b: part, window decode, noise model, registration, machine reading and anchors. ref: index of the
+    reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> dict(head, eye, zone, af) of
+    (x0, y0, x1, y1) boxes in the RAW crop's JPEG px or None (af_viewer.pair_cands; it raises when the networks are
+    installed but not open, so the part is never a fallback). The burst's part is the first of PART_ORDER the reference has,
+    else 'centre'. The reference's crop is centred on it; the centre TMPL px of that crop is the template. Every other frame
+    is decoded in a SEARCH window centred on the reference's part (the part has not moved) and, when the frame has a part of
+    its own, in one centred on that (the part moved); the template is matched in each (match_part) and the better one that
+    passes SCORE_MIN and NCC_MIN is taken. A frame that matches is decoded again, in a window shifted by the displacement
+    (an even number of sensor px: the Bayer phase is kept, so the crop is a plain cut of the mosaic, no resampling).
+    Raises on a failure; b.state is set by the caller. progress(text) reports"""
     from field import framenoise, rawcrop, rawedge, rawfeat_cpp
 
     say = progress or (lambda s: None)
     paths = b.paths
-    say('part')
+    n = len(paths)
+    cands = []
+    for k, p in enumerate(paths):
+        say(f'part {k + 1}/{n}')
+        cands.append(part_fn(p))
     inf0 = rawcrop.info(paths[ref])
-    cl, ct, cw, ch = inf0['crop']
-    box, b.part = part_fn(paths[ref])
+    crop0 = inf0['crop']
     b.ref = ref
-    cx, cy = ((box[0] + box[2]) / 2 + cl, (box[1] + box[3]) / 2 + ct) if box else (cl + cw / 2, ct + ch / 2)
-    x0, y0 = _origin(cx, cy, inf0['crop'], inf0['sensor'])
-    WS = CS + 2 * PAD_R
+    b.part = next((k for k in PART_ORDER if cands[ref].get(k)), 'centre')
+    c0, _k0 = part_centre(cands[ref], b.part, crop0) if b.part != 'centre' else (None, None)
+    cl, ct, cw, ch = crop0
+    cx, cy = c0 if c0 else (cl + cw / 2, ct + ch / 2)
+    FW = CS + 2 * PAD_R
+    x0, y0 = _origin(cx, cy, crop0, FW)
     ph = inf0['ph']
     offs_w = rawfeat_cpp.plane_offsets(ph, (x0, y0))
     bx, by = x0 + PAD_R - PAD, y0 + PAD_R - PAD  # the block (crop + demosaic margin) in the reference window
@@ -614,74 +678,123 @@ def prepare(b, ref, part_fn, progress=None):
         iso=inf0.get('iso'),
     )
     b.crop = f'{x0 + PAD_R},{y0 + PAD_R},{CS}'
-    wins, planes, noise, infos = [], [], [], []
+    # the noise of every frame
+    infos, noise = [], []
     for k, p in enumerate(paths):
-        say(f'decode {k + 1}/{len(paths)}')
+        say(f'noise {k + 1}/{n}')
         inf = inf0 if k == ref else rawcrop.info(p)
-        win = rawcrop.sensor(p, x0, y0, x0 + WS, y0 + WS)
-        pl, off = rawedge.planes_of(win, inf['ph'], (x0, y0), inf['black'])
         try:
             r = framenoise.measure_file(p, inf)
             ab = (float(r['a']), float(r['b_g'])) if r['status'] == 0 and math.isfinite(r['a']) else None
         except Exception:
             ab = None
-        wins.append(win)
-        planes.append(pl)
+        infos.append(inf)
         noise.append(ab)
-        infos.append((inf, off))
     got = [x for x in noise if x]
     if not got:
         raise RuntimeError('no frame of the burst has a noise estimate')
     fill = (float(np.median([x[0] for x in got])), float(np.median([x[1] for x in got])))
     noise = [x or fill for x in noise]
-    # registration to the reference window, then the aligned blocks
+
+    def decode(k, wx, wy, size):
+        win = rawcrop.sensor(paths[k], wx, wy, wx + size, wy + size)
+        pl, off = rawedge.planes_of(win, infos[k]['ph'], (wx, wy), infos[k]['black'])
+        return win, pl, rawfeat_cpp.plane_offsets(infos[k]['ph'], (wx, wy))[1]
+
+    # the reference window and its template (the centre TMPL px of its crop, a G1 plane block)
+    win_r, pl_r, g1_r = decode(ref, x0, y0, FW)
+    off_r = rawedge.offsets_from_plane_offsets(rawfeat_cpp.plane_offsets(ph, (x0, y0)))
+    G1r = pl_r['G1']
+    t0 = (FW - TMPL) // 4  # plane index of the template's top-left
+    T = G1r[t0 : t0 + TMPL // 2, t0 : t0 + TMPL // 2]
+    tref = (y0 + g1_r[0] + 2 * t0, x0 + g1_r[1] + 2 * t0)  # the template's top-left, sensor px (y, x)
+    wins = [None] * n
+    wins[ref] = (win_r, pl_r, x0, y0)
+    b.reg = [(0, 0)] * n
+    b.ok = [False] * n
+    b.ok[ref] = True
+    why = [''] * n
     say('registering')
-    G1r = planes[ref]['G1']
-    off2 = (infos[ref][1]['G2'][0] - infos[ref][1]['G1'][0], infos[ref][1]['G2'][1] - infos[ref][1]['G1'][1])
-    maxs = (PAD_R - 4) // 2
+    for k in range(n):
+        if k == ref:
+            continue
+        say(f'registering {k + 1}/{n}')
+        inf = infos[k]
+        cl_k, ct_k, cw_k, ch_k = inf['crop']
+        centres = [(cx, cy)]  # the reference's part: the part has not moved
+        own, _kind = part_centre(cands[k], b.part, inf['crop']) if b.part != 'centre' else (None, None)
+        if own and math.hypot(own[0] - cx, own[1] - cy) > (SEARCH - TMPL) / 4:
+            centres.append(own)  # the part moved
+        best = None
+        for hc in centres:
+            wx, wy = _origin(hc[0], hc[1], inf['crop'], SEARCH)
+            win, pl, g1 = decode(k, wx, wy, SEARCH)
+            m = match_part(T, pl['G1'], noise[ref], noise[k])
+            m['pos'] = (wy + g1[0] + 2 * m['iy'], wx + g1[1] + 2 * m['ix'])
+            m['win'] = (win, pl, wx, wy)
+            good = not m['edge'] and m['ceil'] > 0 and m['score'] >= SCORE_MIN and m['ncc'] >= NCC_MIN
+            m['good'] = good
+            if best is None or (good, m['score']) > (best['good'], best['score']):
+                best = m
+            if good and m['score'] >= 0.9:
+                break
+        why[k] = f"ncc {best['ncc']:.2f} score {best['score']:.2f}" + (' edge' if best['edge'] else '')
+        if not best['good']:
+            continue
+        dy, dx = best['pos'][0] - tref[0], best['pos'][1] - tref[1]
+        fx, fy = (
+            x0 + dx,
+            y0 + dy,
+        )  # the final window of the frame, same size and place relative to the part as the reference's
+        if fx < cl_k or fy < ct_k or fx + FW > cl_k + cw_k or fy + FW > ct_k + ch_k:
+            why[k] += ' outside'
+            continue
+        win, pl, wx, wy = best['win']
+        if fx >= wx and fy >= wy and fx + FW <= wx + SEARCH and fy + FW <= wy + SEARCH:
+            win = win[fy - wy : fy - wy + FW, fx - wx : fx - wx + FW]
+            pl, _o = rawedge.planes_of(win, inf['ph'], (fx, fy), inf['black'])
+        else:
+            win, pl, _g = decode(k, fx, fy, FW)
+        wins[k] = (win, pl, fx, fy)
+        b.ok[k] = True
+        b.reg[k] = (dy // 2, dx // 2)
+    b.why_reg = why
+    # the aligned blocks, the machine reading against the reference
+    off2 = (off_r['G2'][0], off_r['G2'][1])
     n_pl = 256
     mach = []
-    for k in range(len(paths)):
-        if k == ref:
-            dy = dx = 0
-            ncc = 1.0
-        else:
-            h = min(G1r.shape[0], planes[k]['G1'].shape[0])
-            w = min(G1r.shape[1], planes[k]['G1'].shape[1])
-            dy, dx, ncc = register_robust(G1r[:h, :w], planes[k]['G1'][:h, :w])
-        good = ncc >= NCC_MIN and abs(dy) <= maxs and abs(dx) <= maxs
-        b.reg.append((dy, dx))
-        b.ok.append(bool(good))
-        mos = None
-        if good:
-            r0, c0 = PAD_R - PAD + 2 * dy, PAD_R - PAD + 2 * dx
-            blk = wins[k][r0 : r0 + BS, c0 : c0 + BS].astype(np.float32)
-            for q, (oy, ox) in enumerate(offs_b):
-                blk[oy::2, ox::2] -= float(infos[k][0]['black'][q])
-            mos = blk
-        b.mos.append(mos)
-        mach.append(None)
-        if good and k != ref:
+    for k in range(n):
+        if wins[k] is None:
+            b.mos.append(None)
+            mach.append(None)
+            continue
+        win, pl, _fx, _fy = wins[k]
+        blk = win[PAD_R - PAD : PAD_R - PAD + BS, PAD_R - PAD : PAD_R - PAD + BS].astype(np.float32)
+        for q, (oy, ox) in enumerate(offs_b):
+            blk[oy::2, ox::2] -= float(infos[k]['black'][q])
+        b.mos.append(blk)
+        mach.append(0.0 if k == ref else None)
+        if k != ref:
             try:
                 hh, ww = G1r.shape
+                hk, wk = pl['G1'].shape
+                hh, ww = min(hh, hk), min(ww, wk)
                 cy0, cx0 = (hh - n_pl) // 2, (ww - n_pl) // 2
-                sl = lambda P, oy, ox: P[cy0 + oy : cy0 + oy + n_pl, cx0 + ox : cx0 + ox + n_pl]  # noqa: E731
-                cY = cross_radial(sl(G1r, 0, 0), sl(planes[ref]['G2'], 0, 0), off2)
-                cX = cross_radial(sl(planes[k]['G1'], dy, dx), sl(planes[k]['G2'], dy, dx), off2)
+                sl = lambda P: P[cy0 : cy0 + n_pl, cx0 : cx0 + n_pl]  # noqa: E731
+                cY = cross_radial(sl(G1r), sl(pl_r['G2']), off2)
+                cX = cross_radial(sl(pl['G1']), sl(pl['G2']), off2)
                 r1 = fit_relative_disc(cY[0], cX[1], cX[2], cY[1], cY[2])
                 r2 = fit_relative_disc(cY[0], cY[1], cY[2], cX[1], cX[2])
                 if r1 or r2:
                     mach[k] = float((r1['D'] if r1 else 0.0) - (r2['D'] if r2 else 0.0))
             except Exception:
                 pass
-        if k == ref:
-            mach[k] = 0.0
     b.mach = mach
     b.noise = list(noise)
     # anchors: the reference window blurred plane by plane, noise topped up to the reference's level
     say('anchors')
     a_ref, b_ref = noise[ref]
-    base = wins[ref].astype(np.float32)
+    base = win_r.astype(np.float32)
     for q, (oy, ox) in enumerate(offs_w):
         base[oy::2, ox::2] -= float(inf0['black'][q])
     for k, D in enumerate(ANCHOR_D):
