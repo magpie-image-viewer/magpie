@@ -50,6 +50,10 @@ between the band centres). The effective weight w_i + w'_i Ln of an Edges input 
 the RAW Edge Width x_E) is multiplied by 2^-b and of a Detail input (RAW Detail lum_r2post, lum_z2_log10) by 2^+b
 (user_factor); the intercept and the noise term are unchanged and J5 ignores uw. uw is a runtime preference
 (field/fusion_user.py), not a fit, so MODEL_V does not change; uw=None is the shipped model bit for bit.
+A WSet (a tuple of the four balances that also carries optional hand-tuned extras, the Model Weights page) adds to the main
+model: w, a log2 multiplier per input on its effective weight, c, a shift of the intercept in logit units, n, a log2
+multiplier of the noise weight, and cuts, the three p level cuts the AF-box levels use instead of LEVELS. With every extra
+at its default a WSet scores as the plain balances do.
 
 Fit. L2 logistic (lambda 5 on the standardised weights, bias unpenalised) on the 804 human-labelled frames of the
 study table that the main model scores (ISO >= 1600, both RAW features; 43 bursts; positive = graded sharp; frames
@@ -238,6 +242,47 @@ def user_factor(uw, ln, name):
     return 2.0 ** (-b if GROUP[name] == 'edges' else b)
 
 
+class WSet(tuple):
+    """a user weight set: the four Edges / Detail balances b (the tuple itself, so balance_at and every caller that passes uw
+    on keep working) plus the Model Weights page's extras as attributes: w {input: log2 multiplier of its effective weight},
+    c (intercept shift, logit units), n (the noise prior: its weight is scaled by 1 + n, n in [-1, 0]), h (box weight at high noise: the
+    noise slope w' of fa_tile75 is scaled by 1 + h, h in [-1, 0]), cuts (three p cuts, sharp > likely > unsure,
+    or None for LEVELS). The defaults change nothing"""
+
+    w = {}
+    c = 0.0
+    n = 0.0
+    h = 0.0
+    cuts = None
+
+    def __new__(cls, b, w=None, c=0.0, n=0.0, cuts=None, h=0.0):
+        o = super().__new__(cls, tuple(float(v) for v in b))
+        o.w, o.c, o.n, o.h = dict(w or {}), float(c or 0.0), float(n or 0.0), float(h or 0.0)
+        o.cuts = tuple(float(v) for v in cuts) if cuts else None
+        return o
+
+
+W_MAX = 2.0  # the page's per-input weight range: |log2 multiplier| <= 2 is a factor of 4 either way
+C_MAX = 2.0  # intercept shift range, logit units
+N_MAX = 1.0  # noise prior range: the noise weight is scaled by 1 + n
+H_MAX = 1.0  # box weight at high noise range: w' of fa_tile75 is scaled by 1 + h
+
+
+def _extras(uw):
+    """(w dict, c, n, h) of a user set; zeros for a plain balance tuple or None"""
+    return (
+        getattr(uw, 'w', None) or {},
+        getattr(uw, 'c', 0.0) or 0.0,
+        getattr(uw, 'n', 0.0) or 0.0,
+        getattr(uw, 'h', 0.0) or 0.0,
+    )
+
+
+def cuts_of(uw=None):
+    """the p level cuts (sharp, likely, unsure) in force for a user set: its own, else LEVELS"""
+    return getattr(uw, 'cuts', None) or LEVELS
+
+
 def _num(v):
     """float of v, or None when missing / not finite"""
     try:
@@ -312,10 +357,16 @@ def logit(features, uw=None):
     if which(features) == 'J5':
         return J5['bias'] + sum(w * _z(features.get(k), med, mu, sd) for k, w, med, mu, sd in J5['terms'])
     L = noise_term(features)
-    s = MAIN['bias'] + MAIN['w_noise'] * L
+    ew, ec, en, eh = _extras(uw)
+    s = MAIN['bias'] + ec + MAIN['w_noise'] * (1.0 + en) * L
     for k, w, wl, med, mu, sd in MAIN['terms']:
         z = _z(features.get(k), med, mu, sd)
-        s += (w + wl * L) * user_factor(uw, L, k) * z
+        s += (
+            (w + wl * L * (1.0 + eh if eh and k == 'fa_tile75' else 1.0))
+            * user_factor(uw, L, k)
+            * (2.0 ** ew[k] if ew.get(k) else 1.0)
+            * z
+        )
     return s
 
 
@@ -329,36 +380,82 @@ def score(features, uw=None):
 
 def explain(features, uw=None):
     """score() with its terms, for a display (uw as in logit): dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
-    the noise term of the main model), terms [dict(name, value (None: missing, the median used), term)], noise
-    (main model: dict(value rb_sn, ln the clipped Ln, clipped None / 'low' / 'high'); J5: None))"""
+    the noise term of the main model), intercept (the intercept alone, with the user's shift), terms [dict(name, value (None:
+    missing, the median used), missing, z (the clipped standardised value), clip (+-1 when z hit the +-6 clip, else 0), w (the
+    effective weight with the user's factors), w0 (the shipped effective weight), mu, sd, median, term (w z, the logit
+    contribution))], noise (main model: dict(value rb_sn, ln the clipped Ln, clipped None / 'low' / 'high', w the noise weight
+    with the user's multiplier, w0 shipped, term its logit contribution); J5: None))"""
     m = which(features)
     noise = None
     if m == 'J5':
-        bias, terms = J5['bias'], J5['terms']
+        intercept, bias = J5['bias'], J5['bias']
+        terms = [(k, w, w, med, mu, sd) for k, w, med, mu, sd in J5['terms']]
     else:
         L = noise_term(features)
+        ew, ec, en, eh = _extras(uw)
         raw = math.log2(float(features['rb_sn']) / MAIN['s0'])
+        wn = MAIN['w_noise'] * (1.0 + en)
         noise = dict(
             value=_num(features.get('rb_sn')),
             ln=L,
             clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None,
+            w=wn,
+            w0=MAIN['w_noise'],
+            term=wn * L,
         )
-        bias = MAIN['bias'] + MAIN['w_noise'] * L
-        terms = [(k, (w + wl * L) * user_factor(uw, L, k), med, mu, sd) for k, w, wl, med, mu, sd in MAIN['terms']]
-    out = [
-        dict(name=k, value=_num(features.get(k)), term=w * _z(features.get(k), med, mu, sd))
-        for k, w, med, mu, sd in terms
-    ]
+        intercept = MAIN['bias'] + ec
+        bias = intercept + wn * L
+        terms = [
+            (
+                k,
+                (w + wl * L * (1.0 + eh if eh and k == 'fa_tile75' else 1.0))
+                * user_factor(uw, L, k)
+                * (2.0 ** ew[k] if ew.get(k) else 1.0),
+                w + wl * L,
+                med,
+                mu,
+                sd,
+            )
+            for k, w, wl, med, mu, sd in MAIN['terms']
+        ]
+    out = []
+    for k, w, w0, med, mu, sd in terms:
+        v = _num(features.get(k))
+        z = _z(features.get(k), med, mu, sd)
+        out.append(
+            dict(
+                name=k,
+                value=v,
+                missing=v is None,
+                z=z,
+                clip=1 if z >= 6.0 else -1 if z <= -6.0 else 0,
+                w=w,
+                w0=w0,
+                mu=mu,
+                sd=sd,
+                median=med,
+                term=w * z,
+            )
+        )
     s = bias + sum(t['term'] for t in out)
-    return dict(model=m, p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0, logit=s, bias=bias, terms=out, noise=noise)
+    return dict(
+        model=m,
+        p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0,
+        logit=s,
+        bias=bias,
+        intercept=intercept,
+        terms=out,
+        noise=noise,
+    )
 
 
-def level(p):
-    """level of a merged p (LEVELS); nodata when p is missing"""
+def level(p, cuts=None):
+    """level of a merged p (LEVELS, or the three cuts given); nodata when p is missing"""
     p = _num(p)
     if p is None:
         return 'nodata'
-    return 'sharp' if p >= LEVELS[0] else 'likely' if p >= LEVELS[1] else 'unsure' if p >= LEVELS[2] else 'soft'
+    c = cuts or LEVELS
+    return 'sharp' if p >= c[0] else 'likely' if p >= c[1] else 'unsure' if p >= c[2] else 'soft'
 
 
 def why_j5(features, rawf, why_raw=None):

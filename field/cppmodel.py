@@ -273,7 +273,8 @@ def box_level(r):
         )  # texture fallback without an edge tile: no p (merged.no_edge)
     if not math.isfinite(mp) or b in ('noedge', 'nodata'):
         return p, merged.noedge_level(dict(rb_sn=sn)) if b == 'noedge' else b
-    nb = merged.level(mp)
+    cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
+    nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
     if WRONGPART and nb in PASS and _wrongpart(r):
         nb = 'wrongpart'
     return mp, nb
