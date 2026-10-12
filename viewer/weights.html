@@ -724,7 +724,7 @@
       h += '<div class="note">White arrow: p now; grey arrow: the fitted model\'s p; solid lines: the level cuts now; dashed: the fitted cuts.</div>';
       const b = fr.blur;
       if (b) {
-        h += `<div class="row" style="margin-top:6px"><span>Edge-width blur: <b>${b.px == null ? 'no reading' + (b.state ? ' (' + esc(b.state) + ')' : '') : b.px.toFixed(1) + ' px'}</b></span>`
+        h += `<div class="row" style="margin-top:6px"><span>Edge-width blur: <b>${b.px == null ? 'no edge blur (px)' + (b.state ? ' (' + esc(b.state) + ')' : '') : b.px.toFixed(1) + ' px'}</b></span>`
           + `<span class="dim">sensor limits (Blur Scale, Airy ${b.airy == null ? 'unknown' : b.airy.toFixed(2)} px added): Sharp ${b.eff[0].toFixed(1)}, Slight ${b.eff[1].toFixed(1)}, Soft ${b.eff[2].toFixed(1)} px</span></div>`;
       }
       $('one').innerHTML = h;

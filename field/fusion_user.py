@@ -229,9 +229,9 @@ class Store:
 
     def put(self, b, ext=None):
         """save b (with the extras ext, as clean_ext returns them) as a weight set, select it and return it. A name that
-        an existing set already carries updates that set in place (same id, new values) and selects it; a new name always
-        makes a new set, even with values identical to another set (the id hashes the time and the name, not the values
-        alone). Without a name, the same values and extras as the selected set save nothing and return that set (a
+        an existing set already carries and the same values select that set; the same name with changed values replaces
+        it with a new set under a new id (an id always means the same values); a new name always makes a new set, even
+        with values identical to another set (the id hashes the time and the name, not the values alone). Without a name, the same values and extras as the selected set save nothing and return that set (a
         slider released where it was)"""
         ext = dict(ext or {})
         name = ext.get('name')
@@ -239,15 +239,15 @@ class Store:
             if name:
                 old = next((s for s in self.sets if s.get('name') == name), None)
                 if old is not None:
-                    for k in ('b', 'w', 'c', 'n', 'h', 'cuts', 'ext'):
-                        old.pop(k, None)
-                    old['b'] = b
-                    old.update(ext)
-                    if any(k in ext for k in ('w', 'c', 'n', 'h', 'cuts')):
-                        old['ext'] = EXT_V
-                    self.sel = old['id']
-                    self._save()
-                    return dict(old)
+                    if old['b'] == b and {k: old[k] for k in ext_keys(old)} == ext:
+                        self.sel = old['id']  # same values: keep the id
+                        self._save()
+                        return dict(old)
+                    # changed values: the old entry goes and the new one gets a new id, so an id in a ratings row always
+                    # means the same values
+                    self.sets = [x for x in self.sets if x['id'] != old['id']]
+                    if self.sel == old['id']:
+                        self.sel = ''
             else:
                 cur = self._picked()
                 if cur and cur['b'] == b and {k: cur[k] for k in ext_keys(cur) if k != 'name'} == ext:
