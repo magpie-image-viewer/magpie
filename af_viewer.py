@@ -4073,6 +4073,13 @@ def pair_set():
     return [b for b in out if all(os.path.isfile(x) for x in b['files'])]
 
 
+def pair_key(files):
+    """the key picks.csv files a burst under: the first frame's folder and file name (symbolic links resolved) and the
+    frame count -> str"""
+    real = os.path.realpath(files[0])
+    return f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
+
+
 def pair_part(path, fr=None):
     """the part of the reference frame Pair Rating compares -> (box, name). box: (x0, y0, x1, y1) in JPEG px of the frame,
     or None (no AF box: the centre of the frame). name: 'eye' or 'head' (the Part Stage's, when its model is installed and
@@ -6068,7 +6075,10 @@ class H(BaseHTTPRequestHandler):
             ps = pair_set()
             return self.json(
                 dict(
-                    near_miss=[dict(id=b['id'], n=len(b['files']), iso=b.get('iso')) for b in ps],
+                    near_miss=[
+                        dict(id=b['id'], n=len(b['files']), iso=b.get('iso'), picks=PAIRS.judged(pair_key(b['files'])))
+                        for b in ps
+                    ],
                     folders=fol,
                     pipeline=pairs.VERSION,
                     cs=pairs.CS,
@@ -6152,8 +6162,7 @@ class H(BaseHTTPRequestHandler):
             fr_of = lambda p: fmap.get(os.path.basename(p))  # noqa: E731
         if len(files) < 2:
             return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
-        real = os.path.realpath(files[0])
-        key = f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
+        key = pair_key(files)
         b = PAIRS.open(key, label, files, ref, lambda p: pair_part(p, fr_of(p)))
         return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
 

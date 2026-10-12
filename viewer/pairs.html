@@ -200,6 +200,9 @@
     <b>Pair Rating</b>
     <select id="src" title="Burst to rate: the near-miss set, or a burst of a folder the viewer has loaded"></select>
     <button id="open" title="Prepare the burst: decode the part, register the frames, build the anchors">Open</button>
+    <button id="nextb"
+      title="Open the next burst of the near-miss set that has no judgement yet, after the chosen one (B)">Next
+      burst</button>
     <span id="act"></span>
     <span id="prog"></span>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
@@ -226,7 +229,7 @@
   </div>
   <script>
     const $ = id => document.getElementById(id);
-    const S = { k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null, names: false, part: '' };
+    const S = { set: [], k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null, names: false, part: '' };
     const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre' };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const act = t => { $('act').textContent = t || ''; };
@@ -235,13 +238,31 @@
 
     async function loadSets() {
       act('Loading the burst list...');
+      const cur = $('src').value;
       const j = await (await fetch('/api/pair/sets')).json();
       const o = [];
-      if (j.near_miss.length) o.push('<optgroup label="Near-miss set">' + j.near_miss.map(b => `<option value="set|${esc(b.id)}">${esc(b.id)} (${b.n} frames)</option>`).join('') + '</optgroup>');
+      S.set = j.near_miss;
+      const left = j.near_miss.filter(b => !b.picks).length;
+      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.picks ? b.picks + ' judgements' : 'not rated'})</option>`).join('') + '</optgroup>');
       for (const f of j.folders) o.push(`<optgroup label="${esc(f.name)}">` + f.bursts.filter(b => b.n > 1).map(b => `<option value="folder|${esc(f.dir)}|${b.burst}">burst ${b.burst} (${b.n} frames)</option>`).join('') + '</optgroup>');
       $('src').innerHTML = o.join('') || '<option value="">no burst available</option>';
+      if (cur && [...$('src').options].some(x => x.value === cur)) $('src').value = cur;
       if (qs.get('d') && qs.get('burst')) $('src').value = `folder|${qs.get('d')}|${qs.get('burst')}`;
       act('');
+    }
+
+    // the first set burst after the chosen one (wrapping) that has no judgement; the list is reloaded first, so the
+    // count of the burst just rated is current
+    async function nextBurst() {
+      const cur = $('src').value;
+      await loadSets();
+      const set = S.set || [];
+      if (!set.length) return;
+      const at = Math.max(0, set.findIndex(b => 'set|' + b.id === cur));
+      const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks);
+      if (!pick) { act('Every burst of the set has a judgement.'); return; }
+      $('src').value = 'set|' + pick.id;
+      open();
     }
 
     async function open() {
@@ -356,6 +377,7 @@
     }
 
     $('open').onclick = open;
+    $('nextb').onclick = nextBurst;
     $('undo').onclick = undo;
     $('resb').onclick = () => showRes(false);
     $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
@@ -373,6 +395,7 @@
       else if (k === 'r' || k === 'R') showRes(false);
       else if (k === 'n' || k === 'N') $('nmb').click();
       else if (k === 'e' || k === 'E') $('csv').click();
+      else if (k === 'b' || k === 'B') nextBurst();
       else return;
       e.preventDefault();
     });
