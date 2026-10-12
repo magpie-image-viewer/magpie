@@ -1,6 +1,6 @@
 # BACKLOG "unclear" items: status review
 
-Date 2026-10-13. Repo: magpie, branch main, HEAD 1b66738. Read only: code, git log, notes. One script run (test_final_sharp.py, item 5g). Paths are relative to /home/yaro/personal-repos/r52-viewer/magpie unless absolute.
+Date 2026-10-13. Repo: magpie, branch main, HEAD 1b66738. Read only: code, git log, notes. One script run (test_final_sharp.py, item 5g). Paths are relative to ../magpie unless absolute.
 
 ## 1. FastStone preview UI (Frontend backlog "UI" item 7)
 
@@ -34,7 +34,7 @@ Plain meaning: in 2026-10-07 to 10-09 Gemini sessions made about 20 commits (Edg
 
 Status words: fixed, open, obsolete.
 
-- D-1, hard-coded /home paths in tracked files (CLAUDE.md rule 3): partly fixed. 0ddcee1 removed them from `analysis-scripts/track/*`. Still open: `tools/visualize_raw_algos.py:699` default output dir `/home/yaro/magpie-data/...`, and several notes and `notes/eagle/proto/*.py` (grep "/home/yaro" finds 8 notes or scripts). Open, size S.
+- D-1, hard-coded /home paths in tracked files (CLAUDE.md rule 3): partly fixed. 0ddcee1 removed them from `analysis-scripts/track/*`. Still open: `tools/visualize_raw_algos.py:699` default output dir an absolute home-directory path, and several notes and `notes/eagle/proto/*.py` (grep "/home/yaro" finds 8 notes or scripts). Open, size S.
 - D-2, the `RawGatedCross` struct (Edge Gated Cross) has no size check against the library, unlike every other struct: open. `field/rawfeat_cpp.py:115` checks only `RawFeat`. Switch is off by default, so harmless today.
 - D-3, a size mismatch of the eye-tracker structs took the whole box backend (and the viewer) down at load: fixed in 0ddcee1 (`field/cppbox.py`: checked on first call; the load only catches OSError/AttributeError/ImgError per feature).
 - D-4, `field/target.py` (parked Unified Target Tracker) lived in field/: fixed in 0ddcee1, file now `parked/target.py`.
@@ -67,7 +67,7 @@ Net open Gemini debt, short: D-1 (a few paths), D-2, D-5, D-6, D-8, D-11, D-12, 
 
 ## 4. imgcore and Task 3.4
 
-What imgcore is: a small header-only repository (`/home/yaro/personal-repos/r52-viewer/imgcore`, main bec5728, LGPL-2.1-or-later) with the shared C image types (`ic_image`, `ic_box` half-open, `ic_status`), a C++ layer (error guard, typed views, one persistent thread pool, ISA detection) and CMake helpers. sharplib (ABI 3 to 4) and crxfast (ABI 1 to 2) pull it with FetchContent; magpie got one shared ctypes mirror (`field/imgapi.py`). The same programme renamed the focus "band" to "level" and made `launch.py` download what is missing. Design: `notes/2026-10-05-imgcore-design.md`.
+What imgcore is: a small header-only repository (`../imgcore`, main bec5728, LGPL-2.1-or-later) with the shared C image types (`ic_image`, `ic_box` half-open, `ic_status`), a C++ layer (error guard, typed views, one persistent thread pool, ISA detection) and CMake helpers. sharplib (ABI 3 to 4) and crxfast (ABI 1 to 2) pull it with FetchContent; magpie got one shared ctypes mirror (`field/imgapi.py`). The same programme renamed the focus "band" to "level" and made `launch.py` download what is missing. Design: `notes/2026-10-05-imgcore-design.md`.
 
 Task 3.4 (plan lines 1208-1230): replace LibRaw's CR3 container parsing in crxfast with an own box walker (`cr3box.cpp`) and a copied `cam_xyz` colour table (`colordata.cpp`), then remove the LibRaw FetchContent block. Gate in the plan: microbenchmark `crxfast_open`; if LibRaw costs under 1 ms, drop the task.
 
@@ -108,7 +108,7 @@ f. Smaller ones:
 - File size of RAW renders (RAW item 9): done. `notes/2026-10-12-raw-view-denoise-sharpen.md:64-77` measured q92 sizes now to with pass: ISO 400 6.50 to 6.31 MB (-2.9 %), ISO 2000 -14 %, ISO 8000 20.41 to 15.72 MB (-23 %), ISO 12800 24.55 to 18.93 MB (-22.9 %); pruned mode -14 to -22 %. The pass cut chroma noise 6-20x. Close.
 - Untested viewer cases (VIEWER-HANDOFF item 2: LAN access, portrait frames, Case Auto bursts, error rows, long-run memory): open, stale. No test or note since then claims any of them; code evidence cannot settle it. Needs a woodpecker run or a decision to drop.
 - Pillow fallback in `frame.analyse` and Windows/NVIDIA ncnn: open, deferred. `field/frame.py:11` says TurboJPEG decode; INSTALL.md:12 says libjpeg-turbo is "effectively required". No Pillow path was added. Parked, no Windows effort.
-- Project permissions proposals: cannot settle in the repo. `.agents/permissions.json` lives one level up (`/home/yaro/personal-repos/r52-viewer/.agents/`), outside magpie. Recommend closing it as not a repo item.
+- Project permissions proposals: cannot settle in the repo. `.agents/permissions.json` lives one level up (`../.agents/`), outside magpie. Recommend closing it as not a repo item.
 - Park1 and field0925 cache migration, `refit.py` rerun with fa4 CSVs: obsolete. `refit.py` no longer exists in field/ or analysis-scripts/field/; fa4 is only a historical name (`field/cppmodel.py:22,342`); the shipped model is merged11.
 
 g. `analysis-scripts/field/test_final_sharp.py` failure: open, confirmed. Run from a scratch dir (no viewer, no RAW access) with .venv/bin/python: `ImportError: attempted relative import with no known parent package` at `field/sharp.py:30` (`from . import native`), reached through the script's `sys.path.insert(0, f'{PATHS.REPO}/field')` and `import sharp`. A second blocker: the script needs `crops/*.npy` and `crops_meta.pkl` in the working directory, which do not exist. Fix would be to import `field.sharp` with the repo root on the path and point the script at stored crops; or delete the script as a dead research test.
