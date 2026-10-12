@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pair Rating (proposed): pairwise sharpness judgements of registered 100 % crops, fitted to defocus px.
 
-The user sees two crops of the same part (the head, else the AF box patch) of two frames of one burst, side by side,
+The user sees two crops of the same part (the eye, else the head, else the subject's zone, else the AF box patch; the part
+used is recorded with every pick) of two frames of one burst, side by side,
 and says which is sharper (or that they cannot tell). Known-blur anchors, the burst's best crop blurred by 1, 1.5, 2.1,
 3, 4.2 and 6 px, sit in the same comparison graph. A Bradley-Terry fit with ties puts every frame on the anchors' px
 scale. Nothing here reads a rating, a score or a verdict of the viewer: the judgement is the only input to the fit.
@@ -13,11 +14,13 @@ Crop pipeline (one burst, prepare())
   3  the frame's noise model var = a m + b (Frame Noise a, the green read variance b) of the frame.
   4  anchors: the reference window blurred plane by plane by a disc (FFT, radial OTF table), the lost noise topped up by
      white noise at the model's level.
-Pair render (render_pair()), every time a pair is shown, deterministic in the pair and the repeat number
-  5  equalise to the noisier crop: exposure scaled to one mean, white noise added to the cleaner crop up to the noisier
-     crop's level (the identical shrink then treats both alike, ISO cannot leak into the judgement).
-  6  the same a trous B3 Wiener shrink on every Bayer plane (2 levels, strength 0.5; none when both crops are below
-     relative noise 0.02), the same demosaic (Malvar-He-Cutler), camera matrix and common tone, no sharpening.
+  5  one cached picture per frame and anchor (build_cache()), deterministic in the burst and the item: exposure scaled to
+     the reference's mean, white noise added up to the noisiest item's level (the identical shrink then treats all alike,
+     ISO cannot leak into the judgement).
+  6  the same a trous B3 Wiener shrink on every Bayer plane (2 levels, strength 0.5; none when the common noise is below
+     relative noise 0.02), the same demosaic (Malvar-He-Cutler), camera matrix and one common tone, no sharpening; stored
+     as 8 bit sRGB.
+Pair render (render_pair()), every time a pair is shown: the two cached pictures side by side
   7  PNG, lossless (a JPEG adds spurious high-pass energy to edges and texture).
 
 Fit (fit())
@@ -34,11 +37,12 @@ import math
 import os
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr1-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr2-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
 PAD_R = 96  # registration margin around the crop, sensor px (the largest shift the registration can take is PAD_R - 4)
 PAD = 2  # demosaic margin (rawcrop.PAD)
@@ -58,7 +62,8 @@ SHRINK_J, SHRINK_K = 2, 0.5  # a trous levels and strength of the shared Wiener 
 SHRINK_MIN_R = 0.02  # no shrink below this relative noise
 NCC_MIN = 0.8  # registration content check
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
-PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'reg', 'ms', 'pipeline')
+PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline')
+QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
 
 B3 = np.array([1, 4, 6, 4, 1], float) / 16.0
@@ -126,19 +131,19 @@ def wiener_shrink(x, a, b, J=SHRINK_J, k=SHRINK_K, r=2):
     return out
 
 
-def equalise(xa, na, xb, nb, rng):
-    """xa, xb: crops (DN above black); na, nb: their (a, b) noise models. Scales A to B's mean, then adds noise to the
-    cleaner crop so both carry the noisier one's noise. Returns (xa, xb, (a_eq, b_eq)) in B's DN scale"""
-    ga = float(xb.mean()) / max(float(xa.mean()), 1e-6)
-    xa = xa * ga
-    aA, bA = na[0] * ga, na[1] * ga * ga
-    aB, bB = nb
-    m = float(xb.mean())
-    if aA * m + bA >= aB * m + bB:  # A is noisier: add to B
-        xb = xb + np.sqrt(np.maximum((aA - aB) * np.maximum(xb, 0) + (bA - bB), 0)) * rng.standard_normal(xb.shape)
-        return xa, xb, (aA, bA)
-    xa = xa + np.sqrt(np.maximum((aB - aA) * np.maximum(xa, 0) + (bB - bA), 0)) * rng.standard_normal(xa.shape)
-    return xa, xb, (aB, bB)
+def noise_var(n, m):
+    """variance of the noise model n = (a, b) at the mean level m (DN above black)"""
+    return n[0] * m + n[1]
+
+
+def equalise_to(x, n, m_t, n_t, rng):
+    """one crop x (DN above black) with its noise model n = (a, b) brought to the common state: exposure scaled to the mean
+    m_t, white noise added up to the model n_t (given in m_t's scale) so that every crop of the burst carries the same
+    noise. Returns the crop"""
+    g = m_t / max(float(x.mean()), 1e-6)
+    x = x * g
+    a, b = n[0] * g, n[1] * g * g
+    return x + np.sqrt(np.maximum((n_t[0] - a) * np.maximum(x, 0) + (n_t[1] - b), 0)) * rng.standard_normal(x.shape)
 
 
 def shrink_mosaic(mos, offs, a, b):
@@ -377,14 +382,25 @@ class Burst:
         self.mach = []  # per frame: machine reading against the reference, px, or None
         self.items = []  # item names: file names, then 'anchor:<D>'
         self.crop = ''
+        self.part = ''  # the part the crop is centred on: eye, head, zone, af (AF box) or centre
+        self.ref = 0  # index of the reference frame
+        self.sid = os.urandom(6).hex()  # the page's opaque id of the burst (the page never sees the key or a file name)
+        self.fid = [os.urandom(3).hex() for _ in paths]  # the page's opaque ids of the frames (fit table)
+        self.pix = []  # per item: the cached picture, uint8 (CS, CS, 3), sRGB, equalised and shrunk
+        self.queue = []  # the pairs chosen ahead: dicts(token, i, j, rep, fut, t0); the first one is the pair shown
+        self.rng = np.random.default_rng(zlib.crc32(key.encode()))
         self.meta = None
         self.comps = []  # (i, j, outcome, left item)
         self.done_stack = []  # indices into comps of the undoable picks (undo pops the last)
         self.pair_n = {}
         self.t = None
-        self.pending = None
         self.n_picks = 0
         self.rev = 0
+
+    @property
+    def pending(self):
+        """the pair shown (the head of the queue), or None"""
+        return self.queue[0] if self.queue else None
 
     @property
     def nf(self):
@@ -430,9 +446,19 @@ class Burst:
             return False
         return max(grade_probs(sol['u'][i], sol['se'][i])) >= STOP_P
 
-    def next_pair(self, rng):
+    def next_pair(self, rng, held=()):
         """the next pair (i, j) by expected information p (1 - p) of the current fit; None when every frame is finished.
-        At most MAX_PAIR judgements per pair, 20 % of the pairs hold an anchor, 5 % repeat an earlier pair"""
+        At most MAX_PAIR judgements per pair, 20 % of the pairs hold an anchor, 5 % repeat an earlier pair. held: the
+        pairs (i, j) already queued: they count as judged for MAX_PAIR, and a pair sharing an item with them is
+        weighted down (0.6 per shared item) so that the queue spreads over the frames"""
+        used = {}
+        for i, j in held:
+            k = (min(i, j), max(i, j))
+            used[k] = used.get(k, 0) + 1
+        inq = {}
+        for i, j in held:
+            inq[i] = inq.get(i, 0) + 1
+            inq[j] = inq.get(j, 0) + 1
         sol = self.solve()
         cnt = self.counts()
         live = [i for i in range(self.nf) if self.ok[i] and not self.frame_done(i, cnt, sol)]
@@ -442,7 +468,8 @@ class Burst:
             cand = [
                 (i, j)
                 for i, j, _o, _l in self.comps
-                if self.pair_n.get((min(i, j), max(i, j)), 0) < MAX_PAIR and (i in live or j in live)
+                if self.pair_n.get((min(i, j), max(i, j)), 0) + used.get((min(i, j), max(i, j)), 0) < MAX_PAIR
+                and (i in live or j in live)
             ]
             if cand:
                 return cand[int(rng.integers(len(cand)))]
@@ -463,12 +490,12 @@ class Burst:
                     continue
                 if i not in live and j not in live:
                     continue
-                if self.pair_n.get((i, j), 0) >= MAX_PAIR:
+                if self.pair_n.get((i, j), 0) + used.get((i, j), 0) >= MAX_PAIR:
                     continue
                 if want_anchor and not (i in anchors or j in anchors):
                     continue
                 p = 1 / (1 + math.exp(-(t[i] - t[j])))
-                info = p * (1 - p)
+                info = p * (1 - p) * 0.6 ** (inq.get(i, 0) + inq.get(j, 0))
                 if need and i not in need and j not in need:
                     info *= 0.3
                 cand.append((info + 1e-3 * rng.random(), i, j))
@@ -488,29 +515,42 @@ class Burst:
         r, gg, b = rawcrop._demosaic(np.maximum(mos, 0) * g.astype(np.float32), cfa)
         return np.einsum('ij,jhw->ihw', m['rgb_cam'], np.stack([r, gg, b]))
 
-    def render_pair(self, i, j, rep=0):
-        """the PNG of the pair (i on the left, j on the right): equalise, shrink, develop, common tone, PNG (lossless).
-        Deterministic in (burst, i, j, rep)"""
-        from PIL import Image
-
+    def build_cache(self, say=None):
+        """the cached picture of every registered frame and every anchor (self.pix, None for an unregistered frame):
+        equalise (exposure to the reference's mean, noise up to the noisiest item's level, a seeded draw per item),
+        shrink, develop, one common tone, sRGB, 8 bit. The pairs then differ only in which two pictures meet"""
         from field import rawcrop
 
-        rng = np.random.default_rng(abs(hash((self.key, i, j, rep))) % (2**32))
-        A, B, (ae, be) = equalise(self.mos[i], self.noise[i], self.mos[j], self.noise[j], rng)
-        m = self.meta
-        m_eq = float(np.mean(B))
-        r = math.sqrt(max(ae * m_eq + be, 0)) / max(m_eq, 1e-6)
-        if r >= SHRINK_MIN_R:
-            A, B = shrink_mosaic(A, m['offs'], ae, be), shrink_mosaic(B, m['offs'], ae, be)
-        ra, rb = self.develop(A), self.develop(B)
+        say = say or (lambda s: None)
+        items = [i for i in range(self.n) if i >= self.nf or self.ok[i]]
+        m_t = max(float(self.mos[self.ref].mean()), 1e-6)
+        g = {i: m_t / max(float(self.mos[i].mean()), 1e-6) for i in items}
+        scaled = {i: (self.noise[i][0] * g[i], self.noise[i][1] * g[i] ** 2) for i in items}
+        n_t = max(scaled.values(), key=lambda n: noise_var(n, m_t))
+        r = math.sqrt(max(noise_var(n_t, m_t), 0)) / m_t
+        lin = {}
+        for k, i in enumerate(items):
+            say(f'crops {k + 1}/{len(items)}')
+            rng = np.random.default_rng(zlib.crc32(f'{self.key}|{i}'.encode()))
+            x = equalise_to(self.mos[i], self.noise[i], m_t, n_t, rng)
+            if r >= SHRINK_MIN_R:
+                x = shrink_mosaic(x, self.meta['offs'], n_t[0], n_t[1])
+            lin[i] = self.develop(x)
         lum = lambda x: 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2]  # noqa: E731
-        y = np.concatenate([lum(ra).ravel(), lum(rb).ravel()])
-        gain = rawcrop.TONE_MID / max(float(np.median(y)), 1e-6)
-        v = np.clip(np.concatenate([ra, rb], axis=2) * gain, 0.0, 1.0)
-        v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1 / 2.4) - 0.055)
-        im = np.clip(np.rint(255 * v), 0, 255).astype(np.uint8).transpose(1, 2, 0)
+        gain = rawcrop.TONE_MID / max(float(np.median(lum(lin[self.ref]))), 1e-6)
+        self.pix = [None] * self.n
+        for i, v in lin.items():
+            v = np.clip(v * gain, 0.0, 1.0)
+            v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1 / 2.4) - 0.055)
+            self.pix[i] = np.ascontiguousarray(np.clip(np.rint(255 * v), 0, 255).astype(np.uint8).transpose(1, 2, 0))
+
+    def render_pair(self, i, j, rep=0):
+        """the PNG of the pair (i on the left, j on the right): the two cached pictures side by side, lossless. rep: the
+        repeat number of the pair (the pictures are the same: the noise is the item's, not the pair's)"""
+        from PIL import Image
+
         buf = io.BytesIO()
-        Image.fromarray(np.ascontiguousarray(im)).save(buf, 'PNG', compress_level=1)
+        Image.fromarray(np.concatenate([self.pix[i], self.pix[j]], axis=1)).save(buf, 'PNG', compress_level=1)
         return buf.getvalue()
 
 
@@ -527,8 +567,8 @@ def _origin(cx, cy, crop, size):
 
 def prepare(b, ref, part_fn, progress=None):
     """fill the Burst b: window decode, noise model, registration, machine reading and anchors. ref: index of the
-    reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> (x0, y0, x1, y1) box of the
-    part in the RAW crop's JPEG px, or None (then the centre of the frame). Raises on a failure; b.state is set by
+    reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> ((x0, y0, x1, y1), name): the box of the
+    part in the RAW crop's JPEG px and its name (eye, head, zone, af), or (None, 'centre') (the centre of the frame). Raises on a failure; b.state is set by
     the caller. progress(text) reports"""
     from field import framenoise, rawcrop, rawedge, rawfeat_cpp
 
@@ -537,7 +577,8 @@ def prepare(b, ref, part_fn, progress=None):
     say('part')
     inf0 = rawcrop.info(paths[ref])
     cl, ct, cw, ch = inf0['crop']
-    box = part_fn(paths[ref])
+    box, b.part = part_fn(paths[ref])
+    b.ref = ref
     cx, cy = ((box[0] + box[2]) / 2 + cl, (box[1] + box[3]) / 2 + ct) if box else (cl + cw / 2, ct + ch / 2)
     x0, y0 = _origin(cx, cy, inf0['crop'], inf0['sensor'])
     WS = CS + 2 * PAD_R
@@ -641,6 +682,7 @@ def prepare(b, ref, part_fn, progress=None):
         b.noise.append((a_ref, b_ref))
         b.reg.append((0, 0))
     b.items = list(b.names) + [f'anchor:{d:g}' for d in ANCHOR_D]
+    b.build_cache(say)
     say('ready')
 
 
@@ -649,14 +691,18 @@ def prepare(b, ref, part_fn, progress=None):
 # ---------------------------------------------------------------------------------------------------------------------
 class Manager:
     """the bursts under rating of one viewer and picks.csv. A pick is appended (flushed, fsync'd) before the reply;
-    an undo is a row 'undo'. The pair shown is held server side under a random token: the page learns no file name"""
+    an undo is a row 'undo'. The pairs are held server side under random tokens, the bursts under random ids (sid): the
+    page learns no file name, no folder name and no burst key while it rates. Up to QUEUE pairs are chosen and rendered
+    ahead, so that a pick shows the next pair at once"""
 
     def __init__(self, state_dir):
         self.path = os.path.join(state_dir, 'picks.csv')
-        self.bursts = {}
+        self.bursts = {}  # burst key -> Burst
+        self.by_sid = {}  # opaque id -> Burst
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.prep = ThreadPoolExecutor(max_workers=1)
+        self._migrate()
         self.rows = self._read()
         self.tokens = {}
 
@@ -666,6 +712,27 @@ class Manager:
                 return list(csv.DictReader(f))
         except OSError:
             return []
+
+    def _migrate(self):
+        """a picks.csv written before the part column existed gets the column (empty), the file replaced whole"""
+        try:
+            with open(self.path, newline='', encoding='utf-8') as f:
+                rows = list(csv.reader(f))
+        except OSError:
+            return
+        if not rows or tuple(rows[0]) == PICK_COLS:
+            return
+        old = rows[0]
+        tmp = self.path + '.new'
+        with open(tmp, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+            w.writerow(PICK_COLS)
+            for r in rows[1:]:
+                d = dict(zip(old, r))
+                w.writerow([d.get(c, '') for c in PICK_COLS])
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.path)
 
     def _append(self, row):
         new = not os.path.exists(self.path)
@@ -679,41 +746,61 @@ class Manager:
             os.fsync(f.fileno())
         self.rows.append({c: str(row.get(c, '')) for c in PICK_COLS})
 
+    def get(self, sid):
+        """the burst of an opaque id, or None"""
+        return self.by_sid.get(sid)
+
     # -- bursts ------------------------------------------------------------------------------------------------------
     def open(self, key, label, paths, ref, part_fn):
-        """start (or return) the preparation of a burst in the background; the picks of the file are replayed"""
+        """start (or return) the preparation of a burst in the background; the picks of the file are replayed. Returns the
+        Burst; its sid is the id the page uses from then on"""
         with self.lock:
             b = self.bursts.get(key)
             if b is not None and b.state != 'failed':
                 return b
             b = Burst(key, label, paths)
             self.bursts[key] = b
+            self.by_sid[b.sid] = b
 
         def work():
             try:
                 prepare(b, ref, part_fn, lambda s: setattr(b, 'progress', s))
                 self._replay(b)
                 b.state = 'ready'
-                self._advance(b)
-            except Exception as e:  # shown on the page
-                b.state, b.why = 'failed', f'{type(e).__name__}: {e}'
+                with b.lock:
+                    self._fill(b)
+            except Exception as e:  # shown on the page, without the frames' names
+                msg = f'{type(e).__name__}: {e}'
+                for nm in b.names + [os.path.dirname(p) for p in b.paths]:
+                    if nm:
+                        msg = msg.replace(nm, '<frame>')
+                b.state, b.why = 'failed', msg
 
         self.prep.submit(work)
         return b
 
     def _replay(self, b):
-        """the burst's judgements from picks.csv (the same pipeline version only; an undo drops the last)"""
+        """the burst's judgements from picks.csv (the same pipeline version and the same crop only; an undo drops the
+        last pick of the file, whether it was replayed or not)"""
         idx = {nm: i for i, nm in enumerate(b.items)}
+        seq = []  # per pick row of the burst: whether it was replayed
         for r in self.rows:
             if r.get('burst') != b.key:
                 continue
             if r['pick'] == 'undo':
-                if b.done_stack:
+                if seq and seq.pop():
                     self._drop(b, b.done_stack.pop())
                 continue
-            if r['pipeline'] != VERSION or r['a'] not in idx or r['b'] not in idx:
-                continue
-            self._add(b, idx[r['a']], idx[r['b']], r['pick'])
+            ok = (
+                r['pipeline'] == VERSION
+                and r['a'] in idx
+                and r['b'] in idx
+                and r.get('crop', '') == b.crop
+                and r.get('part', '') == b.part
+            )
+            seq.append(ok)
+            if ok:
+                self._add(b, idx[r['a']], idx[r['b']], r['pick'])
 
     def _add(self, b, i, j, pick):
         o = {'L': 1.0, 'R': 0.0, 'T': 0.5}[pick]
@@ -729,22 +816,35 @@ class Manager:
         b.pair_n[k] = max(0, b.pair_n.get(k, 1) - 1)
         b.n_picks -= 1
 
-    def _advance(self, b):
-        """choose the next pair and start rendering it (prefetch); b.pending holds it"""
-        rng = np.random.default_rng((b.n_picks + 1) * 7919 + (abs(hash(b.key)) % 10007))
-        pr = b.next_pair(rng)
-        if pr is None:
-            b.pending = None
-            return
-        i, j = pr
-        if rng.random() < 0.5:
-            i, j = j, i
-        rep = b.pair_n.get((min(i, j), max(i, j)), 0)
+    def _queue(self, b, i, j, rep):
+        """put the pair (i left, j right) at the end of the queue and start its render"""
         tok = os.urandom(8).hex()
         fut = self.pool.submit(self._timed_render, b, i, j, rep)
-        b.pending = dict(token=tok, i=i, j=j, rep=rep, fut=fut, t0=time.perf_counter())
+        b.queue.append(dict(token=tok, i=i, j=j, rep=rep, fut=fut, t0=time.perf_counter()))
         with self.lock:
             self.tokens[tok] = b
+
+    def _fill(self, b):
+        """top the queue up to QUEUE pairs (each chosen by the current fit, the queued ones held out); the pairs queued
+        whose frames are all finished since are dropped first, the shown one stays"""
+        if len(b.queue) > 1:
+            sol, cnt = b.solve(), b.counts()
+            live = [i for i in range(b.nf) if b.ok[i] and not b.frame_done(i, cnt, sol)]
+            keep = [b.queue[0]]
+            for p in b.queue[1:]:
+                if p['i'] in live or p['j'] in live:
+                    keep.append(p)
+                else:
+                    self.tokens.pop(p['token'], None)
+            b.queue = keep
+        while len(b.queue) < QUEUE:
+            pr = b.next_pair(b.rng, [(p['i'], p['j']) for p in b.queue])
+            if pr is None:
+                break
+            i, j = pr
+            if b.rng.random() < 0.5:
+                i, j = j, i
+            self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0))
 
     @staticmethod
     def _timed_render(b, i, j, rep):
@@ -752,11 +852,11 @@ class Manager:
         png = b.render_pair(i, j, rep)
         return png, (time.perf_counter() - t0) * 1000
 
-    def status(self, key):
-        b = self.bursts.get(key)
+    def status(self, sid):
+        b = self.get(sid)
         if b is None:
             return dict(state='none')
-        out = dict(state=b.state, progress=b.progress, why=b.why, label=b.label, n_frames=b.nf, picks=b.n_picks)
+        out = dict(state=b.state, progress=b.progress, why=b.why, n_frames=b.nf, picks=b.n_picks, part=b.part)
         if b.state == 'ready':
             cnt = b.counts()
             sol = b.solve()
@@ -769,16 +869,16 @@ class Manager:
             )
         return out
 
-    def next(self, key):
+    def next(self, sid):
         """the pending pair of a ready burst -> dict(token, n, ...) with no frame identity, or done"""
-        b = self.bursts.get(key)
+        b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
             if b.pending is None:
-                return dict(self.status(key), done=True)
+                return dict(self.status(sid), done=True)
             p = b.pending
-            return dict(token=p['token'], w=CS * 2, h=CS, **self.status(key))
+            return dict(token=p['token'], w=CS * 2, h=CS, **self.status(sid))
 
     def image(self, token):
         """PNG of the pending pair of the token, or None; (bytes, render ms)"""
@@ -787,10 +887,10 @@ class Manager:
             return None
         return b.pending['fut'].result(timeout=TB)
 
-    def pick(self, key, token, side, ms=0):
+    def pick(self, sid, token, side, ms=0):
         """record the judgement of the pending pair: side 'L', 'R' or 'T' (cannot tell), the row appended before the
-        reply, then the next pair prepared. Returns the status or an error dict"""
-        b = self.bursts.get(key)
+        reply, then the queue shifts and is topped up. Returns the status or an error dict"""
+        b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         if side not in ('L', 'R', 'T'):
@@ -803,11 +903,12 @@ class Manager:
             self._append(
                 dict(
                     time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
-                    burst=key,
+                    burst=b.key,
                     a=b.items[i],
                     b=b.items[j],
                     pick=side,
                     crop=b.crop,
+                    part=b.part,
                     reg=f'{b.reg[i][0]},{b.reg[i][1]}/{b.reg[j][0]},{b.reg[j][1]}',
                     ms=int(ms),
                     pipeline=VERSION,
@@ -815,12 +916,14 @@ class Manager:
             )
             self._add(b, i, j, side)
             self.tokens.pop(token, None)
-            self._advance(b)
-        return self.next(key)
+            b.queue.pop(0)
+            self._fill(b)
+        return self.next(sid)
 
-    def undo(self, key):
-        """drop the last judgement (a row 'undo' is appended; the file stays append only), show that pair again"""
-        b = self.bursts.get(key)
+    def undo(self, sid):
+        """drop the last judgement (a row 'undo' is appended; the file stays append only), show that pair again: the
+        queue is thrown away and rebuilt behind it"""
+        b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
@@ -831,7 +934,7 @@ class Manager:
             self._append(
                 dict(
                     time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
-                    burst=key,
+                    burst=b.key,
                     a=b.items[i],
                     b=b.items[j],
                     pick='undo',
@@ -839,26 +942,19 @@ class Manager:
                 )
             )
             self._drop(b, ci)
-            if b.pending is not None:
-                self.tokens.pop(b.pending['token'], None)
-            rep = b.pair_n.get((min(i, j), max(i, j)), 0)
-            tok = os.urandom(8).hex()
-            b.pending = dict(
-                token=tok,
-                i=i,
-                j=j,
-                rep=rep,
-                fut=self.pool.submit(self._timed_render, b, i, j, rep),
-                t0=time.perf_counter(),
-            )
-            self.tokens[tok] = b
-        return self.next(key)
+            for p in b.queue:
+                self.tokens.pop(p['token'], None)
+            b.queue = []
+            self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0))
+            self._fill(b)
+        return self.next(sid)
 
-    def fit(self, key):
+    def fit(self, sid, names=False):
         """the fit of a burst: per frame the judgement count, strength, log2 D with its se, px with a 95 % band, the
-        grade probabilities and the machine reading; the anchors; the scale. Frame names are in it: the page shows it on
-        request only (blind rating)"""
-        b = self.bursts.get(key)
+        grade probabilities and the machine reading; the anchors; the scale; the part of the crop. Each frame has its opaque
+        id; the file name is in the reply only when names is true (the page asks for it when the burst is finished or the
+        user asks: blind rating)"""
+        b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
@@ -866,7 +962,9 @@ class Manager:
             cnt = b.counts()
             rows = []
             for i in range(b.nf):
-                r = dict(name=b.names[i], n=int(cnt[i]), registered=bool(b.ok[i]), machine_px=b.mach[i])
+                r = dict(id=b.fid[i], n=int(cnt[i]), registered=bool(b.ok[i]), machine_px=b.mach[i])
+                if names:
+                    r['name'] = b.names[i]
                 if sol['ok_scale'] and b.ok[i] and cnt[i] > 0:
                     u, se = float(sol['u'][i]), float(sol['se'][i])
                     r.update(
@@ -891,10 +989,13 @@ class Manager:
                 picks=b.n_picks,
                 pipeline=VERSION,
                 d_base=D_BASE,
+                part=b.part,
             )
 
-    def fit_csv(self, key):
-        f = self.fit(key)
+    def fit_csv(self, sid):
+        """the fit as CSV, with the file names (a download the user asks for)"""
+        f = self.fit(sid, names=True)
+        b = self.get(sid)
         if 'error' in f:
             return None
         out = io.StringIO()
@@ -902,6 +1003,7 @@ class Manager:
         w.writerow(
             [
                 'burst',
+                'part',
                 'frame',
                 'judgements',
                 'registered',
@@ -920,7 +1022,8 @@ class Manager:
             g = r.get('grade') or [''] * 4
             w.writerow(
                 [
-                    key,
+                    b.key,
+                    b.part,
                     r['name'],
                     r['n'],
                     int(r['registered']),

@@ -205,7 +205,9 @@
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="resb"
       title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
-    <button id="csv" title="Download the fit of this burst as CSV (E)">Export CSV</button>
+    <button id="nmb"
+      title="Show or hide the file names in the fit table (N). They show by themselves when the burst is finished; showing them while you rate can bias later picks">Names</button>
+    <button id="csv" title="Download the fit of this burst as CSV, with the file names (E)">Export CSV</button>
     <a href="/" style="color:var(--dim)" title="Back to the viewer">viewer</a>
   </div>
   <div id="stage">
@@ -224,7 +226,8 @@
   </div>
   <script>
     const $ = id => document.getElementById(id);
-    const S = { k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null };
+    const S = { k: null, token: null, shown: 0, busy: false, ready: false, done: false, poll: null, names: false, part: '' };
+    const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre' };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const act = t => { $('act').textContent = t || ''; };
     const post = (u, o) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.json());
@@ -254,7 +257,7 @@
     }
 
     function stopRating() {
-      S.ready = false; S.done = false; S.token = null; clearTimeout(S.poll);
+      S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
       $('imgwrap').hidden = true; $('picks').hidden = true; $('res').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
     }
 
@@ -262,7 +265,7 @@
       const s = await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json();
       if (s.state === 'failed') { act('Failed: ' + s.why); return; }
       if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
-      S.ready = true;
+      S.ready = true; S.part = s.part || '';
       act('');
       $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       showProg(s);
@@ -270,7 +273,7 @@
     }
 
     function showProg(s) {
-      $('prog').textContent = `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+      $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
       $('undo').disabled = !s.can_undo;
     }
 
@@ -283,7 +286,8 @@
       if (r.error) { act(r.error); return; }
       showProg(r);
       if (r.done) {
-        S.done = true; S.token = null;
+        S.done = true; S.names = true; S.token = null;
+        S.busy = false; act('');
         $('imgwrap').hidden = true; $('picks').hidden = true;
         $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence (or its judgement budget).';
         showRes(true);
@@ -315,7 +319,7 @@
     async function undo() {
       if (!S.ready || S.busy || $('undo').disabled) return;
       S.busy = true;
-      S.done = false;
+      S.done = false; S.names = false;
       act('Undoing...');
       const r = await post('/api/pair/undo', { k: S.k });
       if (r.error) { S.busy = false; act(r.error); return; }
@@ -335,13 +339,15 @@
       const box = $('res');
       if (!S.k) return;
       if (!force && !box.hidden) { box.hidden = true; return; }
-      const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k))).json();
+      const names = S.names;  // the file names come only after the burst (S.names is set then) or on request
+      const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
       if (f.error) { act(f.error); return; }
       const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
-      let h = `<p class="dim">Defocus diameter beyond the reference crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
-      h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th>Machine px</th><th></th></tr>';
+      let h = `<p class="dim">Defocus diameter beyond the burst's reference crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
+      h += `<p class="dim">The px are relative to the reference crop, the burst's best frame, which is the origin: a frame as sharp as the reference reads about 0 px (below 1 px in the fit), and the machine reading is negative for a frame sharper than the reference. They are not the absolute blur of the frame.</p>`;
+      h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th title="The machine Registered Spectral Ratio reading against the reference crop; negative: sharper than the reference">Machine px</th><th></th></tr>';
       for (const r of f.frames) {
-        h += `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.px === undefined ? (r.registered ? '' : 'not registered') : fx(r.px)}</td><td>${bandHTML(r, f.limits)}${r.px === undefined ? '' : `<span class="dim">${fx(r.lo)} to ${fx(r.hi)}</span>`}</td>`;
+        h += `<tr><td>${esc(r.name || r.id)}</td><td>${r.n}</td><td>${r.px === undefined ? (r.registered ? '' : 'not registered') : fx(r.px)}</td><td>${bandHTML(r, f.limits)}${r.px === undefined ? '' : `<span class="dim">${fx(r.lo)} to ${fx(r.hi)}</span>`}</td>`;
         h += `<td>${r.grade ? r.grade.map(v => v.toFixed(2)).join(' / ') : ''}</td><td>${fx(r.machine_px)}</td><td></td></tr>`;
       }
       h += '</table>';
@@ -352,6 +358,7 @@
     $('open').onclick = open;
     $('undo').onclick = undo;
     $('resb').onclick = () => showRes(false);
+    $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
     $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
     $('bl').onclick = () => pick('L');
     $('br').onclick = () => pick('R');
@@ -364,6 +371,7 @@
       else if (k === 'ArrowDown' || k === '3') pick('T');
       else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
       else if (k === 'r' || k === 'R') showRes(false);
+      else if (k === 'n' || k === 'N') $('nmb').click();
       else if (k === 'e' || k === 'E') $('csv').click();
       else return;
       e.preventDefault();

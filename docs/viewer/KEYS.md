@@ -123,6 +123,7 @@ Opened from Settings, Experimental, *Pair Rating · page*.
 | Down arrow, 3 | Cannot tell. |
 | U, Backspace | Undo the last pick. |
 | R | Show or hide the fit table. |
+| N | Show or hide the file names in the fit table. |
 | E | Download the fit as CSV. |
 
 ## Copy dialog
