@@ -113,9 +113,10 @@ Blur disc per mm of miss (thin lens, c = f^2 |d| / (N (s - f)(s + d)), pixel 4.3
 
 - Mode M. Auto ISO off. Fixed white balance: a custom white balance from the grey card (not AWB, so the embedded JPEG
   stays comparable across a ladder).
-- Image quality: C-RAW, unless the set says RAW. Put Image quality on My Menu for fast switching. Optional check: if
-  "Record separately" accepts RAW on card 1 and C-RAW on card 2, one exposure gives both files with the same noise:
-  the cleanest codec comparison. Not verified on this body; try it once and note the result.
+- Image quality: RAW + JPEG L (highest quality) for every controlled set, unless the set says otherwise. Put Image quality on My Menu for fast switching.
+- Pairs: the R5 Mark II cannot record RAW and C-RAW from one exposure. "Record separately" gives only RAW + JPEG or C-RAW + JPEG (user, 2026-10-12). For a C-RAW against lossless RAW comparison, shoot two back-to-back exposures at the same slide position and settings: first RAW + JPEG L (highest quality), then C-RAW + JPEG L (highest quality).
+- Noise in the pair: the two frames have independent noise. On a static tripod target the comparison is statistical at matched blur: compare means over several frames, not per pixel. Shoot at least 3 exposures per format per position where the pair matters.
+- JPEG reference: the camera JPEG (highest quality) taken with each RAW is the reference for the JPEG-based algorithms (Blur Meter, Focus/Defocus maps, Motion) and for the View Pass comparison. Use RAW + JPEG L for all controlled sets, so every RAW has its JPEG.
 - Shutter mode: electronic (as in the field), except where set 2 tests the others.
 - IS off on the tripod.
 - AF: One-Shot, Spot AF, AF on the back button (AF-ON) only, so the release never refocuses. Keep the lens switch on
@@ -138,7 +139,7 @@ Blur disc per mm of miss (thin lens, c = f^2 |d| / (N (s - f)(s + d)), pixel 4.3
 
 ## 4. The sets, in priority order
 
-### Set 1. Slide stack with an ISO ladder (priority 1, about 25 min, 165 frames)
+### Set 1. Slide stack with an ISO ladder (priority 1, about 32 min, 210 frames)
 
 Tests: RAW Box shrink against the pruned box, RAW Detail, RAW Edge Width, the Blur Scale grades and miss mm, the verdict
 cut by ISO, C-RAW against lossless RAW, and the View Pass (RAW view denoise and sharpen).
@@ -157,8 +158,8 @@ ISO 100 1/15 s, 400 1/60, 800 1/125, 1600 1/250, 3200 1/500, 6400 1/1000, 12800 
 time works if the steps stay one stop each. If 1/15 s is not possible, start at ISO 200 and add ISO 51200 at the top.
 
 Order:
-1. Block 1a, C-RAW: at each position, shoot the eight ISO steps, then move the slide. 15 x 8 = 120 frames.
-2. Block 1b, lossless RAW: at each position, ISO 100, 800, 12800. 15 x 3 = 45 frames.
+1. Block 1a, C-RAW + JPEG L: at each position, shoot the eight ISO steps, then move the slide. 15 x 8 = 120 frames.
+2. Block 1b, lossless pairs: at each position, at ISO 100, 800, 12800, shoot RAW + JPEG L, then at once C-RAW + JPEG L at the same settings (back-to-back, section 3.3). 15 x 3 x 2 = 90 frames (45 RAW, 45 C-RAW).
 3. At the end of each block, return to position 0 and shoot ISO 100 once more (focus drift check).
 
 Ground truth (automatic): miss mm, blur disc px, ISO, codec. The sharpest frame is also found by measurement (slanted
@@ -178,7 +179,7 @@ Tests and kill criteria:
   A single cut that works across ISO 100-25600 (binary accuracy >= 0.9) is the goal; if the best cut drifts with ISO,
   the drift is the ISO rule for the verdict.
 - Blur Scale: the grade and the miss mm the viewer shows, against the slide position.
-- C-RAW against RAW: the same readings at ISO 100, 800 and 12800, same positions. The C-RAW quantiser thresholds the
+- C-RAW against RAW: the same readings at ISO 100, 800 and 12800, same positions, from the back-to-back pairs of block 1b (section 3.3); compare means over at least 3 exposures per format per position. The C-RAW quantiser thresholds the
   finest detail at about one noise sd at low ISO (side finding of 2026-10-12), so the largest difference is expected at
   ISO 100-800.
 - View Pass: 10-90 edge width and noise on the slanted edges, camera JPEG against RAW view against RAW view with the pass,
@@ -198,10 +199,10 @@ Do it at the end of the session (sensor warm, like a field shoot), plus one ISO 
 
 - Dark frames: lens cap on, room dimmed. ISO 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200, two frames
   each, C-RAW, shutter as in the Set 1 ladder (1/250 s for ISO 200 and 51200). 20 frames. Lossless RAW at ISO 100, 800,
-  12800, 25600, two each: 8 frames.
+  12800, 25600, two each: 8 frames, each as RAW + JPEG L with a back-to-back C-RAW + JPEG L partner (8 more frames).
 - Flat pairs: the grey card evenly lit, lens fully defocused (focus at the closest distance), the card filling the
   frame; a gentle light gradient across the card is fine (it gives several signal levels in one frame). Mid-grey
-  exposure. Two frames at each of the same ten ISO values, C-RAW: 20 frames. Lossless at ISO 100, 800, 12800: 6 frames.
+  exposure. Two frames at each of the same ten ISO values, C-RAW: 20 frames. Lossless at ISO 100, 800, 12800: 6 frames, each with a back-to-back C-RAW + JPEG L partner (6 more frames).
 - Shutter modes at ISO 1600 and 12800: one dark and one flat frame each in mechanical, electronic first curtain and
   electronic single shot, plus a 5-frame electronic burst at the fastest drive (H+). About 26 frames.
 - Two long dark frames, ISO 1600, 1 s and 4 s.
@@ -357,17 +358,17 @@ A paper version of the same columns on the tripod is enough; type it in afterwar
 
 ## 6. Shot count, time and card space
 
-- Set 1: 165 frames (120 C-RAW, 45 RAW), about 25 min.
-- Set 2: about 80 frames (14 RAW), about 10 min.
+- Set 1: 210 frames (120 C-RAW ladder, 45 RAW pairs, 45 C-RAW pairs), about 32 min (estimate).
+- Set 2: about 94 frames (14 RAW, 14 C-RAW partners), about 10 min.
 - Set 3: about 46 frames, about 10 min.
 - Set 4: about 49 frames, about 10 min.
 - Set 5: 65 frames (plus 28 with a turntable), about 15 min.
 - Set 6: about 138 frames, about 25 min (lens changes).
 - Setup (board, light, distance, white balance, first focus): about 15 min.
-- Indoor total: about 545-575 frames, about 1 h 50 min. Sets 1 and 2 alone: about 245 frames, 50 min.
+- Indoor total: about 604-634 frames, about 2 h (estimate). Sets 1 and 2 alone: about 304 frames, about 57 min (estimate).
 - Card space: C-RAW measured 19-41 MB per frame on park1 (more at high ISO); lossless RAW estimated at about twice that
-  (not measured on this body; check the first frames). Indoor about 480 C-RAW x 33 MB + 60 RAW x 70 MB = about 20 GB.
-- Outdoor: 500-1200 frames, about 20-45 GB depending on the lossless share.
+  (not measured on this body; check the first frames). Indoor about 539 C-RAW x 33 MB + 60 RAW x 70 MB + about 604-634 JPEG L x 15-25 MB (estimate) = about 31-38 GB.
+- Outdoor: 500-1200 frames, about 20-45 GB depending on the lossless share. JPEG L with each frame adds about 7.5-30 GB (500-1200 x 15-25 MB, estimate).
 
 ## 7. Ground truth by set
 
@@ -412,4 +413,4 @@ These labels are physical (set by the shoot itself). They are neither human grad
 - Cited: Canon focus bracketing: 2 to 999 shots, the increment scales with aperture, focus moves from the start point
   toward infinity, not available with the lens on MF, exposure fixed by the first shot (Canon manual page for another
   EOS R body, cam.start.canon C013 "Focus Bracketing"; the R5 Mark II behaved the same way on stack0929).
-- Not verified: "Record separately" with RAW on one card and C-RAW on the other.
+- Stated by user (2026-10-12): the R5 Mark II cannot record RAW and C-RAW from one exposure. "Record separately" gives only RAW + JPEG or C-RAW + JPEG. Pairs are back-to-back exposures (section 3.3).
