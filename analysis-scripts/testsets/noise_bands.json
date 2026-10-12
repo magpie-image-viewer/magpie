@@ -63,7 +63,7 @@
     }
   ],
   "near_miss": {
-    "tag_source": "af_field.py runtime verdict of the frames (es_rel = box edge steepness over the burst's 75th percentile; sharp at >= 0.75 or by the box model), from the rawnoise disagreement base af/park30sep/frames.csv. It is a model verdict, not a human rating and not an agent label. No rating of the research ratings copy covers these frames.",
+    "tag_source": "af_field.py runtime verdict of the frames (es_rel = box edge steepness over the burst's 75th percentile; sharp at >= 0.75 or by the box model), from the rawnoise disagreement base af/park30sep/frames.csv. It is a model verdict, not a human rating and not an agent label. No rating of the research ratings copy covers these frames. The bursts that carry \"needs_user_grade\": true come from the rawnoise base caches af/park1, af/park30sep and af/cam0929-card1 (same af_field.py runtime verdicts: the level column, plus fa_p); their tags are the runtime level names (sharp, likely, unsure, soft, ...), and none of their frames is rated in the research ratings copy.",
     "bursts": [
       {
         "id": "park30sep-b23",
@@ -256,6 +256,1468 @@
           }
         ],
         "note": "Burst 45 of park30sep as the viewer numbers it (field/burst.py group, 1-based over the folder by capture time); 700 mm; user-named candidate for AF pulsing and near misses."
+      },
+      {
+        "id": "park1-b206",
+        "burst": 206,
+        "iso": 5000,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_0568.CR3",
+            "tag": "sharp",
+            "es_rel": 0.896,
+            "fa_p": 0.945
+          },
+          {
+            "path": "park1/101EOSR5/R52_0569.CR3",
+            "tag": "sharp",
+            "es_rel": 0.93,
+            "fa_p": 0.962
+          },
+          {
+            "path": "park1/101EOSR5/R52_0570.CR3",
+            "tag": "sharp",
+            "es_rel": 0.927,
+            "fa_p": 0.966
+          },
+          {
+            "path": "park1/101EOSR5/R52_0571.CR3",
+            "tag": "sharp",
+            "es_rel": 0.977,
+            "fa_p": 0.964
+          },
+          {
+            "path": "park1/101EOSR5/R52_0572.CR3",
+            "tag": "sharp",
+            "es_rel": 0.935,
+            "fa_p": 0.945
+          },
+          {
+            "path": "park1/101EOSR5/R52_0573.CR3",
+            "tag": "sharp",
+            "es_rel": 0.934,
+            "fa_p": 0.962
+          },
+          {
+            "path": "park1/101EOSR5/R52_0574.CR3",
+            "tag": "unsure",
+            "es_rel": 1.0,
+            "fa_p": 0.662
+          },
+          {
+            "path": "park1/101EOSR5/R52_0575.CR3",
+            "tag": "likely",
+            "es_rel": 1.018,
+            "fa_p": 0.833
+          },
+          {
+            "path": "park1/101EOSR5/R52_0576.CR3",
+            "tag": "unsure",
+            "es_rel": 0.967,
+            "fa_p": 0.507
+          },
+          {
+            "path": "park1/101EOSR5/R52_0577.CR3",
+            "tag": "likely",
+            "es_rel": 0.985,
+            "fa_p": 0.754
+          },
+          {
+            "path": "park1/101EOSR5/R52_0578.CR3",
+            "tag": "sharp",
+            "es_rel": 1.039,
+            "fa_p": 0.938
+          },
+          {
+            "path": "park1/101EOSR5/R52_0579.CR3",
+            "tag": "sharp",
+            "es_rel": 1.058,
+            "fa_p": 0.904
+          },
+          {
+            "path": "park1/101EOSR5/R52_0580.CR3",
+            "tag": "likely",
+            "es_rel": 0.897,
+            "fa_p": 0.71
+          },
+          {
+            "path": "park1/101EOSR5/R52_0581.CR3",
+            "tag": "sharp",
+            "es_rel": 0.967,
+            "fa_p": 0.944
+          },
+          {
+            "path": "park1/101EOSR5/R52_0582.CR3",
+            "tag": "sharp",
+            "es_rel": 0.951,
+            "fa_p": 0.93
+          },
+          {
+            "path": "park1/101EOSR5/R52_0583.CR3",
+            "tag": "sharp",
+            "es_rel": 0.876,
+            "fa_p": 0.934
+          },
+          {
+            "path": "park1/101EOSR5/R52_0584.CR3",
+            "tag": "likely",
+            "es_rel": 0.899,
+            "fa_p": 0.791
+          },
+          {
+            "path": "park1/101EOSR5/R52_0585.CR3",
+            "tag": "unsure",
+            "es_rel": 0.901,
+            "fa_p": 0.695
+          },
+          {
+            "path": "park1/101EOSR5/R52_0586.CR3",
+            "tag": "soft",
+            "es_rel": 0.663,
+            "fa_p": 0.215
+          },
+          {
+            "path": "park1/101EOSR5/R52_0587.CR3",
+            "tag": "likely",
+            "es_rel": 1.059,
+            "fa_p": 0.88
+          },
+          {
+            "path": "park1/101EOSR5/R52_0588.CR3",
+            "tag": "sharp",
+            "es_rel": 1.132,
+            "fa_p": 0.977
+          }
+        ],
+        "note": "Burst 206 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 1 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "cam0929-card1-b9",
+        "burst": 9,
+        "iso": 12800,
+        "folder": "cam0929-card1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "cam0929-card1/R52_9572.CR3",
+            "tag": "sharp",
+            "es_rel": 0.963,
+            "fa_p": 0.958
+          },
+          {
+            "path": "cam0929-card1/R52_9573.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0,
+            "fa_p": 0.963
+          },
+          {
+            "path": "cam0929-card1/R52_9574.CR3",
+            "tag": "sharp",
+            "es_rel": 1.037,
+            "fa_p": 0.959
+          },
+          {
+            "path": "cam0929-card1/R52_9575.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0,
+            "fa_p": 0.934
+          },
+          {
+            "path": "cam0929-card1/R52_9576.CR3",
+            "tag": "sharp",
+            "es_rel": 1.032,
+            "fa_p": 0.971
+          },
+          {
+            "path": "cam0929-card1/R52_9577.CR3",
+            "tag": "sharp",
+            "es_rel": 1.008,
+            "fa_p": 0.978
+          },
+          {
+            "path": "cam0929-card1/R52_9578.CR3",
+            "tag": "sharp",
+            "es_rel": 0.972,
+            "fa_p": 0.954
+          },
+          {
+            "path": "cam0929-card1/R52_9579.CR3",
+            "tag": "sharp",
+            "es_rel": 0.97,
+            "fa_p": 0.957
+          },
+          {
+            "path": "cam0929-card1/R52_9580.CR3",
+            "tag": "sharp",
+            "es_rel": 1.028,
+            "fa_p": 0.97
+          },
+          {
+            "path": "cam0929-card1/R52_9581.CR3",
+            "tag": "sharp",
+            "es_rel": 0.975,
+            "fa_p": 0.948
+          },
+          {
+            "path": "cam0929-card1/R52_9582.CR3",
+            "tag": "sharp",
+            "es_rel": 0.987,
+            "fa_p": 0.965
+          },
+          {
+            "path": "cam0929-card1/R52_9583.CR3",
+            "tag": "sharp",
+            "es_rel": 0.982,
+            "fa_p": 0.967
+          },
+          {
+            "path": "cam0929-card1/R52_9584.CR3",
+            "tag": "sharp",
+            "es_rel": 0.961,
+            "fa_p": 0.95
+          },
+          {
+            "path": "cam0929-card1/R52_9585.CR3",
+            "tag": "likely",
+            "es_rel": 0.862,
+            "fa_p": 0.885
+          },
+          {
+            "path": "cam0929-card1/R52_9586.CR3",
+            "tag": "unsure",
+            "es_rel": 0.868,
+            "fa_p": 0.7
+          },
+          {
+            "path": "cam0929-card1/R52_9587.CR3",
+            "tag": "likely",
+            "es_rel": 0.851,
+            "fa_p": 0.716
+          },
+          {
+            "path": "cam0929-card1/R52_9588.CR3",
+            "tag": "likely",
+            "es_rel": 0.863,
+            "fa_p": 0.796
+          },
+          {
+            "path": "cam0929-card1/R52_9589.CR3",
+            "tag": "sharp",
+            "es_rel": 0.904,
+            "fa_p": 0.925
+          },
+          {
+            "path": "cam0929-card1/R52_9590.CR3",
+            "tag": "sharp",
+            "es_rel": 0.939,
+            "fa_p": 0.948
+          },
+          {
+            "path": "cam0929-card1/R52_9591.CR3",
+            "tag": "likely",
+            "es_rel": 0.931,
+            "fa_p": 0.876
+          }
+        ],
+        "note": "Burst 9 of cam0929-card1 as the viewer numbers it (field/burst.py group); 1000 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 2 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "cam0929-card1-b31",
+        "burst": 31,
+        "iso": 250,
+        "folder": "cam0929-card1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "cam0929-card1/R52_9712.CR3",
+            "tag": "unsure",
+            "es_rel": 0.84,
+            "fa_p": 0.636
+          },
+          {
+            "path": "cam0929-card1/R52_9713.CR3",
+            "tag": "likely",
+            "es_rel": 0.955,
+            "fa_p": 0.832
+          },
+          {
+            "path": "cam0929-card1/R52_9714.CR3",
+            "tag": "sharp",
+            "es_rel": 0.951,
+            "fa_p": 0.912
+          },
+          {
+            "path": "cam0929-card1/R52_9715.CR3",
+            "tag": "likely",
+            "es_rel": 0.886,
+            "fa_p": 0.791
+          },
+          {
+            "path": "cam0929-card1/R52_9716.CR3",
+            "tag": "likely",
+            "es_rel": 0.93,
+            "fa_p": 0.782
+          },
+          {
+            "path": "cam0929-card1/R52_9717.CR3",
+            "tag": "unsure",
+            "es_rel": 0.875,
+            "fa_p": 0.665
+          },
+          {
+            "path": "cam0929-card1/R52_9718.CR3",
+            "tag": "likely",
+            "es_rel": 1.07,
+            "fa_p": 0.87
+          },
+          {
+            "path": "cam0929-card1/R52_9719.CR3",
+            "tag": "likely",
+            "es_rel": 0.996,
+            "fa_p": 0.801
+          },
+          {
+            "path": "cam0929-card1/R52_9720.CR3",
+            "tag": "sharp",
+            "es_rel": 1.004,
+            "fa_p": 0.955
+          },
+          {
+            "path": "cam0929-card1/R52_9721.CR3",
+            "tag": "sharp",
+            "es_rel": 1.111,
+            "fa_p": 0.926
+          },
+          {
+            "path": "cam0929-card1/R52_9722.CR3",
+            "tag": "sharp",
+            "es_rel": 0.964,
+            "fa_p": 0.924
+          }
+        ],
+        "note": "Burst 31 of cam0929-card1 as the viewer numbers it (field/burst.py group); 1000 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 3 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b287",
+        "burst": 287,
+        "iso": 4000,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_1910.CR3",
+            "tag": "sharp",
+            "es_rel": 1.008,
+            "fa_p": 0.936
+          },
+          {
+            "path": "park1/101EOSR5/R52_1911.CR3",
+            "tag": "sharp",
+            "es_rel": 1.014,
+            "fa_p": 0.937
+          },
+          {
+            "path": "park1/101EOSR5/R52_1912.CR3",
+            "tag": "sharp",
+            "es_rel": 1.022,
+            "fa_p": 0.956
+          },
+          {
+            "path": "park1/101EOSR5/R52_1913.CR3",
+            "tag": "sharp",
+            "es_rel": 0.985,
+            "fa_p": 0.909
+          },
+          {
+            "path": "park1/101EOSR5/R52_1914.CR3",
+            "tag": "sharp",
+            "es_rel": 0.994,
+            "fa_p": 0.92
+          },
+          {
+            "path": "park1/101EOSR5/R52_1915.CR3",
+            "tag": "sharp",
+            "es_rel": 1.001,
+            "fa_p": 0.944
+          },
+          {
+            "path": "park1/101EOSR5/R52_1916.CR3",
+            "tag": "sharp",
+            "es_rel": 0.989,
+            "fa_p": 0.939
+          },
+          {
+            "path": "park1/101EOSR5/R52_1917.CR3",
+            "tag": "sharp",
+            "es_rel": 1.017,
+            "fa_p": 0.948
+          },
+          {
+            "path": "park1/101EOSR5/R52_1918.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0,
+            "fa_p": 0.944
+          },
+          {
+            "path": "park1/101EOSR5/R52_1919.CR3",
+            "tag": "sharp",
+            "es_rel": 0.988,
+            "fa_p": 0.933
+          },
+          {
+            "path": "park1/101EOSR5/R52_1920.CR3",
+            "tag": "sharp",
+            "es_rel": 0.983,
+            "fa_p": 0.922
+          },
+          {
+            "path": "park1/101EOSR5/R52_1921.CR3",
+            "tag": "likely",
+            "es_rel": 0.97,
+            "fa_p": 0.899
+          },
+          {
+            "path": "park1/101EOSR5/R52_1922.CR3",
+            "tag": "unsure",
+            "es_rel": 0.858,
+            "fa_p": 0.596
+          },
+          {
+            "path": "park1/101EOSR5/R52_1923.CR3",
+            "tag": "likely",
+            "es_rel": 0.925,
+            "fa_p": 0.819
+          },
+          {
+            "path": "park1/101EOSR5/R52_1924.CR3",
+            "tag": "sharp",
+            "es_rel": 0.962,
+            "fa_p": 0.906
+          },
+          {
+            "path": "park1/101EOSR5/R52_1925.CR3",
+            "tag": "likely",
+            "es_rel": 0.966,
+            "fa_p": 0.885
+          },
+          {
+            "path": "park1/101EOSR5/R52_1926.CR3",
+            "tag": "likely",
+            "es_rel": 0.977,
+            "fa_p": 0.865
+          },
+          {
+            "path": "park1/101EOSR5/R52_1927.CR3",
+            "tag": "unsure",
+            "es_rel": 0.831,
+            "fa_p": 0.692
+          },
+          {
+            "path": "park1/101EOSR5/R52_1928.CR3",
+            "tag": "likely",
+            "es_rel": 0.87,
+            "fa_p": 0.76
+          },
+          {
+            "path": "park1/101EOSR5/R52_1929.CR3",
+            "tag": "likely",
+            "es_rel": 0.938,
+            "fa_p": 0.866
+          }
+        ],
+        "note": "Burst 287 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 4 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b195",
+        "burst": 195,
+        "iso": 8000,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_0329.CR3",
+            "tag": "sharp",
+            "es_rel": 1.036,
+            "fa_p": 0.965
+          },
+          {
+            "path": "park1/101EOSR5/R52_0330.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0,
+            "fa_p": 0.928
+          },
+          {
+            "path": "park1/101EOSR5/R52_0331.CR3",
+            "tag": "sharp",
+            "es_rel": 0.862,
+            "fa_p": 0.951
+          },
+          {
+            "path": "park1/101EOSR5/R52_0332.CR3",
+            "tag": "sharp",
+            "es_rel": 0.857,
+            "fa_p": 0.976
+          },
+          {
+            "path": "park1/101EOSR5/R52_0333.CR3",
+            "tag": "sharp",
+            "es_rel": 0.84,
+            "fa_p": 0.986
+          },
+          {
+            "path": "park1/101EOSR5/R52_0334.CR3",
+            "tag": "sharp",
+            "es_rel": 0.903,
+            "fa_p": 0.992
+          },
+          {
+            "path": "park1/101EOSR5/R52_0335.CR3",
+            "tag": "sharp",
+            "es_rel": 0.914,
+            "fa_p": 0.938
+          },
+          {
+            "path": "park1/101EOSR5/R52_0336.CR3",
+            "tag": "unsure",
+            "es_rel": 0.973,
+            "fa_p": 0.509
+          },
+          {
+            "path": "park1/101EOSR5/R52_0337.CR3",
+            "tag": "sharp",
+            "es_rel": 1.005,
+            "fa_p": 0.951
+          },
+          {
+            "path": "park1/101EOSR5/R52_0338.CR3",
+            "tag": "sharp",
+            "es_rel": 1.008,
+            "fa_p": 0.975
+          },
+          {
+            "path": "park1/101EOSR5/R52_0339.CR3",
+            "tag": "sharp",
+            "es_rel": 0.876,
+            "fa_p": 0.999
+          },
+          {
+            "path": "park1/101EOSR5/R52_0340.CR3",
+            "tag": "sharp",
+            "es_rel": 1.065,
+            "fa_p": 0.981
+          },
+          {
+            "path": "park1/101EOSR5/R52_0341.CR3",
+            "tag": "sharp",
+            "es_rel": 1.463,
+            "fa_p": 0.955
+          },
+          {
+            "path": "park1/101EOSR5/R52_0342.CR3",
+            "tag": "sharp",
+            "es_rel": 0.856,
+            "fa_p": 0.98
+          },
+          {
+            "path": "park1/101EOSR5/R52_0343.CR3",
+            "tag": "sharp",
+            "es_rel": 0.889,
+            "fa_p": 0.948
+          },
+          {
+            "path": "park1/101EOSR5/R52_0344.CR3",
+            "tag": "likely",
+            "es_rel": 0.776,
+            "fa_p": 0.786
+          },
+          {
+            "path": "park1/101EOSR5/R52_0345.CR3",
+            "tag": "likely",
+            "es_rel": 0.79,
+            "fa_p": 0.737
+          },
+          {
+            "path": "park1/101EOSR5/R52_0346.CR3",
+            "tag": "sharp",
+            "es_rel": 0.918,
+            "fa_p": 0.949
+          },
+          {
+            "path": "park1/101EOSR5/R52_0347.CR3",
+            "tag": "unsure",
+            "es_rel": 0.774,
+            "fa_p": 0.518
+          },
+          {
+            "path": "park1/101EOSR5/R52_0348.CR3",
+            "tag": "sharp",
+            "es_rel": 0.999,
+            "fa_p": 0.992
+          },
+          {
+            "path": "park1/101EOSR5/R52_0349.CR3",
+            "tag": "sharp",
+            "es_rel": 0.96,
+            "fa_p": 0.964
+          }
+        ],
+        "note": "Burst 195 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 5 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b98",
+        "burst": 98,
+        "iso": 12800,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/100EOSR5/R52_8417.CR3",
+            "tag": "likely",
+            "es_rel": 1.027,
+            "fa_p": 0.84
+          },
+          {
+            "path": "park1/100EOSR5/R52_8418.CR3",
+            "tag": "unsure",
+            "es_rel": 0.886,
+            "fa_p": 0.545
+          },
+          {
+            "path": "park1/100EOSR5/R52_8419.CR3",
+            "tag": "soft",
+            "es_rel": 0.972,
+            "fa_p": 0.018
+          },
+          {
+            "path": "park1/100EOSR5/R52_8420.CR3",
+            "tag": "sharp",
+            "es_rel": 0.934,
+            "fa_p": 0.914
+          },
+          {
+            "path": "park1/100EOSR5/R52_8421.CR3",
+            "tag": "likely",
+            "es_rel": 0.918,
+            "fa_p": 0.762
+          },
+          {
+            "path": "park1/100EOSR5/R52_8422.CR3",
+            "tag": "likely",
+            "es_rel": 1.046,
+            "fa_p": 0.784
+          },
+          {
+            "path": "park1/100EOSR5/R52_8423.CR3",
+            "tag": "likely",
+            "es_rel": 0.934,
+            "fa_p": 0.828
+          },
+          {
+            "path": "park1/100EOSR5/R52_8424.CR3",
+            "tag": "sharp",
+            "es_rel": 1.148,
+            "fa_p": 0.944
+          },
+          {
+            "path": "park1/100EOSR5/R52_8425.CR3",
+            "tag": "sharp",
+            "es_rel": 0.958,
+            "fa_p": 0.956
+          },
+          {
+            "path": "park1/100EOSR5/R52_8426.CR3",
+            "tag": "sharp",
+            "es_rel": 1.022,
+            "fa_p": 0.976
+          },
+          {
+            "path": "park1/100EOSR5/R52_8427.CR3",
+            "tag": "sharp",
+            "es_rel": 1.065,
+            "fa_p": 0.958
+          },
+          {
+            "path": "park1/100EOSR5/R52_8428.CR3",
+            "tag": "sharp",
+            "es_rel": 1.01,
+            "fa_p": 0.919
+          },
+          {
+            "path": "park1/100EOSR5/R52_8429.CR3",
+            "tag": "unsure",
+            "es_rel": 0.876,
+            "fa_p": 0.657
+          },
+          {
+            "path": "park1/100EOSR5/R52_8430.CR3",
+            "tag": "likely",
+            "es_rel": 0.95,
+            "fa_p": 0.853
+          },
+          {
+            "path": "park1/100EOSR5/R52_8431.CR3",
+            "tag": "likely",
+            "es_rel": 0.923,
+            "fa_p": 0.872
+          },
+          {
+            "path": "park1/100EOSR5/R52_8432.CR3",
+            "tag": "likely",
+            "es_rel": 0.863,
+            "fa_p": 0.7
+          },
+          {
+            "path": "park1/100EOSR5/R52_8433.CR3",
+            "tag": "likely",
+            "es_rel": 0.962,
+            "fa_p": 0.881
+          },
+          {
+            "path": "park1/100EOSR5/R52_8434.CR3",
+            "tag": "sharp",
+            "es_rel": 0.99,
+            "fa_p": 0.902
+          },
+          {
+            "path": "park1/100EOSR5/R52_8435.CR3",
+            "tag": "likely",
+            "es_rel": 0.961,
+            "fa_p": 0.872
+          },
+          {
+            "path": "park1/100EOSR5/R52_8436.CR3",
+            "tag": "likely",
+            "es_rel": 0.98,
+            "fa_p": 0.711
+          },
+          {
+            "path": "park1/100EOSR5/R52_8437.CR3",
+            "tag": "likely",
+            "es_rel": 0.922,
+            "fa_p": 0.85
+          },
+          {
+            "path": "park1/100EOSR5/R52_8438.CR3",
+            "tag": "likely",
+            "es_rel": 0.92,
+            "fa_p": 0.817
+          },
+          {
+            "path": "park1/100EOSR5/R52_8439.CR3",
+            "tag": "likely",
+            "es_rel": 0.98,
+            "fa_p": 0.748
+          }
+        ],
+        "note": "Burst 98 of park1 as the viewer numbers it (field/burst.py group); 700 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 6 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b57",
+        "burst": 57,
+        "iso": 2000,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/100EOSR5/R52_7456.CR3",
+            "tag": "likely",
+            "es_rel": 0.898,
+            "fa_p": 0.854
+          },
+          {
+            "path": "park1/100EOSR5/R52_7457.CR3",
+            "tag": "soft",
+            "es_rel": 0.724,
+            "fa_p": 0.339
+          },
+          {
+            "path": "park1/100EOSR5/R52_7458.CR3",
+            "tag": "sharp",
+            "es_rel": 0.886,
+            "fa_p": 0.914
+          },
+          {
+            "path": "park1/100EOSR5/R52_7459.CR3",
+            "tag": "sharp",
+            "es_rel": 1.159,
+            "fa_p": 0.947
+          },
+          {
+            "path": "park1/100EOSR5/R52_7460.CR3",
+            "tag": "unsure",
+            "es_rel": 0.726,
+            "fa_p": 0.652
+          },
+          {
+            "path": "park1/100EOSR5/R52_7461.CR3",
+            "tag": "sharp",
+            "es_rel": 0.975,
+            "fa_p": 0.907
+          },
+          {
+            "path": "park1/100EOSR5/R52_7462.CR3",
+            "tag": "sharp",
+            "es_rel": 1.025,
+            "fa_p": 0.913
+          },
+          {
+            "path": "park1/100EOSR5/R52_7463.CR3",
+            "tag": "sharp",
+            "es_rel": 1.072,
+            "fa_p": 0.933
+          },
+          {
+            "path": "park1/100EOSR5/R52_7464.CR3",
+            "tag": "sharp",
+            "es_rel": 1.299,
+            "fa_p": 0.998
+          },
+          {
+            "path": "park1/100EOSR5/R52_7465.CR3",
+            "tag": "likely",
+            "es_rel": 0.75,
+            "fa_p": 0.837
+          },
+          {
+            "path": "park1/100EOSR5/R52_7466.CR3",
+            "tag": "sharp",
+            "es_rel": 1.078,
+            "fa_p": 0.997
+          },
+          {
+            "path": "park1/100EOSR5/R52_7467.CR3",
+            "tag": "likely",
+            "es_rel": 0.879,
+            "fa_p": 0.784
+          },
+          {
+            "path": "park1/100EOSR5/R52_7468.CR3",
+            "tag": "unsure",
+            "es_rel": 0.842,
+            "fa_p": 0.68
+          },
+          {
+            "path": "park1/100EOSR5/R52_7469.CR3",
+            "tag": "unsure",
+            "es_rel": 0.811,
+            "fa_p": 0.622
+          },
+          {
+            "path": "park1/100EOSR5/R52_7470.CR3",
+            "tag": "likely",
+            "es_rel": 0.892,
+            "fa_p": 0.879
+          },
+          {
+            "path": "park1/100EOSR5/R52_7471.CR3",
+            "tag": "likely",
+            "es_rel": 0.849,
+            "fa_p": 0.781
+          },
+          {
+            "path": "park1/100EOSR5/R52_7472.CR3",
+            "tag": "sharp",
+            "es_rel": 0.947,
+            "fa_p": 0.938
+          },
+          {
+            "path": "park1/100EOSR5/R52_7473.CR3",
+            "tag": "sharp",
+            "es_rel": 0.97,
+            "fa_p": 0.903
+          },
+          {
+            "path": "park1/100EOSR5/R52_7474.CR3",
+            "tag": "likely",
+            "es_rel": 0.956,
+            "fa_p": 0.813
+          }
+        ],
+        "note": "Burst 57 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 7 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b251",
+        "burst": 251,
+        "iso": 400,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_1325.CR3",
+            "tag": "sharp",
+            "es_rel": 1.023,
+            "fa_p": 0.971
+          },
+          {
+            "path": "park1/101EOSR5/R52_1326.CR3",
+            "tag": "sharp",
+            "es_rel": 0.972,
+            "fa_p": 0.958
+          },
+          {
+            "path": "park1/101EOSR5/R52_1327.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0,
+            "fa_p": 0.95
+          },
+          {
+            "path": "park1/101EOSR5/R52_1328.CR3",
+            "tag": "unsure",
+            "es_rel": 0.787,
+            "fa_p": 0.579
+          },
+          {
+            "path": "park1/101EOSR5/R52_1329.CR3",
+            "tag": "sharp",
+            "es_rel": 0.943,
+            "fa_p": 0.921
+          }
+        ],
+        "note": "Burst 251 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 8 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b226",
+        "burst": 226,
+        "iso": 12800,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_1026.CR3",
+            "tag": "sharp",
+            "es_rel": 0.959,
+            "fa_p": 0.999
+          },
+          {
+            "path": "park1/101EOSR5/R52_1027.CR3",
+            "tag": "sharp",
+            "es_rel": 0.861,
+            "fa_p": 0.995
+          },
+          {
+            "path": "park1/101EOSR5/R52_1028.CR3",
+            "tag": "sharp",
+            "es_rel": 1.034,
+            "fa_p": 0.998
+          },
+          {
+            "path": "park1/101EOSR5/R52_1029.CR3",
+            "tag": "sharp",
+            "es_rel": 1.14,
+            "fa_p": 0.998
+          },
+          {
+            "path": "park1/101EOSR5/R52_1030.CR3",
+            "tag": "sharp",
+            "es_rel": 1.0,
+            "fa_p": 0.991
+          },
+          {
+            "path": "park1/101EOSR5/R52_1031.CR3",
+            "tag": "sharp",
+            "es_rel": 0.977,
+            "fa_p": 0.992
+          },
+          {
+            "path": "park1/101EOSR5/R52_1032.CR3",
+            "tag": "sharp",
+            "es_rel": 1.051,
+            "fa_p": 0.943
+          },
+          {
+            "path": "park1/101EOSR5/R52_1033.CR3",
+            "tag": "sharp",
+            "es_rel": 1.147,
+            "fa_p": 1.0
+          },
+          {
+            "path": "park1/101EOSR5/R52_1034.CR3",
+            "tag": "sharp",
+            "es_rel": 0.923,
+            "fa_p": 0.995
+          },
+          {
+            "path": "park1/101EOSR5/R52_1035.CR3",
+            "tag": "sharp",
+            "es_rel": 0.847,
+            "fa_p": 0.97
+          },
+          {
+            "path": "park1/101EOSR5/R52_1036.CR3",
+            "tag": "sharp",
+            "es_rel": 0.872,
+            "fa_p": 0.997
+          },
+          {
+            "path": "park1/101EOSR5/R52_1037.CR3",
+            "tag": "sharp",
+            "es_rel": 1.349,
+            "fa_p": 0.996
+          },
+          {
+            "path": "park1/101EOSR5/R52_1038.CR3",
+            "tag": "sharp",
+            "es_rel": 0.791,
+            "fa_p": 0.993
+          },
+          {
+            "path": "park1/101EOSR5/R52_1039.CR3",
+            "tag": "unsure",
+            "es_rel": 0.961,
+            "fa_p": 0.582
+          },
+          {
+            "path": "park1/101EOSR5/R52_1040.CR3",
+            "tag": "unsure",
+            "es_rel": 0.748,
+            "fa_p": 0.688
+          },
+          {
+            "path": "park1/101EOSR5/R52_1041.CR3",
+            "tag": "unsure",
+            "es_rel": 0.962,
+            "fa_p": 0.583
+          },
+          {
+            "path": "park1/101EOSR5/R52_1042.CR3",
+            "tag": "unsure",
+            "es_rel": 0.709,
+            "fa_p": 0.46
+          },
+          {
+            "path": "park1/101EOSR5/R52_1043.CR3",
+            "tag": "unsure",
+            "es_rel": 0.781,
+            "fa_p": 0.691
+          },
+          {
+            "path": "park1/101EOSR5/R52_1044.CR3",
+            "tag": "soft",
+            "es_rel": 0.772,
+            "fa_p": 0.074
+          },
+          {
+            "path": "park1/101EOSR5/R52_1045.CR3",
+            "tag": "sharp",
+            "es_rel": 0.782,
+            "fa_p": 0.969
+          },
+          {
+            "path": "park1/101EOSR5/R52_1046.CR3",
+            "tag": "sharp",
+            "es_rel": 0.746,
+            "fa_p": 0.952
+          }
+        ],
+        "note": "Burst 226 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 9 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park30sep-b35",
+        "burst": 35,
+        "iso": 12800,
+        "folder": "park30sep",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park30sep/R52_0976.CR3",
+            "tag": "sharp",
+            "es_rel": 0.969,
+            "fa_p": 0.974
+          },
+          {
+            "path": "park30sep/R52_0977.CR3",
+            "tag": "sharp",
+            "es_rel": 0.93,
+            "fa_p": 0.932
+          },
+          {
+            "path": "park30sep/R52_0978.CR3",
+            "tag": "sharp",
+            "es_rel": 0.971,
+            "fa_p": 0.972
+          },
+          {
+            "path": "park30sep/R52_0979.CR3",
+            "tag": "unsure",
+            "es_rel": 0.822,
+            "fa_p": 0.465
+          },
+          {
+            "path": "park30sep/R52_0980.CR3",
+            "tag": "sharp",
+            "es_rel": 0.925,
+            "fa_p": 0.943
+          },
+          {
+            "path": "park30sep/R52_0981.CR3",
+            "tag": "sharp",
+            "es_rel": 0.94,
+            "fa_p": 0.96
+          },
+          {
+            "path": "park30sep/R52_0982.CR3",
+            "tag": "sharp",
+            "es_rel": 0.935,
+            "fa_p": 0.952
+          },
+          {
+            "path": "park30sep/R52_0983.CR3",
+            "tag": "unsure",
+            "es_rel": 0.876,
+            "fa_p": 0.696
+          },
+          {
+            "path": "park30sep/R52_0984.CR3",
+            "tag": "sharp",
+            "es_rel": 0.954,
+            "fa_p": 0.976
+          },
+          {
+            "path": "park30sep/R52_0985.CR3",
+            "tag": "unsure",
+            "es_rel": 0.955,
+            "fa_p": 0.673
+          },
+          {
+            "path": "park30sep/R52_0986.CR3",
+            "tag": "unsure",
+            "es_rel": 0.983,
+            "fa_p": 0.469
+          },
+          {
+            "path": "park30sep/R52_0987.CR3",
+            "tag": "likely",
+            "es_rel": 1.06,
+            "fa_p": 0.868
+          },
+          {
+            "path": "park30sep/R52_0988.CR3",
+            "tag": "soft",
+            "es_rel": 0.911,
+            "fa_p": 0.008
+          },
+          {
+            "path": "park30sep/R52_0989.CR3",
+            "tag": "likely",
+            "es_rel": 1.051,
+            "fa_p": 0.862
+          },
+          {
+            "path": "park30sep/R52_0990.CR3",
+            "tag": "sharp",
+            "es_rel": 1.125,
+            "fa_p": 0.974
+          },
+          {
+            "path": "park30sep/R52_0991.CR3",
+            "tag": "sharp",
+            "es_rel": 1.141,
+            "fa_p": 0.979
+          },
+          {
+            "path": "park30sep/R52_0992.CR3",
+            "tag": "sharp",
+            "es_rel": 1.065,
+            "fa_p": 0.905
+          },
+          {
+            "path": "park30sep/R52_0993.CR3",
+            "tag": "soft",
+            "es_rel": 0.964,
+            "fa_p": 0.14
+          },
+          {
+            "path": "park30sep/R52_0994.CR3",
+            "tag": "soft",
+            "es_rel": 0.938,
+            "fa_p": 0.235
+          },
+          {
+            "path": "park30sep/R52_0995.CR3",
+            "tag": "soft",
+            "es_rel": 0.964,
+            "fa_p": 0.08
+          }
+        ],
+        "note": "Burst 35 of park30sep as the viewer numbers it (field/burst.py group); 700 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 10 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b348",
+        "burst": 348,
+        "iso": 1600,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_3464.CR3",
+            "tag": "sharp",
+            "es_rel": 0.935,
+            "fa_p": 0.952
+          },
+          {
+            "path": "park1/101EOSR5/R52_3465.CR3",
+            "tag": "sharp",
+            "es_rel": 1.015,
+            "fa_p": 0.959
+          },
+          {
+            "path": "park1/101EOSR5/R52_3466.CR3",
+            "tag": "sharp",
+            "es_rel": 1.053,
+            "fa_p": 0.973
+          },
+          {
+            "path": "park1/101EOSR5/R52_3467.CR3",
+            "tag": "sharp",
+            "es_rel": 0.995,
+            "fa_p": 0.967
+          },
+          {
+            "path": "park1/101EOSR5/R52_3468.CR3",
+            "tag": "unsure",
+            "es_rel": 0.762,
+            "fa_p": 0.452
+          },
+          {
+            "path": "park1/101EOSR5/R52_3469.CR3",
+            "tag": "sharp",
+            "es_rel": 0.983,
+            "fa_p": 0.976
+          },
+          {
+            "path": "park1/101EOSR5/R52_3470.CR3",
+            "tag": "sharp",
+            "es_rel": 1.044,
+            "fa_p": 0.987
+          },
+          {
+            "path": "park1/101EOSR5/R52_3471.CR3",
+            "tag": "sharp",
+            "es_rel": 1.028,
+            "fa_p": 0.948
+          },
+          {
+            "path": "park1/101EOSR5/R52_3472.CR3",
+            "tag": "sharp",
+            "es_rel": 0.97,
+            "fa_p": 0.963
+          },
+          {
+            "path": "park1/101EOSR5/R52_3473.CR3",
+            "tag": "likely",
+            "es_rel": 0.984,
+            "fa_p": 0.898
+          },
+          {
+            "path": "park1/101EOSR5/R52_3474.CR3",
+            "tag": "sharp",
+            "es_rel": 0.985,
+            "fa_p": 0.959
+          },
+          {
+            "path": "park1/101EOSR5/R52_3475.CR3",
+            "tag": "likely",
+            "es_rel": 0.953,
+            "fa_p": 0.859
+          },
+          {
+            "path": "park1/101EOSR5/R52_3476.CR3",
+            "tag": "likely",
+            "es_rel": 0.928,
+            "fa_p": 0.852
+          },
+          {
+            "path": "park1/101EOSR5/R52_3477.CR3",
+            "tag": "likely",
+            "es_rel": 0.866,
+            "fa_p": 0.798
+          },
+          {
+            "path": "park1/101EOSR5/R52_3478.CR3",
+            "tag": "unsure",
+            "es_rel": 0.805,
+            "fa_p": 0.567
+          },
+          {
+            "path": "park1/101EOSR5/R52_3479.CR3",
+            "tag": "likely",
+            "es_rel": 0.887,
+            "fa_p": 0.867
+          }
+        ],
+        "note": "Burst 348 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 11 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park30sep-b67",
+        "burst": 67,
+        "iso": 10000,
+        "folder": "park30sep",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park30sep/R52_1214.CR3",
+            "tag": "sharp",
+            "es_rel": 0.844,
+            "fa_p": 0.991
+          },
+          {
+            "path": "park30sep/R52_1215.CR3",
+            "tag": "sharp",
+            "es_rel": 0.961,
+            "fa_p": 0.991
+          },
+          {
+            "path": "park30sep/R52_1216.CR3",
+            "tag": "sharp",
+            "es_rel": 1.01,
+            "fa_p": 0.994
+          },
+          {
+            "path": "park30sep/R52_1217.CR3",
+            "tag": "unsure",
+            "es_rel": 0.658,
+            "fa_p": 0.619
+          },
+          {
+            "path": "park30sep/R52_1218.CR3",
+            "tag": "sharp",
+            "es_rel": 0.809,
+            "fa_p": 0.92
+          },
+          {
+            "path": "park30sep/R52_1219.CR3",
+            "tag": "sharp",
+            "es_rel": 1.005,
+            "fa_p": 0.997
+          },
+          {
+            "path": "park30sep/R52_1220.CR3",
+            "tag": "sharp",
+            "es_rel": 0.949,
+            "fa_p": 0.988
+          },
+          {
+            "path": "park30sep/R52_1221.CR3",
+            "tag": "sharp",
+            "es_rel": 1.046,
+            "fa_p": 0.993
+          },
+          {
+            "path": "park30sep/R52_1222.CR3",
+            "tag": "sharp",
+            "es_rel": 0.984,
+            "fa_p": 0.995
+          },
+          {
+            "path": "park30sep/R52_1223.CR3",
+            "tag": "sharp",
+            "es_rel": 1.036,
+            "fa_p": 0.993
+          },
+          {
+            "path": "park30sep/R52_1224.CR3",
+            "tag": "sharp",
+            "es_rel": 1.04,
+            "fa_p": 0.993
+          },
+          {
+            "path": "park30sep/R52_1225.CR3",
+            "tag": "sharp",
+            "es_rel": 0.958,
+            "fa_p": 0.99
+          },
+          {
+            "path": "park30sep/R52_1226.CR3",
+            "tag": "sharp",
+            "es_rel": 0.948,
+            "fa_p": 0.984
+          },
+          {
+            "path": "park30sep/R52_1227.CR3",
+            "tag": "sharp",
+            "es_rel": 0.968,
+            "fa_p": 0.994
+          },
+          {
+            "path": "park30sep/R52_1228.CR3",
+            "tag": "sharp",
+            "es_rel": 0.914,
+            "fa_p": 0.996
+          },
+          {
+            "path": "park30sep/R52_1229.CR3",
+            "tag": "sharp",
+            "es_rel": 0.939,
+            "fa_p": 0.994
+          },
+          {
+            "path": "park30sep/R52_1230.CR3",
+            "tag": "sharp",
+            "es_rel": 0.927,
+            "fa_p": 0.993
+          },
+          {
+            "path": "park30sep/R52_1231.CR3",
+            "tag": "sharp",
+            "es_rel": 0.879,
+            "fa_p": 0.994
+          }
+        ],
+        "note": "Burst 67 of park30sep as the viewer numbers it (field/burst.py group); 700 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 12 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
+      },
+      {
+        "id": "park1-b246",
+        "burst": 246,
+        "iso": 400,
+        "folder": "park1",
+        "needs_user_grade": true,
+        "frames": [
+          {
+            "path": "park1/101EOSR5/R52_1288.CR3",
+            "tag": "sharp",
+            "es_rel": 1.005,
+            "fa_p": 0.959
+          },
+          {
+            "path": "park1/101EOSR5/R52_1289.CR3",
+            "tag": "sharp",
+            "es_rel": 1.07,
+            "fa_p": 0.944
+          },
+          {
+            "path": "park1/101EOSR5/R52_1290.CR3",
+            "tag": "likely",
+            "es_rel": 0.934,
+            "fa_p": 0.869
+          },
+          {
+            "path": "park1/101EOSR5/R52_1291.CR3",
+            "tag": "sharp",
+            "es_rel": 0.991,
+            "fa_p": 0.903
+          },
+          {
+            "path": "park1/101EOSR5/R52_1292.CR3",
+            "tag": "sharp",
+            "es_rel": 0.946,
+            "fa_p": 0.914
+          },
+          {
+            "path": "park1/101EOSR5/R52_1293.CR3",
+            "tag": "unsure",
+            "es_rel": 0.729,
+            "fa_p": 0.528
+          },
+          {
+            "path": "park1/101EOSR5/R52_1294.CR3",
+            "tag": "sharp",
+            "es_rel": 0.995,
+            "fa_p": 0.97
+          }
+        ],
+        "note": "Burst 246 of park1 as the viewer numbers it (field/burst.py group); 500 mm; the level flips between sharp and unsure or soft and back inside the burst (AF pulsing candidate). Picked for the user to grade by hand; ambiguity rank 13 (smaller distance between the es_rel and fa_p of the sharp and the unsure or soft frames ranks first)."
       }
     ]
   }

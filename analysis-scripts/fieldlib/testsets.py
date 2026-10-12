@@ -7,8 +7,8 @@ noise_bands(primary_only=True) -> list of dicts, one per band, in the manifest's
   note      the manifest's note for the band
   paths     absolute paths of the band's CR3 files: the primary frames, plus the extra frames when primary_only is false
 
-near_miss() -> list of dicts, one per burst of the manifest's near-miss set (bursts of the park30sep folder that the
-user named as candidates for AF pulsing and near misses), with the keys of noise_bands() plus
+near_miss() -> list of dicts, one per burst of the manifest's near-miss set (bursts that the user named as candidates for
+AF pulsing and near misses, and bursts waiting for a hand grade, marked needs_user_grade in the manifest), with the keys of noise_bands() plus
   burst     the burst id as the viewer numbers it (field/burst.py group: 1-based over the folder by capture time)
   tags      the tag of each frame in paths order (the af_field.py verdict, sharp or soft), or None where untagged
   es_rel    the burst-relative edge steepness of each frame, same order
