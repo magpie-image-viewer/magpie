@@ -476,6 +476,16 @@ With scores hidden (h) the view leaves out the decision (terms, `p`, level), but
 ## Merged model (RAW)
 
 Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width ([ALGORITHMS.md](ALGORITHMS.md)).
+### Merged model `merged11`: the RAW Box reads the shrunk grey
+
+`MODEL_V` `merged11` (2026-10-12, with `GATE_V` `g9` and `CACHE_V` `c10`) follows the RAW Box decode change (Box Shrink): the grey the library measures for `fa_p`, `fa_tile75` and `rb_noise_sigma` comes from the full CRX decode with the finest wavelet level shrunk by the frame's noise model, not from the pruned decode. Every RAW Box value moves (noise sigma median 2.69 against 2.21; `fa_p` median 0.28 against 0.10; `fa_tile75` median 0.21 against 0.15), so the main model is refitted by the `merged10` procedure (form, lambda 5, ISO >= 1600 fit rows, 835 usable rows of the 854 human-graded frames). The `LEVELS` cuts (0.67 / 0.34 / 0.10) and `J5` are kept.
+
+- Constants: bias 0.2804, `w_noise` 0.4315, `s0` 2.1004, `lo` -0.2109, `hi` 2.0895; Noise Ceiling `s0 * 2^hi` = 8.939 (16 of the 835 rows lie above it, as above 6.766 before). Weights (main, x Ln): `fa_p` 0.418, 0.157; `fa_tile75` 1.329, -0.672; `lum_r2post` 1.164, 0.084; `lum_z2_log10` 0.140, 0.282; `x_E` 0.065, 0.027. The box inputs carry more weight and `x_E` and `lum_z2_log10` less than in `merged10`.
+- Leave one burst out, against the same refit on the pruned RAW Box as the runtime computes it (paired, 1000-burst bootstrap): within-burst binary pair accuracy 0.927 against 0.919 (+0.008 [-0.000, +0.016]); ordinal +0.007 [+0.001, +0.016]; pooled AUC 0.919 against 0.914 (+0.004 [-0.005, +0.014]); top-1 0.906 against 0.938 (one burst). ISO 1600-5000 binary +0.011 [+0.001, +0.021]; ISO >= 6400 binary -0.004 [-0.038, +0.009], pooled -0.006 [-0.023, +0.005].
+- Near-miss set (the user's grades, 13 bursts, 200 frames, not in the fit): binary pair accuracy 0.846 against 0.815 (+0.031 [+0.013, +0.050]); pooled AUC 0.857 against 0.844; ISO >= 10000 binary +0.028 [+0.016, +0.042].
+- Levels: balanced accuracy over the four grades with the kept cuts 0.544 against 0.568 out of fold (-0.024 [-0.058, +0.011], not significant); a cut refit does not help out of fold (0.516). On park1 and park30sep 12 % of the frames change level (more of them lower than higher), and 134 of 8804 frames (120 of them at ISO >= 5000; 73 graded soft by the old model) become *noedge* or *overnoise*: the shrunk grey's higher noise sigma leaves the library no edge tile in some noisy boxes.
+- Details: `notes/2026-10-12-raw-signal-for-algos.md`, section 10.
+
 ### Merged model `merged10b`: levels refitted for the RAW-only p
 
 `MODEL_V` `merged10b` (2026-10-11) changes `merged.LEVELS` to 0.67 / 0.34 / 0.10 (≥ 0.67 *sharp*, ≥ 0.34 *likely*, ≥ 0.10 *unsure*, else *soft*); the p and the ranking are those of `merged10`. Reason: the `merged10` p sits differently from the `merged9n` p, and the old cuts left the *sharp* level under-filled (36 % of the 203 census frames changed level against `merged9n`, 41 lower and 22 higher). Method: the shipped procedure (`levels/levmodels.fit_cuts`, 41-quantile grid, balanced accuracy of the 4 x 4 level-by-grade table) on the 835 graded frames (user grades, human labels), cuts rounded from 0.673 / 0.344 / 0.099.
