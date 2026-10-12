@@ -22,7 +22,7 @@ from field import tjdec, sharp, focus_abs
 from hiso_combo import fit
 from anchor2_eval import auc
 
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 
 
 def meas(r):

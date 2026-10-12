@@ -39,7 +39,7 @@ from field import focus_abs  # noqa: E402
 
 CACHES = [os.path.join(REPO, 'field', 'park1', 'cache.json'), os.path.join(REPO, 'field', '_viewer', 'cache.json')]
 BACKUP_DIR = f'{PATHS.DATA}/cache_backup'
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 NAN = float('nan')
 INT_KEYS = ('fa_s_tiles', 'fa_s_obn', 'fa_s_bbn', 'fa_z_tiles', 'fa_s_mask', 'fa_s_bfn')
 

@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(REPO, 'analysis-scripts/sharp2'))
 from cands import gblur  # noqa: E402
 
 CACHE = f'{PATHS.DATA}/_sharp2_cache'
-RAWS = f'{PATHS.RAWS}/park1'
+RAWS = f'{PATHS.RAWS}/shoots/park1'
 T, M = 256, 24
 ISOS = (1600, 3200, 6400, 12800)
 

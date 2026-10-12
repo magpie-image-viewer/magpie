@@ -13,7 +13,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 ## Ground rules
 
 - **Never write raws.** No code may write, rename, touch or delete anything under the browsed roots. Test scripts must not either: no `touch` to force a re-analysis, no copies of CR3 files into `/home` (it is nearly full). If a test needs a changed file, use a copy on scratch storage outside the repository and outside `/home`.
-- **Never point tests at folders that hold blind-rating keys.** The rater folders under `$MAGPIE_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use `$MAGPIE_RAWS/park1` (the raws) as the test root.
+- **Never point tests at folders that hold blind-rating keys.** The rater folders under `$MAGPIE_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use `$MAGPIE_RAWS/shoots/park1` (the raws) as the test root.
 - **Do not touch the live viewer.** The user's viewer runs on port 8052 and writes `field/_viewer/` in the main checkout. Test on another port, with a scratch ratings file, preferably from a git worktree (which has its own `field/_viewer/`).
 - **Never copy into real folders in a test.** Every copy puts its folder into `cull_recent` in `config.json`. Run tests with `--state-dir` and use empty scratch folders on tmpfs as copy folders.
 - **Stop test processes by PID.** Record the PID when you start a test server or browser and kill that PID. Do not use `pkill -f` with a pattern, which can match other processes, including the live viewer.
@@ -72,7 +72,7 @@ Run from a git worktree, so that the test server writes its own `field/_viewer/`
 
 ```sh
 cp field/_viewer/ratings_user.csv /tmp/scratch/ratings_test.csv       # or start from an empty file
-python3 af_viewer.py $MAGPIE_RAWS/park1 \
+python3 af_viewer.py $MAGPIE_RAWS/shoots/park1 \
     --host 127.0.0.1 --port 8073 --ratings /tmp/scratch/ratings_test.csv -j 4 \
     2> /tmp/scratch/server.log &
 echo $!                                                                 # note the PID, kill it by PID later
@@ -179,7 +179,7 @@ Use a box on the subject of that frame (a candidate's `box` from `/api/trackcand
 
 ```sh
 B=http://127.0.0.1:8073
-D=$MAGPIE_RAWS/park1/100EOSR5
+D=$MAGPIE_RAWS/shoots/park1/100EOSR5
 curl -s "$B/api/tree" | head -c 300
 curl -s "$B/api/folder?d=$D" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["state"], r["done"], r["total"])'
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' "$B/api/thumb?p=$D/R52_6469.CR3"

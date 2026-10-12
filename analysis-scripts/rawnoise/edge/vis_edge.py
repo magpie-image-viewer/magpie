@@ -96,8 +96,8 @@ def draw(name, path, box, txt):
 
 def main():
     zones = [
-        ('R52_9726', os.path.join(RAWS, 'cam0929-card1', 'R52_9726.CR3'), (2304, 3116, 2560, 3372)),
-        ('R52_1761', os.path.join(RAWS, 'park30sep', 'R52_1761.CR3'), (256, 2092, 512, 2348)),
+        ('R52_9726', os.path.join(RAWS, 'shoots', 'cam0929-card1', 'R52_9726.CR3'), (2304, 3116, 2560, 3372)),
+        ('R52_1761', os.path.join(RAWS, 'shoots', 'park30sep', 'R52_1761.CR3'), (256, 2092, 512, 2348)),
     ] + pick_refs()
     txt = []
     for z in zones:

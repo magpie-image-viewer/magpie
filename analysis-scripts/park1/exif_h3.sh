@@ -3,7 +3,7 @@
 # Output: park/h3/exif_h3.tsv (dir/file, LensDriveWhenAFImpossible, AutoISO, BaseISO, MeasuredEV, MeasuredEV2, ExposureCompensation,
 #         CameraISO, MeteringMode, TargetExposureTime, CanonExposureMode, AFAssistBeam, EyeDetection, SubjectToDetect)
 : "${MAGPIE_RAWS:?set MAGPIE_RAWS (see analysis-scripts/_paths.py)}"
-cd "${MAGPIE_RAWS}/park1"
+cd "${MAGPIE_RAWS}/shoots/park1"
 P=${MAGPIE_RAWS}/park1-work/park
 for f in $P/part_??; do
   exiftool -fast -T -q -Directory -FileName -LensDriveWhenAFImpossible -AutoISO -BaseISO -MeasuredEV -MeasuredEV2 \

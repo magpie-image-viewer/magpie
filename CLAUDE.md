@@ -82,7 +82,7 @@ The full list is in `docs/getting-started/CONFIGURATION.md`. The most common:
 
 | Variable | Meaning |
 |---|---|
-| `MAGPIE_RAWS` | Root folder of the CR3 raws (read only). |
+| `MAGPIE_RAWS` | Root folder of the CR3 raws (read only). Layout: `shoots/<shoot>/` (park1, park30sep, cam0929-card1, stack0929), `testsets/`, `body-samples/`; `park1-work/`, `park1-blindkey/` and `checkpoints/` stay at the root. |
 | `MAGPIE_DATA` | Bulk data: models, caches, virtual environments. |
 | `MAGPIE_MODELS` | Detector model folder (default `$MAGPIE_DATA/_models`, else `<repo>/models`). |
 | `MAGPIE_SHARPLIB` | sharplib checkout, build folder or library file; `0` turns it off. |

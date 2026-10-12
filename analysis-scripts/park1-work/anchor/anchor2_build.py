@@ -31,7 +31,7 @@ from core import af_bird
 from field import tjdec, sharp
 import sharp2
 
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 VIEW = PATHS.SCRATCH
 KEY1 = f'{PATHS.RAWS}/park1-blindkey/anchor/anchor_key.csv'
 OUT_ITEMS = f'{PATHS.RAWS}/park1-work/anchor2_items'

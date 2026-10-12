@@ -23,7 +23,7 @@ from anchor2_eval import auc
 
 
 def s2(r):
-    head, jpg = af_bird.read_cr3(os.path.join(f'{PATHS.RAWS}/park1', r['dir'], r['file']))
+    head, jpg = af_bird.read_cr3(os.path.join(f'{PATHS.RAWS}/shoots/park1', r['dir'], r['file']))
     W, H, _ = tjdec.header(jpg)
     R, b = sharp.region((r['bx0'], r['by0'], r['bx1'], r['by1']), W, H)
     y = tjdec.decode_gray(jpg, R)

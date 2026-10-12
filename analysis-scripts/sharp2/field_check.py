@@ -27,7 +27,7 @@ import evalset  # noqa: E402
 
 SSD = PATHS.DATA
 SETS = {
-    'park1': ('field/park1/frames.csv', f'{PATHS.RAWS}/park1'),
+    'park1': ('field/park1/frames.csv', f'{PATHS.RAWS}/shoots/park1'),
     'gdrive': ('field/gdrive0924/frames.csv', f'{SSD}/field_gdrive0924'),
 }
 _G = None

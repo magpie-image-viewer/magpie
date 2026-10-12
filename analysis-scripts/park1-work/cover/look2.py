@@ -15,7 +15,7 @@ from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 from coverage import line_partner
 
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 PW = 560
 

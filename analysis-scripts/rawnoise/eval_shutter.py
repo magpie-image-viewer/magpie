@@ -22,7 +22,7 @@ out = []
 for r in sel:
     try:
         b = R.prepare(
-            os.path.join(os.path.join(os.environ.get('MAGPIE_RAWS', '.'), 'cam0929-card1'), r['file']),
+            os.path.join(os.path.join(os.environ.get('MAGPIE_RAWS', '.'), 'shoots', 'cam0929-card1'), r['file']),
             [float(v) for v in r['af_boxes'].split(';')[0].split(',')],
         )
     except Exception as e:  # noqa
