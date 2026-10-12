@@ -340,7 +340,7 @@
     }
 
     function showProg(s) {
-      $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+      $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames - (s.unregistered || 0)}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.gain && s.gain !== 1 ? ` · gain ×${s.gain}` : '');
       $('undo').disabled = !s.can_undo;
     }
 

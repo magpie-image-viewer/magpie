@@ -116,7 +116,7 @@ SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling 
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
-PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline')
+PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline', 'note')
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
 
@@ -1108,7 +1108,8 @@ class Manager:
             return []
 
     def _migrate(self):
-        """a picks.csv written before the part column existed gets the column (empty), the file replaced whole"""
+        """a picks.csv written before the part or note column existed gets the columns (empty), the file replaced whole. The
+        reason of a 'unratable' / 'ratable' row (older files kept it in the part column) moves to the note column"""
         try:
             with open(self.path, newline='', encoding='utf-8') as f:
                 rows = list(csv.reader(f))
@@ -1123,6 +1124,8 @@ class Manager:
             w.writerow(PICK_COLS)
             for r in rows[1:]:
                 d = dict(zip(old, r))
+                if d.get('pick') in MARKS and 'note' not in old:
+                    d['note'], d['part'] = d.get('part', ''), ''
                 w.writerow([d.get(c, '') for c in PICK_COLS])
             f.flush()
             os.fsync(f.fileno())
@@ -1159,13 +1162,13 @@ class Manager:
 
     def mark(self, key, how, why=''):
         """append the row 'unratable' (the content gate or the calibration says there is nothing to judge) or 'ratable'
-        (the user rates on anyway); why: the reason, in the part column"""
+        (the user rates on anyway); why: the reason, in the note column"""
         self._append(
             dict(
                 time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
                 burst=key,
                 pick=how,
-                part=why,
+                note=why,
                 pipeline=VERSION,
             )
         )
@@ -1314,7 +1317,7 @@ class Manager:
         if b.state == 'ready':
             cnt = b.counts()
             sol = b.solve()
-            fin = sum(1 for i in range(b.nf) if not b.ok[i] or b.frame_done(i, cnt, sol))
+            fin = sum(1 for i in range(b.nf) if b.ok[i] and b.frame_done(i, cnt, sol))
             out.update(
                 finished=fin,
                 unregistered=sum(1 for o in b.ok if not o),
@@ -1343,11 +1346,14 @@ class Manager:
         return self.next(sid)
 
     def go_on(self, sid):
-        """the user rates on after a failed calibration: the burst is marked ratable again, the pairs go on"""
+        """the user rates on after a failed calibration (or after skipping the burst): the burst is marked ratable again,
+        the pairs go on. An error dict before the calibration has failed"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
+            if b.calib_state() not in ('fail', 'skipped'):
+                return dict(error='the calibration has not failed')
             b.override, b.skipped = True, False
             if self.unratable(b.key):
                 self.mark(b.key, 'ratable', 'user')
