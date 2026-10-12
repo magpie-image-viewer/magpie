@@ -2716,6 +2716,10 @@
     }
 
     #lvtools button,
+    #ltools button[hidden] {
+      display: none;
+    }
+
     #ltools button {
       display: flex;
       align-items: center;
@@ -11144,6 +11148,7 @@
       if (S.mode === 'view') afPanel(vFrame()); else renderInfo(curFrame());
     }
     function bmGet(fr, src) {
+      if (!bmOn()) return undefined;   // measurements off: no request, no overlay
       src = src || bmSrc();
       const key = bmKey(fr, src);
       if (BM.cache.has(key) || BM.err.has(key)) return BM.cache.get(key);
@@ -11163,7 +11168,7 @@
       return undefined;
     }
     function bmDrawOver(ctx, g, fr) {
-      if (!BM.on || !fr || !scoresOn()) return;
+      if (!bmOn() || !BM.on || !fr || !scoresOn()) return;
       const key = bmKey(fr), d = bmGet(fr);
       if (!d) { mvNote(ctx, g, BM.err.has(key) ? 'Motion view: ' + BM.err.get(key) : BM.sent ? 'Motion view: measuring the tiles…' : 'Motion view: waiting…'); return; }
       if (d.subject_none) { mvNote(ctx, g, 'Motion view: ' + d.why + ' (Subject mode does not fall back to the AF box)'); return; }
@@ -11627,8 +11632,8 @@
       S.bmeter = { on: !!o.on, fill, total: +o.total || 0 };
       if (!!o.on === was) return;
       if (typeof helpBuild === 'function') helpBuild();
-      tbSync(); setRender();
-      if (S.mode === 'view') render();
+      bmReset(); tbSync(); setRender();
+      if (S.mode === 'view') { render(); if (vFrame()) afPanel(vFrame()); }
     }
     async function switchBmeter(on) {
       const [code, j] = await postJSON('/api/blurmeter', { on });
