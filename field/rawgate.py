@@ -669,7 +669,8 @@ def score_frames(df, uw=None):
     P(sharp) from its inputs with the missing ones at their medians; NaN for a frame with no RAW reading). Only cpp rows of
     single-box frames get one (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); the other rows keep the
     backend's own model (mg_p NaN, with mg_why saying why). uw: the user's fusion balance per RAW-noise band (field/fusion_user.py)
-    or None; it enters mg_p, mg_rank and the levels, not J5."""
+    or None; it enters mg_p, mg_rank and the levels, not J5. A set with its own level cuts also writes them in mg_cuts (None: LEVELS), which
+    cppmodel.box_level reads."""
     import numpy as np
     from field import cppmodel, diffraction, merged
 
@@ -733,4 +734,9 @@ def score_frames(df, uw=None):
         if m['model'] == 'J5':
             WHY[i] = merged.why_j5(feats, rawf, why)
     df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, RK
+    cuts = merged.cuts_of(uw)  # the user set's own level cuts (Model Weights page), else None: LEVELS
+    CUT = np.full(n, None, object)
+    if cuts != merged.LEVELS:
+        CUT[:] = [cuts] * n
+    df['mg_cuts'] = CUT
     return df
