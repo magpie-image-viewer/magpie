@@ -38,6 +38,7 @@ import time
 
 import numpy as np
 
+ENABLED = True  # the viewer sets it from its Motion switch (off by default there); the field tool always rates
 TILE = 192  # largest tile side, full-res px
 TILE_MIN = 48  # smallest tile side: a smaller tile holds too few edge pixels and lags
 MAX_PX = (

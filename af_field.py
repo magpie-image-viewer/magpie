@@ -115,9 +115,9 @@ def _init(tiles, backend=None):
     os.environ.setdefault('MAGPIE_ORT_THREADS', '1')
 
 
-def _work(p, raw=True):
+def _work(p, raw=True, blur=True):
     try:
-        return boxbackend.analyse(p, _TILES, _BACKEND, raw)
+        return boxbackend.analyse(p, _TILES, _BACKEND, raw, blur)
     except Exception as e:  # keep going; the row records the error
         return dict(
             file=os.path.basename(p),
@@ -127,13 +127,13 @@ def _work(p, raw=True):
         )
 
 
-def first_pass(pool, work, todo, folder, jobs, cancelled=None):
+def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True):
     """generator over the first pass of the files todo: yields (index into todo, finished row) in the order the
     rows are done. work(path, raw) is the pool worker (_work, or cr3compat.work); pool the process pool; jobs its
     worker count. Every frame runs its analysis and its RAW step as one task (work(path, True)): the RAW scoring
     needs no folder calibration, so the Noise Anchor pass that used to precede or overlap this one is gone. Only
     about jobs + 2 analyses are queued at a time (folder is kept for the callers). cancelled() true stops the pass (the queued tasks are dropped; CancelledError is
-    raised)."""
+    raised). blur False leaves the Blur Meter out of every row (the viewer's Motion switch)."""
     from collections import deque
     from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
 
@@ -147,7 +147,7 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None):
                 raise CancelledError
             while queue and len(futs) < window:
                 i = queue.popleft()
-                futs[pool.submit(work, todo[i], True)] = i
+                futs[pool.submit(work, todo[i], True, blur)] = i
             if not futs:
                 break
             done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)

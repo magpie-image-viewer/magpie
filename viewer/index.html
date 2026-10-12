@@ -78,6 +78,40 @@
       border-color: var(--sel);
     }
 
+    /* AutoSubject and its Detailed checkbox: two joined buttons that read as one control */
+    .subjgrp {
+      display: inline-flex;
+      flex: none;
+    }
+
+    .subjgrp button+button {
+      border-left-width: 0;
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .subjgrp button:first-child {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .subjgrp .cb {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      margin-left: 2px;
+      border: 1px solid var(--edge);
+      border-radius: 2px;
+      vertical-align: -1px;
+      line-height: 10px;
+      text-align: center;
+      font-size: 10px;
+    }
+
+    .subjgrp button.on .cb::after {
+      content: "\2713";
+    }
+
     select {
       background: var(--panel2);
       border: 1px solid var(--edge);
@@ -2682,6 +2716,10 @@
     }
 
     #lvtools button,
+    #ltools button[hidden] {
+      display: none;
+    }
+
     #ltools button {
       display: flex;
       align-items: center;
@@ -4782,11 +4820,11 @@
         </select></label>
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
-      <button id="t-aseed"
-        title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again.">AutoSubject</button>
-      <button id="t-detail"
-        title="Detailed subject: measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works on subjects selected by AutoSubject or T (Subject mode).">Detailed
-        subject</button>
+      <span class="subjgrp" id="t-subj"><button id="t-aseed"
+          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode).">AutoSubject</button><button
+          id="t-detail"
+          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode)."
+          role="checkbox" aria-checked="false">Detailed <span class="cb"></span></button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
@@ -4805,12 +4843,12 @@
           <use href="#ic-compare" />
         </svg>Compare</button>
       <button id="t-ltools" class="vonly"
-        title="Image tools: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
+        title="Image tools: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map; motion too when switched on in the settings). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-tools-hidden" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
+        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp); motion blur too when switched on in the settings) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info-hidden" />
         </svg>Info</button>
@@ -4820,7 +4858,7 @@
           <use href="#ic-full" />
         </svg>Full</button>
       <button id="t-more"
-        title="Options: Copy to folder, Edit EXIF rows; in the image view also Focus map, Blur scale, EXIF, Library, Motion, Dock, Strip, Focus distance, Fit">Options</button>
+        title="Options: Copy to folder, Edit EXIF rows; in the image view also Focus map, Blur scale, EXIF, Library, Motion (when on), Dock, Strip, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
@@ -5199,6 +5237,9 @@
       xshow: !!store0('xshow', false),
       // the experimental Pan Diff overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
       mvx: !!store0('mvx', false),
+      // the experimental Motion measurements (the Blur Meter: strip bars, badges, Motion view D; server, POST /api/blurmeter): off by default.
+      // fill: frames the server still rates after the switch went on
+      bmeter: { on: false, fill: 0, total: 0 },
       // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
       rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
       src: 'yolo',
@@ -5464,7 +5505,9 @@
     const SF = { on: true };
     // the AutoSubject setting (GET / POST /api/autoseedset, config.json auto_seed, default off): on, the Subject mode seeds
     // every burst without a selection by itself (the AS queue below); off, nothing seeds but T
+    const bmOn = () => S.bmeter.on;   // the Motion measurements are on (Settings, Experimental); off hides every motion reading except the panel's Disabled note
     const ASET = { on: false, busy: false };   // busy: a POST /api/autoseedset is in flight (set by the AutoSubject button)
+    getJSON('/api/blurmeter').then(j => setBmeter({ on: j.on })).catch(() => { });
     getJSON('/api/autoseedset').then(j => { if (!!j.on !== ASET.on) { ASET.on = !!j.on; asSetting(); } }).catch(() => { });
     getJSON('/api/subjfallback').then(j => { if (!!j.on !== SF.on) { SF.on = !!j.on; projectAll(); if (S.dir) refresh(); } }).catch(() => { });
     function projectFrame(f) {
@@ -5751,7 +5794,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         S.state = st.state; S.det = st.det;
-        setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
+        setBmeter(st.bmeter); setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         progress(st);
         fwSetBadge(!!st.fusion?.active); fwSettle(st);
         const settled = st.state !== 'running' && !reboxing(st);
@@ -5762,7 +5805,7 @@
             if (S.dir === d) applyDelta(r);
           } catch (e) { /* next poll retries */ }
         }
-        if (S.dir === d && busy(st)) pollDir(d); else if (S.dir === d) asKick();
+        if (S.dir === d && (busy(st) || (st.bmeter && st.bmeter.fill > 0))) pollDir(d); else if (S.dir === d) asKick();
       }, 700);
     }
     // pass 1 and the box re-run go straight into the activity area (act)
@@ -5789,7 +5832,7 @@
     }
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-      setOcc(r.occ); setParts(r.parts); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
+      setBmeter(r.bmeter); setOcc(r.occ); setParts(r.parts); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
       progress(r);
       if (r.fusion) fwSetBadge(!!r.fusion.active);
       for (const f of r.frames) S.frames.set(f.file, f);
@@ -6742,6 +6785,7 @@
     }
     // motion-blur row of the score block: level-coloured bar, px, level, direction arrow, and the exposure cap note
     function blurRow(fr, bare) {
+      if (!bmOn()) return '';
       let b = blurOf(fr), where = '';
       const ic = bare ? '' : iconBlur(11);
       if (S.rmode === 'sub') {     // Subject mode: the zone the Subject mode rates, read from the selection (no request)
@@ -6916,7 +6960,7 @@
         : free && asNoSubj(fr.burst) ? '<div class="note">Subject: no subject found in this burst (AutoSubject tried several frames). Press T to select one.</div>'
           : '<div class="note">No subject selected · T selects one</div>';
       const body = `<div class="rsub">Sharpness</div>${rkv(sharp)}` +
-        `<div class="rsub">Motion</div>${rkv([[src, motionCell(fr, onSub)]])}` +
+        `<div class="rsub">Motion</div>${rkv([[src, bmOn() ? motionCell(fr, onSub) : '<span class="note" title="Motion measurements are off: Settings, Experimental, Motion measurements">Disabled</span>']])}` +
         `<div class="rsub">Tracking</div>${trk.length ? rkv(trk) : noTrk}` +
         warnOf(fr, v, sub) +
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">Library view</button>`;
@@ -7065,7 +7109,7 @@
     }).join(' / ');
     function helpBuild() {
       $('#hkeys').innerHTML = HELP.map(([name, cls, rows]) => `<div class="hg${cls ? ' ' + cls : ''}"><h4>${esc(name)}</h4>` +
-        rows.map(([k, d, sc, more]) => `<div class="hr"><span class="hk" title="${esc(k)}">${hkKeys(k)}</span><span class="hd">${esc(d)}` +
+        rows.filter(r => r[0] !== 'D' || bmOn()).map(([k, d, sc, more]) => `<div class="hr"><span class="hk" title="${esc(k)}">${hkKeys(k)}</span><span class="hd">${esc(d)}` +
           (sc ? `<span class="sc">${sc}</span>` : '') + (more ? '<button class="hq" aria-expanded="false" title="More">?</button>' : '') + '</span>' +
           (more ? `<div class="hmore">${esc(more)}</div>` : '') + '</div>').join('') + '</div>').join('');
     }
@@ -7348,7 +7392,7 @@
       const rawStatus = { on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate || '');
       const head = [
         ['P(sharp)', fin(fr.fa_p) ? `${fmt(fr.fa_p, 3)} · ${esc(methodOf(fr).name)}${methodOf(fr).more ? ' (' + esc(methodOf(fr).more) + ')' : ''}` : undefined],
-        (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0, ' px')}${b.capped ? ' (limited by the 1/' + b.exp + ' s exposure; measured ' + fmt(b.meas, 0, ' px') + ')' : ''} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
+        !bmOn() ? ['Motion blur (Blur Meter)', 'Disabled'] : (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0, ' px')}${b.capped ? ' (limited by the 1/' + b.exp + ' s exposure; measured ' + fmt(b.meas, 0, ' px') + ')' : ''} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
         ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
         fin(fr.rb_noise_sigma) ? ['RAW noise σ (Fusion input)', `${fmt(fr.rb_noise_sigma, 2)} (the noise the Fusion Score weighs by; measured on the RAW of the AF box)`] : undefined,
         fr.raw_gated
@@ -7378,8 +7422,8 @@
         ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
         ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
         ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
-        ['Motion blur excess', fmt(fr.mb_ex, 3)],
-        ['Smear estimate', fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined],
+        ['Motion blur excess', bmOn() ? fmt(fr.mb_ex, 3) : 'Disabled'],
+        ['Smear estimate', bmOn() ? (fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined) : 'Disabled'],
       ];
       return sect('lib', 'Library numbers', kv([...head, ...det, ...lib, ...rest]),
         fin(fr.lib_noise_ref) ? `noise \u03c3 ${fmt(fr.lib_noise_ref, 2)}` : '');
@@ -8253,13 +8297,13 @@
     // hatching when unrated or too few tiles). The values are in the tooltips. `icons`: draw the focus and blur icons on the bars.
     // Hidden scores: grey stubs for the focus bar only.
     function sbBars(f, icons) {
-      const sc = scoresOn(), v = levelOf(f), bm = sc ? blurOf(f) : null;
+      const sc = scoresOn(), v = levelOf(f), bm = sc && bmOn() ? blurOf(f) : null;
       const fcol = sc && (fin(f.fa_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
       const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
       const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
       const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
       const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
-      const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
+      const bl = sc && bmOn() ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
       return `<div class="sb">${fb}${bl}</div>`;
     }
     function stripItemHTML(k) {
@@ -8270,7 +8314,7 @@
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
-      const bm = sc ? blurOf(f) : null;
+      const bm = sc && bmOn() ? blurOf(f) : null;
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
       return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
@@ -10817,6 +10861,7 @@
       hidTip(document.getElementById('t-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('lt-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('t-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
+      for (const id of ['lt-bm', 't-bm']) { const b = document.getElementById(id); if (b) b.hidden = !bmOn(); }   // no Motion buttons while the measurements are off
       on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
       const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
       if (ob) {
@@ -10827,6 +10872,7 @@
         ob.dataset.tip = `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.');
       }
       ratePaint(); on('t-aseed', ASET.on); on('t-detail', S.parts.on);
+      const dtb0 = document.getElementById('t-detail'); if (dtb0) dtb0.setAttribute('aria-checked', S.parts.on ? 'true' : 'false');
       const dtb = document.getElementById('t-detail');   // greyed and disabled while no part model is installed
       if (dtb) { hidTip(dtb, !S.parts.ok, 'No part model installed: run python launch.py --get-part-models first.'); dtb.disabled = !S.parts.ok; }
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
@@ -10890,8 +10936,8 @@
         b.querySelector('use').setAttribute('href', '#ic-' + nm + '-' + m);
         b.setAttribute('title', tip);
       };
-      set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
-      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
+      set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
+      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp)${bmOn() ? ', motion blur' : ''}) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
     }
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
@@ -10931,10 +10977,10 @@
         b = sb.d ? blurOf(sb.d) : null;
       }
       const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
-      const mo = !b ? '≋ –' : b.weak ? '≋ ?'
+      const mo = !bmOn() ? '' : !b ? '≋ –' : b.weak ? '≋ ?'
         : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
       el.innerHTML = `<div><i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''}</div>` +
-        `<div>${mo} · <span class="ps">${esc(how)}</span></div>`;
+        `<div>${mo}${mo ? ' · ' : ''}<span class="ps">${esc(how)}</span></div>`;
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); toast('Filmstrip: ' + (stripOn() ? 'on' : 'off') + '. W switches it.'); }
     function toggleLtools() {
@@ -11072,8 +11118,9 @@
     // on demand from the file, nothing cached in the rows); the frame's number is the one of the grid. Display only.
     const BM = { on: !!store.get('bmov', false), cache: new Map(), err: new Map(), key: null, timer: null, ctl: null, sent: false };
     const BM_WHY = { flat: 'no edge to measure', misfit: 'tile did not fit the model', cap: 'beyond the tile cap' };
-    const bmShown = () => BM.on && scoresOn();   // hidden with the levels (h): BM.on, the user's choice, is kept and comes back with them
+    const bmShown = () => bmOn() && BM.on && scoresOn();   // hidden with the levels (h): BM.on, the user's choice, is kept and comes back with them
     function bmToggle(open) {
+      if (!bmOn()) return;   // Motion measurements off: the D key and the buttons do nothing
       if (!scoresOn()) return toast('Motion view is hidden with the levels (h)');
       const on = open ?? !BM.on;
       if (on && S.mode !== 'view') return;
@@ -11101,6 +11148,7 @@
       if (S.mode === 'view') afPanel(vFrame()); else renderInfo(curFrame());
     }
     function bmGet(fr, src) {
+      if (!bmOn()) return undefined;   // measurements off: no request, no overlay
       src = src || bmSrc();
       const key = bmKey(fr, src);
       if (BM.cache.has(key) || BM.err.has(key)) return BM.cache.get(key);
@@ -11120,7 +11168,7 @@
       return undefined;
     }
     function bmDrawOver(ctx, g, fr) {
-      if (!BM.on || !fr || !scoresOn()) return;
+      if (!bmOn() || !BM.on || !fr || !scoresOn()) return;
       const key = bmKey(fr), d = bmGet(fr);
       if (!d) { mvNote(ctx, g, BM.err.has(key) ? 'Motion view: ' + BM.err.get(key) : BM.sent ? 'Motion view: measuring the tiles…' : 'Motion view: waiting…'); return; }
       if (d.subject_none) { mvNote(ctx, g, 'Motion view: ' + d.why + ' (Subject mode does not fall back to the AF box)'); return; }
@@ -11356,6 +11404,8 @@
       if (S.xshow) {
         const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
+        const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the AF panel and Library rows). It feeds no level and no score. Off: nothing is measured or shown and the AF panel says Disabled; on: the analysed frames are measured again in the background. Saved in the viewer config';
+        b += row('Motion measurements · blur<span class="xp">experimental</span>', '', sw(`data-bmeter="${S.bmeter.on ? 0 : 1}"`, S.bmeter.on, bt), bt);
         const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
@@ -11517,6 +11567,7 @@
         if (d.set === 'scores') { toggleScores(); return setRender(); }
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
         if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
+        if (d.bmeter) return switchBmeter(d.bmeter === '1');
         if (d.occ) return switchOcc(d.occ === '1');
         if (d.parts) return switchParts(d.parts === '1');
         if (d.nn) return switchNN(d.nn === '1');
@@ -11569,6 +11620,28 @@
       S.wrongpart = !!on;
       if (syncFilter()) return buildView(S.view[S.sel]?.file);
       refresh(); xfRender();
+    }
+    // the server's Motion measurements state (/api/folder, /api/status, GET /api/blurmeter): off hides every motion reading
+    // and the D key; fill is the number of analysed frames the server is still measuring after a switch on
+    function setBmeter(o) {
+      if (!o) return;
+      const was = S.bmeter.on, fill = +o.fill || 0;
+      if (fill > 0) act.set('motion', `measuring motion ${(o.total || 0) - fill}/${o.total || 0}`, ((o.total || 0) - fill) / Math.max(1, o.total || 1), 3);
+      else act.clear('motion');
+      if (!!o.on === was && fill === S.bmeter.fill) return;
+      S.bmeter = { on: !!o.on, fill, total: +o.total || 0 };
+      if (!!o.on === was) return;
+      if (typeof helpBuild === 'function') helpBuild();
+      bmReset(); tbSync(); setRender();
+      if (S.ready) refresh();   // grid thumbnails, filmstrip bars, panel and image
+    }
+    async function switchBmeter(on) {
+      const [code, j] = await postJSON('/api/blurmeter', { on });
+      if (code !== 200 || !j.ok) return toast(j.error || `Motion measurements: HTTP ${code}`, true);
+      setBmeter({ on: j.on, fill: 0, total: 0 });
+      toast(on ? 'Motion measurements on (experimental): the analysed frames are measured again in the background'
+        : 'Motion measurements off: no motion readings anywhere, and the first pass skips them');
+      if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     function setOcc(o) {
       if (!o || !!o.on === S.occ.on) return;

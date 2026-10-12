@@ -173,15 +173,16 @@ def describe(info):
 # ---- per frame ----
 
 
-def analyse(path, tile_dir=None, name='cpp', raw=True):
+def analyse(path, tile_dir=None, name='cpp', raw=True, blur=True):
     """one frame row from the C++ library (name is kept for the callers: always 'cpp'); row['box_backend'] is
     'cpp'. Raises SharplibMissing when the library does not load in this process. raw False leaves out the RAW
-    step (the RAW Box and the RAW Detail readings): the caller may run rawgate.add_to_row on the returned row later"""
+    step (the RAW Box and the RAW Detail readings): the caller may run rawgate.add_to_row on the returned row later.
+    blur False leaves the Blur Meter out (fastframe.analyse)"""
     from field import cppbox, cppmodel, fastframe
 
     if cppbox.load() is None or not cpp_enabled():
         raise SharplibMissing(f'the C++ library does not load in this process ({cppbox.error})\n{BUILD_HELP}')
-    row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row)
+    row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row, blur=blur)
     if raw and row.get('af_mode') == 'single' and 'error' not in row:
         from field import rawgate  # the merged model's RAW readings (every CR3 frame, no noise gate)
 

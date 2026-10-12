@@ -393,12 +393,12 @@ def image_or_placeholder(path, head=None):
     return placeholder_jpeg(lines), False
 
 
-def work(p, raw=True):
+def work(p, raw=True, blur=True):
     """pool worker for the viewer: af_field._work, and for a CR3 it could not analyse the error row enriched
     by meta_row (still an error row: cached as such, never scored)"""
     import af_field
 
-    r = af_field._work(p, raw)
+    r = af_field._work(p, raw, blur)
     if 'error' in r and p.lower().endswith('.cr3'):
         try:
             r = meta_row(p, r)

@@ -101,7 +101,7 @@ from field import (
     orf,
     tjdec,
 )  # noqa: E402
-from field import blurscale  # noqa: E402
+from field import blurmeter, blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
 from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import lensfloor  # noqa: E402
@@ -342,6 +342,13 @@ def set_occ_reject(on):
     """switch the Subject mode's occluder tile rejection (subject_cpu.REJECT) in this process; the burst
     tracker's subject measurement carries it in its version"""
     subject_cpu.REJECT = bool(on)
+
+
+def set_blur_meter(on):
+    """switch the Motion measurements (the Blur Meter, field/blurmeter.py) in this process: off skips the rating in
+    the first pass, the burst tracker's measurement and GET /api/blur (blurmeter.ENABLED, and the blur argument of the
+    first pass workers)"""
+    blurmeter.ENABLED = bool(on)
 
 
 def set_parts(on):
@@ -1961,6 +1968,9 @@ class Store:
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
+        # Motion measurements (Blur Meter): experimental, off until switched on in the settings page (config.json blur_meter,
+        # POST /api/blurmeter)
+        set_blur_meter(bool(load_config().get('blur_meter', False)))
         # Part Stage: off until switched on (the Detailed subject top-bar button, or the settings page; config.json part_stage)
         set_parts(bool(load_config().get('part_stage', False)))
         t0 = time.time()
@@ -2346,6 +2356,62 @@ class Store:
             ms = (time.time() - t0) * 1e3 / n
             print(f'{d}: {n} cached rows got the R5 Mark II tags ({ms:.1f} ms per frame)', file=sys.stderr)
 
+    def _blur_fill(self, d, st):
+        """lazy pass of the Motion switch: while it is on, the cached rows of this folder that the first pass left
+        without the Blur Meter (blur_skip: it ran while the switch was off) get the blur_* columns. Each frame is
+        decoded again at its AF box crop (fastframe.blur_row, the rating the first pass would have made) on a few
+        threads; the rows go to the viewer's own cache and the folder is re-scored while they arrive. st['blurfill']
+        holds done / total for the page's activity line. One pass per folder at a time; it stops when the switch goes
+        off again."""
+        if not blurmeter.ENABLED or st.get('blurfill_run'):
+            return
+        with self.lock:
+            todo = [
+                (p, s)
+                for p, s in zip(st['paths'], st.get('sigs_now') or [])
+                if isinstance(self.cache.get(s), dict) and self.cache[s].get('blur_skip')
+            ]
+        if not todo:
+            return
+        st['blurfill_run'] = True
+        st['blurfill'] = dict(done=0, total=len(todo))
+        t0, t_save = time.time(), time.time()
+        try:
+            with ThreadPoolExecutor(min(4, self.jobs)) as ex:
+                futs = [ex.submit(fastframe.blur_row, p) for p, _ in todo]
+                for (p, s), f in zip(todo, futs):
+                    if self.closing or st.get('cancel') or not blurmeter.ENABLED:
+                        for g in futs:
+                            g.cancel()
+                        break
+                    try:
+                        x = f.result()
+                    except Exception:
+                        x = None  # a frame that cannot be rated stays without a reading and is not tried again
+                    with self.lock:
+                        r = self.cache.get(s)
+                        if r is not None:
+                            if x:
+                                r.update(x)
+                            r.pop('blur_skip', None)
+                            self.own[s] = r
+                    st['blurfill']['done'] += 1
+                    st['dirty'] = True
+                    if time.time() - t_save > SAVE_EVERY:
+                        self.save()
+                        t_save = time.time()
+            self.save()
+            print(
+                f"{d}: {st['blurfill']['done']} frames got the Blur Meter ({(time.time() - t0) * 1e3 / max(1, st['blurfill']['done']):.0f} ms per frame)",
+                file=sys.stderr,
+            )
+        except Exception:
+            traceback.print_exc()
+        finally:
+            st['blurfill'] = None
+            st['blurfill_run'] = False
+            st['dirty'] = True
+
     def close(self):
         """stop every pass and free the worker processes at exit: mark the store closing, flag each folder's pass
         cancelled, shut the box pool down without its queued frames and end its workers (SIGTERM, then SIGKILL after
@@ -2418,6 +2484,7 @@ class Store:
                     d,
                     self.jobs,
                     cancelled=lambda: st.get('cancel'),  # reset_focus: the rows and this state are dropped
+                    blur=blurmeter.ENABLED,
                 )
                 for k, r in rows:
                     p, s = todo[k]
@@ -2456,6 +2523,7 @@ class Store:
             self._backfill(d, st)
         except Exception:
             traceback.print_exc()
+        self._blur_fill(d, st)
         self._refresh(d, st, stale)
 
     # ---- re-analyse cached rows of a removed box backend or an older library model in the background ----
@@ -2482,7 +2550,16 @@ class Store:
         print(f"{d}: re-analysing {len(todo)} cached frames with the {self.box['name']} box features", file=sys.stderr)
         try:
             pool = self._box_pool()
-            for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
+            for (p, s), r in zip(
+                todo,
+                pool.map(
+                    cr3compat.work,
+                    [p for p, _ in todo],
+                    [True] * len(todo),
+                    [blurmeter.ENABLED] * len(todo),
+                    chunksize=2,
+                ),
+            ):
                 if self.closing or st.get('cancel'):
                     break
                 with self.lock:
@@ -2564,6 +2641,17 @@ class Store:
         subject measurement (track_burst), whose version carries it, so a track made before is found again"""
         set_occ_reject(on)
         update_config(occluder_reject=subject_cpu.REJECT)
+
+    def set_blur(self, on):
+        """switch the Motion measurements (Blur Meter) on or off (kept in config.json). On: every open folder starts the
+        lazy fill of its rows that lack the readings (_blur_fill), the shown folder first because the page opened it last
+        is not known here, so all of them, one thread each. Off: the running fill stops and nothing is rated any more"""
+        set_blur_meter(on)
+        update_config(blur_meter=blurmeter.ENABLED)
+        if blurmeter.ENABLED:
+            for d, st in list(self.folders.items()):
+                if st.get('state') == 'done':
+                    threading.Thread(target=self._blur_fill, args=(d, st), daemon=True).start()
 
     def set_parts(self, on):
         """switch the Part Stage on or off (kept in config.json): its version is in the stamp of a
@@ -4021,6 +4109,10 @@ class H(BaseHTTPRequestHandler):
                     box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                bf = st.get('blurfill')
+                out['bmeter'] = dict(
+                    on=blurmeter.ENABLED, fill=(bf['total'] - bf['done']) if bf else 0, total=bf['total'] if bf else 0
+                )
                 out['parts'] = dict(on=parts.ENABLED, ok=parts.available(), models=parts.installed())
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
                 out['levels'] = list(
@@ -4110,6 +4202,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(on=subject_af_fallback()))
             if u.path == '/api/autoseedset':
                 return self.json(dict(on=auto_seed_setting()))
+            if u.path == '/api/blurmeter':
+                return self.json(dict(on=blurmeter.ENABLED))
             if u.path == '/api/marks':
                 return self.get_marks(q)
             if u.path == '/api/ratings':
@@ -4197,6 +4291,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_occluder()
             if urlparse(self.path).path == '/api/parts':
                 return self.post_parts()
+            if urlparse(self.path).path == '/api/blurmeter':
+                return self.post_blurmeter()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
             if urlparse(self.path).path == '/api/engine':
@@ -4324,6 +4420,8 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        if not blurmeter.ENABLED:
+            return self.json(dict(error='Motion measurements are off (Settings, Experimental)'), 409)
         want = 'subject' if q.get('src') == 'subject' else 'af'
         region, label = None, 'AF box'
         if want == 'subject':
@@ -6023,6 +6121,20 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         STORE.set_occ(q['on'])
         return self.json(dict(ok=True, on=subject_cpu.REJECT))
+
+    def post_blurmeter(self):
+        """POST /api/blurmeter {on}: switch the experimental Motion measurements (the Blur Meter) on or off"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        STORE.set_blur(q['on'])
+        return self.json(dict(ok=True, on=blurmeter.ENABLED))
 
     def post_parts(self):
         """POST /api/parts {on}: switch the Part Stage (eye, head, body of the subject) on or off; 409 when
