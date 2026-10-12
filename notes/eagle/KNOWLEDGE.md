@@ -495,7 +495,48 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 - RAW Edge Width as an absolute disc (4 s) is off the user's px scale: on the 854 set, graded-sharp frames have a median
   of 4.4 px. Not usable as a hard cap.
 
+## 5k. Sharpest Region and Registered Spectral Ratio (eagle 2026-10-12; `notes/2026-10-12-sharpest-region.md`)
+
+- Whole-frame map (RAW Edge Width energies per 16 x 16 half-px block, 256 px tiles, checkerboard split: select on one
+  block parity, read on the other). Synthetic dead leaves through pixel box + 4-spot OLPF (d 1) + Gaussian 0.45 + disc D,
+  ISO 400, 512 px pooled (checked): s 0.765 / 0.862 / 1.087 / 1.403 / 1.780 / 2.575 at D 0 / 1.5 / 3 / 4.5 / 6 / 9;
+  D_hat = 4 sqrt(s^2 - s(0)^2) 1.59 / 3.09 / 4.70 / 6.43 / 9.79. Quadrature model s^2 = s0^2 + (D/4)^2 holds within 3-8 %;
+  dead-leaves p reads 1.05.
+- Real feather texture is OFF the profile family: sharpest regions of R52_0961 / 0962 (ISO 10000) read L1 1.03 / 0.99,
+  L2 0.52 / 0.65 (step max L1 0.84 with L2 0.69; p 1 texture L2 about 1.4). The solve clips to s 0.40 (table floor) on
+  sharp AND soft frames: the cause of x_E at its floor on burst 46. Not shared noise: fine-scale G1 x G2 cross on
+  no-core tiles -0.02 / +0.007 of auto (z -2.5 / +1.0). A sharpest-tile search maximises L1 and finds such content first.
+- With an on-model gate (p >= 0.45, s inside the table) burst-46 readings are noisy (se 0.11-0.9 log2 per region) and
+  do not separate the user's soft frames 0962-0964 (**human**) from 0961; the whole-frame region lies below the AF box on
+  15 of 22 frames.
+- Registered Spectral Ratio (two frames, same patch): R = C_X / C_Y of the G1 x G2 cross power (scene and noise bias
+  cancel; patch shift cancels in F1 conj F2), fit ln k + 2 ln |2 J1(pi D f) / (pi D f)|. Real known disc on R52_0961:
+  1.5 / 3 / 6 read 1.50 / 3.00 / 5.95 (checked). Synthetic 256 half-px patch, 4 seeds: ISO 400 D 1.5 0.70 +- 0.72, 3 2.75
+  +- 0.24, 6 5.85 +- 0.14; ISO 3200 3 1.85 +- 1.23, 6 5.43 +- 0.50; ISO 12800 6 4.56 +- 1.55. The 1.5 px Sharp step is not
+  resolvable from one patch pair at any ISO; biased low at low SNR. Narrow-band content gives no reading.
+- Burst 46 belly patch vs 0961: 0962 5.5, 0963 6.45, 0965 6.8 px (NCC 0.85-0.91); wing patch inconsistent (motion);
+  frames after the bird moved NCC about 0. Needs the same part, rigid NCC >= 0.8.
+- Sharp-limit size (derived, f/7.1, R5 Mark II, s0 0.65 without Airy): in focus s 0.75, Sharp limit 0.84 (+0.16 log2),
+  Slight limit 1.06 (+0.50), Soft 1.67 (+1.15).
+- Comparison-crop shrink (a trous B3, d' = d max(0, 1 - k v / E_loc), synthetic, single plane): finest level kept at ISO
+  12800 k 0.5 / J 2 0.71 (dead leaves) / 0.58 (fine texture); k 1 / J 3 0.46 / 0.23. ISO leak without noise equalisation
+  total (proxy 0.00 or 1.00 by shrink strength); with equalisation 0.29 / 0.42 (24 seeds, 0.50 = none).
+- Bradley-Terry + known-blur anchors, simulated observer (75 % at a 0.35 log2 step, a guess): 10 judgements per frame
+  give median error x1.12 in D, rank rho 0.95, grade agreement 0.80; 6 per frame x1.16 / 0.93 / 0.67.
+- Human sets, within-burst binary pair accuracy (**human**), Method A gated region: 854 whole frame 0.553 [0.490, 0.636],
+  in AF box +1 tile 0.610 (m11 0.927; ISO >= 6400 box 0.700 vs 0.915); near-miss 0.564 / 0.646 (m11 0.846). Region
+  touches the AF box on 548 of 1035 frames. Region widths by v2 grade overlap (sharp 0.87, slight 0.91 px). KILLED as a
+  frame reading.
+- Registered Spectral Ratio on near-miss bursts, all pairs inside each burst on the AF-box patch (384 px, NCC >= 0.8, no
+  reference): 0.813 [0.748, 0.919] vs m11 0.944 on the same 411 pairs (-0.131 [-0.186, -0.058]), coverage 0.72; mean
+  signed relative disc by v2 grade sharp -0.92, slight +2.05, soft +6.46 px (n 102 / 37 / 4): monotone and on the
+  user's px scale.
+- Cost: whole-frame map numpy 13-17 s per 45 MP frame per core; full decode 0.12-0.38 s; region pick 0.35-0.65 s.
+
 ## 6. Open questions
+
+- The user's pairwise discrimination step W (log2 D at 75 %) and whether 1.5 px is visible to him on 100 % crops:
+  measure on capture Set 1 known pairs before sizing rating rounds (2026-10-12, sharpest region note 7.2).
 
 - Sensor-anchored levels: refit the Blur Estimate LOBO on v2 grades and collect 30+ v2 soft / very soft grades to
   calibrate the Slight and Soft limits in px (2026-10-12, burst 46).
