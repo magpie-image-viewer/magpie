@@ -49,7 +49,7 @@ def _binding(lib):
         _V['ok'] = hasattr(lib, 'crxfast_viewpass')
         if _V['ok']:
             try:
-                imgapi.check_struct(lib, 'crxfast', 4, _Params)  # CRXFAST_STRUCT_VIEWPASS_PARAMS
+                imgapi.check_struct(lib, 'crxfast', 5, _Params)  # CRXFAST_STRUCT_VIEWPASS_PARAMS
             except imgapi.ImgError:
                 _V['ok'] = False
                 return False
