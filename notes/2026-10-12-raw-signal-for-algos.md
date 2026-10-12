@@ -231,3 +231,103 @@ for a verdict. These bursts are a good regression set once the user grades them.
 - Guesses: why the CA alignment loses; that a shared decode window makes the shrink nearly free; the LL-only decode cost.
 
 Processes: one background chain (PID 1417283: nearmiss, testsets, 854 runs) and the foreground probes; all exited.
+
+## 8. Follow-up: the finest CRX level itself as the detail signal of the tile readings
+
+Request (user, through magpie): instead of dropping the finest CRX wavelet level (PRUNE_HF), isolate only that level (L0)
+and feed it to the tile algorithms (RAW Box, No-Edge Rule tiles, Noise Ceiling) as the detail signal.
+
+Labels: 854 set, **human** grades (835 rows, 47 bursts, the same `qlib` protocol as section 1). Near-miss set
+(`testsets.near_miss()`, 16 bursts, 255 frames with one AF box): **model** labels (the af_field.py runtime level of each
+frame: sharp 3, likely 2, unsure 1, soft 0; a JPEG-based model verdict, so JPEG-derived box readings are favoured by
+construction) for all 16 bursts, and **agent** labels (eagle's own eye on 100 % JPEG crops) for 5 bursts: park30sep b23,
+b34, b45 (section 6), b35 (soft 0986, 0993-0995; slight 0985, 0987-0989) and park1 b226 (soft 1040-1044; slight 1039).
+13 bursts await the user's grades.
+
+Code: `notes/eagle/proto/2026-10-12-raw-signal.py` section F (`finest_level_features`, `detect_q`, `quant_noise_power`,
+`frac_shift`, `test_finest`), runner `2026-10-12-finest-level-run.py`, metrics `2026-10-12-finest-level-eval.py`. Scratch:
+`fl_854.csv`, `fl_nearmiss16.csv`, `eval_fl_854.txt`.
+
+### 8.1 Readings
+
+Per Bayer green plane, one 5/3 level gives L0 (HL, LH, HH, one coefficient per 4 sensor px); a second level on LL gives L1.
+Tiles of 16 x 16 L0 coefficients (64 sensor px) over the AF box plus 16 px. Per tile:
+- (a) `a`: auto L0 energy of G1 and G2 minus its noise expectation, over the tile's LL variance. The expectation per
+  coefficient is E[Q(n)^2] for n ~ N(0, (a m + b) g) under mid-tread rounding with the C-RAW step q of that sub-band
+  (q from the coefficient comb of a 512 x 512 window at the box; 854 set: q HL median 40, HH 64, a comb on every frame).
+  Checked: the quantised expectation matches simulation (q 40, sd 10 / 40: 72.8 / 1733 vs 73.1 / 1734).
+- (b) `b`: cross energy X0 = sum d_G1 d_G2 over the three L0 bands. `b0` at the same coefficient index (G2 is half a plane
+  px off along both axes); `b1` with G2 Fourier-shifted onto the G1 grid first (the shift keeps G2's noise independent of
+  G1). Noise-free in expectation; its z uses var = sum (a m + b)_G1 (a m + b)_G2 g^2.
+- (c) `c`: L0 over L1 per tile: auto noise-corrected (`c_auto`) and cross (`b1` ratios are X0 / X1).
+- Box statistics: q75 over tiles whose L1 cross z >= 4 (`_q75`), energy-weighted totals over those tiles (`_tot`), totals
+  over all tiles (`_all`), and q75 over tiles with z >= 2 (`_z2`).
+- L1 white-noise gains are not the product of the 1-D gains (the LL band is not white): HL / LH 0.580, HH 1.785 (sum of
+  squared impulse responses; white-noise simulation 0.576-0.597, 1.80). **Checked numerically.**
+
+Synthetic (T4 / high-SNR check, 30 random blurred steps, 512 x 512, 4 seeds; **checked numerically**):
+- noise free: every reading falls monotonically with blur: b1_q75 -0.12 / -0.22 / -0.38 / -0.49 / -0.50 at s 0.75 / 1.0
+  / 1.5 / 2.0 / 3.0 sensor px; c_auto_q75 -0.07 ... -0.51; a_q75 -1.10 ... -2.47 (widest range). The L0 / L1 ratios saturate
+  at s >= 2 (both bands are then mostly empty).
+- The first version had the G2 shift sign reversed (one plane px misalignment): b1 was then non-monotone. Fixed before
+  the real runs.
+- With noise: a 64 px tile reaches L1 cross z >= 4 only at step contrast / noise sd above about 3; at 1.3 (ISO 3200 in
+  the synthetic scene) no tile qualifies. Tile-level L0 readings carry the same information limit as the edge readings
+  (KNOWLEDGE 5a).
+
+### 8.2 Results, 854 set (human grades)
+
+Univariate, within-burst binary pair accuracy (pooled AUC), all rows; shipped references: pruned RAW Box fa_p 0.743
+(0.781), tile75 0.749 (0.734), RAW Detail r2post 0.899 (0.878):
+- c_auto_tot (L0 / L1, noise- and quantisation-corrected, selected tiles): 0.914 (0.879); vs fa_p +0.171 [+0.107, +0.198];
+  vs r2post +0.014 [-0.020, +0.033].
+- c_auto_q75 0.889 (0.848); c_auto_all 0.906 (0.846).
+- a_q75 0.877 (0.813), vs fa_p +0.134 [+0.046, +0.182].
+- b1_tot 0.889 (0.851); b1_q75 0.840 (0.828); b1_all 0.875 (0.829).
+- b0 (no G2 shift): 0.659-0.741 (0.657-0.707): the sampling offset must be handled.
+- ISO 1600-5000: c_auto_tot 0.920, a_q75 0.906, r2post 0.900, fa_p 0.740. ISO >= 6400: c_auto_tot 0.881, b1_tot 0.885,
+  a_q75 0.728, r2post 0.894, fa_p 0.757.
+- No selected tile (no-edge analogue, z1 >= 4): 7 of 835 frames (pruned box without an edge tile: 1; shrink box: 2).
+
+Fusion Score (merged10 form, leave one burst out), binary pair accuracy / pooled AUC vs shipped merged10 inputs (0.918 / 0.914):
+- box inputs replaced by two L0 readings: (b1_q75, a_q75) -0.009 [-0.037, +0.013] / -0.038 [-0.110, +0.007];
+  (b1_q75, b1_tot) -0.007 / -0.030; (a_q75, c_auto_q75) -0.002 [-0.032, +0.020] / -0.036; z2 selection -0.008 / -0.038.
+- one L0 reading added as a sixth input: a_q75 +0.001 / +0.001; c_auto_q75 +0.003 [-0.017, +0.017] / +0.004; b1_all +0.000 /
+  +0.001; b1_q75 -0.008 / -0.001. ISO >= 6400: a_q75 -0.016, b1_q75 -0.017 binary.
+- added to the shrink box (section 1): shrink box alone +0.009 [+0.000, +0.016]; + a_q75 +0.005; + b1_q75 +0.002.
+
+Why: L0 / L1 of the 5/3 transform of a Bayer plane covers about 0.125-0.25 over 0.0625-0.125 cycles per sensor px, the same
+two bands as RAW Detail's B2 / REF ratio. The L0 readings are a second, tile-wise measurement of the RAW Detail quantity.
+They rank well alone, but the Fusion Score already holds that information; what the RAW Box adds to the Fusion Score is
+local steepness against contrast and tile coverage, and replacing it with L0 energy removes that (pooled AUC -0.03).
+
+### 8.3 Near-miss set (model and agent labels, not human)
+
+Sharp-vs-soft pairs and ordinal pairs within bursts; model labels over 16 bursts (87 / 1034 pairs), own-eye agent labels
+over 5 bursts (204 / 338 pairs):
+- RAW Detail r2post: 1.000 / 0.904; eye 1.000 / 0.911.
+- a_q75: 0.977 / 0.871; eye 0.990 / 0.861. c_auto_q75: 0.816 / 0.791; eye 0.995 / 0.876. c_auto_tot: 0.908 / 0.769; eye
+  0.975 / 0.873. b1_q75: 0.828 / 0.773; eye 0.975 / 0.843. b0_tot: 0.805 / 0.597.
+- RAW Box fa_p pruned 0.943 / 0.603; eye 0.961 / 0.820. Shrink: fa_p 0.977 / 0.663, tile75 0.966 / 0.855; eye 0.975 / 0.817.
+Reading: on these bursts the L0 readings beat the RAW Box as a ranking signal and stay below RAW Detail; the same order as on
+the 854 set.
+
+### 8.4 Decode cost
+
+- The finest level is what PRUNE_HF skips: its entropy decoding is the bulk of the full-vs-pruned difference (box on one
+  thread: full 37.5 ms vs pruned 18.8 ms, raw-first timings; whole frame 54-63 ms vs 25 ms on 8 threads, perf note).
+- The inverse transform is small: the RAW view profile (8 threads) puts the CRX entropy decoders at 45 % of all samples
+  (decodeLineNoRefPrevLine 35 %, decodeLineIQ 10 %) and idwt at 5 %. Reading the L0 coefficients without the inverse
+  transform therefore saves about a tenth of the decode (estimate: about 3-4 ms per box on one thread), not the
+  full-vs-pruned gap. Not measured in crxfast; my in-run timings (12 workers x 8 threads, contended) are not usable.
+- The cross reading b1 needs G2 on the G1 grid; the only exact way is a spatial (Fourier) shift, so it needs the plane in
+  the pixel domain anyway. The coefficient-domain shortcut b0 fails (0.66-0.74).
+- Feature cost: 13.6 ms per box median in numpy (C++ estimate a few ms).
+
+### 8.5 Verdict
+
+Kill rule (section 3A): Fusion binary pair accuracy at least +0.008 over merged10b with the CI lower bound >= 0, and no ISO
+band with at least 10 bursts losing more than 0.01 pooled AUC. Every L0-as-detail variant fails: as box replacement -0.002 to
+-0.009 binary and -0.030 to -0.038 pooled; as an added input -0.008 to +0.003. **Kill it as a Fusion input.** Keep the
+shrink box (section 1). The L0 ratio (c_auto_tot, univariate within-burst 0.914) is worth a note as a cheap tile-wise twin of
+RAW Detail, for example to show where in the box the fine detail sits, but it adds nothing to the score.

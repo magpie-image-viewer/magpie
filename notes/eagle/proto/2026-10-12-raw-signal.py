@@ -635,3 +635,220 @@ if __name__ == '__main__':
         test_shrink(rng)
         test_ca(rng)
         test_edge(rng)
+
+
+# ===================================================================== F. finest CRX level as the detail signal ========
+# Follow-up (2026-10-12): instead of dropping L0 (PRUNE_HF) or shrinking it, read it directly, per tile, as the detail
+# signal of the box. Tiles are TILE_L0 x TILE_L0 L0 coefficients (one L0 coefficient = 2 plane px = 4 sensor px).
+# Readings per tile:
+#   a  auto energy of G1 and G2 at L0 minus the noise-model expectation (C-RAW quantisation included), over the tile's
+#      coarse (LL) variance: noise-corrected fine energy relative to local contrast
+#   b  cross energy X0 = sum d_G1 d_G2 over HL, LH, HH at L0 (noise-free in expectation: the two planes have independent
+#      noise); 'b0' at the same coefficient index (G2 half a plane px off along both axes, a fixed geometric attenuation),
+#      'b1' with G2 Fourier-shifted onto the G1 grid before the transform
+#   c  ratio L0 / L1 per tile, auto (noise-corrected) and cross (X0 / X1): a dyadic band ratio taken from the wavelet
+# Box statistics: q75 and energy-weighted totals over the tiles whose L1 cross energy is significant (z1 >= Z_SEL).
+TILE_L0 = 16
+L1_GAIN2 = dict(
+    HL=0.580, LH=0.580, HH=1.785
+)  # sum of squared impulse responses, checked on white noise (0.576-0.597, 1.80)
+Z_SEL = 4.0
+
+
+def detect_q(d):
+    """quantisation step of one sub-band from the comb of its coefficients (C-RAW); 0 when no comb (lossless)"""
+    d = d.ravel()
+    d = d[np.abs(d) > 2]
+    if d.size < 500:
+        return 0.0
+    best = (0.0, 0)
+    for q in range(4, 129):
+        r = np.abs(d - q * np.round(d / q))
+        s = np.mean(r < 1.0) / (2.0 / q)
+        if s > best[0]:
+            best = (s, q)
+    return float(best[1]) if best[0] > 3.0 else 0.0
+
+
+def quant_noise_power(v, q):
+    """E[Q(n)^2] for n ~ N(0, v), mid-tread rounding to multiples of q (q 0: v). Vectorised over v."""
+    v = np.asarray(v, float)
+    if q <= 0:
+        return v
+    # speed only: exact values on a log grid of v, interpolated (the function is smooth in log v)
+    lo, hi = max(float(v.min()), 1e-3), max(float(v.max()), 1e-2)
+    grid = np.geomspace(lo, hi * 1.0001, 96)
+    return np.interp(v, grid, _quant_exact(grid, q))
+
+
+def _quant_exact(v, q):
+    s = np.sqrt(np.maximum(v, 1e-9))
+    kmax = int(np.ceil(8 * s.max() / q)) + 1
+    k = np.arange(1, kmax + 1, dtype=float)
+    # P(round(n/q) = k) = Phi((k + 0.5) q / s) - Phi((k - 0.5) q / s), symmetric in k
+    hi = 0.5 * (1 + _erf(((k[None, :] + 0.5) * q) / (s.ravel()[:, None] * math.sqrt(2))))
+    lo = 0.5 * (1 + _erf(((k[None, :] - 0.5) * q) / (s.ravel()[:, None] * math.sqrt(2))))
+    return (2 * ((hi - lo) * (k * q) ** 2).sum(1)).reshape(v.shape)
+
+
+def frac_shift(p, dy, dx):
+    """plane p shifted by (dy, dx) plane px with a Fourier phase ramp (out(y, x) = p(y - dy, x - dx)); mean kept"""
+    H, W = p.shape
+    fy = np.fft.fftfreq(H)[:, None]
+    fx = np.fft.fftfreq(W)[None, :]
+    m = p.mean()
+    F = np.fft.fft2(p - m) * np.exp(-2j * np.pi * (fy * dy + fx * dx))
+    return np.fft.ifft2(F).real + m
+
+
+def _tile_sums(x, t):
+    """sum of x over non-overlapping t x t tiles (cropped to whole tiles)"""
+    H, W = (x.shape[0] // t) * t, (x.shape[1] // t) * t
+    return x[:H, :W].reshape(H // t, t, W // t, t).sum((1, 3))
+
+
+def finest_level_features(planes, off, a, bd, black_free=True, qsteps=None):
+    """per-box readings of the finest CRX level. planes: dict R, G1, G2, B (black-subtracted, equal shape, plane px);
+    off: rawedge offsets (half px) of each plane on the G1 grid; a, bd: Frame Noise slope and read variances.
+    Returns dict of box statistics and the tile count."""
+    G1, G2 = planes['G1'], planes['G2']
+    H, W = (G1.shape[0] // 4) * 4, (G1.shape[1] // 4) * 4
+    G1, G2 = G1[:H, :W], G2[:H, :W]
+    dy, dx = off['G2'][0] - off['G1'][0], off['G2'][1] - off['G1'][1]  # G2 position relative to G1, plane px
+    G2s = frac_shift(
+        G2, dy, dx
+    )  # G2 resampled at the G1 positions: G2s(i, j) = G2 at G1-grid point (i, j) (noise stays independent of G1)
+    w1, w2, w2s = dwt53(G1), dwt53(G2), dwt53(G2s)
+    v1, v2, v2s = dwt53(w1['LL']), dwt53(w2['LL']), dwt53(w2s['LL'])  # level 1 (L1) from the LL bands
+    t0, t1 = TILE_L0, TILE_L0 // 2
+    # local means m (DN above black) on the L0 grid and the L1 grid, from the other green (independence)
+    m0 = np.maximum(w2['LL'], 0.0)
+    m0_1 = np.maximum(w1['LL'], 0.0)
+    m1 = np.maximum(v2['LL'], 0.0)
+    m1_1 = np.maximum(v1['LL'], 0.0)
+    out = {}
+    E0 = N0 = X0b0 = X0b1 = VX0 = 0.0
+    E1 = N1 = X1 = VX1 = 0.0
+    for k in ('HL', 'LH', 'HH'):
+        g = BAND_GAIN2[k]
+        q1 = qsteps.get(('G1', k), 0.0) if qsteps else 0.0
+        q2 = qsteps.get(('G2', k), 0.0) if qsteps else 0.0
+        va = (a * m0 + bd['G1']) * g  # noise variance of a G1 L0 coefficient (signal-dependent)
+        vb = (a * m0_1 + bd['G2']) * g
+        E0 = E0 + _tile_sums(0.5 * (w1[k] ** 2 + w2[k] ** 2), t0)
+        N0 = N0 + _tile_sums(0.5 * (quant_noise_power(va, q1) + quant_noise_power(vb, q2)), t0)
+        X0b0 = X0b0 + _tile_sums(w1[k] * w2[k], t0)
+        X0b1 = X0b1 + _tile_sums(w1[k] * w2s[k], t0)
+        VX0 = VX0 + _tile_sums(va * vb, t0)
+        # L1: white-noise gain of the two-level filter (the LL band is not white, so the 1-D gains do not multiply)
+        g1 = L1_GAIN2[k]
+        va1 = (a * m1 + bd['G1']) * g1
+        vb1 = (a * m1_1 + bd['G2']) * g1
+        E1 = E1 + _tile_sums(0.5 * (v1[k] ** 2 + v2[k] ** 2), t1)
+        N1 = N1 + _tile_sums(0.5 * (va1 + vb1), t1)
+        X1 = X1 + _tile_sums(v1[k] * v2s[k], t1)
+        VX1 = VX1 + _tile_sums(va1 * vb1, t1)
+    nt = min(E0.shape[0], E1.shape[0]), min(E0.shape[1], E1.shape[1])
+    cut = lambda x: x[: nt[0], : nt[1]]
+    E0, N0, X0b0, X0b1, VX0, E1, N1, X1, VX1 = map(cut, (E0, N0, X0b0, X0b1, VX0, E1, N1, X1, VX1))
+    llvar = cut(_tile_sums(w1['LL'] ** 2, t0) / t0**2 - (_tile_sums(w1['LL'], t0) / t0**2) ** 2)
+    z1 = X1 / np.sqrt(np.maximum(VX1, 1e-9))
+    z0 = X0b1 / np.sqrt(np.maximum(VX0, 1e-9))
+    sel = z1 >= Z_SEL
+    out['n_tiles'] = int(sel.sum())
+    out['n_all'] = int(sel.size)
+    out['z0_q75'] = float(np.percentile(z0, 75)) if z0.size else np.nan
+    mtile = cut(_tile_sums(m0, t0) / t0**2)
+    out['srel'] = float(np.median(np.sqrt(a * np.maximum(mtile, 1) + bd['G1']) / np.maximum(mtile, 1)))
+    lg = lambda num, den: np.log10(np.maximum(num, 1e-3 * np.abs(den)) / np.maximum(den, 1e-9))
+    if sel.any():
+        ra = lg(E0 - N0, E1 - N1)[sel]
+        rb0 = lg(X0b0, X1)[sel]
+        rb1 = lg(X0b1, X1)[sel]
+        fa = lg(E0 - N0, llvar * t0**2)[sel]
+        out.update(
+            a_q75=float(np.percentile(fa, 75)),
+            c_auto_q75=float(np.percentile(ra, 75)),
+            b0_q75=float(np.percentile(rb0, 75)),
+            b1_q75=float(np.percentile(rb1, 75)),
+            b1_q90=float(np.percentile(rb1, 90)),
+            b1_tot=float(lg(X0b1[sel].sum(), X1[sel].sum())),
+            b0_tot=float(lg(X0b0[sel].sum(), X1[sel].sum())),
+            c_auto_tot=float(lg((E0 - N0)[sel].sum(), (E1 - N1)[sel].sum())),
+            x0z_tot=float(X0b1[sel].sum() / math.sqrt(max(VX0[sel].sum(), 1e-9))),
+        )
+    else:
+        for k in ('a_q75', 'c_auto_q75', 'b0_q75', 'b1_q75', 'b1_q90', 'b1_tot', 'b0_tot', 'c_auto_tot', 'x0z_tot'):
+            out[k] = np.nan
+    # whole-box sums without tile selection (noise-unbiased cross terms; area-weighted like RAW Detail) and a looser selection
+    out['b1_all'] = float(lg(X0b1.sum(), X1.sum()))
+    out['b0_all'] = float(lg(X0b0.sum(), X1.sum()))
+    out['c_auto_all'] = float(lg((E0 - N0).sum(), (E1 - N1).sum()))
+    out['z1_all'] = float(X1.sum() / math.sqrt(max(VX1.sum(), 1e-9)))
+    out['z0_all'] = float(X0b1.sum() / math.sqrt(max(VX0.sum(), 1e-9)))
+    s2 = z1 >= 2.0
+    out['n_tiles2'] = int(s2.sum())
+    out['b1_q75_z2'] = float(np.percentile(lg(X0b1, X1)[s2], 75)) if s2.any() else np.nan
+    out['a_q75_z2'] = float(np.percentile(lg(E0 - N0, llvar * t0**2)[s2], 75)) if s2.any() else np.nan
+    # pure-noise check value: auto excess over the whole box relative to its expectation (should be about 0 on flat areas)
+    out['auto_excess_rel'] = float((E0.sum() - N0.sum()) / max(N0.sum(), 1e-9))
+    return out
+
+
+def _craw(plane, q):
+    """simulate C-RAW on one plane: L0 high bands rounded to multiples of q (q 0: lossless)"""
+    if q <= 0:
+        return plane
+    b = dwt53(plane)
+    for k in ('HL', 'LH', 'HH'):
+        b[k] = q * np.round(b[k] / q)
+    return idwt53(b)
+
+
+def test_finest(rng):
+    """T4: scene of 12 random Gaussian-blurred steps (sigma s sensor px, contrast 3 green noise sd at ISO 6400 level 500
+    DN), RGGB, Poisson-Gaussian noise at ISO 400 / 3200 / 12800 (R5 Mark II a, b), C-RAW quantisation of L0 (q 40 HL/LH,
+    80 HH) on or off; finest-level readings, mean (sd) over 6 seeds. Pure noise rows: contrast 0."""
+    H = W = 384
+    offs = {'R': (0.0, -0.5), 'G1': (0.0, 0.0), 'G2': (0.5, -0.5), 'B': (0.5, 0.0)}
+    keys = ('b1_q75', 'b1_tot', 'b0_tot', 'c_auto_q75', 'a_q75', 'n_tiles', 'auto_excess_rel', 'z0_q75')
+    for iso, a, b in ((400, 1.05, 99.0), (3200, 8.4, 554.0), (12800, 34.0, 7807.0)):
+        for craw in (False, True):
+            for s in (0.0, 0.75, 1.5, 3.0):
+                res = {k: [] for k in keys}
+                for seed in range(6):
+                    edges = [
+                        (rng.uniform(0, np.pi), rng.uniform(-150, 150), rng.choice([-1.0, 1.0])) for _ in range(12)
+                    ]
+                    C = 0.0 if s == 0 else 120.0  # DN per edge on the green, the same scene at every ISO
+                    ss = max(s, 0.5)
+
+                    def fn(y, x, edges=edges, ss=ss):
+                        v = 0.0
+                        for th, d0, sg in edges:
+                            v = v + sg * (
+                                _erf(
+                                    ((x - W / 2) * math.cos(th) + (y - H / 2) * math.sin(th) - d0) / (ss * math.sqrt(2))
+                                )
+                            )
+                        return 0.5 * v  # in [-6, 6]
+
+                    levels = {0: (500.0, C / 2.0), 1: (1000.0, C), 2: (620.0, C / 1.6)}
+                    mos, _, ph = _mosaic_scene(fn, H, W, {}, levels, a, b, rng)
+                    pl = {'R': mos[0::2, 0::2], 'G1': mos[0::2, 1::2], 'G2': mos[1::2, 0::2], 'B': mos[1::2, 1::2]}
+                    qs = {}
+                    if craw:
+                        pl = {k: _craw(v, 40.0) for k, v in pl.items()}  # one step for all bands (simplification)
+                        qs = {(nm, k): 40.0 for nm in ('G1', 'G2') for k in ('HL', 'LH', 'HH')}
+                    f = finest_level_features(pl, offs, a, {k: b for k in pl}, qsteps=qs)
+                    for k in keys:
+                        res[k].append(f[k])
+                line = f'T4 ISO {iso:5d} {"C-RAW" if craw else "lossless":8s} s {s:4.2f}:'
+                for k in keys:
+                    v = np.array(res[k], float)
+                    line += f' {k} {np.nanmean(v):+.2f}({np.nanstd(v):.2f})'
+                print(line)
+
+
+if __name__ == '__main__' and '--test-finest' in sys.argv:
+    test_finest(np.random.default_rng(7))

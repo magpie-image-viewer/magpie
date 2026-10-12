@@ -409,6 +409,17 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 - C++ timing model, second phase, 64 x 512 tiles, 16 threads, untuned: 46-67 ms (chroma + USM), 72-81 ms with luma
   NR. Full-width bands are memory-bound and 4x slower.
 
+- Finest CRX level (L0) as the tile detail signal (follow-up, **human** 854, Fusion merged10 form LOBO): univariate
+  within-burst binary pair accuracy: L0/L1 auto ratio (noise- and C-RAW-quantisation-corrected, energy-weighted over tiles
+  with L1 cross z >= 4) 0.914 vs RAW Detail 0.899 (+0.014 [-0.020, +0.033]) vs pruned box fa_p 0.743; contrast-normalised L0
+  excess (q75 tiles) 0.877; G1 x G2 L0 cross with G2 Fourier-shifted 0.840-0.889; without the shift 0.66-0.74. Fusion: as box
+  replacement -0.002 to -0.009 binary, -0.030 to -0.038 pooled; as a sixth input -0.008 to +0.003. Killed: L0 / L1 is RAW
+  Detail's B2 / REF band pair again. L1 white-noise gains HL/LH 0.580, HH 1.785 (not products of 1-D gains). C-RAW step on
+  the 854 set: q HL median 40, HH 64, comb on every frame. Decode: L0 entropy decoding is the full-vs-pruned cost; the inverse
+  transform is about 5 % of RAW-view samples vs 45 % entropy, so reading coefficients without the inverse saves about a
+  tenth of the decode (estimate). Near-miss set (16 bursts; model labels and eagle own-eye agent labels): L0 excess 0.977 /
+  ordinal 0.871 (model), RAW Detail 1.000 / 0.904, pruned box fa_p 0.943 / 0.603.
+
 ## 6. Open questions
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
