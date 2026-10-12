@@ -59,10 +59,10 @@ MIN_BOX = 96  # smallest AF box side (embedded-JPEG px) of a usable box
 BANDS = ('lt1600', '1600-5000', 'ge6400')
 ISO_BANDS = (('lt1600', 0, 1600), ('1600-5000', 1600, 6400), ('ge6400', 6400, 1e9))  # as rawnoise/disagree.py
 GROUPS = [  # (group, burst quota, survey shoot prefix tested in this order)
-    ('park1', 32, 'r52-raws/park1'),
-    ('park30sep', 16, 'r52-raws/park30sep'),
-    ('cam0929-card1', 6, 'r52-raws/cam0929-card1'),
-    ('stack0929', 8, 'r52-raws/stack0929'),
+    ('park1', 32, 'r52-raws/shoots/park1'),
+    ('park30sep', 16, 'r52-raws/shoots/park30sep'),
+    ('cam0929-card1', 6, 'r52-raws/shoots/cam0929-card1'),
+    ('stack0929', 8, 'r52-raws/shoots/stack0929'),
     ('ssd-2026-raws', 40, '6AF8-F29F/2026-raws'),
     ('ssd-0930', 12, '6AF8-F29F/2026-September-30'),
     ('ssd-field0925', 22, '4dd7c628-6cd7-4a31-aaa6-b46f38909542/r52/field0925'),

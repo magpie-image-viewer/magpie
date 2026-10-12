@@ -69,7 +69,7 @@ sys.path.insert(0, REPO)
 from field import blurscale, focus_abs  # noqa: E402
 
 ANCHOR = f'{PATHS.RAWS}/park1-work/anchor/focus_abs_rated.csv'
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 NEG = ('slight', 'soft', 'verysoft', 'motion', 'wrongpart')  # wrongpart: crisp grass/leaf, soft subject = not sharp
 GRADES_V = ('sharp', 'slight', 'soft', 'verysoft')  # the blur grades whose meaning changed from v1 to v2
 

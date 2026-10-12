@@ -17,7 +17,7 @@ from core import af_bird  # noqa: E402
 from field import tjdec  # noqa: E402
 from load import load, P  # noqa: E402
 
-RAW = f'{PATHS.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/shoots/park1/'
 W, H = 8192, 5464
 FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 12)
 

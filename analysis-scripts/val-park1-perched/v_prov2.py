@@ -28,7 +28,7 @@ for mf in sorted(glob.glob(P + '*/subagents/*.meta.json')):
         if re.search(r'_Q[1-4]tmp', cmd) and not re.search(rf'_Q{q}tmp', cmd):
             flag.append('OTHER-TMP')
         if re.search(
-            r'park_blind/|blind_key|key_|stage2|exiftool|field/park1|personal-repos|r52-raws/park1/|\.\./', cmd
+            r'park_blind/|blind_key|key_|stage2|exiftool|field/park1|personal-repos|r52-raws/shoots/park1/|\.\./', cmd
         ):
             flag.append('OUTSIDE')
         if re.search(

@@ -18,7 +18,7 @@ from core import af_bird
 
 BOX = f'{PATHS.RAWS}/park1-work/box/'
 OUTD = BOX + 'v2/strips/'
-RAW = f'{PATHS.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/shoots/park1/'
 try:
     FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 15)
 except Exception:

@@ -69,7 +69,7 @@ for fn in glob.glob(P + '*/subagents/*.jsonl'):
             raters.setdefault(s, []).append(fn)
 bad = re.compile(
     r'blind_key|stage2_key|park/phaseB|exiftool|ratings_frames_R|ratings_bursts_R|/park/|field/park1|'
-    r'\.\./|r52-raws/park1/|bursts_ge10|frames\.csv'
+    r'\.\./|r52-raws/shoots/park1/|bursts_ge10|frames\.csv'
 )
 for s, fns in sorted(raters.items()):
     for fn in sorted(fns):

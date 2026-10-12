@@ -28,7 +28,7 @@ sys.path.insert(0, REPO)
 from core import af_bird
 from field import tjdec
 
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 AUDIT = f'{PATHS.RAWS}/park1-work/sharp_audit'
 REFKEY = f'{PATHS.RAWS}/park1-blindkey/ref_rerate_key.csv'
 OUT_ITEMS = f'{PATHS.RAWS}/park1-work/anchor_items'

@@ -19,7 +19,7 @@ sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 
 BOX = f'{PATHS.RAWS}/park1-work/box/'
-RAW = f'{PATHS.RAWS}/park1/101EOSR5/'
+RAW = f'{PATHS.RAWS}/shoots/park1/101EOSR5/'
 f = pd.read_pickle(BOX + 'frames_box2.pkl')
 g = f[f.B == 190][['j', 'file', 'bs', 'af_boxes', 'mbox', 'af_in_focus', 'n_af', 'fd_mm', 'fd2', 'dof2']]
 pd.set_option('display.width', 200)

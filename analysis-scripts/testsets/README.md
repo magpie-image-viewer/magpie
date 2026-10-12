@@ -17,7 +17,7 @@ Load the frames:
 Near-miss set: `noise_bands.json` also holds `near_miss`, the frames of `park30sep` bursts 23 (ISO 10000, 5 frames
 R52_0907-0911), 34 (ISO 12800, 25 frames R52_0951-0975) and 45 (ISO 3200, 3 frames R52_1084-1086), named as candidates for
 AF pulsing and near misses. Burst ids are the viewer's (`field/burst.py` `group`, 1-based over the folder by capture
-time). Paths are relative to `MAGPIE_RAWS`; `testsets.near_miss()` raises `TestsetError` when it is unset. Each frame
+time). Paths are relative to `MAGPIE_RAWS` (`shoots/<shoot>/...`); `testsets.near_miss()` raises `TestsetError` when it is unset. Each frame
 carries the `af_field.py` verdict (`sharp` or `soft`) and `es_rel`. That is a model verdict, not a human rating or an
 agent label: no research rating covers these frames. Load with `testsets.near_miss()`; the dicts add `burst`, `tags`
 and `es_rel`.

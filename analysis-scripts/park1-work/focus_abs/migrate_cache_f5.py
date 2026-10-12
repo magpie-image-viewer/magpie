@@ -19,7 +19,7 @@ from field import focus_abs
 CACHE = f'{PATHS.REPO}/field/park1/cache.json'
 BACKUP = f'{PATHS.DATA}/cache_backup/park1_cache_f4.json'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_ob.csv')
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 
 assert af_field.CACHE_V == 'f5'
 if not os.path.exists(BACKUP):

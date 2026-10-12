@@ -13,7 +13,7 @@ AF pulsing and near misses, and bursts waiting for a hand grade, marked needs_us
   tags      the tag of each frame in paths order (the af_field.py verdict, sharp or soft), or None where untagged
   es_rel    the burst-relative edge steepness of each frame, same order
   tag_source  the manifest's statement of where the tags come from (a model verdict, not a rating)
-The near-miss paths are relative to MAGPIE_RAWS, which must be set.
+The near-miss paths are relative to MAGPIE_RAWS (shoots/<shoot>/<file>), which must be set.
 
 The noise-band manifest holds paths relative to the testsets root: the folder MAGPIE_TESTSETS names, else $MAGPIE_DATA/testsets,
 else $MAGPIE_RAWS/testsets. Nothing is read from the CR3 files here; the functions only resolve paths and check that
