@@ -72,7 +72,9 @@ def main():
     r2 = np.random.default_rng(1)
     xa = 500.0 + np.sqrt(0.5 * 500 + 4.0) * r2.standard_normal((300, 300))
     xb = 500.0 + np.sqrt(2.0 * 500 + 30.0) * r2.standard_normal((300, 300))
-    a, b, ab = pairs.equalise(xa, (0.5, 4.0), xb, (2.0, 30.0), r2)
+    a = pairs.equalise_to(xa, (0.5, 4.0), 500.0, (2.0, 30.0), r2)
+    b = pairs.equalise_to(xb, (2.0, 30.0), 500.0, (2.0, 30.0), r2)
+    ab = (2.0, 30.0)
     va, vb = a.var(), b.var()
     print(
         f'equalise: var A {va:.0f}, var B {vb:.0f} (A started at {0.5 * 500 + 4:.0f}, target {ab[0] * 500 + ab[1]:.0f})'
