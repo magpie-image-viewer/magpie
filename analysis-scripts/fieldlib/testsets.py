@@ -92,6 +92,9 @@ def near_miss():
                 burst=b['burst'],
                 tags=[fr.get('tag') for fr in b['frames']],
                 es_rel=[fr.get('es_rel') for fr in b['frames']],
+                user_grade=[fr.get('user_grade') for fr in b['frames']],
+                user_grade_region=b.get('user_grade_region'),
+                user_excluded=b.get('user_excluded', False),
                 tag_source=sec.get('tag_source', ''),
             )
         )

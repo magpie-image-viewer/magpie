@@ -331,3 +331,115 @@ band with at least 10 bursts losing more than 0.01 pooled AUC. Every L0-as-detai
 -0.009 binary and -0.030 to -0.038 pooled; as an added input -0.008 to +0.003. **Kill it as a Fusion input.** Keep the
 shrink box (section 1). The L0 ratio (c_auto_tot, univariate within-burst 0.914) is worth a note as a cheap tile-wise twin of
 RAW Detail, for example to show where in the box the fine detail sits, but it adds nothing to the score.
+
+## 9. Near-miss set on the user's grades (human, 2026-10-12)
+
+Labels: **human**. The user graded the near-miss bursts in a scratch rate-viewer session (`ratings_rate.csv`, last row per
+file, 215 frames). Caveats (`USER_NOTES.md`) applied: bursts 03 (cam0929-card1 b31, motion) and 11 (park1 b348, skipped)
+excluded; frames tagged motion (5) or nosubject (1) dropped; burst 01 (park1 b206, 9 of 21 graded, its only slight frame
+looks like motion blur) kept out of the main pairs and checked as a sensitivity set (it changes no number by more than
+0.01). Grades in the main set: sharp 137, slight 59, soft 4, 200 frames (209 with burst 01); only bursts 10 and 15 have
+soft frames.
+
+Region the user judged (from the rating mode and the tracker state): AF box in bursts 01, 13, 16 (box mode, no subject);
+the runtime subject zone in 02, 04, 05, 06 (subject mode, no head/eye breakdown); the **head/eye region** in 07, 08, 09,
+10, 12, 14, 15 (subject breakdown on; the user's correction says these were graded on head/eye, 15 in particular). So
+every reading was scored on three regions:
+- AF box: the runtime row (verdict, level, es_rel, fa_p) and the section-8 prototypes on the AF box (`fl_nearmiss16.csv`);
+- zone: the runtime subject zone (`fusion.fa_sm_zone` of the tracker state: the eye zone, about 340 x 340 px, where the
+  breakdown was on; a 480 x 320 subject zone elsewhere), runtime subject readings (subject level and p, zone fa_p, zone
+  RAW Detail, zone Fusion p) and the prototypes re-run there;
+- head box (`parts.head.box`, bursts 07-15 only), prototypes only.
+
+Code: `notes/eagle/proto/2026-10-12-nearmiss-zone-run.py` (prototypes on the zone and head regions, 304 jobs, 38 s),
+`notes/eagle/proto/2026-10-12-nearmiss-human-eval.py` (metrics). Scratch: `fl_zone_human.csv`, `eval_nm_human.txt`.
+Protocol: within-burst pair accuracy, ties 0.5, sharp vs slight-or-soft (binary) and ordinal; pooled over bursts; 95 % CI
+from 2000 bootstrap draws over bursts; paired differences on the same draws. The verdict is the rate viewer's `verdict`
+column (burst-relative es_rel rule), the level its `band` column (sharp 3, likely 2, unsure 1, other 0).
+
+**Sample size.** Main set: 13 bursts with pairs, 200 frames, 747 binary pairs, but three bursts carry half the pairs
+(15: 144, 06: 130, 07: 90). ISO >= 10000: 7 bursts, 527 pairs. ISO 1600-8000: 4 bursts, 211 pairs. ISO < 1600: 2 bursts,
+9 pairs (no reading can be judged there). Burst-level CIs are wide (typically +-0.10); treat every difference below about
+0.04 as noise unless its paired CI excludes zero.
+
+### 9.1 AF box, all graded bursts (01 out), binary pair accuracy [95 % CI]
+
+- all ISO (747 pairs): runtime verdict 0.531 [0.506, 0.570]; level 0.714; es_rel 0.707; JPEG fa_p 0.815 [0.697, 0.942];
+  pruned box fa_p 0.742 [0.658, 0.836]; **shrink box fa_p 0.780 [0.707, 0.875], vs pruned +0.039 [+0.004, +0.078]**;
+  pruned tile75 0.661; shrink tile75 0.743; RAW Detail r2post 0.830 [0.703, 0.958]; L0 excess a_q75 0.805; L0/L1
+  c_auto_tot 0.822 (vs pruned +0.080 [+0.012, +0.146]); c_auto_q75 0.756.
+- ISO >= 10000 (527 pairs, 7 bursts): verdict 0.521; level 0.745; es_rel 0.660 (vs pruned box -0.087 [-0.154, -0.020]);
+  JPEG fa_p 0.816; pruned 0.748; **shrink 0.786, vs pruned +0.038 [-0.003, +0.093]**; shrink tile75 0.725 (pruned tile75
+  0.660); RAW Detail 0.835; a_q75 0.769; c_auto_tot 0.810.
+- ISO 1600-8000 (211 pairs, 4 bursts): JPEG fa_p 0.810; pruned 0.725; shrink 0.763 (+0.038 [-0.029, +0.087]); RAW Detail
+  0.815; a_q75 0.891 (+0.166 [+0.038, +0.283]); c_auto_tot 0.848.
+- Ordinal numbers are within 0.01 of the binary ones (only 4 soft frames).
+
+### 9.2 Head/eye region against AF box
+
+Parts-on bursts (07, 08, 09, 10, 12, 14, 15; the user graded head/eye), frames with a zone, binary, 427 pairs:
+- AF box: JPEG fa_p 0.843; pruned 0.733; shrink 0.785 (+0.052 [+0.023, +0.081]); shrink tile75 0.829; RAW Detail 0.874
+  [0.717, 0.983]; a_q75 0.848; c_auto_tot 0.850.
+- eye zone: runtime subject level 0.692, subject p 0.719, zone Fusion p 0.827, zone fa_p 0.637, zone RAW Detail (runtime)
+  0.790; prototypes: pruned 0.639, shrink 0.677, shrink tile75 0.756, RAW Detail 0.796, a_q75 0.745, c_auto_tot 0.714.
+- head box (all bursts with a head box, 382 pairs): pruned 0.670, shrink 0.743, shrink tile75 0.851, RAW Detail 0.804,
+  a_q75 0.817; the AF box on the same frames: shrink 0.770, RAW Detail 0.864.
+- At ISO >= 10000 (333 pairs, 5 bursts): AF box RAW Detail 0.952 [0.925, 1.000], JPEG fa_p 0.922, shrink 0.841, shrink
+  tile75 0.910; eye zone RAW Detail 0.766, shrink 0.634.
+Reading: even where the user judged the head/eye region, the AF-box readings agree with the grade better than the same
+readings on the eye zone or the head box. The eye zone is 340 px at ISO 10000-12800: few edge tiles, and the RAW Detail
+reading often sits at its floor (-1.635 / -1.66) on sharp and soft frames alike. A focus miss of a 500-700 mm lens moves
+the whole head and body plane, so the larger AF box carries the same miss with more signal. The region mismatch does not
+explain the residual errors; the exceptions are two frames of burst 15 (below).
+
+### 9.3 Question 1: shrink box against pruned box at ISO >= 10000 (human)
+
+The shrink box does not lose. AF box +0.038 [-0.003, +0.093] (527 pairs, 7 bursts); eye-zone frames +0.065 [+0.034,
++0.111]; head box +0.056 [-0.089, +0.223]; tile75: shrink above pruned by +0.06 to +0.16 on every region. The ordinal
+loss on agent labels (section 6: shrink 0.718 vs pruned 0.771, 3 bursts) is reversed on the human grades. Shrink still
+sits below the JPEG fa_p and below RAW Detail at ISO >= 10000.
+
+### 9.4 Question 2: burst 15 (park30sep b34, ISO 12800, 16 sharp, 6 slight, 3 soft)
+
+- The miss is the verdict rule, not the readings. The rate viewer's `verdict` is sharp on all 25 frames because the
+  soft frames have es_rel 0.785-0.821, above the 0.75 cut; at ISO 12800 the JPEG box steepness has a high noise floor,
+  so the burst's es_rel spans only 0.78-1.01. es_rel ranks sharp > soft 1.000 but sharp > slight 0.500.
+- The runtime level (AF box) separates sharp > soft 1.000 (48 pairs) and sharp > slight 0.833 (96 pairs): 0951 and the
+  three soft frames are unsure / soft, 0957, 0958, 0963 likely. JPEG fa_p 1.000 / 0.812; RAW Detail 1.000 / 0.875;
+  shrink tile75 1.000 / 0.865; pruned box 1.000 / 0.573; shrink box 1.000 / 0.625; L0 excess 1.000 / 0.698.
+- On the head/eye region the claim does not get stronger: subject level 1.000 / 0.589, subject p 1.000 / 0.625, zone RAW
+  Detail 0.885-0.896 / 0.562, zone shrink box 0.458 / 0.500. The AF box is the better region even here.
+- Frames 0974 and 0975 (user slight, AF-box readings sharp: fa_p 0.89, r2post -0.60, level sharp) are the only ones where
+  the head/eye region explains the disagreement: the runtime and prototype RAW Detail on the eye zone sit at the floor
+  (-1.635 / -1.66) for both. The same floor appears on sharp 0956, so this is a hint, not proof.
+- So "the model misses burst 34" holds only for the binary verdict. The level and the readings rank the burst well on
+  the AF box; the verdict cut at es_rel 0.75 is too low for ISO 12800 bursts.
+- Agent labels vs the user (section 6 / 8 eye check): agent soft 0951, 0968-0970 (user: 0951 slight, the rest soft);
+  agent slight 0966, 0967 (user: both sharp); agent sharp for 0957, 0958, 0963, 0974, 0975 (user: all slight). The agent
+  labels found the clear misses and none of the user's slight frames.
+
+### 9.5 Per burst (binary pair accuracy; AF box unless marked)
+
+- 06 park1 b98 ISO 12800 (130 pairs): every reading near chance (JPEG fa_p 0.56, pruned 0.68, shrink 0.65, RAW Detail
+  0.54; zone 0.36-0.59). The hardest burst; 10 slight of 23.
+- 07 park1 b57 ISO 2000 (90 pairs, head/eye): AF box weak (JPEG fa_p 0.56, shrink 0.58, RAW Detail 0.59), eye zone strong
+  (RAW Detail 0.90, a_q75 0.89, shrink 0.82). The one burst where the head/eye region clearly wins.
+- 02 cam0929-card1 b9 ISO 12800 (64): JPEG fa_p 0.78, shrink 0.77, RAW Detail 0.83, pruned 0.61.
+- 04, 05, 12, 14, 16: most AF-box readings 0.82-1.00. 09 (leaf): RAW Detail 0.95, JPEG fa_p 0.92. 10: RAW Detail 1.00,
+  JPEG fa_p 0.97.
+
+### 9.6 Verdict
+
+- Build the shrink box: it beats the pruned box on the human near-miss grades on every region and in every ISO band
+  with pairs (pooled; single bursts 05, 06 go the other way by 0.03), and it does not lose at ISO >= 10000 (+0.038 AF box, +0.065 eye-zone frames). With section 1 (854 set,
+  box-alone +0.085, Fusion +0.009) the evidence points the same way on two independent human sets. The near-miss set
+  is small (7 bursts at ISO >= 10000) and does not by itself pass a kill rule.
+- The runtime's binary verdict (es_rel >= 0.75) is the weak link on high-ISO near-miss bursts (0.52 at ISO >= 10000);
+  the level and RAW Detail rank the same bursts at 0.75-0.84 (AF box). This is a verdict-rule question for magpie, not
+  an input question.
+- Use the AF box, not the 340 px eye zone, for the RAW readings unless the zone is enlarged: on the human grades the
+  eye zone loses 0.07-0.19 against the AF box (parts-on bursts), except in burst 07.
+- The manifest `analysis-scripts/testsets/noise_bands.json` now carries the grades (`user_grade` per frame,
+  `user_grade_region` per burst, `needs_user_grade` false where graded, `user_excluded` for 03 and 11, the caveats in
+  each burst note, `user_grade_source` naming them human). `testsets.near_miss()` loads (16 bursts, 255 frames) but does
+  not return `user_grade` yet.

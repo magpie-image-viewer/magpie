@@ -387,7 +387,27 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   2000-12800; 36 / 72 at ISO 400 (HL noise sd 48): at low ISO an in-camera hard threshold at about one noise sd (inferred).
 - Near-miss bursts park30sep 23, 34, 45 (user-named; **agent** labels, eagle visual): every RAW reading separates sharp from
   soft (81 pairs, 1.000) except the full-decode box (0.790); ordinal (131 pairs) GG 0.885, GRB 0.863, x_E 0.840, pruned box
-  0.771, shrink box 0.718, JPEG fa_p 0.817.
+  0.771, shrink box 0.718, JPEG fa_p 0.817. Superseded by the human grades below; the agent labels found the clear misses
+  and none of the user's slight frames (b34: agent slight 0966, 0967 are user sharp; user slight 0957, 0958, 0963, 0974,
+  0975 were agent sharp).
+- Near-miss set, **human** grades (rate-viewer session 2026-10-12; note section 9). Bursts 03, 11 excluded, motion /
+  nosubject frames dropped, burst 01 (partial, its slight frame is motion) out of the main pairs. Main set 13 bursts, 200
+  frames (sharp 137, slight 59, soft 4), 747 binary pairs, half of them in bursts 15, 06, 07; ISO >= 10000 7 bursts, 527
+  pairs; ISO < 1600 9 pairs (unusable). Within-burst binary pair accuracy, AF box, all ISO: verdict (es_rel >= 0.75 rule)
+  0.531, level 0.714, es_rel 0.707, JPEG fa_p 0.815, pruned box 0.742, shrink box 0.780 (vs pruned +0.039 [+0.004,
+  +0.078]), RAW Detail 0.830, L0 excess 0.805, L0/L1 c_auto_tot 0.822. ISO >= 10000: shrink vs pruned +0.038 [-0.003,
+  +0.093] (0.786 vs 0.748), RAW Detail 0.835, JPEG fa_p 0.816, verdict 0.521. Shrink beats pruned on the AF box, the eye
+  zone (+0.065 [+0.034, +0.111] on eye-zone frames, AF box) and the head box (+0.056).
+- Region: the user graded head/eye where the subject breakdown was on (bursts 07-15 of the session). Even there the AF-box
+  readings agree better than the same readings on the runtime eye zone (about 340 px; RAW Detail 0.874 vs 0.796, shrink box
+  0.785 vs 0.677; ISO >= 10000 RAW Detail 0.952 vs 0.766) or the head box. Cause (inferred): the eye zone has few edge tiles
+  at ISO 10000-12800 and RAW Detail often sits at its floor; a long-lens focus miss moves the whole subject plane. Exception:
+  park1 b57 (ISO 2000), eye zone RAW Detail 0.90 vs AF box 0.59.
+- park30sep b34 (ISO 12800, 16 sharp / 6 slight / 3 soft, human): the runtime verdict is sharp on all 25 because the soft
+  frames have es_rel 0.785-0.821 (> 0.75; the burst spans 0.78-1.01). The level separates sharp > soft 1.000 and sharp >
+  slight 0.833; RAW Detail 1.000 / 0.875; JPEG fa_p 1.000 / 0.812; shrink tile75 1.000 / 0.865; pruned box 1.000 / 0.573.
+  The eye-zone readings are weaker (subject p 1.000 / 0.625). Slight 0974, 0975 read sharp on the AF box and at the RAW
+  Detail floor on the eye zone (a hint; sharp 0956 also sits at the floor). The miss is the verdict cut, not the readings.
 
 ## 5h. RAW view display pass: chroma NR and cored USM (eagle 2026-10-12; `notes/2026-10-12-raw-view-denoise-sharpen.md`)
 
@@ -421,6 +441,10 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   ordinal 0.871 (model), RAW Detail 1.000 / 0.904, pruned box fa_p 0.943 / 0.603.
 
 ## 6. Open questions
+
+- Burst verdict at high ISO: the es_rel >= 0.75 cut calls every frame of park30sep b34 (ISO 12800) sharp while the level
+  and RAW Detail rank it well (human near-miss grades). Should the cut scale with the burst's es_rel spread or the noise
+  band? Human near-miss labels now live in `analysis-scripts/testsets/noise_bands.json` (`user_grade`).
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
   move FB tiles to sharp on the common reference? Does the noise-gated No-Edge rescue hold on new human labels? Is
