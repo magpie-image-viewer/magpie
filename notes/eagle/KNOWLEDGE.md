@@ -556,6 +556,33 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   - Dark crops: mean luma 31-38 of 255, so detail is only below about 0.1 cycles per px and discs under about 4 px are
     invisible.
 
+## 5m. Pair Rating second check, pr5-png (eagle 2026-10-13; `notes/2026-10-13-pair-rating-check-2.md`)
+
+- Data: picks-2.csv, 591 kept judgements (**human**): 200 pr3/pr4, 391 pr5-png over 8 bursts (set items 5-12).
+- pr5 against pr3/pr4:
+  - Ties 0.21 then 0.16; frame-anchor ties 0.18 then 0.085; frame-frame ties unchanged (0.26 then 0.245).
+  - Second judgements 0.35 then 0.08 (half of them the planned calibration repeats).
+  - Decisive repeat consistency 0.89 (24 / 27).
+  - Median response time 3.6 s then 2.0 s.
+- Calibration: 8 / 8 bursts pass, 4 / 4 each. The base beat anchors of 1.5 px or more in 40 / 40.
+- Anchors monotone on every pr5 burst with spread (rank rho -0.83 to -1.00). The all-sharp control saturates (every
+  anchor at the floor).
+- The pr5 anchor base is the calibration frame, not the registration reference (reg 0,0).
+- Pooled discrimination, Davidson BT with D0 per burst-group, 12 bursts: c1 8 (95 % 5-10), nu 1.0, so W75 = 0.14 log2
+  (0.11-0.22). pr5 only: 0.11 (0.07-0.22). The first check's 0.31 was pulled down by dark crops.
+- Pair px against the earlier user grades (**human**; 43 sharp, 16 slight, 9 bursts): AUC 0.94. The best boundary is
+  3.1 px (54 / 59 agree), against 40 / 59 at the Blur Scale's 1.5 px.
+- Bursts of sharp frames at 1-2 px straddle the 1.5 px limit and run to BUDGET. SE_STOP 0.25 rarely fires: se is
+  0.25-0.5 at 10 judgements.
+- Motion frames (user grade "motion": b247 R52_1326, b35 R52_0987) read 5.1 and 6.7 px, inside the slight range. The
+  pair scale cannot separate motion from defocus.
+  - A directional G1 x G2 sector test on b247 was inconclusive: the same 68-90 deg loss appears on a user-sharp frame.
+- Pace: 3.0 s per pick inside bursts, 4.6 s all-in; 6-7 picks per frame on graded bursts, about 3 on controls.
+- Open:
+  - merged11 levels for the rated frames.
+  - b34 re-rate under pr5.
+  - The sharp/slight boundary after 20 bursts.
+
 ## 6. Open questions
 
 - The user's pairwise discrimination step W (log2 D at 75 %) and whether 1.5 px is visible to him on 100 % crops:
