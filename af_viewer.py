@@ -5900,6 +5900,13 @@ class H(BaseHTTPRequestHandler):
             rawf, why = (None, got['error']) if 'error' in got else (got, None)
         uw = FUSION.active() if FUSION else None
         m = libview.merged_view(fr, row, rawf, why, uw[1] if uw else None)
+        if m:
+            # the Registered Green Detail step the stored mg_p carries: p_base is the model's, p the headline
+            g = regdetail.describe(fr)
+            m['rgd'], m['p_base'] = g, m['p']
+            if g['shift']:
+                m['logit'] += g['shift']
+                m['p'] = float(regdetail.apply_term(m['p_base'], g['x_rel']))
         return (
             (libview.clean(m), None)
             if m
@@ -6351,7 +6358,7 @@ class H(BaseHTTPRequestHandler):
         slider ranges, the input groups and labels), limits (the Blur Scale's Sharp / Slight / Soft limits, px), active
         (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, rb_sn, level
         (the viewer's own, under the set in force), mg_p (its stored p), rank_only (the level is withheld: noedge /
-        overnoise / nodata, p is the burst-rank p), feats (the model inputs, or None), fitted and mine (merged.explain under
+        overnoise / nodata, p is the burst-rank p), feats (the model inputs, or None), rgd (regdetail.describe: the Registered Green Detail step, added by the page to both p), fitted and mine (merged.explain under
         the fitted weights and under the set in force: p, logit, terms with value, z, w, w0, term; noise; intercept), blur
         (dict(px the Edge Width blur disc diameter 4 sigma, state, eff the limits with this frame's Airy width added, airy))
         , subject (dict(p, level, how_p, model, why, feats or None (inputs, present for a selection measured since this page
@@ -6404,6 +6411,7 @@ class H(BaseHTTPRequestHandler):
                 mg_p=fnum(f.get('mg_p')),
                 af_mode=f.get('af_mode'),
                 rank_only=rank_only,
+                rgd=regdetail.describe(f),
                 why=why or f.get('mg_why') or '',
                 feats=feats,
                 fitted=short(merged.explain(feats)) if feats else None,

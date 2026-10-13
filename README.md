@@ -116,7 +116,7 @@ It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` 
 | `--box-backend` | `auto` | `auto` or `cpp` (the same). `python` and `numpy` are removed: they give a warning and `cpp`. |
 | `--state-dir` | `field/_viewer` | Folder for the cache, journal, config and cull log. |
 
-`af_field.py` takes the same `--box-backend` and `--detector` options. Every script prints its options with `-h`.
+`af_field.py` takes the same `--box-backend` and `--detector` options, and `--no-rgd` (skip Burst Registration, the Registered Green Detail term of the Fusion Score; `MAGPIE_RGD=0` also does). Every script prints its options with `-h`.
 
 ## Configuration
 

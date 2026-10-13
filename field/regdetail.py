@@ -362,7 +362,7 @@ def plan_task(specs, ref=None):
         plan = plan_burst(frames, k)
         plan['entry'] = entry_of(register_frame(plan, None, True), specs[k][1])
         return plan
-    except Exception as e:  # the burst keeps no entry, the Fusion Score alone
+    except Exception as e:  # noqa: BLE001 - the burst keeps no entry, the Fusion Score alone
         return dict(error=f'{type(e).__name__}: {e}')
     finally:
         rawcrop.THREADS = old
@@ -374,7 +374,7 @@ def frame_task(plan, spec):
     old = _one_thread()
     try:
         return entry_of(register_frame(plan, frame_dict(spec)), spec[1])
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - a bad frame gets ok 0 and the error as why
         return entry_of(dict(ok=0, why=f'error: {type(e).__name__}: {e}'), spec[1])
     finally:
         rawcrop.THREADS = old
@@ -446,7 +446,7 @@ def run_pass(pool, jobs, cache, window, cancelled=None):
     workers' crxfast threads should be 1); window: tasks in flight (the worker count + 2). A burst takes one plan task
     (its reference and template), then one frame task per frame; frame tasks go first so bursts finish early. cancelled()
     true stops the pass (queued tasks are dropped, CancelledError is raised); finished bursts are already in the cache"""
-    from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
+    from concurrent.futures import FIRST_COMPLETED, CancelledError, wait
 
     plans, frames, futs, left = deque(jobs), deque(), {}, {}
     try:
@@ -606,6 +606,34 @@ def apply(fr, reg):
     fr['rgd_ref'] = [int(bool(e and e.get('ref'))) for e in ent]
     fr['rgd_why'] = ['' if e is None else e.get('why', '') for e in ent]
     return fr
+
+
+def describe(f):
+    """what the Registered Green Detail step did to one scored frame, for the Library View headline and the Weights page. f:
+    the frame's scored row as a dict (the columns apply() adds: rgd_ok, rgd_ref, rgd_why, gd_z, gd_rel; absent when the pass
+    has not run for the folder). -> dict(state, why, ref, gd_z, x_rel, shift, w): state is 'registered' (x_rel and shift =
+    W_TERM x x_rel, the logit added to mg_p and mg_rank; gd_z None when the frame has no reading), 'unregistered' (why says
+    why not, shift 0), 'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no
+    library; why says which)"""
+
+    def num(k):
+        try:
+            v = float(f.get(k))
+        except (TypeError, ValueError):
+            return None
+        return v if math.isfinite(v) else None
+
+    out = dict(state='pending', why='', ref=False, gd_z=None, x_rel=0.0, shift=0.0, w=W_TERM)
+    if not enabled():
+        return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
+    ok = f.get('rgd_ok')
+    if ok is None or ok == '' or (isinstance(ok, float) and math.isnan(ok)):
+        return dict(out, why='the registration pass has not reached this frame yet')
+    out['ref'] = bool(f.get('rgd_ref'))
+    if not int(ok):
+        return dict(out, state='unregistered', why=str(f.get('rgd_why') or 'not registered'))
+    rel = num('gd_rel') or 0.0
+    return dict(out, state='registered', gd_z=num('gd_z'), x_rel=rel, shift=W_TERM * rel)
 
 
 _trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy 2 renamed trapz

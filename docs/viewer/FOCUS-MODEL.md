@@ -493,6 +493,15 @@ Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width
 
 `MODEL_V` `merged11s` (2026-10-14, user decision) changes `merged.LEVELS` to 0.82 / 0.45 / 0.10 (before 0.67 / 0.34 / 0.10). The weights stay those of `merged11`, so the p and the ranking are unchanged, and no frame-row cache version changes (levels are computed from the stored `mg_p`). Evidence: `notes/2026-10-14-r1-weights-final.md`, 347 frames of the Pair Rating picks (38 bursts): sharp-level purity (share of its frames with edge-width blur D under 3.0 px) 0.874 [0.786, 0.934] to 0.902 [0.801, 0.959]; reach 0.838 [0.769, 0.921] to 0.654 [0.547, 0.758]; median D at the sharp cut 2.67 px to 2.37 px. The likely cut 0.45 has median D 3.06 px [2.67, 3.55], the user's sharp / slight line; the unsure cut 0.10 has median D 4.12 px. The confidence intervals overlap at 38 bursts. The Model Weights page keeps the former cuts as its Previous preset.
 
+### Merged model `merged11r`: the Registered Green Detail term *(proposed)*
+
+`merged11r` adds one term after the weights of `merged11`, which are unchanged: within a burst whose frames are registered on one reference frame (Burst Registration, [ALGORITHMS.md](ALGORITHMS.md)), each frame's Green Detail is compared with the burst median, and the logit of `mg_p` and `mg_rank` moves by $W \cdot x_{rel}$ with $W = 2.19$ and $x_{rel} = \ln(\max(GD, 0) + 0.1)$ minus its burst median over the registered frames with a reading, clipped to [-2, +1] (`field/regdetail.py`: `W_TERM`, `FLOOR`, `XREL_MIN`, `XREL_MAX`). The weight is a one-term offset logistic fit on the Pair Rating picks (set P, human picks, 2.188 fitted). A frame that is not registered, a burst with fewer than two registered frames and a burst not fully registered keep the Fusion Score alone. No frame-row cache version changes: the term is applied to the stored `mg_p` after scoring, from its own cache (`RGD_V`).
+
+- Protocol: set P, 40 bursts, 1381 human Pair Rating pairs; weight fitted leave one burst out; burst-level bootstrap, 1000 draws, 95 % CI, paired against the Fusion Score alone (`analysis-scripts/nn/ladder.py`, spec `notes/2026-10-15-registered-green-detail-spec.md`).
+- Within-burst pair accuracy 0.760 to 0.779, +0.019 [+0.007, +0.033].
+- Sharp-level reach 0.658 to 0.724 at purity 0.894 to 0.903.
+- 350 of the 376 single-box frames of P register; the registration pass takes 11.1 s on all of P with 12 worker processes.
+
 ### Merged model `merged10b`: levels refitted for the RAW-only p
 
 `MODEL_V` `merged10b` (2026-10-11) changes `merged.LEVELS` to 0.67 / 0.34 / 0.10 (≥ 0.67 *sharp*, ≥ 0.34 *likely*, ≥ 0.10 *unsure*, else *soft*); the p and the ranking are those of `merged10`. Reason: the `merged10` p sits differently from the `merged9n` p, and the old cuts left the *sharp* level under-filled (36 % of the 203 census frames changed level against `merged9n`, 41 lower and 22 higher). Method: the shipped procedure (`levels/levmodels.fit_cuts`, 41-quantile grid, balanced accuracy of the 4 x 4 level-by-grade table) on the 835 graded frames (user grades, human labels), cuts rounded from 0.673 / 0.344 / 0.099.
