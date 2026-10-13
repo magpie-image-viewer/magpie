@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Green Detail (`gd_z`): the noise-debiased in-band fine-detail power of the two green planes on a 480 px crop, in units
+of its own noise power. Step S1 of Registered Green Detail (spec: notes/2026-10-15-registered-green-detail-spec.md; the
+numpy reference is notes/eagle/proto/2026-10-15-rgd-reference.py). This module holds the reading only; Burst
+Registration (the same 480 px of scene in every frame of a burst), the burst term, the scoring hook and the cache come in
+later steps and are not here yet.
+
+Reading (sensor px unless stated; a plane px is 2 sensor px). The window decoded around the crop is cut into the
+black-subtracted green planes G1 and G2 (rawedge.planes_of). G2 is moved onto the G1 positions by the half-px Lanczos
+shift of the Alias Map (aliasmap.g2_on_g1), S = G1 + G2s, and hp(S) = S minus its Gaussian blur (sigma 1 plane px) keeps
+the in-band fine detail (about 0.1-0.25 cycles per sensor px). Each sample has noise variance v = a m + b (DN^2; m the
+signal above black from the 5 x 5 box mean of S / 2, a the Frame Noise slope, b the green read variance of the Dark
+Strip), so hp(S) has noise variance var_hp = v (1 + gs) g_hp, with gs the variance gain of the shift and g_hp the white
+noise gain of the high-pass. Over the px free of clipping (no px of G1 or G2 above 0.9 of white minus black within a 9 x 9
+neighbourhood; 16 x 16 plane px tiles more than half clean, at least 4 of them, after cutting the filters' reach from
+every side): gd_z = mean(hp(S)^2 - var_hp) / mean(var_hp). Dimensionless; about 0 on noise; falls with blur. Blur lowers
+the in-band power of the scene while the noise power is known, so the reading is a blur reading with the noise bias
+removed by the model (a model error of d, relative, moves gd_z by about -d).
+
+Inputs from the file, none per body: the CFA phase, the white level and the crop area from rawcrop.info; the black levels
+are the MEASURED ones (Dark Strip, rawcrop.info(path) with measure=True), never the decoder's tag black (it differs by up
+to 5.6 DN and moves gd_z by up to 83 % on a dark crop). The noise line (a, b) is the caller's: the viewer's rows carry it
+as raw_a_used and raw_bg. The decode asks crxfast for the two green planes only (plane_mask GREEN_MASK 6, equal to a
+full decode on G1 and G2); when crxfast is not available or fails, rawcrop falls back to rawpy, which decodes the full
+mosaic and ignores the mask (same values, slower), so no code path here depends on crxfast.
+
+Decisions for the later steps (magpie, 2026-10-15; recorded here so they are not lost):
+- The weight of the burst term is W = 2.19 (the tested value); refit later with analysis-scripts/nn/ladder.py.
+- x_rel = ln(max(gd_z, 0) + 0.1) minus its burst median is clipped to [-2.0, +1.0], a guard against a misregistered
+  crop. The tested range on set P is -1.88..+0.89, so the tested numbers do not move.
+- Version 1 does not touch Subject-mode overlays (tracked.json): the term applies to the AF-box scoring only.
+- The progress text of the Burst Registration pass goes to the one activity area in the top bar of the viewer page.
+
+RGD_V bumps when the crop, the template, the search, the accept rule, the reading or pairs.match_part changes. Nothing in
+the pipeline uses this module yet, so no other version constant moves. numpy only.
+"""
+
+import math
+
+import numpy as np
+
+from field import aliasmap, rawcrop, rawedge
+
+RGD_V = 'rgd1'  # version of the Green Detail reading and of Burst Registration (not stored anywhere yet)
+CROP = 480  # side of the registered crop (sensor px)
+MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
+HP_SIGMA = 1.0  # plane px, the Gaussian of the high-pass
+TILE = 16  # plane px, the tile of the clipping rule
+SAT = 0.9  # a px above this share of (white - black) counts as clipped
+MIN_TILES = 4  # tiles needed for a reading
+GREEN_MASK = 6  # crxfast plane_mask of the two green planes (G1 and G2)
+
+
+def _gauss_taps(sigma):
+    """(radius, taps) of the Gaussian, radius ceil(3 sigma), taps sum to 1"""
+    r = math.ceil(3 * sigma)
+    t = np.arange(-r, r + 1)
+    g = np.exp(-0.5 * (t / sigma) ** 2)
+    return r, g / g.sum()
+
+
+def _gauss_blur(x, sigma):
+    """separable Gaussian blur, reflect padding"""
+    r, g = _gauss_taps(sigma)
+    p = np.pad(x, r, mode='reflect')
+    y = sum(g[k] * p[k : k + x.shape[0], :] for k in range(2 * r + 1))
+    return sum(g[k] * y[:, k : k + x.shape[1]] for k in range(2 * r + 1))
+
+
+def _hp_noise_gain(sigma):
+    """variance gain of white noise through x - gauss_blur(x, sigma): 1 - 2 g0 + sum g^2 (2-D)"""
+    r, g = _gauss_taps(sigma)
+    g2 = np.outer(g, g)
+    return float(1 - 2 * g2[r, r] + (g2**2).sum())
+
+
+def green_detail(G1, G2, off2, a, b, white_mb, margin):
+    """Green Detail of two black-subtracted green planes (DN, the same index grid). off2: the G2 grid offset relative to
+    G1 in plane px (each +-0.5, rawedge.planes_of); a (DN^2 per DN) and b (DN^2): the noise line var = a m + b; white_mb:
+    white minus black (DN) for the clipping mask, or None for no mask; margin: plane px cut off every side after
+    filtering. Returns dict(gd_z (dimensionless), E_S (mean of hp(S)^2 minus the noise power, DN^2), var_hp (mean noise
+    power of hp(S), DN^2), ok_share (share of the interior in the counted tiles), tiles) or None when the noise model is
+    missing (a or b not finite, a < 0, or 1000 a + b <= 0) or fewer than MIN_TILES tiles are usable"""
+    if not (math.isfinite(a) and math.isfinite(b)) or a < 0 or a * 1000 + b <= 0:
+        return None  # no noise model: no debiasing possible, no reading
+    S = G1 + aliasmap.g2_on_g1(G2, off2)
+    hpS = S - _gauss_blur(S, HP_SIGMA)
+    m = np.maximum(aliasmap.box_mean(S / 2, 2), 0.0)  # local signal above black, DN
+    v = a * m + b  # per-plane noise variance, DN^2
+    var_hp = v * (1 + aliasmap.noise_gains()[0]) * _hp_noise_gain(HP_SIGMA)
+    ok = np.ones(S.shape, bool)
+    if white_mb is not None:
+        sat = (G1 > SAT * white_mb) | (G2 > SAT * white_mb)
+        ok = aliasmap.box_mean(sat.astype(float), 4) == 0  # no clipped px within 4 plane px
+    sl = (slice(margin, -margin), slice(margin, -margin))
+    e, var, ok = np.where(ok, hpS**2 - var_hp, 0.0)[sl], np.where(ok, var_hp, 0.0)[sl], ok[sl]
+    ny, nx = e.shape[0] // TILE, e.shape[1] // TILE
+
+    def tile_sum(x):
+        return x[: ny * TILE, : nx * TILE].reshape(ny, TILE, nx, TILE).sum((1, 3)).ravel()
+
+    n = tile_sum(ok.astype(float))
+    keep = n > 0.5 * TILE * TILE  # a tile counts when more than half of it is free of clipping
+    if keep.sum() < MIN_TILES:
+        return None
+    n_ok = n[keep].sum()
+    E_S = tile_sum(e)[keep].sum() / n_ok
+    var_mean = tile_sum(var)[keep].sum() / n_ok
+    return {
+        'gd_z': E_S / var_mean,
+        'E_S': E_S,
+        'var_hp': var_mean,
+        'ok_share': float(n_ok / (ny * nx * TILE * TILE)),
+        'tiles': int(keep.sum()),
+    }
+
+
+def window_planes(path, inf, x0, y0, size):
+    """the black-subtracted green planes of the sensor window [x0, x0 + size)^2 of a CR3, decoded green only. inf:
+    rawcrop.info(path) (measured black). Returns (G1, G2, off2): the planes in DN and the G2 grid offset in plane px"""
+    win = rawcrop.sensor(path, x0, y0, x0 + size, y0 + size, plane_mask=GREEN_MASK)
+    pl, off = rawedge.planes_of(win, inf['ph'], (x0, y0), inf['black'])
+    return pl['G1'], pl['G2'], off['G2']
+
+
+def region_gd(path, inf, ab, x0, y0, side=CROP):
+    """Green Detail of the sensor square [x0, x0 + side)^2 of a CR3 (the origin is rounded down to even sensor px so the
+    Bayer phase is kept; MARGIN px are decoded around it). inf: rawcrop.info(path) with the Dark Strip measured; ab: the
+    frame's noise line (a, b). Returns the green_detail dict or None"""
+    x0, y0 = int(x0) & ~1, int(y0) & ~1
+    G1, G2, off2 = window_planes(path, inf, x0 - MARGIN, y0 - MARGIN, side + 2 * MARGIN)
+    wmb = inf['white'] - max(inf['black'])
+    return green_detail(G1, G2, off2, ab[0], ab[1], wmb, MARGIN // 2)
+
+
+def _j1(x):
+    """Bessel J1 by its integral 1/pi int_0^pi cos(t - x sin t) dt (numpy only), on a 1-D grid, interpolated"""
+    t = np.linspace(0, math.pi, 401)
+    grid = np.linspace(0.0, float(x.max()) + 1e-9, 4001)
+    j = np.trapezoid(np.cos(t[None, :] - grid[:, None] * np.sin(t[None, :])), t, axis=1) / math.pi
+    return np.interp(x, grid, j)
+
+
+def _synth_planes(rng, n, d_disc, level, a, b):
+    """two green planes of a 1/f^2 texture (sensor grid 2n), blurred by a disc of diameter d_disc sensor px and a 2 x 2
+    pixel box, sampled at G1 (2i, 2j+1) and G2 (2i+1, 2j), Poisson-Gaussian noise var = a m + b. Returns G1, G2, off2"""
+    N = 2 * n
+    fy, fx = np.fft.fftfreq(N)[:, None], np.fft.fftfreq(N)[None, :]
+    f = np.hypot(fy, fx)
+    spec = (rng.standard_normal((N, N)) + 1j * rng.standard_normal((N, N))) / np.maximum(f, 1.0 / N)
+    img = np.real(np.fft.ifft2(spec))
+    img = level * (1 + 0.5 * img / img.std())
+    if d_disc > 0:  # disc OTF 2 J1(pi D f) / (pi D f)
+        x = math.pi * d_disc * f
+        J = np.where(x < 1e-6, 1.0, 2 * _j1(x) / np.maximum(x, 1e-12))
+        img = np.real(np.fft.ifft2(np.fft.fft2(img) * J))
+    img = np.real(np.fft.ifft2(np.fft.fft2(img) * np.sinc(fy) * np.sinc(fx)))  # pixel aperture
+    G1, G2 = img[0::2, 1::2], img[1::2, 0::2]
+    noisy = [P + rng.standard_normal(P.shape) * np.sqrt(a * np.maximum(P, 0) + b) for P in (G1, G2)]
+    return noisy[0], noisy[1], (0.5, -0.5)  # G2 is half a plane px down and left of G1
+
+
+def self_test(verbose=True):
+    """synthetic check (no RAWs): Green Detail falls with the blur disc and reads about 0 on a flat noise field. Expected
+    (numpy 2, seeds 11 and 7): 32.898 / 26.393 / 15.890 / 8.099 / 4.161 at disc 0 / 1.5 / 3 / 4.5 / 6 px, flat -0.0296.
+    Returns (gd_z per disc, flat gd_z); raises AssertionError on a failure"""
+    rng = np.random.default_rng(7)
+    a, b, level = 2.0, 30.0, 800.0
+    gds = []
+    for D in (0.0, 1.5, 3.0, 4.5, 6.0):
+        G1, G2, off2 = _synth_planes(np.random.default_rng(11), 256, D, level, a, b)
+        gds.append(green_detail(G1, G2, off2, a, b, None, 8)['gd_z'])
+        if verbose:
+            print(f'  disc {D:3.1f} px: gd_z {gds[-1]:8.3f}')
+    flat = [level + rng.standard_normal((256, 256)) * math.sqrt(a * level + b) for _ in range(2)]
+    flat_gd = green_detail(flat[0], flat[1], (0.5, -0.5), a, b, None, 8)['gd_z']
+    if verbose:
+        print(f'  flat field, noise only: gd_z {flat_gd:+.4f}')
+    ref = (32.898, 26.393, 15.890, 8.099, 4.161)
+    assert all(abs(g - r) < 1e-3 for g, r in zip(gds, ref)), f'synthetic gd_z {gds} differs from {ref}'
+    assert abs(flat_gd - (-0.0296)) < 1e-3, f'flat gd_z {flat_gd} differs from -0.0296'
+    return gds, flat_gd
+
+
+if __name__ == '__main__':
+    self_test()
+    print('regdetail self-test: OK')
