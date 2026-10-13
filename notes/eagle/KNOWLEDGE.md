@@ -839,6 +839,31 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   registration; Fisher-weighted registered detail (w = f^2 S / (S + N), S = burst median; derived, not checked); burst
   DFD fit for px calibration only.
 
+## 5u. Extreme-ISO ranking, DPRaw disparity, Band Ladder (eagle and sparrow 2026-10-14; `notes/eagle/2026-10-14-extreme-noise-readings.md`, `notes/2026-10-14-extreme-iso-dpraw-bandladder.md`)
+
+All labels physical (agent-made blur-disc |c|), not human ratings.
+
+- Noise lines, R5 Mark II ladder medians (m 1060 DN): ISO 12800 a 34.8, b 8827; 25600 a 68.0, b 34504; 51200 a 131.8,
+  b 115353. Per-pixel SNR 4.95 / 3.25 / 2.10. Read noise 2.6-2.7 e- at all three; b scales as ISO^2 (inferred).
+- Ladder gd_z is flat above about 9 px and reads -0.02 to -0.06 at large blur at ISO 12800-51200 (noise model 2-6 %
+  high there). Pool (a, b) per burst; a per-frame 1 % error costs 0.02-0.06 of fine-band pair accuracy (model).
+- Model: within a stack scene variance cancels; coarse octaves (0.016-0.06 cyc/px) rank 6-45 px blur at ~1.0 even at
+  51200 in 288 px; the fine octave ranks 1-6 px (0.95 at 25600, 0.76 at 51200). Measured (Band Ladder spike, fixed AF
+  box 288 px, 12800+25600 pooled): band_ladder (5 DoG octaves, ln max(P_k, 2 sd_k) summed) 0.988 all pairs vs box_std
+  0.947, gd_z 0.727; under 6 px gd_z 0.897 vs band_ladder 0.823 (kill criterion failed). With a 0.8-1.25 per-frame gain
+  jitter box_std drops to 0.70, band_ladder stays 0.96. Variant-B labels (z from box_std) erase band_ladder's lead over
+  box_std (-0.005). Band Shape (fine minus coarse) has the wrong sign on all pairs (0.26): KILLED.
+- DPRaw (R5 Mark II fw 1.3.x): A+B in track 2, A in track 4; rawpy ignores shot_select for CR3 (swap trak boxes in
+  memory). A-track black is lower than AB by 0.2 DN at ISO 100 up to 9.9 DN at 25600, and differs per CFA phase: take
+  OB means per track and phase. B/A gain 0.97 at ISO 100 falling to 0.85 at 25600 (scene 12); scene 13 reads 1.10-1.15
+  (unexplained).
+- DP disparity = alpha x c_signed: alpha 0.434 AF box, 0.41-0.48 tiles at 50 mm f/2 (theory 4/(3 pi) = 0.424);
+  d > 0 for front focus. Holds to ISO 25600 (sign accuracy 1.00 smoothed). Smallest |c| separated from 0 at 2 sigma,
+  288 px, 7x7-smoothed: about 4-7 px at 25600 (CRB 0.3 px; the estimator is far above the bound). Scene 13 AF box fit
+  fails (alpha 0.19, rms 13.6 px).
+- Label circularity: DP zero crossing vs gd_z peak -1.0 mm (+2 px c) in the AF box, vs box_std peak -0.6 mm; tiles up
+  to 2.5 mm (4 px). Ladder labels carry about +-2 px near focus.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
