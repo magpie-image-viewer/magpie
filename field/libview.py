@@ -47,6 +47,7 @@ ATLAS_MAX_SIDE = 16384  # an atlas wider or taller than this (px) is not made
 ATLAS_MAX_PX = 24_000_000  # nor one of more pixels (RGBA: 4 bytes each in the browser)
 ATLAS_N = 12  # rendered atlases kept by the viewer (frames)
 ATLAS_BYTES = 48 << 20  # and the most bytes of PNG they may hold together
+ALIAS_OUTLINE_PX = 2  # thickness of the Alias Map outline of the measured area, crop px
 LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'raw_mask', 'alias')
 ALIAS_MAX_SIDE = (
     2048  # the Alias Map reads at most this many sensor px of the region per side (centred), for a large subject crop
@@ -589,8 +590,9 @@ def _layer_src(res, name):
         h, w = d['crop'].shape
         idx = np.zeros((h, w), np.uint8)
         at = _alias_tiles(res)
-        if at is not None and at['mask'].any():
+        if at is not None:
             k = at['side']
+            ny, nx = at['mask'].shape
             m = np.repeat(np.repeat(at['mask'], k, 0), k, 1).astype(np.uint8)  # each tile a flat square
             cx0 = at['x0'] - at['crop'][0] - res['R'][0]  # tile grid origin in crop px
             cy0 = at['y0'] - at['crop'][1] - res['R'][1]
@@ -598,7 +600,17 @@ def _layer_src(res, name):
             y1d, x1d = min(h, cy0 + m.shape[0]), min(w, cx0 + m.shape[1])
             if y1d > y0d and x1d > x0d:
                 idx[y0d:y1d, x0d:x1d] = m[y0d - cy0 : y1d - cy0, x0d - cx0 : x1d - cx0]
-        src = (idx, [(0, 0, 0, 0), (255, 64, 255, 150)])
+            # thin outline of the measured area (the rectangle the tile grid covers), drawn even with no certain tile
+            t = ALIAS_OUTLINE_PX
+            ex0, ey0, ex1, ey1 = cx0, cy0, cx0 + nx * k, cy0 + ny * k
+            for ya, yb, xa, xb in (
+                (ey0, ey0 + t, ex0, ex1),  # top
+                (ey1 - t, ey1, ex0, ex1),  # bottom
+                (ey0, ey1, ex0, ex0 + t),  # left
+                (ey0, ey1, ex1 - t, ex1),  # right
+            ):
+                idx[max(0, ya) : max(0, min(h, yb)), max(0, xa) : max(0, min(w, xb))] = 2
+        src = (idx, [(0, 0, 0, 0), (255, 64, 255, 150), (255, 64, 255, 235)])
     else:
         raise KeyError(name)
     return src
