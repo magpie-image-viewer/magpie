@@ -720,6 +720,29 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   - Shipped 0.82: purity 0.899 [0.819, 0.963] with item 2, 0.902 without; reach about 0.66.
   - With item 2 in, purity 0.90 is first reached at 0.84.
 
+- Addendum, alias certificate and focus map (eagle 2026-10-14; `notes/2026-10-14-alias-certificate.md`). Runtime
+  `aliasmap.tiles()` (z >= 3 per 16 plane-px tile); 377 frames, 40 bursts, **human** pair scale; all frames C-RAW 14 bit.
+  - Certificate "certain tiles in region => sharp": KILLED.
+    - Pair crop k >= 1 is certified on 94 % of frames: precision P(D<3) 0.680 (base 0.655), recall 0.972.
+    - k >= 8: precision 0.802 [0.70, 0.89], recall 0.854.
+    - ISO < 1600: precision 0.51-0.57 at base 0.50, no information. Soft low-ISO frames (D >= 4.5 px) keep 33 % of
+      tiles certain, rising with texture.
+    - Cause: detection depends on SNR, and the alias decays smoothly with blur. Probably also C-RAW per-plane
+      quantisation noise in D (inferred).
+    - Against merged11 0.82 (purity 0.894, reach 0.648):
+      - confirmation: +0.012 [-0.002, +0.027] purity;
+      - promotion of likely and certified frames: purity 0.854, reach +0.23, which is close to lowering the cut;
+      - same-level tie-breaker on the AF box: 0.650 [0.44, 0.82], below S1 on the box (0.742).
+  - Focus map: useful at ISO < 6400 as a focal-plane display.
+    - On D < 3 px frames, the alias density peak falls in the pair crop 0.52 [0.38, 0.65] of the time (base 0.09; S1
+      peak 0.14); enrichment 3.1x (top S1 tiles 2.5x).
+    - Items 15 and 40 (AF on grass or leaf): the map traces the depth-of-field band, or the objects at the focus
+      distance, and it moves with the focus.
+    - Item 8 (ISO 12800): speckle only.
+  - The real false-tile rate rises with luminance: 0.0019 to 0.0255 by quintile on soft ISO >= 6400 frames, against
+    the nominal 0.002.
+    - Proposed: a per-frame k(m) calibration on low-S1 tiles, or a rule that requires a certain 8-neighbour.
+
 ## 5q. Small neural network for blur (eagle 2026-10-14, design only; `notes/2026-10-14-nn-sharpness-design.md`)
 
 - Design, no training run. Pick: per-tile blur regressor (7 conv 3x3 + 2 conv 1x1, 84,523 params), input G1 and G2s
