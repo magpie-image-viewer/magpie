@@ -385,3 +385,11 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 - Frame `verdict` counts (sharp 78 on f100) differ from `level` counts (sharp 60): check what `verdict` is still used
   for and whether it should follow the level cuts. Size S.
 - `mg_cuts` is None in the folder JSON even with a set in force; the effect is visible only in the counts. Size S.
+
+## From the Alias Meter spike (2026-10-14, `notes/2026-10-14-alias-meter-spike.md`)
+
+- RAW view: an edge-directed demosaic (optionally guided by the G1-G2 alias map) in place of Malvar-He-Cutler, to
+  remove the maze look on fine feather barbs. Display only. Size M.
+- Region question: on the Pair Rating crop (head first), plain in-band fine-detail energy S1 beats the AF-box merged11
+  by +0.093 within-burst pair accuracy [+0.045, +0.150]; on the AF box it only matches merged11. Partly circular (the
+  user judged that crop). Decide which region the levels follow; see KNOWLEDGE section 6.
