@@ -4867,6 +4867,16 @@ class H(BaseHTTPRequestHandler):
             reg = dict(STORE.rgd)
         me = fmap.get(name)
         if me is None:
+            if name in names:  # in the listing, not scored yet: the first pass has not reached it
+                return self.json(
+                    dict(
+                        state='pending',
+                        why='the first pass has not reached this frame',
+                        crop=regdetail.CROP,
+                        ref=None,
+                        frames=[],
+                    )
+                )
             return self.json(dict(error='no such frame'), 404)
         b = me.get('burst')
         mates = [n for n in names if n in fmap and b is not None and fmap[n].get('burst') == b]
