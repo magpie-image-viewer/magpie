@@ -2287,82 +2287,29 @@
     }
 
 
-    /* burst lineup (Shift+G): the registered crops of the burst flipped in place, over the image */
-    #lineup {
+    /* Registered follow (Shift+G or L): the label, the shift arrow and the x_rel bars over the zoomed image */
+    #rgov {
       position: absolute;
       inset: 0;
       z-index: 6;
       display: none;
-      flex-direction: column;
-      background: #0c0c0d;
-      cursor: default;
-      overflow: hidden;
+      pointer-events: none;
       user-select: none;
     }
 
-    #lineup.on {
-      display: flex;
+    #rgov.on {
+      display: block;
     }
 
-    #lineup .luh {
+    #rgov .rgl {
+      position: absolute;
+      left: 50%;
+      top: 44px;
+      transform: translateX(-50%);
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 6px 10px;
-      font-size: 12px;
-      color: var(--dim, #9a9ca3);
-      border-bottom: 1px solid var(--edge);
-    }
-
-    /* clear of the image-controls bar, which overlays the stage's left edge while it is shown */
-    #viewer:not(.noltools) #lineup .luh,
-    #viewer:not(.noltools) #lineup .lub {
-      padding-left: 48px;
-    }
-
-    #lineup .luh b {
-      color: #e6e7ea;
-    }
-
-    #lineup .luh .sp {
-      flex: 1;
-    }
-
-    #lineup .luh button {
-      background: none;
-      border: 0;
-      color: inherit;
-      font-size: 14px;
-      cursor: pointer;
-    }
-
-    #lineup .lum {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    #lineup .luw {
-      position: relative;
-    }
-
-    #lineup canvas {
-      display: block;
-      image-rendering: pixelated;
-      background: #151517;
-    }
-
-    #lineup canvas.dim {
-      opacity: .35;
-    }
-
-    #lineup .lul {
-      position: absolute;
-      left: 6px;
-      top: 6px;
-      padding: 2px 7px;
+      padding: 3px 9px;
       border-radius: 3px;
       background: rgba(12, 12, 13, .75);
       color: #f1f2f4;
@@ -2370,7 +2317,7 @@
       white-space: nowrap;
     }
 
-    #lineup .lul i {
+    #rgov .rgl i {
       display: inline-block;
       width: 16px;
       height: 6px;
@@ -2379,68 +2326,59 @@
       vertical-align: middle;
     }
 
-    #lineup .lun {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 8px;
-      text-align: center;
-      font-size: 13px;
-      color: #ffd9a8;
+    #rgov .rgl small {
+      font: 12px/1.3 system-ui, sans-serif;
+      color: #b8bac1;
     }
 
-    #lineup .lun span {
+    #rgov .rgn {
+      position: absolute;
+      left: 50%;
+      top: 80px;
+      transform: translateX(-50%);
+      font-size: 13px;
+      color: #ffd9a8;
       background: rgba(12, 12, 13, .8);
       padding: 2px 8px;
       border-radius: 3px;
+      white-space: nowrap;
     }
 
-    #lineup svg.luv {
+    #rgov .rgb {
       position: absolute;
-      right: 6px;
-      top: 6px;
-      background: rgba(12, 12, 13, .75);
-      border-radius: 3px;
-    }
-
-    #lineup .lumsg {
-      color: var(--dim, #9a9ca3);
-      font-size: 14px;
-      padding: 20px;
-      text-align: center;
-    }
-
-    #lineup .lub {
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
       display: flex;
       align-items: stretch;
       gap: 2px;
-      height: 64px;
-      justify-content: center;
-      padding: 6px 10px 8px;
-      border-top: 1px solid var(--edge);
+      height: 56px;
+      padding: 4px 8px 8px;
+      border-radius: 3px;
+      background: rgba(12, 12, 13, .6);
+      pointer-events: auto;
     }
 
-    #lineup .lub>div {
-      flex: 1 1 0;
-      max-width: 40px;
+    #rgov .rgb>div {
+      width: 22px;
       position: relative;
       cursor: pointer;
-      background: rgba(255, 255, 255, .04);
+      background: rgba(255, 255, 255, .06);
     }
 
-    #lineup .lub>div>i {
+    #rgov .rgb>div>i {
       position: absolute;
       left: 0;
       right: 0;
       border-radius: 1px;
     }
 
-    #lineup .lub>div.cur {
+    #rgov .rgb>div.cur {
       outline: 2px solid #fff;
       outline-offset: 0;
     }
 
-    #lineup .lub>div.ref::after {
+    #rgov .rgb>div.ref::after {
       content: '';
       position: absolute;
       left: 50%;
@@ -2452,7 +2390,7 @@
       background: #fff;
     }
 
-    #lineup .lub>div.un {
+    #rgov .rgb>div.un {
       background: repeating-linear-gradient(45deg, #5d5f66 0 3px, #3b3c41 3px 6px);
     }
 
@@ -3039,8 +2977,9 @@
 
     #ltools #lt-rate:not(.sub) .seg2 .sg-af,
     #ltools #lt-rate.sub .seg2 .sg-sub,
-    #ltools #lt-ft:not(.sub) .seg2 .sg-af,
-    #ltools #lt-ft.sub .seg2 .sg-sub {
+    #ltools #lt-ft:not(.sub):not(.reg) .seg2 .sg-af,
+    #ltools #lt-ft.sub .seg2 .sg-sub,
+    #ltools #lt-ft.reg .seg2 .sg-reg {
       opacity: 1;
       background: #2f4f84;
     }
@@ -5105,7 +5044,7 @@
         <div id="vexif" class="exif"></div>
         <div id="rawbadge" class="exif"></div>
       </div>
-      <div id="lineup"></div>
+      <div id="rgov"></div>
       <canvas id="ccanvas"></canvas>
       <div id="cmpbar" title="Drag to move the divider"></div>
       <div id="cmpact"></div>
@@ -5169,6 +5108,9 @@
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
                 <circle cx="8" cy="5.5" r="2.4" />
                 <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+              </svg></span><span class="sg-reg"><svg viewBox="0 0 16 16" width="16" height="16">
+                <rect x="2.5" y="4.5" width="8" height="8" />
+                <path d="M5 2.5h8.5V11" />
               </svg></span></span></button>
         <div class="gr" role="presentation"><span class="gl">Overlays</span><span class="gs">Show</span></div><button
           id="lt-obox" data-tipt="AF box" data-tip="AF box: show or hide the camera's AF box (and the in-focus points)"
@@ -5203,9 +5145,9 @@
             <rect x="8.5" y="2.5" width="5" height="5" />
             <rect x="2.5" y="8.5" width="5" height="5" />
             <rect x="8.5" y="8.5" width="5" height="5" />
-          </svg></button><button id="lt-lineup" data-tipt="Burst lineup"
-          data-tip="Burst lineup (Shift+G): the aligned 480 px crops of the burst (Burst Registration) flipped in place, so the subject stays put; ← → step through the frames. The label shows the name, P(sharp) and level, and an arrow gives the crop shift against the reference frame. A strip of bars (x_rel per frame) is clickable; a hatched grey bar is a frame that did not register."
-          aria-label="Burst lineup" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+          </svg></button><button id="lt-lineup" data-tipt="Follow: Registered"
+          data-tip="Follow: Registered (Shift+G): the zoomed view follows the burst-registered 480 px crop of each frame (Burst Registration), so the subject stays put while ← → step through the burst. Press again to go back to Auto."
+          aria-label="Follow: Registered" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="4.5" width="8" height="8" />
             <path d="M5 2.5h8.5V11" />
@@ -5258,8 +5200,8 @@
       title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-lineup" class="vonly"
-      title="Burst lineup (Shift+G): the aligned crops of the burst flipped in place, with each frame's shift against the reference">Burst
-      lineup</button>
+      title="Follow: Registered (Shift+G): zoom onto the burst-registered crop of the frame and keep the view on it from frame to frame, so the subject stays put">Follow:
+      Registered</button>
     <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
     <button id="t-exif" class="vonly"
       title="EXIF readout (E): cycle the settings shown on the image; in Split Compare both frames show it">EXIF</button>
@@ -6083,6 +6025,7 @@
       const g = st.rgd || {};
       if (g.state === 'running' && g.total > 0) act.set('rgd', `registering bursts ${g.done}/${g.total}`, g.done / Math.max(1, g.total), 6);
       else act.clear('rgd');
+      RG.off = g.state === 'off';
       const d = st.det || {};
       const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, MAGPIE_DETECTOR=off or MAGPIE_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
         : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
@@ -6576,7 +6519,7 @@
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
       drawPreview();
       updateStatus();
-      if (S.mode === 'view') { showFrame(); hudRefresh(); lineupUpdate(); }
+      if (S.mode === 'view') { showFrame(); hudRefresh(); rgUpdate(); }
     }
     function cols() {
       const cells = [...document.querySelectorAll('#grid .cell')];
@@ -7356,7 +7299,7 @@
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
-        ['Shift+G', 'Burst lineup', '', 'The aligned 480 px crops of the burst (Burst Registration), flipped in place with the arrow keys: the subject stays put. The label gives P(sharp), the level and the crop shift against the reference; a strip of bars (x_rel) selects a frame, hatched grey bars did not register. The levels (H) hide the scores and the bars.'],
+        ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. The label gives P(sharp), the level and the crop shift against the reference; a strip of bars (x_rel) selects a frame, hatched grey bars did not register. The levels (h) hide the scores and the bars. Again: back to Auto. L reaches the same target.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
         ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
@@ -7749,7 +7692,7 @@
       if (CMP.on) cmpToggle(false);
       UI.edit = '';                         // leaving the view ends the AF panel's Edit rows, as Done does
       S.mode = 'browse';
-      lineupUpdate();
+      rgUpdate();
       $('#viewer').classList.remove('open');
       document.documentElement.classList.remove('inview');
       V.tok++;                              // cancels present()'s pending load and dwell timer
@@ -7788,8 +7731,11 @@
     // the next frame has one. Only a burst with no subject at all falls back to its single AF box (ftNote says why,
     // shown in the top bar); a frame with no single AF box (the camera was not tracking: many points) then has no target
     // and the zoom stays where it is. The AF box switch (A) only draws or hides the box; it does not change the target.
-    const FT_NAME = { af: 'AF box', subj: 'Subject' };
-    const ftWant = () => (V.ft === 'trk' ? 'subj' : V.ft) || (S.rmode === 'sub' ? 'subj' : 'af');
+    // 'reg' (Registered, Shift+G or L) is a third override, never saved: the target of a frame is its Burst Registration
+    // crop (rgEff), so the subject stays put while the arrow keys flip the burst; a frame without a burst mate, or with
+    // Burst Registration off, follows its AF box.
+    const FT_NAME = { af: 'AF box', subj: 'Subject', reg: 'Registered' };
+    const ftWant = () => V.ft === 'reg' ? 'reg' : (V.ft === 'trk' ? 'subj' : V.ft) || (S.rmode === 'sub' ? 'subj' : 'af');
     function trkBox(fr) {
       const t = tkShown(fr), b = t && t.box;
       return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
@@ -7802,6 +7748,7 @@
     // hold: no target yet or on this frame and the burst has a subject (or the AF box is hidden): keep the view}
     function ftEff(fr) {
       const w = ftWant();
+      if (fr && w === 'reg') return rgEff(fr);
       const hold = (t, note, keep) => keep ? { t, b: null, note, hold: true } : { t: 'af', b: null, note };
       if (fr && w === 'subj') {
         const b = trkBox(fr) || subjBox(fr);
@@ -7839,21 +7786,25 @@
       }
       return b ? rotBox(b, W, H, rot(fr)) : null;
     }
-    // L or Shift+L (the same): in Auto (V.ft '') set the override to the target Rating does not use and re-zoom onto it;
-    // with an override set, go back to Auto. The Subject override is not offered while the burst has no subject (the
-    // toast says why and Follow stays Auto). At fit the view zooms in to the default zoom (defaultZoom) first; when
+    // L or Shift+L (the same): Auto (V.ft '') -> the target Rating does not use (AF box or Subject) -> Registered -> Auto.
+    // A target that does not exist for the frame is skipped: the Subject while the burst has no subject (T selects one),
+    // Registered while Burst Registration is off or the frame has no burst mate. With an AF box or Subject override
+    // set, the next step is Registered, then Auto. At fit the view zooms in to the default zoom (defaultZoom) first; when
     // zoomed it keeps its zoom level. Any zoom anchor is dropped.
     function ftCycle() {
       const fr = curFrame(); if (!fr || S.mode !== 'view' || !baseView()) return;
+      const subjOk = ftAvail(fr).includes('subj') || burstSubj(fr), regOk = rgAvail(fr);
       let nx = '';
       if (!V.ft) {
-        nx = S.rmode === 'sub' ? 'af' : 'subj';
-        if (nx === 'subj' && !(ftAvail(fr).includes('subj') || burstSubj(fr))) {
-          toast('Follow: Auto (AF box); no subject on this frame to follow instead. T selects one.');
+        const o = S.rmode === 'sub' ? 'af' : 'subj';
+        nx = o === 'subj' && !subjOk ? (regOk ? 'reg' : '') : o;
+        if (nx === "") {
+          toast('Follow: Auto (AF box); no subject to follow instead (T selects one)' + (RG.off ? ', and Burst Registration is off.' : ', no burst mate to register.'));
           return;
         }
-      }
-      V.ft = nx; store.set('ftarget', nx);
+      } else if (V.ft !== 'reg' && regOk) nx = 'reg';
+      V.ft = nx; store.set('ftarget', nx === 'reg' ? '' : nx);
+      RG.engage = nx === 'reg';
       const c = zoomTarget(fr);
       V.sw = subjPending(fr) && ftWant() === 'subj' ? fr.file : null;
       if (c) {
@@ -7866,8 +7817,8 @@
     // the settings buttons: set Auto ('auto'), the AF box or the Subject without cycling; the zoomed view re-centres on it
     function ftSet(t) {
       if (t === 'auto') t = '';
-      V.ft = t; store.set('ftarget', t);
-      if (S.mode === 'view') refollow();
+      V.ft = t; store.set('ftarget', t === 'reg' ? '' : t); RG.engage = t === 'reg';
+      if (S.mode === 'view') { refollow(); rgUpdate(); }
     }
     // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
     // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
@@ -8180,7 +8131,7 @@
       const fr = shownFrame(); if (!fr || !V.view) return;
       syncView(fr);
       fmUpdate(fr);
-      lineupUpdate();
+      rgUpdate();
       tkUpdate(fr);
       const lvOn = lvOnImage(fr), fmOn = fmShown() && fmReady(fr);
       drawFrame($('#vcanvas'), V.bmp, fr, V.view,
@@ -8291,14 +8242,14 @@
     // the name of a zoom step for the rail label and the top-bar chip: fit, subject fit (or AF box fit), 100 %, else ''
     function zoomName(v) {
       const st = zoomState(v);
-      return st === 'fit' ? 'fit' : st === 'tfit' ? `${V.zs.t === 'subj' ? 'subject' : 'AF box'} fit` : st === 'one' ? '100%' : '';
+      return st === 'fit' ? 'fit' : st === 'tfit' ? `${V.zs.t === 'subj' ? 'subject' : V.zs.t === 'reg' ? 'registered crop' : 'AF box'} fit` : st === 'one' ? '100%' : '';
     }
     // the Zoom button of the rail and the Fit button of the toolbar name the step the view is in and the step Z goes to
     function fitPaint() {
       const v = V.view, st = zoomState(v), nm = zoomName(v) || `${Math.round(100 * (v ? v.z : 1))}%`, cur = curFrame();
       const nx = st === 'fit' ? (cur && targetFitZoom(cur) && zoomTarget(cur) ? 'target fit' : '100%') : st === 'tfit' ? '100%' : 'fit';
       const lt = document.getElementById('lt-fit'), tb = document.getElementById('t-fit');
-      if (lt) { lt.dataset.tipt = 'Zoom: ' + nm; lt.dataset.tip = `Zoom (Z), now ${nm}: cycles fit, target fit (the ${cur && ftEff(cur).t === 'subj' ? 'subject' : 'AF box'} fills 80 % of the view, up to 250 %) and 100 % on the target. Press for ${nx}.`; }
+      if (lt) { lt.dataset.tipt = 'Zoom: ' + nm; lt.dataset.tip = `Zoom (Z), now ${nm}: cycles fit, target fit (the ${cur && ftEff(cur).t === 'subj' ? 'subject' : cur && ftEff(cur).t === 'reg' ? 'registered crop' : 'AF box'} fills 80 % of the view, up to 250 %) and 100 % on the target. Press for ${nx}.`; }
       if (tb) { tb.textContent = 'Fit'; tb.title = `Zoom (Z), now ${nm}: cycles fit, target fit and 100 %. Press for ${nx}.`; }
       ltoolsLabels();
     }
@@ -8993,126 +8944,169 @@
       const dpr = window.devicePixelRatio || 1;
       return Math.max(56, Math.min(192, Math.round(Math.min(innerWidth * 0.06, innerHeight * 0.115) * dpr / 8) * 8));
     }
-    // ---------- burst lineup (Shift+G): the registered 480 px crops of the burst, flipped in place (GET /api/lineup, /api/lineupcrop), display only ----------
-    const LU = { on: false, key: '', data: null, imgs: new Map(), src: '', byFile: new Map(), tok: 0, retry: 0, err: '' };
-    const luTitle = f => { const m = /(\d+)(?=\.[^.]*$)/.exec(f.file); return m ? m[1] : f.file.replace(/\.[^.]*$/, ''); };
-    function lineupToggle() {
-      if (S.mode !== 'view') { LU.on = true; if (S.sel < 0) select(0, true); openViewer(); }
-      else LU.on = !LU.on;
-      tbSync(); lineupUpdate();
+    // ---------- Registered follow (Shift+G, or L): Burst Registration's crop as the zoom target (GET /api/lineup), display only ----------
+    // RG.byFile: file -> the answer of GET /api/lineup for the frame's burst (every frame of the burst maps to the same object;
+    // d.map: file -> its frame dict, d.sent: the reference's anchor centre the request carried) or 'wait'. The first request of
+    // an engaged burst already carries the subject box centres of the burst's frames (c), so that the server registers the burst
+    // again with the reference crop centred on the reference's subject (anchor: subject); it answers with the AF-box crops of
+    // the scoring pass and prog until that is done (asked again every second). A burst whose reference has no subject box keeps
+    // the AF-box crops (anchor: AF box). Nothing is asked while Registered is off, and nothing here changes a score.
+    const RG = { dir: '', byFile: new Map(), tok: 0, fly: new Set(), engage: false, off: false, crop: 480 };
+    const rgTitle = f => { const m = /(\d+)(?=\.[^.]*$)/.exec(f); return m ? m[1] : f.replace(/\.[^.]*$/, ''); };
+    // Registered exists for this frame: Burst Registration is on and the frame has a burst mate
+    function rgAvail(fr) {
+      const b = fr && fr.burst != null ? S.bursts.get(fr.burst) : null;
+      if (RG.off || !b || !(b.n >= 2)) return false;
+      const d = RG.byFile.get(fr.file);
+      return !(d && d !== 'wait' && (d.state === 'none' || d.state === 'off' || d.state === 'error'));
     }
-    // the burst around the selected frame: one request per burst (every frame of it maps to the answer); a pending
-    // registration is asked again every 3 s while the panel is open
-    function lineupUpdate() {
-      const box = $('#lineup'), fr = S.mode === 'view' ? curFrame() : null;
-      const show = LU.on && !!fr && !!S.dir;
-      box.classList.toggle('on', show);
-      if (!show) { act.clear('lineup'); return; }
-      const key = S.dir + '|' + S.rev + '|' + S.fullSrc;
-      if (key !== LU.key) { LU.key = key; LU.byFile.clear(); LU.imgs.clear(); LU.tok++; LU.data = null; LU.err = ''; }
-      const d = LU.byFile.get(fr.file);
-      if (d && d !== 'wait') { if (LU.data !== d) { LU.data = d; lineupPreload(d); } lineupRender(fr); return; }
-      LU.data = null;
-      lineupRender(fr);
+    // the registered crop box of a lineup frame in image px (unrotated, like the AF and subject boxes), or null
+    const rgBox = (d, g) => g && g.ix0 != null ? [g.ix0, g.iy0, g.ix0 + d.crop, g.iy0 + d.crop] : null;
+    // the follow target of Registered on a frame (ftEff): its own registered crop; a frame that did not register holds the
+    // view at the reference's crop and says why; the view holds while the answer is pending; no burst or registration off
+    // falls back to the AF box
+    function rgEff(fr) {
+      const af = note => ({ t: 'af', b: null, note });
+      if (!rgAvail(fr)) return af(RG.off ? 'Burst Registration is off' : 'no burst mate');
+      const d = RG.byFile.get(fr.file), wait = note => ({ t: 'reg', b: null, note, hold: true });
+      if (!d || d === 'wait') return wait('registered crops loading');
+      if (d.state === 'pending') return wait('registration pending');
+      if (d.state !== 'ok') return af(d.why || d.state);
+      const g = d.map.get(fr.file), b = rgBox(d, g);
+      if (b) return { t: 'reg', b, note: '' };
+      const rb = rgBox(d, d.map.get(d.ref));
+      return rb ? { t: 'reg', b: rb, note: 'not registered: ' + (g && g.why || 'no match') } : wait('no reference crop');
+    }
+    // Shift+G: Follow Registered and zoom onto the crop (target fit); again: back to Auto
+    function rgToggle() {
+      if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
+      const fr = curFrame(); if (!fr) return;
+      if (V.ft === 'reg') { V.ft = ''; store.set('ftarget', ''); RG.engage = false; toast(`Follow: Auto (${FT_NAME[ftEff(fr).t]})`); refollow(); setRender(); tbSync(); return; }
+      if (!rgAvail(fr)) { toast('Follow: Registered needs a burst of two or more frames' + (RG.off ? ' and Burst Registration is on' : '') + '.'); return; }
+      V.ft = 'reg'; RG.engage = true;
+      rgUpdate(); rgEngaged();
+      tbSync(); setRender();
+    }
+    // once the answer for the current frame is there: zoom onto the crop when the view is at fit, else re-centre on it
+    function rgEngaged() {
+      const fr = curFrame(); if (!fr || V.ft !== 'reg' || S.mode !== 'view' || !baseView()) return;
+      const d = RG.byFile.get(fr.file);
+      if (!d || d === 'wait') return;
+      if (d.state === 'none' || d.state === 'off' || d.state === 'error') {
+        if (RG.engage) toast('Follow: Registered is not available: ' + (d.state === 'off' ? 'Burst Registration is off' : d.why || d.state));
+        V.ft = ''; RG.engage = false; setRender(); tbSync(); return;
+      }
+      if (d.state !== 'ok') return;
+      if (RG.engage) {
+        RG.engage = false;
+        const tz = targetFitZoom(fr), c = zoomTarget(fr);
+        if (baseView().fit && tz && c) { V.zs = { s: 'tfit', z: tz, t: 'reg' }; zoomCenter(tz, c); }
+        else if (!baseView().fit) refollow();
+        toast(`Follow: Registered (${d.anchor === 'subj' ? 'anchor: subject' : 'anchor: AF box'})`);
+      } else refollow(true);
+    }
+    // the subject box centres (image px) of the burst's frames that have one, FILE -> [x, y]: the Subject follow's box
+    // (the track, the selected subject, the detector box of the source in use)
+    function rgCentres(fr) {
+      const m = new Map();
+      for (const v of S.view) {
+        if (v.burst !== fr.burst) continue;
+        const f = S.frames.get(v.file) || v, b = trkBox(f) || subjBox(f);
+        if (b) m.set(f.file, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
+      }
+      return m;
+    }
+    const rgKey = c => c ? Math.round(c[0] / 16) + ',' + Math.round(c[1] / 16) : '';
+    // the lineup of the current frame's burst, when Registered is on: one request per burst; asked again while it is pending
+    // or the subject registration runs, and when the reference's subject box appears or moves after the request
+    function rgUpdate() {
+      const fr = S.mode === 'view' ? curFrame() : null, on = V.ft === 'reg' && !!fr && !!S.dir;
+      rgPaint(fr, on);
+      if (!on) { act.clear('regfollow'); return; }
+      if (RG.dir !== S.dir) { RG.dir = S.dir; RG.byFile.clear(); RG.tok++; RG.fly.clear(); }
+      if (!rgAvail(fr)) { act.clear('regfollow'); return; }
+      const d = RG.byFile.get(fr.file);
       if (d === 'wait') return;
-      LU.byFile.set(fr.file, 'wait');
-      const tok = LU.tok;
-      getJSON(`/api/lineup?d=${encodeURIComponent(S.dir)}&file=${encodeURIComponent(fr.file)}`).then(j => {
-        if (tok !== LU.tok) return;
-        for (const f of j.frames || []) LU.byFile.set(f.file, j);
-        LU.byFile.set(fr.file, j);
-        if (j.state === 'pending') setTimeout(() => { if (tok === LU.tok) { LU.byFile.delete(fr.file); for (const f of j.frames || []) LU.byFile.delete(f.file); lineupUpdate(); } }, 3000);
-        lineupUpdate();
+      if (!d) return rgFetch(fr);
+      if (d.state === 'ok' && d.sent !== rgKey(rgCentres(fr).get(d.ref))) rgFetch(fr);
+    }
+    function rgFetch(fr) {
+      if (RG.fly.has(fr.burst)) return;
+      RG.fly.add(fr.burst);
+      if (!RG.byFile.get(fr.file)) RG.byFile.set(fr.file, 'wait');
+      const tok = RG.tok, cm = rgCentres(fr);
+      const c = [...cm].map(([f, p]) => `${f}:${p[0].toFixed(0)}:${p[1].toFixed(0)}`).join('|');
+      const fail = m => {
+        RG.fly.delete(fr.burst);
+        if (tok !== RG.tok) return;
+        RG.byFile.set(fr.file, { state: 'error', why: m, frames: [], map: new Map() });
+        rgEngaged(); rgUpdate();
+      };
+      getJSON(`/api/lineup?d=${encodeURIComponent(S.dir)}&file=${encodeURIComponent(fr.file)}` + (c ? `&anchor=subj&c=${encodeURIComponent(c)}` : '')).then(j => {
+        RG.fly.delete(fr.burst);
+        if (tok !== RG.tok) return;
+        j.map = new Map((j.frames || []).map(f => [f.file, f]));
+        j.crop = j.crop || 480; RG.crop = j.crop;
+        j.sent = j.ref ? rgKey(cm.get(j.ref)) : '';
+        for (const f of j.frames || []) RG.byFile.set(f.file, j);
+        RG.byFile.set(fr.file, j);
+        if (j.state === 'pending') {          // not scored or registered yet: ask again in 3 s
+          setTimeout(() => { if (tok === RG.tok) { RG.byFile.delete(fr.file); for (const f of j.frames || []) RG.byFile.delete(f.file); rgUpdate(); } }, 3000);
+        } else if (j.prog) {                  // the subject registration is running: ask again in a second
+          act.set('regfollow', `registering the burst on the subject ${j.prog[0]}/${j.prog[1]}`, j.prog[0] / Math.max(1, j.prog[1]), 5);
+          setTimeout(() => { if (tok === RG.tok && V.ft === 'reg') { const c2 = curFrame(); if (c2 && RG.byFile.get(c2.file) === j) rgFetch(c2); } }, 1000);
+        } else act.clear('regfollow');
+        rgEngaged(); rgUpdate();
       }).catch(e => {
-        if (tok !== LU.tok) return;
         let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) { }
-        LU.byFile.set(fr.file, { state: 'error', why: m, frames: [] }); lineupUpdate();
+        fail(m);
       });
     }
-    // the crop position a frame is shown at: its own registered one, the reference's for an unregistered frame
-    function luPos(d, f) {
-      if (f.state === 'registered') return [f.x0, f.y0];
-      const r = (d.frames || []).find(g => g.ref);
-      return r && r.x0 !== null ? [r.x0, r.y0] : null;
-    }
-    const luUrl = (d, f) => {
-      const p = luPos(d, f); if (!p) return '';
-      const sg = S.fv[f.file] ? '&s=' + S.fv[f.file] : '';
-      return `/api/lineupcrop?p=${encodeURIComponent(S.dir + '/' + f.file)}&x0=${p[0]}&y0=${p[1]}&src=${S.fullSrc}&v=${IMAGE_V}${sg}`;
-    };
-    // the whole burst's crops, three at a time, so that flipping is a canvas draw; progress goes to the activity area
-    function lineupPreload(d) {
-      const tok = LU.tok, todo = (d.frames || []).filter(f => !LU.imgs.has(luUrl(d, f)) && luUrl(d, f));
-      let n = 0, i = 0;
-      if (!todo.length) { act.clear('lineup'); return; }
-      const one = () => {
-        if (tok !== LU.tok || i >= todo.length) return Promise.resolve();
-        const f = todo[i++], u = luUrl(d, f), im = new Image();
-        LU.imgs.set(u, im);
-        im.src = u;
-        return im.decode().catch(() => { im.failed = true; }).then(() => {
-          if (tok !== LU.tok) return;
-          n++; act.set('lineup', 'loading the burst lineup…', n / todo.length, 5);
-          const fr = curFrame(); if (fr && LU.data === d) lineupRender(fr);
-          return one();
-        });
-      };
-      act.set('lineup', 'loading the burst lineup…', 0, 5);
-      Promise.all([one(), one(), one()]).then(() => { if (tok === LU.tok) act.clear('lineup'); });
-    }
-    function lineupRender(fr) {
-      const box = $('#lineup'), d = LU.data, sc = scoresOn();
-      const head = (txt) => `<div class="luh"><b>Burst lineup</b><span>${txt}</span><span class="sp"></span><button id="lu-x" title="Close the lineup (Shift+G)" aria-label="Close">✕</button></div>`;
-      const msg = t => { box.innerHTML = head('') + `<div class="lum"><div class="lumsg">${esc(t)}</div></div>`; $('#lu-x').onclick = () => { LU.on = false; tbSync(); lineupUpdate(); }; };
-      if (!d) return msg(LU.err || 'loading the burst lineup…');
-      if (d.state === 'error') return msg('burst lineup: ' + d.why);
-      if (d.state === 'none') return msg('no burst' + (d.why ? ': ' + d.why : ''));
-      if (d.state === 'off') return msg('Burst Registration is off' + (d.why ? ' (' + d.why + ')' : ''));
-      if (d.state === 'pending') return msg(!d.why || /^registration pending/.test(d.why) ? 'registration pending' : /first pass/.test(d.why) ? 'waiting for the first pass' : 'registration pending: ' + d.why);
-      const fs = d.frames || [], cur = fs.find(f => f.file === fr.file);
-      if (!cur) return msg('this frame is not in the lineup');
-      const C = d.crop || 480, st = $('#stage'), avW = st.clientWidth, avH = st.clientHeight - 33 - 64;   // the header and the bar strip
-      const fit = Math.min(avW - 20, avH) / C;       // 2x when it fits, else 1:1 when it fits, else scaled down to fit (no scroll bars)
-      const sc2 = avW >= 2 * C + 40 && avH >= 2 * C + 20 ? 2 : fit >= 1 ? 1 : Math.max(0.3, fit);
-      const side = Math.round(C * sc2), rt = rot(fr);
-      // the strip: one bar per frame in capture order, x_rel up (sharper than the burst) or down, hatched grey when unregistered
-      const mx = Math.max(1, ...fs.map(f => Math.abs(f.x_rel || 0)));
-      const bars = !sc ? '' : '<div class="lub">' + fs.map((f, k) => {
-        const reg = f.state === 'registered', h = reg ? Math.max(2, 50 * Math.abs(f.x_rel) / mx) : 0;
-        return `<div data-k="${k}" class="${reg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(luTip(f))}">` +
-          (reg ? `<i style="${f.x_rel >= 0 ? 'bottom:50%' : 'top:50%'};height:${h / 2}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '') + '</div>';
-      }).join('') + '</div>';
-      const reg = cur.state === 'registered', pos = luPos(d, cur);
-      const lab = `${esc(luTitle(cur))}${sc ? '  ' + (cur.mg_p != null ? fmt(cur.mg_p, 2) : '') + ' ' + esc(VSHORT[cur.level] || cur.level || '') + `<i style="background:${VCOL[cur.level] || '#8d8f96'}"></i>` : ''}${sc && cur.ref ? '  ref' : ''}`;
-      // the shift arrow: from the reference crop position (centre) to this frame's, in sensor px, turned like the picture
+    // the overlay on the zoomed image: the label (name, P(sharp), level, reference), the shift arrow against the reference
+    // crop, the anchor, why a frame did not register, and the x_rel bars (clickable). The levels switch (h) hides P, the
+    // level, the reference mark and the bars. The bars are the scoring pass's x_rel: a subject anchor moves the crops, not the scores
+    function rgPaint(fr, on) {
+      const box = $('#rgov'), e = on && fr ? ftEff(fr) : null;
+      const show = !!e && e.t === 'reg' && !!V.view && !V.view.fit;
+      box.classList.toggle('on', show);
+      if (!show) { box.innerHTML = ''; return; }
+      const d = RG.byFile.get(fr.file), sc = scoresOn(), rt = rot(fr);
+      if (!d || d === 'wait' || d.state !== 'ok') { box.innerHTML = `<div class="rgl">${esc(rgTitle(fr.file))}<small>${esc(e.note || 'Registered')}</small></div>`; return; }
+      const cur = d.map.get(fr.file) || {}, fs = d.frames, reg = cur.state === 'registered';
+      const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box · registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
+      const lv = fr.level, p = fr.mg_p;
+      const lab = `${esc(rgTitle(fr.file))}${sc ? '  ' + (p != null && isFinite(p) ? fmt(p, 2) : '') + ' ' + esc(VSHORT[lv] || lv || '') + `<i style="background:${VCOL[lv] || '#8d8f96'}"></i>` : ''}${sc && cur.ref ? '  ref' : ''}`;
+      // the shift arrow: from the reference crop (centre) to this frame's, in sensor px, turned like the picture
       let vec = '';
       if (reg && !cur.ref) {
         let dx = cur.dx, dy = cur.dy;
         if (rt === 90) [dx, dy] = [-dy, dx]; else if (rt === 270) [dx, dy] = [dy, -dx]; else if (rt === 180) [dx, dy] = [-dx, -dy];
-        const len = Math.hypot(cur.dx, cur.dy), k = 30 / Math.max(len, 30), x = 48 + dx * k, y = 44 + dy * k;
-        vec = `<svg class="luv" width="96" height="88" viewBox="0 0 96 88"><circle cx="48" cy="44" r="3" fill="none" stroke="#9a9ca3"/>` +
-          (len > 0.5 ? `<line x1="48" y1="44" x2="${x}" y2="${y}" stroke="#ffd166" stroke-width="2"/><circle cx="${x}" cy="${y}" r="3" fill="#ffd166"/>` : '') +
-          `<text x="48" y="84" fill="#e6e7ea" font-size="11" text-anchor="middle">${len.toFixed(0)} px</text></svg>`;
+        const len = Math.hypot(cur.dx, cur.dy), k = 22 / Math.max(len, 22), x = 28 + dx * k, y = 26 + dy * k;
+        vec = `<svg width="56" height="52" viewBox="0 0 56 52"><circle cx="28" cy="26" r="3" fill="none" stroke="#9a9ca3"/>` +
+          (len > 0.5 ? `<line x1="28" y1="26" x2="${x}" y2="${y}" stroke="#ffd166" stroke-width="2"/><circle cx="${x}" cy="${y}" r="3" fill="#ffd166"/>` : '') +
+          `<text x="28" y="50" fill="#e6e7ea" font-size="10" text-anchor="middle">${len.toFixed(0)} px</text></svg>`;
       }
-      const tipImg = luTip(cur);
-      box.innerHTML = head(`${fs.length} frames · reference ${esc(luTitle({ file: d.ref || '' }))}`) +
-        `<div class="lum"><div class="luw" style="width:${side}px;height:${side}px" data-tip="${esc(tipImg)}"><canvas id="lu-c" width="${C}" height="${C}" style="width:${side}px;height:${side}px;transform:rotate(${rt}deg)" class="${reg ? '' : 'dim'}"></canvas>` +
-        `<div class="lul">${lab}</div>${vec}` +
-        (reg ? '' : `<div class="lun"><span>not registered: ${esc(cur.why || 'no match')}</span></div>`) + '</div></div>' + bars;
-      $('#lu-x').onclick = () => { LU.on = false; tbSync(); lineupUpdate(); };
-      const cv = $('#lu-c'), im = pos ? LU.imgs.get(luUrl(d, cur)) : null;
-      if (im && im.complete && im.naturalWidth) cv.getContext('2d').drawImage(im, 0, 0);
-      for (const b of box.querySelectorAll('.lub > div')) b.onclick = () => {
+      const mx = Math.max(1, ...fs.map(f => Math.abs(f.x_rel || 0)));
+      const bars = !sc ? '' : '<div class="rgb">' + fs.map((f, k) => {
+        const rg = f.state === 'registered', h = rg ? Math.max(2, 50 * Math.abs(f.x_rel) / mx) : 0;
+        return `<div data-k="${k}" class="${rg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(rgTip(f, d))}">` +
+          (rg ? `<i style="${f.x_rel >= 0 ? 'bottom:50%' : 'top:50%'};height:${h / 2}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '') + '</div>';
+      }).join('') + '</div>';
+      box.innerHTML = `<div class="rgl">${lab}${vec}<small>${esc(anchor)}</small></div>` +
+        (reg ? '' : `<div class="rgn">not registered: ${esc(cur.why || 'no match')}</div>`) + bars;
+      for (const b of box.querySelectorAll('.rgb > div')) b.onclick = () => {
         const f = fs[+b.dataset.k], k = S.view.findIndex(v => v.file === f.file);
         if (k >= 0) select(k, true);
       };
     }
-    // hover text: x_rel, gd_z, the logit shift Burst Registration applies (2.19 x x_rel), ncc and score
-    function luTip(f) {
+    // hover text of a bar: x_rel, gd_z, the logit shift Burst Registration applies (2.19 x x_rel), ncc and score; the scores
+    // are those of the AF-box registration
+    function rgTip(f, d) {
       if (!scoresOn()) return f.file;
       if (f.state !== 'registered') return `${f.file}\nnot registered: ${f.why || ''}`;
       const n = (v, k) => v == null ? '-' : v.toFixed(k);
-      return `${f.file}${f.ref ? ' (reference)' : ''}\nx_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}`;
+      return `${f.file}${f.ref ? ' (reference)' : ''}\nx_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
+        (d && d.anchor === 'subj' ? '\nscores: AF-box registration (the crops are anchored on the subject)' : '');
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
     const FM = { on: false, off: false, key: '', d: null, err: '' };   // off: switched off by hand (a no-AF frame then stays without the Stack Map)
@@ -11287,7 +11281,7 @@
       const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
       const fr = S.mode === 'view' ? curFrame() : null;
       on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
-      on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown()); on('lt-lineup', LU.on); on('t-lineup', LU.on);
+      on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown()); on('lt-lineup', V.ft === 'reg'); on('t-lineup', V.ft === 'reg');
       hidTip(document.getElementById('lt-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('t-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('lt-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
@@ -11308,13 +11302,15 @@
       if (dtb) { hidTip(dtb, !S.parts.ok, 'No part model installed: run python launch.py --get-part-models first.'); dtb.disabled = !S.parts.ok; }
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) {
-        const can = ftAvail(fr).includes('subj') || burstSubj(fr), sub = fe.t === 'subj', ovr = !!V.ft;
+        const subjOk = ftAvail(fr).includes('subj') || burstSubj(fr), regOk = rgAvail(fr), can = subjOk || regOk, sub = fe.t === 'subj', ovr = !!V.ft;
         const rt = S.rmode === 'sub' ? 'subj' : 'af', other = rt === 'af' ? 'Subject' : 'AF box';
-        ftb.classList.toggle('sub', sub); ftb.classList.toggle('dis', !can); ftb.classList.toggle('ovr', ovr);
+        ftb.classList.toggle('sub', sub); ftb.classList.toggle('reg', fe.t === 'reg'); ftb.classList.toggle('dis', !can); ftb.classList.toggle('ovr', ovr);
         ftb.dataset.tipt = ovr ? `Follow: ${FT_NAME[fe.t]}` : `Auto · ${FT_NAME[fe.t]}`;
-        ftb.dataset.tip = ovr ? `Follow (L): your choice, the ${FT_NAME[V.ft]}${V.ft !== fe.t ? ` (not on this frame, so the view follows the ${FT_NAME[fe.t]})` : ''} (Rating uses the ${FT_NAME[rt]}). Press to go back to Auto.`
-          : can ? `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Press to follow the ${other} instead.`
-            : `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Greyed because this frame has no subject to follow instead; press T to select one.`;
+        ftb.dataset.tip = V.ft === 'reg' && fe.t === 'reg' ? `Follow (L): Registered, the zoomed view follows the burst-registered ${RG.crop} px crop of each frame, so the subject stays put (Shift+G toggles it). Press to go back to Auto.`
+          : ovr ? `Follow (L): your choice, the ${FT_NAME[V.ft]}${V.ft !== fe.t ? ` (not on this frame, so the view follows the ${FT_NAME[fe.t]})` : ''} (Rating uses the ${FT_NAME[rt]}). Press to go back to Auto.`
+          : can ? `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Press to follow the ${subjOk ? other : 'registered crop'} instead; L cycles Auto, ${subjOk ? other + ', ' : ''}Registered.`
+            : `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Greyed because this frame has no subject to follow instead (T selects one) and no registered crop (${RG.off ? 'Burst Registration is off' : 'no burst mate'}).`;
+        if (!regOk) ftb.dataset.tip += ` Registered is not available: ${RG.off ? 'Burst Registration is off' : 'this frame has no burst mate'}.`;
         if (fe.hold) ftb.dataset.tip += ` View held: ${fe.note}.`;
       }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
@@ -11794,14 +11790,15 @@
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it (without moving) to centre the view, drag to pan, wheel to zoom.'), '');
-      b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj'].map(t => {
+      b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj', 'reg'].map(t => {
         const fr = curFrame(), e = ftEff(fr), v = t === 'auto' ? '' : t, isOn = V.ft === v;
         const want = t === 'subj' && isOn && e.t !== 'subj';
-        const off = t === 'subj' && !isOn && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"' : '';
+        const off = t === 'subj' && !isOn && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"'
+          : t === 'reg' && !isOn && !rgAvail(fr) ? ` disabled title="${RG.off ? 'Burst Registration is off' : 'No burst mate on this frame'}"` : '';
         const nm = t === 'auto' ? `Auto` : FT_NAME[t];
         const tt = t === 'auto' ? ' title="Auto: the view follows what the Rating mode uses (key M)"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
         return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
-      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating mode uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
+      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating mode uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. Registered (Shift+G): the burst-registered crop of each frame, so the subject stays put while you flip the burst; for this session only. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
       b += row('Show levels', 'h', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
@@ -12199,8 +12196,8 @@
       setupRx();
       $('#t-scores').onclick = toggleScores;
       $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
-      for (const ev of ['mousedown', 'click', 'dblclick', 'wheel', 'pointerdown']) $('#lineup').addEventListener(ev, e => e.stopPropagation(), { passive: true });   // the panel is not the zoomable image
-      $('#t-lineup').onclick = e => { e.currentTarget.blur(); lineupToggle(); };
+      for (const ev of ['mousedown', 'click', 'dblclick', 'wheel', 'pointerdown']) $('#rgov').addEventListener(ev, e => e.stopPropagation(), { passive: true });   // the panel is not the zoomable image
+      $('#t-lineup').onclick = e => { e.currentTarget.blur(); rgToggle(); };
       $('#t-lv').onclick = e => { e.currentTarget.blur(); lvToggle(); tbSync(); };
       $('#t-mv').onclick = e => { e.currentTarget.blur(); mvToggle(); tbSync(); };
       $('#t-bm').onclick = e => { e.currentTarget.blur(); bmToggle(); };
@@ -12223,7 +12220,7 @@
       lt('ft', () => ftCycle(1));
       lt('rate', () => setRating(S.rmode === 'sub' ? 'box' : 'sub'));
       lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
-      lt('fit', viewFit); lt('fmap', fmToggle); lt('lineup', lineupToggle); lt('scores', toggleScores);
+      lt('fit', viewFit); lt('fmap', fmToggle); lt('lineup', rgToggle); lt('scores', toggleScores);
       lt('bm', () => bmToggle());
       lt('raw', fullSrcCycle);
       $('#vcanvas').addEventListener('mousemove', dfHover);
@@ -12333,7 +12330,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        d: () => bmToggle(), S: fullSrcCycle, n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, G: lineupToggle, t: tkStart, T: tkClear, f: toggleFull,
+        d: () => bmToggle(), S: fullSrcCycle, n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, G: rgToggle, t: tkStart, T: tkClear, f: toggleFull,
         k: tkKind, s: subjModeCycle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), M: () => mvToggle(),
         Delete: rateClear,

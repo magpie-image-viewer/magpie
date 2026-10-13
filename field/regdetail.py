@@ -294,7 +294,7 @@ class Cache:
     def registrations(self, keys):
         """the reg dict that apply takes. keys: dict key_of(path) -> file signature of the folder's frames. Returns dict
         key_of(path) -> dict(ok, gd_z, ref, why, x0, y0, ncc, score) of the frames that have an entry (the reference has ref 1;
-        x0, y0 the registered crop's origin in sensor px, None when not registered; ncc and score the match's, for the Burst Lineup)"""
+        x0, y0 the registered crop's origin in sensor px, None when not registered; ncc and score the match's, for the Registered follow)"""
         ent = {}
         for ref, b in self.bursts.items():
             for sig, e in b.get('frames', {}).items():
@@ -507,6 +507,33 @@ def run_pass(pool, jobs, cache, window, cancelled=None):
     finally:
         for f in futs:
             f.cancel()
+
+
+def register_anchored(pool, specs, progress=None):
+    """Burst Registration of one burst for display only (Registered follow on the subject): the same plan and frame tasks as
+    the scoring pass (plan_task, frame_task), on the specs the caller gives, whose rel_box is the anchor of each frame (the
+    subject box centre, else the AF box centre), so that the reference crop is centred on the reference's subject. The
+    result never enters the scoring cache. pool: the viewer's box pool; progress(done, total): called after each frame.
+    Returns dict(ref (index into specs), entries (the entry_of dicts in spec order)) or dict(error=text)"""
+    from concurrent.futures import as_completed
+
+    plan = pool.submit(plan_task, specs, None).result()
+    if plan is None:
+        return dict(error='no frame with a box in the burst')
+    if 'error' in plan:
+        return dict(error=plan['error'])
+    ents = [None] * len(specs)
+    ents[plan['ref']] = plan['entry']
+    futs = {pool.submit(frame_task, plan, sp): k for k, sp in enumerate(specs) if k != plan['ref']}
+    done = 1
+    if progress:
+        progress(done, len(specs))
+    for f in as_completed(futs):
+        ents[futs[f]] = f.result()
+        done += 1
+        if progress:
+            progress(done, len(specs))
+    return dict(ref=plan['ref'], entries=ents)
 
 
 def worker_init():

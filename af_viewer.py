@@ -111,7 +111,6 @@ from field import fusion_user, merged, regdetail  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import pairs  # noqa: E402
-from field import lineup  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 
@@ -3041,7 +3040,8 @@ BLUR_LOCK = threading.Lock()
 IMG_ACTIVE = [0]
 IMG_ACTIVE_LOCK = threading.Lock()
 BLUR_YIELD_S = 1.5  # the longest a blur computation waits for the running image requests to finish
-LINEUPS = LRU(160)  # registered crops (PNG bytes) of the Burst Lineup panel (GET /api/lineupcrop; display only)
+ANCHORED = {}  # Registered follow: subject-anchored registrations (GET /api/lineup anchor=subj), key -> dict(state, rows, done, total); display only, in memory
+ANCHORED_MAX = 24  # kept registrations (oldest dropped)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
 MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
@@ -4456,8 +4456,6 @@ class H(BaseHTTPRequestHandler):
                 return self.get_focusmap(q)
             if u.path == '/api/lineup':
                 return self.get_lineup(q)
-            if u.path == '/api/lineupcrop':
-                return self.get_lineupcrop(q)
             if u.path == '/api/blur':
                 return self.get_blur(q)
             if u.path == '/api/motion':
@@ -4848,14 +4846,20 @@ class H(BaseHTTPRequestHandler):
         return self.json(out)
 
     def get_lineup(self, q):
-        """GET /api/lineup?d=FOLDER&file=NAME: the Burst Lineup of the burst that holds frame NAME (display only). Returns
-        dict(state, why, crop (side of the registered crop, sensor px), ref (file of the reference or None), frames): state
-        is 'ok' (some frame is registered), 'pending' (the pass has not reached the burst), 'off' (MAGPIE_RGD=0 or the library
-        lacks the exports; why says which) or 'none' (the frame has no burst mate). frames: one dict per frame of the burst
-        in capture (file) order with file, state ('registered', 'unregistered', 'pending', 'off'), why, ref, x0, y0 (the
-        registered crop's origin, sensor px), dx, dy (the shift of that crop against the reference's, sensor px), ncc,
-        score, mg_p, level, gd_z, x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The page
-        holds the rows already; this is the geometry it does not"""
+        """GET /api/lineup?d=FOLDER&file=NAME[&anchor=subj&c=FILE:CX:CY|...]: the registered crops of the burst that holds frame
+        NAME, for the page's Registered follow (display only). Returns dict(state, why, crop (side of the registered crop,
+        sensor px), ref (file of the reference or None), anchor ('af' or 'subj'), prog ([done, total] frames while a subject
+        registration runs, else None), frames): state is 'ok' (some frame is registered), 'pending' (the pass has not reached
+        the burst), 'off' (MAGPIE_RGD=0 or the library lacks the exports; why says which) or 'none' (the frame has no burst
+        mate). frames: one dict per frame of the burst in capture (file) order with file, state ('registered', 'unregistered',
+        'pending', 'off'), why, ref, x0, y0 (the registered crop's origin, sensor px), ix0, iy0 (the same in image px, the
+        page's frame), dx, dy (the shift of that crop against the reference's, sensor px), ncc, score, mg_p, level, gd_z,
+        x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The crops are those of the scoring
+        registration (anchor 'af': the reference's single AF box). With anchor=subj and c (the subject box centres of the
+        burst's frames in image px, FILE:CX:CY joined by |) and a subject centre for the scoring reference, the burst is
+        registered again with the reference crop centred on that subject (regdetail.register_anchored, once per burst and
+        anchor, kept in memory in ANCHORED, never in the scoring cache): the answer is the AF-box crops with prog set until it
+        is done, then the subject-anchored ones with anchor 'subj'. mg_p, level, x_rel and shift always come from the scoring"""
         d = STORE.allowed(q.get('d'), want_dir=True)
         name = q.get('file') or ''
         if not d:
@@ -4874,13 +4878,15 @@ class H(BaseHTTPRequestHandler):
                         why='the first pass has not reached this frame',
                         crop=regdetail.CROP,
                         ref=None,
+                        anchor='af',
+                        prog=None,
                         frames=[],
                     )
                 )
             return self.json(dict(error='no such frame'), 404)
         b = me.get('burst')
         mates = [n for n in names if n in fmap and b is not None and fmap[n].get('burst') == b]
-        out = dict(state='none', why='', crop=regdetail.CROP, ref=None, frames=[])
+        out = dict(state='none', why='', crop=regdetail.CROP, ref=None, anchor='af', prog=None, frames=[])
         if not regdetail.enabled():
             return self.json(dict(out, state='off', why=regdetail.why_off() or 'switched off (MAGPIE_RGD=0)'))
         if len(mates) < 2:
@@ -4917,35 +4923,133 @@ class H(BaseHTTPRequestHandler):
                 )
             )
         ref = next((r for r in rows if r['ref'] and r['x0'] is not None), None)
-        for r in rows:
-            r['dx'] = r['x0'] - ref['x0'] if ref and r['x0'] is not None else None
-            r['dy'] = r['y0'] - ref['y0'] if ref and r['y0'] is not None else None
         if ref is None:
             pend = [r for r in rows if r['state'] == 'pending']
             why = 'registration pending' if pend else next((r['why'] for r in rows if r['why']), 'no reference')
             return self.json(dict(out, state='pending' if pend else 'none', why=why, frames=rows))
-        return self.json(dict(out, state='ok', ref=ref['file'], frames=rows))
+        out.update(state='ok', ref=ref['file'], frames=rows)
+        cs = self.lineup_centres(q.get('c'))
+        if q.get('anchor') == 'subj' and ref['file'] in cs:
+            sub = self.lineup_anchored(d, st, rows, ref['file'], cs, fmap)
+            if sub and sub['state'] == 'running':
+                out['prog'] = [sub['done'], sub['total']]
+            elif sub and sub['state'] == 'done':
+                by = {r['file']: r for r in sub['rows']}
+                for r in rows:
+                    o = by.get(r['file'])
+                    if o:
+                        r.update(o)
+                out.update(anchor='subj', ref=sub['ref'])
+            elif sub:
+                out['why'] = sub['why']
+        ref = next((r for r in rows if r['file'] == out['ref']), ref)
+        for r in rows:
+            r['dx'] = r['x0'] - ref['x0'] if r['x0'] is not None else None
+            r['dy'] = r['y0'] - ref['y0'] if r['x0'] is not None else None
+            cl, ct = self.crop_offset(os.path.join(d, r['file']))
+            r['ix0'] = r['x0'] - cl if r['x0'] is not None and cl is not None else None
+            r['iy0'] = r['y0'] - ct if r['x0'] is not None and cl is not None else None
+        return self.json(out)
 
-    def get_lineupcrop(self, q):
-        """GET /api/lineupcrop?p=FILE&x0=X&y0=Y&src=jpeg|raw|rawv: the registered crop (field/lineup.py), regdetail.CROP px
-        square at sensor (x0, y0), as a PNG in sensor orientation. Kept in LINEUPS; display only"""
-        p = STORE.allowed(q.get('p'))
-        if not p:
-            return self.send(403, 'not under a root', 'text/plain')
+    @staticmethod
+    def crop_offset(path):
+        """(left, top) of the CR3's JPEG-sized crop on the sensor, so that image px + this = sensor px; (None, None) when
+        the file cannot be read"""
         try:
-            x0, y0 = int(q.get('x0')), int(q.get('y0'))
-        except (TypeError, ValueError):
-            return self.send(400, 'x0 and y0 must be integers', 'text/plain')
-        src = q.get('src') if q.get('src') in lineup.SOURCES else 'jpeg'
+            c = rawcrop.info(path, measure=False)['crop']
+            return int(c[0]), int(c[1])
+        except Exception:  # noqa: BLE001 - a bad file has no crop: the page shows it unregistered
+            return None, None
+
+    @staticmethod
+    def lineup_centres(s):
+        """the c parameter of GET /api/lineup, 'FILE:CX:CY|FILE:CX:CY|...' -> dict file -> (cx, cy) (finite floats only)"""
+        out = {}
+        for part in str(s or '').split('|'):
+            try:
+                f, x, y = part.rsplit(':', 2)
+                x, y = float(x), float(y)
+            except ValueError:
+                continue
+            if f and math.isfinite(x) and math.isfinite(y):
+                out[f] = (x, y)
+        return out
+
+    def lineup_anchored(self, d, st, rows, ref_file, cs, fmap):
+        """the subject-anchored registration of the burst whose lineup rows are rows (get_lineup): started in a thread on the
+        box pool when ANCHORED has none for this (folder, frames, reference anchor rounded to 16 px), else its state. cs: the
+        subject centres in image px; a frame without one is anchored on its single AF box. Returns dict(state 'running' |
+        'done' | 'error', done, total, why, ref (file), rows (dicts file, state, why, ref, x0, y0, ncc, score))"""
+        names = [r['file'] for r in rows]
         try:
-            s = sig(p)
-            body = LINEUPS.get(
-                (s, x0, y0, src),
-                lambda: lineup.crop_png(p, x0, y0, regdetail.CROP, src, display_bytes(p) if src == 'jpeg' else None),
+            sigs = [regdetail.file_sig(os.path.join(d, n)) for n in names]
+        except OSError:
+            return None
+        cache = STORE._rgd_cache(d)
+        cache.load()
+        ent = {sg: e for b in cache.bursts.values() for sg, e in b.get('frames', {}).items()}
+        specs, kept = [], []
+        for n, sg in zip(names, sigs):
+            r, e = fmap[n], ent.get(sg)
+            if r.get('af_mode') != 'single' or e is None:
+                continue
+            a, bb = e.get('a'), e.get('b')
+            ok_ab = bool(
+                a is not None
+                and bb is not None
+                and math.isfinite(a)
+                and math.isfinite(bb)
+                and a >= 0
+                and a * 1000 + bb > 0
             )
-        except (rawcrop.Unavailable, ValueError) as e:
-            return self.send(404, ' '.join(str(e).split())[:200], 'text/plain')
-        return self.send(200, body, 'image/png', 'private, max-age=86400')
+            c = cs.get(n)
+            if c is None:
+                bx = parse_box(r.get('af_boxes'))
+                c = ((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2) if bx else None
+            p = r.get('mg_p_base', r.get('mg_p'))
+            p = float(p) if p is not None and math.isfinite(float(p)) else math.nan
+            specs.append((os.path.join(d, n), (float(a or 0), float(bb or 0)), c, p, ok_ab))
+            kept.append(n)
+        rc = cs[ref_file]
+        key = (d, tuple(sigs), round(rc[0] / 16), round(rc[1] / 16))
+        with STORE.lock:
+            sub = ANCHORED.get(key)
+            if sub is None:
+                sub = ANCHORED[key] = dict(state='running', done=0, total=len(specs), why='', ref=None, rows=[])
+                while len(ANCHORED) > ANCHORED_MAX:
+                    ANCHORED.pop(next(iter(ANCHORED)))
+                threading.Thread(target=self._lineup_anchor_run, args=(sub, specs, kept), daemon=True).start()
+            return dict(sub)
+
+    def _lineup_anchor_run(self, sub, specs, kept):
+        """thread body of lineup_anchored: register the burst on the subject and store the rows in sub"""
+
+        def prog(done, total):
+            sub['done'], sub['total'] = done, total
+
+        try:
+            res = regdetail.register_anchored(STORE._box_pool(), specs, prog)
+            if 'error' in res:
+                sub.update(state='error', why='subject registration: ' + res['error'])
+                return
+            rows = []
+            for k, (n, e) in enumerate(zip(kept, res['entries'])):
+                ok = bool(e.get('ok'))
+                rows.append(
+                    dict(
+                        file=n,
+                        state='registered' if ok else 'unregistered',
+                        why='' if ok else str(e.get('why') or 'not registered'),
+                        ref=k == res['ref'],
+                        x0=e.get('x0') if ok else None,
+                        y0=e.get('y0') if ok else None,
+                        ncc=e.get('ncc') if math.isfinite(e.get('ncc') or math.nan) else None,
+                        score=e.get('score') if math.isfinite(e.get('score') or math.nan) else None,
+                    )
+                )
+            sub.update(rows=rows, ref=kept[res['ref']], state='done')
+        except Exception as e:  # noqa: BLE001 - the page keeps the AF-box crops and says why
+            sub.update(state='error', why=f'subject registration: {type(e).__name__}: {e}')
 
     @staticmethod
     def motion_seeds(d, fmap, name):
