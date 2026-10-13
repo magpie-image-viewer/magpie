@@ -115,6 +115,9 @@ from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 
 OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
+# this process's start token (in /api/status and /api/folder): rev numbering starts again after a restart, so a page
+# that sees another token loads the folder anew
+BOOT = '%x' % int(time.time() * 1000)
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -4260,6 +4263,7 @@ class H(BaseHTTPRequestHandler):
                     total=st['total'],
                     err=st['err'],
                     rev=st['rev'],
+                    boot=BOOT,
                     det=dict(mode=STORE.det_mode, reason=STORE.det_off),
                     box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
                 )
