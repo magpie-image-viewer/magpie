@@ -400,3 +400,11 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
   keeps about 9x too much one-axis content beyond the plane Nyquist at sigma 1.5 px, so the anchors may look slightly
   sharper than their nominal D. Measure the effect on the pair scale; if material, blur on the quincunx and bump the
   pair pipeline version. Size S-M.
+
+## Alias Map follow-ups (2026-10-14)
+
+- Full RAW view (Shift+S) overlay of the Alias Map: needs a full-frame or viewport mask, an endpoint and a canvas
+  overlay. Size M.
+- QA did not prove pixel alignment of the alias tiles against the Edges layer at several zoom levels (visual check
+  only), and did not test an ISO 12800 frame. Size S.
+- The card note and the legend line use different wording; unify. Size S.
