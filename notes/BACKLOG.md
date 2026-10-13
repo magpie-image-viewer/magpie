@@ -434,3 +434,9 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
   limits. Size M.
 - S9: time Burst Registration on a full ~7000-frame shoot (budget 5 min on 8 workers). Size S.
 - Off path with an ABI-4 sharplib that lacks the two exports is untested (needs an older build). Size S.
+
+## From the regression pass on main 8e0b832 (woodpecker, 2026-10-15)
+
+- At 1366x768 the top bar wraps to two rows once the subject chips show (Full, Options, Settings, ? move to a second
+  row); nothing is clipped. Size S.
+- `#t-cmp` (Compare) has no aria-pressed attribute; the Follow and Registered buttons do. Size S.
