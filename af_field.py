@@ -183,7 +183,7 @@ def rescore_merged(fr, rgd=None):
     burst focus score es) and the levels from it: fa_p / fa_level of every cpp single-box row again through
     cppmodel.classify_row (the merged level, the subject stage as a veto), then B.verdicts (level). Rows of the
     rows of the removed python / numpy backends (old caches, until they are re-analysed) keep their fa4 level; mg_why
-    says why they have no merged p. rgd: dict (dir, file) -> Burst Registration entry, or None."""
+    says why they have no merged p. rgd: dict regdetail.key_of(path) -> Burst Registration entry, or None."""
     from field import cppmodel, rawgate, regdetail
 
     rawgate.score_frames(fr)
@@ -233,7 +233,7 @@ def rgd_pass(fr, out, jobs):
             print(f"error: burst {j['burst']}: {j['plan']['error']}", file=sys.stderr)
     cache.prune(set(sigs))
     cache.save()
-    keys = {k: s for k, s in zip(zip(fr['dir'], fr['file']), sigs)}
+    keys = {regdetail.key_of(p): s for p, s in zip(fr['path'], sigs)}
     reg = cache.registrations(keys)
     single = int((fr['af_mode'] == 'single').sum())
     ok = sum(1 for e in reg.values() if e['ok'])
@@ -444,6 +444,8 @@ def main():
     fr = B.analyse(df, a.gap)
     from field import regdetail
 
+    if not a.no_rgd and not regdetail.enabled() and regdetail.why_off() != 'MAGPIE_RGD=0':
+        print(f'Burst Registration is off: {regdetail.why_off()}', file=sys.stderr)
     rgd = None if a.no_rgd or not regdetail.enabled() else rgd_pass(fr, a.out, a.j)
     rescore_merged(fr, rgd)
     bu = B.summarise(fr)

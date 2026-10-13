@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Green Detail (`gd_z`): the noise-debiased in-band fine-detail power of the two green planes on a 480 px crop, in units
 of its own noise power. Step S1 of Registered Green Detail (spec: notes/2026-10-15-registered-green-detail-spec.md; the
-numpy reference is notes/eagle/proto/2026-10-15-rgd-reference.py). This module holds the reading only; Burst
-Registration (the same 480 px of scene in every frame of a burst), the burst term, the scoring hook and the cache come in
-later steps and are not here yet.
+numpy reference is notes/eagle/proto/2026-10-15-rgd-reference.py). Since RGD_V rgd2 the reading and the matcher run in
+sharplib (sharp_raw_mosaic_green_detail, sharp_match_part; field/rgdlib.py binds them): this module decodes the windows,
+cuts them and keeps the rest of Burst Registration (the same 480 px of scene in every frame of a burst), the burst term and
+the cache. A libsharp without the exports switches the whole term off for the run (enabled() False, why_off() says why);
+there is no numpy fallback, and self_test is a parity check of the export against the oracle's numbers.
 
 Burst Registration (step S2, pure functions plan_burst and register_frame): the reference frame of a burst is the
 candidate with the highest base mg_p (NaN counts as -1, ties the first); its crop is CROP px centred on its AF box,
 origin a multiple of 4 inside the crop area (pairs._origin). The template is the middle TEMPLATE px of that crop, G1
 plane. Every other frame is searched in a DECODE px green-only window (middle SEARCH px matched, the rest is the filters'
 margin of the crop) centred on the reference's AF box centre and, when its own AF box centre is more than
-(SEARCH - TEMPLATE) / 4 px from it, also on its own; pairs.match_part runs on each and the better by (good, score) wins,
+(SEARCH - TEMPLATE) / 4 px from it, also on its own; sharp_match_part (rgdlib.match_part) runs on each and the better by (good, score) wins,
 good = not on the search edge, ceiling > 0, score >= SCORE_MIN, ncc >= NCC_MIN. The frame's crop origin is the reference's
 plus the match displacement (even sensor px, no resampling); outside the crop area the frame is not registered. The reading
 is taken on the crop cut out of the decoded window when it lies inside, else on a second decode. A frame that does not
 register has ok 0 and no reading.
 
 Reading (sensor px unless stated; a plane px is 2 sensor px). The window decoded around the crop is cut into the
-black-subtracted green planes G1 and G2 (rawedge.planes_of). G2 is moved onto the G1 positions by the half-px Lanczos
-shift of the Alias Map (aliasmap.g2_on_g1), S = G1 + G2s, and hp(S) = S minus its Gaussian blur (sigma 1 plane px) keeps
+black-subtracted green planes G1 and G2 (the export cuts them from the mosaic window like rawedge.planes_of). G2 is moved
+onto the G1 positions by the half-px Lanczos shift of the Alias Map, S = G1 + G2s, and hp(S) = S minus its Gaussian blur (sigma 1 plane px) keeps
 the in-band fine detail (about 0.1-0.25 cycles per sensor px). Each sample has noise variance v = a m + b (DN^2; m the
 signal above black from the 5 x 5 box mean of S / 2, a the Frame Noise slope, b the green read variance of the Dark
 Strip), so hp(S) has noise variance var_hp = v (1 + gs) g_hp, with gs the variance gain of the shift and g_hp the white
@@ -51,8 +53,8 @@ Decisions for the later steps (magpie, 2026-10-15; recorded here so they are not
 - Version 1 does not touch Subject-mode overlays (tracked.json): the term applies to the AF-box scoring only.
 - The progress text of the Burst Registration pass goes to the one activity area in the top bar of the viewer page.
 
-RGD_V bumps when the crop, the template, the search, the accept rule, the reading or pairs.match_part changes. Nothing in
-the pipeline uses this module yet, so no other version constant moves. numpy only.
+RGD_V bumps when the crop, the template, the search, the accept rule, the reading or the matcher
+export changes. numpy and ctypes only.
 """
 
 import json
@@ -62,16 +64,12 @@ from collections import deque
 
 import numpy as np
 
-from field import aliasmap, pairs, rawcrop, rawedge, rawfeat_cpp
+from field import pairs, rawcrop, rawfeat_cpp, rgdlib
 
-RGD_V = 'rgd1'  # version of the Green Detail reading and of Burst Registration (stored in regdetail.json)
+RGD_V = 'rgd2'  # version of the Green Detail reading and of Burst Registration (stored in regdetail.json)
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
-HP_SIGMA = 1.0  # plane px, the Gaussian of the high-pass
-TILE = 16  # plane px, the tile of the clipping rule
-SAT = 0.9  # a px above this share of (white - black) counts as clipped
-MIN_TILES = 4  # tiles needed for a reading
 TEMPLATE = 360  # side of the reference's template, the middle of its crop (sensor px)
 SEARCH = 600  # side of the matched search window (sensor px)
 DECODE = SEARCH + 2 * MARGIN  # side of the decoded window: the matched window plus the crop's filter margin
@@ -84,98 +82,39 @@ XREL_MIN, XREL_MAX = -2.0, 1.0  # clip of x_rel (the tested range on set P is -1
 GREEN_MASK = 6  # crxfast plane_mask of the two green planes (G1 and G2)
 
 
-def _gauss_taps(sigma):
-    """(radius, taps) of the Gaussian, radius ceil(3 sigma), taps sum to 1"""
-    r = math.ceil(3 * sigma)
-    t = np.arange(-r, r + 1)
-    g = np.exp(-0.5 * (t / sigma) ** 2)
-    return r, g / g.sum()
+def window(path, x0, y0, size):
+    """the uint16 Bayer mosaic of the sensor window [x0, x0 + size)^2 of a CR3, decoded green only (the other planes are not
+    decoded: the reading and the matcher use G1 and G2 only)"""
+    return rawcrop.sensor(path, x0, y0, x0 + size, y0 + size, plane_mask=GREEN_MASK)
 
 
-def _gauss_blur(x, sigma):
-    """separable Gaussian blur, reflect padding"""
-    r, g = _gauss_taps(sigma)
-    p = np.pad(x, r, mode='reflect')
-    y = sum(g[k] * p[k : k + x.shape[0], :] for k in range(2 * r + 1))
-    return sum(g[k] * y[:, k : k + x.shape[1]] for k in range(2 * r + 1))
+def g1_plane(win, inf, origin):
+    """the black-subtracted G1 plane (float64, DN, (h / 2 - 1) x (w / 2 - 1) samples, as the reading cuts it) of a mosaic window
+    whose top-left is at the sensor (x, y) origin. inf: rawcrop.info(path)"""
+    o = rawfeat_cpp.plane_offsets(inf['ph'], origin)[1]
+    h2, w2 = win.shape[0] // 2, win.shape[1] // 2
+    return win[o[0] : 2 * h2 : 2, o[1] : 2 * w2 : 2][: h2 - 1, : w2 - 1].astype(np.float64) - float(inf['black'][1])
 
 
-def _hp_noise_gain(sigma):
-    """variance gain of white noise through x - gauss_blur(x, sigma): 1 - 2 g0 + sum g^2 (2-D)"""
-    r, g = _gauss_taps(sigma)
-    g2 = np.outer(g, g)
-    return float(1 - 2 * g2[r, r] + (g2**2).sum())
-
-
-def green_detail(G1, G2, off2, a, b, white_mb, margin):
-    """Green Detail of two black-subtracted green planes (DN, the same index grid). off2: the G2 grid offset relative to
-    G1 in plane px (each +-0.5, rawedge.planes_of); a (DN^2 per DN) and b (DN^2): the noise line var = a m + b; white_mb:
-    white minus black (DN) for the clipping mask, or None for no mask; margin: plane px cut off every side after
-    filtering. Returns dict(gd_z (dimensionless), E_S (mean of hp(S)^2 minus the noise power, DN^2), var_hp (mean noise
-    power of hp(S), DN^2), ok_share (share of the interior in the counted tiles), tiles) or None when the noise model is
-    missing (a or b not finite, a < 0, or 1000 a + b <= 0) or fewer than MIN_TILES tiles are usable"""
-    if not (math.isfinite(a) and math.isfinite(b)) or a < 0 or a * 1000 + b <= 0:
-        return None  # no noise model: no debiasing possible, no reading
-    S = G1 + aliasmap.g2_on_g1(G2, off2)
-    hpS = S - _gauss_blur(S, HP_SIGMA)
-    m = np.maximum(aliasmap.box_mean(S / 2, 2), 0.0)  # local signal above black, DN
-    v = a * m + b  # per-plane noise variance, DN^2
-    var_hp = v * (1 + aliasmap.noise_gains()[0]) * _hp_noise_gain(HP_SIGMA)
-    ok = np.ones(S.shape, bool)
-    if white_mb is not None:
-        sat = (G1 > SAT * white_mb) | (G2 > SAT * white_mb)
-        ok = aliasmap.box_mean(sat.astype(float), 4) == 0  # no clipped px within 4 plane px
-    sl = (slice(margin, -margin), slice(margin, -margin))
-    e, var, ok = np.where(ok, hpS**2 - var_hp, 0.0)[sl], np.where(ok, var_hp, 0.0)[sl], ok[sl]
-    ny, nx = e.shape[0] // TILE, e.shape[1] // TILE
-
-    def tile_sum(x):
-        return x[: ny * TILE, : nx * TILE].reshape(ny, TILE, nx, TILE).sum((1, 3)).ravel()
-
-    n = tile_sum(ok.astype(float))
-    keep = n > 0.5 * TILE * TILE  # a tile counts when more than half of it is free of clipping
-    if keep.sum() < MIN_TILES:
-        return None
-    n_ok = n[keep].sum()
-    E_S = tile_sum(e)[keep].sum() / n_ok
-    var_mean = tile_sum(var)[keep].sum() / n_ok
-    return {
-        'gd_z': E_S / var_mean,
-        'E_S': E_S,
-        'var_hp': var_mean,
-        'ok_share': float(n_ok / (ny * nx * TILE * TILE)),
-        'tiles': int(keep.sum()),
-    }
-
-
-def window_planes(path, inf, x0, y0, size):
-    """the black-subtracted green planes of the sensor window [x0, x0 + size)^2 of a CR3, decoded green only. inf:
-    rawcrop.info(path) (measured black). Returns (G1, G2, off2): the planes in DN and the G2 grid offset in plane px"""
-    win = rawcrop.sensor(path, x0, y0, x0 + size, y0 + size, plane_mask=GREEN_MASK)
-    pl, off = rawedge.planes_of(win, inf['ph'], (x0, y0), inf['black'])
-    return pl['G1'], pl['G2'], off['G2']
+def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
+    """Green Detail (sharp_raw_mosaic_green_detail) of the crop of side px (plus MARGIN px each side) that starts at the
+    sensor px k = (ky, kx), both even, inside the mosaic window win, whose top-left is at the sensor (x, y) origin. inf:
+    rawcrop.info(path) with the Dark Strip measured; ab: the frame's noise line (a, b). Returns dict(gd_z, E_S, var_hp, ok_share,
+    tiles) or None (no noise model, fewer than 4 tiles)"""
+    n = side + 2 * MARGIN
+    sub = win[k[0] : k[0] + n, k[1] : k[1] + n]
+    return rgdlib.green_detail(
+        sub, inf['ph'], (origin[0] + k[1], origin[1] + k[0]), inf['black'], ab[0], ab[1], inf['white'], MARGIN // 2
+    )
 
 
 def region_gd(path, inf, ab, x0, y0, side=CROP):
     """Green Detail of the sensor square [x0, x0 + side)^2 of a CR3 (the origin is rounded down to even sensor px so the
     Bayer phase is kept; MARGIN px are decoded around it). inf: rawcrop.info(path) with the Dark Strip measured; ab: the
-    frame's noise line (a, b). Returns the green_detail dict or None"""
+    frame's noise line (a, b). Returns the read_gd dict or None"""
     x0, y0 = int(x0) & ~1, int(y0) & ~1
-    G1, G2, off2 = window_planes(path, inf, x0 - MARGIN, y0 - MARGIN, side + 2 * MARGIN)
-    wmb = inf['white'] - max(inf['black'])
-    return green_detail(G1, G2, off2, ab[0], ab[1], wmb, MARGIN // 2)
-
-
-_trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy 2 renamed trapz
-
-
-def _cut_gd(G1, G2, off2, k, inf, ab, side=CROP):
-    """Green Detail of the crop whose margin-included planes start at plane index k (row, col) of the planes G1, G2 of a
-    larger window; the crop's planes have the shape a direct decode of side + 2 MARGIN gives"""
-    n = (side + 2 * MARGIN) // 2 - 1
-    sl = (slice(k[0], k[0] + n), slice(k[1], k[1] + n))
-    wmb = inf['white'] - max(inf['black'])
-    return green_detail(G1[sl], G2[sl], off2, ab[0], ab[1], wmb, MARGIN // 2)
+    wx, wy = x0 - MARGIN, y0 - MARGIN
+    return read_gd(window(path, wx, wy, side + 2 * MARGIN), inf, (wx, wy), ab, side=side)
 
 
 def pick_ref(frames):
@@ -202,13 +141,15 @@ def plan_burst(frames, ref=None):
     R = frames[ref]
     cx, cy = R['box']
     x0, y0 = pairs._origin(cx, cy, R['inf']['crop'], CROP)
-    G1, G2, off2 = window_planes(R['path'], R['inf'], x0 - MARGIN, y0 - MARGIN, CROP + 2 * MARGIN)
+    org = (x0 - MARGIN, y0 - MARGIN)
+    win = window(R['path'], org[0], org[1], CROP + 2 * MARGIN)
+    G1 = g1_plane(win, R['inf'], org)
     k0 = (CROP - TEMPLATE) // 4  # plane index of the template's top-left inside the crop
     m = MARGIN // 2  # plane px of the margin
     T = G1[m + k0 : m + k0 + TEMPLATE // 2, m + k0 : m + k0 + TEMPLATE // 2]
     g1 = rawfeat_cpp.plane_offsets(R['inf']['ph'], (x0 - MARGIN, y0 - MARGIN))[1]
     tref = (y0 - MARGIN + g1[0] + 2 * (m + k0), x0 - MARGIN + g1[1] + 2 * (m + k0))
-    gd = _cut_gd(G1, G2, off2, (0, 0), R['inf'], R['ab'])
+    gd = read_gd(win, R['inf'], org, R['ab'])
     return dict(ref=ref, x0=x0, y0=y0, T=T, tref=tref, centre=(cx, cy), ab=R['ab'], gd=gd)
 
 
@@ -228,14 +169,15 @@ def register_frame(plan, f, is_ref=False):
     best = None
     for c in centres:
         wx, wy = pairs._origin(c[0], c[1], inf['crop'], DECODE)
-        G1, G2, off2 = window_planes(f['path'], inf, wx, wy, DECODE)
+        win = window(f['path'], wx, wy, DECODE)
+        G1 = g1_plane(win, inf, (wx, wy))
         g1 = rawfeat_cpp.plane_offsets(inf['ph'], (wx, wy))[1]
         n = SEARCH // 2 - 1
         sr = G1[MARGIN // 2 : MARGIN // 2 + n, MARGIN // 2 : MARGIN // 2 + n]  # the middle SEARCH px
-        mt = pairs.match_part(plan['T'], sr, plan['ab'], f['ab'])
+        mt = rgdlib.match_part(plan['T'], sr, plan['ab'], f['ab'])
         mt['pos'] = (wy + MARGIN + g1[0] + 2 * mt['iy'], wx + MARGIN + g1[1] + 2 * mt['ix'])
         mt['good'] = (not mt['edge']) and mt['ceil'] > 0 and mt['score'] >= SCORE_MIN and mt['ncc'] >= NCC_MIN
-        mt['win'] = (wx, wy, G1, G2, off2)
+        mt['win'] = (wx, wy, win)
         if best is None or (mt['good'], mt['score']) > (best['good'], best['score']):
             best = mt
     r = dict(
@@ -249,13 +191,13 @@ def register_frame(plan, f, is_ref=False):
         r['why'] += ' outside'
         return r
     fx, fy = int(fx), int(fy)
-    wx, wy, G1, G2, off2 = best['win']
+    wx, wy, win = best['win']
     kx, ky = (
         (fx & ~1) - MARGIN - wx,
         (fy & ~1) - MARGIN - wy,
     )  # the reading's origin is even sensor px; crop-with-margin origin inside the decoded window, sensor px
     if kx >= 0 and ky >= 0 and kx + CROP + 2 * MARGIN <= DECODE and ky + CROP + 2 * MARGIN <= DECODE:
-        r['gd'] = _cut_gd(G1, G2, off2, (ky // 2, kx // 2), inf, f['ab'])
+        r['gd'] = read_gd(win, inf, (wx, wy), f['ab'], (ky, kx))
     else:
         r['gd'] = region_gd(f['path'], inf, f['ab'], fx, fy)
     r.update(ok=1, x0=fx, y0=fy)
@@ -346,8 +288,8 @@ class Cache:
         return nb, nf
 
     def registrations(self, keys):
-        """the reg dict that apply takes. keys: dict (dir, file) -> file signature of the folder's frames. Returns dict
-        (dir, file) -> dict(ok, gd_z, ref, why) of the frames that have an entry (the reference has ref 1)"""
+        """the reg dict that apply takes. keys: dict key_of(path) -> file signature of the folder's frames. Returns dict
+        key_of(path) -> dict(ok, gd_z, ref, why) of the frames that have an entry (the reference has ref 1)"""
         ent = {}
         for ref, b in self.bursts.items():
             for sig, e in b.get('frames', {}).items():
@@ -587,8 +529,23 @@ def cache_self_test(folder):
 
 
 def enabled():
-    """True unless the environment variable MAGPIE_RGD is 0 (the term and its pass are off: the Fusion Score alone)"""
-    return os.environ.get('MAGPIE_RGD', '1') != '0'
+    """True unless the environment variable MAGPIE_RGD is 0 or libsharp lacks the two exports (rgdlib; no numpy fallback):
+    the term and its pass are off, the Fusion Score alone. why_off says which"""
+    return os.environ.get('MAGPIE_RGD', '1') != '0' and rgdlib.available()
+
+
+def why_off():
+    """the reason enabled() is False, for the log and the status; '' when it is True"""
+    if os.environ.get('MAGPIE_RGD', '1') == '0':
+        return 'MAGPIE_RGD=0'
+    return rgdlib.reason
+
+
+def key_of(path):
+    """the key of a frame in the reg dict: (full path of its folder, file name). The folder's base name alone collides
+    across folders of the same name -> tuple"""
+    p = os.path.abspath(path)
+    return os.path.dirname(p), os.path.basename(p)
 
 
 def burst_term(gd_z, ok):
@@ -618,13 +575,13 @@ def apply(fr, reg):
     """Burst Registration's term on a scored frame table: moves mg_p and mg_rank of the frames of complete bursts and adds
     the columns mg_p_base, mg_rank_base (the values before), gd_z, gd_rel (x_rel), rgd_ok (1 registered, 0 not, '' no entry
     yet), rgd_ref (1 on the burst's reference) and rgd_why. Call after rawgate.score_frames and before the levels. fr: the
-    table (columns dir, file, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict (dir, file) -> dict(ok, gd_z,
+    table (columns path, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict key_of(path) -> dict(ok, gd_z,
     ref, why) of the registered frames (a missing key means pending). A burst is complete when every single-box frame of
     it has an entry. Does nothing (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
     if not enabled() or not reg or 'mg_p' not in fr:
         return fr
     n = len(fr)
-    keys = list(zip(fr['dir'], fr['file']))
+    keys = [key_of(p) for p in fr['path']]
     single = (fr['af_mode'] == 'single').to_numpy()
     ent = [reg.get(k) for k in keys]
     ok = np.array([bool(e and e.get('ok')) for e in ent])
@@ -649,6 +606,9 @@ def apply(fr, reg):
     fr['rgd_ref'] = [int(bool(e and e.get('ref'))) for e in ent]
     fr['rgd_why'] = ['' if e is None else e.get('why', '') for e in ent]
     return fr
+
+
+_trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy 2 renamed trapz
 
 
 def _j1(x):
@@ -678,25 +638,53 @@ def _synth_planes(rng, n, d_disc, level, a, b):
     return noisy[0], noisy[1], (0.5, -0.5)  # G2 is half a plane px down and left of G1
 
 
+SELF_BLACK = 256  # DN, the black level of the self-test mosaic
+SELF_GOLD = (
+    32.7494828437861,
+    26.2963316062085,
+    15.840777096487795,
+    8.069617742190216,
+    4.14518151534621,
+)  # disc 0..6 px
+SELF_FLAT = -0.03262944381206124  # the flat field
+# SELF_GOLD and SELF_FLAT are the numbers of the numpy oracle (notes/eagle/proto/2026-10-15-rgd-reference.py, the code that
+# field/regdetail.py held until RGD_V rgd1) on the planes of the mosaic that _self_mosaic builds (numpy 2, seeds 11 and 7)
+
+
+def _self_mosaic(G1, G2, level):
+    """uint16 RGGB mosaic (G1 at (0, 1), G2 at (1, 0), the other samples at level) of two green planes, SELF_BLACK added,
+    rounded -> 2-D uint16 array of twice the plane size"""
+    n = G1.shape[0]
+    m = np.full((2 * n, 2 * n), level + SELF_BLACK, float)
+    m[0::2, 1::2] = G1 + SELF_BLACK
+    m[1::2, 0::2] = G2 + SELF_BLACK
+    return np.clip(np.rint(m), 0, 65535).astype(np.uint16)
+
+
 def self_test(verbose=True):
-    """synthetic check (no RAWs): Green Detail falls with the blur disc and reads about 0 on a flat noise field. Expected
-    (numpy 2, seeds 11 and 7): 32.898 / 26.393 / 15.890 / 8.099 / 4.161 at disc 0 / 1.5 / 3 / 4.5 / 6 px, flat -0.0296.
-    Returns (gd_z per disc, flat gd_z); raises AssertionError on a failure"""
+    """parity check of the sharplib Green Detail export (sharp_raw_mosaic_green_detail) against fixed golden numbers of
+    the numpy oracle, on a synthetic RGGB mosaic (no RAWs): gd_z falls with the blur disc (disc 0 / 1.5 / 3 / 4.5 / 6 px:
+    SELF_GOLD) and reads about 0 on a flat noise field (SELF_FLAT); agreement to 1e-6 relative. A libsharp without the
+    export raises AssertionError with the reason. Returns (gd_z per disc, flat gd_z)"""
+    assert rgdlib.available(), f'sharplib lacks the Burst Registration exports: {rgdlib.reason}'
+    ph = [[0, 1], [1, 2]]  # RGGB
+    black = (SELF_BLACK,) * 4
     rng = np.random.default_rng(7)
     a, b, level = 2.0, 30.0, 800.0
     gds = []
     for D in (0.0, 1.5, 3.0, 4.5, 6.0):
-        G1, G2, off2 = _synth_planes(np.random.default_rng(11), 256, D, level, a, b)
-        gds.append(green_detail(G1, G2, off2, a, b, None, 8)['gd_z'])
+        G1, G2, _ = _synth_planes(np.random.default_rng(11), 256, D, level, a, b)
+        gds.append(rgdlib.green_detail(_self_mosaic(G1, G2, level), ph, (0, 0), black, a, b, 0.0, 8)['gd_z'])
         if verbose:
             print(f'  disc {D:3.1f} px: gd_z {gds[-1]:8.3f}')
     flat = [level + rng.standard_normal((256, 256)) * math.sqrt(a * level + b) for _ in range(2)]
-    flat_gd = green_detail(flat[0], flat[1], (0.5, -0.5), a, b, None, 8)['gd_z']
+    flat_gd = rgdlib.green_detail(_self_mosaic(flat[0], flat[1], level), ph, (0, 0), black, a, b, 0.0, 8)['gd_z']
     if verbose:
         print(f'  flat field, noise only: gd_z {flat_gd:+.4f}')
-    ref = (32.898, 26.393, 15.890, 8.099, 4.161)
-    assert all(abs(g - r) < 1e-3 for g, r in zip(gds, ref)), f'synthetic gd_z {gds} differs from {ref}'
-    assert abs(flat_gd - (-0.0296)) < 1e-3, f'flat gd_z {flat_gd} differs from -0.0296'
+    assert all(abs(g - r) <= 1e-6 * abs(r) for g, r in zip(gds, SELF_GOLD)), (
+        f'synthetic gd_z {gds} differs from {SELF_GOLD}'
+    )
+    assert abs(flat_gd - SELF_FLAT) <= 1e-6 * abs(SELF_FLAT), f'flat gd_z {flat_gd} differs from {SELF_FLAT}'
     return gds, flat_gd
 
 

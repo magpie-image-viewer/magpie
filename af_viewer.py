@@ -1982,7 +1982,7 @@ class Store:
         self.cache = {}
         self.index = cachematch.Index()  # name + size + mtime index of every cached row, moved folders reuse rows
         self.own = {}  # rows computed by the viewer (saved to CACHE_PATH)
-        self.rgd = {}  # (dir, file) -> Burst Registration entry dict(ok, gd_z, ref, why), field/regdetail.py (filled by pass 2)
+        self.rgd = {}  # regdetail.key_of(path) = (folder path, file) -> Burst Registration entry dict(ok, gd_z, ref, why), field/regdetail.py (filled by pass 2)
         self.folders = {}  # dir -> state dict
         self.pool = None
         self.save_lock = threading.Lock()
@@ -2578,6 +2578,8 @@ class Store:
         next scoring applies them). Nothing is decoded; a missing file or MAGPIE_RGD=0 does nothing"""
         st['rgd'] = dict(state='off' if not regdetail.enabled() else 'waiting', done=0, total=0)
         if not regdetail.enabled():
+            if regdetail.why_off() != 'MAGPIE_RGD=0':
+                print(f'{d}: Burst Registration is off: {regdetail.why_off()}', file=sys.stderr)
             return
         try:
             sigs = [regdetail.file_sig(p) for p in st['paths']]
@@ -2587,11 +2589,11 @@ class Store:
         if not cache.load():
             return
         cache.prune(set(sigs))
-        with self.lock:  # the keys are those of the scored rows (dir, file), which a moved folder keeps from before
+        with self.lock:  # the keys are those of the scored rows (their path), which a moved folder keeps from before
             keys = {
-                (self.cache[s]['dir'], self.cache[s]['file']): g
+                regdetail.key_of(self.cache[s]['path']): g
                 for s, g in zip(st['sigs_now'], sigs)
-                if s in self.cache and 'dir' in self.cache[s] and 'file' in self.cache[s]
+                if s in self.cache and 'path' in self.cache[s]
             }
         self.rgd.update(cache.registrations(keys))
         st['rgd_cache'] = cache
@@ -2638,7 +2640,7 @@ class Store:
             cache.load()
         cache.prune(set(sigs))
         jobs = regdetail.pass_jobs(fr, cache, fsigs)
-        keys = {k: g for k, g in zip(zip(fr['dir'], fr['file']), fsigs)}
+        keys = {regdetail.key_of(p): g for p, g in zip(fr['path'], fsigs)}
         rg['total'] = len(jobs)
         if not jobs:
             cache.save()
