@@ -30,7 +30,7 @@ def summary_text(fr, bu):
         'per burst: servo setting | frames, ms | tracked (single box) share, head-box share | sharp-level share of all / of '
         'tracked frames | first drop (2 frames in a row neither sharp nor likely) ms | lost frames (first ms) | frozen (first ms) | jumps | '
         'focus distance start -> end m, slope mm/s, reversals | level counts of tracked frames (sharp, likely, unsure)',
-        'shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart). Old verdicts (per-frame marks in the plots only): sharp = es_rel >= 0.75 x the reference (75th pct of es in the burst, or in the folder frames with the same '
+        'shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart). Old verdicts (per-frame column verdict in frames.csv and marks in the plots): sharp = es_rel >= 0.75 x the reference (75th pct of es in the burst, or in the folder frames with the same '
         'optics and picture style: ref=optics/style/folder); motion = edges widened along one direction (bursts only); '
         'bg = the ring kept its sharpness while the box went soft (bursts only); lost = no subject box; nodata = no edges. '
         'Read AF-FIELD-TOOLS.md before trusting a column.',

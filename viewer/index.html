@@ -5185,7 +5185,7 @@
     const SRCS = ['yolo'];
     const SRC_NAME = { yolo: 'Subject' };
     const SRC_COL = { yolo: '#00e5ff' };
-    // the user's own ratings, scale v2 (field/blurscale.py): one optional grade of the blur size at 100 % (keys 1-4;
+    // the user's own ratings, scale v2 (field/blurscale.py): one optional grade of the blur size at 100 % (keys 1-3;
     // the blur-scale panel, R, shows what each grade looks like) plus any set of situation tags (keys 5-7 toggle
     // them), and an optional focus point (Shift+click or Alt+click in the viewer) on the part that is in focus.
     // Rows written before v2 have scale v1 (sharp / slightly soft / soft / motion / no bird / wrong part sharp) and
@@ -6094,7 +6094,7 @@
       if (r === 'sharp') return ['unsure', 'noedge', 'wrongpart'].includes(b);
       return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'noedge');
     }
-    // keys 1-4 set the grade and keep the tags; keys 5-7 toggle a tag and keep the grade; Delete clears both
+    // keys 1-3 set the grade and keep the tags; keys 5-7 toggle a tag and keep the grade; Delete clears both
     function rateGrade(g) { if (!RT.on) return; const fr = curFrame(), s = rateState(fr); s.grade = g; saveRating(s); if (g) advanceAfter(fr); }
     function rateTag(t) {
       if (!RT.on) return;
@@ -6170,7 +6170,7 @@
         const pt = s.tags.includes('wrongpart') || s.tags.includes('nosubject') || s.focus
           ? (s.focus ? ` In-focus point: ${Math.round(s.focus[0])}, ${Math.round(s.focus[1])} (Shift+click it to remove).`
             : ' In-focus point: not marked; Shift+click that part in the viewer.') : '';
-        note = `<div class="note">${s.grade ? `Grade = ${esc(means)}.` : 'No grade: press 1–4 to grade ' + esc(means.replace(/;.*/, '')) + '.'}${esc(pt)}</div>`;
+        note = `<div class="note">${s.grade ? `Grade = ${esc(means)}.` : 'No grade: press 1–3 to grade ' + esc(means.replace(/;.*/, '')) + '.'}${esc(pt)}</div>`;
       }
       return `<div class="rate">${gb}<span class="rsep"></span>${tb}` +
         (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear' + KL('Del') + '</button>' : '') + '</div>' + note;
@@ -11430,9 +11430,9 @@
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, AutoSubject has not reached it, AutoSubject or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by AutoSubject replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
       b += '<h4>Rating</h4>';
-      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
+      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–3 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
-      const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–4, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
+      const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–3, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
       const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';

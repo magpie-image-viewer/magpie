@@ -13,7 +13,7 @@ General rules:
 
 The rating keys (1 to 7, Delete) and Shift+click work only with *Rating tools* switched on in the settings (`o`; off for a new user, on when the ratings file already holds a rating). With it off they do nothing, the rating buttons are hidden and the key help leaves them out; see [USER-GUIDE.md](USER-GUIDE.md#settings).
 
-A rating is one optional grade (keys 1 to 4) plus any set of situation tags (keys 5 to 7). A grade key sets the grade or replaces the one you gave, and keeps the tags; pressing it again changes nothing (with Auto-advance on, the image view still moves to the next frame). A tag key switches its tag on or off and keeps the grade and the other tags. The first key on a frame with no rating, or with a scale v1 rating, starts a new scale v2 rating. See [USER-GUIDE.md](USER-GUIDE.md#rating-frames) for what the grade means with each tag.
+A rating is one optional grade (keys 1 to 3) plus any set of situation tags (keys 5 to 7). A grade key sets the grade or replaces the one you gave, and keeps the tags; pressing it again changes nothing (with Auto-advance on, the image view still moves to the next frame). A tag key switches its tag on or off and keeps the grade and the other tags. The first key on a frame with no rating, or with a scale v1 rating, starts a new scale v2 rating. See [USER-GUIDE.md](USER-GUIDE.md#rating-frames) for what the grade means with each tag.
 
 | Key | Action |
 |---|---|
