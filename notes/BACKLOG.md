@@ -377,3 +377,11 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
   rows from the earlier run. Put the switch into the frame cache key or ignore gated columns when the switch is off. Size S.
 - docs/viewer/KEYS.md:14 says Rating tools are switched on with `o`; `o` only opens Settings. KEYS.md:54 says the
   Library View state is not remembered across reloads; it is. Size S.
+
+## Follow-ups from the strict-cuts QA (2026-10-14, pre-existing behaviour, not regressions)
+
+- The main viewer help overlay shows the fitted cuts even while a saved weight set with its own cuts is in force; and
+  `/api/folder` top-level `levels` stays the fitted cuts while the frames follow the set. Show the cuts in force. Size S.
+- Frame `verdict` counts (sharp 78 on f100) differ from `level` counts (sharp 60): check what `verdict` is still used
+  for and whether it should follow the level cuts. Size S.
+- `mg_cuts` is None in the folder JSON even with a set in force; the effect is visible only in the counts. Size S.
