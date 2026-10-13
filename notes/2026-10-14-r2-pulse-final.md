@@ -157,3 +157,79 @@ A caveat on the drift labels:
 - Not separated: motion against defocus. An unmarked motion frame reads as a departure.
 - Open: a drift-only null (section 3).
 - Open: es_rel is an older cache reading. The current Fusion p or RAW Box readings may detect better; not tested.
+
+## 10. picks-5 update (2026-10-14)
+
+Input: `picks-5.csv`. Item 2 (park30sep b34) now has 43 pr6-png picks on top of its 94 pr4 rows. The pr6 anchors are the
+burst's own high ladder (1.5-8.5 px); the pr4 anchors are legacy items. No other item changed. The user rates item 2 as
+semi-unreliable (README): use its class only for large departures. Below, the numbers are given with and without item 2.
+
+Run: `magpie-data/_scratch/r2-pulse/final5/` (log `final5.log`).
+
+New timelines: `magpie-data/_scratch/r2-pulse/final5/timelines_all.png`.
+
+Drift check and leave-item-out detector: `notes/eagle/proto/2026-10-14-r2-drift-null.py`, output
+`final5/drift_null.txt`.
+
+### Item 2
+
+- Class: pulse-large again, p_null 0.016 (was 0.017). The 3 flagged frames are again 0968-0970.
+- 0968 / 0969 / 0970 now read D 69 / 49 / 44 px (u 6.1 / 5.6 / 5.5 log2). Before they read 24-35 px.
+- The px are still extrapolated far past the largest anchor (8.5 px). Only "much softer than the rest" holds.
+- The other frames read 0.8-2.0 px.
+- Within-burst se rises to a median of 0.86 log2 (was 0.71), close to the 1.0 gate.
+- Base D 1.37 px (was 1.49). Change over the window +0.37 log2 (was +0.75).
+- 0966, 0967 and 0972 pass the point rule but not the significance rule. They are graded sharp in the near-miss grades.
+- Use: a large departure (one 3-frame soft run, then a return) is supported. Nothing smaller in item 2 is.
+
+### Drift check (the check proposed in section 3)
+
+- Per classified item:
+  1. Fit a weighted line in time.
+  2. Drop the frames above the line by more than max(0.14, 1.645 se).
+  3. Refit the line on the rest (at least 4 frames). C is its change over the window.
+  4. Null: no drift, u = const + N(0, se^2 s2), with s2 the overdispersion of the residuals around the refit line (at
+     least 1). This keeps unexplained scatter, so the check is conservative.
+  5. p = P(|C_null| >= |C|) over 4000 draws. Drift is confirmed at p < 0.05 and |C| >= 0.28 log2.
+- The five candidates are all confirmed as drift:
+  - #25: C -1.75, p 0.006;
+  - #32: C -2.64, p < 0.001;
+  - #34: C -1.98, p < 0.001;
+  - #43: C +1.14, p < 0.001;
+  - #45: C -3.22, p < 0.001.
+- Two more items flip from "not above the null" to drift:
+  - #28 park30sep b30: C -1.28, p 0.0003. Only 4 frames are left after the drop, so it is fragile.
+  - #39 park1 b268: C +1.50, p 0.027. Borderline.
+- Already drift, and confirmed: #18 (C +1.52, p 0.009), #20 and #27 (drift+pulse, p < 0.001).
+- Not relabelled:
+  - #8: miss-all stays, although its base drifts +1.1 log2 (p 0.015).
+  - #33 and #41: hunting stays, although the line is significant (C -0.80 and +1.15).
+- The rule order puts miss-all and hunting before drift.
+
+### Settled counts (significance rule, the pulse null, then the drift check)
+
+- All 39 items, non-stable 27:
+  - hunting 9;
+  - drift 8, drift+pulse 2;
+  - pulse-large 5, pulse 2;
+  - miss-all 1;
+  - stable 4, plus 8 not above the null.
+- Without item 2 (38 items, non-stable 26): the same, except pulse-large 4.
+- Without item 27: drift+pulse 1, non-stable 26.
+- Without items 2 and 27 (37 items, non-stable 25): pulse-large 4, drift+pulse 1, the rest as above.
+- Drift is now the second most common class after hunting. A 12-frame window is about 0.37 s, so a change of 1-3 log2
+  in that time is a fast drift (the AF lagging a moving subject, or recovering after a jump), not a slow creep.
+
+### Detector (departed frame, flag_sig; es_dev; burst-bootstrap 95 % CI)
+
+- All: 374 frames, 80 positives; es_dev AUC 0.791 [0.724, 0.855], LOBO logistic 0.783 [0.717, 0.848]. Unchanged from
+  section 1.
+- Without item 2: 362 frames, 77 positives; 0.784 [0.712, 0.847], LOBO 0.775 [0.704, 0.838].
+- Without items 2 and 27: 350 frames, 74 positives; 0.785 [0.718, 0.847], LOBO 0.776 [0.709, 0.839].
+- Metadata AUCs moved by 0.01 at most (`final5/detector.txt`). The metadata conclusion stands: no tracking.
+- Point-rule labels: es_dev 0.726, LOBO 0.721, as before.
+
+### AF settings
+
+- No change. The drift recount moves items between classes within each setting group. The rated sample is still too
+  small and too confounded to show a setting effect (section 7).
