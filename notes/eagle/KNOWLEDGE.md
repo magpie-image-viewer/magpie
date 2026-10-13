@@ -819,7 +819,7 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 
 - Outside AI output. Most benchmark numbers are unsourced (treated as fabricated). Misattributions: FBA as "IEEE TIP"
   (it is CVPR 2015 / arXiv); SmartBlur "1,000 images" (it has 10,000); ExifTool FocusDistanceUpper/Lower "ShotInfo
-  67/69" (they are 19/20); DPRAW on R5 Mark II (R5 only). Correct: ImageStabilization CameraSettings index 34; no
+  67/69" (they are 19/20). DPRAW on R5 Mark II: right after all; the user reports a recent firmware added it (2026-10-15). Correct: ImageStabilization CameraSettings index 34; no
   gyro trace in still tags; C-RAW three levels and QP 131-167 (lightcraft).
 - The report's "unbiased" cross estimator sum max(0, Re G1 G2s*) is biased: +0.46 of the hp noise power on pure noise
   (checked). Derived: the per-bin Re part is Laplace, so E[max(0, X)] = N/4. Clip after summing, never per bin.

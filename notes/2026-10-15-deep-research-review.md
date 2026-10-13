@@ -44,8 +44,9 @@ Report 1 (sharp end, high ISO):
   the hp(G1 - G2s) power on soft frames at ISO >= 1600 equals the modelled noise within 4 % (section 3). Black level
   512 / 2048 by ISO matches lightcraft for some bodies. Magpie reads black from the Dark Strip, so this does not matter.
 - Small RAW CNN: same as our design (K5q). The quoted SRCC numbers (0.94-0.97, 0.68-0.74, > 0.88 at 0.5 px) have no
-  source; treat them as fabricated. "Dual Pixel RAW on R5 Mark II" is wrong: DPRAW is listed as R5-only in Canon's own
-  comparison, and our files are summed RAW (K7).
+  source; treat them as fabricated. "Dual Pixel RAW on R5 Mark II" was marked wrong here from Canon's launch comparison,
+  but the user reports (2026-10-15) that a recent firmware added DPRAW to the R5 Mark II; the report is right on that
+  point. Our current files are summed RAW (K7).
 - Unsourced benchmark numbers, all treated as fabricated: "cutoff tracking down to 0.05 px, error < 3.2 %", "DFD MAE
   < 1.7-2.0 %", "resolves 0.1 px blur differentials", and every ms cost figure.
 
@@ -99,7 +100,7 @@ Report 2 (motion vs defocus):
   black 512 at low ISO, 2047-2048 above (on the bodies it covers). The report stretched this to QP 168 and invented the
   dead-zone form and the optical-black clamp.
 - ExifTool Canon tags: ImageStabilization index 34 is correct; FocusDistanceUpper/Lower indices are wrong (19/20).
-- R5 Mark II: Canon lists DPRAW as R5-only; readout 6.3 ms vs 16.3 ms (reviews).
+- R5 Mark II: DPRAW was R5-only at launch; the user reports a recent firmware adds it to the R5 Mark II; readout 6.3 ms vs 16.3 ms (reviews).
 
 ## 3. Check (a): G1 x G2s cross energy instead of noise subtraction in Green Detail (run)
 
