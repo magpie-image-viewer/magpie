@@ -52,7 +52,7 @@ the RAW Edge Width x_E) is multiplied by 2^-b and of a Detail input (RAW Detail 
 (field/fusion_user.py), not a fit, so MODEL_V does not change; uw=None is the shipped model bit for bit.
 A WSet (a tuple of the four balances that also carries optional hand-tuned extras, the Model Weights page) adds to the main
 model: w, a log2 multiplier per input on its effective weight, c, a shift of the intercept in logit units, n, a log2
-multiplier of the noise weight, and cuts, the three p level cuts the AF-box levels use instead of LEVELS. With every extra
+multiplier of the noise weight, and cuts, the two p level cuts the AF-box levels use instead of LEVELS. With every extra
 at its default a WSet scores as the plain balances do.
 
 Fit. L2 logistic (lambda 5 on the standardised weights, bias unpenalised) on the 804 human-labelled frames of the
@@ -84,8 +84,8 @@ There is no ISO floor: the ISO does not enter the model.
 Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 single-box frame (GATE_V g8). The Noise Anchor
 calibration that decided it per camera setting is retired.
 
-Levels. LEVELS are the merged p's level thresholds (sharp >= 0.82, likely >= 0.45, unsure >= 0.10, else soft since merged11s). The
-levels follow the user's four grades: sharp = sharp, likely = slight, unsure = soft, soft = very soft. The cuts are
+Levels. LEVELS are the merged p's level thresholds (sharp >= 0.82, likely >= 0.45, else unsure since merged11t; the former soft level below 0.10 is dropped,
+the shot is unusable either way). The levels follow the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft. The cuts are
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
 by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
 copy, 0.792 / 0.323 / 0.151 on the 854-table grades). Against the former 0.90 / 0.70 / 0.40 (835 graded frames, leave
@@ -124,8 +124,8 @@ level; the viewer marks it "extrapolated".
 
 import math
 
-MODEL_V = 'merged11s'  # merged11s: LEVELS 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10), the p and the weights unchanged; merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
-LEVELS = (0.82, 0.45, 0.10)  # sharp, likely, unsure
+MODEL_V = 'merged11t'  # merged11t: three levels, sharp / likely / unsure (the soft level and its cut 0.10 are dropped, 2026-10-15: a frame that was soft reads unsure), the p and the other cuts unchanged; merged11s: LEVELS 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10), the p and the weights unchanged; merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+LEVELS = (0.82, 0.45)  # sharp, likely; below the likely cut is unsure (the soft level was dropped 2026-10-15)
 
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ('lum_r2post', 'lum_z2_log10')
@@ -251,8 +251,8 @@ class WSet(tuple):
     """a user weight set: the four Edges / Detail balances b (the tuple itself, so balance_at and every caller that passes uw
     on keep working) plus the Model Weights page's extras as attributes: w {input: log2 multiplier of its effective weight},
     c (intercept shift, logit units), n (the noise prior: its weight is scaled by 1 + n, n in [-1, 0]), h (box weight at high noise: the
-    noise slope w' of fa_tile75 is scaled by 1 + h, h in [-1, 0]), cuts (three p cuts, sharp > likely > unsure,
-    or None for LEVELS). The defaults change nothing"""
+    noise slope w' of fa_tile75 is scaled by 1 + h, h in [-1, 0]), cuts (two p cuts, sharp > likely,
+    or None for LEVELS; a third value given is ignored). The defaults change nothing"""
 
     w = {}
     c = 0.0
@@ -263,7 +263,7 @@ class WSet(tuple):
     def __new__(cls, b, w=None, c=0.0, n=0.0, cuts=None, h=0.0):
         o = super().__new__(cls, tuple(float(v) for v in b))
         o.w, o.c, o.n, o.h = dict(w or {}), float(c or 0.0), float(n or 0.0), float(h or 0.0)
-        o.cuts = tuple(float(v) for v in cuts) if cuts else None
+        o.cuts = tuple(float(v) for v in cuts)[:2] if cuts else None
         return o
 
 
@@ -284,7 +284,7 @@ def _extras(uw):
 
 
 def cuts_of(uw=None):
-    """the p level cuts (sharp, likely, unsure) in force for a user set: its own, else LEVELS"""
+    """the two p level cuts (sharp, likely) in force for a user set: its own, else LEVELS"""
     return getattr(uw, 'cuts', None) or LEVELS
 
 
@@ -455,12 +455,12 @@ def explain(features, uw=None):
 
 
 def level(p, cuts=None):
-    """level of a merged p (LEVELS, or the three cuts given); nodata when p is missing"""
+    """level of a merged p (LEVELS, or the two cuts given): sharp, likely, else unsure; nodata when p is missing"""
     p = _num(p)
     if p is None:
         return 'nodata'
     c = cuts or LEVELS
-    return 'sharp' if p >= c[0] else 'likely' if p >= c[1] else 'unsure' if p >= c[2] else 'soft'
+    return 'sharp' if p >= c[0] else 'likely' if p >= c[1] else 'unsure'
 
 
 def why_j5(features, rawf, why_raw=None):

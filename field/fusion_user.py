@@ -68,7 +68,7 @@ def clean_b(b):
 def clean_ext(d):
     """the extras of a request or file entry (name, w, c, n, h, cuts) as a dict with only the non-default ones, values clamped to
     the merged.W_MAX / C_MAX / N_MAX / H_MAX ranges and rounded (w, c, n, h 3 decimals, cuts 4), or None when a field is malformed (w must
-    map known inputs to numbers, cuts must be three numbers 1 > sharp > likely > unsure > 0). {} for no extras"""
+    map known inputs to numbers, cuts must be two numbers 1 > sharp > likely > 0; a third value is accepted and ignored). {} for no extras"""
 
     def fin(v):
         return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float('inf')
@@ -106,10 +106,11 @@ def clean_ext(d):
                 out[k] = v
     cuts = d.get('cuts')
     if cuts:
-        if not isinstance(cuts, (list, tuple)) or len(cuts) != 3 or not all(fin(v) for v in cuts):
+        # two cuts (sharp, likely); a set saved with three (the soft cut, dropped 2026-10-15) loads and its third value is ignored
+        if not isinstance(cuts, (list, tuple)) or len(cuts) not in (2, 3) or not all(fin(v) for v in cuts):
             return None
-        c = [round(float(v), 4) for v in cuts]
-        if not (1 > c[0] > c[1] > c[2] > 0):
+        c = [round(float(v), 4) for v in cuts[:2]]
+        if not (1 > c[0] > c[1] > 0):
             return None
         if tuple(c) != tuple(merged.LEVELS):
             out['cuts'] = c

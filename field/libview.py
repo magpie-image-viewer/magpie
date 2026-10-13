@@ -225,7 +225,7 @@ def _score(d, feat):
                 )
             )
     lg = lambda t: math.log(t / (1 - t))
-    thr = dict(sharp=_f(m['t_sharp']), likely=_f(m['t_likely']), unsure=_f(m['t_unsure']))
+    thr = dict(sharp=_f(m['t_sharp']), likely=_f(m['t_likely']))
     zthr = {k: lg(v) for k, v in thr.items() if v is not None and 0 < v < 1}
     out = dict(
         kind=m['kind'],
@@ -973,7 +973,7 @@ def _score_subject(res):
     ]
     z = sum(t['term'] for t in terms if t['term'] is not None) if c is not None and n is not None else None
     lg = lambda t: math.log(t / (1 - t))
-    thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY, unsure=cppmodel.T_UNSURE)
+    thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY)
     out = dict(
         kind='subject',
         level=level,
