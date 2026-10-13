@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Part Stage (experimental): a second detection on the tracked subject, eye then head then body, like the Canon cameras.
+"""Part Stage (the Detailed subject button): a second detection on the tracked subject, eye then head then body, like the Canon cameras.
 
 Stage 1 is the detector and tracker: a box and a mask of the subject (field/subject.py, field/track.py). Stage 2 crops
 that box from the full-size JPEG, routes the crop by the subject's COCO class to a part model and returns where the
@@ -17,8 +17,9 @@ eye, the head and the upper body are, in full-resolution image px:
 The models run through onnxruntime on the CPU, preprocessing and decoding are numpy and Pillow, and the calls are
 serialised by one lock (the measuring threads share the sessions). Everything is optional: without onnxruntime, or
 without the model files in the models folder (launch.py --get-part-models), run() returns None and the callers behave as
-before. The switch is ENABLED (the viewer's Settings > Experimental, kept in config.json); version() goes into the
-stamp of a stored selection so that flipping the switch, or changing a model file, measures it again.
+before. The switch is ENABLED (the viewer's Detailed subject button, also in Settings; kept in config.json; off by
+default, it is slow); version() goes into the stamp of a stored selection so that flipping the switch, or changing a
+model file, measures it again.
 
 Mappings follow the brief of the part-stage job: eye = the person's COCO keypoints 1 / 2 (the one with the higher
 confidence), the animal's AP-10K keypoints 0 / 1; head = the box of the head keypoints, padded; body = shoulders and hips
@@ -38,7 +39,7 @@ from PIL import Image
 from field import paths, tjdec
 
 PV = 'pt3'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
-ENABLED = False  # the experimental switch (af_viewer sets it from config.json)
+ENABLED = False  # the Detailed subject switch (af_viewer sets it from config.json)
 PERSON = (0,)  # COCO class ids routed to each model
 BIRD = (14,)
 MAMMAL = tuple(range(15, 24))

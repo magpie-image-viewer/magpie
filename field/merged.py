@@ -6,7 +6,7 @@ merged10 (2026-10-11, user decision: "Scoring: let's go for the RAW ... Let's go
 used in required places"). The two box inputs fa_p and fa_tile75 are the C++ library's box features of a RAW-derived grey
 image of the AF window (field/rawgate.py box_features: crxfast pruned decode, full-resolution demosaic, camera-matrix luma,
 the Scoring Tone of field/rawcrop.py tone_m; row columns rb_*), not of the embedded JPEG. The noise input is the library's
-noise sigma of that same grey image (rb_sn; 8-bit units of the Scoring Tone, median 2.2 on the labelled shoot against 3.3 for
+noise sigma of that same grey image (rb_sn; 8-bit units of the Scoring Tone, median 2.7 on the labelled shoot against 3.3 for
 the JPEG's), with s0, lo and hi refitted. The model is refitted on the 835 usable rows of the 854 human-graded set
 (analysis-scripts/rawnoise/rawscore/p1_fit.py; the form, lambda 5 and the ISO >= 1600 fit rows are merged9's). Leave-one-burst-out
 AUC 0.914 [0.884, 0.938] against 0.908 [0.875, 0.937] for merged9n as shipped (J5 below JPEG noise 2.3, the main model above),
@@ -50,6 +50,10 @@ between the band centres). The effective weight w_i + w'_i Ln of an Edges input 
 the RAW Edge Width x_E) is multiplied by 2^-b and of a Detail input (RAW Detail lum_r2post, lum_z2_log10) by 2^+b
 (user_factor); the intercept and the noise term are unchanged and J5 ignores uw. uw is a runtime preference
 (field/fusion_user.py), not a fit, so MODEL_V does not change; uw=None is the shipped model bit for bit.
+A WSet (a tuple of the four balances that also carries optional hand-tuned extras, the Model Weights page) adds to the main
+model: w, a log2 multiplier per input on its effective weight, c, a shift of the intercept in logit units, n, a log2
+multiplier of the noise weight, and cuts, the two p level cuts the AF-box levels use instead of LEVELS. With every extra
+at its default a WSet scores as the plain balances do.
 
 Fit. L2 logistic (lambda 5 on the standardised weights, bias unpenalised) on the 804 human-labelled frames of the
 study table that the main model scores (ISO >= 1600, both RAW features; 43 bursts; positive = graded sharp; frames
@@ -80,8 +84,8 @@ There is no ISO floor: the ISO does not enter the model.
 Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 single-box frame (GATE_V g8). The Noise Anchor
 calibration that decided it per camera setting is retired.
 
-Levels. LEVELS are the merged p's level thresholds (sharp >= 0.67, likely >= 0.34, unsure >= 0.10, else soft). The
-levels follow the user's four grades: sharp = sharp, likely = slight, unsure = soft, soft = very soft. The cuts are
+Levels. LEVELS are the merged p's level thresholds (sharp >= 0.82, likely >= 0.45, else unsure since merged11t; the former soft level below 0.10 is dropped,
+the shot is unusable either way). The levels follow the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft. The cuts are
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
 by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
 copy, 0.792 / 0.323 / 0.151 on the 854-table grades). Against the former 0.90 / 0.70 / 0.40 (835 graded frames, leave
@@ -94,9 +98,25 @@ On the merged10 out-of-fold p, against the cuts 0.78 / 0.31 / 0.14: balanced acc
 significant), exact level 0.576 -> 0.662 (+0.086 [+0.053, +0.114]), three-class agreement 0.684 -> 0.763; the sharp reach 0.68 -> 0.85,
 its purity 0.926 -> 0.904. The cuts are fitted on the same rows they are scored on (a leave-one-burst-out refit gives balanced
 accuracy 0.542); the ranking is unchanged.
+merged11s (2026-10-14, user decision): the cuts become 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10); the weights stay merged11, so the p
+and the ranking are unchanged. On the 347 frames of the Pair Rating picks (notes/2026-10-14-r1-weights-final.md, section 3) the sharp
+level's purity (share of its frames with D < 3.0 px) rises 0.874 -> 0.902 [0.801, 0.959] and its reach falls 0.838 -> 0.654 [0.547, 0.758];
+the likely cut 0.45 sits at the user's 3 px sharp / slight line (median D 3.06 px). Median D at the cuts: 2.37 px at 0.82, 3.06 px at 0.45,
+4.12 px at 0.10. The 0.67 / 0.34 / 0.10 set stays on the Model Weights page as the Previous preset.
+merged11 (2026-10-12, user decision: ship the RAW Box shrink with a refit): the RAW Box grey is the shrink of the finest wavelet
+level (field/rawcrop.py BOX_SHRINK 1, crxfast_shrink_hf) in place of the pruned decode, so every rb_* value moves (rb_sn median
+2.69 against 2.21). The weights, s0, lo and hi are refitted by the same procedure on the RAW Box as rawgate.features computes it
+(835 rows, human grades; notes/eagle/proto/2026-10-12-shrink-refit-fit.py, which reproduces the merged10 constants exactly from
+the merged10 box rows); LEVELS and J5 are kept. Leave one burst out against the same refit on the pruned RAW Box: within-burst
+binary pair accuracy 0.927 against 0.919 (+0.008 [-0.000, +0.016]), ordinal +0.007 [+0.001, +0.016], pooled AUC 0.919 against
+0.914 (+0.004 [-0.005, +0.014]); ISO >= 6400 pooled -0.006 [-0.023, +0.005] (12 bursts). On the user's near-miss grades (13
+bursts, 200 frames, not used in the fit): binary +0.031 [+0.013, +0.050], pooled AUC 0.857 against 0.844. The old constants
+on the shrunk grey would lose (near-miss pooled AUC -0.052): the refit is required. On park1 and park30sep (8804 frames) 1064
+frames (12 %) change level, 568 lower, 357 higher, 134 newly withheld (noedge / overnoise: the noisier grey leaves no edge tile
+on some noisy boxes, 120 of them at ISO >= 5000; 73 of them were soft). notes/2026-10-12-raw-signal-for-algos.md, section 10.
 
-Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = s0 * 2^hi, about 6.8, is the p98 of the RAW noise sigma
-of the fit rows (the largest the model was fitted on; the maximum row is 12.1, a handful of frames: notes/2026-10-11-rawonly-high-noise.md). A frame above
+Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = s0 * 2^hi, about 8.9 (6.8 before merged11), is the p98 of the RAW noise sigma
+of the fit rows (the largest the model was fitted on; the maximum row is 16.5 on the shrunk grey, 12.1 on the pruned one, a handful of frames: notes/2026-10-11-rawonly-high-noise.md). A frame above
 it whose box has no measurable edge tile would get the noedge level, which says "no crisp edge" where the edge test may
 simply have failed in the noise; it gets the overnoise level (no p) instead. A frame above it that does get a p keeps its
 level; the viewer marks it "extrapolated".
@@ -104,8 +124,8 @@ level; the viewer marks it "extrapolated".
 
 import math
 
-MODEL_V = 'merged10b'  # merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
-LEVELS = (0.67, 0.34, 0.10)  # sharp, likely, unsure
+MODEL_V = 'merged11u'  # merged11u: merged11t (three levels) plus the Registered Green Detail term: Burst Registration adds 2.19 x_rel to the logit of mg_p and mg_rank (field/regdetail.py), weights and cuts unchanged; merged11r (the term on the four-level merged11s) and merged11t both came from merged11s and were never shipped together; merged11t: three levels, sharp / likely / unsure (the soft level and its cut 0.10 are dropped, 2026-10-15: a frame that was soft reads unsure), the p and the other cuts unchanged; merged11s: LEVELS 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10), the p and the weights unchanged; merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+LEVELS = (0.82, 0.45)  # sharp, likely; below the likely cut is unsure (the soft level was dropped 2026-10-15)
 
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ('lum_r2post', 'lum_z2_log10')
@@ -114,54 +134,56 @@ EDGE = (
 )  # RAW Edge Width (field/rawedge.py): the fifth input of the main model; missing = median, not a J5 trigger
 NOISE = ('rb_sn',)  # the noise input of the main model: the noise sigma of the RAW grey image of the measured region
 
-# (feature, w_main, w_x_noise, median, mu, sd) of the main model (merged10): fitted by
-# analysis-scripts/rawnoise/rawscore/p1_fit.py (the merged9 form and procedure of analysis-scripts/rawnoise/calib/c6_merged9_fit.py: lambda 5,
-# ISO >= 1600 rows) on the 835 usable frames of the 854 study table (785 fit rows), with the box inputs fa_p, fa_tile75 and the
-# noise sigma of the RAW box (Diffraction-corrected widths), RAW Detail from each frame's own noise slope (Frame Noise) and x_E
-# (empirical-Bayes prior of the 854 readings); s0 = median RAW noise sigma of the ISO 1600 fit rows, lo / hi = p2 / p98 of Ln
+# (feature, w_main, w_x_noise, median, mu, sd) of the main model (merged11): the merged10 form and procedure
+# (analysis-scripts/rawnoise/rawscore/p1_fit.py: lambda 5, ISO >= 1600 rows) refitted on the 835 usable frames of the 854 study
+# table (785 fit rows) with the RAW Box of the RAW Box shrink (rawcrop.BOX_SHRINK 1: box inputs fa_p, fa_tile75 with the
+# Diffraction Correction, and the noise sigma of the shrunk grey), as rawgate.features computes them, RAW Detail from each
+# frame's own noise slope (Frame Noise) and x_E (empirical-Bayes prior of the 854 readings); s0 = median RAW noise sigma of the
+# ISO 1600 fit rows, lo / hi = p2 / p98 of Ln (notes/eagle/proto/2026-10-12-shrink-refit-fit.py; the same script refits the
+# merged10 constants exactly from the merged10 box rows)
 MAIN = dict(
-    bias=0.2895577026729113,
-    w_noise=0.42909139823569425,
-    s0=1.8103349208831787,
-    lo=-0.24116041210069966,
-    hi=1.9020177882132212,
+    bias=0.280361234435105,
+    w_noise=0.4315447226984305,
+    s0=2.10038161277771,
+    lo=-0.21091073250140494,
+    hi=2.0894913287535988,
     terms=(
         (
             'fa_p',
-            0.1986011340115478,
-            0.40885298461090724,
-            0.09995531290769577,
-            0.11734995794082861,
-            0.09311964550653136,
+            0.4184687132827833,
+            0.15739110735995954,
+            0.26153600215911865,
+            0.3264816293254336,
+            0.2524057026376239,
         ),
         (
             'fa_tile75',
-            0.9012750034882194,
-            -0.5758408176311081,
-            0.15107424398308106,
-            0.15289827453996394,
-            0.027178349866306163,
+            1.3290674741742186,
+            -0.6721761208710235,
+            0.2067818591407675,
+            0.20440839658844565,
+            0.047903152468782566,
         ),
         (
             'lum_r2post',
-            1.518918048834383,
-            -0.028218203297915075,
+            1.164174929364091,
+            0.08361183704153898,
             -0.6454466891261804,
             -0.7494936282615469,
             0.39654984588990677,
         ),
         (
             'lum_z2_log10',
-            0.4151253547307333,
-            0.2225407577713725,
+            0.13967527812236474,
+            0.28191598104295695,
             2.208591603272738,
             2.0479700696703556,
             0.7762012702932456,
         ),
         (
             'x_E',
-            0.393622138534044,
-            -0.16774594207805787,
+            0.06546330419216849,
+            0.02723690270888739,
             -0.39304790446015525,
             -0.3620851469786237,
             0.5552438301734667,
@@ -225,6 +247,47 @@ def user_factor(uw, ln, name):
     return 2.0 ** (-b if GROUP[name] == 'edges' else b)
 
 
+class WSet(tuple):
+    """a user weight set: the four Edges / Detail balances b (the tuple itself, so balance_at and every caller that passes uw
+    on keep working) plus the Model Weights page's extras as attributes: w {input: log2 multiplier of its effective weight},
+    c (intercept shift, logit units), n (the noise prior: its weight is scaled by 1 + n, n in [-1, 0]), h (box weight at high noise: the
+    noise slope w' of fa_tile75 is scaled by 1 + h, h in [-1, 0]), cuts (two p cuts, sharp > likely,
+    or None for LEVELS; a third value given is ignored). The defaults change nothing"""
+
+    w = {}
+    c = 0.0
+    n = 0.0
+    h = 0.0
+    cuts = None
+
+    def __new__(cls, b, w=None, c=0.0, n=0.0, cuts=None, h=0.0):
+        o = super().__new__(cls, tuple(float(v) for v in b))
+        o.w, o.c, o.n, o.h = dict(w or {}), float(c or 0.0), float(n or 0.0), float(h or 0.0)
+        o.cuts = tuple(float(v) for v in cuts)[:2] if cuts else None
+        return o
+
+
+W_MAX = 2.0  # the page's per-input weight range: |log2 multiplier| <= 2 is a factor of 4 either way
+C_MAX = 2.0  # intercept shift range, logit units
+N_MAX = 1.0  # noise prior range: the noise weight is scaled by 1 + n
+H_MAX = 1.0  # box weight at high noise range: w' of fa_tile75 is scaled by 1 + h
+
+
+def _extras(uw):
+    """(w dict, c, n, h) of a user set; zeros for a plain balance tuple or None"""
+    return (
+        getattr(uw, 'w', None) or {},
+        getattr(uw, 'c', 0.0) or 0.0,
+        getattr(uw, 'n', 0.0) or 0.0,
+        getattr(uw, 'h', 0.0) or 0.0,
+    )
+
+
+def cuts_of(uw=None):
+    """the two p level cuts (sharp, likely) in force for a user set: its own, else LEVELS"""
+    return getattr(uw, 'cuts', None) or LEVELS
+
+
 def _num(v):
     """float of v, or None when missing / not finite"""
     try:
@@ -256,7 +319,7 @@ OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitt
 
 def noise_max():
     """the largest RAW noise sigma (rb_sn, 8-bit units of the Scoring Tone) the main model was fitted on: s0 * 2^hi, the sigma at which Ln
-    reaches its upper clip (about 6.4). A frame above it is scored at the edge of the fitted set (Ln clipped), which
+    reaches its upper clip (about 8.9 since merged11). A frame above it is scored at the edge of the fitted set (Ln clipped), which
     is an extrapolation: the 854 labelled frames have only a handful above it"""
     return MAIN['s0'] * 2.0 ** MAIN['hi']
 
@@ -299,10 +362,16 @@ def logit(features, uw=None):
     if which(features) == 'J5':
         return J5['bias'] + sum(w * _z(features.get(k), med, mu, sd) for k, w, med, mu, sd in J5['terms'])
     L = noise_term(features)
-    s = MAIN['bias'] + MAIN['w_noise'] * L
+    ew, ec, en, eh = _extras(uw)
+    s = MAIN['bias'] + ec + MAIN['w_noise'] * (1.0 + en) * L
     for k, w, wl, med, mu, sd in MAIN['terms']:
         z = _z(features.get(k), med, mu, sd)
-        s += (w + wl * L) * user_factor(uw, L, k) * z
+        s += (
+            (w + wl * L * (1.0 + eh if eh and k == 'fa_tile75' else 1.0))
+            * user_factor(uw, L, k)
+            * (2.0 ** ew[k] if ew.get(k) else 1.0)
+            * z
+        )
     return s
 
 
@@ -316,36 +385,82 @@ def score(features, uw=None):
 
 def explain(features, uw=None):
     """score() with its terms, for a display (uw as in logit): dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
-    the noise term of the main model), terms [dict(name, value (None: missing, the median used), term)], noise
-    (main model: dict(value rb_sn, ln the clipped Ln, clipped None / 'low' / 'high'); J5: None))"""
+    the noise term of the main model), intercept (the intercept alone, with the user's shift), terms [dict(name, value (None:
+    missing, the median used), missing, z (the clipped standardised value), clip (+-1 when z hit the +-6 clip, else 0), w (the
+    effective weight with the user's factors), w0 (the shipped effective weight), mu, sd, median, term (w z, the logit
+    contribution))], noise (main model: dict(value rb_sn, ln the clipped Ln, clipped None / 'low' / 'high', w the noise weight
+    with the user's multiplier, w0 shipped, term its logit contribution); J5: None))"""
     m = which(features)
     noise = None
     if m == 'J5':
-        bias, terms = J5['bias'], J5['terms']
+        intercept, bias = J5['bias'], J5['bias']
+        terms = [(k, w, w, med, mu, sd) for k, w, med, mu, sd in J5['terms']]
     else:
         L = noise_term(features)
+        ew, ec, en, eh = _extras(uw)
         raw = math.log2(float(features['rb_sn']) / MAIN['s0'])
+        wn = MAIN['w_noise'] * (1.0 + en)
         noise = dict(
             value=_num(features.get('rb_sn')),
             ln=L,
             clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None,
+            w=wn,
+            w0=MAIN['w_noise'],
+            term=wn * L,
         )
-        bias = MAIN['bias'] + MAIN['w_noise'] * L
-        terms = [(k, (w + wl * L) * user_factor(uw, L, k), med, mu, sd) for k, w, wl, med, mu, sd in MAIN['terms']]
-    out = [
-        dict(name=k, value=_num(features.get(k)), term=w * _z(features.get(k), med, mu, sd))
-        for k, w, med, mu, sd in terms
-    ]
+        intercept = MAIN['bias'] + ec
+        bias = intercept + wn * L
+        terms = [
+            (
+                k,
+                (w + wl * L * (1.0 + eh if eh and k == 'fa_tile75' else 1.0))
+                * user_factor(uw, L, k)
+                * (2.0 ** ew[k] if ew.get(k) else 1.0),
+                w + wl * L,
+                med,
+                mu,
+                sd,
+            )
+            for k, w, wl, med, mu, sd in MAIN['terms']
+        ]
+    out = []
+    for k, w, w0, med, mu, sd in terms:
+        v = _num(features.get(k))
+        z = _z(features.get(k), med, mu, sd)
+        out.append(
+            dict(
+                name=k,
+                value=v,
+                missing=v is None,
+                z=z,
+                clip=1 if z >= 6.0 else -1 if z <= -6.0 else 0,
+                w=w,
+                w0=w0,
+                mu=mu,
+                sd=sd,
+                median=med,
+                term=w * z,
+            )
+        )
     s = bias + sum(t['term'] for t in out)
-    return dict(model=m, p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0, logit=s, bias=bias, terms=out, noise=noise)
+    return dict(
+        model=m,
+        p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0,
+        logit=s,
+        bias=bias,
+        intercept=intercept,
+        terms=out,
+        noise=noise,
+    )
 
 
-def level(p):
-    """level of a merged p (LEVELS); nodata when p is missing"""
+def level(p, cuts=None):
+    """level of a merged p (LEVELS, or the two cuts given): sharp, likely, else unsure; nodata when p is missing"""
     p = _num(p)
     if p is None:
         return 'nodata'
-    return 'sharp' if p >= LEVELS[0] else 'likely' if p >= LEVELS[1] else 'unsure' if p >= LEVELS[2] else 'soft'
+    c = cuts or LEVELS
+    return 'sharp' if p >= c[0] else 'likely' if p >= c[1] else 'unsure'
 
 
 def why_j5(features, rawf, why_raw=None):

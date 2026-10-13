@@ -31,7 +31,7 @@ from field import sharp, tjdec  # noqa: E402
 import sharp2 as S2  # noqa: E402
 
 A2 = f'{PATHS.RAWS}/park1-work/anchor/anchor2_joined.csv'
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 WIDTHS = ('med', 'p10', 'p25', 'strong0.1', 'strong0.25', 'at0.25', 'at0.5', 'at1.0')
 
 

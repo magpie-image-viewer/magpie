@@ -74,7 +74,7 @@ ring kept its sharpness while the box went soft; bursts only) / soft.
 Thresholds were set on the screen raws with ground truth (AF-FIELD-TOOLS.md).
 
 level per frame: the absolute focus rating of focus_abs.py (sharp / likely / unsure /
-soft / noedge / nodata), fitted on the user's own ratings of park1 frames and
+noedge / nodata; a cached 'soft' reads unsure, the soft level was dropped 2026-10-15), fitted on the user's own ratings of park1 frames and
 needing no burst reference; 'lost' for multi-point frames, 'nodata' for rows
 without fa_* features (older caches). The viewer shows the level; the es_rel
 verdict above is kept for the screen analyses.
@@ -412,7 +412,7 @@ def verdicts(df):
     v[lost] = 'lost'
     df['verdict'] = v
     b = df['fa_level'].fillna('nodata').astype(str) if 'fa_level' in df else pd.Series('nodata', index=df.index)
-    df['level'] = np.where(lost, 'lost', b.replace('', 'nodata'))
+    df['level'] = np.where(lost, 'lost', b.replace({'': 'nodata', 'soft': 'unsure'}))
 
 
 def _numeric_box_cols(df):
@@ -455,9 +455,9 @@ def summarise(df):
     out = []
     for bid, g in df.groupby('burst'):
         s = g[g.af_mode == 'single']
-        soft = (g.verdict != 'sharp') & (g.af_mode == 'single')
-        # first drop: first frame from which two frames in a row are not sharp (lost counts as not sharp)
-        ns = (g.verdict != 'sharp').values
+        # first drop: first frame from which two frames in a row are neither sharp nor likely (lost counts as neither);
+        # the level, not the old es_rel verdict (user decision 2026-10-15)
+        ns = (~g.level.isin(('sharp', 'likely'))).values
         k = next((i for i in range(len(ns) - 1) if ns[i] and ns[i + 1]), None)
         fd = g.fd_img.fillna(g.fd_mm)
         fd = fd[np.isfinite(fd)]
@@ -493,14 +493,16 @@ def summarise(df):
                 ref_scope=r0.ref_scope,
                 single=float((g.af_mode == 'single').mean()),
                 head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
-                sharp=float((g.verdict == 'sharp').mean()),
-                sharp_of_tracked=float((s.verdict == 'sharp').mean()) if len(s) else np.nan,
+                # the shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart), as each frame
+                # shows it; the old es_rel verdict stays a per-frame column only
+                sharp=float((g.level == 'sharp').mean()),
+                sharp_of_tracked=float((s.level == 'sharp').mean()) if len(s) else np.nan,
                 level_sharp=int((s.level == 'sharp').sum()),
                 level_likely=int((s.level == 'likely').sum()),
+                level_unsure=int((s.level == 'unsure').sum()),
+                level_noedge=int((s.level == 'noedge').sum()),
+                level_overnoise=int((s.level == 'overnoise').sum()),
                 level_wrong=int((s.level == 'wrongpart').sum()),
-                soft=int((g.verdict == 'soft').sum()),
-                motion=int((g.verdict == 'motion').sum()),
-                bg=int((g.verdict == 'bg').sum()),
                 lost=int((g.af_mode != 'single').sum()),
                 first_lost_ms=_first(g, g.af_mode != 'single'),
                 first_drop_ms=float(g.t_ms.iloc[k]) if k is not None else np.nan,

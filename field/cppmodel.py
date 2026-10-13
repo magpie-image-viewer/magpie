@@ -11,7 +11,7 @@ and their focus level comes from this module, not from focus_abs.p_sharp:
              steepness of the edges that are coherent at the fine scale (detail), es_n50 that of the edges
              coherent at the coarse scale (outlines); the fit weighs them almost exactly oppositely, so p
              reads how much steeper the fine detail is than the outlines. Levels as the library:
-             p >= 0.8 sharp, >= 0.5 likely, >= 0.2 unsure, else soft; noedge when no tile qualified for
+             p >= 0.8 sharp, >= 0.5 likely, else unsure; noedge when no tile qualified for
              es_c (tiles_c 0) while the noise-corrected energy is known, except that such a box with
              texture above the grain (tx_ok) takes p = p_tex and its level (the library's texture fallback,
              off with SHARP_TEX=0 as in the library); wrongpart when a sharp/likely box
@@ -111,15 +111,7 @@ def _f(v):
 
 def _level(p, m):
     f32 = np.float32
-    return (
-        'sharp'
-        if p >= f32(m['t_sharp'])
-        else 'likely'
-        if p >= f32(m['t_likely'])
-        else 'unsure'
-        if p >= f32(m['t_unsure'])
-        else 'soft'
-    )
+    return 'sharp' if p >= f32(m['t_sharp']) else 'likely' if p >= f32(m['t_likely']) else 'unsure'
 
 
 def classify(r, coef=None, prefix=''):
@@ -273,7 +265,8 @@ def box_level(r):
         )  # texture fallback without an edge tile: no p (merged.no_edge)
     if not math.isfinite(mp) or b in ('noedge', 'nodata'):
         return p, merged.noedge_level(dict(rb_sn=sn)) if b == 'noedge' else b
-    nb = merged.level(mp)
+    cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
+    nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
     if WRONGPART and nb in PASS and _wrongpart(r):
         nb = 'wrongpart'
     return mp, nb
@@ -292,8 +285,8 @@ def _num(r, k, default=math.nan):
 SOURCES = ('yolo',)  # focus_abs.SOURCES (kept here so importing this module stays light)
 MODES = ('box', 'sub', 'mix')
 LEVEL_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
-T_SHARP, T_LIKELY, T_UNSURE = 0.80, 0.50, 0.20
-SUBJECT_LEVELS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'nodata')
+T_SHARP, T_LIKELY = 0.80, 0.50  # below T_LIKELY is unsure (the soft level was dropped 2026-10-15)
+SUBJECT_LEVELS = ('sharp', 'likely', 'unsure', 'noedge', 'nosubject', 'nodata')
 
 # the AF-box mode's p_bird coefficients: focus_abs.P_COEF (the YOLO subject's), nothing per source any more
 P_COEF_SRC = {}
@@ -363,7 +356,7 @@ def classify_row(r, src='yolo'):
 
 
 def subject_level(p):
-    return 'sharp' if p >= T_SHARP else 'likely' if p >= T_LIKELY else 'unsure' if p >= T_UNSURE else 'soft'
+    return 'sharp' if p >= T_SHARP else 'likely' if p >= T_LIKELY else 'unsure'
 
 
 def classify_subject(r, src, coef=None):
@@ -420,18 +413,17 @@ MIX_CASES = ('agree', 'lag', 'onsub', 'offsub', 'nosub', 'nobox', 'none')
 _LEVEL_P = {
     'sharp': (T_SHARP, 1.0),
     'likely': (T_LIKELY, T_SHARP),
-    'unsure': (T_UNSURE, T_LIKELY),
-    'soft': (0.0, T_UNSURE),
+    'unsure': (0.0, T_LIKELY),
 }
 
 
 def _state(b):
     """pass / fail / None (the measurement cannot tell) of a level"""
-    return 'pass' if b in PASS else 'fail' if b in ('unsure', 'soft', 'wrongpart') else None
+    return 'pass' if b in PASS else 'fail' if b in ('unsure', 'wrongpart') else None
 
 
 def _in_level(p, b):
-    """p moved into level b's range (T_SHARP / T_LIKELY / T_UNSURE), so p and level agree for the burst ranking"""
+    """p moved into level b's range (T_SHARP / T_LIKELY), so p and level agree for the burst ranking"""
     lo, hi = _LEVEL_P.get(b, (0.0, 1.0))
     if not math.isfinite(p):
         return (lo + hi) / 2
@@ -454,7 +446,7 @@ def combine(r, box, sub, src, full=None):
     """(p, level, case) of the AF+Subject mode for source src from box = box_level(r), sub =
     classify_subject(r, src) and full = classify_row(r, src) (the AF-box mode's level, with the subject stage).
     Cases (MIX_CASES):
-      agree   box and subject both pass or both fail: sharp / likely (pass), unsure / soft (fail)
+      agree   box and subject both pass or both fail: sharp / likely (pass), unsure (fail)
       lag     box fails, subject passes, box off the subject (the AF box lagged): the subject's level
       onsub   box and subject disagree with the box on the subject: the AF-box mode's level (full); without it, unsure (box fails) or likely
               (box passes). On the 219 rated park1 / field0925 frames the AF-box mode's level was right on
@@ -475,7 +467,7 @@ def combine(r, box, sub, src, full=None):
         if xb == 'pass':
             b = 'sharp' if bb == 'sharp' and bs == 'sharp' else 'likely'
         else:
-            b = 'unsure' if bb != 'soft' and bs != 'soft' else 'soft'
+            b = 'unsure'
         return _in_level(pm, b), b, 'agree'
     on = box_on_subject(r, src)
     if on is False:

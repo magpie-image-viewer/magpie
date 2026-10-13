@@ -39,7 +39,7 @@ from field import tjdec  # noqa: E402
 from load import load, P  # noqa: E402
 
 OUT = f'{PATHS.RAWS}/park1-work/park_blind/'
-RAW = f'{PATHS.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/shoots/park1/'
 W, H = 8192, 5464
 SC, SR = 256, 171  # sequence cell
 SEQ_COLS, SEQ_ROWS = 6, 8

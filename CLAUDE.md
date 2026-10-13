@@ -24,6 +24,7 @@ The tools work for any subject, not only birds.
 | `tools/` | `check_imports.py`, `det_export_ncnn.py`. Never imported at runtime. |
 | `core/` | Research toolchain. Standalone: it imports nothing from `field/` or the viewer, and the runtime imports nothing from it. |
 | `analysis-scripts/` | Research scripts. Shared modules in `analysis-scripts/fieldlib/`. |
+| `analysis-scripts/testsets/` | Shared noise-band frames (`noise_bands.json`, loader `fieldlib/testsets.py`) and `rawview/compare_crops.py`, a side-by-side crop tool. Benchmark on these frames; see its `README.md`. |
 | `docs/` | User-facing documentation only. Start with `docs/getting-started/` and `docs/viewer/README.md`. |
 | `notes/` | Working notes: research reports, validations, handoffs, design plans and ideas to explore later. New agent or session notes go here, not in `docs/`. |
 | `field/_viewer/` | The viewer's state: caches, settings, the ratings file, the log. Local to each user and ignored by git. |
@@ -81,7 +82,7 @@ The full list is in `docs/getting-started/CONFIGURATION.md`. The most common:
 
 | Variable | Meaning |
 |---|---|
-| `MAGPIE_RAWS` | Root folder of the CR3 raws (read only). |
+| `MAGPIE_RAWS` | Root folder of the CR3 raws (read only). Layout: `shoots/<shoot>/` (park1, park30sep, cam0929-card1, stack0929), `testsets/`, `body-samples/`; `park1-work/`, `park1-blindkey/` and `checkpoints/` stay at the root. |
 | `MAGPIE_DATA` | Bulk data: models, caches, virtual environments. |
 | `MAGPIE_MODELS` | Detector model folder (default `$MAGPIE_DATA/_models`, else `<repo>/models`). |
 | `MAGPIE_SHARPLIB` | sharplib checkout, build folder or library file; `0` turns it off. |

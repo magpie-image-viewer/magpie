@@ -1,7 +1,7 @@
 # Unified Tracker Architecture & UI Specification
 
 **Date**: 2026-10-08  
-**Author**: jay (Architecture & Coherence Validator)  
+**Author**: written in a Gemini session, unreviewed (not a jay validation)  
 **Status**: Proposal & System Blueprint for the Magpie Project  
 **Target File**: `magpie/notes/2026-10-08-unified-tracker-architecture.md`  
 **Trigger**: User evaluation: *"Nah it's still not working well. Ask jay to build the full architecture of the trackers and present it to me, lets unify the UI."*

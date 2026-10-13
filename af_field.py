@@ -56,12 +56,12 @@ if __name__ == '__mp_main__':
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import boxbackend, burst as B, cpus, fastmeta, report  # noqa: E402
+from field import boxbackend, burst as B, cpus, fastmeta, rawcrop, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
 CACHE_V = (
-    'c9' + ('+gx2' if os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1' else '')
-)  # the Edge Gated Cross switch (field/rawgate.py GATED_CROSS) changes the stored RAW sums, so it is part of every cache key; c9: RAW-only scoring, + the RAW Box columns rb_* (C++ library features of the RAW grey image, tone_m, rb_noise_sigma; GATE_V g8, no Noise Gate); c8: + the RAW Edge Width reading (columns raw_ew_*, field/rawedge.py), read in the analysis pass with the frame's own noise slope; c7: the RAW features are the ungated v1 sums again (Edge Gated Cross left the rating pass), rows from 768284c to here held gated sums (GATE_V g7); c6: the library applies no grain cap (no camera table), the grain energies are the frame's own flat-block estimates, + fa_p, fa_tile75 and es_n50 of capped frames move (sharplib grain-folder); c5: the Noise Anchor transfers at equal RAW noise (GATE_V g6), a setting's threshold can move; c4: the Frame Noise gates are measured (texture reading contam >= 0.97), not ISO numbers, + column raw_contam; c3: the RAW features use the frame's own noise slope (Frame Noise), + columns raw_a*, raw_sums; c2: Diffraction Correction in the stored fa_p, fa_level and lum_r2post, + columns diff*
+    'c10' + ('+gx2' if os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1' else '') + rawcrop.shrink_tag()
+)  # the Edge Gated Cross switch (field/rawgate.py GATED_CROSS) changes the stored RAW sums, so it is part of every cache key, and so is a RAW Box shrink strength other than the shipped one (rawcrop.shrink_tag, MAGPIE_RAW_BOX_SHRINK); c10: the RAW Box grey is the RAW Box shrink (rb_* values move; GATE_V g9, MODEL_V merged11); c9: RAW-only scoring, + the RAW Box columns rb_* (C++ library features of the RAW grey image, tone_m, rb_noise_sigma; GATE_V g8, no Noise Gate); c8: + the RAW Edge Width reading (columns raw_ew_*, field/rawedge.py), read in the analysis pass with the frame's own noise slope; c7: the RAW features are the ungated v1 sums again (Edge Gated Cross left the rating pass), rows from 768284c to here held gated sums (GATE_V g7); c6: the library applies no grain cap (no camera table), the grain energies are the frame's own flat-block estimates, + fa_p, fa_tile75 and es_n50 of capped frames move (sharplib grain-folder); c5: the Noise Anchor transfers at equal RAW noise (GATE_V g6), a setting's threshold can move; c4: the Frame Noise gates are measured (texture reading contam >= 0.97), not ISO numbers, + column raw_contam; c3: the RAW features use the frame's own noise slope (Frame Noise), + columns raw_a*, raw_sums; c2: Diffraction Correction in the stored fa_p, fa_level and lum_r2post, + columns diff*
 # (field/diffraction.py). Frame-row cache version: bump (c2, c3, ...) when a row's contents change. The 'c' series replaced
 # the 'f' series (f4 to f22) on 2026-10-05; the prefix differs so no old row can match a new key.
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
@@ -115,9 +115,9 @@ def _init(tiles, backend=None):
     os.environ.setdefault('MAGPIE_ORT_THREADS', '1')
 
 
-def _work(p, raw=True):
+def _work(p, raw=True, blur=True):
     try:
-        return boxbackend.analyse(p, _TILES, _BACKEND, raw)
+        return boxbackend.analyse(p, _TILES, _BACKEND, raw, blur)
     except Exception as e:  # keep going; the row records the error
         return dict(
             file=os.path.basename(p),
@@ -127,13 +127,13 @@ def _work(p, raw=True):
         )
 
 
-def first_pass(pool, work, todo, folder, jobs, cancelled=None):
+def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True):
     """generator over the first pass of the files todo: yields (index into todo, finished row) in the order the
     rows are done. work(path, raw) is the pool worker (_work, or cr3compat.work); pool the process pool; jobs its
     worker count. Every frame runs its analysis and its RAW step as one task (work(path, True)): the RAW scoring
     needs no folder calibration, so the Noise Anchor pass that used to precede or overlap this one is gone. Only
     about jobs + 2 analyses are queued at a time (folder is kept for the callers). cancelled() true stops the pass (the queued tasks are dropped; CancelledError is
-    raised)."""
+    raised). blur False leaves the Blur Meter out of every row (the viewer's Motion switch)."""
     from collections import deque
     from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
 
@@ -147,7 +147,7 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None):
                 raise CancelledError
             while queue and len(futs) < window:
                 i = queue.popleft()
-                futs[pool.submit(work, todo[i], True)] = i
+                futs[pool.submit(work, todo[i], True, blur)] = i
             if not futs:
                 break
             done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)
@@ -178,15 +178,16 @@ def warm():
     return os.getpid()
 
 
-def rescore_merged(fr):
+def rescore_merged(fr, rgd=None):
     """the merged model's P(sharp) of the cpp rows (field/rawgate.py score_frames, after B.analyse: it needs the
     burst focus score es) and the levels from it: fa_p / fa_level of every cpp single-box row again through
     cppmodel.classify_row (the merged level, the subject stage as a veto), then B.verdicts (level). Rows of the
     rows of the removed python / numpy backends (old caches, until they are re-analysed) keep their fa4 level; mg_why
-    says why they have no merged p."""
-    from field import cppmodel, rawgate
+    says why they have no merged p. rgd: dict regdetail.key_of(path) -> Burst Registration entry, or None."""
+    from field import cppmodel, rawgate, regdetail
 
     rawgate.score_frames(fr)
+    regdetail.apply(fr, rgd)  # Burst Registration's term (field/regdetail.py), complete bursts only; rgd None: none
     if 'box_backend' in fr:
         cpp = ((fr['box_backend'] == 'cpp') & (fr['af_mode'] == 'single')).to_numpy()
         if cpp.any():
@@ -196,6 +197,51 @@ def rescore_merged(fr):
             fr.loc[idx, 'fa_level'] = [b for _, b in pb]
     B.verdicts(fr)
     return fr
+
+
+def rgd_pass(fr, out, jobs):
+    """Burst Registration (field/regdetail.py) of the bursts of the grouped table fr, after the first pass: scores fr once
+    (rawgate.score_frames: the base mg_p that picks each burst's reference, and the noise line of every row), plans every
+    burst that regdetail.json in the out folder does not hold complete, runs the frame tasks on a process pool of jobs
+    workers, prunes and saves the cache, and prints the pass time and the registered share to stderr. Returns the reg
+    dict that rescore_merged passes to regdetail.apply"""
+    from field import rawgate, regdetail
+
+    rawgate.score_frames(fr)
+    sigs = [regdetail.file_sig(p) for p in fr['path']]
+    cache = regdetail.Cache(os.path.join(out, regdetail.CACHE_FILE))
+    cache.load()
+    todo = regdetail.pass_jobs(fr, cache, sigs)
+    t0 = time.time()
+    if todo:
+        n = sum(len(j['todo']) + (j['ref'] is None) for j in todo)
+        print(f'registering {len(todo)} bursts ({n} tasks) with -j {jobs}', file=sys.stderr)
+        pool = ProcessPoolExecutor(jobs, initializer=regdetail.worker_init)
+        try:
+            for n_done, j in enumerate(regdetail.run_pass(pool, todo, cache, jobs + 2), 1):
+                if n_done % 100 == 0:
+                    print(f'  {n_done}/{len(todo)} bursts', file=sys.stderr)
+            pool.shutdown()
+        except BaseException:  # Ctrl-C or an error: drop the queued tasks and end the workers at once
+            procs = list((getattr(pool, '_processes', None) or {}).values())
+            pool.shutdown(wait=False, cancel_futures=True)
+            end_processes(procs)
+            cache.save()  # the finished bursts are kept
+            raise
+        bad = [j for j in todo if j['plan'] and 'error' in j['plan']]
+        for j in bad[:10]:
+            print(f"error: burst {j['burst']}: {j['plan']['error']}", file=sys.stderr)
+    cache.prune(set(sigs))
+    cache.save()
+    keys = {regdetail.key_of(p): s for p, s in zip(fr['path'], sigs)}
+    reg = cache.registrations(keys)
+    single = int((fr['af_mode'] == 'single').sum())
+    ok = sum(1 for e in reg.values() if e['ok'])
+    print(
+        f'Burst Registration: {len(todo)} bursts in {time.time() - t0:.1f} s, {ok} of {single} single-box frames registered',
+        file=sys.stderr,
+    )
+    return reg
 
 
 def init_no_sigint(init, *args):
@@ -290,6 +336,11 @@ def main():
     )
     ap.add_argument(
         '--fd-lag-jpg', type=float, default=B.FD_LAG['jpg'], help='same for in-camera JPGs (default %(default)s)'
+    )
+    ap.add_argument(
+        '--no-rgd',
+        action='store_true',
+        help='skip Burst Registration (the Registered Green Detail term of the Fusion Score; env MAGPIE_RGD=0 also does)',
     )
     ap.add_argument('--no-sheets', action='store_true')
     ap.add_argument('--no-plots', action='store_true')
@@ -391,7 +442,12 @@ def main():
         if c not in df.columns:  # that record no AF area) lacks the box feature columns
             df[c] = v
     fr = B.analyse(df, a.gap)
-    rescore_merged(fr)
+    from field import regdetail
+
+    if not a.no_rgd and not regdetail.enabled() and regdetail.why_off() != 'MAGPIE_RGD=0':
+        print(f'Burst Registration is off: {regdetail.why_off()}', file=sys.stderr)
+    rgd = None if a.no_rgd or not regdetail.enabled() else rgd_pass(fr, a.out, a.j)
+    rescore_merged(fr, rgd)
     bu = B.summarise(fr)
     cols = [c for c in fr.columns if c not in DROP]
     fr[cols].to_csv(os.path.join(a.out, 'frames.csv'), index=False)

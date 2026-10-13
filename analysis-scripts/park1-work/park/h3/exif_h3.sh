@@ -4,7 +4,7 @@
 #         CameraISO, MeteringMode, TargetExposureTime, CanonExposureMode, AFAssistBeam, EyeDetection, SubjectToDetect)
 : "${MAGPIE_RAWS:?set MAGPIE_RAWS (see analysis-scripts/_paths.py)}"
 MAGPIE_SCRATCH="${MAGPIE_SCRATCH:-${TMPDIR:-/tmp}}"
-cd "${MAGPIE_RAWS}/park1"
+cd "${MAGPIE_RAWS}/shoots/park1"
 P=${MAGPIE_SCRATCH}/park
 for f in $P/part_??; do
   exiftool -fast -T -q -Directory -FileName -LensDriveWhenAFImpossible -AutoISO -BaseISO -MeasuredEV -MeasuredEV2 \

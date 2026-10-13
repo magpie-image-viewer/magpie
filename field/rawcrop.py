@@ -45,6 +45,7 @@ and differ by 1 DN in one or two channels on 64 (8 %); there grey() differs by a
 """
 
 import ctypes as C
+import logging
 import os
 import threading
 from collections import OrderedDict
@@ -52,6 +53,8 @@ from collections import OrderedDict
 import numpy as np
 
 from field import cpus, imgapi, paths
+
+log = logging.getLogger(__name__)
 
 try:
     import rawpy
@@ -65,6 +68,35 @@ THREADS = min(8, cpus.usable())  # crxfast threads per window decode
 KEEP = 4  # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
 CRX_ABI = 2  # crxfast_abi_version() this binding is written for
 PRUNE_HF = 0x80  # crxfast plane_mask flag: skip Level 0 high-frequency subbands (bands 7, 8, 9) for ~3x faster decode
+CRX_SHRINK_PARAMS_V = 1  # CRXFAST_SHRINK_PARAMS_VERSION of crxfast.h
+SHRINK_MARGIN = 16  # sensor px decoded around a region that is shrunk, so the transform's edge effect stays outside it
+
+
+# the shipped strength of the RAW Box shrink (the Wiener gain): the Fusion Score (merged11) is fitted on it
+SHRINK_K = 1.0
+
+
+def _shrink_strength():
+    """the strength k of the RAW Box shrink from MAGPIE_RAW_BOX_SHRINK: unset or empty is SHRINK_K (on, as shipped); 0 is
+    off (the pruned decode); another positive number is that k (a study switch). Any value other than SHRINK_K puts the RAW
+    Box on another scale than the Fusion Score was fitted on; rawgate.GATE_V and af_field.CACHE_V then carry a suffix
+    (shrink_tag), so such rows never mix with the shipped ones. Not a number: SHRINK_K"""
+    v = os.environ.get('MAGPIE_RAW_BOX_SHRINK', '').strip()
+    try:
+        k = float(v) if v else SHRINK_K
+    except ValueError:
+        return SHRINK_K
+    return k if 0 <= k < float('inf') else SHRINK_K
+
+
+# RAW Box shrink: k > 0 = shrink of the finest wavelet level (SHRINK_K by default); 0 = the pruned decode (study switch)
+BOX_SHRINK = _shrink_strength()
+
+
+def shrink_tag():
+    """'' for the shipped RAW Box shrink (BOX_SHRINK == SHRINK_K), else '+k<k>' (k 0: the pruned decode): the suffix of
+    rawgate.GATE_V and af_field.CACHE_V"""
+    return '' if BOX_SHRINK == SHRINK_K else f'+k{BOX_SHRINK:g}'
 
 
 class Unavailable(Exception):
@@ -119,10 +151,27 @@ class _CrxInfo(C.Structure):
     ]
 
 
+class _CrxShrinkParams(C.Structure):
+    """crxfast_shrink_params of crxfast.h: the field order and types must match"""
+
+    _fields_ = [
+        ('version', C.c_int32),
+        ('cfa_layout', C.c_int32),
+        ('origin_x', C.c_int32),
+        ('origin_y', C.c_int32),
+        ('threads', C.c_int32),
+        ('reserved', C.c_int32),
+        ('black', C.c_float * 4),
+        ('read_var', C.c_float * 4),
+        ('slope', C.c_float),
+        ('strength', C.c_float),
+    ]
+
+
 # colour index (0 R, 1 G, 2 B) of the 2 x 2 sensor phases per CRX cfa_layout (planes R, G1, G2, B)
 _CRX_PH = {0: ((0, 1), (1, 2)), 1: ((1, 0), (2, 1)), 2: ((1, 2), (0, 1)), 3: ((2, 1), (1, 0))}
 
-_crx = dict(tried=False, lib=None, path=None, why='')
+_crx = dict(tried=False, lib=None, path=None, why='', shrink=False)
 _crx_lock = threading.Lock()
 
 
@@ -156,6 +205,14 @@ def _crxfast():
             except imgapi.ImgError as e:
                 errs.append(f'{p}: {e}; rebuild crxfast')
                 continue
+            if hasattr(lib, 'crxfast_check_cpu'):  # a build for a newer ISA than this CPU: its message, not a SIGILL
+                lib.crxfast_last_error.restype = C.c_char_p
+                lib.crxfast_check_cpu.restype = C.c_int32
+                if lib.crxfast_check_cpu() < 0:
+                    msg = (lib.crxfast_last_error() or b'').decode(errors='replace')
+                    log.warning('crxfast %s unusable: %s', p, msg)
+                    errs.append(f'{p}: {msg}')
+                    continue
             lib.crxfast_open.argtypes = [C.c_char_p, C.POINTER(C.c_void_p)]
             lib.crxfast_close.restype = None
             lib.crxfast_close.argtypes = [C.c_void_p]
@@ -170,7 +227,20 @@ def _crxfast():
             ]
             for name in ('crxfast_last_error', 'crxfast_version', 'crxfast_isa'):
                 getattr(lib, name).restype = C.c_char_p
-            _crx.update(lib=lib, path=str(p))
+            shrink = hasattr(lib, 'crxfast_shrink_hf')  # an older build of ABI 2 has no shrink export
+            if shrink:
+                try:
+                    imgapi.check_struct(lib, 'crxfast', 4, _CrxShrinkParams)  # CRXFAST_STRUCT_SHRINK_PARAMS
+                    lib.crxfast_shrink_hf.restype = C.c_int32
+                    lib.crxfast_shrink_hf.argtypes = [
+                        C.POINTER(imgapi.IcImage),
+                        C.POINTER(_CrxShrinkParams),
+                        C.POINTER(imgapi.IcImage),
+                    ]
+                except imgapi.ImgError as e:
+                    log.warning('crxfast shrink export unusable (%s); the RAW Box keeps the pruned decode', e)
+                    shrink = False
+            _crx.update(lib=lib, path=str(p), shrink=shrink)
             return lib
         _crx['why'] = (
             '; '.join(errs)
@@ -510,11 +580,65 @@ def _demosaic(m, cfa):
     return R, G, B
 
 
-def luma(path, R, plane_mask=15, black=None):
+def shrink_available():
+    """True when the crxfast library exports the noise-model shrink (crxfast_shrink_hf)"""
+    return _crxfast() is not None and bool(_crx['shrink'])
+
+
+def shrink_box(R, crop, size):
+    """the sensor window (X0, Y0, X1, Y1) that the shrunk grey of the JPEG-pixel region R reads: R plus the demosaic pad and
+    SHRINK_MARGIN, clipped to the sensor, origin on a multiple of 4 (an even plane index for the 5/3 pairs). crop:
+    info()['crop']; size: info()['sensor']"""
+    cl, ct = crop[0], crop[1]
+    W, H = size
+    m = PAD + SHRINK_MARGIN
+    return (
+        max(0, R[0] + cl - m) & ~3,
+        max(0, R[1] + ct - m) & ~3,
+        min(W & ~1, (R[2] + cl + m + 1) & ~1),
+        min(H & ~1, (R[3] + ct + m + 1) & ~1),
+    )
+
+
+def _cfa_layout(ph):
+    """crxfast's cfa_layout of the 2 x 2 colour index ph (the key of _CRX_PH)"""
+    for k, v in _CRX_PH.items():
+        if np.array_equal(np.asarray(v), np.asarray(ph)):
+            return k
+    raise Unavailable('the CFA phase is not one of crxfast\'s layouts')
+
+
+def shrink_mosaic(mosaic, origin, ph, black, read_var, slope, strength, threads=None):
+    """the mosaic with the finest wavelet level of every CRX plane shrunk by the noise model (crxfast_shrink_hf): a new
+    uint16 array. mosaic: the full decode of a window whose pixel (0, 0) is the sensor pixel origin (x, y); ph: info()['ph'];
+    black, read_var: the 4 black levels and Dark Strip read variances in plane order R, G1, G2, B; slope: the frame's
+    shot-noise slope a; strength: k. Raises Unavailable when the library has no shrink"""
+    lib = _crxfast()
+    if lib is None or not _crx['shrink']:
+        raise Unavailable('this crxfast build has no crxfast_shrink_hf')
+    src = np.ascontiguousarray(mosaic, np.uint16)
+    out = np.empty_like(src)
+    p = _CrxShrinkParams()
+    p.version, p.cfa_layout = CRX_SHRINK_PARAMS_V, _cfa_layout(ph)
+    p.origin_x, p.origin_y, p.threads = int(origin[0]), int(origin[1]), THREADS if threads is None else int(threads)
+    p.black[:] = [float(v) for v in black]
+    p.read_var[:] = [float(v) for v in read_var]
+    p.slope, p.strength = float(slope), float(strength)
+    im_in, _ = imgapi.view(src, imgapi.IC_CFA_RGGB)
+    im_out, _ = imgapi.view(out, imgapi.IC_CFA_RGGB)
+    imgapi.check(
+        lib, 'crxfast', lib.crxfast_shrink_hf(C.byref(im_in), C.byref(p), C.byref(im_out)), 'crxfast_shrink_hf'
+    )
+    return out
+
+
+def luma(path, R, plane_mask=15, black=None, mosaic=None):
     """linear luma (float32, about 0..1) of the RAW over the JPEG-pixel region R = (x0, y0, x1, y1). plane_mask: the
     crxfast plane mask (15: full decode; 15 | PRUNE_HF: the pruned decode, about 3 x faster, used by box_grey). black:
     the frame's four black levels in info() order (R, G1, G2, B) when the caller measured them on its own read of the
-    margin rows (rawfeat.measure_rows); None: the dark strip is measured here (one more decode of the margin rows)"""
+    margin rows (rawfeat.measure_rows); None: the dark strip is measured here (one more decode of the margin rows).
+    mosaic: (array, (X0, Y0)), a mosaic the caller already decoded (and perhaps shrunk) that covers the region and its
+    pad, its pixel (0, 0) being the sensor pixel (X0, Y0); no decode is made then"""
     f0 = _frame(path)
     m0 = f0.meta if black is not None else _measure(f0)
     cl, ct, cw, chh = m0['crop']
@@ -525,7 +649,13 @@ def luma(path, R, plane_mask=15, black=None):
     W, H = m0['size']
     if sx0 < 0 or sy0 < 0 or sx1 > W or sy1 > H:
         raise Unavailable('the region reaches the edge of the sensor data')
-    f, win = _window(path, sx0, sy0, sx1, sy1, plane_mask=plane_mask)
+    if mosaic is not None:
+        arr, (X0, Y0) = mosaic
+        if X0 > sx0 or Y0 > sy0 or X0 + arr.shape[1] < sx1 or Y0 + arr.shape[0] < sy1:
+            raise Unavailable('the given mosaic does not cover the region')
+        f, win = f0, arr[sy0 - Y0 : sy1 - Y0, sx0 - X0 : sx1 - X0]
+    else:
+        f, win = _window(path, sx0, sy0, sx1, sy1, plane_mask=plane_mask)
     meta = f.meta if black is not None else _measure(f)  # the backend that decoded the window
     bl = meta['black'] if black is None else np.array([black[0], black[1], black[3], black[2]], np.float32)
     ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
@@ -582,8 +712,27 @@ def tone_m(y):
     return np.clip(np.rint(255 * v), 0, 255).astype(np.uint8)
 
 
-def box_grey(path, R, black=None):
+def box_grey(path, R, black=None, shrink=None):
     """uint8 grey crop of the RAW over the JPEG-pixel region R, from the pruned decode (PRUNE_HF), a full-resolution
     Malvar-He-Cutler demosaic and the camera-matrix luma, with the Scoring Tone: what the library measures for the
-    RAW box features (rawgate.box_features). No JPEG is read. black as in luma()"""
-    return tone_m(luma(path, R, plane_mask=15 | PRUNE_HF, black=black))
+    RAW box features (rawgate.box_features). No JPEG is read. black as in luma().
+    shrink: None keeps the pruned decode. A dict(a, obv, k, read) replaces it with the noise-model shrink of the finest
+    wavelet level (RAW Box shrink, proposed): a, the frame's shot-noise slope; obv, the 4 Dark Strip read variances (R, G1,
+    G2, B); k, the strength; read, optional (array, (X0, Y0)) the full decode of the window shrink_box(R, ...) that the
+    caller already has (it is not written to), else it is decoded here. black is then required"""
+    if shrink is None:
+        return tone_m(luma(path, R, plane_mask=15 | PRUNE_HF, black=black))
+    if black is None:
+        raise ValueError('box_grey: the shrink needs the frame black levels')
+    f0 = _frame(path)
+    m0 = f0.meta
+    X0, Y0, X1, Y1 = shrink_box(R, m0['crop'], m0['size'])
+    read = shrink.get('read')
+    if read is None:
+        read = (sensor(path, X0, Y0, X1, Y1), (X0, Y0))
+    arr, (rx0, ry0) = read
+    if rx0 > X0 or ry0 > Y0 or rx0 + arr.shape[1] < X1 or ry0 + arr.shape[0] < Y1:
+        raise Unavailable('the shared read does not cover the shrink window')
+    win = arr[Y0 - ry0 : Y1 - ry0, X0 - rx0 : X1 - rx0]
+    sh = shrink_mosaic(win, (X0, Y0), m0['ph'], black, shrink['obv'], shrink['a'], shrink['k'])
+    return tone_m(luma(path, R, black=black, mosaic=(sh, (X0, Y0))))

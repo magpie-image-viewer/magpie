@@ -1,0 +1,511 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Pair Rating</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <style>
+    :root {
+      --bg: #262626;
+      --panel: #1b1b1b;
+      --fg: #e6e6e6;
+      --dim: #9a9a9a;
+      --line: #3a3a3a;
+      --acc: #4c8dff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.4 system-ui, sans-serif;
+    }
+
+    body {
+      width: max-content;
+      min-width: 100%;
+    }
+
+    #bar {
+      position: sticky;
+      top: 0;
+      left: 0;
+      width: var(--vw, 100vw);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 14px;
+      padding: 6px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      z-index: 3;
+    }
+
+    #bar b {
+      font-variant-numeric: tabular-nums;
+    }
+
+    #act {
+      color: #ffd84a;
+      min-width: 22ch;
+    }
+
+    #prog {
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button,
+    select {
+      background: #333;
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--acc);
+    }
+
+    button:disabled {
+      opacity: .4;
+      cursor: default;
+    }
+
+    kbd {
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      padding: 0 4px;
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    #stage {
+      display: flex;
+      flex-direction: column;
+      align-items: safe center;
+      gap: 12px;
+      padding: 18px 12px 30px;
+    }
+
+    #imgwrap {
+      position: relative;
+      line-height: 0;
+      background: #000;
+      border: 1px solid var(--line);
+    }
+
+    #pair {
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    #mid {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      margin-left: -1px;
+      background: #888;
+      opacity: .5;
+    }
+
+    #picks {
+      display: flex;
+      gap: 12px;
+      position: sticky;
+      left: 0;
+      bottom: 8px;
+      align-self: flex-start;
+      z-index: 2;
+      width: var(--vw, 100vw);
+      margin: 0 -12px;
+      justify-content: center;
+    }
+
+    #picks button {
+      padding: 8px 20px;
+      font-size: 15px;
+    }
+
+    #msg {
+      color: var(--dim);
+      max-width: 900px;
+      text-align: center;
+    }
+
+    #res {
+      width: min(1100px, 96vw);
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+
+    #res table {
+      border-collapse: collapse;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #res th,
+    #res td {
+      text-align: left;
+      padding: 3px 8px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .band {
+      position: relative;
+      height: 14px;
+      width: 360px;
+      background: #1b1b1b;
+      border: 1px solid var(--line);
+    }
+
+    .band i {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--acc);
+      opacity: .55;
+    }
+
+    .band em {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #fff;
+    }
+
+    .band u {
+      position: absolute;
+      top: -1px;
+      bottom: -1px;
+      width: 1px;
+      background: #ff6a4a;
+      text-decoration: none;
+    }
+
+    .dim {
+      color: var(--dim);
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <b>Pair Rating</b>
+    <select id="src" title="Burst to rate: the near-miss set, or a burst of a folder the viewer has loaded"></select>
+    <button id="open" title="Prepare the burst: decode the part, register the frames, build the anchors">Open</button>
+    <button id="nextb"
+      title="Open the next burst of the near-miss set that has no judgement yet, after the chosen one (B)">Next
+      burst</button>
+    <span id="act"></span>
+    <span id="prog"></span>
+    <label id="zl" title="Zoom both crops together, 1x to 3x, without smoothing (+ and -). Wider than the window: scroll sideways. Remembered">Zoom
+      <input id="zoom" type="range" min="1" max="3" step="0.25" value="1" style="width:90px;vertical-align:middle">
+      <span id="zv">1x</span></label>
+    <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
+    <button id="resb"
+      title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
+    <button id="nmb"
+      title="Show or hide the file names in the fit table (N). They show by themselves when the burst is finished; showing them while you rate can bias later picks">Names</button>
+    <button id="csv" title="Download the fit of this burst as CSV, with the file names (E)">Export CSV</button>
+    <a href="/" style="color:var(--dim)" title="Back to the viewer">viewer</a>
+  </div>
+  <div id="stage">
+    <div id="msg">Pick a burst and press Open. You see two crops of the same part; say which one is sharper. The sides
+      are
+      random and nothing identifies the frames.</div>
+    <div id="imgwrap" hidden><img id="pair" alt="two crops">
+      <div id="mid"></div>
+    </div>
+    <div id="picks" hidden>
+      <button id="bl" title="The left crop is sharper (Left arrow or 1)">Left sharper <kbd>&larr;</kbd></button>
+      <button id="bt" title="Cannot tell (Down arrow or 3)">Cannot tell <kbd>&darr;</kbd></button>
+      <button id="br" title="The right crop is sharper (Right arrow or 2)">Right sharper <kbd>&rarr;</kbd></button>
+    </div>
+    <div id="mot" hidden>
+      <button id="ml"
+        title="Mark the left frame as motion blur, or take the mark off (M, then 1 or the left arrow). It is not a judgement: the frame stays in the fit, flagged in the table and the CSV, and is left out of a focus ground truth">Left is motion <kbd>M 1</kbd></button>
+      <button id="mr"
+        title="Mark the right frame as motion blur, or take the mark off (M, then 2 or the right arrow). It is not a judgement: the frame stays in the fit, flagged in the table and the CSV, and is left out of a focus ground truth">Right is motion <kbd>M 2</kbd></button>
+    </div>
+    <div id="cal" hidden>
+      <button id="skipb"
+        title="Mark this burst not ratable and stop: the near-miss list shows it as not ratable. You can open it again and rate on anyway">Skip
+        this burst</button>
+      <button id="gob"
+        title="Rate this burst anyway: the calibration pairs showed no difference you could see between the base crop and a 4 to 6 px blur">Rate
+        anyway</button>
+    </div>
+    <div id="res" hidden></div>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const S = { set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
+    // the zoom of both crops (1x to 3x), kept in localStorage
+    const ZMIN = 1, ZMAX = 3, ZSTEP = 0.25;
+    let zoom = parseFloat(localStorage.getItem('pair.zoom'));
+    if (!(zoom >= ZMIN && zoom <= ZMAX)) zoom = 1;
+    function applyZoom() {
+      $('zoom').value = zoom; $('zv').textContent = zoom + 'x';
+      const im = $('pair');
+      if (im.naturalWidth) im.style.width = (im.naturalWidth / (window.devicePixelRatio || 1) * zoom) + 'px';
+      setVw();
+    }
+    // bar and pick row are as wide as the visible page (100vw would include the scrollbar)
+    function setVw() {
+      document.documentElement.style.setProperty('--vw', document.documentElement.clientWidth + 'px');
+    }
+    window.addEventListener('resize', setVw);
+    function setZoom(z) {
+      zoom = Math.min(ZMAX, Math.max(ZMIN, Math.round(z / ZSTEP) * ZSTEP));
+      localStorage.setItem('pair.zoom', String(zoom));
+      applyZoom();
+    }
+    const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre' };
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const act = t => { $('act').textContent = t || ''; };
+    const post = (u, o) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.json());
+    const qs = new URLSearchParams(location.search);
+
+    async function loadSets() {
+      act('Loading the burst list...');
+      const cur = $('src').value;
+      const j = await (await fetch('/api/pair/sets')).json();
+      const o = [];
+      S.set = j.near_miss;
+      const left = j.near_miss.filter(b => !b.picks && b.ratable !== false).length;
+      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.ratable === false ? 'not ratable' : b.picks ? b.picks + ' judgements' : 'not rated'})</option>`).join('') + '</optgroup>');
+      for (const f of j.folders) o.push(`<optgroup label="${esc(f.name)}">` + f.bursts.filter(b => b.n > 1).map(b => `<option value="folder|${esc(f.dir)}|${b.burst}">burst ${b.burst} (${b.n} frames)</option>`).join('') + '</optgroup>');
+      $('src').innerHTML = o.join('') || '<option value="">no burst available</option>';
+      if (cur && [...$('src').options].some(x => x.value === cur)) $('src').value = cur;
+      if (qs.get('d') && qs.get('burst')) $('src').value = `folder|${qs.get('d')}|${qs.get('burst')}`;
+      act('');
+    }
+
+    // the first set burst after the chosen one (wrapping) that has no judgement; the list is reloaded first, so the
+    // count of the burst just rated is current
+    async function nextBurst() {
+      const cur = $('src').value;
+      await loadSets();
+      const set = S.set || [];
+      if (!set.length) return;
+      const at = Math.max(0, set.findIndex(b => 'set|' + b.id === cur));
+      const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks && b.ratable !== false);
+      if (!pick) { act('Every ratable burst of the set has a judgement.'); return; }
+      $('src').value = 'set|' + pick.id;
+      open();
+    }
+
+    async function open() {
+      const v = $('src').value.split('|');
+      if (!v[0]) return;
+      const body = v[0] === 'set' ? { src: 'set', id: v[1] } : { src: 'folder', d: v[1], burst: v[2] };
+      stopRating();
+      act('Opening the burst...');
+      const r = await post('/api/pair/open', body);
+      if (r.error) { act(r.error); return; }
+      S.k = r.k;
+      pollStatus();
+    }
+
+    function stopRating() {
+      S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
+    }
+
+    async function pollStatus() {
+      const s = await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json();
+      if (s.state === 'failed') { act('Failed: ' + s.why); return; }
+      if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
+      S.ready = true; S.part = s.part || '';
+      act('');
+      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
+      showProg(s);
+      next();
+    }
+
+    function showProg(s) {
+      $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames - (s.unregistered || 0)}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.gain && s.gain !== 1 ? ` · gain ×${s.gain}` : '');
+      $('undo').disabled = !s.can_undo;
+    }
+
+    async function next() {
+      const r = await (await fetch('/api/pair/next?k=' + encodeURIComponent(S.k))).json();
+      show(r);
+    }
+
+    function show(r) {
+      if (r.error) { act(r.error); return; }
+      showProg(r);
+      if (r.done) {
+        S.done = true; S.token = null;
+        S.busy = false; act('');
+        $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true;
+        $('cal').hidden = true;
+        if (r.calib === 'skipped') {
+          $('msg').textContent = 'This burst is marked not ratable. Pick another burst, or open this one again and use "Rate anyway".';
+          $('cal').hidden = false; $('skipb').hidden = true; $('gob').hidden = false;
+          return;
+        }
+        if (r.calib === 'fail' && !r.override) {
+          $('msg').textContent = 'Calibration failed: the base crop won fewer than 3 of its 4 pairs against the 4.2 and 6 px blurs, so the crops show too little detail to tell sharp from soft. Skip this burst (it is marked not ratable), or rate it anyway.';
+          $('cal').hidden = false; $('skipb').hidden = false; $('gob').hidden = false;
+          return;
+        }
+        S.names = true;
+        $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence or its judgement budget, or 10 judgements in a row changed no grade.';
+        showRes(true);
+        return;
+      }
+      S.token = r.token; S.busy = true;
+      act('Rendering the pair...');
+      const im = $('pair');
+      im.onload = () => {
+        applyZoom();
+        $('imgwrap').hidden = false; $('picks').hidden = false; $('mot').hidden = false;
+        S.busy = false; S.shown = performance.now(); act('');
+      };
+      im.onerror = () => { act('The pair could not be rendered.'); };
+      im.src = '/api/pair/img?t=' + r.token;
+    }
+
+    async function pick(side) {
+      if (!S.ready || S.busy || !S.token || S.done) return;
+      S.busy = true;
+      const ms = Math.round(performance.now() - S.shown);
+      act('Saving...');
+      const r = await post('/api/pair/pick', { k: S.k, t: S.token, side, ms });
+      if (r.error) { S.busy = false; act(r.error); return; }
+      show(r);
+      if (!$('res').hidden) showRes(true);
+    }
+
+    // M arms the motion mark: the next 1 / 2 (or left / right arrow, or a click on a motion button) marks that frame of the
+    // pair instead of judging it. The same mark again takes it off. No judgement is stored; the pair stays.
+    function armMotion(on) {
+      S.arm = on && S.ready && !!S.token && !S.done;
+      $('ml').style.borderColor = $('mr').style.borderColor = S.arm ? '#ffd84a' : '';
+      if (S.arm) act('Motion mark: press 1 (left frame) or 2 (right frame); M or Esc cancels.');
+      else if ($('act').textContent.startsWith('Motion mark:')) act('');
+    }
+    async function motion(side) {
+      armMotion(false);
+      if (!S.ready || S.busy || !S.token || S.done) return;
+      const r = await post('/api/pair/motion', { k: S.k, t: S.token, side });
+      if (r.error) { act(r.error); return; }
+      act((side === 'L' ? 'Left' : 'Right') + (r.marked ? ' frame marked as motion.' : ' frame: motion mark removed.'));
+      if (!$('res').hidden) showRes(true);
+    }
+
+    async function undo() {
+      if (!S.ready || S.busy || $('undo').disabled) return;
+      S.busy = true;
+      S.done = false; S.names = false;
+      act('Undoing...');
+      const r = await post('/api/pair/undo', { k: S.k });
+      if (r.error) { S.busy = false; act(r.error); return; }
+      show(r);
+      if (!$('res').hidden) showRes(true);
+    }
+
+    function bandHTML(r, lim) {
+      const lo = Math.log2(0.8), hi = Math.log2(16), W = 360;
+      const x = v => Math.max(0, Math.min(W, (Math.log2(Math.max(v, 0.8)) - lo) / (hi - lo) * W));
+      const mk = lim.map(l => `<u style="left:${x(l)}px" title="limit ${l} px"></u>`).join('');
+      if (r.px === undefined) return `<div class="band">${mk}</div>`;
+      return `<div class="band">${mk}<i style="left:${x(r.lo)}px;width:${Math.max(2, x(r.hi) - x(r.lo))}px"></i><em style="left:${x(r.px)}px"></em></div>`;
+    }
+
+    async function showRes(force) {
+      const box = $('res');
+      if (!S.k) return;
+      if (!force && !box.hidden) { box.hidden = true; return; }
+      const names = S.names;  // the file names come only after the burst (S.names is set then) or on request
+      const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
+      if (f.error) { act(f.error); return; }
+      const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
+      let h = `<p class="dim">Total blur diameter of the crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
+      h += `<p class="dim">The px are the frame's whole blur diameter, read from the anchors: the base crop (the frame the machine reads sharpest) has a blur of its own, fitted for this burst, and each anchor adds a known disc to it. The machine reading is relative to the base crop and negative for a frame sharper than the base.</p>`;
+      h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th title="The machine Registered Spectral Ratio reading against the reference crop; negative: sharper than the reference">Machine px</th><th title="Frames you marked as motion blur stay in the fit but are left out of a focus ground truth">Motion</th></tr>';
+      for (const r of f.frames) {
+        h += `<tr><td>${esc(r.name || r.id)}</td><td>${r.n}</td><td>${r.px === undefined ? (r.registered ? '' : 'not registered') : fx(r.px)}</td><td>${bandHTML(r, f.limits)}${r.px === undefined ? '' : `<span class="dim">${fx(r.lo)} to ${fx(r.hi)}</span>`}</td>`;
+        h += `<td>${r.grade ? r.grade.map(v => v.toFixed(2)).join(' / ') : ''}</td><td>${fx(r.machine_px)}</td><td>${r.motion ? 'motion' : ''}</td></tr>`;
+      }
+      h += '</table>';
+      box.innerHTML = h;
+      box.hidden = false;
+    }
+
+    async function calAct(what) {
+      if (!S.ready || S.busy) return;
+      S.busy = true;
+      $('cal').hidden = true;
+      const r = await post('/api/pair/' + what, { k: S.k });
+      S.busy = false;
+      if (r.error) { act(r.error); return; }
+      S.done = false;
+      if (what === 'go') $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
+      show(r);
+    }
+    $('skipb').onclick = () => calAct('skip');
+    $('gob').onclick = () => calAct('go');
+    $('open').onclick = open;
+    $('nextb').onclick = nextBurst;
+    $('undo').onclick = undo;
+    $('resb').onclick = () => showRes(false);
+    $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
+    $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
+    $('zoom').oninput = () => setZoom(parseFloat($('zoom').value));
+    applyZoom();
+    $('ml').onclick = () => motion('L');
+    $('mr').onclick = () => motion('R');
+    $('bl').onclick = () => pick('L');
+    $('br').onclick = () => pick('R');
+    $('bt').onclick = () => pick('T');
+    addEventListener('keydown', e => {
+      if (e.target.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return;
+      const k = e.key;
+      if (S.arm && (k === 'ArrowLeft' || k === '1')) motion('L');
+      else if (S.arm && (k === 'ArrowRight' || k === '2')) motion('R');
+      else if (S.arm && (k === 'Escape' || k === 'm' || k === 'M')) armMotion(false);
+      else if (S.arm) return;
+      else if (k === 'm' || k === 'M') armMotion(true);
+      else if (k === 'ArrowLeft' || k === '1') pick('L');
+      else if (k === 'ArrowRight' || k === '2') pick('R');
+      else if (k === 'ArrowDown' || k === '3') pick('T');
+      else if (k === '+' || k === '=') setZoom(zoom + ZSTEP);
+      else if (k === '-' || k === '_') setZoom(zoom - ZSTEP);
+      else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
+      else if (k === 'r' || k === 'R') showRes(false);
+      else if (k === 'n' || k === 'N') $('nmb').click();
+      else if (k === 'e' || k === 'E') $('csv').click();
+      else if (k === 'b' || k === 'B') nextBurst();
+      else return;
+      e.preventDefault();
+    });
+    loadSets().then(() => { if (qs.get('d') && qs.get('burst')) open(); });
+  </script>
+</body>
+
+</html>

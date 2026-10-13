@@ -17,7 +17,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 ## Features
 
 - **AF overlay.** The camera's AF area, AF points and subject boxes, read from the maker notes, drawn on the embedded full-size JPEG.
-- **Focus levels.** Each frame gets a level (*sharp*, *likely*, *unsure*, *soft*, *no edge*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
+- **Focus levels.** Each frame gets a level (*sharp*, *likely*, *unsure*, *no edge*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
 - **Two rating modes and on-demand subject selection.** The *AF box* mode rates the subject inside the camera's AF box. The *Subject* mode rates the whole subject, wherever the box is. In Subject mode the subject is the one you select with key T (the detector lists candidates, or you drag a box): the viewer tracks it through the burst, cuts its mask on every frame and applies the result to the burst at once. The neural network never runs in the default pass. Key M switches the mode and Shift+T undoes a selection.
 - **Bursts.** Frames are grouped into bursts, and the best frame of each burst is marked with a star.
 - **Your own ratings.** Rate frames with keys 1 to 7 on a blur-size scale. The ratings go to a local CSV file (see [Ratings stay local](#ratings-stay-local)).
@@ -116,7 +116,7 @@ It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` 
 | `--box-backend` | `auto` | `auto` or `cpp` (the same). `python` and `numpy` are removed: they give a warning and `cpp`. |
 | `--state-dir` | `field/_viewer` | Folder for the cache, journal, config and cull log. |
 
-`af_field.py` takes the same `--box-backend` and `--detector` options. Every script prints its options with `-h`.
+`af_field.py` takes the same `--box-backend` and `--detector` options, and `--no-rgd` (skip Burst Registration, the Registered Green Detail term of the Fusion Score; `MAGPIE_RGD=0` also does). Every script prints its options with `-h`.
 
 ## Configuration
 
@@ -145,7 +145,7 @@ The full list, including the detector and kernel variables, is in [docs/getting-
 
 - **Rating modes** (key M): *AF box* rates the subject inside the camera's AF box. *Subject* rates the whole subject. See [USER-GUIDE: Rating mode and subject source](docs/viewer/USER-GUIDE.md#rating-mode-and-subject-source) and [FOCUS-MODEL: Subject mode](docs/viewer/FOCUS-MODEL.md#subject-mode-and-subject-sources).
 - **Subject selection** (key T): with the detector, T lists the candidates in the frame; without it, drag a box and the Template Tracker follows it (box only, no mask). The selected subject replaces the AF zone in the levels and the Library View. Shift+T undoes it.
-- **Rating scale v2:** keys 1 to 4 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (3 to 6 px), Very soft (more than 6 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
+- **Rating scale v2:** keys 1 to 3 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (more than 3 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
 - **Hidden scores** for blind rating: [USER-GUIDE: Hidden scores](docs/viewer/USER-GUIDE.md#hidden-scores-blind-rating).
 - **Culling** (C, C C): [USER-GUIDE: Culling](docs/viewer/USER-GUIDE.md#culling-c-and-c-c).
 - **All keys:** [docs/viewer/KEYS.md](docs/viewer/KEYS.md).

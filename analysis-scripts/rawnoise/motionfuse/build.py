@@ -11,10 +11,10 @@ S = os.environ['MFUSE']
 LAB = os.path.join(os.environ['MAGPIE_SCRATCH'], 'rawnoise', 'labels', 'ratings_user_2026-10-07.csv')
 GR = ('verysoft', 'soft', 'slight', 'sharp')
 FOLDERS = {
-    'park100': '/home/yaro/r52-raws/park1/100EOSR5',
-    'park101': '/home/yaro/r52-raws/park1/101EOSR5',
-    'rawsamples': '/home/yaro/personal-repos/rawsamples',
-    'p30': '/home/yaro/r52-raws/park30sep',
+    'park100': os.path.join(os.environ['MAGPIE_RAWS'], 'shoots', 'park1', '100EOSR5'),
+    'park101': os.path.join(os.environ['MAGPIE_RAWS'], 'shoots', 'park1', '101EOSR5'),
+    'rawsamples': os.environ.get('MAGPIE_RAWSAMPLES', 'rawsamples'),
+    'p30': os.path.join(os.environ['MAGPIE_RAWS'], 'shoots', 'park30sep'),
 }
 T854 = {
     r['path']: r

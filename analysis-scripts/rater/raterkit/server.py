@@ -175,7 +175,7 @@ def make_handler(app):
             if p == '/api/taps' and app.tap:
                 return self.send(200, json.dumps(app.taps()).encode())
             if p.startswith('/img/') and IMG.match(p[5:]):
-                return self.file(os.path.join(app.dir, 'img', p[5:]), CTYPE[os.path.splitext(p)[1]], 'max-age=86400')
+                return self.file(os.path.join(app.dir, 'img', p[5:]), CTYPE[os.path.splitext(p)[1]], 'no-cache')
             self.send(404, b'not found', 'text/plain')
 
         def do_POST(self):

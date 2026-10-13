@@ -362,7 +362,501 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   vs J 0.831 (-0.026 [-0.069, +0.042]); fa_p loses at ISO >= 6400 (burst 106; library p was fitted on JPEG greys,
   WN noise sigma 1.1 vs J 3.3). Spike protocol in the review note.
 
+## 5g. RAW signal preprocessing per reading (eagle 2026-10-12; `notes/2026-10-12-raw-signal-for-algos.md`)
+
+- crxfast PRUNE_HF = the L0 high bands (HL, LH, HH) of the CRX LeGall 5/3 transform of each Bayer plane set to zero:
+  a float 5/3 with zeroed L0 reproduces the pruned decode to 0.35 DN rms (ISO 12800, 512 x 512, checked). 5/3 phase =
+  window origin / 2 parity (origin multiple of 4 sensor px gives phase 0).
+- L0 local Wiener shrink (d' = d max(0, 1 - k v_d / E_loc), v_d = (a m + b) g, g 1.078 HL/LH, 2.25 HH, m = LL - black,
+  E_loc 3 x 3 mean of d^2, k 1) instead of pruning, RAW Box input (**human**, 835 rows): box-alone within-burst binary
+  pair accuracy fa_p 0.827 vs pruned 0.742 (+0.085 [+0.036, +0.118]), tile75 0.861 vs 0.749 (+0.112 [+0.092, +0.141]);
+  no-tile 2 (full decode 65). Fusion merged10 form LOBO: binary 0.927 vs 0.918 (+0.009 [+0.000, +0.016]), pooled +0.005
+  [-0.003, +0.014], ISO 1600-5000 binary +0.011 [+0.002, +0.022], ISO >= 6400 -0.003. k 0.5 and k 2 worse overall.
+- Runtime shrink (crxfast_shrink_hf, branch shrink-box) refit = merged11 (2026-10-12, **human**; note section 10):
+  runtime rb_* reproduce the numpy prototype within 0.001 on every metric. 854 LOBO vs same refit on runtime pruned:
+  binary 0.927 vs 0.919 (+0.008 [-0.000, +0.016]), pooled 0.919 vs 0.914 (+0.004 [-0.005, +0.014]), ordinal +0.007
+  [+0.001, +0.016], top-1 -1 burst (ISO 12800); ISO >= 6400 pooled -0.006 [-0.023, +0.005]. Near-miss (user grades, 13
+  bursts, 200 frames, constants fixed): binary 0.846 vs 0.815 (+0.031 [+0.013, +0.050]), no burst loses; old constants on
+  the shrunk grey pooled -0.052 (refit required). New constants: s0 2.100, hi 2.089, Noise Ceiling 8.94 (was 6.77);
+  weights shift to the box (fa_tile75 1.33), x_E 0.39 -> 0.07, z2 0.41 -> 0.14. Level BA with kept cuts -0.024 [-0.058,
+  +0.011]. Whole shoots park1 + park30sep (8804 frames): 12.1 % change level, more down than up; 134 newly noedge /
+  overnoise (120 at ISO >= 5000): shrunk grey sigma about 1.3 x pruned makes the library's noise-relative tile test drop the
+  last 1-2 edge tiles (rb_tiles 0, rb_tiles_c unchanged). Refit procedure check: refit on merged10 rb_feat.csv reproduces
+  shipped merged10 MAIN exactly.
+- Refuted or neutral on the 854 set (Fusion binary / pooled vs shipped): lateral CA alignment of R, B to G for RAW Detail
+  -0.006 / -0.004 (univariate -0.008 [-0.018, -0.002]; synthetic recovery exact); G1 x G2-only cross spectrum -0.018 /
+  -0.017; all six pairs -0.007 / -0.004; Dark Strip row destriping +0.001; four-plane RAW Edge Width (G1 + R) x (G2 + B)
+  +0.002 / -0.000 (synthetic sd of log2 s -20 to -27 %, real jackknife se unchanged 0.176: scene-dominated); censoring-aware
+  edge-width se +0.000.
+- R5 Mark II Dark Strip pattern (testsets, no labels): row-pair correlation inside sensor-row pairs (2k, 2k+1) 0.41-0.56,
+  across pairs 0.05-0.12 (all ISO); column pattern shared by adjacent columns: pure-noise 256 px strip chunks read G1 x G2
+  zREF +22 / +7 / +1.2 (ISO < 1600 / 1600-5000 / >= 9000), removed by per-plane column means; G x RB keeps zB2 about +2
+  after rows and columns. On scene windows the correction changes r2post by <= 0.01: not a practical bias.
+- Low-ISO false sharp (round 3, **human**, 14 tiles ISO < 1600): user-soft r2post -0.10 to -0.75, user-sharp -1.45 to
+  -1.65; unchanged by pattern correction. Cause is the band ratio on low-contrast tiles, not the input.
+- C-RAW: park1 (the 854 set) and park30sep are C-RAW. L0 coefficient comb (G1 plane, 5 frames): HL step 40, HH 80 DN at ISO
+  2000-12800; 36 / 72 at ISO 400 (HL noise sd 48): at low ISO an in-camera hard threshold at about one noise sd (inferred).
+- Near-miss bursts park30sep 23, 34, 45 (user-named; **agent** labels, eagle visual): every RAW reading separates sharp from
+  soft (81 pairs, 1.000) except the full-decode box (0.790); ordinal (131 pairs) GG 0.885, GRB 0.863, x_E 0.840, pruned box
+  0.771, shrink box 0.718, JPEG fa_p 0.817. Superseded by the human grades below; the agent labels found the clear misses
+  and none of the user's slight frames (b34: agent slight 0966, 0967 are user sharp; user slight 0957, 0958, 0963, 0974,
+  0975 were agent sharp).
+- Near-miss set, **human** grades (rate-viewer session 2026-10-12; note section 9). Bursts 03, 11 excluded, motion /
+  nosubject frames dropped, burst 01 (partial, its slight frame is motion) out of the main pairs. Main set 13 bursts, 200
+  frames (sharp 137, slight 59, soft 4), 747 binary pairs, half of them in bursts 15, 06, 07; ISO >= 10000 7 bursts, 527
+  pairs; ISO < 1600 9 pairs (unusable). Within-burst binary pair accuracy, AF box, all ISO: verdict (es_rel >= 0.75 rule)
+  0.531, level 0.714, es_rel 0.707, JPEG fa_p 0.815, pruned box 0.742, shrink box 0.780 (vs pruned +0.039 [+0.004,
+  +0.078]), RAW Detail 0.830, L0 excess 0.805, L0/L1 c_auto_tot 0.822. ISO >= 10000: shrink vs pruned +0.038 [-0.003,
+  +0.093] (0.786 vs 0.748), RAW Detail 0.835, JPEG fa_p 0.816, verdict 0.521. Shrink beats pruned on the AF box, the eye
+  zone (+0.065 [+0.034, +0.111] on eye-zone frames, AF box) and the head box (+0.056).
+- Region: the user graded head/eye where the subject breakdown was on (bursts 07-15 of the session). Even there the AF-box
+  readings agree better than the same readings on the runtime eye zone (about 340 px; RAW Detail 0.874 vs 0.796, shrink box
+  0.785 vs 0.677; ISO >= 10000 RAW Detail 0.952 vs 0.766) or the head box. Cause (inferred): the eye zone has few edge tiles
+  at ISO 10000-12800 and RAW Detail often sits at its floor; a long-lens focus miss moves the whole subject plane. Exception:
+  park1 b57 (ISO 2000), eye zone RAW Detail 0.90 vs AF box 0.59.
+- park30sep b34 (ISO 12800, 16 sharp / 6 slight / 3 soft, human): the runtime verdict is sharp on all 25 because the soft
+  frames have es_rel 0.785-0.821 (> 0.75; the burst spans 0.78-1.01). The level separates sharp > soft 1.000 and sharp >
+  slight 0.833; RAW Detail 1.000 / 0.875; JPEG fa_p 1.000 / 0.812; shrink tile75 1.000 / 0.865; pruned box 1.000 / 0.573.
+  The eye-zone readings are weaker (subject p 1.000 / 0.625). Slight 0974, 0975 read sharp on the AF box and at the RAW
+  Detail floor on the eye zone (a hint; sharp 0956 also sits at the floor). The miss is the verdict cut, not the readings.
+
+## 5h. RAW view display pass: chroma NR and cored USM (eagle 2026-10-12; `notes/2026-10-12-raw-view-denoise-sharpen.md`)
+
+- RGB8 RAW-view render (crxfast, tone LUT k 1.74), R5 Mark II testsets: the robust high-pass luma noise s (8-bit,
+  MAD of Y minus the mean of its 4 neighbours at distance 2) is 1.8 / 3.8 / 5.3 / 7.4 / 8.8 / 11.5 at ISO 400 / 2000 /
+  3200 / 6400 / 8000 / 12800. That matches the flat-tile std 1.9-10.3. Fit: s = 1.8 (ISO/400)^0.53. Flat-tile
+  chroma std is 1.6-10.8, against 0.42-0.79 in the camera JPEG, and the camera JPEG luma is 1.9-5.9.
+- The pruned decode has no high band: s from the frame reads 0.3-0.9. Use the ISO fallback there.
+- A fast guided filter of Cb/Cr with Y as the guide (quarter-grid statistics, r 1 or 2, eps (3 s)^2) brings chroma to
+  0.25-0.54, with mean chroma kept (+-0.6 levels p99). q92 files shrink by 3 % (ISO 400) to 23 % (ISO >= 6400).
+- Cored USM (sigma 0.8, amount 0.5, core 2 s), synthetic, checked numerically:
+  - the 10-90 width ratio of sigma 1.4 to sigma 0.7 edges widens from 1.98-2.01 to 2.21-2.32;
+  - sigma 3 edges are unchanged;
+  - without coring, luma noise rises by 30 %.
+- Real near-miss check:
+  - park30sep b34, ISO 12800, 25 frames, automatic proxy D: rank rho 0.99, spread 1.43 -> 1.40;
+  - 10 pairs graded by the user (**human**): the sharp/slight D ratio changes by median x1.007 (0.954-1.052);
+  - box D agrees with the label on 6 of 10 pairs, a weak proxy.
+- C++ timing model, second phase, 64 x 512 tiles, 16 threads, untuned: 46-67 ms (chroma + USM), 72-81 ms with luma
+  NR. Full-width bands are memory-bound and 4x slower.
+
+- Finest CRX level (L0) as the tile detail signal (follow-up, **human** 854, Fusion merged10 form LOBO): univariate
+  within-burst binary pair accuracy: L0/L1 auto ratio (noise- and C-RAW-quantisation-corrected, energy-weighted over tiles
+  with L1 cross z >= 4) 0.914 vs RAW Detail 0.899 (+0.014 [-0.020, +0.033]) vs pruned box fa_p 0.743; contrast-normalised L0
+  excess (q75 tiles) 0.877; G1 x G2 L0 cross with G2 Fourier-shifted 0.840-0.889; without the shift 0.66-0.74. Fusion: as box
+  replacement -0.002 to -0.009 binary, -0.030 to -0.038 pooled; as a sixth input -0.008 to +0.003. Killed: L0 / L1 is RAW
+  Detail's B2 / REF band pair again. L1 white-noise gains HL/LH 0.580, HH 1.785 (not products of 1-D gains). C-RAW step on
+  the 854 set: q HL median 40, HH 64, comb on every frame. Decode: L0 entropy decoding is the full-vs-pruned cost; the inverse
+  transform is about 5 % of RAW-view samples vs 45 % entropy, so reading coefficients without the inverse saves about a
+  tenth of the decode (estimate). Near-miss set (16 bursts; model labels and eagle own-eye agent labels): L0 excess 0.977 /
+  ordinal 0.871 (model), RAW Detail 1.000 / 0.904, pruned box fa_p 0.943 / 0.603.
+
+## 5i. stack0929 forensics and the capture protocol (eagle 2026-10-12; `notes/2026-10-12-capture-protocol.md`)
+
+- stack0929 (388 CR3, read from EXIF and maker notes): Canon focus bracketing, increment 4, 50 shots (one of 30), RF70-200
+  F2.8 Z + RF2x at 400 mm, about 3 m, ISO 12800 in 7 of 8 stacks (one ISO 1600), f/5.6 / 11 / 16, C-RAW, electronic
+  shutter, IS on, AI Servo, Flexible Zone AF 1, exposure smoothing and depth composite on. Scene: white plush owl on a
+  shelf against a plain wall, at night (low contrast, few edges).
+- Step size (inferred from the coarse focus-distance bins, thin lens): about 16 mm per step at f/5.6 and 44 mm at f/16,
+  both about 10 px of blur-disc growth per step (Canon scales the step with N). The Sharp grade ends at 1.5 px, so each
+  stack had 1-2 sharp frames, then heavy defocus. Bracketing only moves away from the start point: no front focus.
+- Thin-lens blur per mm of miss (pitch 4.39 um, computed): 500 mm f/7.1 at 6 m 0.243 px/mm (1.5 / 3 / 6 px at 6 / 12 /
+  25 mm); 700 f/10 at 6 m 0.351; 1000 f/14 at 6 m 0.542; 200 f/2.8 at 4 m 0.214; 500 f/7.1 at 15 m 0.037.
+- Protocol choice: move the target on a slide with focus locked (exact miss mm, both sides) instead of in-camera
+  bracketing. Physical labels from the setup are "setup labels": neither human nor agent.
+- park1 field settings (40-file sample): Spot AF or Flexible Zone 1, Animal detection, AI Servo, f/7.1, 1/1600 s typical,
+  electronic shutter, IS on. C-RAW file size 19-41 MB, rising with ISO.
+
+## 5j. Burst 46 (park1/101EOSR5, R52_0961-0983) and level strictness (eagle 2026-10-12; `notes/2026-10-12-burst46-diagnosis.md`)
+
+- Burst ids depend on the viewer root: rooted at park1 the same frames are burst 223.
+- Soft frames 0962-0964 (ISO 10000, the user calls them soft; **agent** eye 3-5 px) score merged11 p 0.42 / 0.35 / 0.42
+  (likely). Every input ranks the burst correctly.
+  - What lifts them: bias + w_noise Ln = +0.90..+0.94 (the noise term alone +0.63).
+  - fa_tile75 enters at 25 % of its weight at Ln 1.5 (w' -0.672).
+  - Their RAW Detail sits at the 854 mean (term about 0).
+  - x_E sits at its 0.40 px floor on all sharp and slight frames (weight 0.065).
+  - The AF box is about 40 % background and 15 % branch.
+- On the 854 set (**human**, v1 grades), frames at p 0.34-0.67 are graded slight or sharp (soft 5 of 132): the likely
+  level is calibrated for v1.
+- Weight candidates (854 LOBO / near-miss, **human**):
+  - No noise prior (w_noise 0, refit): binary -0.001 [-0.004, +0.005], ISO >= 6400 +0.009 [+0.000, +0.035]; near-miss
+    -0.003. Neutral, not a fix.
+  - Detail x2 in the noisy bands: near-miss BA 0.575 to 0.450. Rejected.
+- Blur Estimate (ordered logit of the grade on the Fusion logit, limits fixed at 1.5 / 3 / 6 px with the Airy disc in
+  quadrature). The Sharp limit lands at p 0.84 on near-miss v2 grades (a 1.377, b 0.161, s 0.186; in sample) and at
+  p 0.57 on 854 v1 grades: the user's v2 standard is stricter. Slight / Soft limits are uncalibrated (4 v2 soft frames).
+- Cuts, sharp / likely. Shipped 0.67 / 0.34: 854 exact 0.628, purity 0.898; near-miss exact 0.724, purity 0.826.
+  - 0.75 / 0.45: 854 0.593 / 0.924, 78 frames down; near-miss 0.683 / 0.841, 18 down. Fixes burst 46.
+  - 0.82 / 0.45: 854 0.521 / 0.947; near-miss 0.683 / 0.905.
+- Subject Fusion vs AF box (zone found on 510 / 835 frames of the 854 set and 69 / 199 of the near-miss set; **human**):
+  - Full defer: 854 binary -0.054 [-0.168, -0.001].
+  - Veto min(box, zone): -0.008 [-0.050, +0.010], purity 0.898 to 0.904; near-miss -0.004, purity 0.826 to 0.842.
+- RAW Edge Width as an absolute disc (4 s) is off the user's px scale: on the 854 set, graded-sharp frames have a median
+  of 4.4 px. Not usable as a hard cap.
+
+## 5k. Sharpest Region and Registered Spectral Ratio (eagle 2026-10-12; `notes/2026-10-12-sharpest-region.md`)
+
+- Whole-frame map (RAW Edge Width energies per 16 x 16 half-px block, 256 px tiles, checkerboard split: select on one
+  block parity, read on the other). Synthetic dead leaves through pixel box + 4-spot OLPF (d 1) + Gaussian 0.45 + disc D,
+  ISO 400, 512 px pooled (checked): s 0.765 / 0.862 / 1.087 / 1.403 / 1.780 / 2.575 at D 0 / 1.5 / 3 / 4.5 / 6 / 9;
+  D_hat = 4 sqrt(s^2 - s(0)^2) 1.59 / 3.09 / 4.70 / 6.43 / 9.79. Quadrature model s^2 = s0^2 + (D/4)^2 holds within 3-8 %;
+  dead-leaves p reads 1.05.
+- Real feather texture is OFF the profile family: sharpest regions of R52_0961 / 0962 (ISO 10000) read L1 1.03 / 0.99,
+  L2 0.52 / 0.65 (step max L1 0.84 with L2 0.69; p 1 texture L2 about 1.4). The solve clips to s 0.40 (table floor) on
+  sharp AND soft frames: the cause of x_E at its floor on burst 46. Not shared noise: fine-scale G1 x G2 cross on
+  no-core tiles -0.02 / +0.007 of auto (z -2.5 / +1.0). A sharpest-tile search maximises L1 and finds such content first.
+- With an on-model gate (p >= 0.45, s inside the table) burst-46 readings are noisy (se 0.11-0.9 log2 per region) and
+  do not separate the user's soft frames 0962-0964 (**human**) from 0961; the whole-frame region lies below the AF box on
+  15 of 22 frames.
+- Registered Spectral Ratio (two frames, same patch): R = C_X / C_Y of the G1 x G2 cross power (scene and noise bias
+  cancel; patch shift cancels in F1 conj F2), fit ln k + 2 ln |2 J1(pi D f) / (pi D f)|. Real known disc on R52_0961:
+  1.5 / 3 / 6 read 1.50 / 3.00 / 5.95 (checked). Synthetic 256 half-px patch, 4 seeds: ISO 400 D 1.5 0.70 +- 0.72, 3 2.75
+  +- 0.24, 6 5.85 +- 0.14; ISO 3200 3 1.85 +- 1.23, 6 5.43 +- 0.50; ISO 12800 6 4.56 +- 1.55. The 1.5 px Sharp step is not
+  resolvable from one patch pair at any ISO; biased low at low SNR. Narrow-band content gives no reading.
+- Burst 46 belly patch vs 0961: 0962 5.5, 0963 6.45, 0965 6.8 px (NCC 0.85-0.91); wing patch inconsistent (motion);
+  frames after the bird moved NCC about 0. Needs the same part, rigid NCC >= 0.8.
+- Sharp-limit size (derived, f/7.1, R5 Mark II, s0 0.65 without Airy): in focus s 0.75, Sharp limit 0.84 (+0.16 log2),
+  Slight limit 1.06 (+0.50), Soft 1.67 (+1.15).
+- Comparison-crop shrink (a trous B3, d' = d max(0, 1 - k v / E_loc), synthetic, single plane): finest level kept at ISO
+  12800 k 0.5 / J 2 0.71 (dead leaves) / 0.58 (fine texture); k 1 / J 3 0.46 / 0.23. ISO leak without noise equalisation
+  total (proxy 0.00 or 1.00 by shrink strength); with equalisation 0.29 / 0.42 (24 seeds, 0.50 = none).
+- Bradley-Terry + known-blur anchors, simulated observer (75 % at a 0.35 log2 step, a guess): 10 judgements per frame
+  give median error x1.12 in D, rank rho 0.95, grade agreement 0.80; 6 per frame x1.16 / 0.93 / 0.67.
+- Human sets, within-burst binary pair accuracy (**human**), Method A gated region: 854 whole frame 0.553 [0.490, 0.636],
+  in AF box +1 tile 0.610 (m11 0.927; ISO >= 6400 box 0.700 vs 0.915); near-miss 0.564 / 0.646 (m11 0.846). Region
+  touches the AF box on 548 of 1035 frames. Region widths by v2 grade overlap (sharp 0.87, slight 0.91 px). KILLED as a
+  frame reading.
+- Registered Spectral Ratio on near-miss bursts, all pairs inside each burst on the AF-box patch (384 px, NCC >= 0.8, no
+  reference): 0.813 [0.748, 0.919] vs m11 0.944 on the same 411 pairs (-0.131 [-0.186, -0.058]), coverage 0.72; mean
+  signed relative disc by v2 grade sharp -0.92, slight +2.05, soft +6.46 px (n 102 / 37 / 4): monotone and on the
+  user's px scale.
+- Cost: whole-frame map numpy 13-17 s per 45 MP frame per core; full decode 0.12-0.38 s; region pick 0.35-0.65 s.
+
+## 5l. Pair Rating early check (eagle 2026-10-13; `notes/2026-10-13-pair-rating-early-check.md`)
+
+- Data: 187 kept judgements (**human**), 4 bursts (park30sep b23, b34 window, R52_0854+2, cam0929-card1 b9). Excluded:
+  5 pr2-png rows (they are on b45) and 12 undo rows. Median response time 3.7 s, not 2 s.
+- Repeats: MAX_PAIR 2 gives 36 % second judgements, not 5 %.
+  - Decisive-only consistency: 33 / 41 = 0.80.
+  - With ties counted as disagreement: 0.63.
+  - Flips: 8 / 67.
+  - Ties: 0.21 overall, 0.28 on frame pairs.
+- Discrimination: Davidson BT with anchors at hypot(D_a, D0), D0 fitted per burst. Pooled c1 3.5 (95 % 2.5-6), so
+  W75 = 0.31 log2 (0.18-0.44); b9 dominates (c1 8 alone).
+  - On the dark or featureless crops (b23, b34, 0854), D0 is at least 4 px and c1 is not identified.
+  - The runtime fit (D_BASE 0) gives b34 c1 0.09: no px.
+- b9 (contrasty eye region, ISO 12800): px 0.65-1.3 for frames the user grades sharp and 2.0-2.6 for slight. That is
+  7 of 8 at the 1.5 px limit; first half against all within 0.4 px.
+- Faults found:
+  - The anchor base by es_rel max was a user-slight frame (b34 R52_0974).
+  - D_BASE 0 compresses the anchor line.
+  - Anchor noise is not white: PSD ratio to the frames 1.10-1.84 at low f and 0.78-0.95 above 0.2 cycles per sensor px
+    (D 1-6, derived and checked). Served high-pass luma noise: anchors 4.6-6.1 against frames 6.2-6.4 (b9).
+  - Dark crops: mean luma 31-38 of 255, so detail is only below about 0.1 cycles per px and discs under about 4 px are
+    invisible.
+
+## 5m. Pair Rating second check, pr5-png (eagle 2026-10-13; `notes/2026-10-13-pair-rating-check-2.md`)
+
+- Data: picks-2.csv, 591 kept judgements (**human**): 200 pr3/pr4, 391 pr5-png over 8 bursts (set items 5-12).
+- pr5 against pr3/pr4:
+  - Ties 0.21 then 0.16; frame-anchor ties 0.18 then 0.085; frame-frame ties unchanged (0.26 then 0.245).
+  - Second judgements 0.35 then 0.08 (half of them the planned calibration repeats).
+  - Decisive repeat consistency 0.89 (24 / 27).
+  - Median response time 3.6 s then 2.0 s.
+- Calibration: 8 / 8 bursts pass, 4 / 4 each. The base beat anchors of 1.5 px or more in 40 / 40.
+- Anchors monotone on every pr5 burst with spread (rank rho -0.83 to -1.00). The all-sharp control saturates (every
+  anchor at the floor).
+- The pr5 anchor base is the calibration frame, not the registration reference (reg 0,0).
+- Pooled discrimination, Davidson BT with D0 per burst-group, 12 bursts: c1 8 (95 % 5-10), nu 1.0, so W75 = 0.14 log2
+  (0.11-0.22). pr5 only: 0.11 (0.07-0.22). The first check's 0.31 was pulled down by dark crops.
+- Pair px against the earlier user grades (**human**; 43 sharp, 16 slight, 9 bursts): AUC 0.94. The best boundary is
+  3.1 px (54 / 59 agree), against 40 / 59 at the Blur Scale's 1.5 px.
+- Bursts of sharp frames at 1-2 px straddle the 1.5 px limit and run to BUDGET. SE_STOP 0.25 rarely fires: se is
+  0.25-0.5 at 10 judgements.
+- Motion frames (user grade "motion": b247 R52_1326, b35 R52_0987) read 5.1 and 6.7 px, inside the slight range. The
+  pair scale cannot separate motion from defocus.
+  - A directional G1 x G2 sector test on b247 was inconclusive: the same 68-90 deg loss appears on a user-sharp frame.
+- Pace: 3.0 s per pick inside bursts, 4.6 s all-in; 6-7 picks per frame on graded bursts, about 3 on controls.
+- Open:
+  - merged11 levels for the rated frames.
+  - b34 re-rate under pr5.
+  - The sharp/slight boundary after 20 bursts.
+
+## 5n. R1: weights and cuts against the Pair Rating picks (eagle 2026-10-13 interim, 2026-10-14 final; `notes/2026-10-14-r1-weights-final.md`)
+
+- Data: picks-4.csv (**human** pairwise picks), all 46 items.
+  - Excluded: item 23 (skipped), 26 (unreliable), 1 (pr2 rows only).
+  - No px scale (anchor slope c1 < 2): items 2 (b34; its pr6 re-rate is not in picks-4), 3, 21, 29.
+  - Item 37 is partial (8 judgements, 1 frame).
+  - Fit set: 38 bursts, 347 frames (item 27 out).
+- Script: `notes/eagle/proto/2026-10-13-r1-weights.py`. merged11 inputs of the 488 set frames are cached in
+  `_scratch/r1-weights/af`, and the captured inputs reproduce mg_p exactly.
+- Pair fit (runtime: NU 1, PRIOR_SD 5, D0 mixture):
+  - se 0.3-0.7 log2 for frames blurrier than the base; 0.8-6 log2 at or below the base.
+  - D0 posterior sd 0.55-1.13 log2: D0 is not identified by the anchors.
+- User limits on the pair scale (**human** grades: near-miss, then 854 v2; 90 frames, 11 bursts; burst bootstrap):
+  - L1 3.02 px [2.67, 3.56].
+  - L2 6.90 px [5.28, 10.45], on 5 soft frames.
+  - L3 unknown (no very-soft grade).
+  - Grading noise s 0.
+  - Agreement of "sharp vs not": 0.68 at 1.5 px, 0.89 at 3 px.
+- Diffraction: the pair scale is relative to the base, so `grade_probs` keeps airy 0.
+  - D0 does not track the Airy disc: 1.43 px at f <= 7.1 (Airy 1.51), 1.42 px at f >= 8 (Airy 2.37).
+  - Limit model nll by kappa: 0 36.55, 1 37.95, 2 46.09.
+  - L1 at f >= 8 is 2.90 px, at f <= 7.1 3.46 px.
+  - Confounded with the extender and ISO.
+- Weights (leave one burst out, target P(D < L1)):
+  - merged11: AUC 0.827, within-burst pair accuracy 0.769 (1257 pairs), AUC 0.894-0.898 on the user's grades.
+  - Prior-centred refit: AUC -0.016 [-0.046, +0.009], pair accuracy -0.013 [-0.066, +0.021]. Fails the kill rule:
+    keep merged11.
+  - Free refit: AUC -0.051 [-0.096, -0.010].
+  - The refit lowers fa_tile75 to 0.84 [0.52, 1.15] (from 1.33) and fa_p to 0.14 [0.01, 0.30] (from 0.42). This changes
+    calibration, not ranking.
+  - Recalibration slope 0.40 [0.24, 0.60]: merged11 is overconfident on px.
+- Blur Estimate on the pair scale: log2 D = 1.57 - 0.215 logit_m11 (tau 0.47).
+  - Median D by p: 0.82 2.37 px, 0.75 2.52 px, 0.67 2.67 px, 0.45 3.06 px, 0.10 4.12 px.
+  - merged11 p spans only about a factor of 2 in D.
+- Sharp-level purity (D < L1) and reach, by cut:
+  - 0.67: 0.874 / 0.838.
+  - 0.75: 0.881 / 0.771.
+  - 0.82: 0.902 / 0.654.
+  - Purity 0.90 is first reached at cut 0.82; purity 0.95 is never reached.
+  - The px-mapped sharp cut is 0.45 [0.22, 0.64].
+- Item 27:
+  - Interim (22 bursts): it moved two refit weights by more than one CI half-width.
+  - Final (38 bursts): every move is 0.41 CI half-widths or less, and limits and cuts are unchanged. Not material, so
+    kept.
+
+## 5o. R2 focus pulses inside a burst (eagle 2026-10-13 interim, 2026-10-14 final; `notes/2026-10-14-r2-pulse-final.md`)
+
+- Data: Pair Rating picks-4 (**human**), all 46 items; 39 classified.
+  - Not classified: #1 (pr2 picks only), #26 (unratable / excluded), #37 (partial: 1 frame judged), #3, #21, #29 (se
+    gate) and #23 (excluded).
+  - Items 15 and 40 are AF-point / static-object picks (grass, leaf), valid for timelines.
+  - The b34 re-rate is not in picks-4.
+- The within-burst se of a frame is se_rel = sqrt(var t_i) / c1. The runtime se also holds the burst-common scale
+  uncertainty. Median se_rel 0.31 log2 (0.14-0.82) at about 10 judgements per frame: 2.2x the 0.14 step. A per-frame
+  departure needs about 0.5 log2 (D x 1.4) at z 1.645.
+- A per-frame z rule without a burst null calls 19-89 % of null bursts non-stable (median 43 %). Calibrate each burst by
+  draws of u ~ N(base, se_rel).
+- Final classes after the picks-5 update and the drift check: hunting 9, drift 8, drift+pulse 2 (1 without item 27),
+  pulse-large 5 (4 without item 2), pulse 2, miss-all 1 (b35, motion), stable 4 + 8 not above the null. Non-stable 27 of
+  39 (25 of 37 without items 2 and 27).
+  - Drift check: refit the line without the departed frames, then a no-drift null with the residual overdispersion.
+    It confirms #25, #32, #34, #43 and #45 (C 1.1-3.2 log2 over 0.37 s, p <= 0.006), plus #28 (4 frames, fragile) and
+    #39 (p 0.027).
+- Item 2 (b34) is semi-unreliable (user). With pr4 + pr6 picks, 0968-0970 read 44-69 px: extrapolated past the 8.5 px
+  anchor, so only the large departure holds. Its median se_rel is 0.86.
+- Flags against the near-miss grades (**human**): soft 3/4, slight 6/18, sharp 3/50.
+- Detecting a departed frame (376 frames, 81 positive, 39 items, burst-bootstrap CI):
+  - metadata does not track it: focus-distance tag 0.49-0.58, AF-area move 0.48, frame interval 0.43; metadata-only
+    LOBO 0.48;
+  - es_rel (older af_field AF-box reading): 0.79 [0.72, 0.86], LOBO logistic 0.78 [0.72, 0.85]; without item 2,
+    0.78 [0.71, 0.85], LOBO 0.78 [0.70, 0.84];
+  - metadata added to es_rel: no gain;
+  - within-burst Spearman of u: es_dev 0.60, fd_px -0.05.
+- Supervised 2-state HMM on es_dev, LOBO, 57 runs: 0.745 against 0.791 frame by frame, paired -0.046 [-0.077, -0.017].
+  KILLED. Departures do not persist (P(departed to departed) 0.33).
+- Focus-distance tag (0x4058): inside a burst it varies by 0.41 % (median sd). On a still subject that would be a
+  thin-lens disc of 1.6 px (median) and 8.3 px (p90) on frames the picks call sharp. So it is not the focus at the
+  exposure at px level.
+- LensFocusDriveCount (CTMD) is constant inside a power-on session.
+- Burst timing: Continuous High+ electronic is about 30 fps (interval 30-40 ms at 10 ms resolution); AF sampling rate
+  tag 60. A 12-frame window covers about 0.37 s.
+- AF settings over all 9,310 field CR3 (581 bursts):
+  - vary: TS -2 / 0 / +2 (-1 on 16 frames), AD +2 / 0, area mode, Whole Area Tracking;
+  - constant: 2nd image priority, initial AF point, subject switching.
+- Confounds:
+  - TS goes with the shoot, the hour, the light and the area mode (TS+2 is Spot AF in 70 % of its bursts).
+  - AD 0 = 38 bursts, one park1 hour, TS-2.
+  - Rated non-stable rates: TS+2 6/13 vs TS-2 10/20 (Fisher p 1.0); AD0 2/7 vs AD+2 18/32 (p 0.24). No effect is
+    resolvable.
+- Controlled test: Set 8 draft (`notes/eagle/2026-10-13-capture-set-servo-ts.md`).
+
+## 5p. Alias Meter: G1 - G2 disagreement (eagle 2026-10-14; `notes/2026-10-14-alias-meter-spike.md`)
+
+- Fold rule (derived, checked numerically): with G2 moved onto the G1 positions by a band-limited half-px shift,
+  D = G1 - G2s = 2 A + noise. A is scene content beyond the plane Nyquist limit (0.25 cycles per sensor px) on exactly
+  one axis (fold k = (1,0) or (0,1), residual phase -1). In-band content (k = 0) and both-axes corner content
+  (k = (1,1)) cancel.
+  - Synthetic checks: band-limited scene A1 -0.003, corner-only -0.004, one-axis +18.1, pure noise -0.002 to -0.011.
+  - This is the maze MHC draws on the sharpest RAW-view areas. A G1 x G2s cross spectrum loses the same A as negative
+    power near the plane Nyquist limit (the pairs.py content-gate note).
+- Synthetic, A2 = E_D / E_S (alias power over in-band hp power; OLPF 1 px, pixel box, disc D), low or mid noise, D 0 /
+  1 / 2 / 3 / 4.5 px: 0.120 / 0.099 / 0.052 / 0.014 / 0.003. A2 is only -18 % from 0 to 1 px: the OLPF and the pixel
+  aperture already hold the MTF beyond Nyquist low.
+  - At ISO 12800-like noise, sd 0.01-0.25.
+  - A 5 % noise-model error flips A2 negative.
+  - A tile regression (A4) is immune to that error but noisy.
+- Real, Pair Rating fit set (371 frames, 39 bursts, **human** picks, pair scale u):
+  - The effect is in the RAW. Pair crop z_D >= 3 in 0.79 of frames (0.87 below 3 px). Median A1 by D: below 1.5 px
+    0.255, 1.5-2 0.211, 2-3 0.194, 3-4.5 0.098, 4.5 and above 0.034. On soft frames the D map is noise.
+  - Tile-regression noise factor k: 1.10 at ISO < 1600 (C-RAW quantisation, inferred), 0.96 at >= 6400.
+  - Camera JPEG fine energy sits on the alias tiles (corr +0.82 to +0.94, 3 sharp frames). Our render adds no energy
+    there (render/JPEG 0.59-1.04): the maze is MHC's rendering of real content.
+- Ranking: within-burst pair accuracy (|du| > 0.28), merged11 0.761.
+  - A1 crop 0.788 (+0.028 [-0.015, +0.081]).
+  - A1 AF box 0.736; A2, A3, A4 0.676-0.722.
+  - Control S1 (in-band hp(S) energy, noise-normalised, same crop) 0.854 (+0.093 [+0.045, +0.150]).
+  - Sharp end (both frames below 3 px): A1 0.684, S1 0.727, merged11 0.653. D < 2 vs 2-3 px within bursts: A1 0.793,
+    S1 0.837, merged11 0.806.
+  - A1 over merged11 + S1 (LOBO, y = D < 3 px): AUC +0.004 [-0.003, +0.013], pacc -0.008 [-0.030, +0.013].
+  - KILLED as a rating input: alias power is fine-detail energy through a narrower, noisier window, and it does not
+    saturate later.
+- ISO >= 6400: A4 0.596, A1 0.714, S1 0.819. Noise hides the alias.
+- Motion (6 frames with the user's mark): A1 ranks in line with their larger D. Not a motion signal.
+- Side finding: against the pair scale, readings on the pair crop beat merged11's AF box (S1 crop +0.093; S1 AF box
+  -0.010). This is partly by construction, since the user judged that crop. It conflicts with the 5g finding
+  (whole-frame grades follow the AF box).
+
+- picks-5 update (2026-10-14): item 2 (b34) has a px scale from its pr6 re-rate (43 picks, eye crop).
+  - c1 2.81. Base 0974 reads 0.91 px, 0971 reads 5.28 px, the soft pair 0969 / 0970 reads 11.6-17 px.
+  - The pair scale reverses the user's earlier grades (**human**) on 0974 (slight) and 0971 (sharp).
+  - With item 2 in the limit fit, the grade AUC of -u is 0.889 instead of 0.936. By the user's addendum (semi-unreliable)
+    it stays out of the limit fit.
+  - Limits unchanged: L1 3.02 px, L2 6.90 px.
+  - Weights and cuts are unchanged with or without item 2 (B moves 0.08 CI half-widths or less; kill rule fails).
+  - Shipped 0.82: purity 0.899 [0.819, 0.963] with item 2, 0.902 without; reach about 0.66.
+  - With item 2 in, purity 0.90 is first reached at 0.84.
+
+- Addendum, alias certificate and focus map (eagle 2026-10-14; `notes/2026-10-14-alias-certificate.md`). Runtime
+  `aliasmap.tiles()` (z >= 3 per 16 plane-px tile); 377 frames, 40 bursts, **human** pair scale; all frames C-RAW 14 bit.
+  - Certificate "certain tiles in region => sharp": KILLED.
+    - Pair crop k >= 1 is certified on 94 % of frames: precision P(D<3) 0.680 (base 0.655), recall 0.972.
+    - k >= 8: precision 0.802 [0.70, 0.89], recall 0.854.
+    - ISO < 1600: precision 0.51-0.57 at base 0.50, no information. Soft low-ISO frames (D >= 4.5 px) keep 33 % of
+      tiles certain, rising with texture.
+    - Cause: detection depends on SNR, and the alias decays smoothly with blur. Probably also C-RAW per-plane
+      quantisation noise in D (inferred).
+    - Against merged11 0.82 (purity 0.894, reach 0.648):
+      - confirmation: +0.012 [-0.002, +0.027] purity;
+      - promotion of likely and certified frames: purity 0.854, reach +0.23, which is close to lowering the cut;
+      - same-level tie-breaker on the AF box: 0.650 [0.44, 0.82], below S1 on the box (0.742).
+  - Focus map: useful at ISO < 6400 as a focal-plane display.
+    - On D < 3 px frames, the alias density peak falls in the pair crop 0.52 [0.38, 0.65] of the time (base 0.09; S1
+      peak 0.14); enrichment 3.1x (top S1 tiles 2.5x).
+    - Items 15 and 40 (AF on grass or leaf): the map traces the depth-of-field band, or the objects at the focus
+      distance, and it moves with the focus.
+    - Item 8 (ISO 12800): speckle only.
+  - The real false-tile rate rises with luminance: 0.0019 to 0.0255 by quintile on soft ISO >= 6400 frames, against
+    the nominal 0.002.
+    - Proposed: a per-frame k(m) calibration on low-S1 tiles, or a rule that requires a certain 8-neighbour.
+
+## 5q. Small neural network for blur (eagle 2026-10-14, design only; `notes/2026-10-14-nn-sharpness-design.md`)
+
+- Design, no training run. Pick: per-tile blur regressor (7 conv 3x3 + 2 conv 1x1, 84,523 params), input G1 and G2s
+  noise-normalised, output log2 D + log sd + motion logit per 8 x 8 plane-px cell; trained on synthetic blur put on
+  real low-ISO sources from bursts outside the Pair Rating, 854 and near-miss sets. Siamese head fine-tune on the
+  **human** picks second, only if the regressor passes.
+- Bar: S1 crop pacc 0.854 vs merged11 0.761 (5p protocol, 371 frames, 39 bursts). Kill if pacc < 0.80, or below S1
+  (CI upper < 0) and adds < +0.01 over merged11 + S1.
+- Synthetic blur must run on the green quincunx (diamond band limit, OTF at true frequency), not per Bayer plane.
+  Checked numerically (`notes/eagle/proto/2026-10-14-quincunx-blur.py`, cosine at 0.30 / 0.05 cycles per sensor px,
+  Gaussian PSF): beyond-plane-Nyquist amplitude at sigma 1.5 px truth 0.016, per plane 0.154 (9x), quincunx 0.017.
+  `pairs.py anchor_plane` blurs per plane: its anchors keep too much one-axis alias content (effect on the pair
+  scale not measured).
+- Machine: Zen 5 8C/16T, AVX-512; iGPU Radeon 860M, no CUDA, no ROCm. Viewer numpy links reference CBLAS (sgemm 8.8
+  GFLOP/s). torch 2.14.0+cpu already in launch.py's `.venv-yolo-export`. Measured with random weights: training step
+  747 tiles/s (64 x 64 x 2, 8 threads); onnxruntime CPU 15.9 ms per 240 x 240 plane-px crop on 1 thread (1.20 GFLOP),
+  5.8 ms on 4; numpy 237 ms.
+
+## 5r. Green Detail term and weak-spot ranking (eagle 2026-10-15; `notes/2026-10-15-weak-spots-ranking.md`)
+
+- Name: Green Detail (formerly S1; code `green_detail`, column `gd_z`) = E_S / var_hpS, S = G1 + G2s, hp = S - Gauss(S, 1
+  plane px), noise-debiased by the a m + b model. Not the Alias Meter (G1 - G2s).
+- User decision 2026-10-15: very-soft rank dropped; levels sharp / likely / unsure; 0.10 cut and L3 gone; only the 0.82
+  (L1) and 0.45 (L2) cuts need calibration.
+- Term x = ln(max(GD, 0) + 0.1), abs or burst-relative (minus burst median); LOBO logistic on merged11 logit as offset
+  (OFF) or refit (JOINT). **human** labels: G 835 rows / 47 bursts; N 208 / 14; P 371 / 40 (picks-5, 1337 pairs, 650
+  sharp-end pairs). M0 on G is in-sample (merged11 fitted on the 854 set).
+- AF box and subject zone (mask zone; 510 G, 72 N, 174 P rows): KILLED. P pacc gain OFF -0.001..+0.007, every CI touches
+  or is below 0; G band AUC d -0.003..+0.003 (zone-only rel ISO >= 6400 -0.012); N box rel +0.017 [-0.038, +0.069].
+  GD alone on the box 0.749 on P vs 0.851 on the pair crop.
+- Pair crop (circular) rel OFF +0.039 [+0.022, +0.063]; the gain holds where the crop is the AF box (part af 0.718 vs
+  0.620): the cause is **registration** (same content in every frame), not the eye/head part. Region size also differs
+  (480 vs 256 px).
+- Registered Green Detail (machine: crop on the highest-p frame's AF box, `pairs.match_part`, score >= 0.7, ncc >= 0.5):
+  P fallback OFF +0.018 [+0.005, +0.032], pacc_s +0.021 [+0.002, +0.039], ISO >= 6400 +0.026 [+0.001, +0.050]; same
+  rows unregistered box +0.009 [-0.000, +0.019]; robust to items 2, 27, 15/40. G +0.001 [+0.000, +0.003], N +0.003
+  [-0.005, +0.013]: no loss, no visible gain. Coverage P 0.93, G 0.32, N 0.45; on registered G/N frames merged11 already
+  0.937 / 0.956. Passes the formal kill rule; HOLD until a label set with >= 60 % registration shows a CI > 0.
+- Anchor alias bias (pairs.anchor_plane per plane), synthetic: no bias on the fine-detail band 0.10-0.50 cycles per sensor
+  px (<= 0.02 log2); beyond-Nyquist band only: 3 px anchor looks 2.6 px (-0.16 log2 effective, about one W75). Negligible.
+- Cost: GD 7-68 ms numpy per 256-768 px region + 34 ms full decode; registration about 0.4-0.5 s per frame per core numpy.
+- Ranking (gain per effort): registration-based reading; high-ISO burst verdict cut; sharp end (same as first);
+  calibration of 0.82 / 0.45; motion vs defocus; low-ISO false sharp; anchor alias.
+
+## 5s. Registered Green Detail adopted; production spec and ladder scoreboard (eagle 2026-10-15; `notes/2026-10-15-registered-green-detail-spec.md`)
+
+- Decision (magpie after the user, 2026-10-15): ADOPTED on the pair picks; one zone per burst (the AF box of the highest
+  base-p frame), registered; P picks are valid ground truth; G/N coverage not a blocker; no AF-vs-subject question.
+- Names (proposed): Green Detail (`gd_z`), Burst Registration (the step + term). Term logit += 2.19 x_rel, no intercept, no
+  clip; MODEL_V `merged11r`, new RGD_V `rgd1`; CACHE_V unchanged (burst cache `regdetail.json`, sig without CACHE_V).
+- Reference code `notes/eagle/proto/2026-10-15-rgd-reference.py`: reproduces the 2026-10-15 run exactly (377 P frames,
+  registration decisions and gd_z, relative difference 0). Golden `_scratch/rgd-spec/golden_P.csv`.
+- Synthetic (seed 7/11, 1/f^2 texture, disc + pixel box, a 2, b 30, 800 DN): gd_z 32.9 / 26.4 / 15.9 / 8.10 / 4.16 at
+  disc 0 / 1.5 / 3 / 4.5 / 6 px; flat noise -0.030 (var_hp treats the shifted G2 noise as white: about 3 % high).
+- Inputs: row noise (`raw_a_used`, `raw_bg`) is fine (a ratio to measure_file 0.93-1.21 p5-p95; pacc +0.019 vs +0.018).
+  Black must be the measured Dark Strip black: tag black differs up to 5.6 DN (median 1.2) and moves gd_z up to 83 % on a
+  dark crop (median 0.1 %), 59 frames.
+- crxfast `plane_mask` 6 decodes G1 and G2 identical to a full decode (10 C-RAW frames, separate processes), half the cost:
+  664 px green 74 ms vs 600 px all planes 240 ms, 1 thread, mid-frame. Decode cost grows with the window's bottom row.
+- Timing, 1 core: match_part 18 ms, GD 30 ms per 544 px, rawcrop.info with Dark Strip 60-70 ms; planned form about 195 ms
+  per frame (sum of parts, unverified end to end); per-burst pool scaling sub-linear (1 / 4 / 8 workers: 141 / 78 / 68 ms
+  per frame wall with crxfast 8 threads).
+- Ladder scoreboard `analysis-scripts/nn/ladder.py`, P (**human**, 377 frames, 40 bursts, 1381 pairs |du| > 0.28):
+  pacc pair crop GD 0.854; linear control on registered crop 0.810 (+0.030 [+0.002, +0.059]); GD registered 0.803
+  (+0.025 [-0.011, +0.059]); merged11 + RGD 0.779 (+0.018 [+0.006, +0.033]; row noise +0.019; LOBO weight 1.26-1.82,
+  +0.015 [+0.004, +0.027]); RAW Detail 0.776; merged11 0.760; fa_p 0.760; A1 reg 0.756; GD box 0.749; A1 box 0.736;
+  es_rel 0.734; x_E 0.723. Top-frame hit (within 0.28 log2 of the sharpest): merged11 0.51, + RGD 0.56, pair-crop GD 0.69.
+  The registered crop is the lever, not the estimator (linear control = GD there).
+- Levels with the term: P sharp cut purity 0.894 -> 0.903, reach 0.658 -> 0.724 (24 cross, 20 up); G sharp precision
+  0.948 -> 0.957, recall 0.637 -> 0.649 (19 cross); N 0.911 -> 0.941, recall 0.772 same (6 cross). Likely cut unchanged.
+- x_rel on P registered frames: p1 -1.13, p99 +0.68, range -1.88..+0.89.
+
+## 5t. Gemini Deep Research reports: sharp end at high ISO, motion vs defocus (eagle 2026-10-15; `notes/2026-10-15-deep-research-review.md`)
+
+- Outside AI output. Most benchmark numbers are unsourced (treated as fabricated). Misattributions: FBA as "IEEE TIP"
+  (it is CVPR 2015 / arXiv); SmartBlur "1,000 images" (it has 10,000); ExifTool FocusDistanceUpper/Lower "ShotInfo
+  67/69" (they are 19/20). DPRAW on R5 Mark II: right after all; the user reports a recent firmware added it (2026-10-15). Correct: ImageStabilization CameraSettings index 34; no
+  gyro trace in still tags; C-RAW three levels and QP 131-167 (lightcraft).
+- The report's "unbiased" cross estimator sum max(0, Re G1 G2s*) is biased: +0.46 of the hp noise power on pure noise
+  (checked). Derived: the per-bin Re part is Laplace, so E[max(0, X)] = N/4. Clip after summing, never per bin.
+- G1 x G2s cross energy instead of the noise subtraction in Green Detail (hp(S)^2 - hp(D)^2 = 4 hp(G1) hp(G2s)),
+  set P (**human**, 353 registered, 1381 pairs). Term vs gd_z term -0.004 [-0.012, +0.002], sharp end -0.006,
+  ISO >= 6400 -0.002. Raw reading -0.021 [-0.057, +0.005] (ISO 1600-5000 -0.043). Model-free P_S / P_D - 1: -0.116.
+  KILLED. Cause: the cross form subtracts the one-axis alias, which carries the sharp-end signal, and the noise term
+  has 1.5x the sd. Prototype `notes/eagle/proto/2026-10-15-dr-cross-check.py` (gd_z equal to golden_P to 4e-14).
+- The noise model is right on registered crops. mean hp(G1 - G2s)^2 / modelled var_hp is 1.00 (0.96-1.17) at ISO >= 6400
+  for D 3-6.9 px and 0.957 for D >= 6.9 px. At ISO 1600-5000 it is 1.02 for D 3-6.9 px. Sharp crops read 1.16-1.27
+  (the alias). ISO < 1600 reads 1.28-1.37 at every D. gd_z < 0 on 3 of 353 crops: the "subtraction instability" is an
+  A2 ratio problem (5p), not a Green Detail problem.
+- DFD spectral ratio = Registered Spectral Ratio (5k), already lost -0.131. Registered Green Detail is its one-band,
+  burst-median form.
+- Spikes proposed: Registered Smear Ellipse (burst-relative sector ratio of cross-gradient energy, the 5e model; it
+  needs cause tags, at least 40 motion and 40 focus frames); kinematic smear prior |d| T_exp / Delta_t from the
+  registration; Fisher-weighted registered detail (w = f^2 S / (S + N), S = burst median; derived, not checked); burst
+  DFD fit for px calibration only.
+
 ## 6. Open questions
+
+- Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
+  test there); a clip of x_rel; refit W when new Pair Rating bursts arrive; why pool scaling is sub-linear.
+
+- R2: does Tracking Sensitivity or Accel./decel. change the pulse / miss rate? Untestable on field data (confounded,
+  section 5o); Set 8 capture. Does a current reading (Fusion p, RAW Box) beat es_rel's LOBO 0.78
+  as the departure detector? (The 2-state HMM was tried and killed, 5o.)
+
+- The user's pairwise discrimination step W (log2 D at 75 %) and whether 1.5 px is visible to him on 100 % crops:
+  measure on capture Set 1 known pairs before sizing rating rounds (2026-10-12, sharpest region note 7.2).
+
+- Sensor-anchored levels: refit the Blur Estimate LOBO on v2 grades and collect 30+ v2 soft / very soft grades to
+  calibrate the Slight and Soft limits in px (2026-10-12, burst 46).
+
+- Burst verdict at high ISO: the es_rel >= 0.75 cut calls every frame of park30sep b34 (ISO 12800) sharp while the level
+  and RAW Detail rank it well (human near-miss grades). Should the cut scale with the burst's es_rel spread or the noise
+  band? Human near-miss labels now live in `analysis-scripts/testsets/noise_bands.json` (`user_grade`).
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
   move FB tiles to sharp on the common reference? Does the noise-gated No-Edge rescue hold on new human labels? Is
@@ -376,6 +870,8 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   zone-vs-subject mismatch?
 - Motion blur: Smear Ellipse (5e) on real labels: does it separate motion from defocus (static stack null, Motion
   tags vs graded soft) and does a gated penalty beat the Blur Meter's precision 0.37? Hair/fur needs the p guard.
+  Burst-relative form proposed (5t): the sector ratio against the registered burst median cancels feather anisotropy;
+  blocked on cause tags in registered bursts (P has 6 Motion-marked frames).
 - NOISE_A vs per-frame a: within-band neutral (preview); pending a Fusion refit (design note 2026-10-07, kill
   criterion there). Per-plane g_k in v1 untested.
 - Per-body a ranges disagree between the r1 probe and the v2 spike.
@@ -401,11 +897,18 @@ Cited (Canon specifications and reviews; checked 2026-10-07):
 - EOS R6 Mark III: 32.5 MP, pitch 5.16 um, low-pass filter; 12-bit RAW at 40 fps electronic shutter.
 - EOS R5: 45 MP front-illuminated, 4.39 um. EOS R8 5.98 um, RP 5.76 um, EOS R 5.36 um.
 - C-RAW is lossy (CRX wavelet quantisation); published comparisons show noise-spectrum differences only at ISO >= 25600.
-- Local CR3 files checked (9,401 files, `notes/2026-10-06-raw-bit-depth.md`): all 14-bit.
+- Local CR3 files checked (9,401 files, `notes/2026-10-06-raw-bit-depth.md`): all 14-bit. park1 (7,389 frames, the 854
+  set) and park30sep are Quality CRAW (lossy); every 854-set result is on C-RAW (section 5g).
 - LibRaw R6 Mark III: black level issue, true black 512 (`notes/libraw-r6-mark-iii.md`).
 - Dual pixel: the CR3 main image is the sum of the two photodiodes; no DPAF trace in the R1 summed RAW (r1 probe:
   per-site gain difference < 0.010 % at ISO 100, direction response inside the control spread).
 - R1 masked areas: 128 columns left and 120 rows top; Dark Strip columns 8-118 (r1 probe).
+
+- Camera level tags (checked 2026-10-15 on park1 R52_7040-7044, R5 Mark II, exiftool): the maker notes carry RollAngle
+  and PitchAngle in 0.1 degree steps and no yaw. They were identical across a 5-frame burst. At 600 mm on a 4.4 um
+  pitch, 0.1 degree is about 240 px, so they cannot measure camera motion within or between frames, and a pan (yaw)
+  is invisible to them. The Burst Registration shifts are the useful camera-motion measure. DPRAW on the R5 Mark II
+  arrived with firmware 1.3.0 and, by the user's recollection, allows no continuous shooting; firmware 1.3.2 may add DPRAW bursts (user, unconfirmed).
 
 ## 7a. Diffraction and aperture (eagle, 2026-10-07; plan `notes/eagle/2026-10-07-diffraction-noise-plan.md`)
 

@@ -20,7 +20,7 @@ from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 from cover_feat import dgrad, SF, SC
 
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AMINS = (30, 50, 80)
 # fine/coarse ratio of an ideal step with sb -> 0 is sqrt(SC^2 + .25^2)/sqrt(SF^2 + .25^2) ~ 2.0; larger ratios come

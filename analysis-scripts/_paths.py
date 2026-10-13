@@ -6,7 +6,7 @@ directories. They now read those roots from the environment instead:
 
     REPO         the Magpie checkout: env MAGPIE_REPO, else the parent of this directory
     SHARPLIB     the sharplib checkout: env MAGPIE_SHARPLIB, else <repo>/../sharplib
-    RAWS         CR3 root (park1/, park1-work/, park1-blindkey/, checkpoints/): env MAGPIE_RAWS
+    RAWS         CR3 root (shoots/park1/, park1-work/, park1-blindkey/, checkpoints/, testsets/): env MAGPIE_RAWS
     DATA         bulk work data (batches, caches, models, venvs): env MAGPIE_DATA
     BATCHES      CR3 batches on the second disk: env MAGPIE_BATCHES
     SCRATCH      scratch directory for intermediate outputs: env MAGPIE_SCRATCH,
@@ -23,7 +23,7 @@ analysis-scripts/):
     import os as _os, sys as _sys
     _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
     import _paths as PATHS
-    frames = f"{PATHS.RAWS}/park1/100EOSR5"
+    frames = f"{PATHS.RAWS}/shoots/park1/100EOSR5"
 """
 
 import os
@@ -71,7 +71,9 @@ def _sharplib():
 _ROOTS = {
     "REPO": _repo,
     "SHARPLIB": _sharplib,
-    "RAWS": lambda: _required("MAGPIE_RAWS", "the CR3 root (the directory holding park1/, park1-work/, ...)"),
+    "RAWS": lambda: _required(
+        "MAGPIE_RAWS", "the CR3 root (the directory holding shoots/, testsets/, park1-work/, ...)"
+    ),
     "DATA": lambda: _required("MAGPIE_DATA", "the bulk work-data directory (batches, caches, models)"),
     "BATCHES": lambda: _required("MAGPIE_BATCHES", "the directory holding the newer CR3 batches"),
     "SCRATCH": lambda: _clean(os.environ.get("MAGPIE_SCRATCH") or tempfile.gettempdir()),

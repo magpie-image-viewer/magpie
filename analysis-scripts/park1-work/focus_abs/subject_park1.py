@@ -41,7 +41,7 @@ import pandas as pd  # noqa: E402
 import af_field  # noqa: E402
 from field import burst, focus_abs, subject  # noqa: E402
 
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_subject.csv')
 CACHE = f'{PATHS.REPO}/field/park1/cache.json'  # read only

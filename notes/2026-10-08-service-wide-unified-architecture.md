@@ -1,7 +1,7 @@
 # Service-Wide Unified Architecture & Subsystems Blueprint
 
 **Date**: 2026-10-08  
-**Author**: jay (Architecture & Coherence Validator)  
+**Author**: written in a Gemini session, unreviewed (not a jay validation)  
 **Status**: Master Architectural Blueprint for the Magpie Project  
 **Target File**: `magpie/notes/2026-10-08-service-wide-unified-architecture.md`  
 **Scope**: Unified architectures across Focus & Sharpness, Defocus/Depth, Visual Diagnostics, Culling & Persistence, and RAW Streaming Codecs.

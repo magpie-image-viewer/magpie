@@ -32,7 +32,7 @@ from field import focus_abs  # noqa: E402
 CACHES = [os.path.join(REPO, 'field', 'park1', 'cache.json'), os.path.join(REPO, 'field', '_viewer', 'cache.json')]
 BACKUP_DIR = f'{PATHS.DATA}/cache_backup'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_subject.csv')
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 NAN = float('nan')
 
 

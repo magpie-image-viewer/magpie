@@ -17,6 +17,13 @@ fusion_user.json in the viewer state folder, so the history of the user's weight
 a frame was rated, empty when the user's weights were off). The file also holds the Apply flag. With Apply on, the
 folder build (levels, ranking, filters) scores with the latest set, from the stored features: nothing is analysed again.
 
+Model Weights page. A set may also carry hand-tuned extras (merged.WSet): name, w (a log2 multiplier per input on its
+effective weight), c (intercept shift), n (noise prior: the noise weight times 1 + n), h (box weight at high noise: the noise slope of fa_tile75 times 1 + h) and cuts (the three p level cuts of the AF-box
+levels, the page's strictness control). The page (viewer/weights.html) previews them live and saves them as a named
+set; the file's sel is the set in force (the latest set for a file without one), and select / delete / the Apply flag
+(off = the fitted model) switch between them. A set without extras is the plain balance set above, scored bit for bit as
+before.
+
 Old sets. Every set carries the weight-set model it was made for (key model, GROUPS_V). Sets of an older model
 (the merged9n JPEG / RAW balance, which has no model key) are for a different grouping and a different noise scale: they
 are kept in the file, counted as `old` for the card's note, never applied, and the Apply flag of such a file starts off.
@@ -34,6 +41,7 @@ FILE = 'fusion_user.json'  # in the viewer state folder
 GROUPS_V = (
     'edges-detail-1'  # the weight-set model: Edges / Detail on the RAW noise bands of merged10 (older files have none)
 )
+EXT_V = 'edges-detail-2'  # per-set stamp of a set with extras (name, w, c, n, h, cuts); sets without extras carry none
 KEEP = 400  # sets kept in the file; the oldest drop out first (the ids in the ratings file stay valid text)
 LABELS = dict(
     fa_p=('Edge tiles', 'edges'),
@@ -57,9 +65,66 @@ def clean_b(b):
     return out
 
 
-def set_id(b, t):
-    """id of a weight set: its time stamp and the first 6 hex digits of a hash of the values and the time"""
-    h = hashlib.sha1(f'{t}|{b}'.encode()).hexdigest()[:6]
+def clean_ext(d):
+    """the extras of a request or file entry (name, w, c, n, h, cuts) as a dict with only the non-default ones, values clamped to
+    the merged.W_MAX / C_MAX / N_MAX / H_MAX ranges and rounded (w, c, n, h 3 decimals, cuts 4), or None when a field is malformed (w must
+    map known inputs to numbers, cuts must be two numbers 1 > sharp > likely > 0; a third value is accepted and ignored). {} for no extras"""
+
+    def fin(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float('inf')
+
+    if d is None:
+        return {}
+    if not isinstance(d, dict):
+        return None
+    out = {}
+    nm = d.get('name')
+    if nm:
+        if not isinstance(nm, str):
+            return None
+        out['name'] = nm.strip()[:60]
+    w = d.get('w')
+    if w:
+        if not isinstance(w, dict):
+            return None
+        keep = {}
+        for k, v in w.items():
+            if k not in merged.GROUP or not fin(v):
+                return None
+            v = round(max(-merged.W_MAX, min(merged.W_MAX, float(v))), 3)
+            if v:
+                keep[k] = v
+        if keep:
+            out['w'] = keep
+    for k, hi in (('c', merged.C_MAX), ('n', merged.N_MAX), ('h', merged.H_MAX)):
+        v = d.get(k)
+        if v:
+            if not fin(v):
+                return None
+            v = round(max(-hi, min(hi, float(v))), 3)
+            if v:
+                out[k] = v
+    cuts = d.get('cuts')
+    if cuts:
+        # two cuts (sharp, likely); a set saved with three (the soft cut, dropped 2026-10-15) loads and its third value is ignored
+        if not isinstance(cuts, (list, tuple)) or len(cuts) not in (2, 3) or not all(fin(v) for v in cuts):
+            return None
+        c = [round(float(v), 4) for v in cuts[:2]]
+        if not (1 > c[0] > c[1] > 0):
+            return None
+        if tuple(c) != tuple(merged.LEVELS):
+            out['cuts'] = c
+    return out
+
+
+def wset(s):
+    """the merged.WSet of a stored set dict"""
+    return merged.WSet(s['b'], s.get('w'), s.get('c', 0.0), s.get('n', 0.0), s.get('cuts'), s.get('h', 0.0))
+
+
+def set_id(b, t, ext=None):
+    """id of a weight set: its time stamp and the first 6 hex digits of a hash of the values, the extras and the time"""
+    h = hashlib.sha1(f'{t}|{b}|{sorted((ext or {}).items())}'.encode()).hexdigest()[:6]
     return time.strftime('%Y%m%dT%H%M%S', time.localtime(t)) + '-' + h
 
 
@@ -100,12 +165,14 @@ def bands(iso_median=None, counts=None):
 
 
 class Store:
-    """fusion_user.json: the Apply flag and the history of the user's weight sets (oldest first). Thread safe; every
-    change is written through a temporary file and an atomic replace. A missing or unreadable file is an empty store"""
+    """fusion_user.json: the Apply flag, the selected set and the history of the user's weight sets (oldest first). Thread
+    safe; every change is written through a temporary file and an atomic replace. A missing or unreadable file is an empty
+    store"""
 
     def __init__(self, path):
         self.path, self.lock = path, threading.Lock()
         self.apply, self.sets, self.old = False, [], 0  # old: sets of an older weight-set model (kept, never applied)
+        self.sel = ''  # id of the set in force while Apply is on; '' = the latest set
         self._old_sets = []
         try:
             with open(path, encoding='utf-8') as f:
@@ -119,14 +186,19 @@ class Store:
                     self._old_sets.append(s)
                     continue
                 b = clean_b(s.get('b'))
-                if b is not None and isinstance(s.get('id'), str):
-                    self.sets.append(dict(id=s['id'], t=s.get('t', ''), b=b, model=GROUPS_V))
+                ext = clean_ext({k: s.get(k) for k in ('name', 'w', 'c', 'n', 'h', 'cuts')})
+                if b is not None and ext is not None and isinstance(s.get('id'), str):
+                    self.sets.append(dict(id=s['id'], t=s.get('t', ''), b=b, model=GROUPS_V, **ext))
+                    if any(k in ext for k in ('w', 'c', 'n', 'h', 'cuts')):
+                        self.sets[-1]['ext'] = EXT_V
             self.old = len(self._old_sets)
+            if isinstance(d.get('sel'), str) and any(s['id'] == d['sel'] for s in self.sets):
+                self.sel = d['sel']
         except (OSError, ValueError, AttributeError):
             pass
 
     def _save(self):
-        d = dict(model=GROUPS_V, apply=self.apply, sets=self._old_sets[-KEEP:] + self.sets[-KEEP:])
+        d = dict(model=GROUPS_V, apply=self.apply, sel=self.sel, sets=self._old_sets[-KEEP:] + self.sets[-KEEP:])
         os.makedirs(os.path.dirname(self.path) or '.', exist_ok=True)
         tmp = self.path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
@@ -135,27 +207,96 @@ class Store:
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
+    def _picked(self):
+        """the set in force (the selected one, else the latest) as the stored dict, or None; call with the lock held"""
+        for s in self.sets:
+            if s['id'] == self.sel:
+                return s
+        return self.sets[-1] if self.sets else None
+
     def current(self):
-        """the latest weight set (dict id, t, b), or None before the first one"""
+        """the set the card and the page show (the selected one, else the latest; dict id, t, b and extras), or None before
+        the first one"""
         with self.lock:
-            return dict(self.sets[-1]) if self.sets else None
+            s = self._picked()
+            return dict(s) if s else None
 
     def active(self):
-        """(id, b) of the set in force: the latest one while Apply is on, else None"""
+        """(id, merged.WSet) of the set in force: the selected one while Apply is on, else None. The WSet is a tuple of the
+        four balances, so a caller that only knows balances reads it unchanged"""
         with self.lock:
-            return (self.sets[-1]['id'], tuple(self.sets[-1]['b'])) if self.apply and self.sets else None
+            s = self._picked()
+            return (s['id'], wset(s)) if self.apply and s else None
 
-    def put(self, b):
-        """save b as the latest weight set and return it; the same values as the latest set save nothing and return
-        that set (a slider released where it was)"""
+    def put(self, b, ext=None, keep=False):
+        """save b (with the extras ext, as clean_ext returns them) as a weight set, select it and return it. keep: with Apply on, the set in force stays selected (a plain Save changes no scoring), unless it is the set this call replaces. A name that
+        an existing set already carries and the same values select that set; the same name with changed values replaces
+        it with a new set under a new id (an id always means the same values); a new name always makes a new set, even
+        with values identical to another set (the id hashes the time and the name, not the values alone). Without a name, the same values and extras as the selected set save nothing and return that set (a
+        slider released where it was)"""
+        ext = dict(ext or {})
+        name = ext.get('name')
         with self.lock:
-            if self.sets and self.sets[-1]['b'] == b:
-                return dict(self.sets[-1])
+            cur0 = self._picked() if keep and self.apply else None  # the set in force, to stay in force
+            if name:
+                old = next((s for s in self.sets if s.get('name') == name), None)
+                if old is not None:
+                    if old['b'] == b and {k: old[k] for k in ext_keys(old)} == ext:
+                        self.sel = old['id']  # same values: keep the id
+                        if cur0 and cur0['id'] != old['id']:
+                            self.sel = cur0['id']
+                        self._save()
+                        return dict(old)
+                    # changed values: the old entry goes and the new one gets a new id, so an id in a ratings row always
+                    # means the same values
+                    self.sets = [x for x in self.sets if x['id'] != old['id']]
+                    if self.sel == old['id']:
+                        self.sel = ''
+            else:
+                cur = self._picked()
+                if cur and cur['b'] == b and {k: cur[k] for k in ext_keys(cur) if k != 'name'} == ext:
+                    return dict(cur)
             t = time.time()
-            s = dict(id=set_id(b, t), t=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(t)), b=b, model=GROUPS_V)
+            s = dict(
+                id=set_id(b, t, ext),
+                t=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(t)),
+                b=b,
+                model=GROUPS_V,
+                **ext,
+            )
+            if any(k in ext for k in ('w', 'c', 'n', 'h', 'cuts')):
+                s['ext'] = EXT_V
             self.sets.append(s)
+            self.sel = s['id']
+            if cur0 and any(x['id'] == cur0['id'] for x in self.sets):
+                self.sel = cur0['id']
             self._save()
             return dict(s)
+
+    def select(self, sid):
+        """make the set sid the one in force (it is applied only while Apply is on); False when there is no such set"""
+        with self.lock:
+            if not any(s['id'] == sid for s in self.sets):
+                return False
+            self.sel = sid
+            self._save()
+            return True
+
+    def delete(self, sid):
+        """drop the set sid; the selection falls back to the latest remaining set, and Apply turns off when sid was the set in force. False when there is no such set"""
+        with self.lock:
+            n = len(self.sets)
+            cur = self._picked()
+            in_force = self.apply and cur is not None and cur['id'] == sid
+            self.sets = [s for s in self.sets if s['id'] != sid]
+            if len(self.sets) == n:
+                return False
+            if in_force:
+                self.apply = False  # the set in force is gone: score with the fitted model, not the next set
+            if self.sel == sid:
+                self.sel = ''
+            self._save()
+            return True
 
     def set_apply(self, on):
         """turn the user's weights on or off (the sets stay); True when the flag changed"""
@@ -170,3 +311,8 @@ class Store:
         """the last n sets, newest first, as copies"""
         with self.lock:
             return [dict(s) for s in self.sets[-n:][::-1]]
+
+
+def ext_keys(s):
+    """the extra keys a stored set dict carries (name, w, c, n, h, cuts)"""
+    return [k for k in ('name', 'w', 'c', 'n', 'h', 'cuts') if k in s]

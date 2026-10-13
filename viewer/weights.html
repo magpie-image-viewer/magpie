@@ -1,0 +1,889 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Model Weights (experimental)</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <style>
+    :root {
+      --bg: #262626;
+      --panel: #1b1b1b;
+      --card: #202020;
+      --fg: #e6e6e6;
+      --dim: #9a9a9a;
+      --line: #3a3a3a;
+      --acc: #4c8dff;
+      --pos: #3fb950;
+      --neg: #e5534b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font: 13px/1.4 system-ui, sans-serif;
+    }
+
+    #bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      z-index: 3;
+      white-space: nowrap;
+    }
+
+    #bar h1 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 600;
+    }
+
+    #bar .xp {
+      color: #ffd84a;
+      font-size: 11px;
+      border: 1px solid #6a5a1a;
+      border-radius: 3px;
+      padding: 0 5px;
+    }
+
+    #act {
+      flex: 1;
+      color: var(--dim);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #act.busy {
+      color: #ffd84a;
+    }
+
+    #act.err {
+      color: var(--neg);
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+      color: var(--fg);
+      background: #333;
+      border: 1px solid #4a4a4a;
+      border-radius: 4px;
+      padding: 3px 9px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: #3d3d3d;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: default;
+    }
+
+    button.pri {
+      background: #24467f;
+      border-color: #3a66b4;
+    }
+
+    #wrap {
+      position: absolute;
+      top: 44px;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      overflow: hidden;
+    }
+
+    #left {
+      width: 430px;
+      flex: none;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #right {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .card h2 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: var(--dim);
+      margin: 0 0 8px;
+      font-weight: 600;
+    }
+
+    .note {
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    .sl {
+      display: grid;
+      grid-template-columns: 118px 1fr 52px;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0;
+    }
+
+    .sl input[type=range] {
+      width: 100%;
+      padding: 0;
+      accent-color: var(--acc);
+    }
+
+    .sl .v {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sl .l small {
+      display: block;
+      color: var(--dim);
+      font-size: 11px;
+    }
+
+    .sl.dirty .v {
+      color: #ffd84a;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 5px 0;
+      flex-wrap: wrap;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th,
+    td {
+      padding: 3px 7px;
+      text-align: right;
+      border-bottom: 1px solid #2d2d2d;
+      white-space: nowrap;
+    }
+
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+
+    th {
+      color: var(--dim);
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    tr.sel td {
+      background: #2a3550;
+    }
+
+    tr.click {
+      cursor: pointer;
+    }
+
+    tr.click:hover td {
+      background: #2b2b2b;
+    }
+
+    tr.tot td {
+      border-top: 1px solid #666;
+      font-weight: 600;
+    }
+
+    .pos {
+      color: var(--pos);
+    }
+
+    .neg {
+      color: var(--neg);
+    }
+
+    .dim {
+      color: var(--dim);
+    }
+
+    .badge {
+      display: inline-block;
+      border-radius: 3px;
+      padding: 0 6px;
+      font-size: 11px;
+      border: 1px solid #555;
+      color: var(--dim);
+    }
+
+    .badge.use {
+      color: #bde0ff;
+      border-color: #3a66b4;
+      background: #1c3156;
+    }
+
+    .lvl {
+      display: inline-block;
+      border-radius: 3px;
+      padding: 0 6px;
+      font-size: 11px;
+      color: #111;
+      font-weight: 600;
+    }
+
+    #strip {
+      display: flex;
+      gap: 6px;
+      align-items: flex-end;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .col {
+      width: 62px;
+      flex: none;
+      cursor: pointer;
+      text-align: center;
+      border-radius: 4px;
+      padding: 2px;
+      border: 2px solid transparent;
+    }
+
+    .col.sel {
+      border-color: var(--acc);
+      background: #20293d;
+    }
+
+    .col .pb {
+      position: relative;
+      height: 150px;
+      background: #181818;
+      border-radius: 3px;
+    }
+
+    .col .pb i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: block;
+      border-radius: 3px 3px 0 0;
+    }
+
+    .col .pb b {
+      position: absolute;
+      left: -2px;
+      right: -2px;
+      height: 0;
+      border-top: 2px solid #fff;
+      opacity: .8;
+    }
+
+    .col .cut {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+      border-top: 1px dashed #ffffff55;
+    }
+
+    .col .bl {
+      position: relative;
+      height: 56px;
+      background: #181818;
+      border-radius: 3px;
+      margin-top: 3px;
+    }
+
+    .col .bl i {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 0;
+      display: block;
+    }
+
+    .col .bl .lim {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+      border-top: 1px dashed #ffffff66;
+    }
+
+    .col small {
+      display: block;
+      font-size: 10px;
+      color: var(--dim);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .col .gr {
+      font-size: 10px;
+      font-weight: 600;
+      min-height: 14px;
+    }
+
+    #axis {
+      position: relative;
+      height: 46px;
+      margin: 6px 6px 0;
+    }
+
+    #axis .ln {
+      position: absolute;
+      top: 8px;
+      bottom: 14px;
+      width: 0;
+      border-left: 1px solid #888;
+    }
+
+    #axis .ln.f {
+      border-left: 1px dashed #777;
+    }
+
+    #axis .mk {
+      position: absolute;
+      top: 0;
+      width: 0;
+      height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 9px solid #fff;
+      margin-left: -6px;
+    }
+
+    #axis .mk.f {
+      border-top-color: #888;
+      top: 28px;
+      border-top: 0;
+      border-bottom: 9px solid #888;
+    }
+
+    #axis .lb {
+      position: absolute;
+      bottom: 0;
+      font-size: 10px;
+      color: var(--dim);
+      transform: translateX(-50%);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      background: #3a3a3a;
+    }
+
+    .warn {
+      color: #e3c341;
+    }
+
+    #blind {
+      padding: 40px;
+      text-align: center;
+      font-size: 16px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <h1>Model Weights</h1><span class="xp">experimental</span>
+    <span id="where" class="dim"></span>
+    <span id="act">loading</span>
+    <span id="inforce" class="pill"></span>
+    <button id="fitted"
+      title="Use the fitted model in the viewer (Apply off) and set every slider back to the fitted weights. The saved sets stay.">Reset
+      to fitted</button>
+    <button id="back" title="Back to the viewer, on this frame">Back to viewer</button>
+  </div>
+  <div id="wrap">
+    <div id="left">
+      <div class="card" id="sets">
+        <h2>Weight sets</h2>
+        <div class="row">
+          <input id="name" placeholder="name of the set" maxlength="60" style="flex:1"
+            title="A name for the set you save; empty uses the time stamp">
+          <button id="save" class="pri"
+            title="Save the slider values as a new named set (kept in the viewer state folder); the viewer scores with it only after Use in viewer">Save
+            set</button>
+          <button id="saveuse"
+            title="Save the slider values as a new set and score the viewer with it at once: every loaded folder is scored again from its stored features">Save
+            and use</button>
+        </div>
+        <div id="setlist"></div>
+        <div class="note">A set changes how the AF box score is built. Switching it re-scores every loaded folder from
+          the stored features; the fitted model comes back with Reset to fitted.</div>
+      </div>
+      <div class="card" id="sliders"></div>
+    </div>
+    <div id="right">
+      <div class="card">
+        <h2>Burst: P(sharp) of each frame, preview with the sliders</h2>
+        <div id="strip"></div>
+        <div class="note" id="stripnote"></div>
+      </div>
+      <div class="card" id="one"></div>
+      <div class="card" id="cmp"></div>
+    </div>
+  </div>
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const q = new URLSearchParams(location.search);
+    const PATH = q.get('p') || '';
+    const DIR = PATH.replace(/[\\/][^\\/]*$/, '');
+    const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
+    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject', nodata: 'no data' };
+    const GNAME = { sharp: 'Sharp', slight: 'Slight', soft: 'Soft', verysoft: 'Very soft' };
+    const GCOL = { sharp: '#3fb950', slight: '#a3d65c', soft: '#e3c341', verysoft: '#e5534b' };
+    const INPUT_NAME = { fa_p: 'Box p (fa_p)', fa_tile75: 'Edge tile steepness (fa_tile75)', lum_r2post: 'RAW detail (lum_r2post)', lum_z2_log10: 'RAW detail z2 (lum_z2_log10)', x_E: 'Edge width (x_E)' };
+    const state = { data: null, sets: null, sel: PATH.split(/[\\/]/).pop(), grades: {}, blind: false, T: null, rmode: 'box', busy: 0 };
+    let C = null;   // the fitted constants of the server (data.consts)
+
+    // ---- activity text (the one place for loading and progress text) ----
+    function act(t, kind) { const e = $('act'); e.textContent = t || ''; e.className = kind || ''; }
+    async function api(url, body) {
+      const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+      const j = await r.json().catch(() => ({ error: 'bad reply' }));
+      if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+      return j;
+    }
+
+    // ---- the model, a port of field/merged.py (logit, explain, level); checked against the server on load ----
+    const num = v => (v == null || !isFinite(v)) ? null : +v;
+    const zf = (v, med, mu, sd) => { const x = num(v); return Math.min(6, Math.max(-6, ((x == null ? med : x) - mu) / sd)); };
+    function noiseLn(sn) { sn = num(sn); if (sn == null || sn <= 0) return null; return Math.min(C.main.hi, Math.max(C.main.lo, Math.log2(sn / C.main.s0))); }
+    function whichModel(f) {
+      if (noiseLn(f.rb_sn) == null) return 'J5';
+      if (['lum_r2post', 'lum_z2_log10'].every(k => num(f[k]) == null)) return 'J5';
+      return 'main';
+    }
+    function balanceAt(b, ln) {
+      const c = C.band_centres, n = c.length;
+      if (ln <= c[0]) return +b[0];
+      if (ln >= c[n - 1]) return +b[n - 1];
+      let k = 0; for (let i = 0; i < n - 1; i++) if (c[i] <= ln) k = i;
+      const t = (ln - c[k]) / (c[k + 1] - c[k]);
+      return b[k] * (1 - t) + b[k + 1] * t;
+    }
+    function explainJS(f, T) {
+      const m = whichModel(f);
+      let intercept, bias, noise = null, rows;
+      if (m === 'J5') {
+        intercept = bias = C.j5.bias;
+        rows = C.j5.terms.map(t => ({ name: t.name, w: t.w, w0: t.w, median: t.median, mu: t.mu, sd: t.sd }));
+      } else {
+        const L = noiseLn(f.rb_sn), raw = Math.log2(f.rb_sn / C.main.s0);
+        const wn = C.main.w_noise * (T && T.n ? 1 + T.n : 1);
+        noise = { value: num(f.rb_sn), ln: L, clipped: raw < C.main.lo ? 'low' : raw > C.main.hi ? 'high' : null, w: wn, w0: C.main.w_noise, term: wn * L };
+        intercept = C.main.bias + (T && T.c ? T.c : 0);
+        bias = intercept + wn * L;
+        rows = C.main.terms.map(t => {
+          const w0 = t.w + t.wl * L;
+          let w = w0;
+          if (T) {
+            const bb = balanceAt(T.b, L);
+            w = (t.w + t.wl * L * (T.h && t.name === 'fa_tile75' ? 1 + T.h : 1)) * Math.pow(2, C.group[t.name] === 'edges' ? -bb : bb);
+            if (T.w[t.name]) w *= Math.pow(2, T.w[t.name]);
+          }
+          return { name: t.name, w, w0, median: t.median, mu: t.mu, sd: t.sd };
+        });
+      }
+      const terms = rows.map(r => {
+        const v = num(f[r.name]), z = zf(f[r.name], r.median, r.mu, r.sd);
+        return Object.assign({ value: v, missing: v == null, z, clip: z >= 6 ? 1 : z <= -6 ? -1 : 0, term: r.w * z }, r);
+      });
+      const s = bias + terms.reduce((a, t) => a + t.term, 0);
+      return { model: m, p: s > -700 ? 1 / (1 + Math.exp(-s)) : 0, logit: s, intercept, terms, noise };
+    }
+    const levelOf = (p, cuts) => { cuts = cuts || C.levels; return p == null ? 'nodata' : p >= cuts[0] ? 'sharp' : p >= cuts[1] ? 'likely' : 'unsure'; };
+    const lg = p => Math.log(p / (1 - p)), sg = x => 1 / (1 + Math.exp(-x));
+    const freshT = () => ({ b: C.band_centres.map(() => 0), w: {}, c: 0, n: 0, h: 0, cuts: null });
+    const cutsOf = T => T.cuts || C.levels;
+    const PRESETS = [['Strict', [0.82, 0.45], 'The shipped cuts (merged11t): sharp 0.82, likely 0.45; below is unsure'], ['Lenient', [0.75, 0.45], 'Lenient: sharp 0.75, likely 0.45 (more frames reach Sharp)'], ['Previous', [0.67, 0.34], 'The cuts of merged11 and before: sharp 0.67, likely 0.34']];
+    const CUTR = [[0.60, 0.95, 'Sharp cut', 'p at or above: Sharp'], [0.25, 0.60, 'Likely cut', 'p at or above: Likely (Slight), below: Unsure']];
+    const isFitted = T => T.b.every(v => !v) && !Object.values(T.w).some(v => v) && !T.c && !T.n && !T.h && !T.cuts;
+
+    // ---- one frame's preview: the model under the sliders, its level, the withheld levels kept ----
+    function preview(fr) {
+      if (!fr.feats) return null;
+      return shiftE(explainJS(fr.feats, state.T), shiftOf(fr));
+    }
+    // Registered Green Detail: the stored p carries W x x_rel on its logit after the model (field/regdetail.py)
+    const shiftOf = fr => (fr.rgd && fr.rgd.state === 'registered' && fr.rgd.shift) || 0;
+    const shiftE = (e, s) => s ? Object.assign({}, e, { logit: e.logit + s, p: sg(e.logit + s) }) : e;
+    function levelFor(fr, pv) {
+      // a withheld frame (no edge tile, beyond the noise range) keeps its level; the sliders do not change it
+      if (fr.rank_only) return fr.level || 'nodata';
+      if (!pv) return fr.level || 'nodata';
+      return levelOf(pv.p, cutsOf(state.T));
+    }
+
+    // ---- sliders ----
+    function sliderRow(id, label, sub, min, max, step, val, ref) {
+      ref = ref || 0;
+      return `<div class="sl${val !== ref ? ' dirty' : ''}" data-row="${id}" data-ref="${ref}"><span class="l">${label}<small>${sub}</small></span>`
+        + `<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}" title="Drag to preview. Double-click to put it back to the fitted value.">`
+        + `<span class="v" id="${id}_v"></span></div>`;
+    }
+    function buildSliders() {
+      const T = state.T, R = C.consts_ranges;
+      let h = '<h2>Weights</h2>';
+      h += '<div class="note">Every slider previews at once on the burst; nothing is stored until Save. 0 is the fitted model.</div>';
+      h += '<h2 style="margin-top:10px">Edges / Detail balance per noise band</h2>';
+      C.band_centres.forEach((c, k) => {
+        const lo = C.band_edges[k], hi = C.band_edges[k + 1], s0 = C.main.s0;
+        h += sliderRow('b' + k, `Band ${k + 1}`, `RAW noise ${(s0 * Math.pow(2, lo)).toFixed(1)} to ${(s0 * Math.pow(2, hi)).toFixed(1)}`, -R.b, R.b, 0.05, T.b[k]);
+      });
+      h += '<div class="note">Negative: the box inputs (Edges) count more; positive: RAW Detail counts more. Factor 2^b per group.</div>';
+      h += '<h2 style="margin-top:10px">Weight of each input (log2 multiplier)</h2>';
+      C.main.terms.forEach(t => {
+        h += sliderRow('w_' + t.name, INPUT_NAME[t.name] || t.name, `${C.group[t.name]}, fitted ${t.w.toFixed(2)} + ${t.wl.toFixed(2)} Ln`, -R.w, R.w, 0.05, T.w[t.name] || 0);
+      });
+      h += '<h2 style="margin-top:10px">Intercept and noise</h2>';
+      h += sliderRow('c', 'Intercept shift', `logit; fitted ${C.main.bias.toFixed(2)}`, -R.c, R.c, 0.05, T.c);
+      h += sliderRow('n', 'Noise prior', '', -R.n, 0, 0.05, T.n);
+      h += sliderRow('h', 'Box weight at high noise', '', -R.h, 0, 0.05, T.h);
+      h += '<h2 style="margin-top:10px">Level cuts (AF box)</h2>';
+      h += '<div class="row">' + PRESETS.map((q, i) => `<button data-preset="${i}" title="${esc(q[2])}">${q[0]}</button>`).join('') + '</div>';
+      CUTR.forEach((r, i) => { h += sliderRow('cut' + i, r[2], r[3] + `; fitted ${C.levels[i]}`, r[0], r[1], 0.01, cutsOf(T)[i], C.levels[i]); });
+      h += '<div class="note" id="cutsnote"></div>';
+      $('sliders').innerHTML = h;
+      const inputs = $('sliders').querySelectorAll('input[type=range]');
+      inputs.forEach(el => {
+        el.addEventListener('input', () => onSlider(el.id, +el.value));
+        el.addEventListener('dblclick', () => { const rf = +el.closest('.sl').dataset.ref; el.value = rf; onSlider(el.id, rf); });
+      });
+      $('sliders').querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { const c = PRESETS[+b.dataset.preset][1]; state.T.cuts = c.every((v, i) => v === C.levels[i]) ? null : c.slice(); buildSliders(); renderAll(); }));
+      syncSliderText();
+    }
+    function onSlider(id, v) {
+      const T = state.T;
+      if (id[0] === 'b' && /^b\d$/.test(id)) T.b[+id[1]] = v;
+      else if (id.startsWith('w_')) { if (v) T.w[id.slice(2)] = v; else delete T.w[id.slice(2)]; }
+      else if (id === 'c') T.c = v;
+      else if (id === 'n') T.n = v;
+      else if (id === 'h') T.h = v;
+      else if (/^cut\d$/.test(id)) {
+        const c = (T.cuts || C.levels).slice(), k = +id[3];
+        c[k] = v;
+        for (let i = k - 1; i >= 0; i--) c[i] = Math.max(c[i], c[i + 1] + 0.01);
+        for (let i = k + 1; i < 2; i++) c[i] = Math.min(c[i], c[i - 1] - 0.01);
+        T.cuts = c.every((x, i) => x === C.levels[i]) ? null : c.map(x => Math.round(x * 100) / 100);
+        c.forEach((x, i) => { $('cut' + i).value = x; });
+      }
+      syncSliderText();
+      renderAll();
+    }
+    function syncSliderText() {
+      const T = state.T;
+      document.querySelectorAll('#sliders .sl').forEach(row => {
+        const id = row.dataset.row, el = $(id), v = +el.value;
+        $(id + '_v').textContent = id === 'n' || id === 'h' ? (1 + v).toFixed(2) + 'x' : /^cut/.test(id) ? v.toFixed(2) : (v > 0 ? '+' : '') + v.toFixed(2);
+        row.classList.toggle('dirty', v !== +row.dataset.ref);
+        if (id === 'n' || id === 'h') {
+          const f = id === 'n' ? C.main.w_noise : (C.main.terms.find(t => t.name === 'fa_tile75') || {}).wl, e = f * (1 + v);
+          row.querySelector('small').textContent = id === 'n' ? `noise weight ${f.toFixed(2)} → ${e.toFixed(2)}` : `edge tile noise slope ${f.toFixed(2)} → ${e.toFixed(2)}`;
+        }
+      });
+      const cu = cutsOf(T);
+      const n = $('cutsnote');
+      if (n) n.textContent = `Cuts sharp / likely (below is unsure): ${cu.map(v => v.toFixed(2)).join(' / ')} (fitted ${C.levels.map(v => v.toFixed(2)).join(' / ')}). They set the AF box levels only. Veto (min of AF box and Subject) and a changed Noise Ceiling are not part of a set yet. Approx., from your Pair Rating picks, the median edge-width blur at the shipped cuts: Sharp 0.82 about 2.4 px, Likely 0.45 about 3.1 px.`;
+    }
+    function loadSet(s) {
+      const T = freshT();
+      T.b = s.b.slice(); T.w = Object.assign({}, s.w || {}); T.c = s.c || 0; T.n = s.n || 0; T.h = s.h || 0;
+      if (s.cuts) T.cuts = s.cuts.slice(0, 2);  // a set saved with three cuts: the third (the soft cut, dropped) is ignored
+      state.T = T;
+      buildSliders();
+      renderAll();
+    }
+
+    // ---- render ----
+    const lvl = (k, label) => `<span class="lvl" style="background:${VCOL[k] || '#777'}">${esc(label || VSHORT[k] || k)}</span>`;
+    const fx = (v, d) => v == null ? '-' : (+v).toFixed(d == null ? 3 : d);
+    const sgn = (v, d) => v == null ? '-' : (v > 0 ? '+' : '') + (+v).toFixed(d == null ? 3 : d);
+    const cl = v => v > 0.0005 ? 'pos' : v < -0.0005 ? 'neg' : 'dim';
+
+    function renderStrip() {
+      const D = state.data, cu = cutsOf(state.T);
+      let h = '';
+      const blurMax = 32, blurMin = 0.5, ly = px => 100 * (Math.log(Math.max(px, blurMin) / blurMin) / Math.log(blurMax / blurMin));
+      const selFr = D.frames.find(f => f.file === state.sel) || D.frames[0];
+      const eff = (selFr.blur && selFr.blur.eff) || D.limits;
+      D.frames.forEach(fr => {
+        const pv = preview(fr), p = pv ? pv.p : null, lv = levelFor(fr, pv);
+        const g = state.grades[fr.file];
+        const fp = fr.fitted ? fr.fitted.p : null;
+        const bp = fr.blur && fr.blur.px;
+        const bcol = bp == null ? '#555' : bp <= eff[0] ? GCOL.sharp : bp <= eff[1] ? GCOL.slight : bp <= eff[2] ? GCOL.soft : GCOL.verysoft;
+        h += `<div class="col${fr.file === state.sel ? ' sel' : ''}" data-f="${esc(fr.file)}" title="${esc(fr.file)}: P(sharp) ${p == null ? 'none' : p.toFixed(3)} (${esc(VSHORT[lv] || lv)})${fp != null ? ', fitted ' + fp.toFixed(3) : ''}${bp != null ? ', edge blur ' + bp.toFixed(1) + ' px' : ''}. Click to open this frame">`
+          + `<div class="gr" style="color:${g ? GCOL[g] : 'inherit'}">${g ? esc(GNAME[g] || g) : '&nbsp;'}</div>`
+          + `<div class="pb">${cu.map(c => `<span class="cut" style="bottom:${100 * c}%"></span>`).join('')}`
+          + `<i style="height:${p == null ? 0 : 100 * p}%;background:${VCOL[lv] || '#777'};opacity:${fr.rank_only ? .45 : 1}"></i>`
+          + `${fp != null ? `<b style="bottom:${100 * fp}%"></b>` : ''}</div>`
+          + `<div class="lvlrow" style="margin-top:3px">${lvl(lv)}</div>`
+          + `<small>${p == null ? '-' : p.toFixed(2)}</small>`
+          + `<div class="bl">${eff.map(l => `<span class="lim" style="bottom:${ly(l)}%"></span>`).join('')}<i style="height:${bp == null ? 0 : ly(bp)}%;background:${bcol}"></i></div>`
+          + `<small>${bp == null ? 'no edge blur (px)' : bp.toFixed(1) + ' px'}</small>`
+          + `<small>${esc(fr.file.replace(/\.[^.]*$/, ''))}</small></div>`;
+      });
+      $('strip').innerHTML = h;
+      $('strip').querySelectorAll('.col').forEach(c => c.addEventListener('click', () => { state.sel = c.dataset.f; renderAll(); }));
+      $('stripnote').innerHTML = `Bars: P(sharp) under the sliders, coloured by level; white tick: the fitted model's p; dashed lines: the level cuts. Lower bars: the frame's edge-width blur disc (4 sigma of the RAW Edge Width, px, log scale) against the Blur Scale limits of the selected frame (Sharp ${eff[0].toFixed(1)}, Slight ${eff[1].toFixed(1)}, Soft ${eff[2].toFixed(1)} px, the limits ${D.limits.join(' / ')} with the Airy width of its aperture added). Pale bars: the level is withheld (no crisp edge or beyond the calibrated noise); p is the burst-rank p.`;
+    }
+
+    const RGD_TIP = 'Registered Green Detail: the burst frames are registered on the reference and their Green Detail is compared across the burst. x_rel = ln(Green Detail + 0.1) minus the burst median, limited to -2..+1; the logit moves by 2.19 x x_rel after the model terms. The sliders do not change it.';
+    function termTable(fr) {
+      const pv = preview(fr), ft = fr.fitted;
+      if (!pv) return `<div class="note">This frame has no model inputs: ${esc(fr.why || 'no RAW reading')}.</div>`;
+      const rows = [];
+      const mk = (name, raw, z, w0, w, t0, t1, tip) => rows.push(`<tr title="${esc(tip || '')}"><td>${name}</td><td>${raw}</td><td>${z}</td><td>${w0}</td><td>${w}</td><td>${t0}</td><td>${t1}</td><td class="${cl(t1 - t0)}">${sgn(t1 - t0)}</td></tr>`);
+      mk('Intercept', '', '', '', sgn(pv.intercept - (ft ? ft.intercept : 0), 2) === '+0.00' ? '' : sgn(pv.intercept - ft.intercept, 2), fx(ft.intercept), fx(pv.intercept), 'The logistic intercept (with the Intercept shift slider)');
+      if (pv.noise) {
+        const n = pv.noise, n0 = ft.noise;
+        mk('Noise Ln', `rb_sn ${fx(n.value, 2)}${n.clipped ? ' (clipped ' + n.clipped + ')' : ''}`, fx(n.ln, 2), fx(n0.w0, 3), fx(n.w, 3), fx(n0.term), fx(n.term), 'Ln = clip(log2(rb_sn / s0), lo, hi), the noise term of the main model');
+      }
+      pv.terms.forEach((t, i) => {
+        const f0 = ft.terms[i];
+        mk(esc(INPUT_NAME[t.name] || t.name), t.missing ? '<span class="warn" title="missing: the fit median is used">missing</span>' : fx(t.value, 4), fx(t.z, 2) + (t.clip ? ' (clip)' : ''), fx(f0.w, 3), fx(t.w, 3), fx(f0.term), fx(t.term), 'effective weight w + w\' Ln of the fitted model, and with the sliders; term = weight x z');
+      });
+      const g = fr.rgd;
+      if (g && g.state === 'registered') mk('Registered Green Detail', `x_rel ${fx(g.x_rel, 2)}`, '', '', fx(g.w, 2), fx(g.shift), fx(g.shift), RGD_TIP + (g.ref ? ' This frame is the burst reference.' : '') + (g.gd_z == null ? ' No Green Detail reading for this frame.' : ' Green Detail ' + fx(g.gd_z, 2) + '.'));
+      else if (g) mk('Registered Green Detail', '', '', '', '', '0', '0', RGD_TIP);
+      rows.push(`<tr class="tot"><td>Logit</td><td></td><td></td><td></td><td></td><td>${fx(ft.logit)}</td><td>${fx(pv.logit)}</td><td class="${cl(pv.logit - ft.logit)}">${sgn(pv.logit - ft.logit)}</td></tr>`);
+      rows.push(`<tr class="tot"><td>P(sharp)</td><td></td><td></td><td></td><td></td><td>${fx(ft.p)}</td><td>${fx(pv.p)}</td><td class="${cl(pv.p - ft.p)}">${sgn(pv.p - ft.p)}</td></tr>`);
+      const gn = g && g.state !== 'registered' ? `<div class="note" title="${esc(RGD_TIP)}">Registered Green Detail: ${g.state === 'off' ? 'off' : g.state === 'pending' ? 'pending' : 'not registered'}, ${esc(g.why)}. The p is the model p.</div>` : '';
+      return `<table><tr><th>Input</th><th>raw value</th><th>z</th><th>fitted weight</th><th>weight now</th><th>fitted term</th><th>term now</th><th>change</th></tr>${rows.join('')}</table>${gn}`;
+    }
+
+    function pAxis(fr, pv) {
+      const cu = cutsOf(state.T), W = 100;
+      const pos = p => `left:${W * p}%`;
+      let h = '<div id="axis">';
+      C.levels.forEach(c => h += `<span class="ln f" style="${pos(c)}" title="fitted cut ${c}"></span>`);
+      cu.forEach((c, i) => h += `<span class="ln" style="${pos(c)}" title="cut ${['sharp', 'likely'][i]} ${c}"></span><span class="lb" style="${pos(c)}">${['sharp', 'likely'][i]} ${c.toFixed(2)}</span>`);
+      if (fr.fitted) h += `<span class="mk f" style="${pos(fr.fitted.p)}" title="fitted p ${fr.fitted.p.toFixed(3)}"></span>`;
+      if (pv) h += `<span class="mk" style="${pos(pv.p)}" title="p now ${pv.p.toFixed(3)}"></span>`;
+      return h + '</div>';
+    }
+
+    function renderOne() {
+      const D = state.data, fr = D.frames.find(f => f.file === state.sel) || D.frames[0];
+      const pv = preview(fr), lv = levelFor(fr, pv);
+      let h = `<h2>Frame ${esc(fr.file)}: the terms of the model</h2>`;
+      h += `<div class="row"><span>ISO ${fx(fr.iso, 0)}</span><span>RAW noise ${fx(fr.rb_sn, 2)} (Noise Ceiling ${fx(C.noise_max, 2)})</span>`
+        + `<span>model <b>${pv ? (pv.model === 'main' ? 'main (RAW)' : 'J5 (JPEG only)') : 'none'}</b></span>`
+        + `<span>level now ${lvl(lv)}</span><span>level in the viewer ${lvl(fr.uses === 'subject' && fr.subject && fr.subject.level ? fr.subject.level : fr.level || 'nodata')}</span>`
+        + `<span>${fr.uses === 'subject' ? '<span class="badge use">the viewer shows the Subject p for this frame</span>' : '<span class="badge use">the viewer shows the AF box p</span>'}</span></div>`;
+      if (fr.rank_only) h += `<div class="note warn">The level is withheld (${esc(fr.level || '')}): ${esc(fr.why)}. The p below is the burst-rank p with the missing inputs at their medians; the sliders do not change this frame's level.</div>`;
+      else if (pv && pv.model === 'J5') h += `<div class="note warn">J5 path: ${esc(fr.why || 'no RAW reading')}. Only the two JPEG box inputs enter; the sliders (balance, per-input weights, intercept, noise) do not apply to J5.</div>`;
+      else if (fr.rb_sn != null && fr.rb_sn > C.noise_max) h += '<div class="note warn">Above the Noise Ceiling: the frame is scored at the edge of the fitted noise range (extrapolated).</div>';
+      h += termTable(fr);
+      h += pAxis(fr, pv);
+      h += '<div class="note">White arrow: p now; grey arrow: the fitted model\'s p; solid lines: the level cuts now; dashed: the fitted cuts.</div>';
+      const b = fr.blur;
+      if (b) {
+        h += `<div class="row" style="margin-top:6px"><span>Edge-width blur: <b>${b.px == null ? 'no edge blur (px)' + (b.state ? ' (' + esc(b.state) + ')' : '') : b.px.toFixed(1) + ' px'}</b></span>`
+          + `<span class="dim">sensor limits (Blur Scale, Airy ${b.airy == null ? 'unknown' : b.airy.toFixed(2)} px added): Sharp ${b.eff[0].toFixed(1)}, Slight ${b.eff[1].toFixed(1)}, Soft ${b.eff[2].toFixed(1)} px</span></div>`;
+      }
+      $('one').innerHTML = h;
+    }
+
+    function renderCmp() {
+      const D = state.data;
+      let h = '<h2>AF box and Subject model, every frame of the burst</h2>';
+      if (!D.tracked) h += '<div class="note">This burst has no subject selection: the viewer uses the AF box p. Select a subject (T) in the viewer to compare.</div>';
+      else h += `<div class="note">Subject selection ${D.tracked.auto ? '(automatic)' : '(chosen with T)'}${D.tracked.stale ? ', <span class="warn">stale</span>' : ''}. The Subject p is the Fusion Score of the subject zone; the viewer applies the weight set to the AF box only, so the stored Subject p is the fitted model's. "now" is the zone's score under the sliders, shown when the selection stored the zone's inputs.</div>`;
+      h += '<table><tr><th>Frame</th><th>My grade</th><th>AF p fitted</th><th>AF p now</th><th>AF level now</th><th>Subject p (stored)</th><th>Subject p now</th><th>Subject level</th><th>Edge blur px</th><th>Viewer uses</th></tr>';
+      D.frames.forEach(fr => {
+        const pv = preview(fr), lv = levelFor(fr, pv), s = fr.subject, g = state.grades[fr.file];
+        let spn = null;
+        if (s && s.feats) spn = explainJS(s.feats, state.T).p;
+        h += `<tr class="click${fr.file === state.sel ? ' sel' : ''}" data-f="${esc(fr.file)}"><td>${esc(fr.file)}</td>`
+          + `<td style="color:${g ? GCOL[g] : 'inherit'}">${g ? esc(GNAME[g] || g) : ''}</td>`
+          + `<td>${fr.fitted ? fx(fr.fitted.p) : '-'}</td><td>${pv ? fx(pv.p) : '-'}</td><td>${lvl(lv)}</td>`
+          + `<td>${s ? fx(s.p) : '-'}</td><td>${spn == null ? '-' : fx(spn)}</td><td>${s ? lvl(s.level || 'nodata') : ''}</td>`
+          + `<td>${fr.blur && fr.blur.px != null ? fr.blur.px.toFixed(1) : '-'}</td>`
+          + `<td>${fr.uses === 'subject' ? '<span class="badge use">Subject</span>' : '<span class="badge use">AF box</span>'}</td></tr>`;
+      });
+      h += '</table>';
+      $('cmp').innerHTML = h;
+      $('cmp').querySelectorAll('tr.click').forEach(r => r.addEventListener('click', () => { state.sel = r.dataset.f; renderAll(); }));
+    }
+
+    function renderSets() {
+      const S = state.sets;
+      if (!S) return;
+      const act = S.active;
+      $('inforce').textContent = act ? 'Viewer scores with: ' + ((S.sets.find(s => s.id === act) || {}).name || act) : 'Viewer scores with: fitted model (no set in force)';
+      $('inforce').title = act ? 'The set the viewer scores the AF box with now (Apply on)' : 'No set is in force (Apply is off, or the set in force was deleted): the viewer scores with the fitted model';
+      let h = '';
+      if (!S.sets.length) h = '<div class="note">No saved sets yet.</div>';
+      else {
+        S.sets.forEach(s => {
+          const on = s.id === act;
+          const ex = [s.cuts ? 'cuts' : '', s.w ? 'weights' : '', s.c ? 'intercept' : '', s.n ? 'noise prior' : '', s.h ? 'box weight' : ''].filter(Boolean).join(', ');
+          h += `<div style="border-bottom:1px solid #2d2d2d;padding:5px 0"><b>${esc(s.name || s.id)}</b> ${on ? '<span class="badge use">in force</span>' : ''}<br><small class="dim">${esc(s.t)} · balance ${s.b.map(v => v.toFixed(2)).join(' / ')}${ex ? ' · ' + ex : ''}</small><div class="row"><button data-load="${esc(s.id)}" title="Put this set's values on the sliders (preview only)">Load</button> `
+            + `<button data-use="${esc(s.id)}" title="Score the viewer with this set: every loaded folder is scored again from its stored features"${on ? ' disabled' : ''}>Use in viewer</button> `
+            + `<button data-del="${esc(s.id)}" title="Delete this set. Ratings keep the id they were made with">Delete</button></div></div>`;
+        });
+      }
+      $('setlist').innerHTML = h;
+      $('setlist').querySelectorAll('[data-load]').forEach(b => b.addEventListener('click', () => loadSet(S.sets.find(s => s.id === b.dataset.load))));
+      $('setlist').querySelectorAll('[data-use]').forEach(b => b.addEventListener('click', () => setOp({ op: 'select', id: b.dataset.use }, 'Switching the viewer to this set')));
+      $('setlist').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => setOp({ op: 'delete', id: b.dataset.del }, 'Deleting the set')));
+    }
+
+    function renderAll() {
+      if (state.blind) return;
+      renderStrip(); renderOne(); renderCmp(); renderSets();
+    }
+
+    // ---- server calls ----
+    async function loadView() {
+      const D = await api('/api/weightsview?p=' + encodeURIComponent(PATH) + '&rmode=' + state.rmode);
+      state.data = D; C = D.consts;
+      D.frames.forEach(fr => { const s = shiftOf(fr); if (s && fr.fitted) { fr.fitted0 = fr.fitted; fr.fitted = shiftE(fr.fitted, s); } });
+      C.consts_ranges = C.ranges;
+      return D;
+    }
+    function parity() {
+      // the port of the formula must give the server's p for the fitted set, for every frame with inputs
+      let worst = 0, n = 0, bad = '';
+      state.data.frames.forEach(fr => {
+        if (!fr.fitted || !fr.feats) return;
+        const e = shiftE(explainJS(fr.feats, null), shiftOf(fr)), d = Math.abs(e.p - fr.fitted.p), dl = Math.abs(e.logit - fr.fitted.logit);
+        n++; worst = Math.max(worst, d);
+        if (d > 1e-12 || dl > 1e-9 || e.model !== fr.fitted.model) bad = fr.file;
+      });
+      state.parity = { n, worst, ok: !bad && n > 0, bad };
+      document.title = 'Model Weights (experimental)' + (state.parity.ok ? '' : ' (PARITY FAILED)');
+      window.__parity = state.parity;
+      return state.parity;
+    }
+    async function loadSets() { state.sets = await api('/api/weightsets'); }
+    const revNow = () => api('/api/status?d=' + encodeURIComponent(DIR)).catch(() => ({}));
+    async function afterChange(st0, load) {
+      // the viewer scores every loaded folder again from its stored features: wait for the new revision, then reload
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        const st = await api('/api/status?d=' + encodeURIComponent(DIR)).catch(() => ({}));
+        act('Re-scoring the folder with the new weights' + '.'.repeat(1 + i % 3), 'busy');
+        if (st.state === 'done' && st.rev !== st0.rev) break;
+        if (i > 12 && st.state === 'done') break;
+      }
+      await loadView(); await loadSets(); parity();
+      // Use in viewer: the sliders and the cuts note follow the set now in force
+      const on = load && state.sets.active && (state.sets.sets || []).find(s => s.id === state.sets.active);
+      if (on) loadSet(on); else renderAll();
+      act('Ready.');
+    }
+    async function setOp(body, text) {
+      act(text + '...', 'busy');
+      try { const st0 = await revNow(); state.sets = await api('/api/weightsets', body); renderSets(); await afterChange(st0, body.op === 'select'); }
+      catch (e) { act('Failed: ' + e.message, 'err'); }
+    }
+    async function saveSet(use) {
+      const T = state.T;
+      const body = { op: 'save', b: T.b, name: $('name').value.trim(), w: T.w, c: T.c, n: T.n, h: T.h, cuts: T.cuts, apply: !!use };
+      if (isFitted(T) && !body.name) { act('Nothing to save: the sliders are at the fitted weights.', 'err'); return; }
+      act('Saving the set...', 'busy');
+      try {
+        const st0 = await revNow();
+        state.sets = await api('/api/weightsets', body); $('name').value = '';
+        renderSets();
+        if (use) await afterChange(st0); else act('Saved. Press Use in viewer to score with it.');
+      } catch (e) { act('Failed: ' + e.message, 'err'); }
+    }
+
+    // ---- start ----
+    async function init() {
+      if (!PATH) { act('Open this page from the viewer: Settings, Experimental, Model Weights.', 'err'); return; }
+      try { state.rmode = JSON.parse(localStorage.getItem('afv.rmode')) === 'sub' ? 'sub' : 'box'; } catch (e) { }
+      $('where').textContent = PATH.split(/[\\/]/).slice(-2).join('/');
+      $('back').addEventListener('click', () => { location.href = '/#d=' + encodeURIComponent(DIR) + '&f=' + encodeURIComponent(PATH.split(/[\\/]/).pop()); });
+      try {
+        act('Loading the burst...', 'busy');
+        const rt = await api('/api/ratetools').catch(() => ({ on: false }));
+        state.blind = !!rt.on && /blind/i.test(DIR);
+        if (state.blind) {
+          $('fitted').style.display = 'none';
+          $('wrap').innerHTML = '<div id="blind" class="card" style="flex:1">Blind folder: the weights page shows scores, so it is hidden here. Open an unblinded folder.</div>';
+          act('Blind folder: scores hidden.');
+          return;
+        }
+        await loadView();
+        state.T = freshT();
+        if (state.data.sel && state.data.apply) { /* the set in force starts on the sliders */ }
+        const rates = rt.on ? await api('/api/ratings?d=' + encodeURIComponent(DIR)).catch(() => ({})) : {};
+        Object.keys(rates).forEach(k => { if (rates[k].grade && !(rates[k].tags || []).length) state.grades[k] = rates[k].grade; });
+        await loadSets();
+        const p = parity();
+        if (!p.ok) act(`Parity check failed on ${p.bad || 'no frame'} (largest p difference ${p.worst}). The sliders would not match the viewer.`, 'err');
+        else act(`Ready. The formula matches the server on ${p.n} frames (largest p difference ${p.worst.toExponential(1)}).`);
+        buildSliders();
+        const cur = state.data.sel;
+        if (state.sets.active && cur) loadSet(state.sets.sets.find(s => s.id === state.sets.active) || cur);
+        renderAll();
+      } catch (e) { act('Failed: ' + e.message, 'err'); }
+    }
+    $('fitted').addEventListener('click', async () => {
+      state.T = freshT(); buildSliders();
+      if (state.sets && state.sets.active) await setOp({ op: 'fitted' }, 'Switching the viewer back to the fitted model'); else renderAll();
+    });
+    $('save').addEventListener('click', () => saveSet(false));
+    $('saveuse').addEventListener('click', () => saveSet(true));
+    init();
+  </script>
+</body>
+
+</html>

@@ -35,7 +35,7 @@ from collections import OrderedDict
 import numpy as np
 from PIL import Image
 
-from field import cppbox, cppmodel, diffraction, merged, rawcrop, rawfeat_cpp, rawgate, tjdec
+from field import aliasmap, cppbox, cppmodel, diffraction, merged, rawcrop, rawfeat_cpp, rawgate, tjdec
 
 MARGIN = 32  # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6  # results kept (a few frames around the current one)
@@ -47,13 +47,21 @@ ATLAS_MAX_SIDE = 16384  # an atlas wider or taller than this (px) is not made
 ATLAS_MAX_PX = 24_000_000  # nor one of more pixels (RGBA: 4 bytes each in the browser)
 ATLAS_N = 12  # rendered atlases kept by the viewer (frames)
 ATLAS_BYTES = 48 << 20  # and the most bytes of PNG they may hold together
-LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'raw_mask')
+ALIAS_OUTLINE_PX = 2  # thickness of the Alias Map outline of the measured area, crop px
+LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'raw_mask', 'alias')
+ALIAS_MAX_SIDE = (
+    2048  # the Alias Map reads at most this many sensor px of the region per side (centred), for a large subject crop
+)
 
 
 def layers_for(res):
-    """layers available for this result: all standard layers, plus raw_mask when dec='raw' or when viewing a CR3"""
+    """layers available for this result: all standard layers, plus raw_mask when the frame is a RAW (dec='raw' or a CR3)
+    and the Edge Gated Cross switch is on (rawgate.GATED_CROSS): the mask is the gated feature's own area, so with the
+    switch off there is nothing it explains; alias (the Alias Map) is offered on every RAW frame"""
     is_raw = res.get('dec') == 'raw' or bool(res.get('is_cr3'))
-    return [name for name in LAYERS if name != 'raw_mask' or is_raw]
+    return [
+        name for name in LAYERS if name != 'raw_mask' or (is_raw and rawgate.GATED_CROSS) if name != 'alias' or is_raw
+    ]
 
 
 SIGMA_STOPS = (
@@ -217,7 +225,7 @@ def _score(d, feat):
                 )
             )
     lg = lambda t: math.log(t / (1 - t))
-    thr = dict(sharp=_f(m['t_sharp']), likely=_f(m['t_likely']), unsure=_f(m['t_unsure']))
+    thr = dict(sharp=_f(m['t_sharp']), likely=_f(m['t_likely']))
     zthr = {k: lg(v) for k, v in thr.items() if v is not None and 0 < v < 1}
     out = dict(
         kind=m['kind'],
@@ -444,6 +452,47 @@ def _tex_maps(res):
     return res['tex_maps']
 
 
+def _alias_tiles(res):
+    """the Alias Map of a result (computed once; caller holds res['lock']): dict(mask, side, x0, y0, share, ms) of
+    field/aliasmap.py over the mosaic of region R (decoded here, up to ALIAS_MAX_SIDE sensor px a side, centred), x0, y0
+    in sensor px, or None when the frame has no usable RAW reading (no Dark Strip, no Frame Noise, no single AF box)"""
+    if 'alias' in res:
+        return res['alias']
+    res['alias'] = None
+    p_raw = res.get('raw') or res.get('path') or (res['row'].get('path') if res.get('row') else None)
+    if not p_raw:
+        return None
+    t0 = time.perf_counter()
+    try:
+        r_row = res.get('row') or {}
+        ab = res.get('af_box')
+        if not r_row.get('af_boxes') and ab:
+            r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
+        rd = rawgate._noise_read(p_raw, r_row)
+        inf = rd['inf']
+        W, H = inf['sensor']
+        cx, cy = inf['crop'][0], inf['crop'][1]
+        x0, y0, x1, y1 = res['R']
+        x0, y0, x1, y1 = x0 + cx, y0 + cy, x1 + cx, y1 + cy
+        if x1 - x0 > ALIAS_MAX_SIDE:
+            x0 = (x0 + x1 - ALIAS_MAX_SIDE) // 2
+            x1 = x0 + ALIAS_MAX_SIDE
+        if y1 - y0 > ALIAS_MAX_SIDE:
+            y0 = (y0 + y1 - ALIAS_MAX_SIDE) // 2
+            y1 = y0 + ALIAS_MAX_SIDE
+        x0, y0 = max(0, x0) & ~1, max(0, y0) & ~1
+        x1, y1 = min(W, x1), min(H, y1)
+        mosaic = rawcrop.sensor(p_raw, x0, y0, x1, y1)
+        out = aliasmap.tiles(mosaic, inf['ph'], (x0, y0), inf['black'], rd['est']['a'], rd['obv'], inf['white'])
+    except (rawgate.Unavailable, rawcrop.Unavailable):
+        return None
+    if out is not None:
+        out['crop'] = (cx, cy)
+        out['ms'] = 1e3 * (time.perf_counter() - t0)
+    res['alias'] = out
+    return out
+
+
 def _layer_src(res, name):
     """the pixels of one layer as (index array, palette) for an overlay (palette entries RGBA, index 0 clear) or
     (grey array, None) for the crop; caller holds res['lock']. Intermediates shared between layers (the texture
@@ -537,6 +586,31 @@ def _layer_src(res, name):
                 idx[y0_dst:y1_dst, x0_dst:x1_dst] = levels_full[y0_src:y1_src, x0_src:x1_src]
         pal = [(0, 0, 0, 0), (0, 230, 118, 90), (0, 230, 118, 210)]
         src = (idx, pal)
+    elif name == 'alias':
+        h, w = d['crop'].shape
+        idx = np.zeros((h, w), np.uint8)
+        at = _alias_tiles(res)
+        if at is not None:
+            k = at['side']
+            ny, nx = at['mask'].shape
+            m = np.repeat(np.repeat(at['mask'], k, 0), k, 1).astype(np.uint8)  # each tile a flat square
+            cx0 = at['x0'] - at['crop'][0] - res['R'][0]  # tile grid origin in crop px
+            cy0 = at['y0'] - at['crop'][1] - res['R'][1]
+            y0d, x0d = max(0, cy0), max(0, cx0)
+            y1d, x1d = min(h, cy0 + m.shape[0]), min(w, cx0 + m.shape[1])
+            if y1d > y0d and x1d > x0d:
+                idx[y0d:y1d, x0d:x1d] = m[y0d - cy0 : y1d - cy0, x0d - cx0 : x1d - cx0]
+            # thin outline of the measured area (the rectangle the tile grid covers), drawn even with no certain tile
+            t = ALIAS_OUTLINE_PX
+            ex0, ey0, ex1, ey1 = cx0, cy0, cx0 + nx * k, cy0 + ny * k
+            for ya, yb, xa, xb in (
+                (ey0, ey0 + t, ex0, ex1),  # top
+                (ey1 - t, ey1, ex0, ex1),  # bottom
+                (ey0, ey1, ex0, ex0 + t),  # left
+                (ey0, ey1, ex1 - t, ex1),  # right
+            ):
+                idx[max(0, ya) : max(0, min(h, yb)), max(0, xa) : max(0, min(w, xb))] = 2
+        src = (idx, [(0, 0, 0, 0), (255, 64, 255, 150), (255, 64, 255, 235)])
     else:
         raise KeyError(name)
     return src
@@ -899,7 +973,7 @@ def _score_subject(res):
     ]
     z = sum(t['term'] for t in terms if t['term'] is not None) if c is not None and n is not None else None
     lg = lambda t: math.log(t / (1 - t))
-    thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY, unsure=cppmodel.T_UNSURE)
+    thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY)
     out = dict(
         kind='subject',
         level=level,

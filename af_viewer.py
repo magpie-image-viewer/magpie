@@ -24,7 +24,7 @@ cached: all field/*/cache.json files are read as seeds (same key format as
 af_field.py, read-only), new rows go to field/_viewer/cache.json.
 
 The focus rating is the level of field/focus_abs.py (sharp / likely / unsure /
-soft / noedge, and wrongpart = missed focus target: sharp detail in the box but
+noedge, and wrongpart = missed focus target: sharp detail in the box but
 the subject's outline is soft): an absolute, noise-robust score of the tracked
 subject in the AF box, fitted on the user's own blind ratings of park1 frames, with no
 burst reference. Cached rows are rescored from their stored features (fa_tile75,
@@ -32,8 +32,8 @@ fa_tiles, fa_hf, fa_ob, fa_obn, iso; for rows of the cpp backend the library's l
 field/cppmodel.py) on every folder load, so a refit of the coefficients only needs a restart. The old burst-relative es_rel is still computed and shown in
 the AF panel for comparison.
 
-Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-4 grade
-the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft 3-6, Very soft > 6 px blur disc), keys
+Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-3 grade
+the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft > 3 px blur disc; older rows may hold Very soft, > 6 px, and still load), keys
 5-7 toggle the situation tags motion / wrong part in focus / no subject, which combine with the grade
 (the grade then describes the motion blur, the part that is in focus, or whatever is in focus; an optional
 focus point marks that part in image pixels). POST /api/rate appends one row per
@@ -101,19 +101,23 @@ from field import (
     orf,
     tjdec,
 )  # noqa: E402
-from field import blurscale  # noqa: E402
+from field import blurmeter, blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate  # noqa: E402
+from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
-from field import fusion_user, merged  # noqa: E402
+from field import fusion_user, merged, regdetail  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
+from field import pairs  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 
 OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
+# this process's start token (in /api/status and /api/folder): rev numbering starts again after a restart, so a page
+# that sees another token loads the folder anew
+BOOT = '%x' % int(time.time() * 1000)
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -247,11 +251,16 @@ FRAME_COLS = [
     'mg_p',
     'mg_model',
     'mg_why',
+    'mg_cuts',
     'rb_noise_sigma',
     'raw_gate',
     'raw_why',
     'raw_a_used',
     'raw_step',
+    'raw_gated',
+    'raw_gamma',
+    'lum_r2post',
+    'lum_z2_log10',
     'raw_ew_x',
     'raw_ew_state',
     'raw_ew_s',
@@ -262,7 +271,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; mg_cuts: the weight set's own level cuts, None for LEVELS); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -336,6 +345,11 @@ for _s in SOURCES:
     ]
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
+# Burst Registration (field/regdetail.py): the Green Detail z of the frame, its burst-relative term x_rel, whether it was
+# registered ('' pending), whether it is the burst's reference, why not, and mg_p / mg_rank before the term
+FRAME_COLS += [
+    c for c in ('gd_z', 'gd_rel', 'rgd_ok', 'rgd_ref', 'rgd_why', 'mg_p_base', 'mg_rank_base') if c not in FRAME_COLS
+]
 
 
 def set_occ_reject(on):
@@ -344,8 +358,15 @@ def set_occ_reject(on):
     subject_cpu.REJECT = bool(on)
 
 
+def set_blur_meter(on):
+    """switch the Motion measurements (the Blur Meter, field/blurmeter.py) in this process: off skips the rating in
+    the first pass, the burst tracker's measurement and GET /api/blur (blurmeter.ENABLED, and the blur argument of the
+    first pass workers)"""
+    blurmeter.ENABLED = bool(on)
+
+
 def set_parts(on):
-    """switch the experimental Part Stage (field/parts.py: eye, head and body of the subject, the Subject Fusion zone
+    """switch the Part Stage (field/parts.py: eye, head and body of the subject, the Subject Fusion zone
     taken from the first of them found) in this process; its version is part of a selection's stamp (tracked_stamp)"""
     parts.ENABLED = bool(on)
 
@@ -390,10 +411,10 @@ BURST_COLS = [
     'sharp_of_tracked',
     'level_sharp',
     'level_likely',
+    'level_unsure',
+    'level_noedge',
+    'level_overnoise',
     'level_wrong',
-    'soft',
-    'motion',
-    'bg',
     'lost',
     'first_lost_ms',
     'first_drop_ms',
@@ -661,12 +682,6 @@ class Ratings:
             f.write(ratings_db.extended_header(first, cols))
             f.write(rest)
         os.replace(tmp, self.path)
-
-    def history(self, path):
-        """every stored rating row of one frame in file order (the older ones too, not only the one in force), from
-        the SQLite mirror; None when the mirror is off. For a later undo."""
-        with self.lock:
-            return self.db.history(path) if self.db else None
 
     def _drop_db(self, why):
         """leave the mirror: the file stays the only store; the next start catches the database up or rebuilds it"""
@@ -1229,7 +1244,7 @@ def subject_af_fallback():
 
 
 def auto_seed_setting():
-    """the Subject mode setting 'Auto Seed' (config.json auto_seed, default off): on, the Subject mode selects a subject
+    """the Subject mode setting 'AutoSubject' (config.json auto_seed, default off): on, the Subject mode selects a subject
     in every burst by itself (detector on a seed frame, then the track); off, a subject is selected only with T. The
     page runs the queue (index.html asKick); the server only keeps the choice"""
     v = load_config().get('auto_seed')
@@ -1830,6 +1845,42 @@ def full_bytes(path):
     return jpeg_upright_tag(open(path, 'rb').read())
 
 
+def raw_full(path, view_pass=False):
+    """(JPEG bytes, reason) of the experimental RAW view of a frame (rawrender.full_jpeg, the full decode;
+    view_pass: with the view pass, field/viewpass.py).
+    A file that cannot be rendered gives the display JPEG and the reason (str of rawcrop.Unavailable), sent to the
+    page as X-Raw-Fallback; the reason is '' when the RAW view was made."""
+    try:
+        return rawrender.full_jpeg(path, False, view_pass), ''
+    except rawcrop.Unavailable as e:
+        why = ' '.join(str(e).split()).encode('ascii', 'replace').decode()[:200]  # one header line, ASCII
+        return display_bytes(path), why or 'RAW unavailable'
+
+
+def raw_full_rgba(path, view_pass=False):
+    """(RGBA bytes, width, height) of the RAW view of a frame, for GET /api/full?fmt=rgba (the same render as raw_full,
+    uncompressed, with an opaque alpha channel so the page builds an ImageData from it without a conversion loop), or
+    None when the frame has no RAW view (rawcrop.Unavailable: the caller then serves raw_full's JPEG fallback)"""
+    try:
+        rgb = rawrender.render(os.fspath(path), False, view_pass)
+    except rawcrop.Unavailable:
+        return None
+    h, w = rgb.shape[:2]
+    out = np.empty((h, w, 4), np.uint8)
+    n = max(
+        1, min(16, os.cpu_count() or 1)
+    )  # row slabs copied in parallel: the strided copy of 134 MB is slow on one thread
+
+    def fill(i):
+        sl = slice(i * h // n, (i + 1) * h // n)
+        out[sl, :, :3] = rgb[sl]
+        out[sl, :, 3] = 255
+
+    with ThreadPoolExecutor(n) as ex:
+        list(ex.map(fill, range(n)))
+    return out.reshape(-1).data, w, h
+
+
 def display_bytes(path):
     """the JPEG the viewer shows at every zoom: an ORF's embedded camera JPEG (the develop is for the analysis
     only, so the tone never jumps when the zoom swaps images), anything else as full_bytes"""
@@ -1931,6 +1982,7 @@ class Store:
         self.cache = {}
         self.index = cachematch.Index()  # name + size + mtime index of every cached row, moved folders reuse rows
         self.own = {}  # rows computed by the viewer (saved to CACHE_PATH)
+        self.rgd = {}  # regdetail.key_of(path) = (folder path, file) -> Burst Registration entry dict(ok, gd_z, ref, why), field/regdetail.py (filled by pass 2)
         self.folders = {}  # dir -> state dict
         self.pool = None
         self.save_lock = threading.Lock()
@@ -1949,7 +2001,10 @@ class Store:
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
-        # Part Stage: experimental, off until switched on in the settings page (config.json part_stage, POST /api/parts)
+        # Motion measurements (Blur Meter): experimental, off until switched on in the settings page (config.json blur_meter,
+        # POST /api/blurmeter)
+        set_blur_meter(bool(load_config().get('blur_meter', False)))
+        # Part Stage: off until switched on (the Detailed subject top-bar button, or the settings page; config.json part_stage)
         set_parts(bool(load_config().get('part_stage', False)))
         t0 = time.time()
         cache, own, nseeds, self.index = self._seed_rows(self.roots)
@@ -2246,6 +2301,7 @@ class Store:
                 t_score=0.0,
                 score_lock=threading.Lock(),
                 box=dict(state='waiting', done=0, total=0),
+                rgd=dict(state='waiting', done=0, total=0),
             )
             self.folders[d] = st
         st['thread'] = threading.Thread(target=self._run, args=(d, st), daemon=True)
@@ -2334,6 +2390,62 @@ class Store:
             ms = (time.time() - t0) * 1e3 / n
             print(f'{d}: {n} cached rows got the R5 Mark II tags ({ms:.1f} ms per frame)', file=sys.stderr)
 
+    def _blur_fill(self, d, st):
+        """lazy pass of the Motion switch: while it is on, the cached rows of this folder that the first pass left
+        without the Blur Meter (blur_skip: it ran while the switch was off) get the blur_* columns. Each frame is
+        decoded again at its AF box crop (fastframe.blur_row, the rating the first pass would have made) on a few
+        threads; the rows go to the viewer's own cache and the folder is re-scored while they arrive. st['blurfill']
+        holds done / total for the page's activity line. One pass per folder at a time; it stops when the switch goes
+        off again."""
+        if not blurmeter.ENABLED or st.get('blurfill_run'):
+            return
+        with self.lock:
+            todo = [
+                (p, s)
+                for p, s in zip(st['paths'], st.get('sigs_now') or [])
+                if isinstance(self.cache.get(s), dict) and self.cache[s].get('blur_skip')
+            ]
+        if not todo:
+            return
+        st['blurfill_run'] = True
+        st['blurfill'] = dict(done=0, total=len(todo))
+        t0, t_save = time.time(), time.time()
+        try:
+            with ThreadPoolExecutor(min(4, self.jobs)) as ex:
+                futs = [ex.submit(fastframe.blur_row, p) for p, _ in todo]
+                for (p, s), f in zip(todo, futs):
+                    if self.closing or st.get('cancel') or not blurmeter.ENABLED:
+                        for g in futs:
+                            g.cancel()
+                        break
+                    try:
+                        x = f.result()
+                    except Exception:
+                        x = None  # a frame that cannot be rated stays without a reading and is not tried again
+                    with self.lock:
+                        r = self.cache.get(s)
+                        if r is not None:
+                            if x:
+                                r.update(x)
+                            r.pop('blur_skip', None)
+                            self.own[s] = r
+                    st['blurfill']['done'] += 1
+                    st['dirty'] = True
+                    if time.time() - t_save > SAVE_EVERY:
+                        self.save()
+                        t_save = time.time()
+            self.save()
+            print(
+                f"{d}: {st['blurfill']['done']} frames got the Blur Meter ({(time.time() - t0) * 1e3 / max(1, st['blurfill']['done']):.0f} ms per frame)",
+                file=sys.stderr,
+            )
+        except Exception:
+            traceback.print_exc()
+        finally:
+            st['blurfill'] = None
+            st['blurfill_run'] = False
+            st['dirty'] = True
+
     def close(self):
         """stop every pass and free the worker processes at exit: mark the store closing, flag each folder's pass
         cancelled, shut the box pool down without its queued frames and end its workers (SIGTERM, then SIGKILL after
@@ -2406,6 +2518,7 @@ class Store:
                     d,
                     self.jobs,
                     cancelled=lambda: st.get('cancel'),  # reset_focus: the rows and this state are dropped
+                    blur=blurmeter.ENABLED,
                 )
                 for k, r in rows:
                     p, s = todo[k]
@@ -2422,6 +2535,7 @@ class Store:
                         t_save = time.time()
                 st['phase'] = ''
                 self.save()
+            self._rgd_load(d, st)  # the registrations of an earlier run: scored in at once, nothing decoded
             self._score(st)
             stale = self._stale(st)
             st['box'] = dict(state='running' if stale else 'done', done=0, total=len(stale))
@@ -2444,7 +2558,137 @@ class Store:
             self._backfill(d, st)
         except Exception:
             traceback.print_exc()
+        self._blur_fill(d, st)
         self._refresh(d, st, stale)
+        try:
+            self._rgd_pass(d, st)
+        except Exception:
+            traceback.print_exc()
+            st['rgd']['state'] = 'error'  # the page stops waiting for it
+
+    # ---- pass 2: Burst Registration (field/regdetail.py), after the first pass and the box passes ----
+    def _rgd_cache(self, d):
+        """the folder's burst cache: regdetail-<hash of the folder path>.json in the state folder, so that pruning by one
+        folder's files never drops another folder's bursts"""
+        h = hashlib.sha1(os.path.abspath(d).encode()).hexdigest()[:12]
+        return regdetail.Cache(os.path.join(CACHE_DIR, regdetail.CACHE_FILE.replace('.json', f'-{h}.json')))
+
+    def _rgd_load(self, d, st):
+        """read the folder's burst cache, drop what the folder no longer holds, put the registrations into self.rgd (the
+        next scoring applies them). Nothing is decoded; a missing file or MAGPIE_RGD=0 does nothing"""
+        st['rgd'] = dict(state='off' if not regdetail.enabled() else 'waiting', done=0, total=0)
+        if not regdetail.enabled():
+            if regdetail.why_off() != 'MAGPIE_RGD=0':
+                print(f'{d}: Burst Registration is off: {regdetail.why_off()}', file=sys.stderr)
+            return
+        try:
+            sigs = [regdetail.file_sig(p) for p in st['paths']]
+        except OSError:
+            return
+        cache = self._rgd_cache(d)
+        if not cache.load():
+            return
+        cache.prune(set(sigs))
+        with self.lock:  # the keys are those of the scored rows (their path), which a moved folder keeps from before
+            keys = {
+                regdetail.key_of(self.cache[s]['path']): g
+                for s, g in zip(st['sigs_now'], sigs)
+                if s in self.cache and 'path' in self.cache[s]
+            }
+        self.rgd.update(cache.registrations(keys))
+        st['rgd_cache'] = cache
+
+    def _rgd_publish(self, st, rg):
+        """the pass's registrations are in self.rgd: score the folder now (waits for a score run in flight, which may
+        have read the older registrations) so the rev that carries them is published, and only then mark the pass
+        done. /api/status never shows rgd done at a rev that lacks the registration; the page's rev check stays as is"""
+        st['dirty'] = True
+        try:
+            self._score(st)
+        except Exception:
+            traceback.print_exc()
+        rg['state'] = 'done'
+
+    def _rgd_pass(self, d, st):
+        """pass 2: Burst Registration of the folder's bursts on the box pool, after the first pass, the backfill, the blur
+        fill and the re-analysis (the boxes and the base mg_p that picks each burst's reference are final). The scored
+        table is rebuilt from the cached rows (the page's frames carry no box centre or noise line); a burst that the cache
+        holds complete costs nothing, a grown burst registers only its new frames, a removed reference plans the burst
+        again (regdetail.pass_jobs). Each finished burst goes into self.rgd and marks the folder for re-scoring, so mg_p,
+        the levels and the rank move while the pass runs; the cache is saved every SAVE_EVERY s and at the end.
+        st['rgd'] = dict(state, done, total) in bursts is what /api/status shows; MAGPIE_RGD=0 skips the pass"""
+        if not regdetail.enabled() or self.closing or st.get('cancel'):
+            st['rgd']['state'] = 'off' if not regdetail.enabled() else 'cancelled'
+            return
+        rg = st['rgd'] = dict(state='running', done=0, total=0)
+        try:
+            sigs = [regdetail.file_sig(p) for p in st['paths']]
+        except OSError:
+            rg['state'] = 'done'
+            return
+        with self.lock:
+            rows = [dict(self.cache[s]) for s in st['sigs_now'] if s in self.cache]
+        rows = [r for r in rows if 'error' not in r]
+        if not rows:
+            rg['state'] = 'done'
+            return
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            df = pd.DataFrame(rows)
+            for c, v in NOBOX_COLS.items():
+                if c not in df.columns:
+                    df[c] = v
+            fr = B.analyse(df)
+            uw = FUSION.active() if FUSION else None
+            rawgate.score_frames(fr, uw[1] if uw else None)  # the base mg_p, no burst term: it picks the references
+        sig_of = {os.path.abspath(p): g for p, g in zip(st['paths'], sigs)}
+        fsigs = [sig_of.get(os.path.abspath(p)) for p in fr['path']]
+        keep = [i for i, g in enumerate(fsigs) if g is not None]
+        fr, fsigs = fr.iloc[keep].reset_index(drop=True), [fsigs[i] for i in keep]
+        cache = st.pop('rgd_cache', None)
+        if cache is None:
+            cache = self._rgd_cache(d)
+            cache.load()
+        cache.prune(set(sigs))
+        jobs = regdetail.pass_jobs(fr, cache, fsigs)
+        keys = {regdetail.key_of(p): g for p, g in zip(fr['path'], fsigs)}
+        rg['total'] = len(jobs)
+        if not jobs:
+            rg['done'] = rg['total'] = int(fr.loc[fr['af_mode'] == 'single', 'burst'].nunique())  # all from the cache
+            cache.save()
+            self.rgd.update(cache.registrations(keys))
+            self._rgd_publish(st, rg)
+            return
+        n = sum(len(j['todo']) + (j['ref'] is None) for j in jobs)
+        print(f'{d}: registering {len(jobs)} bursts ({n} tasks)', file=sys.stderr)
+        t0 = t_save = time.time()
+        pool = self._box_pool()
+        try:
+            for j in regdetail.run_pass(
+                pool, jobs, cache, self.jobs + 2, cancelled=lambda: self.closing or st.get('cancel')
+            ):
+                rg['done'] += 1
+                self.rgd.update(cache.registrations(keys))
+                st['dirty'] = True
+                if time.time() - t_save > SAVE_EVERY:
+                    cache.save()
+                    t_save = time.time()
+        except CancelledError:
+            cache.save()
+            rg['state'] = 'cancelled'
+            return
+        except Exception:
+            cache.save()
+            rg['state'] = 'error'
+            raise
+        cache.prune(set(sigs))
+        cache.save()
+        self.rgd.update(cache.registrations(keys))
+        self._rgd_publish(st, rg)
+        bad = [j for j in jobs if j['plan'] and 'error' in j['plan']]
+        for j in bad[:5]:
+            print(f"error: burst {j['burst']}: {j['plan']['error']}", file=sys.stderr)
+        print(f'{d}: Burst Registration {len(jobs)} bursts in {time.time() - t0:.1f} s', file=sys.stderr)
 
     # ---- re-analyse cached rows of a removed box backend or an older library model in the background ----
     def _stale(self, st):
@@ -2470,7 +2714,16 @@ class Store:
         print(f"{d}: re-analysing {len(todo)} cached frames with the {self.box['name']} box features", file=sys.stderr)
         try:
             pool = self._box_pool()
-            for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
+            for (p, s), r in zip(
+                todo,
+                pool.map(
+                    cr3compat.work,
+                    [p for p, _ in todo],
+                    [True] * len(todo),
+                    [blurmeter.ENABLED] * len(todo),
+                    chunksize=2,
+                ),
+            ):
                 if self.closing or st.get('cancel'):
                     break
                 with self.lock:
@@ -2553,8 +2806,19 @@ class Store:
         set_occ_reject(on)
         update_config(occluder_reject=subject_cpu.REJECT)
 
+    def set_blur(self, on):
+        """switch the Motion measurements (Blur Meter) on or off (kept in config.json). On: every open folder starts the
+        lazy fill of its rows that lack the readings (_blur_fill), the shown folder first because the page opened it last
+        is not known here, so all of them, one thread each. Off: the running fill stops and nothing is rated any more"""
+        set_blur_meter(on)
+        update_config(blur_meter=blurmeter.ENABLED)
+        if blurmeter.ENABLED:
+            for d, st in list(self.folders.items()):
+                if st.get('state') == 'done':
+                    threading.Thread(target=self._blur_fill, args=(d, st), daemon=True).start()
+
     def set_parts(self, on):
-        """switch the experimental Part Stage on or off (kept in config.json): its version is in the stamp of a
+        """switch the Part Stage on or off (kept in config.json): its version is in the stamp of a
         selection (tracked_stamp), so the selections made the other way are measured again when asked for"""
         set_parts(on)
         update_config(part_stage=parts.ENABLED)
@@ -2573,6 +2837,7 @@ class Store:
             rawgate.score_frames(
                 fr, uw[1] if uw else None
             )  # the merged p needs the burst focus score (es) of B.analyse
+            regdetail.apply(fr, self.rgd)  # Burst Registration's term on mg_p / mg_rank, complete bursts only
             rescore(fr)  # levels from the merged p (cpp rows) or the backend's own model
             B.verdicts(fr)  # level = fa_level
             bu = B.summarise(fr)
@@ -2751,6 +3016,7 @@ def frame_files(d, names):
 STORE = None
 RATES = None
 FUSION = None  # fusion_user.Store: the user's fusion weights (GET/POST /api/fusionweights)
+PAIRS = None  # pairs.Manager: Pair Rating's bursts and picks.csv (GET/POST /api/pair/*, page /pairs.html)
 CULL = None
 
 
@@ -2760,6 +3026,14 @@ TREE_SECONDS = 0.8  # time spent scanning per request,
 TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
+# the r values of GET /api/full: the RAW view, and the RAW view + view pass
+RAW_VIEWS = ('raw', 'rawv')
+RAWFULLS = LRUOnce(
+    4
+)  # the RAW-view JPEGs sent by GET /api/full?r=raw|rawv, keyed (sig, r): (bytes, fallback reason or ''); rendering has its own lock (rawrender.RENDER_LOCK)
+RAWPIX = LRUOnce(
+    2
+)  # the uncompressed RAW views sent by GET /api/full?r=raw|rawv&fmt=rgba, keyed (sig, r): (RGBA bytes, width, height) or None when the frame has no RAW view (about 179 MB each for 45 MP, so two); its own lock like RAWFULLS, rendering shares rawrender.RENDER_LOCK
 FULLS = LRUOnce(
     6
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
@@ -2775,6 +3049,8 @@ BLUR_LOCK = threading.Lock()
 IMG_ACTIVE = [0]
 IMG_ACTIVE_LOCK = threading.Lock()
 BLUR_YIELD_S = 1.5  # the longest a blur computation waits for the running image requests to finish
+ANCHORED = {}  # Registered follow: subject-anchored registrations (GET /api/lineup anchor=subj), key -> dict(state, rows, done, total); display only, in memory
+ANCHORED_MAX = 24  # kept registrations (oldest dropped)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
 MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
@@ -2788,14 +3064,14 @@ DEFOCUSVIEWS = LRU(12)  # Defocus map layers of the last frames (GET /api/defocu
 DV_V = 'dv4'  # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
 DV_FILES = 64
 TRACKS = LRU(8)  # burst subject tracks and their measurements (POST /api/track; display only)
-# one frame's track measurement by everything it depends on (track_burst's frame_key): Auto Seed measures its seed
+# one frame's track measurement by everything it depends on (track_burst's frame_key): AutoSubject measures its seed
 # frame for the page at once, and the burst track that follows finds that frame here instead of measuring it again
 FRAME_MEAS = LRU(64)
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
 MARKS_LOCK = threading.Lock()  # marks.json: the user's picks, rejects and heroes
-SUBJ_LEVELS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score levels that replace the box level
+SUBJ_LEVELS = ('sharp', 'likely', 'unsure')  # the Subject Score levels that replace the box level
 # threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
 TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
 MOTION_DECODE_JOBS = max(1, min(4, cpus.usable() // 2))  # threads decoding a Pan Diff window's frames
@@ -2896,7 +3172,7 @@ def tracked_stamp():
     except Exception as e:  # a broken module must not take the viewer down
         mods = (f'{type(e).__name__}', '')
     coef = json.dumps(
-        [cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY, cppmodel.T_UNSURE],
+        [cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY],
         sort_keys=True,
     )
     return '|'.join(
@@ -3182,7 +3458,7 @@ def _state_rel(p):
 
 
 def tracked_counts():
-    """-> (selections in tracked.json, of them picked by Auto Seed (ov['auto'], set by POST /api/track auto:true))"""
+    """-> (selections in tracked.json, of them picked by AutoSubject (ov['auto'], set by POST /api/track auto:true))"""
     n = auto = 0
     for bursts in tracked_load().values():
         for ov in bursts.values() if isinstance(bursts, dict) else ():
@@ -3259,17 +3535,17 @@ def caches_info():
         dict(
             id='tracks',
             name='Subject tracks',
-            what='Selected subjects per burst (T and Auto Seed) with their measurements. Reset: Auto Seed runs again on the '
+            what='Selected subjects per burst (T and AutoSubject) with their measurements. Reset: AutoSubject runs again on the '
             'bursts it had filled',
             where=f'{_state_rel(TRACKED_PATH)} and memory',
-            entries=f'{nt} selections ({na} Auto Seed, {nt - na} by hand), {len(TRACKS.d)} in memory',
+            entries=f'{nt} selections ({na} AutoSubject, {nt - na} by hand), {len(TRACKS.d)} in memory',
             bytes=tb,
             buttons=[
                 dict(
                     id='tracks_auto',
                     label='Automatic tracks',
-                    tip='Drop the selections Auto Seed made; your own T selections stay',
-                    confirm=f'Remove the {na} selections made by Auto Seed?\n\nYour own T selections stay. Auto Seed '
+                    tip='Drop the selections AutoSubject made; your own T selections stay',
+                    confirm=f'Remove the {na} selections made by AutoSubject?\n\nYour own T selections stay. AutoSubject '
                     'selects the subject of those bursts again.',
                 ),
                 dict(
@@ -3310,7 +3586,7 @@ def caches_reset(what, d=None):
         n = STORE.reset_focus(d)
         return f'focus results dropped, {len(n)} folder(s) analysed again' if n else 'focus results dropped'
     if what == 'previews':
-        for c in (THUMBS, PRVWS, FULLS, EXIFS):
+        for c in (THUMBS, PRVWS, FULLS, EXIFS, RAWPIX):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
@@ -3377,10 +3653,10 @@ def mask_cover(mask, box, k, af, scale=4):
 
 def track_candidates(p, nn, af=None, motion_blobs=False):
     """the subject candidates on frame p for seeding the burst tracker: with the neural networks on and a model
-    installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or Auto Seed), else none
+    installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or AutoSubject), else none
     -> ([{id, src, box (image px), conf, cls [, cover]}], error text or ''). With the AF box af and a segmentation
     model, cover is the share of the AF box covered by the candidate's instance mask (mask_cover; the mask itself
-    is never kept). motion_blobs (the experimental Motion overlay is on; the T press only, never Auto Seed): the
+    is never kept). motion_blobs (the experimental Motion overlay is on; the T press only, never AutoSubject): the
     Pan Diff blobs of the burst join the candidates as src 'motion'"""
     cands = []
 
@@ -3505,7 +3781,7 @@ def _box_rule(pool):
 
 
 def autoseed_pick(cands, af):
-    """Auto Seed's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
+    """AutoSubject's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
     with how, or None. Without an AF box, the most confident candidate. Else three rules, in this order:
     1. Mask (candidates with cover, the share of the AF box under their instance mask; segmentation model only):
        when one covers at least AUTOSEED_COVER_MIN, the best coverage wins; candidates within AUTOSEED_COVER_TIE of
@@ -3538,9 +3814,9 @@ def autoseed_pick(cands, af):
 
 
 def autoseed_order(n, start=0, share=0.3):
-    """Auto Seed's seed frames for a burst of n frames, in the order to try them -> list of frame indices. The
+    """AutoSubject's seed frames for a burst of n frames, in the order to try them -> list of frame indices. The
     first is start (the AF-box frame, the first frame by default); the rest are spread evenly through the burst.
-    The list holds max(1, ceil(share * n)) frames, so Auto Seed stops after that share of the burst at most"""
+    The list holds max(1, ceil(share * n)) frames, so AutoSubject stops after that share of the burst at most"""
     if n <= 0:
         return []
     start = min(max(int(start), 0), n - 1)
@@ -3631,7 +3907,7 @@ def tracked_overlay(out, burst, fmap):
 def selected_frame(p, auto=True, tracked=None):
     """(the frame's entry of its burst's applied subject selection [p, level, rank, n, how, box, af_level, af_p,
     subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
-    auto=False: an automatic selection (Auto Seed) counts as none, for the AF box mode, where only a selection
+    auto=False: an automatic selection (AutoSubject) counts as none, for the AF box mode, where only a selection
     made with T replaces the AF box. tracked: the already loaded tracked.json (tracked_load()) of a caller that
     asks for many frames, so that the file is read once; None reads it"""
     d, name = os.path.dirname(p), os.path.basename(p)
@@ -3713,7 +3989,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)."""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; AutoSubject's picks only)."""
     t0 = time.perf_counter()
 
     def read(i):  # read on use: a burst's JPEGs are not all held in memory
@@ -3745,7 +4021,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         try:
             jpg, W, H = read(i)
             if nn and len(paths) == 1 and TRACK_MEASURE_JOBS > 1:
-                # one frame (Auto Seed's seed frame) has the pool to itself: the box measurement runs on a
+                # one frame (AutoSubject's seed frame) has the pool to itself: the box measurement runs on a
                 # second thread next to the subject's (they are independent; the subject's is dropped when
                 # the box measurement fails, as if it never ran)
                 fm = ex.submit(track.measure, paths[i], jpg, fr, box_i)
@@ -3793,7 +4069,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         if r.get('box') is None or not seed_cls or (nn and seed_cls[0] is None):
             return
         _, fk = frame_key(i, r['box'], seed_cls[0])
-        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (Auto Seed measured the seed frame)
+        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (AutoSubject measured the seed frame)
             spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0]))
 
     def run():
@@ -3904,6 +4180,127 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     )
 
 
+PAIR_SET_ENV = (
+    'MAGPIE_PAIR_SET'  # JSON file of bursts for Pair Rating: noise_bands.json's near_miss, or {"bursts": [...]}
+)
+
+
+def pair_set():
+    """the burst list Pair Rating offers besides the loaded folders: the file named by MAGPIE_PAIR_SET (default
+    <repo>/analysis-scripts/testsets/noise_bands.json when it exists), read as data (never imported): either
+    {"near_miss": {"bursts": [...]}} or {"bursts": [...]}; each burst is {id, iso?, frames: [{path, es_rel?}]} with
+    paths relative to MAGPIE_RAWS or absolute. -> list of dict(id, files, ref, iso)"""
+    p = os.environ.get(PAIR_SET_ENV, '').strip() or os.path.join(
+        HERE, 'analysis-scripts', 'testsets', 'noise_bands.json'
+    )
+    try:
+        with open(p, encoding='utf-8') as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return []
+    bl = (j.get('near_miss') or j).get('bursts') if isinstance(j, dict) else None
+    from field import paths as fpaths
+
+    root = str(fpaths.raws() or '')
+    out = []
+    for b in bl or []:
+        try:
+            fs = [x['path'] if os.path.isabs(x['path']) else os.path.join(root, x['path']) for x in b['frames']]
+            es = [x.get('es_rel') or 0 for x in b['frames']]
+            out.append(
+                dict(id=str(b['id']), files=fs, ref=int(max(range(len(fs)), key=lambda i: es[i])), iso=b.get('iso'))
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    return [b for b in out if all(os.path.isfile(x) for x in b['files'])]
+
+
+def pair_key(files):
+    """the key picks.csv files a burst under: the first frame's folder and file name (symbolic links resolved) and the
+    frame count -> str"""
+    real = os.path.realpath(files[0])
+    return f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
+
+
+PAIR_PART_V = 'pp1'  # version of the stored Pair Rating parts: bump when the choice of the boxes changes
+_PAIR_PARTS = {}  # 'path|size|mtime|version' -> dict(name -> box or None); the store is <state>/pair_parts.json
+_PAIR_PARTS_LOCK = threading.Lock()
+
+
+def _pair_parts_file():
+    return os.path.join(CACHE_DIR, 'pair_parts.json')
+
+
+def _pair_parts_load():
+    if _PAIR_PARTS:
+        return
+    try:
+        with open(_pair_parts_file(), encoding='utf-8') as f:
+            _PAIR_PARTS.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+
+
+def pair_cands(path):
+    """the parts of one frame Pair Rating can centre its crop on, computed once and stored: the first call for a file reads
+    the frame, runs the subject network and the Part Stage's models, and writes the result to <state>/pair_parts.json (key:
+    path, size, modification time, PAIR_PART_V and whether the subject network is installed); every later call, in any viewer run on that state folder, returns the
+    stored boxes, so an item always uses the same part, whether or not the networks are loaded at that moment. The AF box is
+    read from the file's maker notes, never from the viewer's own frame row, so the folder and the set routes agree.
+    -> dict(head, eye, zone, af): each a box (x0, y0, x1, y1) in JPEG px of the frame, or None when not found (no AF box:
+    all None). head, eye: the Part Stage's, on the subject the network finds around the AF box (whether or not the Detailed
+    switch is on); zone: the subject's Anchor Zone; af: the AF box. When the subject network is installed but does not
+    open, or a model run fails, this raises: nothing is stored and no weaker part stands in (a viewer without any network
+    installed gives the AF box, and that is stored too)."""
+    from field import meta as fmeta
+
+    st = os.stat(path)
+    key = f'{os.path.realpath(path)}|{st.st_size}|{int(st.st_mtime)}|{PAIR_PART_V}|{int(bool(subject.installed()))}'
+    with _PAIR_PARTS_LOCK:
+        _pair_parts_load()
+        got = _PAIR_PARTS.get(key)
+    if got is not None:
+        return {k: (tuple(v) if v else None) for k, v in got.items()}
+    jpg = full_bytes(path)
+    W, H, _ = tjdec.header(jpg)
+    e, _h, _j = fastframe._meta(path, os.path.basename(path), False)
+    boxes = fmeta.af_boxes(e, W, H)
+    mode, use, mbox = fastframe._use_box(boxes, frame._in_focus_points(e), W, H)
+    fr = dict(
+        af_mode=mode,
+        af_boxes=';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else '',
+        mbox=','.join(str(round(v)) for v in mbox) if mbox else '',
+        iso=e.get('ISO'),
+    )
+    box = parse_box(fr.get('af_boxes') or '') if fr.get('af_mode') == 'single' else parse_box(fr.get('mbox') or '')
+    out = dict(head=None, eye=None, zone=None, af=tuple(box) if box is not None else None)
+    if box is not None and subject.installed():
+        if not subject.available():  # opens the network now, or says it cannot
+            raise RuntimeError('the subject network is installed but does not open')
+        anchor = anchor_of(fr, box)
+        seg = subject.segment_box(jpg, box, W, H, None, anchor=anchor[0])
+        if seg is not None and seg.get('mask') is not None:
+            if parts.available() and seg.get('cls') is not None:
+                pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor[1] else None)
+                for nm, z in parts.zones(pr):
+                    if nm in ('eye', 'head'):
+                        out[nm] = tuple(z)
+            cols = frame.subject_sources(
+                jpg, box, seg, W, H, float(fr.get('iso') or math.nan), anchor=anchor[0] if anchor[1] else None
+            )
+            z = parse_box(cols.get('fa_sm_zone') or '')
+            if z is not None and z[2] - z[0] >= 32:
+                out['zone'] = tuple(z)
+    with _PAIR_PARTS_LOCK:
+        _PAIR_PARTS[key] = {k: (list(v) if v else None) for k, v in out.items()}
+        tmp = _pair_parts_file() + '.new'
+        os.makedirs(os.path.dirname(tmp), exist_ok=True)
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(_PAIR_PARTS, f)
+        os.replace(tmp, _pair_parts_file())
+    return out
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -3958,6 +4355,16 @@ class H(BaseHTTPRequestHandler):
                     'text/html; charset=utf-8',
                     'no-cache',
                 )
+            if u.path == '/weights.html':  # the Model Weights page (experimental; opened from the Settings)
+                return self.send(
+                    200, open(os.path.join(STATIC, 'weights.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
+                )
+            if u.path == '/pairs.html':  # Pair Rating (proposed): the pairwise sharpness comparison page
+                return self.send(
+                    200, open(os.path.join(STATIC, 'pairs.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
+                )
+            if u.path.startswith('/api/pair/'):
+                return self.get_pair(u.path[len('/api/pair/') :], q)
             if u.path.startswith('/icons/'):
                 # only files that sit directly in viewer/icons/ (the name may not contain a path separator)
                 name = u.path[len('/icons/') :]
@@ -3996,15 +4403,22 @@ class H(BaseHTTPRequestHandler):
                     total=st['total'],
                     err=st['err'],
                     rev=st['rev'],
+                    boot=BOOT,
                     det=dict(mode=STORE.det_mode, reason=STORE.det_off),
                     box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                out['rgd'] = dict(st.get('rgd') or dict(state='off', done=0, total=0))  # pass 2, in bursts
+                bf = st.get('blurfill')
+                out['bmeter'] = dict(
+                    on=blurmeter.ENABLED, fill=(bf['total'] - bf['done']) if bf else 0, total=bf['total'] if bf else 0
+                )
                 out['parts'] = dict(on=parts.ENABLED, ok=parts.available(), models=parts.installed())
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
+                fu = FUSION.active() if FUSION else None
                 out['levels'] = list(
-                    merged.LEVELS
-                )  # the Fusion Score's level cut-offs (sharp, likely, unsure) for the help text
+                    merged.cuts_of(fu[1] if fu else None)
+                )  # the level cut-offs in force (sharp, likely; below is unsure) for the help text: the set's own, else LEVELS
                 out['noise_max'] = merged.noise_max()  # the Noise Ceiling (fa_sn)
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
@@ -4015,7 +4429,6 @@ class H(BaseHTTPRequestHandler):
                         or f'ORF: display: camera JPEG; analysis: {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).',
                     )
                 out['nn'] = STORE.nn_state()
-                fu = FUSION.active() if FUSION else None
                 out['fusion'] = dict(active=fu[0] if fu else '', apply=bool(FUSION and FUSION.apply))
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -4050,6 +4463,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
+            if u.path == '/api/lineup':
+                return self.get_lineup(q)
             if u.path == '/api/blur':
                 return self.get_blur(q)
             if u.path == '/api/motion':
@@ -4081,10 +4496,16 @@ class H(BaseHTTPRequestHandler):
                 return self.json(RATES.tools())
             if u.path == '/api/fusionweights':
                 return self.get_fusionweights(q)
+            if u.path == '/api/weightsview':
+                return self.get_weightsview(q)
+            if u.path == '/api/weightsets':
+                return self.get_weightsets()
             if u.path == '/api/subjfallback':
                 return self.json(dict(on=subject_af_fallback()))
             if u.path == '/api/autoseedset':
                 return self.json(dict(on=auto_seed_setting()))
+            if u.path == '/api/blurmeter':
+                return self.json(dict(on=blurmeter.ENABLED))
             if u.path == '/api/marks':
                 return self.get_marks(q)
             if u.path == '/api/ratings':
@@ -4115,7 +4536,16 @@ class H(BaseHTTPRequestHandler):
                         return self.send(403, 'not under a root', 'text/plain')
                     s = sig(p)
                     # stable across restarts
-                    etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V).encode()).hexdigest()[:16]
+                    raw = q.get('r') if u.path == '/api/full' and q.get('r') in RAW_VIEWS else None
+                    # fmt=rgba: the RAW view as uncompressed pixels, for a browser on this computer only (179 MB per frame)
+                    want_px = bool(raw) and q.get('fmt') == 'rgba'
+                    px = want_px and self.local()
+                    etag = (
+                        '"%s"'
+                        % hashlib.sha1(
+                            (s + u.path + IMAGE_V + (raw or '') + ('rgba' if px else '')).encode()
+                        ).hexdigest()[:16]
+                    )
                     if etag in (self.headers.get('If-None-Match') or ''):
                         self.send_response(304)
                         self.send_header('ETag', etag)
@@ -4125,6 +4555,23 @@ class H(BaseHTTPRequestHandler):
                         body = THUMBS.get(s, lambda: thumb_bytes(p))
                     elif u.path == '/api/prvw':
                         body = PRVWS.get(s, lambda: preview_bytes(p))
+                    elif px and (pix := RAWPIX.get((s, raw), lambda: raw_full_rgba(p, raw == 'rawv'))):
+                        data, w, h = pix  # no-store: the browser must not keep 179 MB in its disk cache
+                        return self.send(
+                            200,
+                            data,
+                            'application/octet-stream',
+                            'no-store',
+                            etag,
+                            headers={'X-Pixel-Format': 'rgba', 'X-Image-Width': str(w), 'X-Image-Height': str(h)},
+                        )
+                    elif raw:  # the experimental RAW view: (JPEG bytes, why it is the camera JPEG instead or '')
+                        body, why = RAWFULLS.get((s, raw), lambda: raw_full(p, raw == 'rawv'))
+                        if why:  # a fallback is not cached by the browser: the page reads the header on each load
+                            return self.send(200, body, 'image/jpeg', 'no-store', None, headers={'X-Raw-Fallback': why})
+                        if want_px and not px:  # a client on another computer never gets the pixels: the JPEG, and why
+                            fb = {'X-Fmt-Fallback': 'uncompressed pixels are for this computer only'}
+                            return self.send(200, body, 'image/jpeg', 'no-store', etag, headers=fb)
                     else:
                         body = FULLS.get(s, lambda: display_bytes(p))
                     return self.send(200, body, 'image/jpeg', 'private, max-age=86400', etag)
@@ -4157,6 +4604,8 @@ class H(BaseHTTPRequestHandler):
             err = self.cross_site()
             if err:
                 return self.json(dict(error=err), 403)
+            if urlparse(self.path).path.startswith('/api/pair/'):
+                return self.post_pair(urlparse(self.path).path[len('/api/pair/') :])
             if urlparse(self.path).path in ('/api/cull', '/api/cull/pick', '/api/cull/forget'):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/cull/batch', '/api/cull/batch/cancel'):
@@ -4167,6 +4616,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_occluder()
             if urlparse(self.path).path == '/api/parts':
                 return self.post_parts()
+            if urlparse(self.path).path == '/api/blurmeter':
+                return self.post_blurmeter()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
             if urlparse(self.path).path == '/api/engine':
@@ -4175,6 +4626,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_ratetools()
             if urlparse(self.path).path == '/api/fusionweights':
                 return self.post_fusionweights()
+            if urlparse(self.path).path == '/api/weightsets':
+                return self.post_weightsets()
             if urlparse(self.path).path == '/api/subjfallback':
                 return self.post_subjfallback()
             if urlparse(self.path).path == '/api/autoseedset':
@@ -4292,6 +4745,8 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        if not blurmeter.ENABLED:
+            return self.json(dict(error='Motion measurements are off (Settings, Experimental)'), 409)
         want = 'subject' if q.get('src') == 'subject' else 'af'
         region, label = None, 'AF box'
         if want == 'subject':
@@ -4399,11 +4854,217 @@ class H(BaseHTTPRequestHandler):
                 out['stack'] = dict(error=f'{type(e).__name__}: {e}')
         return self.json(out)
 
+    def get_lineup(self, q):
+        """GET /api/lineup?d=FOLDER&file=NAME[&anchor=subj&c=FILE:CX:CY|...]: the registered crops of the burst that holds frame
+        NAME, for the page's Registered follow (display only). Returns dict(state, why, crop (side of the registered crop,
+        sensor px), ref (file of the reference or None), anchor ('af' or 'subj'), prog ([done, total] frames while a subject
+        registration runs, else None), frames): state is 'ok' (some frame is registered), 'pending' (the pass has not reached
+        the burst), 'off' (MAGPIE_RGD=0 or the library lacks the exports; why says which) or 'none' (the frame has no burst
+        mate). frames: one dict per frame of the burst in capture (file) order with file, state ('registered', 'unregistered',
+        'pending', 'off'), why, ref, x0, y0 (the registered crop's origin, sensor px), ix0, iy0 (the same in image px, the
+        page's frame), dx, dy (the shift of that crop against the reference's, sensor px), ncc, score, mg_p, level, gd_z,
+        x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The crops are those of the scoring
+        registration (anchor 'af': the reference's single AF box). With anchor=subj and c (the subject box centres of the
+        burst's frames in image px, FILE:CX:CY joined by |) and a subject centre for the scoring reference, the burst is
+        registered again with the reference crop centred on that subject (regdetail.register_anchored, once per burst and
+        anchor, kept in memory in ANCHORED, never in the scoring cache): the answer is the AF-box crops with prog set until it
+        is done, then the subject-anchored ones with anchor 'subj'. mg_p, level, x_rel and shift always come from the scoring"""
+        d = STORE.allowed(q.get('d'), want_dir=True)
+        name = q.get('file') or ''
+        if not d:
+            return self.json(dict(error='not under a root'), 403)
+        st = STORE.folders.get(d)
+        with STORE.lock:
+            fmap = dict(st['fmap']) if st and st.get('fmap') else {}
+            names = [os.path.basename(p) for p in st['paths']] if st else []
+            reg = dict(STORE.rgd)
+        me = fmap.get(name)
+        if me is None:
+            if name in names:  # in the listing, not scored yet: the first pass has not reached it
+                return self.json(
+                    dict(
+                        state='pending',
+                        why='the first pass has not reached this frame',
+                        crop=regdetail.CROP,
+                        ref=None,
+                        anchor='af',
+                        prog=None,
+                        frames=[],
+                    )
+                )
+            return self.json(dict(error='no such frame'), 404)
+        b = me.get('burst')
+        mates = [n for n in names if n in fmap and b is not None and fmap[n].get('burst') == b]
+        out = dict(state='none', why='', crop=regdetail.CROP, ref=None, anchor='af', prog=None, frames=[])
+        if not regdetail.enabled():
+            return self.json(dict(out, state='off', why=regdetail.why_off() or 'switched off (MAGPIE_RGD=0)'))
+        if len(mates) < 2:
+            return self.json(dict(out, why='a single frame, no burst'))
+        rows = []
+        for n in mates:
+            r = fmap[n]
+            e = reg.get(regdetail.key_of(os.path.join(d, n))) or {}
+            ds = regdetail.describe(r)
+
+            def num(v):
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    return None
+                return v if math.isfinite(v) else None
+
+            rows.append(
+                dict(
+                    file=n,
+                    state=ds['state'],
+                    why=ds['why'],
+                    ref=bool(ds['ref']),
+                    x0=e.get('x0') if ds['state'] == 'registered' else None,
+                    y0=e.get('y0') if ds['state'] == 'registered' else None,
+                    ncc=num(e.get('ncc')),
+                    score=num(e.get('score')),
+                    mg_p=num(r.get('mg_p')),
+                    level=r.get('level'),
+                    gd_z=ds['gd_z'],
+                    x_rel=ds['x_rel'],
+                    shift=ds['shift'],
+                    orient=r.get('Orientation') or '',
+                )
+            )
+        ref = next((r for r in rows if r['ref'] and r['x0'] is not None), None)
+        if ref is None:
+            pend = [r for r in rows if r['state'] == 'pending']
+            why = 'registration pending' if pend else next((r['why'] for r in rows if r['why']), 'no reference')
+            return self.json(dict(out, state='pending' if pend else 'none', why=why, frames=rows))
+        out.update(state='ok', ref=ref['file'], frames=rows)
+        cs = self.lineup_centres(q.get('c'))
+        if q.get('anchor') == 'subj' and ref['file'] in cs:
+            sub = self.lineup_anchored(d, st, rows, ref['file'], cs, fmap)
+            if sub and sub['state'] == 'running':
+                out['prog'] = [sub['done'], sub['total']]
+            elif sub and sub['state'] == 'done':
+                by = {r['file']: r for r in sub['rows']}
+                for r in rows:
+                    o = by.get(r['file'])
+                    if o:
+                        r.update(o)
+                out.update(anchor='subj', ref=sub['ref'])
+            elif sub:
+                out['why'] = sub['why']
+        ref = next((r for r in rows if r['file'] == out['ref']), ref)
+        for r in rows:
+            r['dx'] = r['x0'] - ref['x0'] if r['x0'] is not None else None
+            r['dy'] = r['y0'] - ref['y0'] if r['x0'] is not None else None
+            cl, ct = self.crop_offset(os.path.join(d, r['file']))
+            r['ix0'] = r['x0'] - cl if r['x0'] is not None and cl is not None else None
+            r['iy0'] = r['y0'] - ct if r['x0'] is not None and cl is not None else None
+        return self.json(out)
+
+    @staticmethod
+    def crop_offset(path):
+        """(left, top) of the CR3's JPEG-sized crop on the sensor, so that image px + this = sensor px; (None, None) when
+        the file cannot be read"""
+        try:
+            c = rawcrop.info(path, measure=False)['crop']
+            return int(c[0]), int(c[1])
+        except Exception:  # noqa: BLE001 - a bad file has no crop: the page shows it unregistered
+            return None, None
+
+    @staticmethod
+    def lineup_centres(s):
+        """the c parameter of GET /api/lineup, 'FILE:CX:CY|FILE:CX:CY|...' -> dict file -> (cx, cy) (finite floats only)"""
+        out = {}
+        for part in str(s or '').split('|'):
+            try:
+                f, x, y = part.rsplit(':', 2)
+                x, y = float(x), float(y)
+            except ValueError:
+                continue
+            if f and math.isfinite(x) and math.isfinite(y):
+                out[f] = (x, y)
+        return out
+
+    def lineup_anchored(self, d, st, rows, ref_file, cs, fmap):
+        """the subject-anchored registration of the burst whose lineup rows are rows (get_lineup): started in a thread on the
+        box pool when ANCHORED has none for this (folder, frames, reference anchor rounded to 16 px), else its state. cs: the
+        subject centres in image px; a frame without one is anchored on its single AF box. Returns dict(state 'running' |
+        'done' | 'error', done, total, why, ref (file), rows (dicts file, state, why, ref, x0, y0, ncc, score))"""
+        names = [r['file'] for r in rows]
+        try:
+            sigs = [regdetail.file_sig(os.path.join(d, n)) for n in names]
+        except OSError:
+            return None
+        cache = STORE._rgd_cache(d)
+        cache.load()
+        ent = {sg: e for b in cache.bursts.values() for sg, e in b.get('frames', {}).items()}
+        specs, kept = [], []
+        for n, sg in zip(names, sigs):
+            r, e = fmap[n], ent.get(sg)
+            if r.get('af_mode') != 'single' or e is None:
+                continue
+            a, bb = e.get('a'), e.get('b')
+            ok_ab = bool(
+                a is not None
+                and bb is not None
+                and math.isfinite(a)
+                and math.isfinite(bb)
+                and a >= 0
+                and a * 1000 + bb > 0
+            )
+            c = cs.get(n)
+            if c is None:
+                bx = parse_box(r.get('af_boxes'))
+                c = ((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2) if bx else None
+            p = r.get('mg_p_base', r.get('mg_p'))
+            p = float(p) if p is not None and math.isfinite(float(p)) else math.nan
+            specs.append((os.path.join(d, n), (float(a or 0), float(bb or 0)), c, p, ok_ab))
+            kept.append(n)
+        rc = cs[ref_file]
+        key = (d, tuple(sigs), round(rc[0] / 16), round(rc[1] / 16))
+        with STORE.lock:
+            sub = ANCHORED.get(key)
+            if sub is None:
+                sub = ANCHORED[key] = dict(state='running', done=0, total=len(specs), why='', ref=None, rows=[])
+                while len(ANCHORED) > ANCHORED_MAX:
+                    ANCHORED.pop(next(iter(ANCHORED)))
+                threading.Thread(target=self._lineup_anchor_run, args=(sub, specs, kept), daemon=True).start()
+            return dict(sub)
+
+    def _lineup_anchor_run(self, sub, specs, kept):
+        """thread body of lineup_anchored: register the burst on the subject and store the rows in sub"""
+
+        def prog(done, total):
+            sub['done'], sub['total'] = done, total
+
+        try:
+            res = regdetail.register_anchored(STORE._box_pool(), specs, prog)
+            if 'error' in res:
+                sub.update(state='error', why='subject registration: ' + res['error'])
+                return
+            rows = []
+            for k, (n, e) in enumerate(zip(kept, res['entries'])):
+                ok = bool(e.get('ok'))
+                rows.append(
+                    dict(
+                        file=n,
+                        state='registered' if ok else 'unregistered',
+                        why='' if ok else str(e.get('why') or 'not registered'),
+                        ref=k == res['ref'],
+                        x0=e.get('x0') if ok else None,
+                        y0=e.get('y0') if ok else None,
+                        ncc=e.get('ncc') if math.isfinite(e.get('ncc') or math.nan) else None,
+                        score=e.get('score') if math.isfinite(e.get('score') or math.nan) else None,
+                    )
+                )
+            sub.update(rows=rows, ref=kept[res['ref']], state='done')
+        except Exception as e:  # noqa: BLE001 - the page keeps the AF-box crops and says why
+            sub.update(state='error', why=f'subject registration: {type(e).__name__}: {e}')
+
     @staticmethod
     def motion_seeds(d, fmap, name):
         """the seed boxes (full px, up to motion.MAX_SEEDS) of the Pan Diff target tracks of a window whose first frame
         is `name` in folder d, from what the viewer already has cached, never from a new detection run: the subject
-        selected in the frame's burst (T or Auto Seed, tracked.json), else the boxes of the frame's own subject
+        selected in the frame's burst (T or AutoSubject, tracked.json), else the boxes of the frame's own subject
         column (the subject stage of the AF-box mode; a ';'-joined list when the cache holds several). [] when there
         is none: the library then picks its own seed (motion.track)"""
         sel, _ = selected_frame(os.path.join(d, name), True)
@@ -4534,7 +5195,7 @@ class H(BaseHTTPRequestHandler):
     @staticmethod
     def motion_cands(d, fmap, names):
         """-> (cands, source): per frame of names [] or [[x0, y0, x1, y1]] in full px, the viewer's own subject box:
-        the selection of the frame's burst (T or Auto Seed, tracked.json), else the first valid box of the frame's
+        the selection of the frame's burst (T or AutoSubject, tracked.json), else the first valid box of the frame's
         subj_box column; never a new detection run. source: 'selection' | 'subject' | ''"""
         cands, src = [], ''
         with TRACKED_LOCK:
@@ -4789,7 +5450,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_autoseed(self):
         """POST /api/autoseed {p}: seed a subject selection for the burst of frame p without a click (the page's
-        Subject mode; Auto Seed in docs/viewer/ALGORITHMS.md). Seed frame: p when it has a single AF box, else the
+        Subject mode; AutoSubject in docs/viewer/ALGORITHMS.md). Seed frame: p when it has a single AF box, else the
         burst's first frame with one, else the burst's first frame; when that frame has no candidates, further
         frames spread evenly through the burst are tried (autoseed_order), at most ceil(30%) of the burst, and the
         first frame with candidates is the seed (file). Candidates: the detector's whole-frame
@@ -4907,7 +5568,7 @@ class H(BaseHTTPRequestHandler):
         with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its level), next to the stored AF-box
-        result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
+        result. auto (true from AutoSubject) marks the stored selection as picked automatically and, for the combined
         tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a level or a cache.
         With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
         Subject-mode measurement (track_subject): the zone of Subject Tiles is scored with the Fusion Score (Subject
@@ -4959,7 +5620,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
-        merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: Auto Seed's picks only
+        merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: AutoSubject's picks only
         key = (
             tuple(sig(x) for x in paths),
             tuple(int(round(v)) for v in box),
@@ -4989,7 +5650,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='the frame has no burst yet'), 409)
         ov = tracked_overlay(out, b, fmap)
         if q.get('auto'):
-            ov['auto'] = True  # picked by Auto Seed, not by the user
+            ov['auto'] = True  # picked by AutoSubject, not by the user
         with TRACKED_LOCK:
             t = tracked_load()
             cur = tracked_folder(t, d)
@@ -5459,6 +6120,13 @@ class H(BaseHTTPRequestHandler):
             rawf, why = (None, got['error']) if 'error' in got else (got, None)
         uw = FUSION.active() if FUSION else None
         m = libview.merged_view(fr, row, rawf, why, uw[1] if uw else None)
+        if m:
+            # the Registered Green Detail step the stored mg_p carries: p_base is the model's, p the headline
+            g = regdetail.describe(fr)
+            m['rgd'], m['p_base'] = g, m['p']
+            if g['shift']:
+                m['logit'] += g['shift']
+                m['p'] = float(regdetail.apply_term(m['p_base'], g['x_rel']))
         return (
             (libview.clean(m), None)
             if m
@@ -5696,14 +6364,368 @@ class H(BaseHTTPRequestHandler):
         saved = ''
         if b is not None:
             cur = FUSION.current()
-            saved = FUSION.put(b)['id'] if not cur or cur['b'] != b else ''
+            keep = (
+                {k: cur[k] for k in fusion_user.ext_keys(cur) if k != 'name'} if cur else {}
+            )  # the page's extras stay
+            saved = FUSION.put(b, keep)['id'] if not cur or cur['b'] != b else ''
         if 'apply' in q:
             FUSION.set_apply(q['apply'])
-        if FUSION.active() != before:  # levels follow: every loaded folder is scored again from its stored features
-            with STORE.lock:
-                for st in STORE.folders.values():
-                    st['dirty'] = True
+        self.fusion_changed(before)
         return self.get_fusionweights({}, saved)
+
+    @staticmethod
+    def fusion_changed(before):
+        """after a change of the user's weights: when the set in force differs from `before` (FUSION.active()), every loaded
+        folder is scored again from its stored features (levels, ranking and filters follow); True when it did"""
+        if FUSION.active() == before:
+            return False
+        with STORE.lock:
+            for st in STORE.folders.values():
+                st['dirty'] = True
+        return True
+
+    def get_weightsets(self, saved=''):
+        """GET /api/weightsets: the user's weight sets (field/fusion_user.py) for the Model Weights page. -> dict(model
+        (merged.MODEL_V), apply, active (the id in force or ''), sel (the selected id, in force while apply is on), saved
+        (the id a POST just saved, else ''), sets (all sets, newest first: id, t, name, b, w, c, n, cuts), old (sets of an
+        older weight-set model, not applied)). Read only"""
+        cur = FUSION.current()
+        act = FUSION.active()
+        with FUSION.lock:
+            sets = [dict(x) for x in FUSION.sets[::-1]]
+        return self.json(
+            libview.clean(
+                dict(
+                    model=merged.MODEL_V,
+                    apply=FUSION.apply,
+                    active=act[0] if act else '',
+                    sel=cur['id'] if cur else '',
+                    saved=saved,
+                    sets=sets,
+                    old=FUSION.old,
+                )
+            )
+        )
+
+    def post_weightsets(self):
+        """POST /api/weightsets {op: 'save' | 'select' | 'fitted' | 'delete', ...}. save: {b: [4 balances], name, w {input:
+        log2 multiplier}, c, n (noise prior, 1 + n), h (box weight at high noise, 1 + h), cuts [sharp, likely] (a third value is accepted and ignored), apply (default false)} stores a new named set; it is selected unless Apply is on and apply is not true (then the set in force stays)
+        (an identical set is not stored again); select: {id} puts that set in force (Apply on); fitted: Apply off, the
+        fitted model scores again; delete: {id}. A change of the set in force marks every loaded folder for a re-score
+        from the stored features. -> GET /api/weightsets, with saved"""
+        n = self.clen(8192)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        op = q.get('op') if isinstance(q, dict) else None
+        before = FUSION.active()
+        saved = ''
+        if op == 'save':
+            b = fusion_user.clean_b(q.get('b'))
+            ext = fusion_user.clean_ext({k: q.get(k) for k in ('name', 'w', 'c', 'n', 'h', 'cuts')})
+            if b is None or ext is None:
+                return self.json(
+                    dict(error='bad set: b needs four numbers; w, c, n, cuts out of range or malformed'), 400
+                )
+            saved = FUSION.put(b, ext, keep=q.get('apply') is not True)['id']
+            if q.get('apply') is True:
+                FUSION.set_apply(True)
+        elif op == 'select':
+            if not isinstance(q.get('id'), str) or not FUSION.select(q['id']):
+                return self.json(dict(error='no such set'), 404)
+            FUSION.set_apply(True)
+        elif op == 'fitted':
+            FUSION.set_apply(False)
+        elif op == 'delete':
+            if not isinstance(q.get('id'), str) or not FUSION.delete(q['id']):
+                return self.json(dict(error='no such set'), 404)
+        else:
+            return self.json(dict(error='op must be save, select, fitted or delete'), 400)
+        self.fusion_changed(before)
+        return self.get_weightsets(saved)
+
+    def get_pair(self, what, q):
+        """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
+        status?k=ID, next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
+        lossless PNG; header X-Render-Ms), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
+        opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
+        the rating page holds a file name"""
+        if what == 'sets':
+            fol = []
+            with STORE.lock:
+                for d, st in STORE.folders.items():
+                    bl = st.get('bursts') or []
+                    if bl:
+                        fol.append(
+                            dict(
+                                dir=d,
+                                name=os.path.basename(d),
+                                bursts=[dict(burst=b['burst'], n=b['n']) for b in bl],
+                            )
+                        )
+            ps = pair_set()
+            return self.json(
+                dict(
+                    near_miss=[
+                        dict(
+                            id=b['id'],
+                            n=len(b['files']),
+                            iso=b.get('iso'),
+                            picks=PAIRS.judged(pair_key(b['files'])),
+                            ratable=not PAIRS.unratable(pair_key(b['files'])),
+                        )
+                        for b in ps
+                    ],
+                    folders=fol,
+                    pipeline=pairs.VERSION,
+                    cs=pairs.CS,
+                )
+            )
+        if what == 'status':
+            return self.json(PAIRS.status(q.get('k', '')))
+        if what == 'next':
+            r = PAIRS.next(q.get('k', ''))
+            return self.json(r, 404 if 'error' in r else 200)
+        if what == 'img':
+            try:
+                got = PAIRS.image(q.get('t', ''))
+            except Exception as e:
+                return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
+            if got is None:
+                return self.send(404, b'stale', 'text/plain')
+            png, ms = got
+            return self.send(200, png, 'image/png', 'no-store', headers={'X-Render-Ms': '%.0f' % ms})
+        if what == 'fit':
+            if q.get('format') == 'csv':
+                t = PAIRS.fit_csv(q.get('k', ''))
+                if t is None:
+                    return self.json(dict(error='burst not ready'), 404)
+                return self.send(
+                    200,
+                    t,
+                    'text/csv; charset=utf-8',
+                    'no-store',
+                    headers={'Content-Disposition': 'attachment; filename="pair-fit.csv"'},
+                )
+            r = PAIRS.fit(q.get('k', ''), q.get('names') == '1')
+            return self.json(r, 404 if 'error' in r else 200)
+        return self.json(dict(error='unknown'), 404)
+
+    def post_pair(self, what):
+        """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
+        not ratable, or rate it anyway)"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        if what == 'pick':
+            r = PAIRS.pick(
+                str(q.get('k')),
+                str(q.get('t')),
+                str(q.get('side')),
+                q.get('ms') if isinstance(q.get('ms'), (int, float)) else 0,
+            )
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'undo':
+            r = PAIRS.undo(str(q.get('k')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'motion':  # mark (or unmark) the frame on one side of the pending pair as motion blur
+            r = PAIRS.motion(str(q.get('k')), str(q.get('t')), str(q.get('side')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what in ('skip', 'go'):  # after a failed calibration: skip the burst (not ratable) or rate it anyway
+            r = PAIRS.skip(str(q.get('k'))) if what == 'skip' else PAIRS.go_on(str(q.get('k')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what != 'open':
+            return self.json(dict(error='unknown'), 404)
+        if q.get('src') == 'set':
+            b = next((x for x in pair_set() if x['id'] == q.get('id')), None)
+            if b is None:
+                return self.json(dict(error='unknown burst'), 404)
+            files, ref, label = b['files'], b['ref'], b['id']
+        else:
+            d = STORE.allowed(q.get('d'), want_dir=True)
+            st = STORE.folders.get(d) if d else None
+            if not st or not st.get('fmap'):
+                return self.json(dict(error='the folder is not loaded'), 404)
+            with STORE.lock:
+                fmap, order = dict(st['fmap']), list(st['forder'])
+                bm = {b['burst']: b for b in st.get('bursts') or []}
+            names = [x for x in order if x in fmap and str(fmap[x].get('burst')) == str(q.get('burst'))]
+            if not names:
+                return self.json(dict(error='unknown burst'), 404)
+            files = [os.path.join(d, x) for x in names]
+            best = (bm.get(int(q.get('burst'))) or {}).get('best') if str(q.get('burst')).isdigit() else None
+            ref = names.index(best) if best in names else len(names) // 2
+            label = f'{os.path.basename(d)} burst {q.get("burst")}'
+        if len(files) < 2:
+            return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
+        key = pair_key(files)
+        b = PAIRS.open(key, label, files, ref, pair_cands)
+        return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
+
+    def get_weightsview(self, q):
+        """GET /api/weightsview?p=FILE[&rmode=box|sub]: the Model Weights page's data for the burst of FILE (read only, nothing
+        is stored). -> dict(file, burst, model, consts (the fitted constants: MAIN, J5, levels, noise_max, band edges, the
+        slider ranges, the input groups and labels), limits (the Blur Scale's Sharp / Slight / Soft limits, px), active
+        (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, rb_sn, level
+        (the viewer's own, under the set in force), mg_p (its stored p), rank_only (the level is withheld: noedge /
+        overnoise / nodata, p is the burst-rank p), feats (the model inputs, or None), rgd (regdetail.describe: the Registered Green Detail step, added by the page to both p), fitted and mine (merged.explain under
+        the fitted weights and under the set in force: p, logit, terms with value, z, w, w0, term; noise; intercept), blur
+        (dict(px the Edge Width blur disc diameter 4 sigma, state, eff the limits with this frame's Airy width added, airy))
+        , subject (dict(p, level, how_p, model, why, feats or None (inputs, present for a selection measured since this page
+        existed), fitted, mine, uses) or None), uses ('box' | 'subject': the p the viewer shows in rmode)], tracked (the
+        burst's subject selection: auto, stale, key, time) or None)"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        d, name = os.path.dirname(p), os.path.basename(p)
+        st = STORE.folders.get(d)
+        if not st or not st.get('fmap'):
+            return self.json(dict(error='the folder is not loaded'), 404)
+        with STORE.lock:
+            fmap, paths, sigs, order = dict(st['fmap']), list(st['paths']), list(st['sigs_now']), list(st['forder'])
+        f0 = fmap.get(name)
+        if not f0:
+            return self.json(dict(error='the frame is not scored yet'), 404)
+        burst = f0.get('burst')
+        names = [n for n in order if n in fmap and fmap[n].get('burst') == burst] if burst is not None else [name]
+        sig_of = {os.path.basename(x): sg for x, sg in zip(paths, sigs)}
+        act = FUSION.active()
+        uw = act[1] if act else None
+        sub_mode = q.get('rmode') == 'sub'
+        with TRACKED_LOCK:
+            ov = tracked_folder(tracked_load(), d).get(str(burst)) if burst is not None else None
+        lim = SCALE.settings()['limits']
+        short = lambda m: dict(
+            model=m['model'],
+            p=m['p'],
+            logit=m['logit'],
+            intercept=m['intercept'],
+            terms=m['terms'],
+            noise=m['noise'],
+        )
+        frames = []
+        for n in names:
+            f = fmap[n]
+            with STORE.lock:
+                row = dict(STORE.cache.get(sig_of.get(n)) or {})
+            r = {**f, **row, 'raw_a_used': f.get('raw_a_used'), 'raw_step': f.get('raw_step')}
+            feats, rawf, why = rawgate.merged_inputs(r)
+            rank_only = feats is None
+            if rank_only:
+                feats = rawgate.rank_inputs(r)
+            e = dict(
+                file=n,
+                iso=fnum(f.get('iso')),
+                rb_sn=fnum(f.get('rb_noise_sigma')),
+                level=f.get('level'),
+                mg_p=fnum(f.get('mg_p')),
+                af_mode=f.get('af_mode'),
+                rank_only=rank_only,
+                rgd=regdetail.describe(f),
+                why=why or f.get('mg_why') or '',
+                feats=feats,
+                fitted=short(merged.explain(feats)) if feats else None,
+                mine=short(merged.explain(feats, uw)) if feats and uw is not None else None,
+            )
+            e['blur'] = None
+            try:
+                pitch, _ = SCALE.pitch(os.path.join(d, n), f)
+                op = blurscale.optics(f, lim, pitch)
+                s = fnum(f.get('raw_ew_s'))
+                e['blur'] = dict(
+                    px=4.0 * s if f.get('raw_ew_state') == 'edge' and math.isfinite(s) and s > 0 else None,
+                    state=f.get('raw_ew_state'),
+                    eff=op['eff_px'],
+                    airy=op['airy_px'],
+                )
+            except Exception as ex:  # a frame without a pixel pitch or optics keeps the page working
+                e['blur'] = dict(px=None, state=f.get('raw_ew_state'), eff=list(lim), airy=None, why=str(ex))
+            ent = ((ov or {}).get('frames') or {}).get(n)
+            sj = ent[8] if ent and ent[8] else None
+            uses = 'box'
+            if ent and ent[5] is not None and (sub_mode or not ov.get('auto')):
+                uses = 'subject'
+            e['uses'] = uses
+            e['subject'] = None
+            if ent and ent[5] is not None:
+                fu = (sj or {}).get('fusion') or {}
+                sf = (
+                    dict(
+                        fa_p=fu.get('fa_sm_fa_p'),
+                        fa_tile75=fu.get('fa_sm_fa_tile75'),
+                        rb_sn=fu.get('fa_sm_rb_sn'),
+                        lum_r2post=fu.get('fa_sm_lum_r2post'),
+                        lum_z2_log10=fu.get('fa_sm_lum_z2_log10'),
+                        x_E=fu.get('fa_sm_x_E'),
+                    )
+                    if 'fa_sm_fa_tile75' in fu
+                    else None
+                )
+                if sf is not None and merged.no_edge(sf):
+                    sf = None
+                e['subject'] = dict(
+                    p=ent[0],
+                    level=ent[1],
+                    how_p=(sj or {}).get('how_p'),
+                    model=fu.get('fa_sm_mg_model'),
+                    why=fu.get('fa_sm_mg_why') or '',
+                    feats=sf,
+                    fitted=short(merged.explain(sf)) if sf else None,
+                    mine=short(merged.explain(sf, uw)) if sf and uw is not None else None,
+                )
+            frames.append(e)
+        cur = FUSION.current()
+        main = dict(
+            merged.MAIN, terms=[dict(zip(('name', 'w', 'wl', 'median', 'mu', 'sd'), t)) for t in merged.MAIN['terms']]
+        )
+        j5 = dict(merged.J5, terms=[dict(zip(('name', 'w', 'median', 'mu', 'sd'), t)) for t in merged.J5['terms']])
+        consts = dict(
+            model=merged.MODEL_V,
+            main=main,
+            j5=j5,
+            levels=list(merged.LEVELS),
+            noise_max=merged.noise_max(),
+            band_edges=merged.band_edges(),
+            band_centres=merged.band_centres(),
+            n_bands=merged.N_BANDS,
+            ranges=dict(b=merged.B_MAX, w=merged.W_MAX, c=merged.C_MAX, n=merged.N_MAX, h=merged.H_MAX),
+            group=merged.GROUP,
+            labels={k: v[0] for k, v in fusion_user.LABELS.items()},
+        )
+        return self.json(
+            libview.clean(
+                dict(
+                    file=name,
+                    burst=burst,
+                    consts=consts,
+                    limits=list(lim),
+                    active=act[0] if act else '',
+                    apply=FUSION.apply,
+                    sel=cur,
+                    frames=frames,
+                    tracked=(
+                        dict(
+                            auto=bool(ov.get('auto')),
+                            stale=bool(ov.get('stale')),
+                            key=ov.get('key'),
+                            time=ov.get('time'),
+                        )
+                        if ov
+                        else None
+                    ),
+                )
+            )
+        )
 
     def post_ratetools(self):
         """POST /api/ratetools {on}: switch the Rating tools setting of the page on or off (config.json
@@ -5736,7 +6758,7 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(ok=True, on=subject_af_fallback()))
 
     def post_autoseedset(self):
-        """POST /api/autoseedset {on}: switch Auto Seed (the Subject mode selecting a subject in every burst by itself) on or
+        """POST /api/autoseedset {on}: switch AutoSubject (the Subject mode selecting a subject in every burst by itself) on or
         off (config.json auto_seed). The page starts or cancels its queue; nothing cached changes"""
         n = self.clen(4096)
         if n is None:
@@ -5764,8 +6786,22 @@ class H(BaseHTTPRequestHandler):
         STORE.set_occ(q['on'])
         return self.json(dict(ok=True, on=subject_cpu.REJECT))
 
+    def post_blurmeter(self):
+        """POST /api/blurmeter {on}: switch the experimental Motion measurements (the Blur Meter) on or off"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        STORE.set_blur(q['on'])
+        return self.json(dict(ok=True, on=blurmeter.ENABLED))
+
     def post_parts(self):
-        """POST /api/parts {on}: switch the experimental Part Stage (eye, head, body of the subject) on or off; 409 when
+        """POST /api/parts {on}: switch the Part Stage (eye, head, body of the subject) on or off; 409 when
         it is asked on and cannot run here (no onnxruntime or no part model in the models folder)"""
         n = self.clen(4096)
         if n is None:
@@ -6024,7 +7060,7 @@ def lan_ip():
 
 
 def main():
-    global STORE, RATES, CULL, FUSION
+    global STORE, RATES, CULL, FUSION, PAIRS
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument(
@@ -6158,6 +7194,7 @@ def main():
     # HTTP and measuring threads keep running while a frame is on the GPU (field/det_backend.serve_in_process)
     det_backend.serve_child = True
     FUSION = fusion_user.Store(os.path.join(CACHE_DIR, fusion_user.FILE))
+    PAIRS = pairs.Manager(CACHE_DIR)
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))

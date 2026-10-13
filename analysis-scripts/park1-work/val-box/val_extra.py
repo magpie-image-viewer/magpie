@@ -23,7 +23,7 @@ def box(s):
 
 ims = []
 for d, f, b in [(r.dir0, r.file0, r.boxes0), (r.dir, r.file, r.af_boxes)]:
-    im = Image.open(io.BytesIO(af_bird.read_cr3(f'{PATHS.RAWS}/park1/%s/%s' % (d, f))[1])).convert('RGB')
+    im = Image.open(io.BytesIO(af_bird.read_cr3(f'{PATHS.RAWS}/shoots/park1/%s/%s' % (d, f))[1])).convert('RGB')
     bb = box(b)
     cx, cy = (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2
     S = int(sys.argv[2]) if len(sys.argv) > 2 else 4000

@@ -41,6 +41,12 @@ rounds 1-2 336 shown plus 24 excluded, round 3 119, round 4 104, round 5 183, ro
 
 ## Page
 
+- Every image URL carries the round's build token (`config.json` `build`, the round name and its build time) and images are
+  served `no-cache`: rounds name their crops alike (`img/<n>_x.jpg`), so without the token a phone that rated one round
+  on an address and port showed that round's cached crops in the next one there.
+- Area (button, key `z`, remembered per browser) shows the measured area: the zone, or the item's `areas` (rows may pass
+  `(x0, y0, x1, y1, kind)` boxes in the stored frame; kind `measure` is drawn yellow with the rest of the crop dimmed,
+  `af` is the AF box in red). Policy `subject` without `areas` has no area.
 - Default view fits the whole AF zone plus `fit_margin` px of context; the scale is shown (`Fit 30 %`, `200 %`). Upscaling
   is pixelated, downscaling is smooth. `view = "100"` keeps the fixed 100 % policy.
 - Pinch zooms, double-tap cycles fit, then the config `levels` (default 100 % and 200 %), then fit. One finger pans when

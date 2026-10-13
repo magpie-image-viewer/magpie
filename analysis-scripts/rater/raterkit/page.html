@@ -31,7 +31,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.
 #mark b+b{left:-1px;top:-30px;width:2px;height:60px;background:linear-gradient(180deg,#ffd400 0 12px,transparent 12px 48px,#ffd400 48px 60px)}
 #mark u{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#ffd400;box-shadow:0 0 0 1px #000}
 #crop.up,#hl.up{image-rendering:pixelated}
-#zone{position:absolute;pointer-events:none;outline:1px solid #ffe600;box-shadow:0 0 0 2px #000}  /* the 1 px line lies outside the AF zone pixels; the black ring outside it keeps it visible on bright detail */
+#zone{position:absolute;pointer-events:none;outline:1px solid #ffe600;box-shadow:0 0 0 2px #000}
+.area{position:absolute;pointer-events:none;display:none}
+.area.measure{outline:2px solid #ffe600;box-shadow:0 0 0 2px #000,0 0 0 100vmax rgba(0,0,0,.55)}  /* Area on: the measured area, the rest dimmed */
+.area.af{outline:2px solid #ff3b30;box-shadow:0 0 0 2px #000}  /* the 1 px line lies outside the AF zone pixels; the black ring outside it keeps it visible on bright detail */
 #status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding:2px 0}
 #cards{display:grid;gap:5px;padding-bottom:5px}
 #cards:empty{display:none}
@@ -61,7 +64,7 @@ button:disabled{opacity:.35}
 <body><div id="app">
   <div id="top"><span id="scale"></span><b id="pos"></b></div>
   <div id="instr"></div>
-  <div id="stage"><img id="crop" alt=""><img id="hl" alt=""><div id="zone"></div><div id="mark"><i></i><b></b><b></b><u></u></div></div>
+  <div id="stage"><img id="crop" alt=""><img id="hl" alt=""><div id="zone"></div><div id="areas"></div><div id="mark"><i></i><b></b><b></b><u></u></div></div>
   <div id="status"></div>
   <div id="cards"></div>
   <div id="info"></div>
@@ -69,7 +72,7 @@ button:disabled{opacity:.35}
   <div id="btns2"></div>
 </div>
 <script>
-let cfg={},items=[],cur=0,busy=false,hlOn=true;const picks={};
+let cfg={},items=[],cur=0,busy=false,hlOn=true,B='';const picks={};  // B: '?b=<build>' on every image URL (config.json build)
 const $=id=>document.getElementById(id);
 let mark=null,tapTimer=0;  // tap mode: the marker of the current item {x, y, z} in crop px and the scale it was tapped at; the saved taps
 const taps={};
@@ -97,6 +100,7 @@ function setup(){
   const add=(id,text,fn,tip)=>{const e=mk('button','',text);e.id=id;e.onclick=fn;e.title=tip;side.appendChild(e);return e;};
   if(cfg.skip)add('b_skip','Skip',()=>pick('skip'),'Skip (0)');
   if(cfg.highlight&&cfg.highlight.label){hlOn=cfg.highlight.default_on!==false;add('b_hl',cfg.highlight.label,toggleHl,cfg.highlight.label+' ('+cfg.highlight.hotkey+')');}
+  add('b_area','Area',toggleArea,'Show the measured area: the rest is dimmed; the AF box in red (z)');
   add('b_fit','Fit',()=>toFit(),'Fit the zone (f)');
   add('b_undo','Undo',undo,'Undo (u)');
 }
@@ -114,11 +118,20 @@ function clampView(){  // keep at least 64 css px of the crop inside the stage
   V.tx=Math.min(st.clientWidth-k,Math.max(k-x.size[0]*V.s,V.tx));V.ty=Math.min(st.clientHeight-k,Math.max(k-x.size[1]*V.s,V.ty));
 }
 function atFit(){return Math.abs(V.s-V.fit)<=V.fit*0.002;}
+// Area toggle (z): the measured area of the item (x.m), remembered per browser
+let areaOn=false;try{areaOn=localStorage.getItem('rk_area')==='1';}catch(e){}
+function toggleArea(){areaOn=!areaOn;try{localStorage.setItem('rk_area',areaOn?'1':'0');}catch(e){}paint();}
 function paint(){
   const x=items[cur].x,im=$('crop'),h=$('hl'),z=$('zone');
   for(const e of [im,h]){e.style.width=x.size[0]*V.s+'px';e.style.height=x.size[1]*V.s+'px';e.style.left=V.tx+'px';e.style.top=V.ty+'px';e.classList.toggle('up',V.s>1.0001);}
   z.style.left=V.tx+x.zone[0]*V.s+'px';z.style.top=V.ty+x.zone[1]*V.s+'px';z.style.width=x.zone[2]*V.s+'px';z.style.height=x.zone[3]*V.s+'px';
-  z.style.display=isTap()?'none':'block';
+  z.style.display=isTap()||areaOn||cfg.crop_policy==='subject'?'none':'block';
+  const ar=$('areas'),ms=(areaOn&&x.m)||[];
+  while(ar.children.length<ms.length)ar.appendChild(mk('div','area'));
+  [...ar.children].forEach((e,i)=>{const a=ms[i];if(!a){e.style.display='none';return;}
+    e.className='area '+(a[4]==='af'?'af':'measure');e.style.display='block';
+    e.style.left=V.tx+a[0]*V.s+'px';e.style.top=V.ty+a[1]*V.s+'px';e.style.width=a[2]*V.s+'px';e.style.height=a[3]*V.s+'px';});
+  $('b_area')?.classList.toggle('on',areaOn);
   const mk_=$('mark');
   if(isTap()&&mark){mk_.style.display='block';mk_.style.left=V.tx+mark.x*V.s+'px';mk_.style.top=V.ty+mark.y*V.s+'px';}else mk_.style.display='none';
   $('scale').textContent=(atFit()?'Fit ':'')+Math.round(V.s*100)+' %';
@@ -135,7 +148,7 @@ function cycle(px,py){  // double-tap: fit -> levels -> fit
 function setHl(){
   const it=items[cur],h=$('hl');
   h.style.display=(it.h&&hlOn)?'block':'none';
-  if(it.h)h.src='img/'+cur+'_h.png';
+  if(it.h)h.src='img/'+cur+'_h.png'+B;
   const b=$('b_hl');if(b){b.disabled=!it.h;b.classList.toggle('on',!!it.h&&hlOn);}
 }
 function toggleHl(){if(!items[cur].h)return;hlOn=!hlOn;setHl();}
@@ -145,12 +158,12 @@ function render(){
   clearTimeout(tapTimer);  // a pending tap belongs to the item it was made on
   const it=items[cur];
   $('pos').textContent=`${cur+1} / ${items.length}`;
-  $('crop').src='img/'+cur+'_x.jpg';
+  $('crop').src='img/'+cur+'_x.jpg'+B;
   const sv=taps[cur];mark=sv?{x:sv[0],y:sv[1],z:sv[2]}:null;  // the saved tap, if any
   initView();setHl();
   cfg.cards.forEach((c,i)=>{
     const d=it.cards[i],e=$('b_'+c.key),im=e.querySelector('img');
-    if(d.img){im.src='img/'+cur+'_c'+c.key+'.jpg';im.style.display='block';}else{im.removeAttribute('src');im.style.display='none';}
+    if(d.img){im.src='img/'+cur+'_c'+c.key+'.jpg'+B;im.style.display='block';}else{im.removeAttribute('src');im.style.display='none';}
     e.querySelector('.v').textContent=d.value;
     const w=e.querySelector('.w');w.textContent=d.verdict;w.className='w v-'+String(d.verdict).toLowerCase().replace(/[^a-z0-9]/g,'');
     e.querySelector('.s').textContent=d.sub;
@@ -265,13 +278,14 @@ document.addEventListener('keydown',e=>{
   else if(k==='u')undo();else if(k==='f')toFit();
   else if(k==='0'&&cfg.skip)pick('skip');
   else if(cfg.highlight&&k===cfg.highlight.hotkey)toggleHl();
+  else if(k==='z')toggleArea();
   else{
     const b=(cfg.buttons||[]).find(b=>b.hotkey===k)||(cfg.cards||[]).find(c=>c.hotkey===k);
     if(b)pick(b.value!==undefined?b.value:b.key);
   }
 });
 Promise.all([fetch('config.json').then(r=>r.json()),fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json()),fetch('api/taps').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([c,j,p,tp])=>{
-  cfg=c;items=j.items;Object.assign(picks,p);Object.assign(taps,tp);setup();
+  cfg=c;items=j.items;B=c.build?'?b='+encodeURIComponent(c.build):'';Object.assign(picks,p);Object.assign(taps,tp);setup();
   const first=items.findIndex((_,i)=>picks[i]===undefined);cur=first<0?0:first;
   const h=parseInt(location.hash.slice(1),10);if(h>=1&&h<=items.length)cur=h-1;  // #N opens item N (1-based)
   render();

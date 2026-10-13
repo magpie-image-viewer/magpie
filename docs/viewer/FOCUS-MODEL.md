@@ -109,8 +109,7 @@ Levels (`LEVELS`, `level`, `classify`):
 |---|---|---|
 | `sharp` | `p ≥ 0.80` | 89 % (85 to 96 % in every ISO band) |
 | `likely` | `0.50 ≤ p < 0.80` | 68 % |
-| `unsure` | `0.20 ≤ p < 0.50` | 40 % |
-| `soft` | `p < 0.20` | 4 % |
+| `unsure` | `p < 0.50` | 40 % for 0.20 to 0.50, 4 % below 0.20 (measured before the soft level was dropped) |
 | `noedge` | `fa_tiles == 0` and `fa_hf` finite | |
 | `wrongpart` | a `sharp` or `likely` frame with `fa_obn ≥ 50` and `fa_ob ≥ 3.0`; only with `MAGPIE_WRONGPART=1` (off by default) | |
 | `nodata` | `p` is NaN for any other reason | |
@@ -343,7 +342,7 @@ Algorithm map names: Absolute Focus (the `fa4` stage), Subject Veto ([ALGORITHMS
 
 **Levels.**
 - With a bird boundary, `p_bird` alone decides: ≥ 0.8 *sharp*, ≥ 0.5 *likely*.
-- Below 0.5, a *sharp*/*likely* box becomes *wrongpart*: the box reads crisp, but the bird does not. Any other box takes `level(p_bird)`, which is *unsure* or *soft*.
+- Below 0.5, a *sharp*/*likely* box becomes *wrongpart*: the box reads crisp, but the bird does not. Any other box takes `level(p_bird)`, which is *unsure* (*soft* before 2026-10-15).
 - The viewer shows `p_bird` as p in that case.
 - **No-bird cap.** When the detector ran and found no bird near the box (`fa_s_conf` = 0), a *sharp*/*likely* box is capped at *unsure*. On the first 217 ratings every such pass was a hidden or missed bird: all 73 frames rated sharp had a detection, and 16 frames rated wrong part had none. The 31-frame check (below) weakened this: of 6 capped frames, 3 the user rated "no bird" and 3 sharp (R52_0732 in park1, R52_4757 and 6742 in field0925), so *unsure* is the honest level there, not a fail.
 - A bird with fewer than 50 boundary points keeps the box level.
@@ -428,7 +427,7 @@ The `cpp` box backend (`field/boxbackend.py`, [ARCHITECTURE.md](ARCHITECTURE.md#
 with `-0.96942` in place of the outline term when `ob_q25` was not measured, and no ISO term.
 
 - `es_c50` is the noise-corrected steepness of the edges that are coherent at the fine scale (fine detail), `es_n50` the same for edges coherent at the coarse scale (outlines). Their weights are almost exactly opposite, so p reads how much steeper the fine detail is than the outlines. Both are noise-corrected, which is why no ISO term is needed. `ob_q25` is the 25th percentile of the outline blur σ.
-- Levels, as in the library: p ≥ 0.8 *sharp*, ≥ 0.5 *likely*, ≥ 0.2 *unsure*, else *soft*. *noedge* when no tile qualified for `es_c` (`tiles_c` 0) while the noise-corrected energy `hf_n` is known; but when such a box holds texture above the grain (`tx_ok`), p is the library's texture score `p_tex` and the level follows it (the texture fallback; `SHARP_TEX=0` turns it off in the library and in `cppmodel`). *wrongpart* when a *sharp* or *likely* box has at least 22 outline points with a median outline blur (`ob_med`) of at least 3 px. *nodata* without `es_c50` or `es_n50` (for example a box under 32 px).
+- Levels, as in the library: p ≥ 0.8 *sharp*, ≥ 0.5 *likely*, else *unsure* (the library's own code 1, *soft*, is read as *unsure* since 2026-10-15). *noedge* when no tile qualified for `es_c` (`tiles_c` 0) while the noise-corrected energy `hf_n` is known; but when such a box holds texture above the grain (`tx_ok`), p is the library's texture score `p_tex` and the level follows it (the texture fallback; `SHARP_TEX=0` turns it off in the library and in `cppmodel`). *wrongpart* when a *sharp* or *likely* box has at least 22 outline points with a median outline blur (`ob_med`) of at least 3 px. *nodata* without `es_c50` or `es_n50` (for example a box under 32 px).
 - On the 837 frames of the evaluation manifest, the level from `cppmodel.classify` equals the library's own level on every frame, and p is bit-identical on all 836 measured frames with library version 3 (the check allows 2 float32 ulp, because Python's `exp` and the C library's `expf` may round differently); `analysis-scripts/viewer/cpp_equiv.py`.
 
 **With the detector.** `cppmodel.classify_row` applies the subject stage of `focus_abs.classify` on top of the contrast level. Only rows that carry the subject features (from before `CACHE_V` `f11`) reach it; new rows have none, so for them the contrast level (or the merged level) stands:
@@ -476,6 +475,33 @@ With scores hidden (h) the view leaves out the decision (terms, `p`, level), but
 ## Merged model (RAW)
 
 Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width ([ALGORITHMS.md](ALGORITHMS.md)).
+### Merged model `merged11`: the RAW Box reads the shrunk grey
+
+`MODEL_V` `merged11` (2026-10-12, with `GATE_V` `g9` and `CACHE_V` `c10`) follows the RAW Box decode change (Box Shrink): the grey the library measures for `fa_p`, `fa_tile75` and `rb_noise_sigma` comes from the full CRX decode with the finest wavelet level shrunk by the frame's noise model, not from the pruned decode. Every RAW Box value moves (noise sigma median 2.69 against 2.21; `fa_p` median 0.28 against 0.10; `fa_tile75` median 0.21 against 0.15), so the main model is refitted by the `merged10` procedure (form, lambda 5, ISO >= 1600 fit rows, 835 usable rows of the 854 human-graded frames). The `LEVELS` cuts (0.67 / 0.34 / 0.10) and `J5` are kept.
+
+- Constants: bias 0.2804, `w_noise` 0.4315, `s0` 2.1004, `lo` -0.2109, `hi` 2.0895; Noise Ceiling `s0 * 2^hi` = 8.939 (16 of the 835 rows lie above it, as above 6.766 before). Weights (main, x Ln): `fa_p` 0.418, 0.157; `fa_tile75` 1.329, -0.672; `lum_r2post` 1.164, 0.084; `lum_z2_log10` 0.140, 0.282; `x_E` 0.065, 0.027. The box inputs carry more weight and `x_E` and `lum_z2_log10` less than in `merged10`.
+- Leave one burst out, against the same refit on the pruned RAW Box as the runtime computes it (paired, 1000-burst bootstrap): within-burst binary pair accuracy 0.927 against 0.919 (+0.008 [-0.000, +0.016]); ordinal +0.007 [+0.001, +0.016]; pooled AUC 0.919 against 0.914 (+0.004 [-0.005, +0.014]); top-1 0.906 against 0.938 (one burst). ISO 1600-5000 binary +0.011 [+0.001, +0.021]; ISO >= 6400 binary -0.004 [-0.038, +0.009], pooled -0.006 [-0.023, +0.005].
+- Near-miss set (the user's grades, 13 bursts, 200 frames, not in the fit): binary pair accuracy 0.846 against 0.815 (+0.031 [+0.013, +0.050]); pooled AUC 0.857 against 0.844; ISO >= 10000 binary +0.028 [+0.016, +0.042].
+- Levels: balanced accuracy over the four grades with the kept cuts 0.544 against 0.568 out of fold (-0.024 [-0.058, +0.011], not significant); a cut refit does not help out of fold (0.516). On park1 and park30sep 12 % of the frames change level (more of them lower than higher), and 134 of 8804 frames (120 of them at ISO >= 5000; 73 graded soft by the old model) become *noedge* or *overnoise*: the shrunk grey's higher noise sigma leaves the library no edge tile in some noisy boxes.
+- Details: `notes/2026-10-12-raw-signal-for-algos.md`, section 10.
+
+### Merged model `merged11t`: three levels
+
+`MODEL_V` `merged11t` (2026-10-15, user decision: "soft is enough, the shot is unusable anyway") drops the *soft* level. `merged.LEVELS` is 0.82 / 0.45: *sharp* at 0.82 or more, *likely* at 0.45 or more, else *unsure*. The weights, p and ranking are those of `merged11`; the former 0.10 cut is gone, so every frame that was *soft* is now *unsure*. Levels are computed from the stored `mg_p` on every folder build, so no frame-row cache version changes. The library's integer level code 1 (*soft*) is read as *unsure* in `cppbox.LEVELS`; the library is unchanged. The cut of the box model (`cppmodel`, `focus_abs`) and the Subject Score lose their lowest cut the same way (`focus_abs.MODEL_V` `fa4h`, `fa4g` with the wrong-part rule). Stored weight sets with three cuts still load; the third value is ignored and new saves write two. Cached burst rows with the level *soft* read as *unsure*. The burst verdict *soft* of the old `es_rel` rule, the blur-scale grades *soft* and *very soft*, and the human grade *soft* are unchanged: they are verdicts and grades, not levels. Sections below that describe the older four-level cuts are kept as history.
+
+### Merged model `merged11s`: stricter cuts
+
+`MODEL_V` `merged11s` (2026-10-14, user decision) changes `merged.LEVELS` to 0.82 / 0.45 / 0.10 (before 0.67 / 0.34 / 0.10). The weights stay those of `merged11`, so the p and the ranking are unchanged, and no frame-row cache version changes (levels are computed from the stored `mg_p`). Evidence: `notes/2026-10-14-r1-weights-final.md`, 347 frames of the Pair Rating picks (38 bursts): sharp-level purity (share of its frames with edge-width blur D under 3.0 px) 0.874 [0.786, 0.934] to 0.902 [0.801, 0.959]; reach 0.838 [0.769, 0.921] to 0.654 [0.547, 0.758]; median D at the sharp cut 2.67 px to 2.37 px. The likely cut 0.45 has median D 3.06 px [2.67, 3.55], the user's sharp / slight line; the unsure cut 0.10 has median D 4.12 px. The confidence intervals overlap at 38 bursts. The Model Weights page keeps the former cuts as its Previous preset.
+
+### Merged model `merged11u`: the Registered Green Detail term *(proposed)*
+
+`merged11u` adds one term after the weights of `merged11`, which are unchanged (the term was built and measured on the four-level `merged11s` as `merged11r`; `merged11t` and `merged11r` both came from `merged11s`, and `merged11u` joins them: three levels plus the term; the numbers below are those of the `merged11r` measurement, the p being the same before the levels): within a burst whose frames are registered on one reference frame (Burst Registration, [ALGORITHMS.md](ALGORITHMS.md)), each frame's Green Detail is compared with the burst median, and the logit of `mg_p` and `mg_rank` moves by $W \cdot x_{rel}$ with $W = 2.19$ and $x_{rel} = \ln(\max(GD, 0) + 0.1)$ minus its burst median over the registered frames with a reading, clipped to [-2, +1] (`field/regdetail.py`: `W_TERM`, `FLOOR`, `XREL_MIN`, `XREL_MAX`). The weight is a one-term offset logistic fit on the Pair Rating picks (set P, human picks, 2.188 fitted). A frame that is not registered, a burst with fewer than two registered frames and a burst not fully registered keep the Fusion Score alone. No frame-row cache version changes: the term is applied to the stored `mg_p` after scoring, from its own cache (`RGD_V`).
+
+- Protocol: set P, 40 bursts, 1381 human Pair Rating pairs; weight fitted leave one burst out; burst-level bootstrap, 1000 draws, 95 % CI, paired against the Fusion Score alone (`analysis-scripts/nn/ladder.py`, spec `notes/2026-10-15-registered-green-detail-spec.md`).
+- Within-burst pair accuracy 0.760 to 0.779, +0.019 [+0.007, +0.033].
+- Sharp-level reach 0.658 to 0.724 at purity 0.894 to 0.903.
+- 350 of the 376 single-box frames of P register; the registration pass takes 11.1 s on all of P with 12 worker processes.
+
 ### Merged model `merged10b`: levels refitted for the RAW-only p
 
 `MODEL_V` `merged10b` (2026-10-11) changes `merged.LEVELS` to 0.67 / 0.34 / 0.10 (≥ 0.67 *sharp*, ≥ 0.34 *likely*, ≥ 0.10 *unsure*, else *soft*); the p and the ranking are those of `merged10`. Reason: the `merged10` p sits differently from the `merged9n` p, and the old cuts left the *sharp* level under-filled (36 % of the 203 census frames changed level against `merged9n`, 41 lower and 22 higher). Method: the shipped procedure (`levels/levmodels.fit_cuts`, 41-quantile grid, balanced accuracy of the 4 x 4 level-by-grade table) on the 835 graded frames (user grades, human labels), cuts rounded from 0.673 / 0.344 / 0.099.
@@ -628,9 +654,9 @@ The removed sources, for the record: Camera was the library's CPU subject finder
 
 Algorithm map names: Subject Tiles, Subject Score, Subject Fusion ([ALGORITHMS.md](ALGORITHMS.md)).
 
-Since `SM_V` `m5` the Subject-mode headline is the Fusion Score on the sharpest zone (`sm_zone`), not the Subject Score. The zone is measured like the AF box (J5 features, RAW Detail, J5 fallback; the Noise Gate that once switched the RAW Detail on is retired, see the section on the retired gate) and scored with the same `merged9` coefficients (`x_E` from the zone's own RAW window), which were fitted on AF-box frames and are not refitted on the zone. Its level uses the merged levels (0.78 / 0.31 / 0.14, `merged.LEVELS`) and it ranks the burst. The Subject Score is still computed and shown as secondary; where the zone has no Fusion inputs it is the headline, and the panel says so.
+Since `SM_V` `m5` the Subject-mode headline is the Fusion Score on the sharpest zone (`sm_zone`), not the Subject Score. The zone is measured like the AF box (J5 features, RAW Detail, J5 fallback; the Noise Gate that once switched the RAW Detail on is retired, see the section on the retired gate) and scored with the same `merged9` coefficients (`x_E` from the zone's own RAW window), which were fitted on AF-box frames and are not refitted on the zone. Its level uses the merged levels (`merged.LEVELS`, 0.82 / 0.45 since `merged11t`) and it ranks the burst. The Subject Score is still computed and shown as secondary; where the zone has no Fusion inputs it is the headline, and the panel says so.
 
-Since `SM_V` `m6` (*Anchor Zone*, proposed) the zone of a tracked frame is the sharpest 3 × 3-tile block that overlaps the frame's single AF box, else the library's sharpest block of all. The library picks one global zone and exports no candidates, so `subject_cpu.anchor_zone` repeats its search on the returned tile list (per grid the block with the best median `es_c`, a block needs half its tiles with a finite `es_c`, the best grid wins; without an anchor it returns the library's zone exactly) and keeps the blocks that overlap the anchor. Why: on the cats card the global block of R52_0542 sat on an ear and paw with no overlap with the AF box on the eye (p 0.981, rated slight by the user). The Subject Score's `*_best` features stay those of the library's zone.
+Since `SM_V` `m6` (*Anchor Zone*) the zone of a tracked frame is the sharpest 3 × 3-tile block that overlaps the frame's single AF box, else the library's sharpest block of all. The library picks one global zone and exports no candidates, so `subject_cpu.anchor_zone` repeats its search on the returned tile list (per grid the block with the best median `es_c`, a block needs half its tiles with a finite `es_c`, the best grid wins; without an anchor it returns the library's zone exactly) and keeps the blocks that overlap the anchor. Why: on the cats card the global block of R52_0542 sat on an ear and paw with no overlap with the AF box on the eye (p 0.981, rated slight by the user). The Subject Score's `*_best` features stay those of the library's zone.
 
 `sharp_measure_mask_ex_u8` (library, `sharplib`) runs the version-3 kernels of `sharp_measure_u8` (structure-tensor coherence, grain correction, 160 px tiles on 16 grids, the same edge rules) inside the mask, then rejects the occluded tiles:
 
@@ -680,7 +706,7 @@ Levels, in this order:
 1. *nodata* when the frame has no Subject-mode data (no subject selected in its burst).
 2. *nosubject* when there is no subject (confidence 0) or no subject box; in a tracked burst, a frame where the tracker lost the subject or it left the frame. It filters like *unsure*.
 3. *noedge* when no tile qualified, or every qualifying tile was rejected.
-4. Otherwise p: ≥ 0.8 *sharp*, ≥ 0.5 *likely*, ≥ 0.2 *unsure*, else *soft*.
+4. Otherwise p: ≥ 0.8 *sharp*, ≥ 0.5 *likely*, else *unsure*.
 
 ### Evaluation
 
@@ -846,11 +872,11 @@ The AF+Subject mode (`cppmodel.combine`, levels `mix.<source>`) gives one level 
 - the AF-box mode's level with the subject stage: `classify_row(r, source)`, used only as the fallback of the on-subject case;
 - where the AF box sits on the subject: `box_on_subject(r, source)` is true when `<prefix>cov` (share of the AF box on the mask) is at least `ON_COV` = 0.25, or, when there is no mask, when `<prefix>off` (centre offset over the AF-box size) is at most `ON_OFF` = 0.5.
 
-A level passes when it is *sharp* or *likely* and fails when it is *unsure*, *soft* or *wrongpart*; *nodata*, *nosubject* and *noedge* cannot tell. The rule table (case names as stored in `c_mix.<source>` and in `levels['mix.<source>'][4]`):
+A level passes when it is *sharp* or *likely* and fails when it is *unsure* or *wrongpart*; *nodata*, *nosubject* and *noedge* cannot tell. The rule table (case names as stored in `c_mix.<source>` and in `levels['mix.<source>'][4]`):
 
 | Case | When | Level |
 |---|---|---|
-| `agree` | Box and subject both pass or both fail | Pass: *sharp* if both are *sharp*, else *likely*. Fail: *soft* if either is *soft*, else *unsure*. p is the mean of the two, moved into the level's range. |
+| `agree` | Box and subject both pass or both fail | Pass: *sharp* if both are *sharp*, else *likely*. Fail: *unsure*. p is the mean of the two, moved into the level's range. |
 | `lag` | Box fails, subject passes, box off the subject | The subject's level and p. |
 | `onsub` | Box and subject disagree, box on the subject (or its position unknown) | The AF-box mode's level and p (`classify_row`); without it, *unsure* (box fails) or *likely* (box passes). |
 | `offsub` | Box passes, subject fails, box off the subject | *wrongpart*, with the subject's p. |
@@ -872,7 +898,7 @@ The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. 
 
 ## Known limitations
 
-- **Motion blur is not separated from defocus** by name. A motion-blurred bird usually lands in *unsure* or *soft*. The bird model's interior blur, which needs the detector's subject columns (rows from before `CACHE_V` `f11`), kept motion-blurred birds out of the passing levels (0 of 19 rated motion frames pass, leave-one-burst-out), but the level said *soft* or *wrongpart*, not motion.
+- **Motion blur is not separated from defocus** by name. A motion-blurred bird usually lands in *unsure*. The bird model's interior blur, which needs the detector's subject columns (rows from before `CACHE_V` `f11`), kept motion-blurred birds out of the passing levels (0 of 19 rated motion frames pass, leave-one-burst-out), but the level said *unsure* or *wrongpart*, not motion.
 - **The box is the camera's box.** The AF-box mode rates whatever is inside the AF box. If the box lags the bird or sits beside it, the model rates the background inside the box. That is the *wrong part* case below. When that background has no crisp edge (clear sky) and the bird mask does not reach the box, the level is *no edge* (fa4c), not the bird's level. The Subject mode rates the subject you select with T wherever it is, at lower accuracy on the rated frames; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
 - **The outline rule needs visible outline edges.** It fires only when at least 50 major-edge points survive and their median blur is at least 3 px. When crisp grass supplies most of the major edges in the box, the median is the grass's blur, not the bird's.
 - **No data for small boxes.** A box under 128 px in either direction gives no `hf_snr` and therefore *no data*.

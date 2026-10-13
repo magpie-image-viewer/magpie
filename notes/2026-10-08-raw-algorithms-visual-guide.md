@@ -26,7 +26,7 @@ This visual guide documents the full taxonomy of RAW sensor-domain algorithms de
 **Location**: `sharplib/src/rawcross.cpp`, `rawcross_scalar.cpp`, `rawcross_avx2.cpp`, `rawcross_avx512.cpp`, `field/rawgate.py`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/s2_edge_gated_cross.png`
 
-![Spike S2: Edge Gated Cross](/home/yaro/magpie-data/_scratch/raw_algo_visuals/s2_edge_gated_cross.png)
+![Spike S2: Edge Gated Cross](<scratch>/raw_algo_visuals/s2_edge_gated_cross.png)
 
 #### Mechanism & Math
 Spike S2 measures high-frequency cross-spectral energy between the Green plane $G = (G_1 + G_2)/2$ and the chromatic sum plane $D = (R + B)/2$. Because Green and chromatic pixels occupy disjoint sensor sites, their photon shot noise and read noise are uncorrelated across planes:
@@ -56,7 +56,7 @@ $$S_{B2} = \sum_{(y, x) \in M} P_{B2}(y, x), \quad \gamma = \frac{\sum_{(y, x) \
 **Location**: `sharplib/src/rawfeat.cpp`, `sharplib/src/rawfeat_impl.inl`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/v1_ungated_cross.png`
 
-![v1 Ungated Cross Spectrum](/home/yaro/magpie-data/_scratch/raw_algo_visuals/v1_ungated_cross.png)
+![v1 Ungated Cross Spectrum](<scratch>/raw_algo_visuals/v1_ungated_cross.png)
 
 #### Mechanism & Area Dilution Defect
 The v1 algorithm computes cross-spectral power identically in the frequency domain, but integrates over the entire AF box window ($M(y, x) = 1$ everywhere).
@@ -72,7 +72,7 @@ In frames containing out-of-focus background, bokeh, or flat surfaces, the signa
 **Location**: `sharplib/src/rawsteep.cpp`, `sharplib/include/sharp/rawsteep.h`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/s1_split_green_steepness.png`
 
-![Spike S1: Split-Green Steepness](/home/yaro/magpie-data/_scratch/raw_algo_visuals/s1_split_green_steepness.png)
+![Spike S1: Split-Green Steepness](<scratch>/raw_algo_visuals/s1_split_green_steepness.png)
 
 #### Mechanism & High-ISO Collapse Analysis
 Spike S1 exploits the two interleaved quincunx green subgrids $G_1$ and $G_2$. $G_2$ is subpixel-displaced from $G_1$ by $(\Delta r, \Delta c) = (0.5, -0.5)$ half-res pixels. S1 aligns them via Fourier phase shift:
@@ -96,7 +96,7 @@ At ISO 6400–12800, $\sigma_{\text{noise}}$ is an order of magnitude larger tha
 **Location**: `field/framenoise.py`, `sharplib/src/framenoise_impl.inl`, `field/rawfeat.py`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/frame_noise_optical_black.png`
 
-![Frame Noise & Optical Black](/home/yaro/magpie-data/_scratch/raw_algo_visuals/frame_noise_optical_black.png)
+![Frame Noise & Optical Black](<scratch>/raw_algo_visuals/frame_noise_optical_black.png)
 
 #### Zero-Table Sensor Read Architecture
 Unlike conventional raw pipelines relying on hardcoded camera profile tables, Magpie measures noise physics directly from each individual frame:
@@ -114,7 +114,7 @@ The slope $a$ (in $\text{DN}/e^-$) represents the physical system gain without a
 **Location**: `field/rawgate.py`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/noise_gate_anchor.png`
 
-![Noise Gate & Noise Anchor](/home/yaro/magpie-data/_scratch/raw_algo_visuals/noise_gate_anchor.png)
+![Noise Gate & Noise Anchor](<scratch>/raw_algo_visuals/noise_gate_anchor.png)
 
 #### Equal-$s_{\text{rel}}$ Noise Transfer
 Decoding RAW pixels incurs an 80 ms latency. In clean images, embedded JPEG features are already noise-free and achieve optimal AUC. The Noise Gate decides whether to decode RAW based on JPEG noise $\text{fa\_sn}$ against a calibrated threshold $t$:
@@ -134,7 +134,7 @@ RAW features are computed if and only if $\text{fa\_sn} \ge t$.
 **Location**: `field/denoise.py`, `sharplib/src/denoise.cpp`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/bayer_denoiser.png`
 
-![Bayer Denoiser](/home/yaro/magpie-data/_scratch/raw_algo_visuals/bayer_denoiser.png)
+![Bayer Denoiser](<scratch>/raw_algo_visuals/bayer_denoiser.png)
 
 #### Noise-Model-Driven CFA Filter
 Operates directly on the un-demosaiced Bayer CFA mosaic. Instead of heuristic bilateral spatial filtering, it applies local variance-guided filtering using the exact frame noise slope $a$ and read noise $b$.
@@ -147,7 +147,7 @@ Filter weights adapt dynamically to local SNR, smoothing flat photon shot noise 
 **Location**: `field/diffraction.py`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/diffraction_raw.png`
 
-![Diffraction Correction](/home/yaro/magpie-data/_scratch/raw_algo_visuals/diffraction_raw.png)
+![Diffraction Correction](<scratch>/raw_algo_visuals/diffraction_raw.png)
 
 #### Polychromatic Wave Optics Correction
 At small apertures ($f/8$ to $f/22$), diffraction spreads the optical point spread function into an Airy disk of diameter $d = 2.44 \cdot \lambda \cdot N$.
@@ -163,7 +163,7 @@ This restores focus ratings depressed by wave-optics diffraction softening.
 **Location**: `field/rawcrop.py`  
 **Diagnostic Output**: `magpie-data/_scratch/raw_algo_visuals/raw_luma_tone.png`
 
-![RAW Luma Tone Reconstruction](/home/yaro/magpie-data/_scratch/raw_algo_visuals/raw_luma_tone.png)
+![RAW Luma Tone Reconstruction](<scratch>/raw_algo_visuals/raw_luma_tone.png)
 
 #### Monotonic Spline Tone Transfer
 Sensor linear counts span a 14-bit linear dynamic range ($0$ to $16383$), whereas the embedded JPEG applies complex camera tone curves, picture styles, and contrast curves.

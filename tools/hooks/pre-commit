@@ -52,15 +52,13 @@ def venv_bins(root):
 
 
 def find_tool(name, root):
-    """-> path of the executable `name` found in PATH, then in the virtual environments; None when missing"""
-    found = shutil.which(name)
-    if found:
-        return found
+    """-> path of the executable `name` found in the virtual environments (where requirements-dev.txt installs the pinned
+    version), then in PATH; None when missing"""
     for b in venv_bins(root):
         found = shutil.which(name, path=b)
         if found:
             return found
-    return None
+    return shutil.which(name)
 
 
 def pinned(root, package):

@@ -105,6 +105,24 @@ def _use_box(boxes, focus_pts, W, H):
     return mode, use, mbox
 
 
+def blur_row(path):
+    """the blur_* columns of one frame (blurmeter.row_cols), rated the way the default pass rates them: the same crop
+    and box (analyse), decoded again from the file (read only). For a row the first pass left without them (blur_skip,
+    the Motion switch was off). -> dict of the blur_* values, or None when the frame has no AF box to rate"""
+    name = os.path.basename(path)
+    is_jpg = path.lower().endswith(('.jpg', '.jpeg'))
+    e, head, jpg = _meta(path, name, is_jpg)
+    W, H, _ = tjdec.header(jpg)
+    boxes = meta.af_boxes(e, W, H)
+    mode, use, mbox = _use_box(boxes, frame._in_focus_points(e), W, H)
+    if mbox is None:
+        return None
+    R, b = sharp.region(mbox, W, H)
+    crop = tjdec.decode_gray(jpg, R)
+    lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
+    return blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime'))
+
+
 def blur_detail(path, region=None):
     """the Blur Meter of one frame with its tiles, for the page's Motion overlay (GET /api/blur): the same crop and
     box as the default pass (analyse), decoded again from the file (read only), rated with blurmeter.rate_crop(detail=True).
@@ -176,14 +194,15 @@ def blur_detail(path, region=None):
     return out
 
 
-def analyse(path, tile_dir=None, box_measure=None, classify=None):
+def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
     """frame.analyse(path, tile_dir): the same row keys, faster (module docstring).
     box_measure(crop, box, iso) -> dict replaces fastbox.measure (the fa_* box features) when given, e.g. the
     C++ sharp library's measure_u8 (field/boxbackend.cpp_box_measure; hybrid pipeline: the crop decoded here
     is measured, no second decode). Its crop is the decode region grown to hold the box plus
     box_measure.margin px (clipped to the image), its box the single AF box rounded to ints in crop pixels.
     classify(row) -> (p, level) then rates the frame (box features only) instead of focus_abs.classify. With box_measure the compiled boxkern kernels are optional
-    (fastsharp falls back to sharp.measures)."""
+    (fastsharp falls back to sharp.measures). blur False leaves the Blur Meter out (the viewer's Motion switch is off): the
+    row of a frame that has a box then holds blur_skip = 1 and no blur_* value, and blur_row fills them in later."""
     if not fastbox.available and box_measure is None:
         return frame.analyse(path, tile_dir)
     name = os.path.basename(path)
@@ -271,7 +290,10 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
                 row.update(diffraction.row_cols(row))  # flag and terms of the Diffraction Correction the level used
         # Blur Meter on the crop already decoded (the AF box, or the union box of a multi frame, and its ring): no extra
         # decode, display only
-        row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
+        if blur:
+            row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
+        else:
+            row['blur_skip'] = 1
     if tile_dir or prv is None:  # RGB preview needed (tile) or no PRVW: frame.py's path
         pg = tjdec.decode(prv, gray=False) if prv is not None else tjdec.decode(jpg, scale=4, gray=False)
         grey = Image.fromarray(pg).convert('L').convert('F')

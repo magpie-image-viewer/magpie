@@ -33,7 +33,7 @@ from load import load  # noqa: E402
 REPO = f'{PATHS.REPO}/'
 SP = f'{PATHS.RAWS}/park1-work/'
 OUT = SP + 'lens/'
-RAW = f'{PATHS.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/shoots/park1/'
 MAIN = {1: (1, 62), 2: (63, 124), 3: (125, 185), 4: (186, 238)}
 JAY = (190, 191)
 

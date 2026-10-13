@@ -27,7 +27,7 @@ Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
                       detector search is wider. After the track ends, a sure detection of the subject's
                       class near its last box takes it up again.
                       While the velocity is unknown (first step after the seed or a re-acquisition) the detector
-                      region and gate count VEL_UNKNOWN_COAST coasted frames. With merge (Auto Seed) a second track
+                      region and gate count VEL_UNKNOWN_COAST coasted frames. With merge (AutoSubject) a second track
                       from the burst's far end is merged into the first (Seed Merge, _merge_ends).
 
 No GPU is needed: the classic tracker is CPU C++, the detector uses field/subject.py's backends with their CPU
@@ -690,7 +690,7 @@ def track(
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
     tracker 'crawl': the Crawl Tracker; 'landmark': Generic Landmark/Patch Tracker.
-    merge (combined tracker only; Auto Seed): Seed Merge, see _merge_ends: a second track from the burst's far end
+    merge (combined tracker only; AutoSubject): Seed Merge, see _merge_ends: a second track from the burst's far end
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
     -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired / landmark), ncc,
@@ -1974,6 +1974,8 @@ def measure(path, jpg, row, box):
     crop_d = tjdec.decode_gray(jpg, Rd)
     t1 = time.perf_counter()
     try:  # the Blur Meter of the measured box on the crop already decoded for its sharpness (no second decode)
+        if not blurmeter.ENABLED:  # the viewer's Motion switch is off: not rated
+            raise RuntimeError('Blur Meter off')
         blur = blurmeter.row_cols(
             blurmeter.rate_region(crop_d[ib[1] - Rd[1] : ib[3] - Rd[1], ib[0] - Rd[0] : ib[2] - Rd[0]]),
             exp_s=row.get('exp_s'),
@@ -1995,7 +1997,7 @@ def measure(path, jpg, row, box):
         if rf:
             r.update(lum_r2post=rf['lum_r2post'], lum_z2_log10=rf['lum_z2_log10'])
     t3 = time.perf_counter()
-    lp, lb, _, sn = (
+    lp, lb, tile, sn = (
         cppmodel.scoring_box(r) if cppmodel.has_features(r) else (float('nan'), 'nodata', float('nan'), float('nan'))
     )
     feats, rawf, why = rawgate.merged_inputs(
@@ -2010,6 +2012,7 @@ def measure(path, jpg, row, box):
         raw_why=r.get('raw_why'),
         fa_sn=num(r.get('fa_sn')),
         rb_sn=num(sn),
+        fa_tile75=num(tile),
         lum_r2post=num(r.get('lum_r2post')),
         lum_z2_log10=num(r.get('lum_z2_log10')),
         x_E=num(r.get('raw_ew_x')),
@@ -2036,7 +2039,7 @@ def measure_zone(path, jpg, row, zone):
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'),
     fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_lum_r2post,
-    fa_sm_lum_z2_log10, fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur)"""
+    fa_sm_lum_z2_log10, fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_x_E (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur)"""
     from field import merged
 
     out = dict(fa_sm_zone=zone or '', fa_sm_mg_p=None, fa_sm_mg_model=None, fa_sm_mg_why='')
@@ -2053,6 +2056,9 @@ def measure_zone(path, jpg, row, zone):
         return out
     out.update(
         fa_sm_fa_p=m['lib_p'],
+        fa_sm_fa_tile75=m.get('fa_tile75'),
+        fa_sm_rb_sn=m.get('rb_sn'),
+        fa_sm_x_E=m.get('x_E'),
         fa_sm_raw_gate=m['raw_gate'],
         fa_sm_lum_r2post=m['lum_r2post'],
         fa_sm_lum_z2_log10=m['lum_z2_log10'],

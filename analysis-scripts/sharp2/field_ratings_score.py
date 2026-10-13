@@ -35,7 +35,7 @@ from core import af_bird  # noqa: E402
 from field import sharp, tjdec  # noqa: E402
 
 FR = f'{PATHS.RAWS}/park1-work/sharp_audit/frames_rated.csv'
-RAW = f'{PATHS.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/shoots/park1'
 _G = None
 
 

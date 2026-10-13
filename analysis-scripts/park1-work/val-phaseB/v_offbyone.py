@@ -13,7 +13,7 @@ import numpy as np, pandas as pd
 from PIL import Image
 from vcommon import *
 
-RAW = f'{PATHS.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/shoots/park1/'
 geo = pd.read_csv(W + 'park/phaseB/crops_geometry.csv')
 kf = pd.read_csv(KEY + 'blind_key_frames.csv', dtype={'id': str})
 man = pd.read_csv(S2D + 'manifest_stage2.csv', dtype={'id': str})

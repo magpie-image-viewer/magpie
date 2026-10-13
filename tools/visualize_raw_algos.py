@@ -696,5 +696,7 @@ if __name__ == '__main__':
     from field import cr3, tjdec
 
     cr3_path = sys.argv[1] if len(sys.argv) > 1 else 'magpie-data/testsets/f100/R52_0138.CR3'
-    out_dir = sys.argv[2] if len(sys.argv) > 2 else '/home/yaro/magpie-data/_scratch/raw_algo_visuals'
+    out_dir = (
+        sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.environ.get('MAGPIE_SCRATCH', '.'), 'raw_algo_visuals')
+    )
     run_visualizations(cr3_path, out_dir)

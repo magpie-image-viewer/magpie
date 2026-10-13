@@ -17,7 +17,7 @@ sys.path.insert(0, PATHS.REPO)
 from core import af_bird  # noqa: E402
 from bx_load import OUT
 
-RAW = f'{PATHS.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/shoots/park1/'
 EYE = OUT + 'eye/'
 rng = np.random.default_rng(20260925)
 FONT = ImageFont.load_default()
