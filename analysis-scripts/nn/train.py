@@ -16,6 +16,12 @@ Training data per step:
     (Registered Spectral Ratio against the burst's base crop, field/pairs.py). Machine labels, not human ratings. Loss =
     gap-weighted pairwise ranking of the frame scores + Huber regression of the burst-centred scores to the burst-centred
     log2 hypot(machine px, 0.5) (machine px are relative to the base crop, so only the centred part is used).
+  - real (run 2, --real <package folder of prep_run2.py>, --real-frac, default 0.5 of every step): real defocus tiles with a
+    physical blur disc label D (focus ladders, Dual Pixel RAW disparity; agent-made, not human ratings). 80 x 80 plane-px
+    windows normalised with the frame's own (a, b), no synthetic noise, the 64 x 64 centre goes through the network.
+    Label log2 hypot(D, 0.5); cells of tiles with D < 2 px are left out of the NLL. Within-stack ranking: pairs of tiles
+    (same position, one stack, |delta D| >= 3 px) with a logistic loss on the difference of the frame scores (--pair-share,
+    --rank-weight). --init starts from run 1 weights (fine-tune); best.pt is then chosen on the real validation scenes.
 Human labels are never used here (they are the test set, eval.py).
 """
 
@@ -362,6 +368,96 @@ def validate(model, src, aux, nm, device, nbatch, seed):
 
 
 # ------------------------------------------------------------------------------------------------------------------
+# real defocus pool (run 2, made by prep_run2.py)
+
+REAL_D_MIN = 2.0  # px, tiles with a label disc below this stay out of the regression loss
+REAL_CROP = (
+    WIN - TILE
+) // 2  # real tiles are 80 x 80 plane px, the 64 x 64 centre is the label tile (normalised first)
+
+
+def load_real(path):
+    """read real_{train,val,test}.npz of a prep_run2.py package folder; returns {split: dict(g1, g2 int16 [N, 80, 80], a, b,
+    D (px), reg (bool, D >= REAL_D_MIN), pairs [P, 2] int (row indices, the blurrier tile first), iso, scene)}"""
+    out = {}
+    for name in ('train', 'val', 'test'):
+        fn = os.path.join(path, f'real_{name}.npz')
+        if not os.path.exists(fn):
+            continue
+        z = np.load(fn)
+        out[name] = {k: z[k] for k in ('g1', 'g2', 'a', 'b', 'D', 'reg', 'pairs', 'iso', 'scene')}
+        out[name]['reg'] = out[name]['reg'].astype(bool)
+    return out
+
+
+def real_input(R, idx, device):
+    """normalised network input [n, 2, 64, 64] of the real tiles idx: the frame's own noise line (a, b), no synthetic noise"""
+    t = lambda v: torch.from_numpy(np.ascontiguousarray(v)).to(device)
+    g1, g2 = t(R['g1'][idx].astype(np.float32)), t(R['g2'][idx].astype(np.float32))
+    x = normalise(g1, g2, t(R['a'][idx].astype(np.float32)), t(R['b'][idx].astype(np.float32)))
+    return x[:, :, REAL_CROP : REAL_CROP + TILE, REAL_CROP : REAL_CROP + TILE]
+
+
+def real_label(R, idx, device):
+    """log2 of the label disc hypot(D, LABEL_FLOOR) of the real tiles idx [n], and the regression mask [n]"""
+    D = R['D'][idx].astype(np.float32)
+    u = np.log2(np.sqrt(D**2 + LABEL_FLOOR**2)).astype(np.float32)
+    return torch.from_numpy(u).to(device), torch.from_numpy(R['reg'][idx]).to(device)
+
+
+def real_batch_idx(R, rng, n, pair_share=0.5):
+    """row indices of a real batch of n tiles: pair_share of them as ranking pairs (a pair is two consecutive entries,
+    blurrier tile first), the rest single tiles. Returns (idx [n], npairs)"""
+    npair = min(int(n * pair_share) // 2, len(R['pairs']))
+    pr = R['pairs'][rng.integers(0, len(R['pairs']), npair)] if npair else np.zeros((0, 2), int)
+    sing = rng.integers(0, len(R['D']), n - 2 * npair)
+    return np.concatenate([pr.reshape(-1), sing]), npair
+
+
+def real_loss(out, u, reg, npair):
+    """regression NLL over the cells of the tiles with D >= REAL_D_MIN, plus the within-stack ranking loss: logistic on
+    f(blurrier) - f(sharper) of the inverse-variance cell mean of mu over the first npair pairs (entries 2k, 2k + 1)"""
+    mu, s, _ = head_split(out)
+    cell = 0.5 * ((u[:, None, None] - mu) / torch.exp(s)) ** 2 + s
+    w = reg.float()[:, None, None].expand_as(cell)
+    nll = (cell * w).sum() / w.sum().clamp_min(1.0)
+    rank = out.new_zeros(())
+    if npair:
+        f = frame_score(mu[: 2 * npair], s[: 2 * npair])
+        rank = F.softplus(-(f[0::2] - f[1::2])).mean()
+    return nll, rank
+
+
+@torch.no_grad()
+def validate_real(model, R, device, chunk=256):
+    """metrics on a real split: v_rnll (masked NLL), v_rmae (|frame score - label| in log2 px, regression tiles),
+    v_rpair (share of ranking pairs with the blurrier tile scored higher), v_rsd (mean predicted sd)"""
+    n = len(R['D'])
+    f = np.zeros(n, np.float32)
+    nll = []
+    sd = []
+    for i in range(0, n, chunk):
+        idx = np.arange(i, min(i + chunk, n))
+        mu, s, _ = head_split(model(real_input(R, idx, device)))
+        u, reg = real_label(R, idx, device)
+        cell = 0.5 * ((u[:, None, None] - mu) / torch.exp(s)) ** 2 + s
+        w = reg.float()[:, None, None].expand_as(cell)
+        nll.append(((cell * w).sum() / w.sum().clamp_min(1.0)).item() * float(w.sum()))
+        sd.append(torch.exp(s).mean().item())
+        f[idx] = frame_score(mu, s).cpu().numpy()
+    uu = np.log2(np.sqrt(R['D'].astype(np.float32) ** 2 + LABEL_FLOOR**2))
+    reg = R['reg']
+    out = {
+        'v_rnll': float(sum(nll) / max(reg.sum() * 64, 1)),
+        'v_rmae': float(np.abs(f - uu)[reg].mean()) if reg.any() else float('nan'),
+        'v_rsd': float(np.mean(sd)),
+    }
+    pr = R['pairs']
+    out['v_rpair'] = float((f[pr[:, 0]] > f[pr[:, 1]]).mean()) if len(pr) else float('nan')
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------
 # bundle
 
 
@@ -441,6 +537,22 @@ def main():
     ap.add_argument('--lr', type=float, default=2e-3)
     ap.add_argument('--aux-weight', type=float, default=0.3, help='weight of the machine-label loss, 0 turns it off')
     ap.add_argument('--aux-groups', type=int, default=2, help='bursts per step in the machine-label loss')
+    ap.add_argument('--real', help='run 2: folder with real_train/val/test.npz of prep_run2.py (real defocus tiles)')
+    ap.add_argument(
+        '--real-frac',
+        type=float,
+        default=0.5,
+        help='share of every step (tiles and loss) that comes from the real pool',
+    )
+    ap.add_argument(
+        '--pair-share', type=float, default=0.5, help='share of the real tiles of a step drawn as ranking pairs'
+    )
+    ap.add_argument(
+        '--rank-weight', type=float, default=1.0, help='weight of the within-stack ranking loss of the real tiles'
+    )
+    ap.add_argument(
+        '--init', help='start from these weights (best.pt or ckpt.pt of run 1: fine-tune); omit to start from scratch'
+    )
     ap.add_argument('--device', default='auto', help='auto, cuda, mps or cpu')
     ap.add_argument(
         '--gen-device', default='same', help='device of the blur generator (same, or cpu when mps misses FFT ops)'
@@ -473,7 +585,21 @@ def main():
         f'{len(atr)} / {len(ava)} machine-labelled bursts',
         flush=True,
     )
+    real = load_real(a.real) if a.real else {}
+    if a.real and 'train' not in real:
+        raise SystemExit(f'--real {a.real}: real_train.npz not found')
+    if real:
+        print(
+            'real pool: '
+            + ', '.join(f'{k} {len(v["D"])} tiles / {len(v["pairs"])} pairs' for k, v in real.items())
+            + f'; share {a.real_frac}',
+            flush=True,
+        )
     model = Tower().to(dev)
+    if a.init:
+        st0 = torch.load(a.init, map_location=dev, weights_only=False)
+        model.load_state_dict(st0['model'] if 'model' in st0 else st0)
+        print('initialised from', a.init, flush=True)
     print('parameters', sum(p.numel() for p in model.parameters()), flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
 
@@ -507,6 +633,12 @@ def main():
         'v_pairacc',
         'v_sd',
         'v_machacc',
+        'rnll',
+        'rrank',
+        'v_rnll',
+        'v_rmae',
+        'v_rpair',
+        'v_rsd',
         'sec',
     ]
     lw = csv.DictWriter(logf, cols)
@@ -518,11 +650,19 @@ def main():
     while step < a.steps:
         for g in opt.param_groups:
             g['lr'] = a.lr * sched(step)
-        nwin = a.batch // 2
+        share = a.real_frac if real else 0.0
+        nreal = int(round(a.batch * share)) // 2 * 2
+        nwin = max((a.batch - nreal) // 2, 1)  # the synthetic part keeps at least one window
         idx = rng.integers(0, len(tr['black']), nwin)
         x, u, mot = synth_batch(tr, idx, rng, nm, gdev, nwin)
         x, u, mot = x.to(dev), u.to(dev), mot.to(dev)
         loss, parts = synth_loss(model(x), u, mot, nwin)
+        if nreal:
+            ridx, npair = real_batch_idx(real['train'], rng, nreal, a.pair_share)
+            ru, rreg = real_label(real['train'], ridx, dev)
+            rnll, rrank = real_loss(model(real_input(real['train'], ridx, dev)), ru, rreg, npair)
+            loss = (1.0 - share) * loss + share * (rnll + a.rank_weight * rrank)
+            parts.update({'rnll': rnll.item(), 'rrank': rrank.item()})
         if a.aux_weight > 0 and atr:
             for gi in rng.integers(0, len(atr), a.aux_groups):
                 al, ap_ = aux_loss(model, atr[int(gi)], dev)
@@ -543,9 +683,14 @@ def main():
         if step % a.val_every == 0 or step == a.steps:
             model.eval()
             row.update(validate(model, va, ava, nm, gdev if gdev != dev else dev, 6 if a.smoke else 40, 12345))
+            if 'val' in real:
+                row.update(validate_real(model, real['val'], dev))
             model.train()
-            if row['v_nll'] < best:
-                best = row['v_nll']
+            sel = (
+                row['v_rnll'] if 'val' in real else row['v_nll']
+            )  # the checkpoint is chosen on the real validation scenes
+            if sel < best:
+                best = sel
                 torch.save(model.state_dict(), os.path.join(a.out, 'best.pt'))
             print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()}, flush=True)
         lw.writerow(row)
@@ -556,11 +701,14 @@ def main():
     if os.path.exists(os.path.join(a.out, 'best.pt')):
         model.load_state_dict(torch.load(os.path.join(a.out, 'best.pt'), map_location=dev))
     export_onnx(model, os.path.join(a.out, 'model.onnx'))
+    model.to(dev).eval()
+    final = {k: validate_real(model, real[k], dev) for k in ('val', 'test') if k in real}
     with open(os.path.join(a.out, 'summary.json'), 'w') as fh:
         json.dump(
             {
                 'steps': step,
                 'best_val_nll': best,
+                'real_best_weights': final,
                 'args': vars(a),
                 'device': dev,
                 'seconds': round(time.time() - t0, 1),

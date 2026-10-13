@@ -104,3 +104,34 @@ The bars to clear: pair accuracy of 0.854 or more on the Pair Rating picks (the 
   Panel set python.exe to the high-performance NVIDIA processor.
 - `activate` is not recognised in PowerShell: use cmd, or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
   once.
+
+
+## 6. Run 2: real defocus tiles (fine-tune from run 1)
+
+Run 2 adds a pool of real tiles to the run 1 synthetic pool. The labels are physical (the focus-ladder blur disc and
+the Dual Pixel RAW disparity), made by Claude agents; they are not human ratings, and the human test sets are not in
+the package. The package is made by `analysis-scripts/nn/prep_run2.py` (see its header) in
+`$MAGPIE_DATA/_scratch/nn-run2/`.
+
+Kit folder layout on the laptop (`C:\magpie-nn`, same virtual environment as run 1):
+
+- `train.py` (the new one), `bundle\` (the run 1 bundle, unchanged), `best_run1.pt` (run 1 weights).
+- `real\`: `real_train.npz`, `real_val.npz`, `real_test.npz`, `split.json` (scene split), `manifest.json` (counts per
+  ISO band and per scene).
+
+Smoke test (30 steps, about a minute), then the run:
+
+    python train.py --smoke --bundle bundle --real real --out smoke --device cuda
+    python train.py --bundle bundle --real real --init best_run1.pt --out run2 --device cuda --threads 8
+
+- Every step takes 50 % real tiles (`--real-frac 0.5`) and 50 % synthetic tiles. Half of the real tiles of a step are
+  within-stack ranking pairs (`--pair-share 0.5`), scored with a logistic loss on the cell mean of the blur reading
+  (`--rank-weight 1.0`). Real tiles use their own frame noise line; no synthetic noise is added to them.
+- `--init best_run1.pt` fine-tunes from run 1. Leave it out to train from scratch (use another `--out`, for example
+  `run2s`). Both are worth one run if time allows.
+- `best.pt` is chosen on the real validation scenes (`v_rnll` in `log.csv`), not on the synthetic validation. The
+  columns `v_rmae` (error in log2 px), `v_rpair` (share of ranking pairs the right way) and `v_rsd` are logged with it.
+  `summary.json` also holds the validation and test numbers of the best weights.
+- Resume, laptop settings and troubleshooting are as in sections 3 and 5.
+
+Bring back `run2\model.onnx`, `best.pt`, `log.csv`, `summary.json` into `magpie-data/_scratch/nn-design/run2/`.
