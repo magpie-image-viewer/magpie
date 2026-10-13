@@ -3,11 +3,19 @@ import numpy as np
 import ctypes as C
 
 # Add magpie/field to sys.path
-sys.path.insert(0, "/home/yaro/personal-repos/r52-viewer/magpie")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 from field import cr3, tjdec
 
 # Also load crxfast
-crx_lib = C.CDLL("/home/yaro/personal-repos/r52-viewer/crxfast/build/libcrxfast.so")
+crx_lib = C.CDLL(
+    os.path.join(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'),
+        '..',
+        'crxfast',
+        'build',
+        'libcrxfast.so',
+    )
+)
 
 
 class IcBox(C.Structure):
@@ -32,7 +40,13 @@ crx_lib.crxfast_decode_window.restype = C.c_int
 crx_lib.crxfast_close.argtypes = [C.c_void_p]
 
 # Test file
-test_file = "/home/yaro/personal-repos/r52-viewer/magpie-data/testsets/f300/R52_0199.CR3"
+test_file = os.path.join(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'),
+    'magpie-data',
+    'testsets',
+    'f300',
+    'R52_0199.CR3',
+)
 print(f"Testing on file: {test_file}")
 
 # 1. Benchmark Tier 0: Thumbnail extraction and decode

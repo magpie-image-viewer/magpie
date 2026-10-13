@@ -29,7 +29,7 @@
 ## 2. Benchmark Measurement Numbers (854 Study Dataset)
 
 Dataset: 839 graded frames with user HUMAN grades, 47 bursts, 5,472 within-burst pairs.  
-Output artifacts saved on scratch SSD: `/home/yaro/magpie-data/_scratch/rawnoise/es_steep/feat_steep854.csv`.
+Output artifacts saved on scratch SSD: `<scratch>/rawnoise/es_steep/feat_steep854.csv`.
 
 | Metric / Subset | Pairs / Frames | v1 (Cross-Band Ratio) | e1 (JPEG Steepness) | es_steep (Split-Green Arm A) | Naive Steep ($|\nabla L|^2$) |
 |:---|:---:|:---:|:---:|:---:|:---:|

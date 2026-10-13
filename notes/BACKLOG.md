@@ -292,8 +292,8 @@ All numbers from `notes/2026-10-12-raw-view-perf.md` (checked: none of the "next
 
 3. **Detector fp16 `_box_pool` workers stay alive while idle.** Source: `notes/2026-10-05-imgcore-handoff.md`. Status: open. Size: S.
 
-4. **Pre-existing failing test `analysis-scripts/field/test_final_sharp.py`** (relative import). Needs a package-aware runner or path fix.
-   Source: `notes/2026-09-30-handoff.md` item 5. Status: unclear (not re-run). Size: S.
+4. **Failing test `analysis-scripts/field/test_final_sharp.py`** (relative import, missing crops). Status: done, the script was deleted (2026-10-13).
+   Source: `notes/2026-09-30-handoff.md` item 5.
 
 5. **Hard-coded scratchpad paths in `analysis-scripts/field/`** and other scripts.
    Source: `notes/AF-FIELD-TOOLS.md`. Status: open. Size: S.

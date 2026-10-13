@@ -253,6 +253,10 @@ FRAME_COLS = [
     'raw_why',
     'raw_a_used',
     'raw_step',
+    'raw_gated',
+    'raw_gamma',
+    'lum_r2post',
+    'lum_z2_log10',
     'raw_ew_x',
     'raw_ew_state',
     'raw_ew_s',
@@ -263,7 +267,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -669,12 +673,6 @@ class Ratings:
             f.write(ratings_db.extended_header(first, cols))
             f.write(rest)
         os.replace(tmp, self.path)
-
-    def history(self, path):
-        """every stored rating row of one frame in file order (the older ones too, not only the one in force), from
-        the SQLite mirror; None when the mirror is off. For a later undo."""
-        with self.lock:
-            return self.db.history(path) if self.db else None
 
     def _drop_db(self, why):
         """leave the mirror: the file stays the only store; the next start catches the database up or rebuilds it"""

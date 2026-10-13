@@ -8,7 +8,7 @@
 2026-09-24T17:29:12 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() add='''- **A6, list assignm
 2026-09-24T17:37:21 agent-aa47d7bab6 Bash cat >> FIELD-PARK1-PERCHED.md <<'EOF'  ## 2. Build (after §1; nothing rated)  **Commands**
 2026-09-24T17:37:48 agent-aa47d7bab6 Bash cd <scratch>
-2026-09-24T17:38:23 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() old="- **Scripts:** `/home/
+2026-09-24T17:38:23 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() old="- **Scripts:** `<path>
 2026-09-24T17:38:38 agent-aa47d7bab6 Bash sed -i 's/before the real build and before any rating (2026-09-24, ~20:45)/before the real
 2026-09-24T21:00:07 agent-af2b694384 Bash ls && wc -l FIELD-PARK1-PERCHED.md FIELD-PARK1-ANALYSIS.md AF-FINDINGS.md AF-THEORIES.md A
 2026-09-24T21:27:05 agent-af2b694384 Edit # Field test 1 (park, 2026-09-24): perched-bird sharpness baseline, bl

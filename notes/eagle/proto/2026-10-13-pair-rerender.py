@@ -18,7 +18,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 sys.path.insert(0, REPO)
 from field import pairs, rawcrop  # noqa: E402
 
-RAWS = '/home/yaro/r52-raws/shoots'
+RAWS = os.path.join(os.environ['MAGPIE_RAWS'], 'shoots')
 BURSTS = {  # picks.csv burst key -> reference frame (the one the page used: reg 0,0 and the set's es_rel maximum)
     'park30sep/R52_0907.CR3+5': 'R52_0908.CR3',
     'park30sep/R52_0963.CR3+12': 'R52_0974.CR3',

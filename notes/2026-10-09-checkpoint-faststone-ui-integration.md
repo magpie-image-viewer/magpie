@@ -1,7 +1,7 @@
 # Architectural Logic & Gating Audit: FastStone UI Integration
 
 **Date**: 2026-10-09  
-**Author**: jay (Architecture & Coherence Validator)  
+**Author**: written in a Gemini session, unreviewed (not a jay validation)  
 **Branch**: `feat-ui-integrated`  
 **Target File**: `magpie/viewer/preview_faststone_ui.html`  
 **Scope**: Coherence audit across Viewport Overlay, Cull/Rating Bar, Stacks View Grid, SVG Replacements, Split Library View, FastStone Mouse Engine, and Global Hotkeys.
@@ -317,4 +317,4 @@ A surgical patch resolving all identified issues in `preview_faststone_ui.html`:
 ```
 
 ---
-*Audit report authored by jay. Status: Actionable findings documented.*
+*Audit report written in a Gemini session, unreviewed. Status: Actionable findings documented.*

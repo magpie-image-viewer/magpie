@@ -29,14 +29,12 @@ for p in (
 
 os.environ.setdefault(
     'MAGPIE_SCRATCH',
-    '/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch'
-    if os.path.exists('/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch')
-    else '/home/yaro/magpie-data/_scratch',
+    os.path.join(HERE, '..', '..', '..', '..', 'magpie-data', '_scratch'),
 )
-os.environ.setdefault('MAGPIE_RAWS', '/home/yaro/r52-raws')
+os.environ.setdefault('MAGPIE_RAWS', os.path.join(os.path.expanduser('~'), 'r52-raws'))
 os.environ.setdefault(
     'MAGPIE_SHARPLIB',
-    '/home/yaro/personal-repos/r52-viewer/sharplib/build',
+    os.path.join(HERE, '..', '..', '..', '..', 'sharplib', 'build'),
 )
 
 import es as ES

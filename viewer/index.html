@@ -8474,7 +8474,7 @@
     function toast(msg, bad) {
       const t = $('#toast');
       t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
-      clearTimeout(toast.tm); toast.tm = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 2600);
+      clearTimeout(toast.tm); toast.tm = setTimeout(() => { t.classList.remove('show'); t.textContent = ''; }, bad ? 5000 : 2600);   // hidden and emptied: no old text stays in the page
     }
     function cullMsg(m, bad) { const e = $('#cull-msg'); e.textContent = m || ''; e.classList.toggle('bad', !!bad); }
     function cullKeyC(e) {
@@ -10219,6 +10219,7 @@
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
     // one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
     function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
+      chips = chips.filter(c => c[0] !== 'raw_mask' || d.layers?.includes('raw_mask'));   // the RAW Mask chip only where the server offers the layer
       const body = rows.map(r => lvRow(d, ws, r, tips)).join('');
       if (!body && !note) return '';
       const isGated = id === 'rawdetail' && (d.merged?.raw?.raw_gated ?? d.merged?.raw_gated);
