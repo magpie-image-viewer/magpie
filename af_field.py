@@ -199,6 +199,51 @@ def rescore_merged(fr, rgd=None):
     return fr
 
 
+def rgd_pass(fr, out, jobs):
+    """Burst Registration (field/regdetail.py) of the bursts of the grouped table fr, after the first pass: scores fr once
+    (rawgate.score_frames: the base mg_p that picks each burst's reference, and the noise line of every row), plans every
+    burst that regdetail.json in the out folder does not hold complete, runs the frame tasks on a process pool of jobs
+    workers, prunes and saves the cache, and prints the pass time and the registered share to stderr. Returns the reg
+    dict that rescore_merged passes to regdetail.apply"""
+    from field import rawgate, regdetail
+
+    rawgate.score_frames(fr)
+    sigs = [regdetail.file_sig(p) for p in fr['path']]
+    cache = regdetail.Cache(os.path.join(out, regdetail.CACHE_FILE))
+    cache.load()
+    todo = regdetail.pass_jobs(fr, cache, sigs)
+    t0 = time.time()
+    if todo:
+        n = sum(len(j['todo']) + (j['ref'] is None) for j in todo)
+        print(f'registering {len(todo)} bursts ({n} tasks) with -j {jobs}', file=sys.stderr)
+        pool = ProcessPoolExecutor(jobs, initializer=regdetail.worker_init)
+        try:
+            for n_done, j in enumerate(regdetail.run_pass(pool, todo, cache, jobs + 2), 1):
+                if n_done % 100 == 0:
+                    print(f'  {n_done}/{len(todo)} bursts', file=sys.stderr)
+            pool.shutdown()
+        except BaseException:  # Ctrl-C or an error: drop the queued tasks and end the workers at once
+            procs = list((getattr(pool, '_processes', None) or {}).values())
+            pool.shutdown(wait=False, cancel_futures=True)
+            end_processes(procs)
+            cache.save()  # the finished bursts are kept
+            raise
+        bad = [j for j in todo if j['plan'] and 'error' in j['plan']]
+        for j in bad[:10]:
+            print(f"error: burst {j['burst']}: {j['plan']['error']}", file=sys.stderr)
+    cache.prune(set(sigs))
+    cache.save()
+    keys = {k: s for k, s in zip(zip(fr['dir'], fr['file']), sigs)}
+    reg = cache.registrations(keys)
+    single = int((fr['af_mode'] == 'single').sum())
+    ok = sum(1 for e in reg.values() if e['ok'])
+    print(
+        f'Burst Registration: {len(todo)} bursts in {time.time() - t0:.1f} s, {ok} of {single} single-box frames registered',
+        file=sys.stderr,
+    )
+    return reg
+
+
 def init_no_sigint(init, *args):
     """pool initializer for the viewer's pools: ignore SIGINT, then run init(*args). Ctrl-C in a terminal
     reaches the whole process group; the viewer shuts its pools down itself, so a worker that got the signal
@@ -291,6 +336,11 @@ def main():
     )
     ap.add_argument(
         '--fd-lag-jpg', type=float, default=B.FD_LAG['jpg'], help='same for in-camera JPGs (default %(default)s)'
+    )
+    ap.add_argument(
+        '--no-rgd',
+        action='store_true',
+        help='skip Burst Registration (the Registered Green Detail term of the Fusion Score; env MAGPIE_RGD=0 also does)',
     )
     ap.add_argument('--no-sheets', action='store_true')
     ap.add_argument('--no-plots', action='store_true')
@@ -392,7 +442,10 @@ def main():
         if c not in df.columns:  # that record no AF area) lacks the box feature columns
             df[c] = v
     fr = B.analyse(df, a.gap)
-    rescore_merged(fr)
+    from field import regdetail
+
+    rgd = None if a.no_rgd or not regdetail.enabled() else rgd_pass(fr, a.out, a.j)
+    rescore_merged(fr, rgd)
     bu = B.summarise(fr)
     cols = [c for c in fr.columns if c not in DROP]
     fr[cols].to_csv(os.path.join(a.out, 'frames.csv'), index=False)

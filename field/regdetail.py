@@ -58,6 +58,7 @@ the pipeline uses this module yet, so no other version constant moves. numpy onl
 import json
 import math
 import os
+from collections import deque
 
 import numpy as np
 
@@ -177,18 +178,27 @@ def _cut_gd(G1, G2, off2, k, inf, ab, side=CROP):
     return green_detail(G1[sl], G2[sl], off2, ab[0], ab[1], wmb, MARGIN // 2)
 
 
-def plan_burst(frames):
-    """the reference, crop and template of a burst. frames: list of dict(path, inf (rawcrop.info), ab (a, b), box (cx, cy)
-    in sensor px or None, p (base mg_p or NaN), af_single (optional, default True: the frame is a candidate)). The
-    reference is the candidate with an AF box and the highest p (NaN counts as -1, ties: the first). Returns None when the
-    burst has no candidate, else dict(ref (index), x0, y0 (reference crop origin), T (template plane), tref (template
-    top-left on the sensor, (y, x)), centre (the reference's AF box centre), ab, gd (the reference's own Green Detail
-    dict or None))"""
+def pick_ref(frames):
+    """index of the reference of a burst: the candidate (AF box, af_single true or absent) with the highest p (NaN counts as
+    -1, ties: the first); None when there is no candidate. frames as plan_burst"""
     cand = [k for k, f in enumerate(frames) if f['box'] is not None and f.get('af_single', True)]
     if not cand:
         return None
     ps = [f['p'] if math.isfinite(f['p']) else -1.0 for f in frames]
-    ref = max(cand, key=lambda k: (ps[k], -k))
+    return max(cand, key=lambda k: (ps[k], -k))
+
+
+def plan_burst(frames, ref=None):
+    """the reference, crop and template of a burst. frames: list of dict(path, inf (rawcrop.info), ab (a, b), box (cx, cy)
+    in sensor px or None, p (base mg_p or NaN), af_single (optional, default True: the frame is a candidate)). The
+    reference is pick_ref's, or the frame ref (an index) when given (a reference kept from an earlier pass). Returns None
+    when the burst has no candidate, else dict(ref (index), x0, y0 (reference crop origin), T (template plane), tref (template
+    top-left on the sensor, (y, x)), centre (the reference's AF box centre), ab, gd (the reference's own Green Detail
+    dict or None))"""
+    if ref is None:
+        ref = pick_ref(frames)
+    if ref is None:
+        return None
     R = frames[ref]
     cx, cy = R['box']
     x0, y0 = pairs._origin(cx, cy, R['inf']['crop'], CROP)
@@ -335,6 +345,15 @@ class Cache:
             self.dirty = True
         return nb, nf
 
+    def registrations(self, keys):
+        """the reg dict that apply takes. keys: dict (dir, file) -> file signature of the folder's frames. Returns dict
+        (dir, file) -> dict(ok, gd_z, ref, why) of the frames that have an entry (the reference has ref 1)"""
+        ent = {}
+        for ref, b in self.bursts.items():
+            for sig, e in b.get('frames', {}).items():
+                ent[sig] = dict(ok=e.get('ok', 0), gd_z=e.get('gd_z'), ref=int(sig == ref), why=e.get('why', ''))
+        return {k: ent[sig] for k, sig in keys.items() if sig in ent}
+
     def save(self):
         """write the file atomically (.tmp, then rename); no write when nothing changed since load / the last save"""
         if not self.dirty:
@@ -345,6 +364,185 @@ class Cache:
         os.replace(tmp, self.path)
         self.dirty = False
         return True
+
+
+def frame_dict(spec, measure=True):
+    """the frame dict of plan_burst / register_frame from a pool-task spec (path, ab, rel_box, p, single): path of the CR3;
+    ab the frame's noise line (a, b); rel_box the AF box centre (cx, cy) in the RAW crop's image px or None; p the base
+    mg_p (NaN for none); single true when the frame may be a reference. measure False leaves the Dark Strip unmeasured
+    (enough to place the box; the reference is measured). Returns the dict"""
+    path, ab, rel, p, single = spec
+    inf, box = None, None
+    if rel is not None:
+        inf = rawcrop.info(path, measure=measure)
+        box = (inf['crop'][0] + rel[0], inf['crop'][1] + rel[1])
+    return dict(path=path, inf=inf, ab=ab, box=box, p=p, af_single=single)
+
+
+def entry_of(res, ab):
+    """the cache entry of a frame (spec 3.5) from a register_frame result and the frame's noise line (a, b)"""
+    g = res.get('gd') or {}
+    return dict(
+        ok=int(res['ok']),
+        x0=res.get('x0'),
+        y0=res.get('y0'),
+        ncc=res.get('ncc', math.nan),
+        score=res.get('score', math.nan),
+        why=res.get('why', ''),
+        gd_z=g.get('gd_z'),
+        gd_es=g.get('E_S'),
+        gd_var=g.get('var_hp'),
+        gd_ok=g.get('ok_share'),
+        gd_tiles=g.get('tiles'),
+        a=ab[0],
+        b=ab[1],
+    )
+
+
+def plan_task(specs, ref=None):
+    """pool task: the plan of one burst (plan_burst on the frames of specs, see frame_dict). ref: index of a reference kept
+    from an earlier pass, else the best p. Returns the plan (with plan['entry'], the reference's own cache entry), None
+    when the burst has no candidate, or dict(error=text) when it fails"""
+    try:
+        frames = [frame_dict(sp, measure=False) for sp in specs]
+        k = pick_ref(frames) if ref is None else ref
+        if k is None:
+            return None
+        frames[k] = frame_dict(specs[k])  # the reference with its Dark Strip measured
+        plan = plan_burst(frames, k)
+        plan['entry'] = entry_of(register_frame(plan, None, True), specs[k][1])
+        return plan
+    except Exception as e:  # the burst keeps no entry, the Fusion Score alone
+        return dict(error=f'{type(e).__name__}: {e}')
+
+
+def frame_task(plan, spec):
+    """pool task: register one frame against a plan and read its Green Detail -> its cache entry (ok 0 and the error as
+    why when the frame cannot be read)"""
+    try:
+        return entry_of(register_frame(plan, frame_dict(spec)), spec[1])
+    except Exception as e:
+        return entry_of(dict(ok=0, why=f'error: {type(e).__name__}: {e}'), spec[1])
+
+
+def pass_jobs(fr, cache, sigs):
+    """the bursts of the scored table fr that need work, as jobs for run_pass. fr: columns dir, file, path, burst, af_mode,
+    mg_p, box_cx, box_cy, raw_a_used, raw_bg (after rawgate.score_frames); sigs: file_sig of every row; cache: Cache.
+    Only single-box frames take part. A burst whose cached reference is among its frames keeps it and gets tasks for the
+    frames with no entry; a burst with no cached reference chooses one. A frame with no noise line gets its ok 0 entry
+    here. Returns the jobs: dict(burst, specs, sigs, ref (index or None), todo (indices for frame tasks), done (sig ->
+    entry), plan (None until planned))"""
+    single = (fr['af_mode'] == 'single').to_numpy()
+    bursts = fr['burst'].to_numpy()
+    path = fr['path'].to_numpy()
+    p = fr['mg_p'].to_numpy(float)
+    a, b = fr['raw_a_used'].to_numpy(float), fr['raw_bg'].to_numpy(float)
+    cx, cy = fr['box_cx'].to_numpy(float), fr['box_cy'].to_numpy(float)
+    jobs = []
+    for bid in np.unique(bursts):
+        idx = [i for i in np.flatnonzero(bursts == bid) if single[i]]
+        if not idx:
+            continue
+        ss = [sigs[i] for i in idx]
+        ref = next((k for k, g in enumerate(ss) if cache.get(g) is not None), None)
+        have = cache.get(ss[ref])['frames'] if ref is not None else {}
+        specs, todo, done = [], [], {}
+        for k, i in enumerate(idx):
+            ok_ab = bool(np.isfinite(a[i]) and np.isfinite(b[i]) and a[i] >= 0 and a[i] * 1000 + b[i] > 0)
+            rel = (float(cx[i]), float(cy[i])) if np.isfinite(cx[i]) and np.isfinite(cy[i]) else None
+            specs.append((str(path[i]), (float(a[i]), float(b[i])), rel, float(p[i]), ok_ab))
+            if ss[k] in have:
+                continue
+            if not ok_ab:
+                done[ss[k]] = entry_of(dict(ok=0, why='no noise line'), specs[k][1])
+            elif k != ref:
+                todo.append(k)
+        if ref is None and not any(sp[2] is not None and sp[4] for sp in specs):
+            continue  # no frame can be a reference (no AF box): the burst stays without a term
+        if ref is None or todo or done:
+            jobs.append(dict(burst=int(bid), specs=specs, sigs=ss, ref=ref, todo=todo, done=done, plan=None))
+    return jobs
+
+
+def finish_job(job, cache):
+    """store a finished job in the cache: the reference's burst entry with the frames it held and the new ones. A job whose
+    plan failed or found no candidate stores nothing. Returns True when stored"""
+    plan = job['plan']
+    ss = job['sigs']
+    if job['ref'] is None:
+        if not plan or 'error' in plan:
+            return False
+        ref = plan['ref']
+        cache.put(
+            ss[ref],
+            dict(x0=plan['x0'], y0=plan['y0'], tref=list(plan['tref']), noise_ref=list(plan['ab']), frames={}),
+        )
+        job['done'][ss[ref]] = plan['entry']
+    else:
+        ref = job['ref']
+    cache.get(ss[ref])['frames'].update(job['done'])
+    cache.dirty = True
+    return True
+
+
+def run_pass(pool, jobs, cache, window, cancelled=None):
+    """generator over Burst Registration of the jobs of pass_jobs: yields each job when it is finished and stored in the
+    cache, in the order they finish. pool: a process pool whose workers can import this module (the viewer's box pool; the
+    workers' crxfast threads should be 1); window: tasks in flight (the worker count + 2). A burst takes one plan task
+    (its reference and template), then one frame task per frame; frame tasks go first so bursts finish early. cancelled()
+    true stops the pass (queued tasks are dropped, CancelledError is raised); finished bursts are already in the cache"""
+    from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
+
+    plans, frames, futs, left = deque(jobs), deque(), {}, {}
+    try:
+        while True:
+            if cancelled is not None and cancelled():
+                raise CancelledError
+            while len(futs) < window and (frames or plans):
+                if frames:
+                    j, k = frames.popleft()
+                    futs[pool.submit(frame_task, j['plan'], j['specs'][k])] = (j, k)
+                else:
+                    j = plans.popleft()
+                    if (
+                        j['ref'] is not None and not j['todo']
+                    ):  # a kept reference, nothing to read: only the immediate entries
+                        finish_job(j, cache)
+                        yield j
+                        continue
+                    futs[pool.submit(plan_task, j['specs'], j['ref'])] = (j, None)
+            if not futs:
+                break
+            done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)
+            for f in done:
+                j, k = futs.pop(f)
+                r = f.result()
+                if k is None:  # a plan came back
+                    j['plan'] = r
+                    if r is None or 'error' in r:
+                        yield j
+                        continue
+                    j['todo'] = [t for t in j['todo'] if t != r['ref']]  # the chosen reference needs no task
+                    left[id(j)] = len(j['todo'])
+                    frames.extend((j, t) for t in j['todo'])
+                    if not j['todo']:
+                        finish_job(j, cache)
+                        yield j
+                    continue
+                j['done'][j['sigs'][k]] = r
+                left[id(j)] -= 1
+                if not left[id(j)]:
+                    del left[id(j)]
+                    finish_job(j, cache)
+                    yield j
+    finally:
+        for f in futs:
+            f.cancel()
+
+
+def worker_init():
+    """pool initializer of the Burst Registration workers: one crxfast thread per decode (the pool fills the cores)"""
+    rawcrop.THREADS = 1
 
 
 def cache_self_test(folder):
