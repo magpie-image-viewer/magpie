@@ -596,20 +596,19 @@ The rating tools described here are shown only with *Rating tools* switched on i
 
 Your ratings are the only human ground truth for the focus model. The ratings of the blind raters in the research documents come from Claude agents; they are agent ratings, and the focus model was not fitted on them.
 
-Rating scale v2 grades the blur you see at 100 % by its size: the diameter of the blur disc, in pixels of the frame. A rating is **one optional grade plus any set of situation tags**. The four grades describe the blur; the three tags describe the situation, and they combine with a grade and with each other. The wording is subject-neutral: *subject* is whatever you photographed.
+Rating scale v2 grades the blur you see at 100 % by its size: the diameter of the blur disc, in pixels of the frame. A rating is **one optional grade plus any set of situation tags**. The three grades describe the blur (earlier ratings may hold a fourth, Very soft, more than 6 px; the grade was removed 2026-10-15, such rows still load and show); the three tags describe the situation, and they combine with a grade and with each other. The wording is subject-neutral: *subject* is whatever you photographed.
 
 | Key | Rating | Letter | Use when |
 |---|---|---|---|
 | 1 | Sharp (`sharp`), grade | `S` | Blur at most 1.5 px: as crisp as the lens and the f-number allow. |
 | 2 | Slight (`slight`), grade | `s` | Blur 1.5–3 px: a little soft at 100 %, fine at smaller sizes. |
-| 3 | Soft (`soft`), grade | `X` | Blur 3–6 px: clearly soft at 100 %. |
-| 4 | Very soft (`verysoft`), grade | `V` | Blur more than 6 px. |
+| 3 | Soft (`soft`), grade | `X` | Blur more than 3 px: clearly soft at 100 %. |
 | 5 | Motion (`motion`), tag | `M` | Motion blur (streaks in one direction). |
 | 6 | Wrong part in focus (`wrongpart`), tag | `W` | Something other than the subject (grass, a twig, the background) is crisp, but the subject is not. |
 | 7 | No subject (`nosubject`), tag | `?` | No subject in the box, or you cannot tell. |
 | Delete | clear | | Removes the grade, the tags and the in-focus point. |
 
-Keys 1–4 set the grade, or replace the one you gave, and keep the tags. Keys 5–7 switch a tag on or off and keep the grade. A click on the grade button you gave removes the grade and keeps the tags. A rating with tags only (no grade) is valid. Several tags can be on at once, for example *Motion + No subject*.
+Keys 1–3 set the grade, or replace the one you gave, and keep the tags. Keys 5–7 switch a tag on or off and keep the grade. A click on the grade button you gave removes the grade and keeps the tags. A rating with tags only (no grade) is valid. Several tags can be on at once, for example *Motion + No subject*.
 
 The grade always describes the sharpest thing the tags point you at:
 
@@ -836,7 +835,7 @@ The viewer compares each frame with the one before it after undoing the pan of t
 
 Culling copies keepers to another folder without touching the raws. It works like FastStone's *Copy to* and in both modes.
 
-**Marks and the dock.** Under the image in viewer mode, and at the bottom of the window, the dock has a culling row, *Pick* (`p`), *Reject* (Shift+X), *Hero* (Shift+H), *Copy…* (C) and *Copy picks…* (Shift+P), and the grade bar of the rating tools when they are on. Every dock button shows its key as a small dim label inside it. A mark is only a label: nothing is copied, moved or deleted by it. Pick and Reject are exclusive (again clears), a rejected thumbnail is dimmed, and the *Show* filter can list the picked, the rejected or the unmarked frames. Marks and heroes are kept by the server in the persistent cache, per folder (`GET` and `POST /api/marks`), so they survive a reload and a restart; marks an older page kept in the browser move to the server the first time their folder is opened. **Auto-advance** (Settings, on by default): in the image view a pick, a reject or a grade (1 to 4) moves on to the next frame, so one key per frame takes you through a folder; clearing a mark, the tags and the hero stay on the frame. Shift+D cycles the dock: culling and rating, rating only, culling only, hidden (the *Dock* button in **Options** does the same).
+**Marks and the dock.** Under the image in viewer mode, and at the bottom of the window, the dock has a culling row, *Pick* (`p`), *Reject* (Shift+X), *Hero* (Shift+H), *Copy…* (C) and *Copy picks…* (Shift+P), and the grade bar of the rating tools when they are on. Every dock button shows its key as a small dim label inside it. A mark is only a label: nothing is copied, moved or deleted by it. Pick and Reject are exclusive (again clears), a rejected thumbnail is dimmed, and the *Show* filter can list the picked, the rejected or the unmarked frames. Marks and heroes are kept by the server in the persistent cache, per folder (`GET` and `POST /api/marks`), so they survive a reload and a restart; marks an older page kept in the browser move to the server the first time their folder is opened. **Auto-advance** (Settings, on by default): in the image view a pick, a reject or a grade (1 to 3) moves on to the next frame, so one key per frame takes you through a folder; clearing a mark, the tags and the hero stay on the frame. Shift+D cycles the dock: culling and rating, rating only, culling only, hidden (the *Dock* button in **Options** does the same).
 
 ![The copy dialog](img/cull-dialog.png)
 

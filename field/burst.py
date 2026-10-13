@@ -455,9 +455,9 @@ def summarise(df):
     out = []
     for bid, g in df.groupby('burst'):
         s = g[g.af_mode == 'single']
-        soft = (g.verdict != 'sharp') & (g.af_mode == 'single')
-        # first drop: first frame from which two frames in a row are not sharp (lost counts as not sharp)
-        ns = (g.verdict != 'sharp').values
+        # first drop: first frame from which two frames in a row are neither sharp nor likely (lost counts as neither);
+        # the level, not the old es_rel verdict (user decision 2026-10-15)
+        ns = (~g.level.isin(('sharp', 'likely'))).values
         k = next((i for i in range(len(ns) - 1) if ns[i] and ns[i + 1]), None)
         fd = g.fd_img.fillna(g.fd_mm)
         fd = fd[np.isfinite(fd)]
@@ -493,14 +493,16 @@ def summarise(df):
                 ref_scope=r0.ref_scope,
                 single=float((g.af_mode == 'single').mean()),
                 head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
-                sharp=float((g.verdict == 'sharp').mean()),
-                sharp_of_tracked=float((s.verdict == 'sharp').mean()) if len(s) else np.nan,
+                # the shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart), as each frame
+                # shows it; the old es_rel verdict stays a per-frame column only
+                sharp=float((g.level == 'sharp').mean()),
+                sharp_of_tracked=float((s.level == 'sharp').mean()) if len(s) else np.nan,
                 level_sharp=int((s.level == 'sharp').sum()),
                 level_likely=int((s.level == 'likely').sum()),
+                level_unsure=int((s.level == 'unsure').sum()),
+                level_noedge=int((s.level == 'noedge').sum()),
+                level_overnoise=int((s.level == 'overnoise').sum()),
                 level_wrong=int((s.level == 'wrongpart').sum()),
-                soft=int((g.verdict == 'soft').sum()),
-                motion=int((g.verdict == 'motion').sum()),
-                bg=int((g.verdict == 'bg').sum()),
                 lost=int((g.af_mode != 'single').sum()),
                 first_lost_ms=_first(g, g.af_mode != 'single'),
                 first_drop_ms=float(g.t_ms.iloc[k]) if k is not None else np.nan,

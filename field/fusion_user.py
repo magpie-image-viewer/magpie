@@ -228,8 +228,8 @@ class Store:
             s = self._picked()
             return (s['id'], wset(s)) if self.apply and s else None
 
-    def put(self, b, ext=None):
-        """save b (with the extras ext, as clean_ext returns them) as a weight set, select it and return it. A name that
+    def put(self, b, ext=None, keep=False):
+        """save b (with the extras ext, as clean_ext returns them) as a weight set, select it and return it. keep: with Apply on, the set in force stays selected (a plain Save changes no scoring), unless it is the set this call replaces. A name that
         an existing set already carries and the same values select that set; the same name with changed values replaces
         it with a new set under a new id (an id always means the same values); a new name always makes a new set, even
         with values identical to another set (the id hashes the time and the name, not the values alone). Without a name, the same values and extras as the selected set save nothing and return that set (a
@@ -237,11 +237,14 @@ class Store:
         ext = dict(ext or {})
         name = ext.get('name')
         with self.lock:
+            cur0 = self._picked() if keep and self.apply else None  # the set in force, to stay in force
             if name:
                 old = next((s for s in self.sets if s.get('name') == name), None)
                 if old is not None:
                     if old['b'] == b and {k: old[k] for k in ext_keys(old)} == ext:
                         self.sel = old['id']  # same values: keep the id
+                        if cur0 and cur0['id'] != old['id']:
+                            self.sel = cur0['id']
                         self._save()
                         return dict(old)
                     # changed values: the old entry goes and the new one gets a new id, so an id in a ratings row always
@@ -265,6 +268,8 @@ class Store:
                 s['ext'] = EXT_V
             self.sets.append(s)
             self.sel = s['id']
+            if cur0 and any(x['id'] == cur0['id'] for x in self.sets):
+                self.sel = cur0['id']
             self._save()
             return dict(s)
 

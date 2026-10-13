@@ -13,7 +13,7 @@ General rules:
 
 The rating keys (1 to 7, Delete) and Shift+click work only with *Rating tools* switched on in the settings (`o`; off for a new user, on when the ratings file already holds a rating). With it off they do nothing, the rating buttons are hidden and the key help leaves them out; see [USER-GUIDE.md](USER-GUIDE.md#settings).
 
-A rating is one optional grade (keys 1 to 4) plus any set of situation tags (keys 5 to 7). A grade key sets the grade or replaces the one you gave, and keeps the tags; pressing it again changes nothing (with Auto-advance on, the image view still moves to the next frame). A tag key switches its tag on or off and keeps the grade and the other tags. The first key on a frame with no rating, or with a scale v1 rating, starts a new scale v2 rating. See [USER-GUIDE.md](USER-GUIDE.md#rating-frames) for what the grade means with each tag.
+A rating is one optional grade (keys 1 to 3) plus any set of situation tags (keys 5 to 7). A grade key sets the grade or replaces the one you gave, and keeps the tags; pressing it again changes nothing (with Auto-advance on, the image view still moves to the next frame). A tag key switches its tag on or off and keeps the grade and the other tags. The first key on a frame with no rating, or with a scale v1 rating, starts a new scale v2 rating. See [USER-GUIDE.md](USER-GUIDE.md#rating-frames) for what the grade means with each tag.
 
 | Key | Action |
 |---|---|
@@ -39,8 +39,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `Shift+N` | With the experimental Pan Diff overlay enabled: add the residual map of the frame as an inset of the Pan Diff overlay (turns the overlay on). |
 | `1` | Needs *Rating tools* on (`o`; off on a fresh ratings file), as do keys 2 to 7 and Delete. Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
-| `3` | Grade *Soft*: blur 3–6 px. |
-| `4` | Grade *Very soft*: blur more than 6 px. |
+| `3` | Grade *Soft*: blur more than 3 px. |
 | `5` | Tag *Motion* on or off. |
 | `6` | Tag *Wrong part in focus* on or off. |
 | `7` | Tag *No subject* on or off. |
