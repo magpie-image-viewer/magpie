@@ -761,11 +761,37 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   747 tiles/s (64 x 64 x 2, 8 threads); onnxruntime CPU 15.9 ms per 240 x 240 plane-px crop on 1 thread (1.20 GFLOP),
   5.8 ms on 4; numpy 237 ms.
 
+## 5r. Green Detail term and weak-spot ranking (eagle 2026-10-15; `notes/2026-10-15-weak-spots-ranking.md`)
+
+- Name: Green Detail (formerly S1; code `green_detail`, column `gd_z`) = E_S / var_hpS, S = G1 + G2s, hp = S - Gauss(S, 1
+  plane px), noise-debiased by the a m + b model. Not the Alias Meter (G1 - G2s).
+- User decision 2026-10-15: very-soft rank dropped; levels sharp / likely / unsure; 0.10 cut and L3 gone; only the 0.82
+  (L1) and 0.45 (L2) cuts need calibration.
+- Term x = ln(max(GD, 0) + 0.1), abs or burst-relative (minus burst median); LOBO logistic on merged11 logit as offset
+  (OFF) or refit (JOINT). **human** labels: G 835 rows / 47 bursts; N 208 / 14; P 371 / 40 (picks-5, 1337 pairs, 650
+  sharp-end pairs). M0 on G is in-sample (merged11 fitted on the 854 set).
+- AF box and subject zone (mask zone; 510 G, 72 N, 174 P rows): KILLED. P pacc gain OFF -0.001..+0.007, every CI touches
+  or is below 0; G band AUC d -0.003..+0.003 (zone-only rel ISO >= 6400 -0.012); N box rel +0.017 [-0.038, +0.069].
+  GD alone on the box 0.749 on P vs 0.851 on the pair crop.
+- Pair crop (circular) rel OFF +0.039 [+0.022, +0.063]; the gain holds where the crop is the AF box (part af 0.718 vs
+  0.620): the cause is **registration** (same content in every frame), not the eye/head part. Region size also differs
+  (480 vs 256 px).
+- Registered Green Detail (machine: crop on the highest-p frame's AF box, `pairs.match_part`, score >= 0.7, ncc >= 0.5):
+  P fallback OFF +0.018 [+0.005, +0.032], pacc_s +0.021 [+0.002, +0.039], ISO >= 6400 +0.026 [+0.001, +0.050]; same
+  rows unregistered box +0.009 [-0.000, +0.019]; robust to items 2, 27, 15/40. G +0.001 [+0.000, +0.003], N +0.003
+  [-0.005, +0.013]: no loss, no visible gain. Coverage P 0.93, G 0.32, N 0.45; on registered G/N frames merged11 already
+  0.937 / 0.956. Passes the formal kill rule; HOLD until a label set with >= 60 % registration shows a CI > 0.
+- Anchor alias bias (pairs.anchor_plane per plane), synthetic: no bias on the fine-detail band 0.10-0.50 cycles per sensor
+  px (<= 0.02 log2); beyond-Nyquist band only: 3 px anchor looks 2.6 px (-0.16 log2 effective, about one W75). Negligible.
+- Cost: GD 7-68 ms numpy per 256-768 px region + 34 ms full decode; registration about 0.4-0.5 s per frame per core numpy.
+- Ranking (gain per effort): registration-based reading; high-ISO burst verdict cut; sharp end (same as first);
+  calibration of 0.82 / 0.45; motion vs defocus; low-ISO false sharp; anchor alias.
+
 ## 6. Open questions
 
-- Region of the levels: against the pair scale, a fine-detail reading on the pair crop (eye or head part) beats the AF-box
-  merged11 by +0.09 pair accuracy (5p); whole-frame grades favoured the AF box (5g). Which region should the levels
-  follow, and does an in-band G1 + G2s energy on the part zone add to merged11 under LOBO on non-pair labels?
+- Region of the levels: answered in part (5r). The pair-crop advantage is registration, not the part. Open: does
+  Registered Green Detail add on labels where most frames register (chained frame-to-frame registration for long bursts;
+  new rated bursts)? Kill: OFF fallback gain CI must exclude 0 there, no ISO band loss > 0.01.
 
 - R2: does Tracking Sensitivity or Accel./decel. change the pulse / miss rate? Untestable on field data (confounded,
   section 5o); Set 8 capture. Does a current reading (Fusion p, RAW Box) beat es_rel's LOBO 0.78
