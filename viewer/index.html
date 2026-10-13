@@ -9579,7 +9579,7 @@
     const LV = {
       on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
       side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
-      lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false, band: false, tex: false }, store.get('lvlay', {})),
+      lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false, band: false, tex: false, alias: false }, store.get('lvlay', {})),
       gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
       tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
       key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
@@ -9688,6 +9688,7 @@
       if (L.band) n.push('band');
       if (L.tex) n.push(LV.tb === 'b3' ? 'tex3' : 'tex2');
       if (L.raw_mask) n.push('raw_mask');
+      if (L.alias) n.push('alias');
       if (lvDn(d) && d.urls?.denoise) n.push('denoise');
       return n;
     }
@@ -10139,6 +10140,7 @@
       ['rawdetail', 'RAW Detail', [['raw_mask', 'RAW Mask', 'Edge-gated RAW detection area: dilated edge mask on (R+B)/2']], '#43a047', '', [
         ['lum_r2post', 'Edge-gated r2post', -1.2, -0.4, 'merged:lum_r2post', LV_RG],
         ['raw_gamma', 'Edge coverage γ', 0, 1, null, ['high', 'mid', 'low'], '%']]],
+      ['alias', 'Alias Map', [['alias', 'Alias Map', 'Tiles where the RAW certainly resolves beyond the pixel grid: G1 and G2 disagree above the noise model (z ≥ 3). A rating aid, not a score. CR3 only']], '#ff40ff', 'RAW resolves beyond the pixel grid where the tiles are marked: detail the lens delivers and the sensor cannot place.', []],
     ];
     function lvScaleOf(ws, r) {
       const [k, , bad0, good0, sc, rw, only] = r;
@@ -10219,7 +10221,8 @@
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
     // one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
     function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
-      chips = chips.filter(c => c[0] !== 'raw_mask' || d.layers?.includes('raw_mask'));   // the RAW Mask chip only where the server offers the layer
+      chips = chips.filter(c => (c[0] !== 'raw_mask' && c[0] !== 'alias') || d.layers?.includes(c[0]));   // the RAW Mask and Alias Map chips only where the server offers the layer
+      if (id === 'alias' && !chips.length) return '';
       const body = rows.map(r => lvRow(d, ws, r, tips)).join('');
       if (!body && !note) return '';
       const isGated = id === 'rawdetail' && (d.merged?.raw?.raw_gated ?? d.merged?.raw_gated);
@@ -10481,6 +10484,7 @@
       if (LV.lay.grain) lg.push('Noise map: 0.4× (blue) to 1.6× (yellow) of the grain σ');
       if (LV.lay.blocks) lg.push('Noise blocks: outlined, they give the noise σ');
       if (LV.lay.raw_mask) lg.push('RAW Mask <span class="lg" style="background:#00e676"></span>core edge<span class="lg" style="background:rgba(0,230,118,0.4)"></span>dilation');
+      if (LV.lay.alias) lg.push('Alias Map <span class="lg" style="background:rgba(255,64,255,0.59)"></span>RAW resolves beyond the pixel grid here (G1/G2 alias, z ≥ 3)');
       if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
       return h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
     }
@@ -10621,6 +10625,7 @@
       if (L.edges && lvHas(ek)) lvBlit(ctx, ek);
       if (L.points && lvHas('points')) lvBlit(ctx, 'points');
       if (L.raw_mask && lvHas('raw_mask')) lvBlit(ctx, 'raw_mask');
+      if (L.alias && lvHas('alias')) lvBlit(ctx, 'alias');
       if (L.blocks) {
         const n = d.noise.block;
         ctx.lineWidth = px; ctx.strokeStyle = 'rgba(140,210,255,.85)';
