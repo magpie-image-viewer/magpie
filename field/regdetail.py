@@ -184,6 +184,10 @@ def register_frame(plan, f, is_ref=False):
         ok=0, ncc=best['ncc'], score=best['score'], why=f'ncc {best["ncc"]:.2f} score {best["score"]:.2f}', gd=None
     )
     if not best['good']:
+        if best['edge']:
+            r['why'] += ', match at the search edge'
+        elif best['ceil'] <= 0:
+            r['why'] += ', no peak'
         return r
     fx = plan['x0'] + best['pos'][1] - plan['tref'][1]
     fy = plan['y0'] + best['pos'][0] - plan['tref'][0]

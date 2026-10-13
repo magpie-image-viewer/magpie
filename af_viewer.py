@@ -2643,6 +2643,7 @@ class Store:
         keys = {regdetail.key_of(p): g for p, g in zip(fr['path'], fsigs)}
         rg['total'] = len(jobs)
         if not jobs:
+            rg['done'] = rg['total'] = int(fr.loc[fr['af_mode'] == 'single', 'burst'].nunique())  # all from the cache
             cache.save()
             self.rgd.update(cache.registrations(keys))
             rg['state'] = 'done'
