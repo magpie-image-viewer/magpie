@@ -407,4 +407,3 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
   overlay. Size M.
 - QA did not prove pixel alignment of the alias tiles against the Edges layer at several zoom levels (visual check
   only), and did not test an ISO 12800 frame. Size S.
-- The card note and the legend line use different wording; unify. Size S.

@@ -10140,7 +10140,7 @@
       ['rawdetail', 'RAW Detail', [['raw_mask', 'RAW Mask', 'Edge-gated RAW detection area: dilated edge mask on (R+B)/2']], '#43a047', '', [
         ['lum_r2post', 'Edge-gated r2post', -1.2, -0.4, 'merged:lum_r2post', LV_RG],
         ['raw_gamma', 'Edge coverage γ', 0, 1, null, ['high', 'mid', 'low'], '%']]],
-      ['alias', 'Alias Map', [['alias', 'Alias Map', 'Tiles where the RAW certainly resolves beyond the pixel grid: G1 and G2 disagree above the noise model (z ≥ 3). A rating aid, not a score. CR3 only']], '#ff40ff', 'RAW resolves beyond the pixel grid where the tiles are marked: detail the lens delivers and the sensor cannot place.', []],
+      ['alias', 'Alias Map', [['alias', 'Alias Map', 'Tiles where the RAW certainly resolves beyond the pixel grid: G1 and G2 disagree above the noise model (z ≥ 3) and at least 2 neighbouring tiles do too. A rating aid, not a score. CR3 only']], '#ff40ff', 'RAW resolves beyond the pixel grid where the tiles are marked: detail the lens delivers and the sensor cannot place.', []],
     ];
     function lvScaleOf(ws, r) {
       const [k, , bad0, good0, sc, rw, only] = r;
@@ -10484,7 +10484,7 @@
       if (LV.lay.grain) lg.push('Noise map: 0.4× (blue) to 1.6× (yellow) of the grain σ');
       if (LV.lay.blocks) lg.push('Noise blocks: outlined, they give the noise σ');
       if (LV.lay.raw_mask) lg.push('RAW Mask <span class="lg" style="background:#00e676"></span>core edge<span class="lg" style="background:rgba(0,230,118,0.4)"></span>dilation');
-      if (LV.lay.alias) lg.push('Alias Map <span class="lg" style="background:rgba(255,64,255,0.59)"></span>RAW resolves beyond the pixel grid here (G1/G2 alias, z ≥ 3)');
+      if (LV.lay.alias) lg.push('Alias Map <span class="lg" style="background:rgba(255,64,255,0.59)"></span>RAW resolves beyond the pixel grid here: detail the lens delivers and the sensor cannot place');
       if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
       return h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
     }
