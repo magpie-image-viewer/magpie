@@ -393,3 +393,10 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 - Region question: on the Pair Rating crop (head first), plain in-band fine-detail energy S1 beats the AF-box merged11
   by +0.093 within-burst pair accuracy [+0.045, +0.150]; on the AF box it only matches merged11. Partly circular (the
   user judged that crop). Decide which region the levels follow; see KNOWLEDGE section 6.
+
+## From the NN design note (2026-10-14, `notes/2026-10-14-nn-sharpness-design.md`)
+
+- Pair Rating anchors blur each green plane separately (`field/pairs.py` `anchor_plane`). On the green quincunx this
+  keeps about 9x too much one-axis content beyond the plane Nyquist at sigma 1.5 px, so the anchors may look slightly
+  sharper than their nominal D. Measure the effect on the pair scale; if material, blur on the quincunx and bump the
+  pair pipeline version. Size S-M.
