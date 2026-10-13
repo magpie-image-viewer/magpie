@@ -416,3 +416,11 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 - AutoSubject button in the top bar froze the page during the QA run (DevTools calls hung on that tab), on the branch
   and on main. The user expects this is system load (several agents were running); re-test on a quiet machine before
   treating it as a bug.
+
+## From the summary-levels QA (woodpecker, 2026-10-15; merged d311aaf)
+
+- After a weights change the page polls `/api/status` about once a second for 20 s (`S.holdPoll`), also while the tab
+  is hidden. Works as designed but wasteful; skip the fast poll while `document.hidden`. Size S.
+- The restart reload (`fuIdle`) skips while the tab is hidden and while `S.state === 'running'`; QA once saw ~93 s from
+  a restart to the refetch (tab state unknown; 0.9 s with a visible tab). A hidden tab catches up on visibilitychange.
+  Check the running-state case. Size S.
