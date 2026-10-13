@@ -42,7 +42,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 ### 1. Severity: BREAK
 
 #### BRK-1: Capture-Phase `Escape` Hijacks Modal Dismissal
-- **Location**: [`viewer/index.html:12332-12340`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12332-L12340)
+- **Location**: [`viewer/index.html:12332-12340`](viewer/index.html#L12332-L12340)
 - **Broken Chain**: Control & Modal Dismissal Chain.
 - **Mechanism**: `handleGlobalKeydown` is registered on `window` with `{ capture: true }`. When `Escape` is pressed while `S.mode === 'view'`:
   ```javascript
@@ -60,7 +60,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 - **Impact**: Severe user friction; active modals cannot be cancelled with `Escape` while in viewer mode without dismissing the whole image viewer.
 
 #### BRK-2: Missing Modal Guard on Global Hotkeys During Culling
-- **Location**: [`viewer/index.html:12316-12324`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12316-L12324)
+- **Location**: [`viewer/index.html:12316-12324`](viewer/index.html#L12316-L12324)
 - **Broken Chain**: Gating & Transactional Safety Chain.
 - **Mechanism**: In `onKey()` (line 12612), the culling modal is guarded: `if (CU.open) return cullKey(e);`. However, in `handleGlobalKeydown()`, there is no check for `CU.open`. It only checks:
   ```javascript
@@ -71,7 +71,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 - **Impact**: High risk of accidental file ratings, culling mutations, and inconsistent modal state.
 
 #### BRK-3: Double-Wheel Zoom Amplification Due to Unstopped Bubbling
-- **Location**: [`viewer/index.html:8348-8354`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L8348-L8354) and [`viewer/index.html:12290-12297`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12290-L12297)
+- **Location**: [`viewer/index.html:8348-8354`](viewer/index.html#L8348-L8354) and [`viewer/index.html:12290-12297`](viewer/index.html#L12290-L12297)
 - **Broken Chain**: Control & Viewport Interaction Chain.
 - **Mechanism**: Canvas `#vcanvas` is a descendant of `#viewportWrap` (`#viewportWrap > #stage > #vcanvas`).
   1. The legacy listener in `setupStage()` attaches to `#vcanvas`:
@@ -98,7 +98,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 - **Impact**: Wheel zoom sensitivity is doubled exponentially, causing jumpy zoom scaling and duplicate render passes.
 
 #### BRK-4: Split Analytical Library View Fails to Fetch or Render
-- **Location**: [`viewer/index.html:12084-12097`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12084-L12097)
+- **Location**: [`viewer/index.html:12084-12097`](viewer/index.html#L12084-L12097)
 - **Broken Chain**: Control -> Library View Engine -> API Chain.
 - **Mechanism**: `toggleLibraryView()` controls `libraryViewActive`, toggling class `libview-split` on `#viewerWorkspace` and calling `lvUpdate(true)`. However, it never sets `LV.on = true`.
   In `lvUpdate()` (line 9668):
@@ -113,7 +113,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 - **Impact**: Toggling Analytical Library View (`V` key or button) opens a blank split column; no debug data, layers, or tiles are ever rendered.
 
 #### BRK-5: Split Compare Right Frame Lacks Bitmap Rendering Pipeline
-- **Location**: [`viewer/index.html:12028-12029`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12028-L12029) and [`viewer/index.html:6853`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L6853)
+- **Location**: [`viewer/index.html:12028-12029`](viewer/index.html#L12028-L12029) and [`viewer/index.html:6853`](viewer/index.html#L6853)
 - **Broken Chain**: Render & Frame Comparison Chain.
 - **Mechanism**: In `renderCompareFrames()`:
   ```javascript
@@ -137,22 +137,22 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 ### 2. Severity: MISMATCH
 
 #### MIS-1: Key `S` Collision with Documented Subject Mode
-- **Docs**: [`docs/viewer/KEYS.md:29`](file:///home/yaro/personal-repos/r52-viewer/magpie/docs/viewer/KEYS.md#L29) states: `s`: "Subject display: each press goes to the next state, off, box... outline... then off again."
-- **Code**: [`viewer/index.html:12375-12381`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12375-L12381) intercepts `s` / `S` in capture phase to toggle Split Compare mode (`toggleCompareMode()`).
+- **Docs**: [`docs/viewer/KEYS.md:29`](docs/viewer/KEYS.md#L29) states: `s`: "Subject display: each press goes to the next state, off, box... outline... then off again."
+- **Code**: [`viewer/index.html:12375-12381`](viewer/index.html#L12375-L12381) intercepts `s` / `S` in capture phase to toggle Split Compare mode (`toggleCompareMode()`).
 - **Discrepancy**: Users cannot toggle Subject display in viewer mode via keyboard; pressing `S` unexpectedly launches Split Compare.
 
 #### MIS-2: Key `R` Collision with Documented Blur-Scale Panel
-- **Docs**: [`docs/viewer/KEYS.md:49-50`](file:///home/yaro/personal-repos/r52-viewer/magpie/docs/viewer/KEYS.md#L49-L50) states: `r`: "Blur-scale panel on or off... `R`: Use the current frame as the blur reference of its burst".
-- **Code**: [`viewer/index.html:12404-12410`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12404-L12410) intercepts `r` / `R` in capture phase to cycle Rating Dock mode (`cycleRatingDockMode()`).
+- **Docs**: [`docs/viewer/KEYS.md:49-50`](docs/viewer/KEYS.md#L49-L50) states: `r`: "Blur-scale panel on or off... `R`: Use the current frame as the blur reference of its burst".
+- **Code**: [`viewer/index.html:12404-12410`](viewer/index.html#L12404-L12410) intercepts `r` / `R` in capture phase to cycle Rating Dock mode (`cycleRatingDockMode()`).
 - **Discrepancy**: Blur-scale panel cannot be accessed via keyboard in viewer mode; `Shift+R` blur reference assignment is completely blocked.
 
 #### MIS-3: Key `X` Collision with Documented 200% Center Zoom
-- **Docs**: [`docs/viewer/KEYS.md:85`](file:///home/yaro/personal-repos/r52-viewer/magpie/docs/viewer/KEYS.md#L85) states: `x`: "200 % at the image centre."
-- **Code**: [`viewer/index.html:12365-12369`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12365-L12369) intercepts `x` / `X` in capture phase to trigger Cull Reject (`toggleReject()`).
+- **Docs**: [`docs/viewer/KEYS.md:85`](docs/viewer/KEYS.md#L85) states: `x`: "200 % at the image centre."
+- **Code**: [`viewer/index.html:12365-12369`](viewer/index.html#L12365-L12369) intercepts `x` / `X` in capture phase to trigger Cull Reject (`toggleReject()`).
 - **Discrepancy**: Pressing `X` marks a frame for rejection and auto-advances instead of performing 200% zoom.
 
 #### MIS-4: Key `V` / `Shift+V` Inconsistency Between Modes
-- **Docs**: [`docs/viewer/KEYS.md:55-56`](file:///home/yaro/personal-repos/r52-viewer/magpie/docs/viewer/KEYS.md#L55-L56) states `v`: "Library view on or off... In browse mode it opens the viewer with the view on. `Shift+V`: Match view".
+- **Docs**: [`docs/viewer/KEYS.md:55-56`](docs/viewer/KEYS.md#L55-L56) states `v`: "Library view on or off... In browse mode it opens the viewer with the view on. `Shift+V`: Match view".
 - **Code**: In browse mode, `V` now switches between Stacks grid and Sections grid (`switchViewMode`). In view mode, `V` calls `toggleLibraryView()`, and `Shift+V` is shadowed.
 
 ---
@@ -160,7 +160,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 ### 3. Severity: DRIFT
 
 #### DRI-1: Sharpness Tiers 2 & 3 Do Not Clear Prior Pick Status
-- **Location**: [`viewer/index.html:11921-11927`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L11921-L11927)
+- **Location**: [`viewer/index.html:11921-11927`](viewer/index.html#L11921-L11927)
 - **Mechanism**: In `rateSharpnessTier()`:
   ```javascript
   if (tier === 4) {
@@ -175,7 +175,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 - **Drift**: A soft frame downgraded during review still retains its keeper status unless explicitly unpicked.
 
 #### DRI-2: PiP Mini-Map Viewport Box Desynchronized During Zoom/Pan
-- **Location**: [`viewer/index.html:12116-12165`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12116-L12165)
+- **Location**: [`viewer/index.html:12116-12165`](viewer/index.html#L12116-L12165)
 - **Mechanism**: `updatePipNavigator()` is only invoked inside `updateHudPanel()`, which fires on frame changes (`afPanel` and `vtitleUpdate`). Neither `zoomAt()` nor `window.pointermove` (drag-to-pan) calls `updatePipNavigator()`.
 - **Drift**: When zooming into an image or panning across it, the mini-map red viewport rectangle does not track cursor position in real time.
 
@@ -184,7 +184,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
 ### 4. Severity: DEBT
 
 #### DEB-1: Analytical Library Header RAW/JPEG Buttons Are Disconnected
-- **Location**: [`viewer/index.html:12508-12509`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L12508-L12509)
+- **Location**: [`viewer/index.html:12508-12509`](viewer/index.html#L12508-L12509)
 - **Mechanism**:
   ```javascript
   if (rawBtn) rawBtn.onclick = () => { rawBtn.classList.add('active'); jpgBtn?.classList.remove('active'); };
@@ -193,7 +193,7 @@ Commit `e9cfcbf` merged the FastStone interaction model and UI architecture into
   Clicking these buttons toggles DOM classes, but fails to set `LV.dec = 'raw'` or `LV.dec = 'jpeg'` and fails to invoke `lvUpdate(true)`.
 
 #### DEB-2: Bifurcated Panel State Variables
-- **Location**: [`viewer/index.html:11686-11698`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L11686-L11698) vs [`viewer/index.html:10788-10870`](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L10788-L10870)
+- **Location**: [`viewer/index.html:11686-11698`](viewer/index.html#L11686-L11698) vs [`viewer/index.html:10788-10870`](viewer/index.html#L10788-L10870)
 - **Mechanism**: The legacy codebase manages panels through persistent settings `store.get('ltools')` and `store.get('info')`. The FastStone addition introduces parallel runtime variables `leftToolsStateIdx` and `rightInfoStateIdx`. Top bar controls mutate the new indexes while legacy settings modals read the old stores, leading to desynchronization between settings panels and active HUD displays.
 
 ---

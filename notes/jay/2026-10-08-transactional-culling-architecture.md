@@ -642,7 +642,7 @@ Upserts a rating, star score, or pick/reject flag.
 - **Request**:
   ```json
   {
-    "path": "/home/yaro/r52-raws/20261007/R52_0142.CR3",
+    "path": "<raws>/20261007/R52_0142.CR3",
     "rating": 5,
     "pick": 1,
     "reject": 0,
@@ -689,8 +689,8 @@ Starts a non-blocking background copy task.
   ```json
   {
     "files": [
-      "/home/yaro/r52-raws/20261007/R52_0142.CR3",
-      "/home/yaro/r52-raws/20261007/R52_0143.CR3"
+      "<raws>/20261007/R52_0142.CR3",
+      "<raws>/20261007/R52_0143.CR3"
     ],
     "dest_dir": "/run/media/yaro/fast-ssd/culls/picks"
   }

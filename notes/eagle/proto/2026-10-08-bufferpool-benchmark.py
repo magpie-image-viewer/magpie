@@ -4,11 +4,19 @@ import ctypes as C
 from collections import OrderedDict
 
 # Setup paths
-sys.path.insert(0, "/home/yaro/personal-repos/r52-viewer/magpie")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 from field import cr3, tjdec
 
 # Load crxfast
-crx_lib = C.CDLL("/home/yaro/personal-repos/r52-viewer/crxfast/build/libcrxfast.so")
+crx_lib = C.CDLL(
+    os.path.join(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'),
+        '..',
+        'crxfast',
+        'build',
+        'libcrxfast.so',
+    )
+)
 
 
 class IcBox(C.Structure):
@@ -33,7 +41,17 @@ crx_lib.crxfast_decode_window.restype = C.c_int
 crx_lib.crxfast_close.argtypes = [C.c_void_p]
 
 # Select 10 burst frames
-f300_files = sorted(glob.glob("/home/yaro/personal-repos/r52-viewer/magpie-data/testsets/f300/*.CR3"))[:10]
+f300_files = sorted(
+    glob.glob(
+        os.path.join(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'),
+            'magpie-data',
+            'testsets',
+            'f300',
+            '*.CR3',
+        )
+    )
+)[:10]
 print(f"Selected {len(f300_files)} burst test frames:")
 for f in f300_files[:3]:
     print(f"  {os.path.basename(f)}")

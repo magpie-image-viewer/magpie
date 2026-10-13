@@ -23,8 +23,8 @@ for p in (
 ):
     sys.path.insert(0, p)
 
-os.environ.setdefault('MAGPIE_SCRATCH', '/home/yaro/magpie-data/_scratch')
-os.environ.setdefault('MAGPIE_RAWS', '/home/yaro/r52-raws')
+os.environ.setdefault('MAGPIE_SCRATCH', os.path.join(os.path.expanduser('~'), 'magpie-data', '_scratch'))
+os.environ.setdefault('MAGPIE_RAWS', os.path.join(os.path.expanduser('~'), 'r52-raws'))
 
 import es as ES
 import rawdetail_v2 as R

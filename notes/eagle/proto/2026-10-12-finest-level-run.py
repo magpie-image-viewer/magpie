@@ -103,7 +103,7 @@ def jobs_nearmiss16():
     sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'analysis-scripts', 'fieldlib'))
     import testsets
 
-    base = '/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch/rawnoise/base/af'
+    base = os.path.join(os.environ['MAGPIE_SCRATCH'], 'rawnoise', 'base', 'af')
     out = []
     for bu in testsets.near_miss():
         fr = {r['file']: r for r in csv.DictReader(open(os.path.join(base, bu['testset'], 'frames.csv')))}

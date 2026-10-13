@@ -1,7 +1,7 @@
 # PROTOTYPE, not runtime code. eagle, 2026-10-12. Per-frame Fusion Score breakdown (merged.explain) of an af_field.py output. Usage: python this.py AF_OUT_DIR
-import sys, math, pandas as pd
+import os, sys, math, pandas as pd
 
-sys.path.insert(0, '/home/yaro/personal-repos/r52-viewer/magpie')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 from field import merged, rawgate, cppmodel
 
 df = pd.read_csv(sys.argv[1] + '/frames.csv', low_memory=False)

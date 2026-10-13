@@ -7,7 +7,7 @@ import sys, os, json, math
 from concurrent.futures import ProcessPoolExecutor
 import pandas as pd
 
-sys.path.insert(0, '/home/yaro/personal-repos/r52-viewer/magpie')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 W = None
 
 

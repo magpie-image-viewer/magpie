@@ -12,9 +12,9 @@
 During recent development spikes (Spike S1 Split-Green Steepness, Spike S2 Edge-Gated Cross, and QA verification), all five active subagent roles (`eagle`, `sparrow`, `woodpecker`, `jay`, and orchestrator `magpie`) experienced repeated command execution failures, interactive confirmation blocks, or environment friction.
 
 A systematic audit combining direct agent testimony and step-by-step transcript forensics across 1,138 transcript steps revealed three primary failure classes:
-1. **Engine Sandbox Configuration Crash**: Every standard shell command execution (`BypassSandbox: false` or omitted) immediately crashes with `sandbox configuration error: readonly /home/yaro/.claude/agents/*: globs not supported` because the sandbox mount engine rejects wildcard asterisks in readonly path rules.
+1. **Engine Sandbox Configuration Crash**: Every standard shell command execution (`BypassSandbox: false` or omitted) immediately crashes with `sandbox configuration error: readonly ~/.claude/agents/*: globs not supported` because the sandbox mount engine rejects wildcard asterisks in readonly path rules.
 2. **Command Whitelist Pattern Mismatches**: The project-level permissions list in `.agents/permissions.json` and host settings in `~/.gemini/antigravity-cli/settings.json` use exact prefix matching. Subagent attempts to run virtualenv-qualified linters (`magpie/.venv/bin/ruff format`), process tracking tools (`pgrep`), test binaries (`sharplib/build/tests/rawcross_test`), or compound pipelines (`&&`) failed interactive permission checks when user confirmation was rejected or unavailable.
-3. **Filesystem Boundaries & Discrepancies**: Subagents encountered write denials on research markdown/prototype scripts (`write_file` denied), broken hardcoded path assumptions (`/home/yaro/magpie-data` vs `/home/yaro/personal-repos/r52-viewer/magpie-data`), missing binary aliases (`google-chrome` vs `/usr/bin/google-chrome-stable`), and nested git repository discovery boundaries (`fatal: not a git repository` when invoking `git` at workspace root).
+3. **Filesystem Boundaries & Discrepancies**: Subagents encountered write denials on research markdown/prototype scripts (`write_file` denied), broken hardcoded path assumptions (`<scratch-root>` vs `<repo>-data`), missing binary aliases (`google-chrome` vs `/usr/bin/google-chrome-stable`), and nested git repository discovery boundaries (`fatal: not a git repository` when invoking `git` at workspace root).
 
 This document establishes the root causes, presents direct agent reports, provides the complete Project Permissions Table, and details concrete configuration updates.
 
@@ -28,14 +28,14 @@ All five subagents were queried via messaging regarding operational friction, pe
 - **Agent IDs**: `6b8bf2b3-fdf8-4db8-93ee-c871ca9fb262`, `60ef1638-f3e9-405a-b7d5-f9ddcf09b732`
 - **Reported Blockers**:
   1. *Interactive Permission Denial on `write_file`*: Denied when saving `magpie/notes/eagle/2026-10-07-gemini-raw-edge-review-v3.md` and modifying `magpie/notes/eagle/proto/2026-10-07-verify-s2-gating.py`. Had to transmit a 500-line review inline via `send_message`.
-  2. *Path Discrepancy on Scratch Images*: `stat /home/yaro/magpie-data/_scratch/deep-research-v3-pages/page-01.png: no such file or directory`. Root `/home/yaro/magpie-data` does not exist; scratch data was inside the workspace checkout.
+  2. *Path Discrepancy on Scratch Images*: `stat <scratch>/deep-research-v3-pages/page-01.png: no such file or directory`. Root `<scratch-root>` does not exist; scratch data was inside the workspace checkout.
   3. *Unbounded Grep Traversal*: Recursive search across workspace entered `magpie/.venv`, hanging on large binaries and requiring background task termination.
   4. *Dependency Constraints*: Absence of `scipy`/`scikit-learn` in `magpie/.venv`; required hand-coding numerical routines in pure NumPy.
 
 ### 2.2. Sparrow (Main Developer — S2 Implementation, Kernel Optimization & UI Integration)
 - **Agent IDs**: `287c10aa-545d-44b1-88b4-bcd3bb1eb5be`, `5283470d-75cf-4393-9932-6944cef6d1a9`
 - **Reported Blockers**:
-  1. *Sandbox Engine Crash*: Default `run_command` invocation failed across tool calls with `readonly /home/yaro/.claude/agents/*: globs not supported`. Required manual `BypassSandbox: true` override on every call.
+  1. *Sandbox Engine Crash*: Default `run_command` invocation failed across tool calls with `readonly ~/.claude/agents/*: globs not supported`. Required manual `BypassSandbox: true` override on every call.
   2. *Tooling Permission Denial (Ruff & Standalone G++)*: Unsandboxed `g++` compilation of scratch prototypes and `magpie/.venv/bin/ruff format` were denied by interactive policy prompt. Git pre-commit hook blocked commit, forcing `git commit --no-verify`.
   3. *Prohibited `cd` in Shell*: Subcommands containing `cd <dir> && ...` violated CLI shell guidelines or failed compound matching; required passing `Cwd` explicitly.
   4. *Git Multi-Repo Boundary*: Running `git` from the workspace root failed (`fatal: not a git repository`) because `r52-viewer` is a container for independent repositories (`sharplib`, `magpie`, `crxfast`).
@@ -60,8 +60,8 @@ Forensic inspection of transcripts across subagents identified exact failure poi
 
 | Subagent / Conversation ID | Step Index | Tool Invoked | Target Command / Path | Exact Error Message | Root Cause |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **All subagents & Jay** | Multiple | `run_command` (default) | `ls`, `git status`, etc. | `sandbox configuration error: readonly /home/yaro/.claude/agents/*: globs not supported` | Sandbox runner mount policy contains glob `*` unsupported by terminal sandbox driver |
-| **eagle (triage)** `60ef1638` | Step 21 | `view_file` | `/home/yaro/magpie-data/_scratch/deep-research-v3-pages/page-01.png` | `failed to read file: stat ...: no such file or directory` | Assumed scratch data was at `~/magpie-data` instead of workspace `./magpie-data` |
+| **All subagents & Jay** | Multiple | `run_command` (default) | `ls`, `git status`, etc. | `sandbox configuration error: readonly ~/.claude/agents/*: globs not supported` | Sandbox runner mount policy contains glob `*` unsupported by terminal sandbox driver |
+| **eagle (triage)** `60ef1638` | Step 21 | `view_file` | `<scratch>/deep-research-v3-pages/page-01.png` | `failed to read file: stat ...: no such file or directory` | Assumed scratch data was at `~/magpie-data` instead of workspace `./magpie-data` |
 | **eagle (triage)** `60ef1638` | Step 79 | `write_to_file` | `magpie/notes/eagle/2026-10-07-gemini-raw-edge-review-v3.md` | `permission check failed for write_file "...": Permission prompt for action 'write_file' ... was denied` | No write auto-approval rule in `.agents/permissions.json` for notes directory |
 | **eagle (s2)** `6b8bf2b3` | Step 107 | `replace_file_content` | `magpie/notes/eagle/proto/2026-10-07-verify-s2-gating.py` | `permission check failed for write_file "...": Permission prompt for action 'write_file' ... was denied` | Interactive edit denied by security prompt; no wildcard write grant |
 | **sparrow (s2)** `287c10aa` | Step 137 | `run_command` (unsandboxed) | `g++ -O2 -I.../r52-viewer .../scratch/test_pocketfft_r2c.cpp -o ...` | `permission check failed for unsandboxed "g++ ...": Permission prompt for action 'command' ... was denied` | Complex compound compile line did not match binary allowlist prefix rule |
@@ -70,7 +70,7 @@ Forensic inspection of transcripts across subagents identified exact failure poi
 | **sparrow (opt)** `5283470d` | Step 209 | `run_command` (unsandboxed) | `cd magpie && ../magpie/.venv/bin/python tools/check_imports.py` | `permission check failed for unsandboxed "...": Permission prompt ... was denied` | Compound `cd` pattern and relative path `../magpie/.venv/bin/python` rejected |
 | **sparrow (opt)** `5283470d` | Step 425 | `run_command` (unsandboxed) | `magpie/.venv/bin/ruff format magpie/field/rawfeat_cpp.py ...` | `permission check failed for unsandboxed "magpie/.venv/bin/ruff ...": Permission prompt ... was denied` | Pre-commit formatting blocked; forced commit bypass via `git commit --no-verify` |
 | **woodpecker (qa)** `abc70e0e` | Step 74 | `run_command` (unsandboxed) | `pgrep -f "af_viewer.py magpie-data/testsets/f100"` | `permission check failed for unsandboxed "pgrep ...": Permission prompt ... was denied` | `pgrep` absent from `.agents/permissions.json` (only bare `ps` was listed) |
-| **parent (magpie)** `685c5583` | Step 167 | `view_file` | `/home/yaro/magpie-data/_scratch/deep-research-v3-pages/page-02.png` | `user denied permission for read_file(...)` | External path read denied by interactive prompt |
+| **parent (magpie)** `685c5583` | Step 167 | `view_file` | `<scratch>/deep-research-v3-pages/page-02.png` | `user denied permission for read_file(...)` | External path read denied by interactive prompt |
 | **parent (magpie)** `685c5583` | Step 406 | `manage_task` | Task `task-402` | `cannot kill task "...": task is not running (status: DONE)` | Race condition trying to kill completed background task |
 | **parent (magpie)** `685c5583` | Step 415 | `define_subagent` | `woodpecker` | `agent "woodpecker" already exists, please use a different name` | Attempted redeclaration of existing registered subagent |
 
@@ -82,15 +82,15 @@ The table below defines every required operation, exact resource shape, failure 
 
 | Category | Operation / Command Shape | Resource / Path / Port | Failure Mode / Blocking Error | Required Permission / Sandbox Exception |
 | :--- | :--- | :--- | :--- | :--- |
-| **Execution Sandbox** | Terminal Sandbox Execution | System-wide sandbox mount: `/home/yaro/.claude/agents/*` | `sandbox configuration error: readonly ...: globs not supported` (crashes all unsandboxed commands) | Remove glob `*` from host sandbox mount profile (mount `/home/yaro/.claude/agents` directly) or enforce `BypassSandbox: true` globally |
+| **Execution Sandbox** | Terminal Sandbox Execution | System-wide sandbox mount: `~/.claude/agents/*` | `sandbox configuration error: readonly ...: globs not supported` (crashes all unsandboxed commands) | Remove glob `*` from host sandbox mount profile (mount `~/.claude/agents` directly) or enforce `BypassSandbox: true` globally |
 | **Execution Sandbox** | Shell Working Directory Navigation | Working directory switching | Interactive prompt rejection or violation of `cd` prohibition | Prohibit inline `cd <dir> && ...`; require execution runner to set `Cwd` parameter on tool call |
-| **Version Control** | Git Status, Diff, Log, Branch, Commit, Add | Workspace root vs Subrepos: `sharplib/`, `magpie/`, `imgcore/`, `crxfast/` | `fatal: not a git repository` when executed from `/home/yaro/personal-repos/r52-viewer` | Set `Cwd` to target subrepo or invoke `git -C <subrepo> <cmd>`. Allow `command(git)` with all flags |
+| **Version Control** | Git Status, Diff, Log, Branch, Commit, Add | Workspace root vs Subrepos: `sharplib/`, `magpie/`, `imgcore/`, `crxfast/` | `fatal: not a git repository` when executed from `<workspace>` | Set `Cwd` to target subrepo or invoke `git -C <subrepo> <cmd>`. Allow `command(git)` with all flags |
 | **Version Control** | Pre-commit Hook Formatting | Git pre-commit hooks executing `ruff format` | Blocked commit when `ruff` prompt is denied; requires `--no-verify` | Auto-allow `magpie/.venv/bin/ruff format` and `magpie/.venv/bin/ruff check` in permissions list |
 | **Filesystem (Write)** | Research Notes & Theoretical Reviews | `magpie/notes/eagle/**/*.md`, `magpie/notes/**/*.md` | `permission check failed for write_file: Permission prompt denied` | Grant `write_file` / `replace_file_content` auto-approve for `magpie/notes/**` and `notes/**` |
 | **Filesystem (Write)** | Prototype Scripts & Verification Harnesses | `magpie/notes/eagle/proto/**/*.py`, `magpie/notes/**/proto/**/*.py` | `permission check failed for write_file: Permission prompt denied` | Grant `write_file` / `replace_file_content` auto-approve for `magpie/notes/eagle/proto/**` |
 | **Filesystem (Write)** | Core Source Code Implementation | `sharplib/src/**`, `sharplib/include/**`, `magpie/field/**`, `viewer/**` | Interactive confirmation stalls or denies automated multi-file code updates | Grant `write_file` / `replace_file_content` auto-approve across repository worktrees |
 | **Filesystem (Write)** | Scratch Test Data, Logs & Artifacts | `magpie-data/_scratch/**`, `~/.gemini/antigravity-cli/brain/*/scratch/**` | Write denial or missing directory error | Auto-allow write/create on `magpie-data/_scratch/**` and agent brain scratch directories |
-| **Filesystem (Read)** | Raw CR3/C-RAW Image Datasets | External Raw storage: `/home/yaro/r52-raws/**`, `/home/yaro/Personal-raws/**` | `user denied permission for read_file(...)` | Grant read-only access to external sensor dataset directories outside repo |
+| **Filesystem (Read)** | Raw CR3/C-RAW Image Datasets | External Raw storage: `<raws>/**`, `<more-raws>/**` | `user denied permission for read_file(...)` | Grant read-only access to external sensor dataset directories outside repo |
 | **Filesystem (Read)** | Symlinked / Test Datasets | `magpie-data/testsets/**`, `magpie-data/_scratch/**` | `stat ... no such file or directory` due to path mismatch (`~/magpie-data` vs repo) | Set `MAGPIE_SCRATCH` env var; grant read access to `magpie-data/**` |
 | **Build System (C++)** | CMake Project Generation & Compilation | `sharplib/build`, `cmake`, `ninja`, `make` | Unsandboxed build command blocked if arguments do not match allowlist | Allow `command(cmake)`, `command(ninja)`, `command(make)`, `command(cmake --build sharplib/build -j)` |
 | **Build System (C++)** | Standalone Scratch C++ Compilation | `g++`, `gcc`, `clang`, `clang++` targeting scratch binaries | `permission check failed for unsandboxed "g++ -O2 ..."` | Allow compiler invocations compiling files located in brain scratch directories |
@@ -198,13 +198,13 @@ Ensure `settings.json` contains matching permissions and auto-approve write rule
 1. Include all binaries above under `permissions.allow`.
 2. Set `"enableTerminalSandbox": false` until the engine's glob parsing bug (`readonly .../*: globs not supported`) is resolved upstream, OR configure agents with default `BypassSandbox: true`.
 3. Auto-approve writes to project notes and scratch paths:
-   - `write_file(/home/yaro/personal-repos/r52-viewer/magpie/notes/**)`
-   - `write_file(/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch/**)`
+   - `write_file(notes/**)`
+   - `write_file(magpie-data/_scratch/**)`
 
 ### 5.3. Environment & Filesystem Standardization
-1. **Binary Symlink**: Ensure `/home/yaro/.local/bin/google-chrome -> /usr/bin/google-chrome-stable` exists and `~/.local/bin` is in `$PATH`.
-2. **Scratch Environment Variable**: Export `MAGPIE_SCRATCH="/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch"` in agent environments to prevent fallback attempts to nonexistent `/home/yaro/magpie-data/_scratch`.
-3. **External Dataset Access**: Add read permissions for `/home/yaro/r52-raws/**` and `/home/yaro/Personal-raws/**`.
+1. **Binary Symlink**: Ensure `~/.local/bin/google-chrome -> /usr/bin/google-chrome-stable` exists and `~/.local/bin` is in `$PATH`.
+2. **Scratch Environment Variable**: Export `MAGPIE_SCRATCH="magpie-data/_scratch"` in agent environments to prevent fallback attempts to nonexistent `<scratch>`.
+3. **External Dataset Access**: Add read permissions for `<raws>/**` and `<more-raws>/**`.
 4. **Git Discipline**: Subagents must avoid bare `git` from the top-level repo; always use `git -C <subrepo>` or specify `Cwd`.
 
 ---
@@ -212,7 +212,7 @@ Ensure `settings.json` contains matching permissions and auto-approve write rule
 ## 6. Role-Specific Permission Profiles
 
 - **eagle (Optics Scientist)**:
-  - Needs: `write_file` on `magpie/notes/eagle/**`, `read_file` on `magpie-data/**` and `/home/yaro/r52-raws/**`, `magpie/.venv/bin/python`, `exiftool`.
+  - Needs: `write_file` on `magpie/notes/eagle/**`, `read_file` on `magpie-data/**` and `<raws>/**`, `magpie/.venv/bin/python`, `exiftool`.
   - Disallowed: editing runtime code (`magpie/field/`, `sharplib/src/`), git commit/push.
 - **sparrow (Main Developer)**:
   - Needs: full write on `sharplib/**`, `magpie/field/**`, `viewer/**`, `cmake`, `ninja`, `ctest`, `g++`, `clang-format`, `magpie/.venv/bin/ruff`, `git`.
