@@ -107,7 +107,7 @@ from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate, 
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
-from field import fusion_user, merged  # noqa: E402
+from field import fusion_user, merged, regdetail  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import pairs  # noqa: E402
@@ -1977,6 +1977,7 @@ class Store:
         self.cache = {}
         self.index = cachematch.Index()  # name + size + mtime index of every cached row, moved folders reuse rows
         self.own = {}  # rows computed by the viewer (saved to CACHE_PATH)
+        self.rgd = {}  # (dir, file) -> Burst Registration entry dict(ok, gd_z, ref, why), field/regdetail.py (filled by pass 2)
         self.folders = {}  # dir -> state dict
         self.pool = None
         self.save_lock = threading.Lock()
@@ -2700,6 +2701,7 @@ class Store:
             rawgate.score_frames(
                 fr, uw[1] if uw else None
             )  # the merged p needs the burst focus score (es) of B.analyse
+            regdetail.apply(fr, self.rgd)  # Burst Registration's term on mg_p / mg_rank, complete bursts only
             rescore(fr)  # levels from the merged p (cpp rows) or the backend's own model
             B.verdicts(fr)  # level = fa_level
             bu = B.summarise(fr)

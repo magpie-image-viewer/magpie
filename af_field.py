@@ -178,15 +178,16 @@ def warm():
     return os.getpid()
 
 
-def rescore_merged(fr):
+def rescore_merged(fr, rgd=None):
     """the merged model's P(sharp) of the cpp rows (field/rawgate.py score_frames, after B.analyse: it needs the
     burst focus score es) and the levels from it: fa_p / fa_level of every cpp single-box row again through
     cppmodel.classify_row (the merged level, the subject stage as a veto), then B.verdicts (level). Rows of the
     rows of the removed python / numpy backends (old caches, until they are re-analysed) keep their fa4 level; mg_why
-    says why they have no merged p."""
-    from field import cppmodel, rawgate
+    says why they have no merged p. rgd: dict (dir, file) -> Burst Registration entry, or None."""
+    from field import cppmodel, rawgate, regdetail
 
     rawgate.score_frames(fr)
+    regdetail.apply(fr, rgd)  # Burst Registration's term (field/regdetail.py), complete bursts only; rgd None: none
     if 'box_backend' in fr:
         cpp = ((fr['box_backend'] == 'cpp') & (fr['af_mode'] == 'single')).to_numpy()
         if cpp.any():

@@ -35,10 +35,19 @@ as raw_a_used and raw_bg. The decode asks crxfast for the two green planes only 
 full decode on G1 and G2); when crxfast is not available or fails, rawcrop falls back to rawpy, which decodes the full
 mosaic and ignores the mask (same values, slower), so no code path here depends on crxfast.
 
+Burst term (step S3, burst_term and apply): x = ln(max(gd_z, 0) + FLOOR), x_rel = x minus its median over the burst's
+registered frames with a reading, clipped to [XREL_MIN, XREL_MAX]; logit(mg_p) and logit(mg_rank) each gain W_TERM x_rel.
+No intercept: the burst's median frame keeps its p. A frame that is not registered, or a burst with fewer than MIN_REG
+registered frames with a reading, or a burst that has a single-box frame with no registration entry yet (incomplete: the
+term applies to complete bursts only, so p does not flicker while a burst is half done), keeps the Fusion Score alone.
+apply runs after rawgate.score_frames (which already holds the user's fusion weights) and before the levels are derived
+from mg_p (cppmodel.classify_row reads mg_p and the cuts in force, merged.cuts_of through mg_cuts). MAGPIE_RGD=0 turns
+the term off: apply returns at once and mg_p is what score_frames wrote, bit for bit.
+
 Decisions for the later steps (magpie, 2026-10-15; recorded here so they are not lost):
 - The weight of the burst term is W = 2.19 (the tested value); refit later with analysis-scripts/nn/ladder.py.
-- x_rel = ln(max(gd_z, 0) + 0.1) minus its burst median is clipped to [-2.0, +1.0], a guard against a misregistered
-  crop. The tested range on set P is -1.88..+0.89, so the tested numbers do not move.
+- x_rel is clipped to [-2.0, +1.0], a guard against a misregistered crop. The tested range on set P is -1.88..+0.89, so
+  the tested numbers do not move.
 - Version 1 does not touch Subject-mode overlays (tracked.json): the term applies to the AF-box scoring only.
 - The progress text of the Burst Registration pass goes to the one activity area in the top bar of the viewer page.
 
@@ -47,6 +56,7 @@ the pipeline uses this module yet, so no other version constant moves. numpy onl
 """
 
 import math
+import os
 
 import numpy as np
 
@@ -64,6 +74,10 @@ SEARCH = 600  # side of the matched search window (sensor px)
 DECODE = SEARCH + 2 * MARGIN  # side of the decoded window: the matched window plus the crop's filter margin
 SCORE_MIN = 0.7  # registration accepts a match with this correlation over its noise ceiling (copy of pairs.SCORE_MIN)
 NCC_MIN = 0.5  # and this correlation (copy of pairs.NCC_MIN); a Pair Rating change must not move the scores silently
+FLOOR = 0.1  # floor of the log term: keeps ln finite when the detail is below the noise
+MIN_REG = 2  # registered frames with a reading a burst needs for a burst-relative term
+W_TERM = 2.19  # logit per unit x_rel (offset logistic fit on set P, human Pair Rating picks; 2.188 fitted)
+XREL_MIN, XREL_MAX = -2.0, 1.0  # clip of x_rel (the tested range on set P is -1.88..+0.89)
 GREEN_MASK = 6  # crxfast plane_mask of the two green planes (G1 and G2)
 
 
@@ -243,6 +257,71 @@ def register_burst(frames):
     if plan is None:
         return None, [dict(ok=0, why='no AF box in the burst', gd=None) for _ in frames]
     return plan, [register_frame(plan, f, k == plan['ref']) for k, f in enumerate(frames)]
+
+
+def enabled():
+    """True unless the environment variable MAGPIE_RGD is 0 (the term and its pass are off: the Fusion Score alone)"""
+    return os.environ.get('MAGPIE_RGD', '1') != '0'
+
+
+def burst_term(gd_z, ok):
+    """x_rel per frame of a burst: ln(max(gd_z, 0) + FLOOR) minus its median over the registered frames with a reading,
+    clipped to [XREL_MIN, XREL_MAX]; 0 for the other frames and for a burst with fewer than MIN_REG such frames. gd_z:
+    Green Detail per frame (NaN for none); ok: registered flag per frame -> numpy array"""
+    gd_z, ok = np.asarray(gd_z, float), np.asarray(ok, bool)
+    use = ok & np.isfinite(gd_z)
+    x_rel = np.zeros(len(gd_z))
+    if use.sum() < MIN_REG:
+        return x_rel
+    x = np.log(np.maximum(gd_z[use], 0.0) + FLOOR)
+    x_rel[use] = np.clip(x - np.median(x), XREL_MIN, XREL_MAX)
+    return x_rel
+
+
+def apply_term(p_base, x_rel, w=W_TERM):
+    """p after the term: logit(p) = logit(p_base) + w x_rel (p_base clipped to [1e-6, 1 - 1e-6] for the logit); NaN p stays
+    NaN -> numpy array"""
+    pb = np.asarray(p_base, float)
+    p = np.clip(pb, 1e-6, 1 - 1e-6)
+    z = np.log(p / (1 - p)) + w * np.asarray(x_rel, float)
+    return np.where(np.isfinite(pb), 1 / (1 + np.exp(-z)), np.nan)
+
+
+def apply(fr, reg):
+    """Burst Registration's term on a scored frame table: moves mg_p and mg_rank of the frames of complete bursts and adds
+    the columns mg_p_base, mg_rank_base (the values before), gd_z, gd_rel (x_rel), rgd_ok (1 registered, 0 not, '' no entry
+    yet), rgd_ref (1 on the burst's reference) and rgd_why. Call after rawgate.score_frames and before the levels. fr: the
+    table (columns dir, file, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict (dir, file) -> dict(ok, gd_z,
+    ref, why) of the registered frames (a missing key means pending). A burst is complete when every single-box frame of
+    it has an entry. Does nothing (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
+    if not enabled() or not reg or 'mg_p' not in fr:
+        return fr
+    n = len(fr)
+    keys = list(zip(fr['dir'], fr['file']))
+    single = (fr['af_mode'] == 'single').to_numpy()
+    ent = [reg.get(k) for k in keys]
+    ok = np.array([bool(e and e.get('ok')) for e in ent])
+    gd = np.array([float(e['gd_z']) if e and e.get('gd_z') is not None else np.nan for e in ent])
+    pb, rb = fr['mg_p'].to_numpy(float), fr['mg_rank'].to_numpy(float)
+    rel = np.zeros(n)
+    bursts = fr['burst'].to_numpy()
+    pending = np.array([e is None for e in ent]) & single
+    for b in np.unique(bursts):
+        idx = np.flatnonzero(bursts == b)
+        if pending[idx].any():
+            continue  # incomplete burst: the Fusion Score alone
+        rel[idx] = burst_term(gd[idx], ok[idx])
+    mv = rel != 0
+    p, r = pb.copy(), rb.copy()
+    p[mv] = apply_term(pb[mv], rel[mv])
+    r[mv] = apply_term(rb[mv], rel[mv])
+    fr['mg_p_base'], fr['mg_rank_base'] = pb, rb
+    fr['mg_p'], fr['mg_rank'] = p, r
+    fr['gd_z'], fr['gd_rel'] = gd, rel
+    fr['rgd_ok'] = ['' if e is None else int(bool(e.get('ok'))) for e in ent]
+    fr['rgd_ref'] = [int(bool(e and e.get('ref'))) for e in ent]
+    fr['rgd_why'] = ['' if e is None else e.get('why', '') for e in ent]
+    return fr
 
 
 def _j1(x):
