@@ -121,22 +121,22 @@ def burst_job(job):
         ab = noise_of(path, inf)
         if ab is None:
             return {'name': job['name'], 'err': 'no noise estimate'}
-        cl, ct, cw, ch = inf['crop']
+        cl, ct, _cw, _ch = inf['crop']
         cx, cy = cl + top['box_cx'], ct + top['box_cy']
         x0, y0 = pairs._origin(cx, cy, inf['crop'], SRC_SIDE)
         pl, off, _g1 = decode_planes(path, inf, x0, y0, SRC_SIDE)
         if abs(off['G2'][0] - OFF_G2[0]) > 1e-6 or abs(off['G2'][1] - OFF_G2[1]) > 1e-6:
             return {'name': job['name'], 'err': f'G2 offset {off["G2"]}'}
         s = min(pl['G1'].shape[0], 512)
-        out['src'] = dict(
-            g1=to_i16(pl['G1'][:s, :s]),
-            g2=to_i16(pl['G2'][:s, :s]),
-            a=ab[0],
-            b=ab[1],
-            iso=float(inf['iso']),
-            fnum=float(top.get('fnum', float('nan'))),
-            name=f'{job["name"]}/{os.path.basename(path)}',
-        )
+        out['src'] = {
+            'g1': to_i16(pl['G1'][:s, :s]),
+            'g2': to_i16(pl['G2'][:s, :s]),
+            'a': ab[0],
+            'b': ab[1],
+            'iso': float(inf['iso']),
+            'fnum': float(top.get('fnum', float('nan'))),
+            'name': f'{job["name"]}/{os.path.basename(path)}',
+        }
         # machine-labelled crops, registered on the top frame as pairs.prepare does
         FW = pairs.CS + 2 * pairs.PAD_R
         ax0, ay0 = pairs._origin(cx, cy, inf['crop'], FW)
@@ -156,7 +156,7 @@ def burst_job(job):
                 continue
             clk, ctk, cwk, chk = infk['crop']
             wx, wy = pairs._origin(cx, cy, infk['crop'], pairs.SEARCH)  # the part has not moved
-            plk, offk, gk = decode_planes(p, infk, wx, wy, pairs.SEARCH)
+            plk, _offk, gk = decode_planes(p, infk, wx, wy, pairs.SEARCH)
             m = pairs.match_part(T, plk['G1'], ab, abk)
             good = not m['edge'] and m['ceil'] > 0 and m['score'] >= pairs.SCORE_MIN and m['ncc'] >= pairs.NCC_MIN
             if not good:
@@ -172,7 +172,7 @@ def burst_job(job):
             h = min(G1r.shape[0], plf['G1'].shape[0])
             w = min(G1r.shape[1], plf['G1'].shape[1])
             c0, c1 = (h - n_pl) // 2, (w - n_pl) // 2
-            cut = lambda P: P[c0 : c0 + n_pl, c1 : c1 + n_pl]  # noqa: E731
+            cut = lambda P, c0=c0, c1=c1: P[c0 : c0 + n_pl, c1 : c1 + n_pl]
             cY = pairs.cross_radial(cut(G1r), cut(plr['G2']), off2)
             cX = pairs.cross_radial(cut(plf['G1']), cut(plf['G2']), off2)
             r1 = pairs.fit_relative_disc(cY[0], cX[1], cX[2], cY[1], cY[2])
@@ -185,14 +185,14 @@ def burst_job(job):
             ms = np.array([c[2] for c in crops])
             ms = ms - ms.min()  # rebased to the burst's sharpest reading, as pairs.prepare rebases to its base
             side = min(min(c[0]['G1'].shape) for c in crops)
-            out['aux'] = dict(
-                g1=np.stack([to_i16(c[0]['G1'][:side, :side]) for c in crops]),
-                g2=np.stack([to_i16(c[0]['G2'][:side, :side]) for c in crops]),
-                a=np.array([c[1][0] for c in crops], np.float32),
-                b=np.array([c[1][1] for c in crops], np.float32),
-                mach=ms.astype(np.float32),
-                names=[c[3] for c in crops],
-            )
+            out['aux'] = {
+                'g1': np.stack([to_i16(c[0]['G1'][:side, :side]) for c in crops]),
+                'g2': np.stack([to_i16(c[0]['G2'][:side, :side]) for c in crops]),
+                'a': np.array([c[1][0] for c in crops], np.float32),
+                'b': np.array([c[1][1] for c in crops], np.float32),
+                'mach': ms.astype(np.float32),
+                'names': [c[3] for c in crops],
+            }
     except Exception as e:  # report and go on
         return {'name': job['name'], 'err': f'{type(e).__name__}: {e}'}
     return out
@@ -263,7 +263,7 @@ def main():
         chosen = [top] + [r for r in chosen if r is not top]
         for r in chosen:
             r['path'] = frame_path(a.raws, r['dir'], r['file'])
-        jobs.append(dict(name=f'{d}/b{bn}', burst=f'{d}/{bn}', rows=chosen))
+        jobs.append({'name': f'{d}/b{bn}', 'burst': f'{d}/{bn}', 'rows': chosen})
     print(
         f'{len(bursts)} bursts: {n_low} without a p >= {P_MIN} frame at ISO <= {ISO_MAX}, {n_test} test-set bursts out, {len(jobs)} in the pool',
         flush=True,
@@ -272,7 +272,7 @@ def main():
         rng0 = np.random.default_rng(a.seed + 1)
         jobs = [jobs[i] for i in sorted(rng0.choice(len(jobs), min(a.limit_bursts, len(jobs)), replace=False))]
     rng = np.random.default_rng(a.seed)
-    nval = max(1, int(round(0.1 * len(jobs))))
+    nval = max(1, round(0.1 * len(jobs)))
     val = set(rng.permutation(len(jobs))[:nval].tolist())
     for i, j in enumerate(jobs):
         j['split'] = 1 if i in val else 0

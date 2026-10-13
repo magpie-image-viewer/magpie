@@ -28,8 +28,8 @@ import time
 
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 CELL = 8  # plane px per output cell (three stride-2 layers)
 WIN = 96  # generated window, plane px
@@ -128,7 +128,6 @@ def _grids(n, device):
 def blur_otf(par, n, device):
     """OTF [B, n, n] of the degradation: disc (rim variants) times motion line, from the parameters in par"""
     x, y, _ = _grids(n, device)
-    B = par['D'].shape[0]
     D = par['D'][:, None, None]
     r = torch.sqrt(x * x + y * y)[None]
     R = (0.5 * D).clamp_min(1e-3)
@@ -323,7 +322,7 @@ def validate(model, src, aux, nm, device, nbatch, seed):
     for _ in range(nbatch):
         nwin = 16
         idx = rng.integers(0, len(src['black']), nwin)
-        x, u, mot = synth_batch(src, idx, rng, nm, device, nwin)
+        x, u, _mot = synth_batch(src, idx, rng, nm, device, nwin)
         mu, s, _ = head_split(model(x))
         nll.append((0.5 * ((u[:, None, None] - mu) / torch.exp(s)) ** 2 + s).mean().item())
         f = frame_score(mu, s)
@@ -463,9 +462,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     rng_boot = np.random.default_rng(a.seed)
     if a.bundle:
-        tr, va, atr, ava, man = load_bundle(a.bundle)
+        tr, va, atr, ava, _man = load_bundle(a.bundle)
     elif a.smoke:
-        tr, va, atr, ava, man = smoke_bundle(rng_boot)
+        tr, va, atr, ava, _man = smoke_bundle(rng_boot)
     else:
         raise SystemExit('--bundle is required (or --smoke)')
     nm = NoiseModel(tr['iso'], tr['a'], tr['b'])
@@ -477,9 +476,12 @@ def main():
     model = Tower().to(dev)
     print('parameters', sum(p.numel() for p in model.parameters()), flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
-    sched = lambda s: (
-        0.5 * (1 + math.cos(math.pi * min(s, a.steps) / a.steps)) * min(1.0, (s + 1) / 200 if not a.smoke else 1.0)
-    )
+
+    def sched(s):
+        return (
+            0.5 * (1 + math.cos(math.pi * min(s, a.steps) / a.steps)) * min(1.0, (s + 1) / 200 if not a.smoke else 1.0)
+        )
+
     ck = os.path.join(a.out, 'ckpt.pt')
     step, best = 0, float('inf')
     if os.path.exists(ck):

@@ -51,3 +51,13 @@ Set P (Pair Rating) is read from the pair set, `frames_u.csv` and the picks file
 Sets G and N need a table with columns `path, burst, iso, grade, p, box_cx, box_cy, box_w, box_h` (`grade` is `sharp`,
 `slight`, `soft` or `verysoft`; `p` is the merged11 probability; box in crop px). It prints the metrics, burst-bootstrap CIs and
 the go / kill verdict of design section 5.5 and writes `eval.json`. `--limit N` runs the first N frames of each set (plumbing check).
+
+## 4. Test tables, linear control (research aids)
+
+- `build_tables.py` builds `G.csv` (854 set, human grades of the scratch study table) and `N.csv` (near-miss set, human `user_grade`)
+  in the format above from an `af_field.py` run (`p` = `mg_p`, the merged11 probability; box = the AF box in embedded-JPEG px).
+  `eval.py` reads `$MAGPIE_DATA/_scratch/nn-design/tables/G.csv` and `N.csv` by default and skips a table that does not exist.
+- `linear_control.py fit` trains the linear control (8 radial bands of the G1 x G2s cross power and the G1 - G2s difference power per
+  32 px tile, plus band coherence, ridge on the generator labels) to `linear.npz`; `eval.py --onnx linear.npz` scores it like the net.
+  `linear_control.py gap` is gap check 1: known disc blur of 1.5 / 3 / 6 px on the P pair crops, readings must rise with the blur.
+
