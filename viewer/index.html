@@ -1142,7 +1142,9 @@
     /* compact AF panel (I, second state): a two-line sharpness card at the upper right of the main image (it stands inside the
    stage, so it keeps clear of the image tools at the left and of the extended panel); it takes no mouse clicks. The EXIF
    block at the upper left gives way to it (#viewer.scard narrows #tl). */
-    #scard {
+    #scard,
+    #cmpca,
+    #cmpcb {
       display: none;
       position: absolute;
       right: 10px;
@@ -1162,11 +1164,15 @@
       pointer-events: none;
     }
 
-    #scard:not(:empty) {
+    #scard:not(:empty),
+    #cmpca:not(:empty),
+    #cmpcb:not(:empty) {
       display: block;
     }
 
-    #scard .pd {
+    #scard .pd,
+    #cmpca .pd,
+    #cmpcb .pd {
       display: inline-block;
       width: 8px;
       height: 8px;
@@ -1175,11 +1181,15 @@
       vertical-align: -0.5px;
     }
 
-    #scard .ps {
+    #scard .ps,
+    #cmpca .ps,
+    #cmpcb .ps {
       opacity: .6;
     }
 
-    #scard svg {
+    #scard svg,
+    #cmpca svg,
+    #cmpcb svg {
       vertical-align: -3px;
       margin-left: 3px;
     }
@@ -1194,6 +1204,40 @@
 
     #viewer.scard #stage.lvsplit #tl {
       max-width: calc(100% - var(--lvw, 55%) - var(--lbw) - 260px);
+    }
+
+    /* Split Compare: each half has its own compact card (A in the #tl column at the upper left, B in #cmpr at the upper right)
+   and the main card gives way */
+    #cmpca {
+      position: static;
+      max-width: 100%;
+    }
+
+    #cmpr {
+      position: absolute;
+      z-index: 7;
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      pointer-events: none;
+    }
+
+    #stage.cmp #cmpr {
+      display: flex;
+    }
+
+    #cmpcb {
+      position: static;
+      max-width: 100%;
+    }
+
+    #cmpxb {
+      text-align: right;
+    }
+
+    #stage.cmp #scard {
+      display: none !important;
     }
 
     #stage.lvon:not(.lvsplit) #scard {
@@ -2371,7 +2415,7 @@
       border-top: 1px solid var(--edge);
     }
 
-    #lineup .lub > div {
+    #lineup .lub>div {
       flex: 1 1 0;
       max-width: 40px;
       position: relative;
@@ -2379,19 +2423,19 @@
       background: rgba(255, 255, 255, .04);
     }
 
-    #lineup .lub > div > i {
+    #lineup .lub>div>i {
       position: absolute;
       left: 0;
       right: 0;
       border-radius: 1px;
     }
 
-    #lineup .lub > div.cur {
+    #lineup .lub>div.cur {
       outline: 2px solid #fff;
       outline-offset: 0;
     }
 
-    #lineup .lub > div.ref::after {
+    #lineup .lub>div.ref::after {
       content: '';
       position: absolute;
       left: 50%;
@@ -2403,7 +2447,7 @@
       background: #fff;
     }
 
-    #lineup .lub > div.un {
+    #lineup .lub>div.un {
       background: repeating-linear-gradient(45deg, #5d5f66 0 3px, #3b3c41 3px 6px);
     }
 
@@ -5004,7 +5048,7 @@
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
-        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared. [ and ] choose the partner, Esc leaves"><svg
+        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Esc leaves"><svg
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
@@ -5052,6 +5096,7 @@
   <div id="viewer">
     <div id="stage"><canvas id="vcanvas"></canvas>
       <div id="tl">
+        <div id="cmpca"></div>
         <div id="vexif" class="exif"></div>
         <div id="rawbadge" class="exif"></div>
       </div>
@@ -5059,6 +5104,10 @@
       <canvas id="ccanvas"></canvas>
       <div id="cmpbar" title="Drag to move the divider"></div>
       <div id="cmpact"></div>
+      <div id="cmpr">
+        <div id="cmpcb"></div>
+        <div id="cmpxb" class="exif"></div>
+      </div>
       <div id="cmpa" class="cmpl"></div>
       <div id="cmpb" class="cmpl b"></div>
       <div id="cmplab"></div>
@@ -5204,9 +5253,11 @@
       title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-lineup" class="vonly"
-      title="Burst lineup (Shift+G): the aligned crops of the burst flipped in place, with each frame's shift against the reference">Burst lineup</button>
+      title="Burst lineup (Shift+G): the aligned crops of the burst flipped in place, with each frame's shift against the reference">Burst
+      lineup</button>
     <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
-    <button id="t-exif" class="vonly" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
+    <button id="t-exif" class="vonly"
+      title="EXIF readout (E): cycle the settings shown on the image; in Split Compare both frames show it">EXIF</button>
     <button id="t-copy"
       title="Copy to folder: copy this frame into a folder (press twice for the last used folder)">Copy to
       folder…</button>
@@ -5592,6 +5643,7 @@
         el.classList.toggle('on', lvl > 0 && !!fr);
         el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
       }
+      cmpReadouts();   // Split Compare: B's EXIF follows the same level
     }
     function exifFetch(fr) {
       // a cache row from before the camera-settings tags: read them from the file once, then merge into the row
@@ -5604,7 +5656,7 @@
         for (const k of EX.KEYS) if (row[k] === undefined) row[k] = e[k] !== undefined ? e[k] : null;
         for (const k of R5K) if (row[k] == null && e[k] !== undefined) row[k] = e[k];
         row._r5 = 1;
-        if (vFrame() === row || vFrame()?.file === fr.file) exifUpdate();
+        if (vFrame() === row || vFrame()?.file === fr.file || (cmpOn() && CMP.file === fr.file)) exifUpdate();
       });
     }
     function exifCycle() {
@@ -7285,7 +7337,7 @@
         ['Q', 'Split compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
       ]],
       ['Panels', '', [
-        ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay.'],
+        ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
         ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. From the grid it opens the image view.'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
@@ -7297,7 +7349,7 @@
         ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
-        ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
+        ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['Shift+G', 'Burst lineup', '', 'The aligned 480 px crops of the burst (Burst Registration), flipped in place with the arrow keys: the subject stays put. The label gives P(sharp), the level and the crop shift against the reference; a strip of bars (x_rel) selects a frame, hatched grey bars did not register. The levels (H) hide the scores and the bars.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
@@ -11308,7 +11360,7 @@
         b.setAttribute('title', tip);
       };
       set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
-      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp)${bmOn() ? ', motion blur' : ''}) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
+      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp)${bmOn() ? ', motion blur' : ''}; in Split Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
     }
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
@@ -11337,9 +11389,14 @@
     function infoCard(fr) {
       const el = $('#scard');
       if (!el) return;
-      const none = infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn();
+      const none = infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn() || cmpOn();   // Split Compare has a card per half
       $('#viewer').classList.toggle('scard', !none);
-      if (none) { el.innerHTML = ''; return; }
+      el.innerHTML = none ? '' : cardHtml(fr);
+      cmpReadouts();
+    }
+    // the two-line card of frame fr as HTML ('' when the frame has no usable data yet)
+    function cardHtml(fr) {
+      if (!fr || fr.error || !fr.file || !S.frames.has(fr.file)) return '';
       const v = levelOf(fr), ta = fr._trk ? taShown(fr.burst) : null;
       const how = fr._afb ? 'AF box (no subject)' : ta ? 'Subject' : modeName();
       let b = blurOf(fr);
@@ -11350,7 +11407,7 @@
       const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
       const mo = !bmOn() ? '' : !b ? '≋ –' : b.weak ? '≋ ?'
         : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
-      el.innerHTML = `<div><i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''}</div>` +
+      return `<div><i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''}</div>` +
         `<div>${mo}${mo ? ' · ' : ''}<span class="ps">${esc(how)}</span></div>`;
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); toast('Filmstrip: ' + (stripOn() ? 'on' : 'off') + '. W switches it.'); }
@@ -12553,6 +12610,7 @@
       if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
       else { CMP.bmp = null; CMP.bmpUrl = null; CMP.tok++; CMP.fullFor = null; CMP.loading = null; act.clear('cmp'); Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }
       cmpPaint();
+      infoCard(S.mode === 'view' ? vFrame() : null);   // the main card gives way to the halves' cards while compare is on, and returns when it ends
     }
     function cmpPartner(d) {
       const cur = S.view[S.sel]?.file; if (!cur || S.view.length < 2) return;
@@ -12668,7 +12726,7 @@
       const sk = on ? cur + '|' + CMP.file : '';   // the strip marks A and B: redraw its items when the pair changes
       if (sk !== CMP.sk) { CMP.sk = sk; if (S.mode === 'view') { stripRender(true); const fr = shownFrame(); if (fr) { TKS.key = ''; ticksRefresh(fr); } } }
       $('#tl').style.top = on && V.view ? ($('#vcanvas').offsetTop + 32) + 'px' : '';   // split compare: the readouts (RAW badge, EXIF) sit below the A and B chips
-      if (!on || !V.view) return;
+      if (!on || !V.view) { cmpReadouts(); return; }
       const vc = $('#vcanvas');
       cv.style.left = vc.offsetLeft + 'px'; cv.style.top = vc.offsetTop + 'px'; cv.style.width = vc.offsetWidth + 'px'; cv.style.height = vc.offsetHeight + 'px';
       const x = Math.round(CMP.x * vc.offsetWidth);
@@ -12691,6 +12749,26 @@
       ac.style.top = vc.offsetTop + 'px'; ac.style.height = vc.offsetHeight + 'px';
       ac.style.left = (vc.offsetLeft + (b ? x : 0)) + 'px'; ac.style.width = (b ? vc.offsetWidth - x : x) + 'px';
       cmpBar();
+      cmpReadouts();
+    }
+    // The readouts of Split Compare: the compact card of each half (when the AF panel is not hidden and the scores are shown) and
+    // the EXIF of B at the level of the main readout (A's EXIF is the main #vexif, so e and Shift+E rule both). The #tl column
+    // (A) and #cmpr (B) are sized to their half; a half under 70 px shows none. Written only when the text changes.
+    function cmpReadouts() {
+      const on = cmpOn() && !!V.view, fa = on ? curFrame() : null, fb = on ? cmpFrame() : null;
+      const card = fr => on && fr && infoOn() && scoresOn() ? cardHtml(fr) : '';
+      const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
+      set($('#cmpca'), card(fa)); set($('#cmpcb'), card(fb));
+      const lvl = EX.level, xb = $('#cmpxb');
+      if (on && fb && lvl > 0 && !rxHas(fb) && RXF.some(f => f.set && rxShown(f, lvl))) exifFetch(fb);
+      if (on && fb && lvl > 0 && !rxHas5(fb) && RXF.some(f => f.r5 && rxShown(f, lvl))) exifFetch(fb);
+      set(xb, on && fb && lvl > 0 ? exifLines(fb, lvl) : '');
+      xb.classList.toggle('on', xb.innerHTML !== '');
+      const tl = $('#tl'), cr = $('#cmpr');
+      if (!on) { tl.style.maxWidth = ''; tl.style.display = ''; return; }
+      const vc = $('#vcanvas'), x = Math.round(CMP.x * vc.offsetWidth), wa = x - 14, wb = vc.offsetWidth - x - 12;
+      tl.style.display = wa < 70 ? 'none' : ''; tl.style.maxWidth = Math.max(0, wa) + 'px';
+      cr.style.display = wb < 70 ? 'none' : ''; cr.style.left = (vc.offsetLeft + x + 6) + 'px'; cr.style.top = (vc.offsetTop + 32) + 'px'; cr.style.width = Math.max(0, wb) + 'px';
     }
     function cmpDrag(e) {
       const vc = $('#vcanvas'), r = vc.getBoundingClientRect();
