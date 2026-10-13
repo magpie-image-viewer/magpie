@@ -904,6 +904,12 @@ Cited (Canon specifications and reviews; checked 2026-10-07):
   per-site gain difference < 0.010 % at ISO 100, direction response inside the control spread).
 - R1 masked areas: 128 columns left and 120 rows top; Dark Strip columns 8-118 (r1 probe).
 
+- Camera level tags (checked 2026-10-15 on park1 R52_7040-7044, R5 Mark II, exiftool): the maker notes carry RollAngle
+  and PitchAngle in 0.1 degree steps and no yaw. They were identical across a 5-frame burst. At 600 mm on a 4.4 um
+  pitch, 0.1 degree is about 240 px, so they cannot measure camera motion within or between frames, and a pan (yaw)
+  is invisible to them. The Burst Registration shifts are the useful camera-motion measure. DPRAW on the R5 Mark II
+  arrived with firmware 1.3.0 and, by the user's recollection, allows no continuous shooting.
+
 ## 7a. Diffraction and aperture (eagle, 2026-10-07; plan `notes/eagle/2026-10-07-diffraction-noise-plan.md`)
 
 Readings and N:

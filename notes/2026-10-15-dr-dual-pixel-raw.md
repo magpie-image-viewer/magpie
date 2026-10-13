@@ -5,6 +5,12 @@ method surveys. For every fact give the source (Canon manual page, firmware note
 file and line, a forum post by a named developer). Say "not found" rather than estimate. Do not quote accuracy or
 speed figures that have no source.
 
+## Answered by the user (2026-10-15)
+
+- Dual Pixel RAW came to the R5 Mark II with firmware 1.3.0.
+- As far as the user recalls, DPRAW allows no continuous shooting (single frames only). So DPRAW frames can serve as a
+  static calibration reference (focus ladders), not as burst data. Question 1 below only needs confirming.
+
 ## Context
 
 We analyse focus in Canon CR3 bursts (EOS R5 Mark II, also R5) by reading the RAW Bayer data directly. Our
