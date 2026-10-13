@@ -5807,13 +5807,13 @@
       buildView(S.view[S.sel]?.file);
       if (S.mode !== 'view') renderInfo(curFrame());                  // the browse panel's score block follows the mode too
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
-      toast(auto ? `Rating mode: ${modeName()} (the subject pass is done${auto.note || ''})` : `Rating: ${modeName()}`);
+      toast(auto ? (auto.msg || `Rating mode: ${modeName()} (the subject pass is done${auto.note || ''})`) : `Rating: ${modeName()}`);
       if (m && !going && (!auto || auto.seed)) asMode();
     }
     // a subject pass ended with a subject: switch to the Subject mode if its start armed that and the user did not switch
-    function auSwitch(note, seed) {
+    function auSwitch(note, seed, msg) {
       if (S.rmode === 'sub') return;
-      setRating('sub', { note, seed });
+      setRating('sub', { note, seed, msg });
     }
     // an armed pass ended without a subject, or failed: the mode stays AF box
     function auStay(why) {
@@ -9341,7 +9341,7 @@
     // view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
     const TK = {
       mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null,
-      kind: store.get('tracker', '')
+      kind: store.get('tracker', ''), dead: new Set(), prev: null
     };
     const TK_COL = '#ff4fd8';
     const TK_SEL_MSG = 'Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.';   // the toast of a selection in progress
@@ -9437,7 +9437,17 @@
     // the candidates and the seed frame are keyed by folder and file: a same-named file of another folder is another frame
     const tkKey = fr => S.dir + '/' + fr.file;
     function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; tkToastEnd(); render(); }
+    // Esc or Shift+T while a track runs: drop it, bring back the selection the burst had before (the seed result goes), and
+    // undo on the server whatever the track stores when it ends (tkRun, TK.dead)
+    function tkAbort() {
+      const burst = TK.burst, cur = TA.b[String(burst)];
+      TK.dead.add(TK.tok); TK.tok++; AU.tk = 0; TK.busy = false; TK.res = null; TK.map.clear(); TK.err = ''; TK.sel = false; TK.drag = null; TK.cands = null;
+      if (cur && cur.partial) { if (TK.prev) TA.b[String(burst)] = TK.prev; else delete TA.b[String(burst)]; taRefresh(burst); }
+      tkToastEnd(); refollow(true); render(); afPanel(vFrame()); tkInd();
+      toast('Track cancelled' + (TK.prev ? ': the earlier subject stays.' : '.'));
+    }
     async function tkClear() {
+      if (TK.busy) return tkAbort();
       const fr0 = curFrame();
       if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
       TK.tok++; AU.tk = 0; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
@@ -9487,6 +9497,7 @@
       // phase 1: the seed frame's own measurement, shown at once (the same code as AutoSubject's seed frame), phase 2:
       // the burst track replaces it. A selection that was there before comes back if the track fails.
       const burst = fr.burst, prev = taBurst(burst);
+      TK.prev = prev;
       let mine = null, st, j;
       try {
         let s1, a;
@@ -9501,7 +9512,11 @@
 
       try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { st = 0; j = { error: e.message }; }
-      if (tok !== TK.tok || S.dir !== dir) return;
+      if (tok !== TK.tok || S.dir !== dir) {
+        // cancelled (Esc, Shift+T) while the server tracked: it stores the selection when done, so undo it there
+        if (TK.dead.has(tok) && S.dir === dir && st === 200 && j && j.applied) postJSON('/api/track/undo', { d: dir, burst }).catch(() => { });
+        return;
+      }
       TK.busy = false;
       if (st !== 200 || !j || j.error) {
         TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err + (AU.tk === tok ? '. The rating mode stays AF box.' : ''), true);
@@ -9513,11 +9528,13 @@
       for (const f of j.frames || []) TK.map.set(f.file, f);
       if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
       const ms = j.ms || {};
-      toast(`Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
+      const done = `Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''}`;
+      const sw = AU.tk === tok;
+      AU.tk = 0;
+      if (!(sw && j.applied)) toast(done + ' The burst now shows this subject (Shift+T undoes).');
       refollow(true); render(); afPanel(vFrame());
-      if (AU.tk === tok) {
-        AU.tk = 0;
-        if (j.applied) auSwitch('', ASET.on);
+      if (sw) {   // one toast: the track result and the mode switch
+        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T undoes.');
         else auStay('The tracker found no subject in this burst');
       }
     }
@@ -9581,7 +9598,9 @@
         if (AU.as) {                    // nothing to run: the bursts already have their subjects, or none was found
           const n = [...S.bursts.keys()].filter(b => taBurst(b)).length;
           AU.as = false;
-          if (n) auSwitch(`: ${n} of ${S.bursts.size} bursts have a subject`, false); else auStay('Subject: no subject found');
+          if (n) auSwitch(`: ${n} of ${S.bursts.size} bursts have a subject`, false);
+          else if ([...S.bursts.keys()].some(b => asCleared(b))) auStay('Subject: no burst left to search (cleared bursts stay empty until T selects one)');
+          else auStay('Subject: no subject found');
         }
       }
     }
@@ -12190,9 +12209,12 @@
       if (!ASET.on) { AU.as = false; if (S.rmode !== 'box') setRating('box'); else asSetting(); }
       const arm = ASET.on && S.rmode !== 'sub';
       tbSync();
-      toast(!ASET.on ? 'AutoSubject off: only T selects a subject' : arm ? 'AutoSubject on: the rating mode switches to Subject when its pass is done. M switches by hand.'
-        : 'AutoSubject on: the Subject mode selects a subject in every burst by itself');
-      if (ASET.on) { if (arm) { AU.as = true; asKick(true); } else asSetting(); }
+      if (arm) { AU.as = true; asKick(true); }          // it may end at once with its own toast (no neural networks, nothing to search, all selected)
+      else if (ASET.on) asSetting();
+      // one toast per event: the arm note only when asKick left the switch waiting
+      if (!ASET.on) toast('AutoSubject off: only T selects a subject');
+      else if (!arm) toast('AutoSubject on: the Subject mode selects a subject in every burst by itself');
+      else if (AU.as) toast('AutoSubject on: the rating mode switches to Subject when its pass is done. M switches by hand.');
       if (S.dir) refresh();
     }
     async function switchSF(on) {
@@ -12394,7 +12416,7 @@
         const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-          Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
+          Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : TK.busy ? tkAbort() : closeViewer(), Enter: closeViewer,
           q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
           i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
