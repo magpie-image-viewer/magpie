@@ -16,7 +16,7 @@ Inputs the C++ path does not take (a mosaic that is not integer, an argument the
 numpy reference as well, so results never depend on which path ran except for rounding.
 """
 
-import ctypes, math
+import ctypes, math, warnings
 
 import numpy as np
 
@@ -91,6 +91,10 @@ class RawGatedCross(ctypes.Structure):
 _lib = None
 _tried = False
 reason = ''  # why the C++ path is off ('' when it is on)
+gated_reason = ''  # why the gated cross path is off ('' when it is on); the rest of the C++ path stays on
+_GATED_VERSION = 1  # SHARP_RAWCROSS_VERSION of include/sharp/rawcross.h
+_GUARD = 64  # guard bytes behind the result struct (an overrun by a larger library struct shows up there)
+_GUARD_BYTE = 0xA5
 
 
 def _load():
@@ -299,6 +303,20 @@ def raw_features(path, box, a, threads=1):
     return lum_features(win, ph, black, obv, a, origin=(sx0, sy0), threads=threads)
 
 
+def _disable_gated(why):
+    """switch the gated cross off for this process after a struct mismatch; the other C++ features stay on"""
+    global gated_reason
+    gated_reason = why
+    warnings.warn(f'RAW Edge Gated Cross disabled: {why}', RuntimeWarning, stacklevel=3)
+
+
+def _gated_off(win, ph, black, ob, a, origin):
+    """the result of raw_gated_cross when the gated path is off: the ungated features with the fallback flag set"""
+    obv = ob if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
+    base = lum_features(win, ph, black, obv, a, origin)
+    return dict(base, raw_gated=False, raw_gamma=1.0, raw_mask_px=0, fallback=1, w4=math.nan)
+
+
 def raw_gated_cross(win, ph, black, ob, a, origin=(0, 0), zone=None, mask=None):
     """RAW Edge Gated Cross (Spike S2) through sharp_raw_mosaic_gated_cross.
     zone: (x0, y0, x1, y1) in sensor window pixels, or None (defaults to whole AF zone).
@@ -315,7 +333,12 @@ def raw_gated_cross(win, ph, black, ob, a, origin=(0, 0), zone=None, mask=None):
     cfa = _cfa(ph, origin)
     blk = np.broadcast_to(np.asarray(black, float), (4,))
     obv = list(ob) if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
-    f = RawGatedCross()
+    if gated_reason:
+        return _gated_off(win, ph, black, ob, a, origin)
+    # the library has no struct size query for this struct, so the result lives in a buffer with guard bytes behind it
+    gbuf = ctypes.create_string_buffer(ctypes.sizeof(RawGatedCross) + _GUARD)
+    ctypes.memset(ctypes.byref(gbuf, ctypes.sizeof(RawGatedCross)), _GUARD_BYTE, _GUARD)
+    f = RawGatedCross.from_buffer(gbuf)
     tab, _keep = noise_table(a if _ok(a) else 1.0)
 
     z_box = None
@@ -346,6 +369,12 @@ def raw_gated_cross(win, ph, black, ob, a, origin=(0, 0), zone=None, mask=None):
         m_stride,
         ctypes.byref(f),
     )
+    tail = gbuf.raw[ctypes.sizeof(RawGatedCross) :]
+    if tail != bytes([_GUARD_BYTE]) * _GUARD or (rc in (0, E_SMALL) and f.version != _GATED_VERSION):
+        _disable_gated(
+            f'RawGatedCross mirror does not match the library struct (version {f.version}, guard intact: {tail == bytes([_GUARD_BYTE]) * _GUARD})'
+        )
+        return _gated_off(win, ph, black, ob, a, origin)
     if rc == E_SMALL:
         return dict(_nan(f.height, f.width), raw_gated=False, raw_gamma=1.0, raw_mask_px=0, fallback=1, w4=math.nan)
     if rc != 0:
