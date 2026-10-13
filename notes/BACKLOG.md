@@ -364,3 +364,16 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 - `2026-10-13-pair-rating-check-2`: 3 of 6 shipped in pr6 (motion mark M, SE_STOP 0.4 with NU 1.0 and PRIOR_SD 5, LIMITS kept after the kill test).
 - `2026-10-09-checkpoint-faststone-*`: findings superseded by the UI replacement (see UI item 7).
 - Older AF notes (`AF-*`, `FIELD-PARK1-*`, `HANDOVER`, `VIEWER-HANDOFF`): about 10 items closed by later work (field tool, viewer, fa4 refit) that I did not individually re-verify.
+
+## Follow-ups from the debt-cleanup QA (2026-10-13, pre-existing on main, not regressions)
+
+- Library View RAW Detail card: when the card has chips, the head shows only the chips, so "RAW Detail · Edge Gated"
+  and the coverage chip never appear with the RAW Mask chip on (`viewer/index.html` `lvCard`, `head = chips.length ? ...`).
+  Show the gated title and coverage next to the chip. Size S.
+- With the Edge Gated Cross switch off, the RAW Detail card renders nothing on a CR3 (no rows and no note), and the AF
+  panel "RAW readings" row is tied to `fr.raw_gate` (the retired Noise Gate) so it never shows. Give the card a note or
+  ungated rows; remove or rewire the dead AF row. Size S.
+- Switching MAGPIE_RAW_GATED_CROSS off does not invalidate cached rows: until the first pass ends, frames show gated
+  rows from the earlier run. Put the switch into the frame cache key or ignore gated columns when the switch is off. Size S.
+- docs/viewer/KEYS.md:14 says Rating tools are switched on with `o`; `o` only opens Settings. KEYS.md:54 says the
+  Library View state is not remembered across reloads; it is. Size S.
