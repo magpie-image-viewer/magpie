@@ -386,6 +386,9 @@ def main():
         or x[0] == "ISO1600-5000"
     ]:
         w("### %s" % gn)
+        if not any(gf(s) for s in S):
+            w("- (no stacks)")
+            continue
         lv = np.concatenate([np.array(s["level"]) for s in S if gf(s)])
         ac = np.concatenate([s["a"] for s in S if gf(s)])
         for lo, hi in CBINS:
