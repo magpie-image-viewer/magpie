@@ -5036,9 +5036,9 @@
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <span class="subjgrp" id="t-subj"><button id="t-aseed"
-          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode).">AutoSubject</button><button
+          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: its pass starts after a confirmation (it can take long) and the rating mode switches to Subject when the pass is done (at once if it is Subject already); no subject found, or an error: it stays AF box. Off: the rating mode is AF box. M changes the mode by hand at any time (and cancels a switch that waits for the pass). Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode).">AutoSubject</button><button
           id="t-detail"
-          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: the rating mode is Subject, after a confirmation. Off: the rating mode is AF box. M changes the mode by hand until AutoSubject is toggled again. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode)."
+          title="AutoSubject: the Subject mode selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: its pass starts after a confirmation (it can take long) and the rating mode switches to Subject when the pass is done (at once if it is Subject already); no subject found, or an error: it stays AF box. Off: the rating mode is AF box. M changes the mode by hand at any time (and cancels a switch that waits for the pass). Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode)."
           role="checkbox" aria-checked="false">Detailed <span class="cb"></span></button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
@@ -5126,7 +5126,7 @@
       <div id="ltools" role="toolbar" aria-label="Main image controls">
         <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
           id="lt-trk" data-tipt="Select subject"
-          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection."
+          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection. From the AF box rating mode the mode switches to Subject when the track is done (M cancels that)."
           aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
@@ -5731,6 +5731,10 @@
     // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's levels, P(sharp) and ranking
     // from the tracked subject replace the projected key's in Subject mode, until Shift+T; f._trk marks such a frame
     const TA = { dir: '', b: {}, pending: false };
+    // the armed automatic switch to the Subject rating mode: tk is the TK.tok of a T track that will switch when it ends
+    // (0: none), as: AutoSubject's pass was started from the AF box mode and switches when it ends. M by hand, Esc /
+    // Shift+T (TK.tok moves on), turning AutoSubject off and a folder change disarm it.
+    const AU = { tk: 0, as: false };
     const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
     const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
     // a selection (made with T or automatic by AutoSubject) sets the levels in Subject mode only; AF box mode rates on the AF box
@@ -5789,7 +5793,13 @@
         ? 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to AF box.'
         : "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Press to switch to Subject.";
     }
-    function setRating(m) {
+    // m: the mode to set (none: repaint only). auto: set by the end of a subject pass, not by hand; auto.seed asks for
+    // AutoSubject's seeding of the other bursts as M does (a T pass), AutoSubject's own pass has just done it.
+    // By hand (M, the Rating button or switch, AutoSubject off) it disarms the automatic switch.
+    function setRating(m, auto) {
+      if (m && !auto) AU.tk = 0;
+      const going = !!(m && !auto && m === 'sub' && AU.as);   // M while AutoSubject's pass runs: the pass goes on, no re-seed
+      if (m && !auto) AU.as = false;
       if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
       modeUI();
       projectAll();
@@ -5797,8 +5807,17 @@
       buildView(S.view[S.sel]?.file);
       if (S.mode !== 'view') renderInfo(curFrame());                  // the browse panel's score block follows the mode too
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
-      toast(`Rating: ${modeName()}`);
-      if (m) asMode();
+      toast(auto ? `Rating mode: ${modeName()} (the subject pass is done${auto.note || ''})` : `Rating: ${modeName()}`);
+      if (m && !going && (!auto || auto.seed)) asMode();
+    }
+    // a subject pass ended with a subject: switch to the Subject mode if its start armed that and the user did not switch
+    function auSwitch(note, seed) {
+      if (S.rmode === 'sub') return;
+      setRating('sub', { note, seed });
+    }
+    // an armed pass ended without a subject, or failed: the mode stays AF box
+    function auStay(why) {
+      toast(`${why}; the rating mode stays AF box.`, true);
     }
     // ---------- tree ----------
     // the server scans the tree breadth-first under a time budget (a root can hold a huge tree):
@@ -7361,9 +7380,9 @@
         ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
       ['Subject', '', [
-        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, P(sharp), ranking and best frame come from it at once.'],
+        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, P(sharp), ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Subject when the track is done (M, Esc or a failed track cancels that).'],
         ['K', 'Burst tracker for the next T', '', 'Automatic (the first tracker left on), then Detector Tracker, Template Tracker. Only the trackers on under Burst tracker in Settings take part.'],
-        ['M', 'Rating mode: AF box ⇄ Subject', '', 'Overrides the AutoSubject button until it is toggled again. In Subject mode the tiles something else crosses are hatched red; zoom and follow go to the mode\'s target.'],
+        ['M', 'Rating mode: AF box ⇄ Subject', '', 'Overrides the AutoSubject button until it is toggled again, and cancels a switch that waits for a subject pass (T, AutoSubject): those switch to Subject by themselves when the pass is done. In Subject mode the tiles something else crosses are hatched red; zoom and follow go to the mode\'s target.'],
       ]],
       ['Cull and copy', '', [
         ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only, nothing is copied or deleted; kept on the server per folder. Show filters by them. In the image view a mark moves on to the next frame (Settings, Auto-advance).'],
@@ -9411,7 +9430,7 @@
     }
     // the folder changed: drop the tracker's selection mode, its running request (tok) and its result
     function tkReset() {
-      TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
+      TK.tok++; AU.tk = 0; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
       TK.busy = false; TK.err = ''; TK.box = null; TK.dir = ''; tkToastEnd();
       tkInd();
     }
@@ -9421,7 +9440,7 @@
     async function tkClear() {
       const fr0 = curFrame();
       if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
-      TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
+      TK.tok++; AU.tk = 0; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
       tkToastEnd(); refollow(true); render(); afPanel(vFrame());
     }
     function tkUpdate(fr) {
@@ -9463,6 +9482,7 @@
       const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
       TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir; TK.phase = 'seed';
       TK.box = box.map(v => Math.round(v)); TK.burst = fr.burst; tkToastEnd();
+      AU.tk = S.rmode === 'sub' ? 0 : tok;           // from the AF box mode the end of this track switches to Subject
       render();
       // phase 1: the seed frame's own measurement, shown at once (the same code as AutoSubject's seed frame), phase 2:
       // the burst track replaces it. A selection that was there before comes back if the track fails.
@@ -9484,7 +9504,8 @@
       if (tok !== TK.tok || S.dir !== dir) return;
       TK.busy = false;
       if (st !== 200 || !j || j.error) {
-        TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true);
+        TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err + (AU.tk === tok ? '. The rating mode stays AF box.' : ''), true);
+        if (AU.tk === tok) AU.tk = 0;
         if (mine && TA.b[String(burst)] === mine) { if (prev) TA.b[String(burst)] = prev; else delete TA.b[String(burst)]; taRefresh(burst); }
         render(); return;
       }
@@ -9494,6 +9515,11 @@
       const ms = j.ms || {};
       toast(`Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
       refollow(true); render(); afPanel(vFrame());
+      if (AU.tk === tok) {
+        AU.tk = 0;
+        if (j.applied) auSwitch('', ASET.on);
+        else auStay('The tracker found no subject in this burst');
+      }
     }
     // ---------- AutoSubject: Subject mode selects a subject in every burst by itself ----------
     // In Subject mode every burst without a selection gets one: POST /api/autoseed picks the detected subject closest to
@@ -9516,7 +9542,7 @@
     const asHud = () => AS.run && AS.total > 0 ? `Subject: seeding ${Math.min(AS.done + 1, AS.total)} / ${AS.total}` : '';
     const asKey = b => S.dir + '|' + b;
     function asCancel(reset) {
-      AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false;
+      AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false; AU.as = false;
       if (reset) { AS.tried = new Set(); AS.nnNote = false; AS.cleared = new Set(); }
     }
     function asMode(off) {
@@ -9534,9 +9560,10 @@
     function asKick(user) {
       if (!ASET.on) return;          // AutoSubject off: only T selects a subject
       if (user) AS.want = true;      // the user asked; the batch that starts next ends with one summary toast
-      if (S.rmode !== 'sub' || !S.dir || S.state !== 'done' || TA.pending || TA.dir !== S.dir || !S.bursts.size) return;
+      if ((S.rmode !== 'sub' && !AU.as) || !S.dir || S.state !== 'done' || TA.pending || TA.dir !== S.dir || !S.bursts.size) return;
       if (!S.nn.on) {
-        if (!AS.nnNote) { AS.nnNote = true; toast('Subject: the neural networks are off, so no subject is found by itself. Press T to select one.', true); }
+        if (!AS.nnNote) { AS.nnNote = true; toast('Subject: the neural networks are off, so no subject is found by itself. Press T to select one.' + (AU.as ? ' The rating mode stays AF box.' : ''), true); }
+        AU.as = false;
         return;
       }
       const cur = curFrame(), cb = cur ? cur.burst : null;
@@ -9549,7 +9576,14 @@
       if (add && AS.want) { AS.loud = true; AS.want = false; }
       AS.total += add;
       if (add && !AS.run) asRun();
-      else if (!add && !AS.run) AS.loud = AS.want = false;
+      else if (!add && !AS.run) {
+        AS.loud = AS.want = false;
+        if (AU.as) {                    // nothing to run: the bursts already have their subjects, or none was found
+          const n = [...S.bursts.keys()].filter(b => taBurst(b)).length;
+          AU.as = false;
+          if (n) auSwitch(`: ${n} of ${S.bursts.size} bursts have a subject`, false); else auStay('Subject: no subject found');
+        }
+      }
     }
     function asManual(burst) { if (AS.cur === burst) AS.cur = null; AS.nosub.delete(asKey(burst)); AS.cleared.delete(asKey(burst)); }
     async function asRun() {
@@ -9567,8 +9601,13 @@
       }
       if (tok !== AS.tok) return;
       AS.run = false; AS.cur = null;
-      if (AS.loud && AS.total && !AS.err) toast(`Subject: ${AS.total - AS.none} of ${AS.total} bursts selected` + (AS.none ? `, ${AS.none} with no subject found (T selects one by hand)` : '') + '.');
-      AS.total = AS.done = AS.none = 0; AS.loud = false;
+      const got = AS.total - AS.none, tot = AS.total, none = AS.none, err = AS.err, armed = AU.as;
+      if (!armed && AS.loud && AS.total && !AS.err) toast(`Subject: ${AS.total - AS.none} of ${AS.total} bursts selected` + (AS.none ? `, ${AS.none} with no subject found (T selects one by hand)` : '') + '.');
+      AS.total = AS.done = AS.none = 0; AS.loud = false; AU.as = false;
+      if (armed) {
+        if (got > 0 && !err) auSwitch(`: ${got} of ${tot} bursts selected` + (none ? `, ${none} with no subject found` : ''), false);
+        else if (!err) auStay('Subject: no subject found in the folder. T selects one');
+      }
       updateStatus();
     }
     function asPartial(burst, seed, pick) {
@@ -12147,12 +12186,13 @@
       const [code, j] = await postJSON('/api/autoseedset', { on });
       if (code !== 200 || !j.ok) return toast(j.error || `AutoSubject: HTTP ${code}`, true);
       ASET.on = !!j.on;
-      // AutoSubject decides the rating mode: setRating runs asMode (the queue starts or is cancelled), else asSetting does that
-      if (S.rmode !== (ASET.on ? 'sub' : 'box')) setRating(ASET.on ? 'sub' : 'box');
-      else asSetting();
+      // on from the AF box mode: its pass runs now and the rating mode switches to Subject when the pass is done (AU.as)
+      if (!ASET.on) { AU.as = false; if (S.rmode !== 'box') setRating('box'); else asSetting(); }
+      const arm = ASET.on && S.rmode !== 'sub';
       tbSync();
-      toast(ASET.on ? (S.rmode === 'sub' ? 'AutoSubject on: the Subject mode selects a subject in every burst by itself' : 'AutoSubject on: it starts when you switch to the Subject mode')
-        : 'AutoSubject off: only T selects a subject');
+      toast(!ASET.on ? 'AutoSubject off: only T selects a subject' : arm ? 'AutoSubject on: the rating mode switches to Subject when its pass is done. M switches by hand.'
+        : 'AutoSubject on: the Subject mode selects a subject in every burst by itself');
+      if (ASET.on) { if (arm) { AU.as = true; asKick(true); } else asSetting(); }
       if (S.dir) refresh();
     }
     async function switchSF(on) {
