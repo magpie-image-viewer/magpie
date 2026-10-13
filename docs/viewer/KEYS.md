@@ -46,6 +46,7 @@ A rating is one optional grade (keys 1 to 3) plus any set of situation tags (key
 | Delete | Clear your rating: grade, tags and in-focus point. |
 | `r` | Blur-scale panel on or off (remembered). It shows in viewer mode only. |
 | `R` (Shift+R) | Use the current frame as the blur reference of its burst, and show the panel. Other bursts keep their own reference. |
+| Shift+G | Burst lineup on or off: the aligned 480 px crops of the burst (Burst Registration) flipped in place over the image, so the subject stays put; ← and → keep their meaning and step through the frames. The label gives the frame name, P(sharp) and level, and an arrow gives the crop shift against the reference frame in sensor px (the reference reads *ref*). A strip of bars (x_rel per frame, capture order) selects a frame by click; a hatched grey bar is a frame that did not register (its crop is shown dimmed at the reference position, with the reason). Hover tips give x_rel, gd_z, the logit shift and ncc / score. Hidden scores (`h`) hide P, level, bars and the reference mark. Follows the image source of Shift+S. Display only (`GET /api/lineup`, `/api/lineupcrop`). In browse mode it opens the viewer with the lineup on. |
 | `g` | Focus map on or off (prototype): the C++ library's p of every 512 px chunk of the whole frame, drawn over the image (red soft, green sharp, the number is 100 p; a white frame marks the sharpest chunk). A note in the top bar says how sharp the sharpest chunk is, how far it is from the AF box and the p of the AF box's chunk. Computed on demand (`GET /api/focusmap`, about 0.3 s per 45-megapixel frame on 8 threads with the library, about 4 s with the numpy fallback, whose p comes from another model and does not compare with the library's); display only, it changes no level. In browse mode it opens the viewer with the map on. |
 | `t` | Select a subject on the current burst: drag a box around it or click a numbered candidate (the Subject Detector's, plus the Pan Diff motion blobs when the experimental Pan Diff overlay is on). The burst tracker (`k`) follows it forward and backward through the burst and the levels, p and ranks come from it. In browse mode it opens the viewer. |
 | `T` (Shift+T) | Clear the tracked target of the current burst (tracked.json): burst levels and ranks revert to stored AF-box ones. |
@@ -164,6 +165,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Labels* | No key; same switch as in Settings. |
 | *Fit* | Same as `z`: cycles fit, target fit and 100 %; its tip names the step it is in and the step it goes to. |
 | *Focus map* | Same as `g`. |
+| *Burst lineup* | Same as Shift+G. |
 | *Motion* (image-control bar, and under **Options**) | Same as `d`. |
 | *RAW view* (image-control bar) | Same as Shift+S (experimental). |
 | *Pan Diff* | Same as `n`. Hidden until the experimental Pan Diff overlay is enabled in Settings. |
@@ -179,6 +181,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Compare* | Same as `q`. In viewer mode only. While it is on, the Compare bar under the divider has *Linked* (Shift+Q) and *Reset* *Subject* / *Centre* / *AF zone* (Shift+Z). |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
+| *Burst lineup* | Same as Shift+G. |
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject display, rejected tiles, in-focus mark), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the three analysis cards (*Subject detector*, *Burst tracker*, *Performance*), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
 | *?* | Same as `?`. Click the help table to close it. |
 

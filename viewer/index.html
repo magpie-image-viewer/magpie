@@ -2237,6 +2237,176 @@
       align-items: stretch;
     }
 
+
+    /* burst lineup (Shift+G): the registered crops of the burst flipped in place, over the image */
+    #lineup {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: none;
+      flex-direction: column;
+      background: #0c0c0d;
+      cursor: default;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #lineup.on {
+      display: flex;
+    }
+
+    #lineup .luh {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--dim, #9a9ca3);
+      border-bottom: 1px solid var(--edge);
+    }
+
+    /* clear of the image-controls bar, which overlays the stage's left edge while it is shown */
+    #viewer:not(.noltools) #lineup .luh,
+    #viewer:not(.noltools) #lineup .lub {
+      padding-left: 48px;
+    }
+
+    #lineup .luh b {
+      color: #e6e7ea;
+    }
+
+    #lineup .luh .sp {
+      flex: 1;
+    }
+
+    #lineup .luh button {
+      background: none;
+      border: 0;
+      color: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    #lineup .lum {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #lineup .luw {
+      position: relative;
+    }
+
+    #lineup canvas {
+      display: block;
+      image-rendering: pixelated;
+      background: #151517;
+    }
+
+    #lineup canvas.dim {
+      opacity: .35;
+    }
+
+    #lineup .lul {
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      padding: 2px 7px;
+      border-radius: 3px;
+      background: rgba(12, 12, 13, .75);
+      color: #f1f2f4;
+      font: 600 15px/1.3 ui-monospace, monospace;
+      white-space: nowrap;
+    }
+
+    #lineup .lul i {
+      display: inline-block;
+      width: 16px;
+      height: 6px;
+      border-radius: 2px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    #lineup .lun {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 8px;
+      text-align: center;
+      font-size: 13px;
+      color: #ffd9a8;
+    }
+
+    #lineup .lun span {
+      background: rgba(12, 12, 13, .8);
+      padding: 2px 8px;
+      border-radius: 3px;
+    }
+
+    #lineup svg.luv {
+      position: absolute;
+      right: 6px;
+      top: 6px;
+      background: rgba(12, 12, 13, .75);
+      border-radius: 3px;
+    }
+
+    #lineup .lumsg {
+      color: var(--dim, #9a9ca3);
+      font-size: 14px;
+      padding: 20px;
+      text-align: center;
+    }
+
+    #lineup .lub {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      height: 64px;
+      justify-content: center;
+      padding: 6px 10px 8px;
+      border-top: 1px solid var(--edge);
+    }
+
+    #lineup .lub > div {
+      flex: 1 1 0;
+      max-width: 40px;
+      position: relative;
+      cursor: pointer;
+      background: rgba(255, 255, 255, .04);
+    }
+
+    #lineup .lub > div > i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-radius: 1px;
+    }
+
+    #lineup .lub > div.cur {
+      outline: 2px solid #fff;
+      outline-offset: 0;
+    }
+
+    #lineup .lub > div.ref::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: -5px;
+      width: 5px;
+      height: 5px;
+      margin-left: -2px;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    #lineup .lub > div.un {
+      background: repeating-linear-gradient(45deg, #5d5f66 0 3px, #3b3c41 3px 6px);
+    }
+
     /* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
     #bscale {
       position: fixed;
@@ -4885,6 +5055,7 @@
         <div id="vexif" class="exif"></div>
         <div id="rawbadge" class="exif"></div>
       </div>
+      <div id="lineup"></div>
       <canvas id="ccanvas"></canvas>
       <div id="cmpbar" title="Drag to move the divider"></div>
       <div id="cmpact"></div>
@@ -4978,6 +5149,12 @@
             <rect x="8.5" y="2.5" width="5" height="5" />
             <rect x="2.5" y="8.5" width="5" height="5" />
             <rect x="8.5" y="8.5" width="5" height="5" />
+          </svg></button><button id="lt-lineup" data-tipt="Burst lineup"
+          data-tip="Burst lineup (Shift+G): the aligned 480 px crops of the burst (Burst Registration) flipped in place, so the subject stays put; ← → step through the frames. The label shows the name, P(sharp) and level, and an arrow gives the crop shift against the reference frame. A strip of bars (x_rel per frame) is clickable; a hatched grey bar is a frame that did not register."
+          aria-label="Burst lineup" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+            aria-hidden="true">
+            <rect x="2.5" y="4.5" width="8" height="8" />
+            <path d="M5 2.5h8.5V11" />
           </svg></button><button id="lt-bm" data-tipt="Motion"
           data-tip="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
           aria-label="Motion" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -5026,6 +5203,8 @@
     <button id="t-fmap" class="vonly"
       title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
+    <button id="t-lineup" class="vonly"
+      title="Burst lineup (Shift+G): the aligned crops of the burst flipped in place, with each frame's shift against the reference">Burst lineup</button>
     <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
     <button id="t-exif" class="vonly" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
     <button id="t-copy"
@@ -6340,7 +6519,7 @@
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
       drawPreview();
       updateStatus();
-      if (S.mode === 'view') { showFrame(); hudRefresh(); }
+      if (S.mode === 'view') { showFrame(); hudRefresh(); lineupUpdate(); }
     }
     function cols() {
       const cells = [...document.querySelectorAll('#grid .cell')];
@@ -7120,6 +7299,7 @@
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
+        ['Shift+G', 'Burst lineup', '', 'The aligned 480 px crops of the burst (Burst Registration), flipped in place with the arrow keys: the subject stays put. The label gives P(sharp), the level and the crop shift against the reference; a strip of bars (x_rel) selects a frame, hatched grey bars did not register. The levels (H) hide the scores and the bars.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
         ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
@@ -7512,6 +7692,7 @@
       if (CMP.on) cmpToggle(false);
       UI.edit = '';                         // leaving the view ends the AF panel's Edit rows, as Done does
       S.mode = 'browse';
+      lineupUpdate();
       $('#viewer').classList.remove('open');
       document.documentElement.classList.remove('inview');
       V.tok++;                              // cancels present()'s pending load and dwell timer
@@ -7942,6 +8123,7 @@
       const fr = shownFrame(); if (!fr || !V.view) return;
       syncView(fr);
       fmUpdate(fr);
+      lineupUpdate();
       tkUpdate(fr);
       const lvOn = lvOnImage(fr), fmOn = fmShown() && fmReady(fr);
       drawFrame($('#vcanvas'), V.bmp, fr, V.view,
@@ -8750,6 +8932,127 @@
     function bsSize() {
       const dpr = window.devicePixelRatio || 1;
       return Math.max(56, Math.min(192, Math.round(Math.min(innerWidth * 0.06, innerHeight * 0.115) * dpr / 8) * 8));
+    }
+    // ---------- burst lineup (Shift+G): the registered 480 px crops of the burst, flipped in place (GET /api/lineup, /api/lineupcrop), display only ----------
+    const LU = { on: false, key: '', data: null, imgs: new Map(), src: '', byFile: new Map(), tok: 0, retry: 0, err: '' };
+    const luTitle = f => { const m = /(\d+)(?=\.[^.]*$)/.exec(f.file); return m ? m[1] : f.file.replace(/\.[^.]*$/, ''); };
+    function lineupToggle() {
+      if (S.mode !== 'view') { LU.on = true; if (S.sel < 0) select(0, true); openViewer(); }
+      else LU.on = !LU.on;
+      tbSync(); lineupUpdate();
+    }
+    // the burst around the selected frame: one request per burst (every frame of it maps to the answer); a pending
+    // registration is asked again every 3 s while the panel is open
+    function lineupUpdate() {
+      const box = $('#lineup'), fr = S.mode === 'view' ? curFrame() : null;
+      const show = LU.on && !!fr && !!S.dir;
+      box.classList.toggle('on', show);
+      if (!show) { act.clear('lineup'); return; }
+      const key = S.dir + '|' + S.rev + '|' + S.fullSrc;
+      if (key !== LU.key) { LU.key = key; LU.byFile.clear(); LU.imgs.clear(); LU.tok++; LU.data = null; LU.err = ''; }
+      const d = LU.byFile.get(fr.file);
+      if (d && d !== 'wait') { if (LU.data !== d) { LU.data = d; lineupPreload(d); } lineupRender(fr); return; }
+      LU.data = null;
+      lineupRender(fr);
+      if (d === 'wait') return;
+      LU.byFile.set(fr.file, 'wait');
+      const tok = LU.tok;
+      getJSON(`/api/lineup?d=${encodeURIComponent(S.dir)}&file=${encodeURIComponent(fr.file)}`).then(j => {
+        if (tok !== LU.tok) return;
+        for (const f of j.frames || []) LU.byFile.set(f.file, j);
+        LU.byFile.set(fr.file, j);
+        if (j.state === 'pending') setTimeout(() => { if (tok === LU.tok) { LU.byFile.delete(fr.file); for (const f of j.frames || []) LU.byFile.delete(f.file); lineupUpdate(); } }, 3000);
+        lineupUpdate();
+      }).catch(e => {
+        if (tok !== LU.tok) return;
+        let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) { }
+        LU.byFile.set(fr.file, { state: 'error', why: m, frames: [] }); lineupUpdate();
+      });
+    }
+    // the crop position a frame is shown at: its own registered one, the reference's for an unregistered frame
+    function luPos(d, f) {
+      if (f.state === 'registered') return [f.x0, f.y0];
+      const r = (d.frames || []).find(g => g.ref);
+      return r && r.x0 !== null ? [r.x0, r.y0] : null;
+    }
+    const luUrl = (d, f) => {
+      const p = luPos(d, f); if (!p) return '';
+      const sg = S.fv[f.file] ? '&s=' + S.fv[f.file] : '';
+      return `/api/lineupcrop?p=${encodeURIComponent(S.dir + '/' + f.file)}&x0=${p[0]}&y0=${p[1]}&src=${S.fullSrc}&v=${IMAGE_V}${sg}`;
+    };
+    // the whole burst's crops, three at a time, so that flipping is a canvas draw; progress goes to the activity area
+    function lineupPreload(d) {
+      const tok = LU.tok, todo = (d.frames || []).filter(f => !LU.imgs.has(luUrl(d, f)) && luUrl(d, f));
+      let n = 0, i = 0;
+      if (!todo.length) { act.clear('lineup'); return; }
+      const one = () => {
+        if (tok !== LU.tok || i >= todo.length) return Promise.resolve();
+        const f = todo[i++], u = luUrl(d, f), im = new Image();
+        LU.imgs.set(u, im);
+        im.src = u;
+        return im.decode().catch(() => { im.failed = true; }).then(() => {
+          if (tok !== LU.tok) return;
+          n++; act.set('lineup', 'loading the burst lineup…', n / todo.length, 5);
+          const fr = curFrame(); if (fr && LU.data === d) lineupRender(fr);
+          return one();
+        });
+      };
+      act.set('lineup', 'loading the burst lineup…', 0, 5);
+      Promise.all([one(), one(), one()]).then(() => { if (tok === LU.tok) act.clear('lineup'); });
+    }
+    function lineupRender(fr) {
+      const box = $('#lineup'), d = LU.data, sc = scoresOn();
+      const head = (txt) => `<div class="luh"><b>Burst lineup</b><span>${txt}</span><span class="sp"></span><button id="lu-x" title="Close the lineup (Shift+G)" aria-label="Close">✕</button></div>`;
+      const msg = t => { box.innerHTML = head('') + `<div class="lum"><div class="lumsg">${esc(t)}</div></div>`; $('#lu-x').onclick = () => { LU.on = false; tbSync(); lineupUpdate(); }; };
+      if (!d) return msg(LU.err || 'loading the burst lineup…');
+      if (d.state === 'error') return msg('burst lineup: ' + d.why);
+      if (d.state === 'none') return msg('no burst' + (d.why ? ': ' + d.why : ''));
+      if (d.state === 'off') return msg('Burst Registration is off' + (d.why ? ' (' + d.why + ')' : ''));
+      if (d.state === 'pending') return msg(!d.why || /^registration pending/.test(d.why) ? 'registration pending' : /first pass/.test(d.why) ? 'waiting for the first pass' : 'registration pending: ' + d.why);
+      const fs = d.frames || [], cur = fs.find(f => f.file === fr.file);
+      if (!cur) return msg('this frame is not in the lineup');
+      const C = d.crop || 480, st = $('#stage'), avW = st.clientWidth, avH = st.clientHeight - 33 - 64;   // the header and the bar strip
+      const fit = Math.min(avW - 20, avH) / C;       // 2x when it fits, else 1:1 when it fits, else scaled down to fit (no scroll bars)
+      const sc2 = avW >= 2 * C + 40 && avH >= 2 * C + 20 ? 2 : fit >= 1 ? 1 : Math.max(0.3, fit);
+      const side = Math.round(C * sc2), rt = rot(fr);
+      // the strip: one bar per frame in capture order, x_rel up (sharper than the burst) or down, hatched grey when unregistered
+      const mx = Math.max(1, ...fs.map(f => Math.abs(f.x_rel || 0)));
+      const bars = !sc ? '' : '<div class="lub">' + fs.map((f, k) => {
+        const reg = f.state === 'registered', h = reg ? Math.max(2, 50 * Math.abs(f.x_rel) / mx) : 0;
+        return `<div data-k="${k}" class="${reg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(luTip(f))}">` +
+          (reg ? `<i style="${f.x_rel >= 0 ? 'bottom:50%' : 'top:50%'};height:${h / 2}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '') + '</div>';
+      }).join('') + '</div>';
+      const reg = cur.state === 'registered', pos = luPos(d, cur);
+      const lab = `${esc(luTitle(cur))}${sc ? '  ' + (cur.mg_p != null ? fmt(cur.mg_p, 2) : '') + ' ' + esc(VSHORT[cur.level] || cur.level || '') + `<i style="background:${VCOL[cur.level] || '#8d8f96'}"></i>` : ''}${sc && cur.ref ? '  ref' : ''}`;
+      // the shift arrow: from the reference crop position (centre) to this frame's, in sensor px, turned like the picture
+      let vec = '';
+      if (reg && !cur.ref) {
+        let dx = cur.dx, dy = cur.dy;
+        if (rt === 90) [dx, dy] = [-dy, dx]; else if (rt === 270) [dx, dy] = [dy, -dx]; else if (rt === 180) [dx, dy] = [-dx, -dy];
+        const len = Math.hypot(cur.dx, cur.dy), k = 30 / Math.max(len, 30), x = 48 + dx * k, y = 44 + dy * k;
+        vec = `<svg class="luv" width="96" height="88" viewBox="0 0 96 88"><circle cx="48" cy="44" r="3" fill="none" stroke="#9a9ca3"/>` +
+          (len > 0.5 ? `<line x1="48" y1="44" x2="${x}" y2="${y}" stroke="#ffd166" stroke-width="2"/><circle cx="${x}" cy="${y}" r="3" fill="#ffd166"/>` : '') +
+          `<text x="48" y="84" fill="#e6e7ea" font-size="11" text-anchor="middle">${len.toFixed(0)} px</text></svg>`;
+      }
+      const tipImg = luTip(cur);
+      box.innerHTML = head(`${fs.length} frames · reference ${esc(luTitle({ file: d.ref || '' }))}`) +
+        `<div class="lum"><div class="luw" style="width:${side}px;height:${side}px" data-tip="${esc(tipImg)}"><canvas id="lu-c" width="${C}" height="${C}" style="width:${side}px;height:${side}px;transform:rotate(${rt}deg)" class="${reg ? '' : 'dim'}"></canvas>` +
+        `<div class="lul">${lab}</div>${vec}` +
+        (reg ? '' : `<div class="lun"><span>not registered: ${esc(cur.why || 'no match')}</span></div>`) + '</div></div>' + bars;
+      $('#lu-x').onclick = () => { LU.on = false; tbSync(); lineupUpdate(); };
+      const cv = $('#lu-c'), im = pos ? LU.imgs.get(luUrl(d, cur)) : null;
+      if (im && im.complete && im.naturalWidth) cv.getContext('2d').drawImage(im, 0, 0);
+      for (const b of box.querySelectorAll('.lub > div')) b.onclick = () => {
+        const f = fs[+b.dataset.k], k = S.view.findIndex(v => v.file === f.file);
+        if (k >= 0) select(k, true);
+      };
+    }
+    // hover text: x_rel, gd_z, the logit shift Burst Registration applies (2.19 x x_rel), ncc and score
+    function luTip(f) {
+      if (!scoresOn()) return f.file;
+      if (f.state !== 'registered') return `${f.file}\nnot registered: ${f.why || ''}`;
+      const n = (v, k) => v == null ? '-' : v.toFixed(k);
+      return `${f.file}${f.ref ? ' (reference)' : ''}\nx_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}`;
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
     const FM = { on: false, off: false, key: '', d: null, err: '' };   // off: switched off by hand (a no-AF frame then stays without the Stack Map)
@@ -10761,8 +11064,8 @@
     // into the tip of every matching button as "Name (K): what it does" (title, or data-tip for the custom #tip popup),
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
-      ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-raw', 'Shift+S'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-lineup', 'Shift+G'], ['#t-set', 'O'], ['#t-help', '?'],
+      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-lineup', 'Shift+G'], ['#lt-bm', 'D'], ['#lt-raw', 'Shift+S'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
@@ -10924,7 +11227,7 @@
       const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
       const fr = S.mode === 'view' ? curFrame() : null;
       on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
-      on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown());
+      on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown()); on('lt-lineup', LU.on); on('t-lineup', LU.on);
       hidTip(document.getElementById('lt-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('t-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('lt-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
@@ -11831,6 +12134,8 @@
       setupRx();
       $('#t-scores').onclick = toggleScores;
       $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
+      for (const ev of ['mousedown', 'click', 'dblclick', 'wheel', 'pointerdown']) $('#lineup').addEventListener(ev, e => e.stopPropagation(), { passive: true });   // the panel is not the zoomable image
+      $('#t-lineup').onclick = e => { e.currentTarget.blur(); lineupToggle(); };
       $('#t-lv').onclick = e => { e.currentTarget.blur(); lvToggle(); tbSync(); };
       $('#t-mv').onclick = e => { e.currentTarget.blur(); mvToggle(); tbSync(); };
       $('#t-bm').onclick = e => { e.currentTarget.blur(); bmToggle(); };
@@ -11851,7 +12156,7 @@
       lt('ft', () => ftCycle(1));
       lt('rate', () => setRating(S.rmode === 'sub' ? 'box' : 'sub'));
       lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
-      lt('fit', viewFit); lt('fmap', fmToggle); lt('scores', toggleScores);
+      lt('fit', viewFit); lt('fmap', fmToggle); lt('lineup', lineupToggle); lt('scores', toggleScores);
       lt('bm', () => bmToggle());
       lt('raw', fullSrcCycle);
       $('#vcanvas').addEventListener('mousemove', dfHover);
@@ -11961,7 +12266,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        d: () => bmToggle(), S: fullSrcCycle, n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
+        d: () => bmToggle(), S: fullSrcCycle, n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, G: lineupToggle, t: tkStart, T: tkClear, f: toggleFull,
         k: tkKind, s: subjModeCycle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), M: () => mvToggle(),
         Delete: rateClear,
