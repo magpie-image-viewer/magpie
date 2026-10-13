@@ -32,6 +32,7 @@ import numpy as np
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 MARGIN = 32  # sensor px decoded around a region
 OFFSET = (0.5, -0.5)  # G2 grid relative to G1, plane px (equal to train.py)
@@ -103,20 +104,26 @@ def session(path):
 
 def score_region(onnx, G1, G2, ab, margin_plane):
     """network readings of one region: the cells whose 8 x 8 plane block lies inside the plane window minus the margin"""
+    if onnx.endswith('.npz'):  # linear control (linear_control.py), same readings dict
+        import linear_control
+
+        if onnx not in _SESS:
+            _SESS[onnx] = linear_control.load_model(onnx)
+        return linear_control.region_readings(_SESS[onnx], network_input(G1, G2, ab[0], ab[1]), margin_plane)
     y = session(onnx).run(None, {'x': network_input(G1, G2, ab[0], ab[1])})[0][0]
     mu, s = y[0], np.clip(y[1], -4.0, 3.0)
-    c0 = int(math.ceil(margin_plane / CELL))
+    c0 = math.ceil(margin_plane / CELL)
     c1 = (G1.shape[0] - margin_plane) // CELL
     d1 = (G1.shape[1] - margin_plane) // CELL
     mu, s = mu[c0:c1, c0:d1], s[c0:c1, c0:d1]
     w = np.exp(-2.0 * s)
-    return dict(
-        mean=float((mu * w).sum() / w.sum()),
-        q25=float(np.percentile(mu, 25)),
-        se=float(1.0 / math.sqrt(w.sum())),
-        mean_sd=float(np.exp(s).mean()),
-        motion=float(y[2][c0:c1, c0:d1].mean()),
-    )
+    return {
+        'mean': float((mu * w).sum() / w.sum()),
+        'q25': float(np.percentile(mu, 25)),
+        'se': float(1.0 / math.sqrt(w.sum())),
+        'mean_sd': float(np.exp(s).mean()),
+        'motion': float(y[2][c0:c1, c0:d1].mean()),
+    }
 
 
 def read_job(t):
@@ -195,9 +202,8 @@ def pairs_acc(s, u, D, burst, mode):
                     continue
                 if mode == 'sharp' and (abs(u[i] - u[j]) <= 0.28 or D[i] >= 3 or D[j] >= 3):
                     continue
-                if mode == '12':
-                    if not ((D[i] < 2 and 2 <= D[j] < 3) or (D[j] < 2 and 2 <= D[i] < 3)):
-                        continue
+                if mode == '12' and not ((D[i] < 2 and 2 <= D[j] < 3) or (D[j] < 2 and 2 <= D[i] < 3)):
+                    continue
                 n += 1
                 x = (s[i] - s[j]) * (u[j] - u[i])
                 c += 1.0 if x > 0 else 0.5 if x == 0 else 0.0
@@ -213,7 +219,7 @@ def wb_rho(s, u, D, burst, sharp=False, nmin=4):
         if m.sum() < (3 if sharp else nmin):
             continue
         r = spearman(s[m], -u[m])
-        if r == r:
+        if not math.isnan(r):
             out.append(r)
     return float(np.mean(out)) if out else math.nan
 
@@ -224,14 +230,14 @@ def metrics(s, u, D, burst):
     c, n = pairs_acc(s, u, D, burst, 'all')
     cs, ns = pairs_acc(s, u, D, burst, 'sharp')
     c12, n12 = pairs_acc(s, u, D, burst, '12')
-    return dict(
-        n=int(len(s)),
-        rho_wb=wb_rho(s, u, D, burst),
-        pacc=c / n if n else math.nan,
-        npairs=int(n),
-        pacc_s=cs / ns if ns else math.nan,
-        auc12=c12 / n12 if n12 else math.nan,
-    )
+    return {
+        'n': len(s),
+        'rho_wb': wb_rho(s, u, D, burst),
+        'pacc': c / n if n else math.nan,
+        'npairs': int(n),
+        'pacc_s': cs / ns if ns else math.nan,
+        'auc12': c12 / n12 if n12 else math.nan,
+    }
 
 
 def boot(fn, burst, B, seed=14):
@@ -248,7 +254,7 @@ def boot(fn, burst, B, seed=14):
 
 
 def ci(v):
-    v = np.array([x for x in v if x == x])
+    v = np.array([x for x in v if not math.isnan(x)])
     return (float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))) if len(v) else (math.nan, math.nan)
 
 
@@ -350,7 +356,7 @@ def read_p(a):
         if c is None:
             continue
         rows.append(r)
-        tasks.append(dict(onnx=a.onnx, path=frame_paths(a.raws, path), x0=c[0], y0=c[1], side=c[2]))
+        tasks.append({'onnx': a.onnx, 'path': frame_paths(a.raws, path), 'x0': c[0], 'y0': c[1], 'side': c[2]})
     if a.limit:
         tasks, rows = tasks[: a.limit], rows[: a.limit]
     res = run_jobs(tasks, a.jobs)
@@ -398,7 +404,7 @@ def eval_p(a, res_out):
             f'{k:9s} {m["n"]:4d} {m["rho_wb"]:+.3f}  {m["pacc"]:.3f} ({m["npairs"]:4d})  {m["pacc_s"]:.3f}   {m["auc12"]:.3f}'
         )
     print(f'(5p baselines on the same pairs: merged11 {M11_PACC}, S1 {S1_PACC})')
-    out = {'n': len(rows), 'bursts': int(len(np.unique(burst))), 'errors': nerr, 'metrics': mt}
+    out = {'n': len(rows), 'bursts': len(np.unique(burst)), 'errors': nerr, 'metrics': mt}
     ok = np.isfinite(nn)
     if ok.sum() < 8:
         print('too few readings for the bootstrap and the combination')
@@ -481,25 +487,31 @@ def verdict_p(pacc, d_s1, c_s1, d_combo, c_combo):
 
 
 def read_table(a, table):
-    rows = list(csv.DictReader(open(table, newline='')))
-    tasks = []
-    for r in rows:
-        from field import rawcrop
+    from field import rawcrop
 
-        path = frame_paths(a.raws, r['path'])
+    tasks, rows, missing = [], [], 0
+    for r in csv.DictReader(open(table, newline='')):
+        try:
+            path = frame_paths(a.raws, r['path'])
+        except FileNotFoundError:  # a frame whose card is not mounted: left out, counted
+            missing += 1
+            continue
+        rows.append(r)
         inf = rawcrop.info(path)
         cl, ct, _cw, _ch = inf['crop']
         w, h = num(r.get('box_w')), num(r.get('box_h'))
-        side = int(max(256, min(768, max(w, h)))) if w == w and h == h else 256
+        side = int(max(256, min(768, max(w, h)))) if not (math.isnan(w) or math.isnan(h)) else 256
         tasks.append(
-            dict(
-                onnx=a.onnx,
-                path=path,
-                x0=cl + num(r['box_cx']) - side / 2,
-                y0=ct + num(r['box_cy']) - side / 2,
-                side=side,
-            )
+            {
+                'onnx': a.onnx,
+                'path': path,
+                'x0': cl + num(r['box_cx']) - side / 2,
+                'y0': ct + num(r['box_cy']) - side / 2,
+                'side': side,
+            }
         )
+    if missing:
+        print(f'  {missing} table rows left out: RAW file not found')
     if a.limit:
         tasks, rows = tasks[: a.limit], rows[: a.limit]
     return rows, run_jobs(tasks, a.jobs)
@@ -530,7 +542,13 @@ def eval_table(a, name, table, res_out, pooled):
 
             d = auc(nn[m], y[m]) - auc(p[m], y[m])
             c = ci(boot(fn, burst, a.boot))
-            out[nm] = dict(n=int(m.sum()), auc_nn=auc(nn[m], y[m]), auc_m11=auc(p[m], y[m]), diff=d, ci=list(c))
+            out[nm] = {
+                'n': int(m.sum()),
+                'auc_nn': auc(nn[m], y[m]),
+                'auc_m11': auc(p[m], y[m]),
+                'diff': d,
+                'ci': list(c),
+            }
             print(
                 f'  {nm:14s} n {m.sum():4d}: AUC network {out[nm]["auc_nn"]:.3f}, merged11 {out[nm]["auc_m11"]:.3f}, diff {d:+.3f} CI [{c[0]:+.3f}, {c[1]:+.3f}]'
             )
@@ -538,6 +556,7 @@ def eval_table(a, name, table, res_out, pooled):
         out['regression_bands'] = bad
         print('  G check (no band more than 0.01 below merged11):', 'FAIL ' + ', '.join(bad) if bad else 'pass')
     else:  # N: within-burst binary pair accuracy
+        fin = np.isfinite(nn) & np.isfinite(p)  # the same pairs for both scores
 
         def pa(s, ix, lab):
             c = n = 0.0
@@ -545,7 +564,9 @@ def eval_table(a, name, table, res_out, pooled):
                 jj = ix[lab == b]
                 for i in range(len(jj)):
                     for j in range(i + 1, len(jj)):
-                        if y[jj[i]] == y[jj[j]] or not (np.isfinite(s[jj[i]]) and np.isfinite(s[jj[j]])):
+                        if y[jj[i]] == y[jj[j]] or not (
+                            np.isfinite(s[jj[i]]) and np.isfinite(s[jj[j]]) and fin[jj[i]] and fin[jj[j]]
+                        ):
                             continue
                         n += 1
                         x = (s[jj[i]] - s[jj[j]]) * (y[jj[i]] - y[jj[j]])
@@ -566,7 +587,7 @@ def main():
     data = os.environ.get('MAGPIE_DATA', os.path.join(os.path.dirname(REPO), 'magpie-data'))
     scr = os.path.join(data, '_scratch')
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--onnx', required=True, help='model.onnx from train.py')
+    ap.add_argument('--onnx', required=True, help='model.onnx from train.py (or linear.npz of linear_control.py)')
     ap.add_argument('--out', required=True, help='folder for eval.json')
     ap.add_argument('--raws', default=os.environ.get('MAGPIE_RAWS', ''))
     ap.add_argument('--pair-set', default=os.path.join(data, 'pair-sets', 'rate-2026-10.json'))
@@ -577,8 +598,16 @@ def main():
         default=os.path.join(scr, 'alias-meter', 'frames.csv'),
         help='Alias Meter run frames.csv (S1 baseline), optional',
     )
-    ap.add_argument('--g-table', default=None, help='graded 854-set table (see the docstring), optional')
-    ap.add_argument('--n-table', default=None, help='graded near-miss table, optional')
+    ap.add_argument(
+        '--g-table',
+        default=os.path.join(scr, 'nn-design', 'tables', 'G.csv'),
+        help='graded 854-set table (docstring); built by build_tables.py',
+    )
+    ap.add_argument(
+        '--n-table',
+        default=os.path.join(scr, 'nn-design', 'tables', 'N.csv'),
+        help='graded near-miss table; built by build_tables.py',
+    )
     ap.add_argument('--score', choices=('mean', 'q25'), default='mean')
     ap.add_argument('--boot', type=int, default=500)
     ap.add_argument('--jobs', type=int, default=8)
@@ -593,9 +622,9 @@ def main():
         'note': 'labels are HUMAN (Pair Rating picks, the 854 and near-miss grades)',
     }
     eval_p(a, res)
-    if a.g_table:
+    if a.g_table and os.path.exists(a.g_table):
         eval_table(a, 'G', a.g_table, res, True)
-    if a.n_table:
+    if a.n_table and os.path.exists(a.n_table):
         eval_table(a, 'N', a.n_table, res, False)
     with open(os.path.join(a.out, 'eval.json'), 'w') as fh:
         json.dump(res, fh, indent=1)
