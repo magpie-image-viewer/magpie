@@ -424,3 +424,13 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 - The restart reload (`fuIdle`) skips while the tab is hidden and while `S.state === 'running'`; QA once saw ~93 s from
   a restart to the refetch (tab state unknown; 0.9 s with a visible tab). A hidden tab catches up on visibilitychange.
   Check the running-state case. Size S.
+
+## From the rgd QA (woodpecker, 2026-10-15; merged 8761e7e)
+
+- Top-bar badge reads "my weights" while the Weights page names the set in force ("wp-cut075 in force"). Show the set
+  name in the badge. Size S.
+- Burst Registration rate: one 5-burst folder registered 34 of 43 frames; most misses in one burst at ncc 0.47-0.50
+  (limit 0.5). Chained registration (S11 of the RGD spec) is the planned answer; judge it on set P before changing the
+  limits. Size M.
+- S9: time Burst Registration on a full ~7000-frame shoot (budget 5 min on 8 workers). Size S.
+- Off path with an ABI-4 sharplib that lacks the two exports is untested (needs an older build). Size S.
