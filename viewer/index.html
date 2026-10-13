@@ -5742,13 +5742,16 @@
       if (m && !auto) AU.tk = 0;
       const going = !!(m && !auto && m === 'sub' && AU.as);   // M while AutoSubject's pass runs: the pass goes on, no re-seed
       if (m && !auto) AU.as = false;
-      if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
+      if (m) {
+        S.rmode = m; store.set('rmode', m);
+        if (!auto) { V.ft = ''; store.set('ftarget', ''); }            // only a manual change clears the Follow override; the automatic switch keeps it
+      }
       modeUI();
       projectAll();
       if (m) { SJ.clear(); bmReset(); }                               // an automatic selection is fetched in Subject mode only
       buildView(S.view[S.sel]?.file);
       if (S.mode !== 'view') renderInfo(curFrame());                  // the browse panel's score block follows the mode too
-      if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
+      if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); if (auto && V.ft === 'reg') rgUpdate(); }
       toast(auto ? (auto.msg || `Rating mode: ${modeName()} (the subject pass is done${auto.note || ''})`) : `Rating: ${modeName()}`);
       if (m && !going && (!auto || auto.seed)) asMode();
     }

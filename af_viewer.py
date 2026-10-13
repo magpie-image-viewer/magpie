@@ -2598,6 +2598,17 @@ class Store:
         self.rgd.update(cache.registrations(keys))
         st['rgd_cache'] = cache
 
+    def _rgd_publish(self, st, rg):
+        """the pass's registrations are in self.rgd: score the folder now (waits for a score run in flight, which may
+        have read the older registrations) so the rev that carries them is published, and only then mark the pass
+        done. /api/status never shows rgd done at a rev that lacks the registration; the page's rev check stays as is"""
+        st['dirty'] = True
+        try:
+            self._score(st)
+        except Exception:
+            traceback.print_exc()
+        rg['state'] = 'done'
+
     def _rgd_pass(self, d, st):
         """pass 2: Burst Registration of the folder's bursts on the box pool, after the first pass, the backfill, the blur
         fill and the re-analysis (the boxes and the base mg_p that picks each burst's reference are final). The scored
@@ -2646,8 +2657,7 @@ class Store:
             rg['done'] = rg['total'] = int(fr.loc[fr['af_mode'] == 'single', 'burst'].nunique())  # all from the cache
             cache.save()
             self.rgd.update(cache.registrations(keys))
-            rg['state'] = 'done'
-            st['dirty'] = True
+            self._rgd_publish(st, rg)
             return
         n = sum(len(j['todo']) + (j['ref'] is None) for j in jobs)
         print(f'{d}: registering {len(jobs)} bursts ({n} tasks)', file=sys.stderr)
@@ -2674,8 +2684,7 @@ class Store:
         cache.prune(set(sigs))
         cache.save()
         self.rgd.update(cache.registrations(keys))
-        rg['state'] = 'done'
-        st['dirty'] = True
+        self._rgd_publish(st, rg)
         bad = [j for j in jobs if j['plan'] and 'error' in j['plan']]
         for j in bad[:5]:
             print(f"error: burst {j['burst']}: {j['plan']['error']}", file=sys.stderr)
