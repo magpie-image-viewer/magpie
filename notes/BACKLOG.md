@@ -413,8 +413,9 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 
 ## From the three-levels QA (woodpecker, 2026-10-15; pre-existing on main 02724c7)
 
-- AutoSubject button in the top bar freezes the page (DevTools calls hang on that tab), on the branch and on main.
-  Reproduce: open a folder, click AutoSubject. Size: unknown; priority high.
+- AutoSubject button in the top bar froze the page during the QA run (DevTools calls hung on that tab), on the branch
+  and on main. The user expects this is system load (several agents were running); re-test on a quiet machine before
+  treating it as a bug.
 - Weights page: plain Save while Apply is on switches the scoring to the saved set without "Use in viewer", against the
   Save button's tip. Suspected `field/fusion_user.py` `put()` setting the selection regardless of apply, and the save
   path in `af_viewer.py` `post_weightsets`. Size S.

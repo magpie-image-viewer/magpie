@@ -9,7 +9,8 @@ speed figures that have no source.
 
 - Dual Pixel RAW came to the R5 Mark II with firmware 1.3.0.
 - As far as the user recalls, DPRAW allows no continuous shooting (single frames only). So DPRAW frames can serve as a
-  static calibration reference (focus ladders), not as burst data. Question 1 below only needs confirming.
+  static calibration reference (focus ladders), not as burst data. Later the same day the user noted that firmware 1.3.2
+  may add burst shooting with DPRAW (unconfirmed). Question 1 should confirm the burst limits per firmware.
 
 ## Context
 

@@ -908,7 +908,7 @@ Cited (Canon specifications and reviews; checked 2026-10-07):
   and PitchAngle in 0.1 degree steps and no yaw. They were identical across a 5-frame burst. At 600 mm on a 4.4 um
   pitch, 0.1 degree is about 240 px, so they cannot measure camera motion within or between frames, and a pan (yaw)
   is invisible to them. The Burst Registration shifts are the useful camera-motion measure. DPRAW on the R5 Mark II
-  arrived with firmware 1.3.0 and, by the user's recollection, allows no continuous shooting.
+  arrived with firmware 1.3.0 and, by the user's recollection, allows no continuous shooting; firmware 1.3.2 may add DPRAW bursts (user, unconfirmed).
 
 ## 7a. Diffraction and aperture (eagle, 2026-10-07; plan `notes/eagle/2026-10-07-diffraction-noise-plan.md`)
 
