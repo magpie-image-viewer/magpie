@@ -803,7 +803,7 @@
     }
     async function loadSets() { state.sets = await api('/api/weightsets'); }
     const revNow = () => api('/api/status?d=' + encodeURIComponent(DIR)).catch(() => ({}));
-    async function afterChange(st0) {
+    async function afterChange(st0, load) {
       // the viewer scores every loaded folder again from its stored features: wait for the new revision, then reload
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 500));
@@ -812,11 +812,15 @@
         if (st.state === 'done' && st.rev !== st0.rev) break;
         if (i > 12 && st.state === 'done') break;
       }
-      await loadView(); await loadSets(); parity(); renderAll(); act('Ready.');
+      await loadView(); await loadSets(); parity();
+      // Use in viewer: the sliders and the cuts note follow the set now in force
+      const on = load && state.sets.active && (state.sets.sets || []).find(s => s.id === state.sets.active);
+      if (on) loadSet(on); else renderAll();
+      act('Ready.');
     }
     async function setOp(body, text) {
       act(text + '...', 'busy');
-      try { const st0 = await revNow(); state.sets = await api('/api/weightsets', body); renderSets(); await afterChange(st0); }
+      try { const st0 = await revNow(); state.sets = await api('/api/weightsets', body); renderSets(); await afterChange(st0, body.op === 'select'); }
       catch (e) { act('Failed: ' + e.message, 'err'); }
     }
     async function saveSet(use) {

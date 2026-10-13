@@ -5782,6 +5782,27 @@
       },
     };
     const busy = st => st.state === 'running' || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
+    // the weight set in force (id, apply, cuts) as one string. The Weights page is another page, so a change made there
+    // reaches this tab only through /api/status: fuWatch spots it and keeps polling until the folder is re-scored
+    const fuKey = st => st.fusion ? (st.fusion.active || '') + '|' + (st.fusion.apply ? 1 : 0) + '|' + (st.levels || []).join(',') : '';
+    function fuWatch(st) {
+      const k = fuKey(st), was = S.fuKey;
+      S.fuKey = k;
+      if (was !== undefined && k !== was) S.holdPoll = Date.now() + 20000;
+      return was !== undefined && k !== was;
+    }
+    // idle check every 4 s while the tab is visible (one small status call), and at once when the tab comes back
+    async function fuIdle() {
+      const d = S.dir;
+      if (!d || document.hidden || S.state === 'running' || Date.now() < S.holdPoll) return;
+      try {
+        const st = await getJSON('/api/status?d=' + encodeURIComponent(d));
+        if (S.dir === d && fuWatch(st)) pollDir(d);
+      } catch (e) { /* next check retries */ }
+    }
+    setInterval(fuIdle, 4000);
+    document.addEventListener('visibilitychange', fuIdle);
+    window.addEventListener('focus', fuIdle);
     function pollDir(d) {
       clearTimeout(S.poll);
       S.poll = setTimeout(async () => {
@@ -5792,7 +5813,7 @@
         S.state = st.state; S.det = st.det;
         setBmeter(st.bmeter); setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         progress(st);
-        fwSetBadge(!!st.fusion?.active); fwSettle(st);
+        fwSetBadge(!!st.fusion?.active); fwSettle(st); fuWatch(st);
         const settled = st.state !== 'running' && !reboxing(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
           S.tDelta = Date.now();
@@ -5831,6 +5852,7 @@
       setBmeter(r.bmeter); setOcc(r.occ); setParts(r.parts); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
       progress(r);
       if (r.fusion) fwSetBadge(!!r.fusion.active);
+      S.fuKey = fuKey(r);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
       projectAll();
