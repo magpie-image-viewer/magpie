@@ -815,6 +815,30 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   0.948 -> 0.957, recall 0.637 -> 0.649 (19 cross); N 0.911 -> 0.941, recall 0.772 same (6 cross). Likely cut unchanged.
 - x_rel on P registered frames: p1 -1.13, p99 +0.68, range -1.88..+0.89.
 
+## 5t. Gemini Deep Research reports: sharp end at high ISO, motion vs defocus (eagle 2026-10-15; `notes/2026-10-15-deep-research-review.md`)
+
+- Outside AI output. Most benchmark numbers are unsourced (treated as fabricated). Misattributions: FBA as "IEEE TIP"
+  (it is CVPR 2015 / arXiv); SmartBlur "1,000 images" (it has 10,000); ExifTool FocusDistanceUpper/Lower "ShotInfo
+  67/69" (they are 19/20); DPRAW on R5 Mark II (R5 only). Correct: ImageStabilization CameraSettings index 34; no
+  gyro trace in still tags; C-RAW three levels and QP 131-167 (lightcraft).
+- The report's "unbiased" cross estimator sum max(0, Re G1 G2s*) is biased: +0.46 of the hp noise power on pure noise
+  (checked). Derived: the per-bin Re part is Laplace, so E[max(0, X)] = N/4. Clip after summing, never per bin.
+- G1 x G2s cross energy instead of the noise subtraction in Green Detail (hp(S)^2 - hp(D)^2 = 4 hp(G1) hp(G2s)),
+  set P (**human**, 353 registered, 1381 pairs). Term vs gd_z term -0.004 [-0.012, +0.002], sharp end -0.006,
+  ISO >= 6400 -0.002. Raw reading -0.021 [-0.057, +0.005] (ISO 1600-5000 -0.043). Model-free P_S / P_D - 1: -0.116.
+  KILLED. Cause: the cross form subtracts the one-axis alias, which carries the sharp-end signal, and the noise term
+  has 1.5x the sd. Prototype `notes/eagle/proto/2026-10-15-dr-cross-check.py` (gd_z equal to golden_P to 4e-14).
+- The noise model is right on registered crops. mean hp(G1 - G2s)^2 / modelled var_hp is 1.00 (0.96-1.17) at ISO >= 6400
+  for D 3-6.9 px and 0.957 for D >= 6.9 px. At ISO 1600-5000 it is 1.02 for D 3-6.9 px. Sharp crops read 1.16-1.27
+  (the alias). ISO < 1600 reads 1.28-1.37 at every D. gd_z < 0 on 3 of 353 crops: the "subtraction instability" is an
+  A2 ratio problem (5p), not a Green Detail problem.
+- DFD spectral ratio = Registered Spectral Ratio (5k), already lost -0.131. Registered Green Detail is its one-band,
+  burst-median form.
+- Spikes proposed: Registered Smear Ellipse (burst-relative sector ratio of cross-gradient energy, the 5e model; it
+  needs cause tags, at least 40 motion and 40 focus frames); kinematic smear prior |d| T_exp / Delta_t from the
+  registration; Fisher-weighted registered detail (w = f^2 S / (S + N), S = burst median; derived, not checked); burst
+  DFD fit for px calibration only.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
@@ -846,6 +870,8 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   zone-vs-subject mismatch?
 - Motion blur: Smear Ellipse (5e) on real labels: does it separate motion from defocus (static stack null, Motion
   tags vs graded soft) and does a gated penalty beat the Blur Meter's precision 0.37? Hair/fur needs the p guard.
+  Burst-relative form proposed (5t): the sector ratio against the registered burst median cancels feather anisotropy;
+  blocked on cause tags in registered bursts (P has 6 Motion-marked frames).
 - NOISE_A vs per-frame a: within-band neutral (preview); pending a Fusion refit (design note 2026-10-07, kill
   criterion there). Per-plane g_k in v1 untested.
 - Per-body a ranges disagree between the r1 probe and the v2 spike.
