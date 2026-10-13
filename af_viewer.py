@@ -32,8 +32,8 @@ fa_tiles, fa_hf, fa_ob, fa_obn, iso; for rows of the cpp backend the library's l
 field/cppmodel.py) on every folder load, so a refit of the coefficients only needs a restart. The old burst-relative es_rel is still computed and shown in
 the AF panel for comparison.
 
-Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-4 grade
-the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft 3-6, Very soft > 6 px blur disc), keys
+Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-3 grade
+the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft > 3 px blur disc; older rows may hold Very soft, > 6 px, and still load), keys
 5-7 toggle the situation tags motion / wrong part in focus / no subject, which combine with the grade
 (the grade then describes the motion blur, the part that is in focus, or whatever is in focus; an optional
 focus point marks that part in image pixels). POST /api/rate appends one row per
@@ -406,10 +406,10 @@ BURST_COLS = [
     'sharp_of_tracked',
     'level_sharp',
     'level_likely',
+    'level_unsure',
+    'level_noedge',
+    'level_overnoise',
     'level_wrong',
-    'soft',
-    'motion',
-    'bg',
     'lost',
     'first_lost_ms',
     'first_drop_ms',
@@ -6053,7 +6053,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_weightsets(self):
         """POST /api/weightsets {op: 'save' | 'select' | 'fitted' | 'delete', ...}. save: {b: [4 balances], name, w {input:
-        log2 multiplier}, c, n (noise prior, 1 + n), h (box weight at high noise, 1 + h), cuts [sharp, likely] (a third value is accepted and ignored), apply (default false)} stores a new named set and selects it
+        log2 multiplier}, c, n (noise prior, 1 + n), h (box weight at high noise, 1 + h), cuts [sharp, likely] (a third value is accepted and ignored), apply (default false)} stores a new named set; it is selected unless Apply is on and apply is not true (then the set in force stays)
         (an identical set is not stored again); select: {id} puts that set in force (Apply on); fitted: Apply off, the
         fitted model scores again; delete: {id}. A change of the set in force marks every loaded folder for a re-score
         from the stored features. -> GET /api/weightsets, with saved"""
@@ -6074,7 +6074,7 @@ class H(BaseHTTPRequestHandler):
                 return self.json(
                     dict(error='bad set: b needs four numbers; w, c, n, cuts out of range or malformed'), 400
                 )
-            saved = FUSION.put(b, ext)['id']
+            saved = FUSION.put(b, ext, keep=q.get('apply') is not True)['id']
             if q.get('apply') is True:
                 FUSION.set_apply(True)
         elif op == 'select':

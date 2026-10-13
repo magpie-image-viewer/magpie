@@ -27,10 +27,10 @@ def _fmt(v, f='{:.0f}'):
 def summary_text(fr, bu):
     L = [
         f'{len(fr)} frames, {len(bu)} bursts, {fr.dir.nunique()} folders',
-        'per burst: servo setting | frames, ms | tracked (single box) share, head-box share | sharp share of all / of '
-        'tracked frames | first drop (2 non-sharp in a row) ms | lost frames (first ms) | frozen (first ms) | jumps | '
-        'focus distance start -> end m, slope mm/s, reversals | verdict counts soft/motion/bg',
-        'verdicts: sharp = es_rel >= 0.75 x the reference (75th pct of es in the burst, or in the folder frames with the same '
+        'per burst: servo setting | frames, ms | tracked (single box) share, head-box share | sharp-level share of all / of '
+        'tracked frames | first drop (2 frames in a row neither sharp nor likely) ms | lost frames (first ms) | frozen (first ms) | jumps | '
+        'focus distance start -> end m, slope mm/s, reversals | level counts of tracked frames (sharp, likely, unsure)',
+        'shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart). Old verdicts (per-frame marks in the plots only): sharp = es_rel >= 0.75 x the reference (75th pct of es in the burst, or in the folder frames with the same '
         'optics and picture style: ref=optics/style/folder); motion = edges widened along one direction (bursts only); '
         'bg = the ring kept its sharpness while the box went soft (bursts only); lost = no subject box; nodata = no edges. '
         'Read AF-FIELD-TOOLS.md before trusting a column.',
@@ -38,7 +38,7 @@ def summary_text(fr, bu):
     ]
     for servo, g in bu.groupby('servo'):
         L.append(
-            f'== {servo}: {len(g)} bursts, {int(g.n.sum())} frames; median sharp share {g.sharp.median():.0%}, '
+            f'== {servo}: {len(g)} bursts, {int(g.n.sum())} frames; median sharp-level share {g.sharp.median():.0%}, '
             f'tracked {g.single.median():.0%}, head box {g.head_share.median():.0%}; bursts with a freeze {int((g.frozen > 0).sum())}, '
             f'with lost frames {int((g.lost > 0).sum())}, with focus reversals {int((g.fd_rev > 0).sum())}'
         )
@@ -48,7 +48,7 @@ def summary_text(fr, bu):
                 f"trk {b.single:4.0%} head {_fmt(b.head_share, '{:4.0%}')}  sharp {b.sharp:4.0%}/{_fmt(b.sharp_of_tracked, '{:4.0%}')}  "
                 f"drop {_fmt(b.first_drop_ms):>5}  lost {b.lost:2d} ({_fmt(b.first_lost_ms)})  frz {b.frozen:2d} ({_fmt(b.first_frozen_ms)})  "
                 f"jmp {b.jumps:2d}  fd {_fmt(b.fd_start_m, '{:.2f}')}->{_fmt(b.fd_end_m, '{:.2f}')} m "
-                f"{_fmt(b.fd_slope_mm_s, '{:+.0f}')} mm/s rev {b.fd_rev}  s/m/b {b.soft}/{b.motion}/{b.bg}  "
+                f"{_fmt(b.fd_slope_mm_s, '{:+.0f}')} mm/s rev {b.fd_rev}  l/u {b.level_likely}/{b.level_unsure}  "
                 f"f/{_fmt(b.fnum, '{:.1f}')} {_fmt(b.fl)}mm 1/{_fmt(1 / b.exp_s if b.exp_s else np.nan)}"
                 + (' REF-LOW' if b.get('ref_low') else '')
                 + (f' ref={b.ref_scope}' if b.ref_scope != 'burst' else '')

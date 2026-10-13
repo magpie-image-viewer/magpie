@@ -39,8 +39,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `Shift+N` | With the experimental Pan Diff overlay enabled: add the residual map of the frame as an inset of the Pan Diff overlay (turns the overlay on). |
 | `1` | Needs *Rating tools* on (`o`; off on a fresh ratings file), as do keys 2 to 7 and Delete. Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
-| `3` | Grade *Soft*: blur 3–6 px. |
-| `4` | Grade *Very soft*: blur more than 6 px. |
+| `3` | Grade *Soft*: blur more than 3 px. |
 | `5` | Tag *Motion* on or off. |
 | `6` | Tag *Wrong part in focus* on or off. |
 | `7` | Tag *No subject* on or off. |

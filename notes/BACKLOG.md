@@ -416,9 +416,3 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 - AutoSubject button in the top bar froze the page during the QA run (DevTools calls hung on that tab), on the branch
   and on main. The user expects this is system load (several agents were running); re-test on a quiet machine before
   treating it as a bug.
-- Weights page: plain Save while Apply is on switches the scoring to the saved set without "Use in viewer", against the
-  Save button's tip. Suspected `field/fusion_user.py` `put()` setting the selection regardless of apply, and the save
-  path in `af_viewer.py` `post_weightsets`. Size S.
-- Burst summary shares (`sharp`, `soft`, `motion`, `bg`) count the old es_rel verdict; the user decided (2026-10-15)
-  they should count the focus levels instead. Size S. Together with: remove human grade key 4 "Very soft" (user,
-  2026-10-15: "Rating button - out").
