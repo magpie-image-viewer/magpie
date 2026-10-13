@@ -7805,6 +7805,10 @@
       } else if (V.ft !== 'reg' && regOk) nx = 'reg';
       V.ft = nx; store.set('ftarget', nx === 'reg' ? '' : nx);
       RG.engage = nx === 'reg';
+      if (nx === 'reg') {   // the same engage as Shift+G: load the crops, target fit at fit, else re-centre (no default zoom)
+        V.sw = null; rgUpdate(); rgEngaged(); tbSync(); setRender();
+        return;
+      }
       const c = zoomTarget(fr);
       V.sw = subjPending(fr) && ftWant() === 'subj' ? fr.file : null;
       if (c) {
@@ -8982,7 +8986,7 @@
       if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
       const fr = curFrame(); if (!fr) return;
       if (V.ft === 'reg') { V.ft = ''; store.set('ftarget', ''); RG.engage = false; toast(`Follow: Auto (${FT_NAME[ftEff(fr).t]})`); refollow(); setRender(); tbSync(); return; }
-      if (!rgAvail(fr)) { toast('Follow: Registered needs a burst of two or more frames' + (RG.off ? ' and Burst Registration is on' : '') + '.'); return; }
+      if (!rgAvail(fr)) { toast('Follow: Registered is not available: ' + (RG.off ? 'Burst Registration is off' : 'this frame has no burst mate') + '.'); return; }
       V.ft = 'reg'; RG.engage = true;
       rgUpdate(); rgEngaged();
       tbSync(); setRender();
@@ -9002,7 +9006,7 @@
         const tz = targetFitZoom(fr), c = zoomTarget(fr);
         if (baseView().fit && tz && c) { V.zs = { s: 'tfit', z: tz, t: 'reg' }; zoomCenter(tz, c); }
         else if (!baseView().fit) refollow();
-        toast(`Follow: Registered (${d.anchor === 'subj' ? 'anchor: subject' : 'anchor: AF box'})`);
+        toast(`Follow: Registered (${d.anchor === 'subj' ? 'anchor: subject' : d.prog ? 'anchor: AF box, registering on the subject' : 'anchor: AF box'})`);
       } else refollow(true);
     }
     // the subject box centres (image px) of the burst's frames that have one, FILE -> [x, y]: the Subject follow's box
@@ -9048,6 +9052,8 @@
         j.map = new Map((j.frames || []).map(f => [f.file, f]));
         j.crop = j.crop || 480; RG.crop = j.crop;
         j.sent = j.ref ? rgKey(cm.get(j.ref)) : '';
+        const was = RG.byFile.get(fr.file);
+        if (V.ft === 'reg' && !RG.engage && was && was !== 'wait' && was.anchor !== j.anchor && !j.prog && j.state === 'ok') toast(`Follow: Registered (anchor: ${j.anchor === 'subj' ? 'subject' : 'AF box'})`);
         for (const f of j.frames || []) RG.byFile.set(f.file, j);
         RG.byFile.set(fr.file, j);
         if (j.state === 'pending') {          // not scored or registered yet: ask again in 3 s
