@@ -667,7 +667,47 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
     resolvable.
 - Controlled test: Set 8 draft (`notes/eagle/2026-10-13-capture-set-servo-ts.md`).
 
+## 5p. Alias Meter: G1 - G2 disagreement (eagle 2026-10-14; `notes/2026-10-14-alias-meter-spike.md`)
+
+- Fold rule (derived, checked numerically): with G2 moved onto the G1 positions by a band-limited half-px shift,
+  D = G1 - G2s = 2 A + noise. A is scene content beyond the plane Nyquist limit (0.25 cycles per sensor px) on exactly
+  one axis (fold k = (1,0) or (0,1), residual phase -1). In-band content (k = 0) and both-axes corner content
+  (k = (1,1)) cancel.
+  - Synthetic checks: band-limited scene A1 -0.003, corner-only -0.004, one-axis +18.1, pure noise -0.002 to -0.011.
+  - This is the maze MHC draws on the sharpest RAW-view areas. A G1 x G2s cross spectrum loses the same A as negative
+    power near the plane Nyquist limit (the pairs.py content-gate note).
+- Synthetic, A2 = E_D / E_S (alias power over in-band hp power; OLPF 1 px, pixel box, disc D), low or mid noise, D 0 /
+  1 / 2 / 3 / 4.5 px: 0.120 / 0.099 / 0.052 / 0.014 / 0.003. A2 is only -18 % from 0 to 1 px: the OLPF and the pixel
+  aperture already hold the MTF beyond Nyquist low.
+  - At ISO 12800-like noise, sd 0.01-0.25.
+  - A 5 % noise-model error flips A2 negative.
+  - A tile regression (A4) is immune to that error but noisy.
+- Real, Pair Rating fit set (371 frames, 39 bursts, **human** picks, pair scale u):
+  - The effect is in the RAW. Pair crop z_D >= 3 in 0.79 of frames (0.87 below 3 px). Median A1 by D: below 1.5 px
+    0.255, 1.5-2 0.211, 2-3 0.194, 3-4.5 0.098, 4.5 and above 0.034. On soft frames the D map is noise.
+  - Tile-regression noise factor k: 1.10 at ISO < 1600 (C-RAW quantisation, inferred), 0.96 at >= 6400.
+  - Camera JPEG fine energy sits on the alias tiles (corr +0.82 to +0.94, 3 sharp frames). Our render adds no energy
+    there (render/JPEG 0.59-1.04): the maze is MHC's rendering of real content.
+- Ranking: within-burst pair accuracy (|du| > 0.28), merged11 0.761.
+  - A1 crop 0.788 (+0.028 [-0.015, +0.081]).
+  - A1 AF box 0.736; A2, A3, A4 0.676-0.722.
+  - Control S1 (in-band hp(S) energy, noise-normalised, same crop) 0.854 (+0.093 [+0.045, +0.150]).
+  - Sharp end (both frames below 3 px): A1 0.684, S1 0.727, merged11 0.653. D < 2 vs 2-3 px within bursts: A1 0.793,
+    S1 0.837, merged11 0.806.
+  - A1 over merged11 + S1 (LOBO, y = D < 3 px): AUC +0.004 [-0.003, +0.013], pacc -0.008 [-0.030, +0.013].
+  - KILLED as a rating input: alias power is fine-detail energy through a narrower, noisier window, and it does not
+    saturate later.
+- ISO >= 6400: A4 0.596, A1 0.714, S1 0.819. Noise hides the alias.
+- Motion (6 frames with the user's mark): A1 ranks in line with their larger D. Not a motion signal.
+- Side finding: against the pair scale, readings on the pair crop beat merged11's AF box (S1 crop +0.093; S1 AF box
+  -0.010). This is partly by construction, since the user judged that crop. It conflicts with the 5g finding
+  (whole-frame grades follow the AF box).
+
 ## 6. Open questions
+
+- Region of the levels: against the pair scale, a fine-detail reading on the pair crop (eye or head part) beats the AF-box
+  merged11 by +0.09 pair accuracy (5p); whole-frame grades favoured the AF box (5g). Which region should the levels
+  follow, and does an in-band G1 + G2s energy on the part zone add to merged11 under LOBO on non-pair labels?
 
 - R2: does Tracking Sensitivity or Accel./decel. change the pulse / miss rate? Untestable on field data (confounded,
   section 5o); Set 8 capture. Does a current reading (Fusion p, RAW Box) beat es_rel's LOBO 0.78
