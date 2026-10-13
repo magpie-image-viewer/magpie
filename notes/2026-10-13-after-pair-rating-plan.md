@@ -11,7 +11,9 @@ is done; the full list of open items is in `notes/BACKLOG.md`.
 
 ## Order after the set is rated
 
-1. Re-rate burst 34 under the current Pair Rating build (pr6), at the end of the set.
+1. Re-rate burst 34 under the current Pair Rating build (pr6), at the end of the set. Exclusions and
+   sensitivity cases per item are in `magpie-data/pair-sets/README.md` (item 23 skipped, item 26 excluded, item 27
+   fitted with and without, dropped if it moves the result).
 2. Eagle check of the full pick set: the px scale, the discrimination step, and the sharp/slight boundary refit.
    Include diffraction: `field/pairs.py` `grade_probs` has an `airy` argument but no caller passes it, so the Pair
    Rating grades ignore the aperture. Decide whether the pair scale is absolute blur (then add the frame's Airy
