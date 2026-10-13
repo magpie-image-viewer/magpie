@@ -401,6 +401,19 @@ Analysis and kill criteria:
 - Check against the field: if 8a shows no pulses in any cell, the field pulses (park30sep b34) come from the subject or
   the light, not from the Servo settings.
 
+#### Set 8 add-on: RAW against C-RAW (user, 2026-10-14; about 5 min)
+
+Why: every rated frame so far is C-RAW. The alias study (`notes/2026-10-14-alias-certificate.md`) suspects that C-RAW
+compression noise, which differs between the two green planes, causes part of the alias seen on soft low-ISO frames
+and the false Alias Map tiles on bright flat areas. Uncompressed RAW separates the two causes.
+
+- Static target of block 8a, same lens, AF and light; TS and AD at the field default (TS +2? write what you use).
+- ISO 400: 2 bursts RAW + JPEG L, then 2 bursts C-RAW + JPEG L. ISO 3200: the same. Alternate the order at the
+  second ISO (C-RAW first) so drift in light or focus does not line up with the codec.
+- Include one deliberately defocused burst per codec at ISO 400 (focus ring a few steps off, AF off) so the soft-frame
+  alias excess can be compared.
+- Log the codec of each burst.
+
 ## 5. Folders, names and the shot log
 
 Folder layout under the raws root (`$MAGPIE_RAWS`, the r52-raws folder), one folder per set and day:
