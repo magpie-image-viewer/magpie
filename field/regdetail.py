@@ -55,6 +55,7 @@ RGD_V bumps when the crop, the template, the search, the accept rule, the readin
 the pipeline uses this module yet, so no other version constant moves. numpy only.
 """
 
+import json
 import math
 import os
 
@@ -62,7 +63,8 @@ import numpy as np
 
 from field import aliasmap, pairs, rawcrop, rawedge, rawfeat_cpp
 
-RGD_V = 'rgd1'  # version of the Green Detail reading and of Burst Registration (not stored anywhere yet)
+RGD_V = 'rgd1'  # version of the Green Detail reading and of Burst Registration (stored in regdetail.json)
+CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
 HP_SIGMA = 1.0  # plane px, the Gaussian of the high-pass
@@ -259,6 +261,120 @@ def register_burst(frames):
     return plan, [register_frame(plan, f, k == plan['ref']) for k, f in enumerate(frames)]
 
 
+def file_sig(path):
+    """signature of a CR3 for the burst cache: absolute path, size and mtime (seconds), no CACHE_V, so a CACHE_V bump does
+    not throw the registrations away; a changed file gets a new signature -> str"""
+    return f'{os.path.abspath(path)}:{os.path.getsize(path)}:{int(os.path.getmtime(path))}'
+
+
+def _clean(v):
+    """v with every non-finite float replaced by None (strict JSON), through nested dicts, lists and tuples"""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: _clean(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_clean(x) for x in v]
+    if isinstance(v, np.generic):
+        return _clean(v.item())
+    return v
+
+
+class Cache:
+    """the burst cache regdetail.json: one JSON object {"v": RGD_V, "bursts": {reference sig: {"x0", "y0", "tref",
+    "noise_ref": [a, b], "frames": {frame sig: {"ok", "x0", "y0", "ncc", "score", "why", "gd_z", "gd_es", "gd_var",
+    "gd_ok", "gd_tiles", "a", "b"}}}}} (spec 3.5; the entry keys are the caller's, this class only stores them). path:
+    the file. load() reads it (a missing, unreadable or malformed file, or another "v", gives an empty cache); save() writes
+    it atomically (.tmp then rename), non-finite numbers as null; prune(live) drops what is no longer in the folder. numpy
+    scalars are accepted; tuples come back as lists"""
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.bursts = {}
+        self.dirty = False
+
+    def load(self):
+        """read the file; returns the number of bursts held. A version mismatch or a bad file discards everything"""
+        self.bursts = {}
+        try:
+            with open(self.path, encoding='utf-8') as fh:
+                d = json.load(fh)
+            if isinstance(d, dict) and d.get('v') == RGD_V and isinstance(d.get('bursts'), dict):
+                self.bursts = d['bursts']
+        except (OSError, ValueError):
+            pass
+        self.dirty = False
+        return len(self.bursts)
+
+    def get(self, ref_sig):
+        """the burst entry of a reference signature, or None"""
+        return self.bursts.get(ref_sig)
+
+    def put(self, ref_sig, burst):
+        """store (replace) a burst entry (dict as in the class docstring)"""
+        self.bursts[ref_sig] = burst
+        self.dirty = True
+
+    def prune(self, live):
+        """drop what the folder no longer holds. live: the set of file signatures of the folder's frames. A burst whose
+        reference signature is not in it goes; of the others, the frame entries with a signature not in it go. Returns
+        (bursts dropped, frame entries dropped)"""
+        live = set(live)
+        nb = nf = 0
+        for ref in list(self.bursts):
+            if ref not in live:
+                nf += len(self.bursts[ref].get('frames', {}))
+                del self.bursts[ref]
+                nb += 1
+                continue
+            fr = self.bursts[ref].get('frames', {})
+            for sig in [k for k in fr if k not in live]:
+                del fr[sig]
+                nf += 1
+        if nb or nf:
+            self.dirty = True
+        return nb, nf
+
+    def save(self):
+        """write the file atomically (.tmp, then rename); no write when nothing changed since load / the last save"""
+        if not self.dirty:
+            return False
+        tmp = self.path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(_clean({'v': RGD_V, 'bursts': self.bursts}), fh, allow_nan=False)
+        os.replace(tmp, self.path)
+        self.dirty = False
+        return True
+
+
+def cache_self_test(folder):
+    """round trip, version mismatch and prune of Cache in an existing scratch folder; raises AssertionError on a failure"""
+    path = os.path.join(folder, CACHE_FILE)
+    entry = dict(ok=1, x0=4, y0=8, ncc=0.9, score=1.1, why='', gd_z=float('nan'), gd_tiles=np.int64(9))
+    c = Cache(path)
+    c.put('ref', dict(x0=4, y0=8, tref=(1, 2), noise_ref=[1.0, 2.0], frames={'ref': entry, 'gone': entry, 'b': entry}))
+    c.put('other', dict(x0=0, y0=0, tref=[0, 0], noise_ref=[1.0, 2.0], frames={'other': entry}))
+    assert c.save() and not c.save(), 'save writes once when dirty, not again'
+    assert not os.path.exists(path + '.tmp'), 'the .tmp file is renamed away'
+    d = Cache(path)
+    assert d.load() == 2
+    f = d.get('ref')['frames']['ref']
+    assert d.get('ref')['tref'] == [1, 2] and f['gd_z'] is None and f['gd_tiles'] == 9 and f['x0'] == 4
+    assert d.prune({'ref', 'b'}) == (1, 2) and sorted(d.get('ref')['frames']) == ['b', 'ref'] and d.get('other') is None
+    assert d.save()
+    e = Cache(path)
+    assert e.load() == 1 and e.get('ref') is not None
+    with open(path, encoding='utf-8') as fh:
+        raw = json.load(fh)
+    raw['v'] = RGD_V + 'x'
+    with open(path, 'w', encoding='utf-8') as fh:
+        json.dump(raw, fh)
+    assert Cache(path).load() == 0, 'another RGD_V discards the file'
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('{not json')
+    assert Cache(path).load() == 0, 'a malformed file gives an empty cache'
+
+
 def enabled():
     """True unless the environment variable MAGPIE_RGD is 0 (the term and its pass are off: the Fusion Score alone)"""
     return os.environ.get('MAGPIE_RGD', '1') != '0'
@@ -374,5 +490,10 @@ def self_test(verbose=True):
 
 
 if __name__ == '__main__':
+    import tempfile
+
     self_test()
+    with tempfile.TemporaryDirectory() as td:
+        cache_self_test(td)
+    print('regdetail cache self-test: OK')
     print('regdetail self-test: OK')
