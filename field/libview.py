@@ -51,9 +51,11 @@ LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3
 
 
 def layers_for(res):
-    """layers available for this result: all standard layers, plus raw_mask when dec='raw' or when viewing a CR3"""
+    """layers available for this result: all standard layers, plus raw_mask when the frame is a RAW (dec='raw' or a CR3)
+    and the Edge Gated Cross switch is on (rawgate.GATED_CROSS): the mask is the gated feature's own area, so with the
+    switch off there is nothing it explains"""
     is_raw = res.get('dec') == 'raw' or bool(res.get('is_cr3'))
-    return [name for name in LAYERS if name != 'raw_mask' or is_raw]
+    return [name for name in LAYERS if name != 'raw_mask' or (is_raw and rawgate.GATED_CROSS)]
 
 
 SIGMA_STOPS = (
