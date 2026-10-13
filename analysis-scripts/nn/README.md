@@ -60,4 +60,9 @@ the go / kill verdict of design section 5.5 and writes `eval.json`. `--limit N` 
 - `linear_control.py fit` trains the linear control (8 radial bands of the G1 x G2s cross power and the G1 - G2s difference power per
   32 px tile, plus band coherence, ridge on the generator labels) to `linear.npz`; `eval.py --onnx linear.npz` scores it like the net.
   `linear_control.py gap` is gap check 1: known disc blur of 1.5 / 3 / 6 px on the P pair crops, readings must rise with the blur.
+- `ladder.py` is the ladder scoreboard: every sharpness reading (merged11, Green Detail on the registered crop, the AF box
+  and the pair crop, the Alias Meter A1, es_rel, the RAW readings of the af_field row, and with `--onnx` a network or the
+  linear control read on the registered crop) ranked on how it orders each burst on the user's pair scale (set P, human
+  picks), with burst-bootstrap CIs, per ISO band, and the purity / reach of the level cuts. Spec and first run:
+  `notes/2026-10-15-registered-green-detail-spec.md` section 5.
 

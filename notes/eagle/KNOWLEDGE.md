@@ -787,11 +787,38 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 - Ranking (gain per effort): registration-based reading; high-ISO burst verdict cut; sharp end (same as first);
   calibration of 0.82 / 0.45; motion vs defocus; low-ISO false sharp; anchor alias.
 
+## 5s. Registered Green Detail adopted; production spec and ladder scoreboard (eagle 2026-10-15; `notes/2026-10-15-registered-green-detail-spec.md`)
+
+- Decision (magpie after the user, 2026-10-15): ADOPTED on the pair picks; one zone per burst (the AF box of the highest
+  base-p frame), registered; P picks are valid ground truth; G/N coverage not a blocker; no AF-vs-subject question.
+- Names (proposed): Green Detail (`gd_z`), Burst Registration (the step + term). Term logit += 2.19 x_rel, no intercept, no
+  clip; MODEL_V `merged11r`, new RGD_V `rgd1`; CACHE_V unchanged (burst cache `regdetail.json`, sig without CACHE_V).
+- Reference code `notes/eagle/proto/2026-10-15-rgd-reference.py`: reproduces the 2026-10-15 run exactly (377 P frames,
+  registration decisions and gd_z, relative difference 0). Golden `_scratch/rgd-spec/golden_P.csv`.
+- Synthetic (seed 7/11, 1/f^2 texture, disc + pixel box, a 2, b 30, 800 DN): gd_z 32.9 / 26.4 / 15.9 / 8.10 / 4.16 at
+  disc 0 / 1.5 / 3 / 4.5 / 6 px; flat noise -0.030 (var_hp treats the shifted G2 noise as white: about 3 % high).
+- Inputs: row noise (`raw_a_used`, `raw_bg`) is fine (a ratio to measure_file 0.93-1.21 p5-p95; pacc +0.019 vs +0.018).
+  Black must be the measured Dark Strip black: tag black differs up to 5.6 DN (median 1.2) and moves gd_z up to 83 % on a
+  dark crop (median 0.1 %), 59 frames.
+- crxfast `plane_mask` 6 decodes G1 and G2 identical to a full decode (10 C-RAW frames, separate processes), half the cost:
+  664 px green 74 ms vs 600 px all planes 240 ms, 1 thread, mid-frame. Decode cost grows with the window's bottom row.
+- Timing, 1 core: match_part 18 ms, GD 30 ms per 544 px, rawcrop.info with Dark Strip 60-70 ms; planned form about 195 ms
+  per frame (sum of parts, unverified end to end); per-burst pool scaling sub-linear (1 / 4 / 8 workers: 141 / 78 / 68 ms
+  per frame wall with crxfast 8 threads).
+- Ladder scoreboard `analysis-scripts/nn/ladder.py`, P (**human**, 377 frames, 40 bursts, 1381 pairs |du| > 0.28):
+  pacc pair crop GD 0.854; linear control on registered crop 0.810 (+0.030 [+0.002, +0.059]); GD registered 0.803
+  (+0.025 [-0.011, +0.059]); merged11 + RGD 0.779 (+0.018 [+0.006, +0.033]; row noise +0.019; LOBO weight 1.26-1.82,
+  +0.015 [+0.004, +0.027]); RAW Detail 0.776; merged11 0.760; fa_p 0.760; A1 reg 0.756; GD box 0.749; A1 box 0.736;
+  es_rel 0.734; x_E 0.723. Top-frame hit (within 0.28 log2 of the sharpest): merged11 0.51, + RGD 0.56, pair-crop GD 0.69.
+  The registered crop is the lever, not the estimator (linear control = GD there).
+- Levels with the term: P sharp cut purity 0.894 -> 0.903, reach 0.658 -> 0.724 (24 cross, 20 up); G sharp precision
+  0.948 -> 0.957, recall 0.637 -> 0.649 (19 cross); N 0.911 -> 0.941, recall 0.772 same (6 cross). Likely cut unchanged.
+- x_rel on P registered frames: p1 -1.13, p99 +0.68, range -1.88..+0.89.
+
 ## 6. Open questions
 
-- Region of the levels: answered in part (5r). The pair-crop advantage is registration, not the part. Open: does
-  Registered Green Detail add on labels where most frames register (chained frame-to-frame registration for long bursts;
-  new rated bursts)? Kill: OFF fallback gain CI must exclude 0 there, no ISO band loss > 0.01.
+- Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
+  test there); a clip of x_rel; refit W when new Pair Rating bursts arrive; why pool scaling is sub-linear.
 
 - R2: does Tracking Sensitivity or Accel./decel. change the pulse / miss rate? Untestable on field data (confounded,
   section 5o); Set 8 capture. Does a current reading (Fusion p, RAW Box) beat es_rel's LOBO 0.78
