@@ -19,7 +19,11 @@ with se the standard error of the tile's sum of D^2 under the noise model alone.
 interpolator correlates neighbouring samples): its noise has the autocovariance C(k) = v (delta(k) + r(kx) r(ky)), r the
 autocorrelation of the shift taps, so the sum over a tile has variance 2 S sum(v^2) with S = sum_k C(k)^2 / v^2 =
 1 + 2 gs + (sum r^2)^2 and gs the variance gain of the interpolator (noise_gains). The test is one-sided and per tile (no
-correction for the number of tiles; at z >= 3 a noise-only tile passes with probability about 0.1 %).
+correction for the number of tiles; at z >= 3 a noise-only tile passes with probability about 0.1 %). The noise model
+fits less well on bright flat areas of soft high-ISO frames (the false rate of a tile reaches 2.6 % in the brightest
+fifth), so a certain tile is drawn only with at least MIN_NEIGHBOURS certain tiles among its 8 neighbours: isolated
+specks are dropped, the contiguous bands of real detail stay (false rate in every luminance fifth <= 0.3 % on
+ISO >= 6400 frames of D >= 4.5 px, notes/2026-10-14-alias-certificate.md section 5).
 
 Derived and checked on synthetic data in notes/2026-10-14-alias-meter-spike.md (the prototype of this module is
 notes/eagle/proto/2026-10-14-alias-meter.py; the Alias Meter as a rating input was killed there, this is its display
@@ -36,6 +40,7 @@ TILE = 16  # tile side (green-plane px; 32 sensor px)
 Z_MIN = 3.0  # a tile is certain when its alias power is above the noise model by this many standard errors
 MARGIN = 10  # plane px cut off every side of the maps (the interpolator and the 7 x 7 mean reach this far)
 SHIFT_TAPS = 8  # half-width of the Lanczos window of the half-px shift
+MIN_NEIGHBOURS = 2  # a certain tile is drawn only with at least this many certain tiles among its 8 neighbours
 MIN_OK = 0.5  # share of the tile's px that must be free of saturation
 
 
@@ -135,12 +140,20 @@ def tile_z(M, T=TILE):
     return z
 
 
+def neighbour_count(mask):
+    """the number of True tiles among the 8 neighbours of every tile of a boolean mask (tiles_y, tiles_x); the mask edge
+    counts as False. Returns an int array of the mask's shape"""
+    p = np.pad(mask.astype(np.int16), 1)
+    ny, nx = mask.shape
+    return sum(p[1 + dy : 1 + dy + ny, 1 + dx : 1 + dx + nx] for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+
+
 def tiles(mosaic, ph, origin, black, a, obv, white, z_min=Z_MIN, T=TILE):
-    """the certain-alias tile mask of a mosaic window. mosaic: sensor window (rows, cols) of the CR3; ph: its CFA phase
-    (rawcrop.info()['ph']); origin: the window's (x, y) on the sensor; black: black levels in plane order R, G1, G2, B;
+    """the certain-alias tile mask of a mosaic window (certain tiles with under MIN_NEIGHBOURS certain neighbours are
+    dropped). mosaic: sensor window (rows, cols) of the CR3; ph: its CFA phase (rawcrop.info()['ph']); origin: the window's (x, y) on the sensor; black: black levels in plane order R, G1, G2, B;
     a: the frame's shot slope; obv: the plane read variances (R, G1, G2, B, ...) of rawgate._noise_read; white: the white
     level. Returns dict(mask (tiles_y, tiles_x) bool, z (tiles_y, tiles_x), x0, y0 (sensor px of the first tile's corner),
-    side (tile side in sensor px), share (certain tiles over tiles with a reading)), or None when the window is under 3
+    side (tile side in sensor px), share (drawn tiles over tiles with a reading)), or None when the window is under 3
     tiles a side"""
     planes, offs = rawedge.planes_of(mosaic, ph, origin, black)
     if min(planes['G1'].shape) < 2 * MARGIN + 3 * T:
@@ -150,6 +163,7 @@ def tiles(mosaic, ph, origin, black, a, obv, white, z_min=Z_MIN, T=TILE):
     M = alias_maps(planes['G1'], planes['G2'], offs['G2'], a, b, float(white) - 0.5 * (black[1] + black[2]))
     z = tile_z(M, T)
     mask = np.nan_to_num(z, nan=-1.0) >= z_min
+    mask &= neighbour_count(mask) >= MIN_NEIGHBOURS  # drop the isolated certain tiles
     from field import rawfeat_cpp
 
     r1, c1 = rawfeat_cpp.plane_offsets(ph, origin)[1]  # sensor offset of the window's first G1 sample
