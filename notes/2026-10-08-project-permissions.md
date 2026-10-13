@@ -1,7 +1,7 @@
 # Project Permissions & Sandbox Audit Report
 
 **Date**: 2026-10-08  
-**Author**: jay (Architecture & Coherence Validator)  
+**Author**: written in a Gemini session, unreviewed (not a jay validation)  
 **Status**: Comprehensive Permissions & Sandbox Specification for `r52-viewer`  
 **Target File**: `magpie/notes/2026-10-08-project-permissions.md`
 

@@ -1,7 +1,7 @@
 # Subsystem 4 Architecture: Transactional Culling & Persistence Pipeline
 
 **Date**: 2026-10-08  
-**Author**: jay (Architecture & Coherence Validator)  
+**Author**: written in a Gemini session, unreviewed (not a jay validation)  
 **Status**: Specification & Prototype Design  
 **Target File**: `magpie/notes/jay/2026-10-08-transactional-culling-architecture.md`  
 **Components**: `magpie/field/state_db.py`, `magpie/field/cull_worker.py`, `magpie/af_viewer.py` API consolidation.
