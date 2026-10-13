@@ -583,7 +583,79 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   - b34 re-rate under pr5.
   - The sharp/slight boundary after 20 bursts.
 
+## 5n. R1 interim: weights and cuts against the Pair Rating picks (eagle 2026-10-13; `notes/2026-10-13-r1-weights-interim.md`)
+
+- Data: picks-3.csv (**human** pairwise picks), set items 1-30; excluded: 23 (skipped), 26 (unreliable), 1 (pr2 only), and
+  bursts with anchor slope c1 < 2 (items 2, 3, 21, 29). Item 27 dropped (see below). Kept: 22 bursts, 204 frames with
+  merged11 inputs and no motion mark. Script `notes/eagle/proto/2026-10-13-r1-weights.py` (rerunnable; the merged11
+  inputs of all 488 set frames are cached in `_scratch/r1-weights/af`, and the captured inputs reproduce mg_p exactly).
+- The runtime pair fit (NU 1, PRIOR_SD 5, D0 mixture) gives se 0.3-0.7 log2 for frames blurrier than the base, and
+  0.8-6 log2 for frames at or below the base. Cause: D0 posterior sd is 0.55-1.13 log2 per burst, so D0 is not identified
+  by the anchors.
+- User limits on the pair scale (**human** grades: near-miss user_grade, then 854 v2; 89 frames, 10 bursts; ordinal
+  probit with se; burst bootstrap):
+  - L1 (sharp/slight) 3.02 px [2.67, 3.57].
+  - L2 (slight/soft) 6.75 px [5.06, 9.93], on 5 soft frames.
+  - Grading noise s 0.
+  - Agreement at 1.5 px 0.67, at 3 px 0.89.
+- Diffraction: the pair scale is relative to the base frame. D0 does not track the Airy disc: geometric mean 1.40 px at
+  f <= 7.1 (Airy 1.49) and 1.42 px at f >= 8 (Airy 2.37); most D0 sit below the physical floor. The limit model with
+  hypot(L, kappa airy) is best at kappa 0 (nll 36.17; kappa 1 37.52; kappa 2 45.74). L1 is lower at f >= 8 (2.90) than at
+  f <= 7.1 (3.46). So `grade_probs` keeps airy 0. Confounded with the extender and ISO.
+- Weights (leave one burst out, pair-derived target P(D < L1)):
+  - merged11: AUC 0.836, within-burst pair accuracy 0.720 (711 pairs), AUC 0.894 on the user's own grades.
+  - Prior-centred refit: AUC -0.031 [-0.108, +0.022]. Free refit: AUC -0.077 [-0.157, -0.003].
+  - So no refit. merged11 is overconfident on px: recalibration slope 0.40 [0.24, 0.60].
+- Blur Estimate on the pair scale: log2 D = 1.50 - 0.256 logit_m11 (tau 0.24). Median D by p: 0.82 2.16 px, 0.75 2.33 px,
+  0.67 2.50 px, 0.45 2.93 px, 0.10 4.18 px.
+- Sharp-level purity (D < L1) and reach, by cut:
+  - 0.67: 0.892 / 0.870.
+  - 0.75: 0.897 / 0.809.
+  - 0.82: 0.940 / 0.673.
+  - Purity reaches 0.90 at cut 0.71 and 0.95 at cut 0.89.
+  - No sharp-level frame at D >= L2 under any of these cuts.
+- Item 27: limits and cut tables unchanged. Prior-centred refit weights move by more than one CI half-width
+  (fa_tile75, lum_r2post x Ln), so item 27 is dropped by the user's rule.
+
+## 5o. R2 focus pulses inside a burst, interim (eagle 2026-10-13; `notes/2026-10-13-r2-pulse-interim.md`)
+
+- Data: Pair Rating picks-3 (**human**), set items 1-30. 24 items classified; items 3, 21 and 29 fail the se gate
+  (within-burst se > 1 log2); item 1 has pr2 picks only; items 23 and 26 are excluded.
+- The within-burst se of a frame is se_rel = sqrt(var t_i) / c1. The runtime se also holds the burst-common scale
+  uncertainty. Median se_rel 0.33 log2 (0.15-0.82) at about 10 judgements per frame: 2.4x the 0.14 step. A per-frame
+  departure needs about 0.55 log2 (D x 1.46) at z 1.645.
+- A per-frame z rule without a burst null calls 19-89 % of null bursts non-stable (median about 45 %). Calibrate each
+  burst by draws of u ~ N(base, se_rel).
+- Classes, significance rule plus the null: pulse-large 4, pulse 1, hunting 4, drift 1, drift+pulse 2 (1 without item 27),
+  miss-all 1 (park30sep b35, mostly user motion frames), stable 4 + 7 not above the null.
+- Flags against the near-miss grades (**human**): soft 3/4, slight 6/18, sharp 3/50.
+- Detecting a departed frame, AUC with burst-bootstrap CI (230 frames, 45 positive, 24 items):
+  - metadata does not track it: focus-distance tag fd 0.47-0.54, AF tracking-area move 0.44, frame interval 0.43;
+  - es_rel (older af_field AF-box reading) 0.77 [0.69, 0.85], LOBO logistic 0.75 [0.67, 0.83];
+  - metadata added to es_rel: no gain;
+  - within-burst Spearman of u: es_dev 0.50, fd_px -0.13.
+- Focus-distance tag (0x4058): inside a burst it varies by 0.38 % (median sd). On a still subject that would be a
+  thin-lens disc of 1.2 px (median) and 5.8 px (p90) on frames the picks call sharp. So it is not the focus at the
+  exposure at px level.
+- LensFocusDriveCount (CTMD) is constant inside a power-on session: not a per-frame counter.
+- Burst timing: Continuous High+ electronic is about 30 fps (frame interval 30-40 ms at 10 ms resolution); AF sampling
+  rate tag 60. A 12-frame window covers about 0.37 s.
+- AF settings over all 9,310 field CR3 (581 bursts):
+  - vary: TS -2 / 0 / +2 (-1 on 16 frames), AD +2 / 0, area mode, Whole Area Tracking;
+  - constant: 2nd image priority, initial AF point, subject switching;
+  - 1st image priority, shutter mode and eye detection vary only on 16 frames.
+- Confounds:
+  - TS goes with the shoot, the hour, the light and the area mode (TS+2 is Spot AF in 70 % of its bursts).
+  - AD 0 = 38 bursts, one hour, TS-2 only.
+  - Separable in principle: TS -2 against +2 inside park1 2026-09-24 14-15 h, Spot AF only, but there is no per-frame
+    label there.
+- Controlled draft: Set 8 (`notes/eagle/2026-10-13-capture-set-servo-ts.md`).
+
 ## 6. Open questions
+
+- R2: does Tracking Sensitivity or Accel./decel. change the pulse / miss rate? Untestable on field data (confounded,
+  section 5o); Set 8 capture. Does es_rel's departure detector (LOBO 0.75) hold on all 46 items, and does a 2-state HMM
+  add anything once runs number more than about 20?
 
 - The user's pairwise discrimination step W (log2 D at 75 %) and whether 1.5 px is visible to him on 100 % crops:
   measure on capture Set 1 known pairs before sizing rating rounds (2026-10-12, sharpest region note 7.2).
