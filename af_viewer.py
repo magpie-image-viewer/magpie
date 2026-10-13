@@ -111,6 +111,7 @@ from field import fusion_user, merged, regdetail  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import pairs  # noqa: E402
+from field import lineup  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 
@@ -3040,6 +3041,7 @@ BLUR_LOCK = threading.Lock()
 IMG_ACTIVE = [0]
 IMG_ACTIVE_LOCK = threading.Lock()
 BLUR_YIELD_S = 1.5  # the longest a blur computation waits for the running image requests to finish
+LINEUPS = LRU(160)  # registered crops (PNG bytes) of the Burst Lineup panel (GET /api/lineupcrop; display only)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
 MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
@@ -4452,6 +4454,10 @@ class H(BaseHTTPRequestHandler):
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
+            if u.path == '/api/lineup':
+                return self.get_lineup(q)
+            if u.path == '/api/lineupcrop':
+                return self.get_lineupcrop(q)
             if u.path == '/api/blur':
                 return self.get_blur(q)
             if u.path == '/api/motion':
@@ -4840,6 +4846,96 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 out['stack'] = dict(error=f'{type(e).__name__}: {e}')
         return self.json(out)
+
+    def get_lineup(self, q):
+        """GET /api/lineup?d=FOLDER&file=NAME: the Burst Lineup of the burst that holds frame NAME (display only). Returns
+        dict(state, why, crop (side of the registered crop, sensor px), ref (file of the reference or None), frames): state
+        is 'ok' (some frame is registered), 'pending' (the pass has not reached the burst), 'off' (MAGPIE_RGD=0 or the library
+        lacks the exports; why says which) or 'none' (the frame has no burst mate). frames: one dict per frame of the burst
+        in capture (file) order with file, state ('registered', 'unregistered', 'pending', 'off'), why, ref, x0, y0 (the
+        registered crop's origin, sensor px), dx, dy (the shift of that crop against the reference's, sensor px), ncc,
+        score, mg_p, level, gd_z, x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The page
+        holds the rows already; this is the geometry it does not"""
+        d = STORE.allowed(q.get('d'), want_dir=True)
+        name = q.get('file') or ''
+        if not d:
+            return self.json(dict(error='not under a root'), 403)
+        st = STORE.folders.get(d)
+        with STORE.lock:
+            fmap = dict(st['fmap']) if st and st.get('fmap') else {}
+            names = [os.path.basename(p) for p in st['paths']] if st else []
+            reg = dict(STORE.rgd)
+        me = fmap.get(name)
+        if me is None:
+            return self.json(dict(error='no such frame'), 404)
+        b = me.get('burst')
+        mates = [n for n in names if n in fmap and b is not None and fmap[n].get('burst') == b]
+        out = dict(state='none', why='', crop=regdetail.CROP, ref=None, frames=[])
+        if not regdetail.enabled():
+            return self.json(dict(out, state='off', why=regdetail.why_off() or 'switched off (MAGPIE_RGD=0)'))
+        if len(mates) < 2:
+            return self.json(dict(out, why='a single frame, no burst'))
+        rows = []
+        for n in mates:
+            r = fmap[n]
+            e = reg.get(regdetail.key_of(os.path.join(d, n))) or {}
+            ds = regdetail.describe(r)
+
+            def num(v):
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    return None
+                return v if math.isfinite(v) else None
+
+            rows.append(
+                dict(
+                    file=n,
+                    state=ds['state'],
+                    why=ds['why'],
+                    ref=bool(ds['ref']),
+                    x0=e.get('x0') if ds['state'] == 'registered' else None,
+                    y0=e.get('y0') if ds['state'] == 'registered' else None,
+                    ncc=num(e.get('ncc')),
+                    score=num(e.get('score')),
+                    mg_p=num(r.get('mg_p')),
+                    level=r.get('level'),
+                    gd_z=ds['gd_z'],
+                    x_rel=ds['x_rel'],
+                    shift=ds['shift'],
+                    orient=r.get('Orientation') or '',
+                )
+            )
+        ref = next((r for r in rows if r['ref'] and r['x0'] is not None), None)
+        for r in rows:
+            r['dx'] = r['x0'] - ref['x0'] if ref and r['x0'] is not None else None
+            r['dy'] = r['y0'] - ref['y0'] if ref and r['y0'] is not None else None
+        if ref is None:
+            pend = [r for r in rows if r['state'] == 'pending']
+            why = 'registration pending' if pend else next((r['why'] for r in rows if r['why']), 'no reference')
+            return self.json(dict(out, state='pending' if pend else 'none', why=why, frames=rows))
+        return self.json(dict(out, state='ok', ref=ref['file'], frames=rows))
+
+    def get_lineupcrop(self, q):
+        """GET /api/lineupcrop?p=FILE&x0=X&y0=Y&src=jpeg|raw|rawv: the registered crop (field/lineup.py), regdetail.CROP px
+        square at sensor (x0, y0), as a PNG in sensor orientation. Kept in LINEUPS; display only"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.send(403, 'not under a root', 'text/plain')
+        try:
+            x0, y0 = int(q.get('x0')), int(q.get('y0'))
+        except (TypeError, ValueError):
+            return self.send(400, 'x0 and y0 must be integers', 'text/plain')
+        src = q.get('src') if q.get('src') in lineup.SOURCES else 'jpeg'
+        try:
+            s = sig(p)
+            body = LINEUPS.get(
+                (s, x0, y0, src),
+                lambda: lineup.crop_png(p, x0, y0, regdetail.CROP, src, display_bytes(p) if src == 'jpeg' else None),
+            )
+        except (rawcrop.Unavailable, ValueError) as e:
+            return self.send(404, ' '.join(str(e).split())[:200], 'text/plain')
+        return self.send(200, body, 'image/png', 'private, max-age=86400')
 
     @staticmethod
     def motion_seeds(d, fmap, name):

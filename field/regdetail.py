@@ -293,11 +293,21 @@ class Cache:
 
     def registrations(self, keys):
         """the reg dict that apply takes. keys: dict key_of(path) -> file signature of the folder's frames. Returns dict
-        key_of(path) -> dict(ok, gd_z, ref, why) of the frames that have an entry (the reference has ref 1)"""
+        key_of(path) -> dict(ok, gd_z, ref, why, x0, y0, ncc, score) of the frames that have an entry (the reference has ref 1;
+        x0, y0 the registered crop's origin in sensor px, None when not registered; ncc and score the match's, for the Burst Lineup)"""
         ent = {}
         for ref, b in self.bursts.items():
             for sig, e in b.get('frames', {}).items():
-                ent[sig] = dict(ok=e.get('ok', 0), gd_z=e.get('gd_z'), ref=int(sig == ref), why=e.get('why', ''))
+                ent[sig] = dict(
+                    ok=e.get('ok', 0),
+                    gd_z=e.get('gd_z'),
+                    ref=int(sig == ref),
+                    why=e.get('why', ''),
+                    x0=e.get('x0'),
+                    y0=e.get('y0'),
+                    ncc=e.get('ncc'),
+                    score=e.get('score'),
+                )
         return {k: ent[sig] for k, sig in keys.items() if sig in ent}
 
     def save(self):
