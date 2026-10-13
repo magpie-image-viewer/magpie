@@ -25,3 +25,36 @@ is done; the full list of open items is in `notes/BACKLOG.md`.
 7. Defocus Map revisit for subject masking.
 8. RAW view speed: overlap the decode with the render and encode; overlap the dark-strip measure with the decode.
 9. Future: Pair Rating in the main viewer, with the split compare merged into it.
+
+## Research efforts after the set (user, 2026-10-13)
+
+Two research efforts start once the Pair Rating set is done. Both use the pair picks as ground truth: per frame, a
+relative defocus in px with its standard error, ordered in time inside each burst.
+
+### R1. Weights refit
+
+The fusion weights refit with the stricter cuts (see "Decided by the user" above). Eagle designs it, sparrow runs it:
+leave-one-burst-out, burst-level bootstrap CIs, the pair-scale px limits as the target, the Diffraction Correction kept.
+
+### R2. Focus pulse detection in a burst, and what the AF settings change
+
+Goal: detect AF pulsing / hunting / near misses inside a burst (a frame or run of frames whose defocus jumps against its
+neighbours), and explain what the AF case parameters do to the focus behaviour over time.
+
+- Labels: the per-frame defocus timeline from the pair fit (u, se); a pulse is a frame whose defocus departs from the
+  burst trend by more than the discrimination step (about 0.14 log2) with a return afterwards. Near-miss bursts
+  (park30sep b23, b34, b45) and the user's notes are the first cases.
+- Candidate inputs, all from the file or our own readings (no body or lens tables):
+  - time: frame timestamps / sub-second time, the frame interval, the position in the burst;
+  - focus: the EXIF focus distance tags (fd_mm) per frame and their steps, the AF point / zone and its movement;
+  - AF settings from the maker notes, already read in `field/meta.py`: ServoAFCharacteristics (the AF case),
+    AFTrackingSensitivity, AFAccelDecelTracking, AIServoFirstImage / SecondImage, InitialAFPointInServo,
+    SubjectSwitching, shutter mode;
+  - the subject: tracker position, size and speed in the frame (field/track.py), pan from the frame motion;
+  - our sharpness readings per frame (fusion p, RAW Box features) as a cheaper proxy for the pair defocus.
+- Model: start with rules and a small numpy model (logistic or a two-state hidden Markov model over the defocus
+  sequence), leave-one-burst-out; a small learned model only if the simple one leaves signal on the table.
+- The AF case mystery: compare the defocus timelines (pulse rate, recovery time, lag against subject speed) across
+  AF settings. The current data is confounded (each shoot uses few settings), so the analysis first states what the
+  data can and cannot separate, then a controlled capture set that varies only Tracking Sensitivity (and Accel/Decel)
+  on the same subject and motion goes into the capture protocol as a new set.
