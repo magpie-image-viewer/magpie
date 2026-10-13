@@ -33,6 +33,10 @@ python train.py --smoke --out <out>                       # about 2 min on a CPU
 python train.py --bundle <bundle> --out <out>             # full run, resumes by itself when <out>/ckpt.pt exists
 ```
 
+Run 2 (real defocus tiles, see `TRAINING-WINDOWS.md` section 6): `prep_run2.py` builds the package (`real_{train,val,test}.npz`,
+`split.json`, `manifest.json`) from the focus-ladder labels and the DPRaw disparity; `python train.py --bundle <bundle> --real <package>
+--init <run1 best.pt> --out <out>` mixes it with the synthetic pool (`--real-frac`, `--pair-share`, `--rank-weight`).
+
 Useful options: `--device auto|cpu|cuda|mps`, `--threads N`, `--steps N` (default 20000), `--batch N` (tiles per step),
 `--aux-weight W` (default 0.3, `0` turns the machine-label loss off), `--seed N`, `--val-every N`, `--save-every N`.
 To resume after a stop, run the same command again. If the run is killed, nothing is lost beyond `--save-every` steps.
