@@ -1519,6 +1519,11 @@
       outline-offset: -1px;
     }
 
+    .si.cmpb .ti {
+      outline: 3px solid #f0a030;
+      outline-offset: -1px;
+    }
+
     .si .so {
       position: absolute;
       left: 0;
@@ -4793,12 +4798,12 @@
 
     .cmpl.b b,
     .si .ab.b {
-      background: #5aa2ff;
+      background: #f0a030;
     }
 
     #ticks i.ab.b {
       opacity: 1;
-      outline: 2px solid #5aa2ff;
+      outline: 2px solid #f0a030;
       outline-offset: 1px;
     }
 
@@ -4815,7 +4820,7 @@
     }
 
     #cmpact.b {
-      box-shadow: inset 0 0 0 2px #5aa2ff;
+      box-shadow: inset 0 0 0 2px #f0a030;
     }
 
     /* the zoom navigator (Shift+I): the whole frame in a corner of the image with a rectangle for the visible part; the stage
@@ -4857,7 +4862,7 @@
     }
 
     #pipr.b {
-      border-color: #5aa2ff;
+      border-color: #f0a030;
     }
 
     #stage.cmp .cmpl {
@@ -5048,7 +5053,7 @@
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
-        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Esc leaves"><svg
+        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Alt+click or middle click on a thumbnail of the filmstrip sets it, Esc leaves"><svg
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
@@ -7334,7 +7339,7 @@
         ['L / Shift+L', 'Follow the other target; again: back to Auto', 'image', 'Auto follows whatever the rating mode (M) uses. L overrides it with the other target (the AF box, or the subject: the selected one, else the detector box) and re-zooms onto it; M clears an override. Without a subject the Subject override is not offered. A zoom or pan onto a subject away from the target follows that subject; onto anything else it keeps the image position. Z or a zoom back onto the target follows it again. A frame without a single AF box has no target, and while the subject is loading the view stays put.'],
         ['Shift+I', 'Zoom navigator on / off', 'image', 'The whole frame with a rectangle for the visible part, lower left, only while zoomed in. Click to centre, drag to pan, wheel to zoom. On by default, remembered.'],
         ['F', 'Full screen', '', 'The bars fade after 2 s and come back on a mouse move or a key; the top bar stays while something loads. Remembered; the browser may need one click to re-enter.'],
-        ['Q', 'Split compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
+        ['Q', 'Split compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Alt+click or middle click on a filmstrip thumbnail sets it (a plain click moves A), Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
       ]],
       ['Panels', '', [
         ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
@@ -8600,7 +8605,7 @@
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
-      const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] change it)">B</i>' : '';
+      const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] step it; Alt+click or middle click on another thumbnail sets it)">B</i>' : '';
       const so = ab + (st ? `<i class="st">${st}</i>` : '') + mkHTML(f) +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
@@ -8617,6 +8622,7 @@
       e.title = tip;
       e.classList.toggle('sg', shotGapOf(S.frames.get(S.view[k].file) || S.view[k]) > 0);
       e.classList.toggle('rjd', markOf(S.view[k]) === 'r');
+      e.classList.toggle('cmpb', cmpOn() && S.view[k].file === CMP.file);   // B of Split Compare: blue outline
       const im = e.querySelector('img'), f0 = S.view[k], t = thumbRot(S.frames.get(f0.file) || f0).img;   // Orientation can arrive after the item was built
       if (im.getAttribute('style') !== (t || null)) t ? im.setAttribute('style', t) : im.removeAttribute('style');
     }
@@ -8715,9 +8721,11 @@
         FS.scroll = Math.max(-W / 2, Math.min(FS.total - W / 2, FS.scroll + d));
         if (!FS.raf) FS.raf = requestAnimationFrame(() => stripRender(false));
       }, { passive: false });
+      el.addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('.si')) e.preventDefault(); });   // no middle-click autoscroll
+      el.addEventListener('auxclick', e => { const it = e.button === 1 && e.target.closest('.si'); if (it) { e.preventDefault(); cmpPick(+it.dataset.k); } });
       el.addEventListener('click', e => {
         const it = e.target.closest('.si');
-        if (it) return select(+it.dataset.k, true);
+        if (it) return e.altKey ? cmpPick(+it.dataset.k) : select(+it.dataset.k, true);
         const lab = e.target.closest('.slab');
         if (lab && lab.dataset.b !== '') {
           const b = S.bursts.get(+lab.dataset.b);
@@ -12201,7 +12209,9 @@
       $('#t-info').onclick = e => { e.currentTarget.blur(); toggleInfo(); tbSync(); };
       $('#t-strip').onclick = e => { e.currentTarget.blur(); toggleStrip(); tbSync(); };
       $('#t-ltools').onclick = e => { e.currentTarget.blur(); toggleLtools(); tbSync(); };
-      $('#ticks').onclick = e => { const i = e.target.closest('i[data-k]'); if (i) select(+i.dataset.k, true); };
+      $('#ticks').onclick = e => { const i = e.target.closest('i[data-k]'); if (i) e.altKey ? cmpPick(+i.dataset.k) : select(+i.dataset.k, true); };
+      $('#ticks').addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+      $('#ticks').addEventListener('auxclick', e => { const i = e.button === 1 && e.target.closest('i[data-k]'); if (i) { e.preventDefault(); cmpPick(+i.dataset.k); } });
       $('#t-back').onclick = e => { e.currentTarget.blur(); closeViewer(); };
       $('#t-copy').onclick = () => cullKeyC({ repeat: false });
       $('#t-exed').onclick = () => rxOpen(!RX.edit && !RX.menuWas);   // Options had closed an open editor: this click leaves it closed
@@ -12612,6 +12622,15 @@
       cmpPaint();
       infoCard(S.mode === 'view' ? vFrame() : null);   // the main card gives way to the halves' cards while compare is on, and returns when it ends
     }
+    // B picked from the filmstrip or the tick strip (Alt+click or middle click on frame k of S.view). B is kept in memory only.
+    // Compare off: in the image view it opens with that frame as B; in browse mode nothing happens (no strip there).
+    function cmpPick(k) {
+      const f = S.view[k]; if (!f || S.mode !== 'view') return;
+      if (k === S.sel) return toast('B must be another frame');
+      CMP.file = f.file; CMP.fullFor = null;
+      if (!cmpOn()) return cmpToggle(true);
+      cmpLoad(); cmpPaint();
+    }
     function cmpPartner(d) {
       const cur = S.view[S.sel]?.file; if (!cur || S.view.length < 2) return;
       let k = CMP.file ? S.view.findIndex(f => f.file === CMP.file) : S.sel;
@@ -12711,7 +12730,7 @@
       const h = `<button id="cmp-link" class="${ln ? 'on' : ''}" aria-pressed="${ln}" title="${ln ? 'Linked (Shift+Q): both halves pan and zoom together. Press to unlink: each half then has its own pan and zoom, and a click on a half picks the one that moves.' : 'Unlinked (Shift+Q): a click on a half picks the one that pan and zoom move; relinking keeps the offset the halves have then.'}"><svg class="tbi" aria-hidden="true"><use href="#${ln ? 'ic-link' : 'ic-unlink'}" /></svg>${ln ? 'Linked' : 'Unlinked'}${kl('⇧Q')}</button>` +
         `<span class="d">Reset:</span>` +
         CMP_RESETS.map(([k, l], i) => `<button data-cmpr="${k}" class="${CMP.rt === i ? 'on' : ''}" title="Reset to ${l} (Shift+Z): centre both halves on ${k === 'subj' ? 'the tracked subject box, else the AF zone' : k === 'ctr' ? 'the image centre' : 'the AF zone'} of their frame, at the zoom of ${ln ? 'the view' : 'the active half'}. Shift+Z cycles the targets. A half without that target falls back to the next one.">${l}</button>`).join('') + kl('⇧Z') +
-        `<span class="d">· [ ] partner · Esc leaves</span>`;
+        `<span class="d">· [ ] partner · Alt+click or middle click a thumbnail sets B · Esc leaves</span>`;
       const lab = $('#cmplab');
       if (CMP.hk !== h) { CMP.hk = h; lab.innerHTML = h; }
     }
