@@ -380,11 +380,14 @@ Counts are items I saw closed in the sections I read; they are not an exhaustive
 
 ## Follow-ups from the strict-cuts QA (2026-10-14, pre-existing behaviour, not regressions)
 
-- The main viewer help overlay shows the fitted cuts even while a saved weight set with its own cuts is in force; and
-  `/api/folder` top-level `levels` stays the fitted cuts while the frames follow the set. Show the cuts in force. Size S.
-- Frame `verdict` counts (sharp 78 on f100) differ from `level` counts (sharp 60): check what `verdict` is still used
-  for and whether it should follow the level cuts. Size S.
-- `mg_cuts` is None in the folder JSON even with a set in force; the effect is visible only in the counts. Size S.
+- Done (branch `cuts-in-force`): the help overlay and `/api/folder` / `/api/status` `levels` show the cuts in force (the saved
+  weight set's own cuts, else the fitted ones). Size S.
+- Done (branch `cuts-in-force`): frame `verdict` is the old `es_rel` burst verdict (`field/burst.py verdicts`), not a
+  duplicate of `level`; its counts differ by design and it stays as it is. It feeds the burst summary (`sharp`,
+  `soft`, `motion`, `bg` shares), `field/report.py`, the ratings CSV `verdict` column and the "Old: es_rel" AF panel row.
+  Size S.
+- Done (branch `cuts-in-force`): `mg_cuts` was missing from `FRAME_COLS` in `af_viewer.py`, so the frame JSON dropped it;
+  it is now sent (the set's cuts, null for the fitted ones). Size S.
 
 ## From the Alias Meter spike (2026-10-14, `notes/2026-10-14-alias-meter-spike.md`)
 

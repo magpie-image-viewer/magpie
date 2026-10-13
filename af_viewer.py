@@ -248,6 +248,7 @@ FRAME_COLS = [
     'mg_p',
     'mg_model',
     'mg_why',
+    'mg_cuts',
     'rb_noise_sigma',
     'raw_gate',
     'raw_why',
@@ -267,7 +268,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; mg_cuts: the weight set's own level cuts, None for LEVELS); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -4269,9 +4270,10 @@ class H(BaseHTTPRequestHandler):
                 )
                 out['parts'] = dict(on=parts.ENABLED, ok=parts.available(), models=parts.installed())
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
+                fu = FUSION.active() if FUSION else None
                 out['levels'] = list(
-                    merged.LEVELS
-                )  # the Fusion Score's level cut-offs (sharp, likely, unsure) for the help text
+                    merged.cuts_of(fu[1] if fu else None)
+                )  # the level cut-offs in force (sharp, likely, unsure) for the help text: the set's own, else LEVELS
                 out['noise_max'] = merged.noise_max()  # the Noise Ceiling (fa_sn)
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
@@ -4282,7 +4284,6 @@ class H(BaseHTTPRequestHandler):
                         or f'ORF: display: camera JPEG; analysis: {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).',
                     )
                 out['nn'] = STORE.nn_state()
-                fu = FUSION.active() if FUSION else None
                 out['fusion'] = dict(active=fu[0] if fu else '', apply=bool(FUSION and FUSION.apply))
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
