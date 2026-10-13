@@ -640,13 +640,20 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   departure needs about 0.5 log2 (D x 1.4) at z 1.645.
 - A per-frame z rule without a burst null calls 19-89 % of null bursts non-stable (median 43 %). Calibrate each burst by
   draws of u ~ N(base, se_rel).
-- Final classes, significance rule plus the null: hunting 9, pulse-large 5, pulse 2, drift 1, drift+pulse 2 (1 without
-  item 27), miss-all 1 (b35, motion), stable 4 + 15 not above the null. Non-stable 20 of 39.
+- Final classes after the picks-5 update and the drift check: hunting 9, drift 8, drift+pulse 2 (1 without item 27),
+  pulse-large 5 (4 without item 2), pulse 2, miss-all 1 (b35, motion), stable 4 + 8 not above the null. Non-stable 27 of
+  39 (25 of 37 without items 2 and 27).
+  - Drift check: refit the line without the departed frames, then a no-drift null with the residual overdispersion.
+    It confirms #25, #32, #34, #43 and #45 (C 1.1-3.2 log2 over 0.37 s, p <= 0.006), plus #28 (4 frames, fragile) and
+    #39 (p 0.027).
+- Item 2 (b34) is semi-unreliable (user). With pr4 + pr6 picks, 0968-0970 read 44-69 px: extrapolated past the 8.5 px
+  anchor, so only the large departure holds. Its median se_rel is 0.86.
 - Flags against the near-miss grades (**human**): soft 3/4, slight 6/18, sharp 3/50.
 - Detecting a departed frame (376 frames, 81 positive, 39 items, burst-bootstrap CI):
   - metadata does not track it: focus-distance tag 0.49-0.58, AF-area move 0.48, frame interval 0.43; metadata-only
     LOBO 0.48;
-  - es_rel (older af_field AF-box reading): 0.79 [0.72, 0.86], LOBO logistic 0.78 [0.72, 0.85];
+  - es_rel (older af_field AF-box reading): 0.79 [0.72, 0.86], LOBO logistic 0.78 [0.72, 0.85]; without item 2,
+    0.78 [0.71, 0.85], LOBO 0.78 [0.70, 0.84];
   - metadata added to es_rel: no gain;
   - within-burst Spearman of u: es_dev 0.60, fd_px -0.05.
 - Supervised 2-state HMM on es_dev, LOBO, 57 runs: 0.745 against 0.791 frame by frame, paired -0.046 [-0.077, -0.017].
@@ -702,6 +709,16 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 - Side finding: against the pair scale, readings on the pair crop beat merged11's AF box (S1 crop +0.093; S1 AF box
   -0.010). This is partly by construction, since the user judged that crop. It conflicts with the 5g finding
   (whole-frame grades follow the AF box).
+
+- picks-5 update (2026-10-14): item 2 (b34) has a px scale from its pr6 re-rate (43 picks, eye crop).
+  - c1 2.81. Base 0974 reads 0.91 px, 0971 reads 5.28 px, the soft pair 0969 / 0970 reads 11.6-17 px.
+  - The pair scale reverses the user's earlier grades (**human**) on 0974 (slight) and 0971 (sharp).
+  - With item 2 in the limit fit, the grade AUC of -u is 0.889 instead of 0.936. By the user's addendum (semi-unreliable)
+    it stays out of the limit fit.
+  - Limits unchanged: L1 3.02 px, L2 6.90 px.
+  - Weights and cuts are unchanged with or without item 2 (B moves 0.08 CI half-widths or less; kill rule fails).
+  - Shipped 0.82: purity 0.899 [0.819, 0.963] with item 2, 0.902 without; reach about 0.66.
+  - With item 2 in, purity 0.90 is first reached at 0.84.
 
 ## 6. Open questions
 

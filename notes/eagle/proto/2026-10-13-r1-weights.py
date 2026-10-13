@@ -585,12 +585,12 @@ def fmt(x, d=3):
     return 'nan' if x is None or x != x else f'{x:.{d}f}'
 
 
-def analyse(T, tag, B, lam_grid=(1, 3, 10, 30, 100, 300)):
+def analyse(T, tag, B, lam_grid=(1, 3, 10, 30, 100, 300), limit_exclude=()):
     """steps 3, 5, 6 on the frame table T (dict of arrays). Returns a summary dict for the sensitivity comparison"""
     print(f'\n######## analysis: {tag} ########')
     S = {}
     # ---- 3. limits from the human grades
-    gm = T['grade'] >= 0
+    gm = (T['grade'] >= 0) & ~np.isin(T['burst'], list(limit_exclude))
     u, se, g, br = T['u'][gm], T['se'][gm], T['grade'][gm], T['burst'][gm]
     print(
         f'graded frames (human): {gm.sum()} in {len(np.unique(br))} bursts; sharp {np.sum(g == 0)}, slight {np.sum(g == 1)}, soft {np.sum(g == 2)}'
@@ -803,6 +803,12 @@ def main():
     ap.add_argument('--out', default=os.path.join(DATA, '_scratch', 'r1-weights'))
     ap.add_argument('--set', default=SET)
     ap.add_argument(
+        '--limit-exclude',
+        default='2',
+        help='items left out of the grade-limit fit only (item 2, b34: semi-unreliable, user 2026-10-14)',
+    )
+    ap.add_argument('--sens', type=int, default=SENS, help='sensitivity item: steps 3-7 with and without it')
+    ap.add_argument(
         '--min-c1',
         type=float,
         default=2.0,
@@ -967,10 +973,12 @@ def main():
 
     keep = [r for r in recs if r['c1'] >= a.min_c1]
     print(f'\nkept for steps 3-7: {len(keep)} frames in {len(set(r["item"] for r in keep))} bursts (c1 >= {a.min_c1})')
-    Sw = analyse(table(keep), 'item 27 in', a.boot)
-    Sn = analyse(table([r for r in keep if r['item'] != SENS]), 'item 27 out', a.boot)
+    lx = tuple(int(x) for x in a.limit_exclude.split(',') if x)
+    print(f'items left out of the limit fit: {lx}')
+    Sw = analyse(table(keep), f'item {a.sens} in', a.boot, limit_exclude=lx)
+    Sn = analyse(table([r for r in keep if r['item'] != a.sens]), f'item {a.sens} out', a.boot, limit_exclude=lx)
     # ---- 7. sensitivity summary
-    print('\n######## 7. item 27 sensitivity (with -> without) ########')
+    print(f'\n######## 7. item {a.sens} sensitivity (with -> without) ########')
     for kk in ('L1', 'L2', 's'):
         print(
             f'  {kk}: {Sw[kk]:.2f} -> {Sn[kk]:.2f}'

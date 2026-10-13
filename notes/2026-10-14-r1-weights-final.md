@@ -163,3 +163,58 @@ Cuts on merged11 p (347 frames; pair classes 240 / 90 / 17 / 0):
   - the c1 >= 2 rule;
   - the 0.28 log2 gap for pacc.
 - Caveat: merged11 scores the AF box, while the pair crop may sit on the eye, head or zone, which adds scatter.
+
+## 6. picks-5 update (2026-10-14)
+
+Data and runs:
+- Picks: `picks-5.csv`, the user's own picks (**human**). Item 2 (park30sep b34) now has 43 pr6-png picks on the eye crop, as
+  well as the 94 old pr4-png picks on the head crop.
+- The runtime replay keeps only the burst's current crop and part, so the pr4 rows drop out, as they do in the viewer.
+- User addendum: item 2 is semi-unreliable. It is left out of the limit fit, and the weights and cuts are reported with
+  and without it.
+- New script options: `--limit-exclude` (default `2`) and `--sens` (the sensitivity item).
+- Outputs, in `magpie-data/_scratch/r1-weights/`:
+  - `run-picks5.txt`: before the addendum, item 2 inside the limit fit;
+  - `run-picks5-s2.txt`: item 2 in and out;
+  - `run-picks5-s27.txt`: item 27 in and out, with item 2 out of the limits.
+- Shipped default cuts: 0.82 / 0.45 / 0.10 (MODEL_V merged11s, the user's decision).
+
+What changed against the final:
+- **Item 2 now has a px scale.** c1 2.81 (W75 0.39 log2), D0 1.19 px, 6 rated frames:
+  - R52_0974 (base): 0.91 px;
+  - R52_0973: 1.41 px;
+  - R52_0972: 2.58 px;
+  - R52_0971: 5.28 px;
+  - R52_0970: 11.6 px;
+  - R52_0969: 17.1 px.
+- The soft pair (0969, 0970) agrees with the user's grades (soft).
+- The rest contradicts them. The user's earlier grades (**human**) call 0974 slight and 0971 sharp, which is the reverse of
+  the pair scale.
+- With item 2 inside the limit fit, the sharp-over-slight AUC of -u drops from 0.936 to 0.889, and agreement at L1 drops
+  from 0.889 to 0.854. Leaving it out is consistent with the data, not only with the user's call.
+- **Limits** (item 2 out of the fit): unchanged from the final.
+  - L1 3.02 px [2.64, 3.52].
+  - L2 6.90 px [5.20, 9.58].
+  - L3: still unknown (2 x L2 = 13.8 px is an assumption).
+  - Diffraction: unchanged (nll by kappa: 0 36.55, 1 37.95).
+- **Weights: still keep merged11.** The kill rule fails with and without item 2, with item 27 in. Each item gives the
+  value with item 2 in, then without it:
+  - merged11 leave-one-burst-out AUC: 0.843, then 0.842.
+  - merged11 within-burst pair accuracy: 0.758 both ways (1312 and 1297 pairs).
+  - Refit B against merged11, AUC: -0.015 [-0.045, +0.006], then -0.015 [-0.044, +0.011].
+  - Refit B against merged11, pair accuracy: -0.018 [-0.076, +0.020], then -0.020 [-0.087, +0.018].
+  - Every B weight moves by 0.08 CI half-widths or less between in and out.
+  - Box-edge lead, unchanged: fa_tile75 0.82 [0.53, 1.14], fa_p 0.14 [0.01, 0.32], against merged11's 1.33 and 0.42.
+  - Item 27 stays immaterial: B weight moves are 0.38 CI half-widths or less.
+- **Cuts on merged11 p** (item 2 in, then item 2 out; purity = share of the sharp level under L1, 95 % burst CI):
+
+| cuts | purity | reach |
+|---|---|---|
+| 0.67 / 0.34 / 0.10 | 0.872 [0.792, 0.941], then 0.874 | 0.840, then 0.838 |
+| 0.75 / 0.45 / 0.10 | 0.879 [0.799, 0.940], then 0.881 | 0.774, then 0.771 |
+| 0.82 / 0.45 / 0.10 (shipped) | 0.899 [0.819, 0.963], then 0.902 [0.797, 0.962] | 0.658 [0.545, 0.775], then 0.654 |
+
+- One sharp-level frame sits at D >= L2 under every cut set.
+- With item 2 in, purity 0.90 is first reached at 0.84 (reach 0.63) instead of 0.82. The shipped 0.82 sits at the purity
+  0.90 edge: 0.899 with item 2, 0.902 without. Not a reason to move it.
+- Median D at the cuts, unchanged within 0.05 px: p 0.82 2.40 px [1.98, 2.80]; p 0.45 3.13 px; p 0.10 4.26 px.
