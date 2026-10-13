@@ -5,6 +5,17 @@ numpy reference is notes/eagle/proto/2026-10-15-rgd-reference.py). This module h
 Registration (the same 480 px of scene in every frame of a burst), the burst term, the scoring hook and the cache come in
 later steps and are not here yet.
 
+Burst Registration (step S2, pure functions plan_burst and register_frame): the reference frame of a burst is the
+candidate with the highest base mg_p (NaN counts as -1, ties the first); its crop is CROP px centred on its AF box,
+origin a multiple of 4 inside the crop area (pairs._origin). The template is the middle TEMPLATE px of that crop, G1
+plane. Every other frame is searched in a DECODE px green-only window (middle SEARCH px matched, the rest is the filters'
+margin of the crop) centred on the reference's AF box centre and, when its own AF box centre is more than
+(SEARCH - TEMPLATE) / 4 px from it, also on its own; pairs.match_part runs on each and the better by (good, score) wins,
+good = not on the search edge, ceiling > 0, score >= SCORE_MIN, ncc >= NCC_MIN. The frame's crop origin is the reference's
+plus the match displacement (even sensor px, no resampling); outside the crop area the frame is not registered. The reading
+is taken on the crop cut out of the decoded window when it lies inside, else on a second decode. A frame that does not
+register has ok 0 and no reading.
+
 Reading (sensor px unless stated; a plane px is 2 sensor px). The window decoded around the crop is cut into the
 black-subtracted green planes G1 and G2 (rawedge.planes_of). G2 is moved onto the G1 positions by the half-px Lanczos
 shift of the Alias Map (aliasmap.g2_on_g1), S = G1 + G2s, and hp(S) = S minus its Gaussian blur (sigma 1 plane px) keeps
@@ -39,7 +50,7 @@ import math
 
 import numpy as np
 
-from field import aliasmap, rawcrop, rawedge
+from field import aliasmap, pairs, rawcrop, rawedge, rawfeat_cpp
 
 RGD_V = 'rgd1'  # version of the Green Detail reading and of Burst Registration (not stored anywhere yet)
 CROP = 480  # side of the registered crop (sensor px)
@@ -48,6 +59,11 @@ HP_SIGMA = 1.0  # plane px, the Gaussian of the high-pass
 TILE = 16  # plane px, the tile of the clipping rule
 SAT = 0.9  # a px above this share of (white - black) counts as clipped
 MIN_TILES = 4  # tiles needed for a reading
+TEMPLATE = 360  # side of the reference's template, the middle of its crop (sensor px)
+SEARCH = 600  # side of the matched search window (sensor px)
+DECODE = SEARCH + 2 * MARGIN  # side of the decoded window: the matched window plus the crop's filter margin
+SCORE_MIN = 0.7  # registration accepts a match with this correlation over its noise ceiling (copy of pairs.SCORE_MIN)
+NCC_MIN = 0.5  # and this correlation (copy of pairs.NCC_MIN); a Pair Rating change must not move the scores silently
 GREEN_MASK = 6  # crxfast plane_mask of the two green planes (G1 and G2)
 
 
@@ -133,11 +149,107 @@ def region_gd(path, inf, ab, x0, y0, side=CROP):
     return green_detail(G1, G2, off2, ab[0], ab[1], wmb, MARGIN // 2)
 
 
+_trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy 2 renamed trapz
+
+
+def _cut_gd(G1, G2, off2, k, inf, ab, side=CROP):
+    """Green Detail of the crop whose margin-included planes start at plane index k (row, col) of the planes G1, G2 of a
+    larger window; the crop's planes have the shape a direct decode of side + 2 MARGIN gives"""
+    n = (side + 2 * MARGIN) // 2 - 1
+    sl = (slice(k[0], k[0] + n), slice(k[1], k[1] + n))
+    wmb = inf['white'] - max(inf['black'])
+    return green_detail(G1[sl], G2[sl], off2, ab[0], ab[1], wmb, MARGIN // 2)
+
+
+def plan_burst(frames):
+    """the reference, crop and template of a burst. frames: list of dict(path, inf (rawcrop.info), ab (a, b), box (cx, cy)
+    in sensor px or None, p (base mg_p or NaN), af_single (optional, default True: the frame is a candidate)). The
+    reference is the candidate with an AF box and the highest p (NaN counts as -1, ties: the first). Returns None when the
+    burst has no candidate, else dict(ref (index), x0, y0 (reference crop origin), T (template plane), tref (template
+    top-left on the sensor, (y, x)), centre (the reference's AF box centre), ab, gd (the reference's own Green Detail
+    dict or None))"""
+    cand = [k for k, f in enumerate(frames) if f['box'] is not None and f.get('af_single', True)]
+    if not cand:
+        return None
+    ps = [f['p'] if math.isfinite(f['p']) else -1.0 for f in frames]
+    ref = max(cand, key=lambda k: (ps[k], -k))
+    R = frames[ref]
+    cx, cy = R['box']
+    x0, y0 = pairs._origin(cx, cy, R['inf']['crop'], CROP)
+    G1, G2, off2 = window_planes(R['path'], R['inf'], x0 - MARGIN, y0 - MARGIN, CROP + 2 * MARGIN)
+    k0 = (CROP - TEMPLATE) // 4  # plane index of the template's top-left inside the crop
+    m = MARGIN // 2  # plane px of the margin
+    T = G1[m + k0 : m + k0 + TEMPLATE // 2, m + k0 : m + k0 + TEMPLATE // 2]
+    g1 = rawfeat_cpp.plane_offsets(R['inf']['ph'], (x0 - MARGIN, y0 - MARGIN))[1]
+    tref = (y0 - MARGIN + g1[0] + 2 * (m + k0), x0 - MARGIN + g1[1] + 2 * (m + k0))
+    gd = _cut_gd(G1, G2, off2, (0, 0), R['inf'], R['ab'])
+    return dict(ref=ref, x0=x0, y0=y0, T=T, tref=tref, centre=(cx, cy), ab=R['ab'], gd=gd)
+
+
+def register_frame(plan, f, is_ref=False):
+    """register one frame against plan_burst's plan and read its Green Detail. f: the frame dict of plan_burst. Returns
+    dict(ok (1 or 0), x0, y0 (crop origin, only when ok), ncc, score, why, gd (the green_detail dict or None))"""
+    if is_ref:
+        return dict(ok=1, x0=plan['x0'], y0=plan['y0'], ncc=1.0, score=1.0, why='reference', gd=plan['gd'])
+    cx, cy = plan['centre']
+    centres = [(cx, cy)]
+    if f['box'] is not None and math.hypot(f['box'][0] - cx, f['box'][1] - cy) > (SEARCH - TEMPLATE) / 4:
+        centres.append(f['box'])
+    inf = f['inf']
+    cl, ct, cw, ch = inf['crop']
+    if cw < DECODE or ch < DECODE:
+        return dict(ok=0, ncc=math.nan, score=math.nan, why='crop area smaller than the decode window', gd=None)
+    best = None
+    for c in centres:
+        wx, wy = pairs._origin(c[0], c[1], inf['crop'], DECODE)
+        G1, G2, off2 = window_planes(f['path'], inf, wx, wy, DECODE)
+        g1 = rawfeat_cpp.plane_offsets(inf['ph'], (wx, wy))[1]
+        n = SEARCH // 2 - 1
+        sr = G1[MARGIN // 2 : MARGIN // 2 + n, MARGIN // 2 : MARGIN // 2 + n]  # the middle SEARCH px
+        mt = pairs.match_part(plan['T'], sr, plan['ab'], f['ab'])
+        mt['pos'] = (wy + MARGIN + g1[0] + 2 * mt['iy'], wx + MARGIN + g1[1] + 2 * mt['ix'])
+        mt['good'] = (not mt['edge']) and mt['ceil'] > 0 and mt['score'] >= SCORE_MIN and mt['ncc'] >= NCC_MIN
+        mt['win'] = (wx, wy, G1, G2, off2)
+        if best is None or (mt['good'], mt['score']) > (best['good'], best['score']):
+            best = mt
+    r = dict(
+        ok=0, ncc=best['ncc'], score=best['score'], why=f'ncc {best["ncc"]:.2f} score {best["score"]:.2f}', gd=None
+    )
+    if not best['good']:
+        return r
+    fx = plan['x0'] + best['pos'][1] - plan['tref'][1]
+    fy = plan['y0'] + best['pos'][0] - plan['tref'][0]
+    if not (cl <= fx and ct <= fy and fx + CROP <= cl + cw and fy + CROP <= ct + ch):
+        r['why'] += ' outside'
+        return r
+    fx, fy = int(fx), int(fy)
+    wx, wy, G1, G2, off2 = best['win']
+    kx, ky = (
+        (fx & ~1) - MARGIN - wx,
+        (fy & ~1) - MARGIN - wy,
+    )  # the reading's origin is even sensor px; crop-with-margin origin inside the decoded window, sensor px
+    if kx >= 0 and ky >= 0 and kx + CROP + 2 * MARGIN <= DECODE and ky + CROP + 2 * MARGIN <= DECODE:
+        r['gd'] = _cut_gd(G1, G2, off2, (ky // 2, kx // 2), inf, f['ab'])
+    else:
+        r['gd'] = region_gd(f['path'], inf, f['ab'], fx, fy)
+    r.update(ok=1, x0=fx, y0=fy)
+    return r
+
+
+def register_burst(frames):
+    """serial Burst Registration of a whole burst (frames as plan_burst). Returns (plan or None, list of register_frame
+    results in frame order); with no candidate every frame is ok 0 with why 'no AF box in the burst'"""
+    plan = plan_burst(frames)
+    if plan is None:
+        return None, [dict(ok=0, why='no AF box in the burst', gd=None) for _ in frames]
+    return plan, [register_frame(plan, f, k == plan['ref']) for k, f in enumerate(frames)]
+
+
 def _j1(x):
     """Bessel J1 by its integral 1/pi int_0^pi cos(t - x sin t) dt (numpy only), on a 1-D grid, interpolated"""
     t = np.linspace(0, math.pi, 401)
     grid = np.linspace(0.0, float(x.max()) + 1e-9, 4001)
-    j = np.trapezoid(np.cos(t[None, :] - grid[:, None] * np.sin(t[None, :])), t, axis=1) / math.pi
+    j = _trapezoid(np.cos(t[None, :] - grid[:, None] * np.sin(t[None, :])), t, axis=1) / math.pi
     return np.interp(x, grid, j)
 
 
