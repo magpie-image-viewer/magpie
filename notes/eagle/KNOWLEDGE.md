@@ -720,6 +720,24 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   - Shipped 0.82: purity 0.899 [0.819, 0.963] with item 2, 0.902 without; reach about 0.66.
   - With item 2 in, purity 0.90 is first reached at 0.84.
 
+## 5q. Small neural network for blur (eagle 2026-10-14, design only; `notes/2026-10-14-nn-sharpness-design.md`)
+
+- Design, no training run. Pick: per-tile blur regressor (7 conv 3x3 + 2 conv 1x1, 84,523 params), input G1 and G2s
+  noise-normalised, output log2 D + log sd + motion logit per 8 x 8 plane-px cell; trained on synthetic blur put on
+  real low-ISO sources from bursts outside the Pair Rating, 854 and near-miss sets. Siamese head fine-tune on the
+  **human** picks second, only if the regressor passes.
+- Bar: S1 crop pacc 0.854 vs merged11 0.761 (5p protocol, 371 frames, 39 bursts). Kill if pacc < 0.80, or below S1
+  (CI upper < 0) and adds < +0.01 over merged11 + S1.
+- Synthetic blur must run on the green quincunx (diamond band limit, OTF at true frequency), not per Bayer plane.
+  Checked numerically (`notes/eagle/proto/2026-10-14-quincunx-blur.py`, cosine at 0.30 / 0.05 cycles per sensor px,
+  Gaussian PSF): beyond-plane-Nyquist amplitude at sigma 1.5 px truth 0.016, per plane 0.154 (9x), quincunx 0.017.
+  `pairs.py anchor_plane` blurs per plane: its anchors keep too much one-axis alias content (effect on the pair
+  scale not measured).
+- Machine: Zen 5 8C/16T, AVX-512; iGPU Radeon 860M, no CUDA, no ROCm. Viewer numpy links reference CBLAS (sgemm 8.8
+  GFLOP/s). torch 2.14.0+cpu already in launch.py's `.venv-yolo-export`. Measured with random weights: training step
+  747 tiles/s (64 x 64 x 2, 8 threads); onnxruntime CPU 15.9 ms per 240 x 240 plane-px crop on 1 thread (1.20 GFLOP),
+  5.8 ms on 4; numpy 237 ms.
+
 ## 6. Open questions
 
 - Region of the levels: against the pair scale, a fine-detail reading on the pair crop (eye or head part) beats the AF-box
