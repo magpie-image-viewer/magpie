@@ -58,3 +58,12 @@ neighbours), and explain what the AF case parameters do to the focus behaviour o
   AF settings. The current data is confounded (each shoot uses few settings), so the analysis first states what the
   data can and cannot separate, then a controlled capture set that varies only Tracking Sensitivity (and Accel/Decel)
   on the same subject and motion goes into the capture protocol as a new set.
+
+### R2 terms (fixed 2026-10-13)
+
+"Pulsing" has no standard definition; it is user slang for small, fast hunting. In this project:
+- pulse: one frame or a short run whose defocus leaves the burst trend by more than the discrimination step and comes
+  back (focus briefly off, then recovered);
+- hunting: a sustained, large back-and-forth sweep without a stable focus;
+- drift: a steady one-way change of defocus (the AF lagging or leading the subject);
+- miss: focus held on the wrong thing (background, foreground, a branch) for a run of frames.
