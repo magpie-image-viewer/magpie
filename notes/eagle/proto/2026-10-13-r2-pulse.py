@@ -39,7 +39,12 @@ OUTC = {'L': 1.0, 'R': 0.0, 'T': 0.5}
 EXCLUDE = {23: 'skipped (occluded)', 26: 'unreliable (user)'}
 SENSITIVITY = {27: 'noisy (user)'}
 SE_WEAK = 1.0  # a burst whose median within-burst se exceeds this (log2) is not classified (dark or flat crops)
-NOTES = {7: 'motion frames marked', 15: 'AF point on grass (AF-point truth, not subject)', 17: 'belly edge picks'}
+NOTES = {
+    7: 'motion frames marked',
+    15: 'AF point on grass (AF-point truth, not subject)',
+    17: 'belly edge picks',
+    40: 'static leaf near perch (AF/timeline truth, not subject)',
+}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -573,7 +578,9 @@ def main():
             rec['status'] = 'scale not fixed'
         if fit['ok_scale'] and rec['status'] == 'ok':
             m = fit['cnt'] > 0
-            if np.median(fit['se_rel'][m]) > SE_WEAK:
+            if m.sum() < 3:
+                rec['status'] = f'partial ({int(m.sum())} frames judged, {len(rows)} picks)'
+            elif np.median(fit['se_rel'][m]) > SE_WEAK:
                 rec['status'] = f"scale weak (median se_rel {np.median(fit['se_rel'][m]):.2f})"
         # metadata, window plus context
         ctx, off = context_paths(paths, cache)
