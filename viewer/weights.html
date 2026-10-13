@@ -480,8 +480,8 @@
     const q = new URLSearchParams(location.search);
     const PATH = q.get('p') || '';
     const DIR = PATH.replace(/[\\/][^\\/]*$/, '');
-    const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
-    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject', nodata: 'no data' };
+    const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
+    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject', nodata: 'no data' };
     const GNAME = { sharp: 'Sharp', slight: 'Slight', soft: 'Soft', verysoft: 'Very soft' };
     const GCOL = { sharp: '#3fb950', slight: '#a3d65c', soft: '#e3c341', verysoft: '#e5534b' };
     const INPUT_NAME = { fa_p: 'Box p (fa_p)', fa_tile75: 'Edge tile steepness (fa_tile75)', lum_r2post: 'RAW detail (lum_r2post)', lum_z2_log10: 'RAW detail z2 (lum_z2_log10)', x_E: 'Edge width (x_E)' };
@@ -544,12 +544,12 @@
       const s = bias + terms.reduce((a, t) => a + t.term, 0);
       return { model: m, p: s > -700 ? 1 / (1 + Math.exp(-s)) : 0, logit: s, intercept, terms, noise };
     }
-    const levelOf = (p, cuts) => { cuts = cuts || C.levels; return p == null ? 'nodata' : p >= cuts[0] ? 'sharp' : p >= cuts[1] ? 'likely' : p >= cuts[2] ? 'unsure' : 'soft'; };
+    const levelOf = (p, cuts) => { cuts = cuts || C.levels; return p == null ? 'nodata' : p >= cuts[0] ? 'sharp' : p >= cuts[1] ? 'likely' : 'unsure'; };
     const lg = p => Math.log(p / (1 - p)), sg = x => 1 / (1 + Math.exp(-x));
     const freshT = () => ({ b: C.band_centres.map(() => 0), w: {}, c: 0, n: 0, h: 0, cuts: null });
     const cutsOf = T => T.cuts || C.levels;
-    const PRESETS = [['Strict', [0.82, 0.45, 0.10], 'The shipped cuts (merged11s): sharp 0.82, likely 0.45, unsure 0.10'], ['Lenient', [0.75, 0.45, 0.10], 'Lenient: sharp 0.75, likely 0.45, unsure 0.10 (more frames reach Sharp)'], ['Previous', [0.67, 0.34, 0.10], 'The cuts of merged11 and before: sharp 0.67, likely 0.34, unsure 0.10']];
-    const CUTR = [[0.60, 0.95, 'Sharp cut', 'p at or above: Sharp'], [0.25, 0.60, 'Likely cut', 'p at or above: Likely (Slight)'], [0.05, 0.25, 'Unsure cut', 'p at or above: Unsure, below: Soft']];
+    const PRESETS = [['Strict', [0.82, 0.45], 'The shipped cuts (merged11t): sharp 0.82, likely 0.45; below is unsure'], ['Lenient', [0.75, 0.45], 'Lenient: sharp 0.75, likely 0.45 (more frames reach Sharp)'], ['Previous', [0.67, 0.34], 'The cuts of merged11 and before: sharp 0.67, likely 0.34']];
+    const CUTR = [[0.60, 0.95, 'Sharp cut', 'p at or above: Sharp'], [0.25, 0.60, 'Likely cut', 'p at or above: Likely (Slight), below: Unsure']];
     const isFitted = T => T.b.every(v => !v) && !Object.values(T.w).some(v => v) && !T.c && !T.n && !T.h && !T.cuts;
 
     // ---- one frame's preview: the model under the sliders, its level, the withheld levels kept ----
@@ -613,7 +613,7 @@
         const c = (T.cuts || C.levels).slice(), k = +id[3];
         c[k] = v;
         for (let i = k - 1; i >= 0; i--) c[i] = Math.max(c[i], c[i + 1] + 0.01);
-        for (let i = k + 1; i < 3; i++) c[i] = Math.min(c[i], c[i - 1] - 0.01);
+        for (let i = k + 1; i < 2; i++) c[i] = Math.min(c[i], c[i - 1] - 0.01);
         T.cuts = c.every((x, i) => x === C.levels[i]) ? null : c.map(x => Math.round(x * 100) / 100);
         c.forEach((x, i) => { $('cut' + i).value = x; });
       }
@@ -633,12 +633,12 @@
       });
       const cu = cutsOf(T);
       const n = $('cutsnote');
-      if (n) n.textContent = `Cuts sharp / likely / unsure: ${cu.map(v => v.toFixed(2)).join(' / ')} (fitted ${C.levels.map(v => v.toFixed(2)).join(' / ')}). They set the AF box levels only. Veto (min of AF box and Subject) and a changed Noise Ceiling are not part of a set yet. Approx., from your Pair Rating picks, the median edge-width blur at the shipped cuts: Sharp 0.82 about 2.4 px, Likely 0.45 about 3.1 px, Unsure 0.10 about 4.1 px.`;
+      if (n) n.textContent = `Cuts sharp / likely (below is unsure): ${cu.map(v => v.toFixed(2)).join(' / ')} (fitted ${C.levels.map(v => v.toFixed(2)).join(' / ')}). They set the AF box levels only. Veto (min of AF box and Subject) and a changed Noise Ceiling are not part of a set yet. Approx., from your Pair Rating picks, the median edge-width blur at the shipped cuts: Sharp 0.82 about 2.4 px, Likely 0.45 about 3.1 px.`;
     }
     function loadSet(s) {
       const T = freshT();
       T.b = s.b.slice(); T.w = Object.assign({}, s.w || {}); T.c = s.c || 0; T.n = s.n || 0; T.h = s.h || 0;
-      if (s.cuts) T.cuts = s.cuts.slice();
+      if (s.cuts) T.cuts = s.cuts.slice(0, 2);  // a set saved with three cuts: the third (the soft cut, dropped) is ignored
       state.T = T;
       buildSliders();
       renderAll();
@@ -702,7 +702,7 @@
       const pos = p => `left:${W * p}%`;
       let h = '<div id="axis">';
       C.levels.forEach(c => h += `<span class="ln f" style="${pos(c)}" title="fitted cut ${c}"></span>`);
-      cu.forEach((c, i) => h += `<span class="ln" style="${pos(c)}" title="cut ${['sharp', 'likely', 'unsure'][i]} ${c}"></span><span class="lb" style="${pos(c)}">${['sharp', 'likely', 'unsure'][i]} ${c.toFixed(2)}</span>`);
+      cu.forEach((c, i) => h += `<span class="ln" style="${pos(c)}" title="cut ${['sharp', 'likely'][i]} ${c}"></span><span class="lb" style="${pos(c)}">${['sharp', 'likely'][i]} ${c.toFixed(2)}</span>`);
       if (fr.fitted) h += `<span class="mk f" style="${pos(fr.fitted.p)}" title="fitted p ${fr.fitted.p.toFixed(3)}"></span>`;
       if (pv) h += `<span class="mk" style="${pos(pv.p)}" title="p now ${pv.p.toFixed(3)}"></span>`;
       return h + '</div>';

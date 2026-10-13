@@ -27,7 +27,7 @@ sharp frames sank into the middle levels (ranking is unchanged). Out-of-fold AUC
 (sharp vs slight/soft/motion): 0.81 overall, 0.82 above ISO 3200 (plain es 0.74 /
 0.72); round 2 alone above ISO 3200 0.91 (plain es 0.80).
 
-Rating levels: sharp / likely / unsure / soft; 'noedge' when no tile of the box
+Rating levels: sharp / likely / unsure; 'noedge' when no tile of the box
 has enough crisp coherent edges (nothing in the box is sharp enough to measure:
 usually defocus, sometimes featureless plumage; R52_6464-6467, a soft ISO 12800
 head burst, land here); 'nodata' when the box is too small or the noise cannot be
@@ -83,7 +83,8 @@ SN_REF = 2.6589  # fa_sn at which the noise term is 0: the median of the 247 ISO
 # (fa4d and before: B0 -6.2068, B_ISO 0.2835 * log2(ISO / 1600))
 # out-of-fold share of frames the user rated sharp: >= 0.8: 89 % (85-96 % in every
 # ISO band); 0.5-0.8: 68 %; 0.2-0.5: 40 %; < 0.2: 4 % (250 rated frames, both rounds)
-LEVELS = ((0.80, 'sharp'), (0.50, 'likely'), (0.20, 'unsure'), (0.0, 'soft'))
+# the soft level (p < 0.20) was dropped 2026-10-15: below the likely cut is unsure
+LEVELS = ((0.80, 'sharp'), (0.50, 'likely'), (0.0, 'unsure'))
 # major-edge blur: scales, amplitude floor, step-edge ratio cap, wrongpart threshold
 OB_SF, OB_SC, OB_AMIN, OB_RSTEP = 2.0, 4.0, 50.0, 2.1
 OB_SOFT, OB_MIN_N = 3.0, 50
@@ -128,7 +129,8 @@ BOX_OFF_COV = 0.0
 # subject veto), off by default since 2026-10-10. Off, a box the rules would demote keeps the level of its p (the outline
 # rule: the box p's level; the subject veto: the level of p_bird)
 # bump when the coefficients or levels change (stored with the user's viewer ratings)
-MODEL_V = 'fa4e' if WRONGPART else 'fa4f'
+MODEL_V = 'fa4g' if WRONGPART else 'fa4h'
+# fa4g / fa4h: three levels (sharp / likely / unsure; no soft level), the p unchanged (fa4e / fa4f before)
 # fa4f: no automatic 'wrongpart' level (WRONGPART off, the default); the switch on keeps the tag fa4e, whose levels it reproduces
 # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
 # fa4d: the box p of a cpp row (fa_p) carries the Diffraction Correction of its widths (field/diffraction.py); the
@@ -399,7 +401,7 @@ def level(p):
     for lo, name in LEVELS:
         if p >= lo:
             return name
-    return 'soft'
+    return 'unsure'
 
 
 def _num(v, default=float('nan')):

@@ -4685,10 +4685,6 @@
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" />
       <path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor" />
     </symbol>
-    <symbol id="lv-soft" viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2" />
-      <circle cx="8" cy="8" r="1.9" fill="currentColor" />
-    </symbol>
     <symbol id="lv-noedge" viewBox="0 0 16 16">
       <rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7"
         stroke-dasharray="2.6 2" />
@@ -5071,15 +5067,14 @@
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
         <div><b>Focus level</b>: the Fusion Score's P(sharp) cut at sharp ≥ <span class="h-lv0">0.82</span>, likely ≥
-          <span class="h-lv1">0.45</span>, unsure ≥ <span class="h-lv2">0.10</span>, else soft. <button class="hq"
-            aria-expanded="false" title="More">?</button>
+          <span class="h-lv1">0.45</span>, else unsure. <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
         <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your
           own
           grades. The level is the Fusion Score's P(sharp) cut at:
-          sharp (p ≥ <span class="h-lv0">0.82</span>), likely (≥ <span class="h-lv1">0.45</span>), unsure (≥ <span
-            class="h-lv2">0.10</span>), soft;
-          the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
+          sharp (p ≥ <span class="h-lv0">0.82</span>), likely (≥ <span class="h-lv1">0.45</span>), else unsure;
+          the three levels follow your grades (sharp, slight, and soft or very soft together as unsure); "no edge" =
+          nothing in
           the box has crisp edges; "beyond calibrated noise" = no crisp edge either, but the measured noise is above the
           noise the Fusion Score was fitted on (σ ≤ <span class="h-nmax">6.4</span>), so the edge test cannot tell and
           the
@@ -5106,7 +5101,7 @@
           selects one in every burst by itself (the detected subject closest to the AF box). Without a selection a frame
           shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
           crosses the subject are left out and hatched red.
-          Levels in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile
+          Levels in Subject mode: sharp / likely / unsure, "no edge" (no measurable tile, or every tile
           rejected),
           "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the
           levels
@@ -5139,10 +5134,10 @@
     // the top bar's real height (it wraps when narrow) sets --tbh: the grid row, the viewer, the full-screen padding and the popups below it
     new ResizeObserver(() => document.documentElement.style.setProperty('--tbh', $('#toolbar').offsetHeight + 'px')).observe($('#toolbar'));
     const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
-    const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
+    const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', noedge: 'no crisp edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
     // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
     const lvIco = (k, px) => VCOL[k] ? `<svg class="lvi"${px ? ` width="${px}" height="${px}"` : ''} aria-hidden="true"><use href="#lv-${k}"/></svg>` : '';
-    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject' };
+    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject' };
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF level; a distinct colour scale
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
@@ -5919,8 +5914,8 @@
     const bkt = (edges, v) => { let k = -1; for (let i = 0; i < edges.length; i++) if (v >= edges[i] * 0.99) k = i; return k; };
     const dateOf = t => /^\d{4}[-:]\d\d[-:]\d\d/.test(t || '') ? t.slice(0, 10).replace(/:/g, '-') : null;
     // the Level and My ratings sections: a frame can match several options (a frozen box with its level, a rating with its tags), so key returns a list
-    const LV_KEYS = ['sharp', 'likely', 'unsure', 'soft', 'overnoise', 'wrongpart', 'nosubject', 'lost', 'frozen'];
-    const LV_NAMES = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft / no edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', frozen: 'frozen box' };
+    const LV_KEYS = ['sharp', 'likely', 'unsure', 'noedge', 'overnoise', 'wrongpart', 'nosubject', 'lost', 'frozen'];
+    const LV_NAMES = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', noedge: 'no edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', frozen: 'frozen box' };
     const MR_KEYS = ['rated', 'unrated', 'disagree', 'tagged', 'nopoint'];
     const MR_NAMES = { rated: 'rated', unrated: 'tracked, not rated', disagree: 'disagree with level', tagged: 'with a situation tag', nopoint: 'wrong part / no subject, no point' };
     const XF = [
@@ -5946,7 +5941,7 @@
       {
         id: 'level', name: 'Level', order: LV_KEYS, label: k => LV_NAMES[k], blind: k => k !== 'lost' && k !== 'frozen',
         key: f => {
-          const a = [], l = f.level === 'noedge' ? 'soft' : f.level;
+          const a = [], l = f.level;
           if (LV_KEYS.includes(l) && (l !== 'wrongpart' || S.wrongpart)) a.push(l);
           if (f.frozen === 1) a.push('frozen');
           return a;
@@ -6063,8 +6058,8 @@
     function disagree(fr) {
       const r = focusClass(S.rates.get(fr.file)), b = fr.level;
       if (!r || r === 'nobird' || r === 'nosubject') return false;
-      if (r === 'sharp') return ['unsure', 'soft', 'noedge', 'wrongpart'].includes(b);
-      return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'soft' && b !== 'noedge');
+      if (r === 'sharp') return ['unsure', 'noedge', 'wrongpart'].includes(b);
+      return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'noedge');
     }
     // keys 1-4 set the grade and keep the tags; keys 5-7 toggle a tag and keep the grade; Delete clears both
     function rateGrade(g) { if (!RT.on) return; const fr = curFrame(), s = rateState(fr); s.grade = g; saveRating(s); if (g) advanceAfter(fr); }
@@ -6909,7 +6904,7 @@
       const segs = [0, 1, 2, 3].map(k => `<i${k < filled ? ` style="background:${col}"` : ''}></i>`).join('');
       return `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs">${segs}</span><b style="color:${col}">${esc(word)}</b>${num ? `<span class="num">${num}</span>` : ''}</span>`;
     }
-    const LSTEP = { sharp: 0, likely: 1, unsure: 2, soft: 3 }, MSTEP = { none: 0, slight: 1, visible: 2, heavy: 3 };   // level -> step, best first
+    const LSTEP = { sharp: 0, likely: 1, unsure: 2 }, MSTEP = { none: 0, slight: 1, visible: 2, heavy: 3 };   // level -> step, best first
     const lvInd = (l, p, tip) => ind4(l in LSTEP ? 4 - LSTEP[l] : 0, VCOL[l] || '#fff', VSHORT[l] || VNAME[l] || l, fin(p) ? fmt(p, 2) : '', tip);
     // the motion blur of the Rating section as a four-step indicator (none, slight, visible, heavy = 4, 3, 2, 1 segments lit),
     // the pixels, the direction arrow and the exposure cap note. onSub: the zone is the subject's (the reading stored with the selection, subBlur,
@@ -7350,7 +7345,7 @@
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
-      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
+      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
     }
     // the focus-distance source (meta.focus_mm fd_src) as text: 0x4058 is the lens's own focus report, not a Canon tag to read
     const FDSRC = { '0x4058': 'lens focus tag', 'bracket': 'focus bracket midpoint', 'bracket-inf': 'bracket open to infinity', 'olympus': 'lens focus info', 'none': 'no source' };
@@ -9920,9 +9915,9 @@
     //     field/libview.py measures them today (library lib3g16c); RAW decode the same on field/rawcrop.py's grey
     //     crop; the Fusion Score inputs from the stored rows of an af_field.py pass (RAW Box, no noise gate)
     //  L  the library's own rules (sharplib src/sharp.cpp model_default, field/cppmodel.py DEFAULT): levels 0.8 /
-    //     0.5 / 0.2; wrong part at an outline median >= 3.0 px from >= 22 points (ob_q25 needs 22 points too);
+    //     0.5; wrong part at an outline median >= 3.0 px from >= 22 points (ob_q25 needs 22 points too);
     //     noedge when no tile qualified (tiles_c 0)
-    //  M  field/merged.py LEVELS 0.67 / 0.34 / 0.10 (the user's four grades: sharp / slight / soft / very soft)
+    //  M  field/merged.py LEVELS 0.82 / 0.45 (sharp / likely; below is unsure)
     //  G  retired (2026-10-11): the JPEG noise gate is gone; every CR3 frame gets the merged model on the RAW Box
     const LV_SHARP = ['sharp', 'fairly sharp', 'slightly soft', 'soft'];
     const LV_DETAIL = ['strong detail', 'clear detail', 'some detail', 'weak detail'];
@@ -9951,7 +9946,7 @@
         noise: { dir: -1, cuts: [5.0, 7.2, 13.0], words: LV_NOISE, noise: true },    // G, mapped to the RAW crop
       },
       merged: {   // the Fusion Score's inputs (stored JPEG row, burst score, RAW Detail)
-        fa_p: { dir: 1, cuts: [0.8, 0.5, 0.2], words: ['sharp', 'likely sharp', 'unsure', 'soft'] },   // L
+        fa_p: { dir: 1, cuts: [0.8, 0.5], words: ['sharp', 'likely sharp', 'unsure'] },   // L
         es: { dir: 1, cuts: [0.250, 0.215, 0.188], words: LV_SHARP },                // S
         fa_tile75: { dir: 1, cuts: [0.301, 0.258, 0.205], words: LV_SHARP },         // S
         fa_hf: { dir: 1, cuts: [3.98, 2.54, 0.91], words: LV_DETAIL },               // S
@@ -9960,7 +9955,7 @@
         lum_z2_log10: { dir: 1, cuts: [2.547, 2.150, 1.340], words: LV_DETAIL },     // S
       },
     };
-    const LV_P_MERGED = [0.67, 0.34, 0.10], LV_P_LIB = [0.8, 0.5, 0.2];     // M, L
+    const LV_P_MERGED = [0.82, 0.45], LV_P_LIB = [0.8, 0.5];     // M, L (the cuts of /api/folder `levels` replace M, setLevels)
     const LV_WCOL = [VCOL.sharp, VCOL.likely, VCOL.unsure, VCOL.soft, VCOL.wrongpart];
     const LV_NCOL = ['#8fd19e', '#c9d67a', '#e3c341', '#d9822b'];
     // the word alone, for a title attribute
@@ -9974,10 +9969,10 @@
       if (i < 0) i = e.cuts.length;
       return lvTag(e.words[i], (e.noise ? LV_NCOL : LV_WCOL)[i]);
     }
-    // the level of p with the limits t (sharp, likely, unsure) as a chip in the page's level colours
+    // the level of p with the limits t (sharp, likely; below is unsure) as a chip in the page's level colours
     function lvLevelChip(p, t) {
       if (!fin(p)) return '';
-      const b = p >= t[0] ? 'sharp' : p >= t[1] ? 'likely' : p >= t[2] ? 'unsure' : 'soft';
+      const b = p >= t[0] ? 'sharp' : p >= t[1] ? 'likely' : 'unsure';
       return `<span class="chip" style="background:${VCOL[b]}">${lvIco(b)}${esc(VNAME[b])}</span>`;
     }
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
@@ -10209,14 +10204,14 @@
       let p, th, src;
       if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = lvSelSrc(sel); }
       else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); }
-      else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely, sc.thresholds.unsure]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
+      else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
       else return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
-      const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : p >= th[2] ? 'unsure' : 'soft';
-      const stops = [['soft', 0, th[2]], ['unsure', th[2], th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
+      const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'unsure';
+      const stops = [['unsure', 0, th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
         .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
       return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${lvIco(b)}${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span></div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
-        `<div class="lvsub"><span>soft</span><span>${esc(src)}</span><span>sharp</span></div>`;
+        `<div class="lvsub"><span>unsure</span><span>${esc(src)}</span><span>sharp</span></div>`;
     }
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
     // one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
@@ -10441,7 +10436,7 @@
         h += lsh +
           `<table>${rows}<tr class="sum"><td>z</td><td></td><td></td><td class="r">${lvF(sc.z, 2)}</td><td></td></tr></table>` +
           `<div><span class="chip" style="background:${col}">${lvIco(level)}${esc(VNAME[level] || level)}</span>library p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
-          `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)}) · unsure ≥ ${lvF(sc.thresholds.unsure, 1)}</div>`;
+          `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)})</div>`;
         if (sc.provisional) h += `<div class="dim">Provisional coefficients: fitted on unrated frames against the AF-box level, not on your ratings yet.</div>`;
         if (sc.tex_fallback) h += `<div>No edge tile qualified, but the box holds texture above the grain: p is the texture score p<sub>tex</sub> = <b>${lvF(sc.p_tex, 3)}</b> (texture ratio ${lvF(sc.tx, 3)} ${W('tx', sc.tx)}), not the terms above.</div>`;
         if (fin(sc.pass_es_c50)) h += `<div>Pass line (p ≥ ${lvF(sc.thresholds.likely, 1)}): es_c50 ≥ <b>${lvF(sc.pass_es_c50, 3)}</b> with the other terms as they are (now ${lvF(f.es_c50, 3)}${fin(f.es_c50) ? f.es_c50 >= sc.pass_es_c50 ? `: ${lvTag('above the line', VCOL.sharp)}` : `: ${lvTag(`short by ${lvF(sc.pass_es_c50 - f.es_c50, 3)}`, VCOL.soft)}` : ''}).</div>`;
@@ -11642,8 +11637,8 @@
     // the server's occluder-rejection state (/api/folder, /api/status)
     // the Fusion Score's level cut-offs come from the server (field/merged.py LEVELS): the library view's chips and the help text
     function setLevels(l) {
-      if (!Array.isArray(l) || l.length !== 3 || !l.every(fin)) return;
-      LV_P_MERGED.splice(0, 3, ...l);
+      if (!Array.isArray(l) || l.length !== 2 || !l.every(fin)) return;
+      LV_P_MERGED.splice(0, 2, ...l);
       for (const [i, v] of l.entries()) for (const el of document.querySelectorAll('.h-lv' + i)) el.textContent = v;
     }
     // the Noise Ceiling from the server (field/merged.py noise_max): extrapolated notes, warn text and the help text follow it

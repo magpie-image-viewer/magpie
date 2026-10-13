@@ -74,7 +74,7 @@ ring kept its sharpness while the box went soft; bursts only) / soft.
 Thresholds were set on the screen raws with ground truth (AF-FIELD-TOOLS.md).
 
 level per frame: the absolute focus rating of focus_abs.py (sharp / likely / unsure /
-soft / noedge / nodata), fitted on the user's own ratings of park1 frames and
+noedge / nodata; a cached 'soft' reads unsure, the soft level was dropped 2026-10-15), fitted on the user's own ratings of park1 frames and
 needing no burst reference; 'lost' for multi-point frames, 'nodata' for rows
 without fa_* features (older caches). The viewer shows the level; the es_rel
 verdict above is kept for the screen analyses.
@@ -412,7 +412,7 @@ def verdicts(df):
     v[lost] = 'lost'
     df['verdict'] = v
     b = df['fa_level'].fillna('nodata').astype(str) if 'fa_level' in df else pd.Series('nodata', index=df.index)
-    df['level'] = np.where(lost, 'lost', b.replace('', 'nodata'))
+    df['level'] = np.where(lost, 'lost', b.replace({'': 'nodata', 'soft': 'unsure'}))
 
 
 def _numeric_box_cols(df):

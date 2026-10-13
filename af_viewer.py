@@ -24,7 +24,7 @@ cached: all field/*/cache.json files are read as seeds (same key format as
 af_field.py, read-only), new rows go to field/_viewer/cache.json.
 
 The focus rating is the level of field/focus_abs.py (sharp / likely / unsure /
-soft / noedge, and wrongpart = missed focus target: sharp detail in the box but
+noedge, and wrongpart = missed focus target: sharp detail in the box but
 the subject's outline is soft): an absolute, noise-robust score of the tracked
 subject in the AF box, fitted on the user's own blind ratings of park1 frames, with no
 burst reference. Cached rows are rescored from their stored features (fa_tile75,
@@ -2928,7 +2928,7 @@ TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and t
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
 MARKS_LOCK = threading.Lock()  # marks.json: the user's picks, rejects and heroes
-SUBJ_LEVELS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score levels that replace the box level
+SUBJ_LEVELS = ('sharp', 'likely', 'unsure')  # the Subject Score levels that replace the box level
 # threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
 TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
 MOTION_DECODE_JOBS = max(1, min(4, cpus.usable() // 2))  # threads decoding a Pan Diff window's frames
@@ -3029,7 +3029,7 @@ def tracked_stamp():
     except Exception as e:  # a broken module must not take the viewer down
         mods = (f'{type(e).__name__}', '')
     coef = json.dumps(
-        [cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY, cppmodel.T_UNSURE],
+        [cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY],
         sort_keys=True,
     )
     return '|'.join(
@@ -4273,7 +4273,7 @@ class H(BaseHTTPRequestHandler):
                 fu = FUSION.active() if FUSION else None
                 out['levels'] = list(
                     merged.cuts_of(fu[1] if fu else None)
-                )  # the level cut-offs in force (sharp, likely, unsure) for the help text: the set's own, else LEVELS
+                )  # the level cut-offs in force (sharp, likely; below is unsure) for the help text: the set's own, else LEVELS
                 out['noise_max'] = merged.noise_max()  # the Noise Ceiling (fa_sn)
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
@@ -6049,7 +6049,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_weightsets(self):
         """POST /api/weightsets {op: 'save' | 'select' | 'fitted' | 'delete', ...}. save: {b: [4 balances], name, w {input:
-        log2 multiplier}, c, n (noise prior, 1 + n), h (box weight at high noise, 1 + h), cuts [sharp, likely, unsure], apply (default false)} stores a new named set and selects it
+        log2 multiplier}, c, n (noise prior, 1 + n), h (box weight at high noise, 1 + h), cuts [sharp, likely] (a third value is accepted and ignored), apply (default false)} stores a new named set and selects it
         (an identical set is not stored again); select: {id} puts that set in force (Apply on); fitted: Apply off, the
         fitted model scores again; delete: {id}. A change of the set in force marks every loaded folder for a re-score
         from the stored features. -> GET /api/weightsets, with saved"""

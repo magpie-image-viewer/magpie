@@ -18,7 +18,8 @@ import ctypes, math, os
 from field import imgapi
 
 VERSION = 4  # sharp_abi_version() this binding is written for
-LEVELS = ('nodata', 'soft', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
+# level_name of the library's integer level code; code 1 is the library's own 'soft', read as unsure (the soft level was dropped 2026-10-15)
+LEVELS = ('nodata', 'unsure', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
 ERRORS = {
     -1: 'bad argument',
     -2: 'out of memory',

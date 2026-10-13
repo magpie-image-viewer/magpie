@@ -17,7 +17,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 ## Features
 
 - **AF overlay.** The camera's AF area, AF points and subject boxes, read from the maker notes, drawn on the embedded full-size JPEG.
-- **Focus levels.** Each frame gets a level (*sharp*, *likely*, *unsure*, *soft*, *no edge*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
+- **Focus levels.** Each frame gets a level (*sharp*, *likely*, *unsure*, *no edge*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
 - **Two rating modes and on-demand subject selection.** The *AF box* mode rates the subject inside the camera's AF box. The *Subject* mode rates the whole subject, wherever the box is. In Subject mode the subject is the one you select with key T (the detector lists candidates, or you drag a box): the viewer tracks it through the burst, cuts its mask on every frame and applies the result to the burst at once. The neural network never runs in the default pass. Key M switches the mode and Shift+T undoes a selection.
 - **Bursts.** Frames are grouped into bursts, and the best frame of each burst is marked with a star.
 - **Your own ratings.** Rate frames with keys 1 to 7 on a blur-size scale. The ratings go to a local CSV file (see [Ratings stay local](#ratings-stay-local)).
