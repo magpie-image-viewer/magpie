@@ -84,7 +84,7 @@ There is no ISO floor: the ISO does not enter the model.
 Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 single-box frame (GATE_V g8). The Noise Anchor
 calibration that decided it per camera setting is retired.
 
-Levels. LEVELS are the merged p's level thresholds (sharp >= 0.67, likely >= 0.34, unsure >= 0.10, else soft). The
+Levels. LEVELS are the merged p's level thresholds (sharp >= 0.82, likely >= 0.45, unsure >= 0.10, else soft since merged11s). The
 levels follow the user's four grades: sharp = sharp, likely = slight, unsure = soft, soft = very soft. The cuts are
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
 by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
@@ -98,6 +98,11 @@ On the merged10 out-of-fold p, against the cuts 0.78 / 0.31 / 0.14: balanced acc
 significant), exact level 0.576 -> 0.662 (+0.086 [+0.053, +0.114]), three-class agreement 0.684 -> 0.763; the sharp reach 0.68 -> 0.85,
 its purity 0.926 -> 0.904. The cuts are fitted on the same rows they are scored on (a leave-one-burst-out refit gives balanced
 accuracy 0.542); the ranking is unchanged.
+merged11s (2026-10-14, user decision): the cuts become 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10); the weights stay merged11, so the p
+and the ranking are unchanged. On the 347 frames of the Pair Rating picks (notes/2026-10-14-r1-weights-final.md, section 3) the sharp
+level's purity (share of its frames with D < 3.0 px) rises 0.874 -> 0.902 [0.801, 0.959] and its reach falls 0.838 -> 0.654 [0.547, 0.758];
+the likely cut 0.45 sits at the user's 3 px sharp / slight line (median D 3.06 px). Median D at the cuts: 2.37 px at 0.82, 3.06 px at 0.45,
+4.12 px at 0.10. The 0.67 / 0.34 / 0.10 set stays on the Model Weights page as the Previous preset.
 merged11 (2026-10-12, user decision: ship the RAW Box shrink with a refit): the RAW Box grey is the shrink of the finest wavelet
 level (field/rawcrop.py BOX_SHRINK 1, crxfast_shrink_hf) in place of the pruned decode, so every rb_* value moves (rb_sn median
 2.69 against 2.21). The weights, s0, lo and hi are refitted by the same procedure on the RAW Box as rawgate.features computes it
@@ -119,8 +124,8 @@ level; the viewer marks it "extrapolated".
 
 import math
 
-MODEL_V = 'merged11'  # merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
-LEVELS = (0.67, 0.34, 0.10)  # sharp, likely, unsure
+MODEL_V = 'merged11s'  # merged11s: LEVELS 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10), the p and the weights unchanged; merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+LEVELS = (0.82, 0.45, 0.10)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ('lum_r2post', 'lum_z2_log10')
