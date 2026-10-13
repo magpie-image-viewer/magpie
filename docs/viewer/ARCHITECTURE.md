@@ -233,6 +233,8 @@ After `summarise`, `Store.score` ranks the frames:
 
 **Seeds.** At startup, `Store.__init__` reads every `field/*/cache.json`: the field tool's per-run caches and the viewer's own file (with `--state-dir`, the state folder's `cache.json` is read too). It keeps only the rows whose key starts with the current `CACHE_V` and one of the roots. These files are read-only for the viewer, except its own.
 
+**Burst Registration** (`Store._rgd_load`, `Store._rgd_pass`, "pass 2", `field/regdetail.py`). After pass 1 (and pass 1b) the folder's bursts are registered on a reference frame and each frame's Green Detail is read; the pass runs on the same process pool, and the activity area shows *registering bursts n / N*. `st['rgd']` = `{state, done, total}` is in `/api/status`, and each finished burst puts its entries into `Store.rgd` and marks the folder for re-scoring, where `regdetail.apply` moves `mg_p` and `mg_rank` before the levels. The results are cached per folder in `regdetail-<hash>.json` in the state folder (`<hash>` is the first 12 characters of the SHA-1 of the folder path); bursts are keyed by their reference frame's signature (path, size, mtime) and frames by theirs, so a changed file, a burst that grew or lost its reference is registered again; another `RGD_V` discards the whole file. The cache of an earlier run scores in at once without decoding. `MAGPIE_RGD=0` skips the pass. `af_field.py` runs the same pass (`rgd_pass`, cache `regdetail.json` in `--out`, `--no-rgd` skips it).
+
 **Own rows.** Rows computed by the viewer, and the rows it read from its own file, are written to `field/_viewer/cache.json` (`Store.save`). The write goes to a `.tmp` file, which is then renamed over the old one, so a crash cannot leave a half-written cache. The save happens every 60 s during pass 1 and at its end. Subject selections are not written to `cache.json`; their overlays live in `tracked.json` (see [Subject selection](#subject-selection)).
 
 **Memory.** Descriptor lists (`gdesc`, `bdesc`) are held as float32 arrays (`compact`) and rounded to one decimal when saved (`jsonable`).
@@ -293,6 +295,7 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 | File | Written by | Tracked in git |
 |---|---|---|
 | `cache.json` | `Store.save` | no |
+| `regdetail-<hash>.json` | `Store._rgd_pass` (`regdetail.Cache`): Burst Registration of one folder, see [Cache](#cache) | no |
 | `tracked.json` | `tracked_save` (from `POST /api/track` and `POST /api/track/undo`): the level overlay of each burst with a selected subject | no |
 | `ratings_user.csv` (or `--ratings`) | `Ratings.add` | no (the user's own ratings, local; back it up) |
 | `ratings_user.sqlite` (next to the ratings file) | `Ratings.add`, through `field/ratings_db.py`: a mirror of the file, see [Ratings database](#ratings-database) | no |

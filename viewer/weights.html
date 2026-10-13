@@ -555,8 +555,11 @@
     // ---- one frame's preview: the model under the sliders, its level, the withheld levels kept ----
     function preview(fr) {
       if (!fr.feats) return null;
-      return explainJS(fr.feats, state.T);
+      return shiftE(explainJS(fr.feats, state.T), shiftOf(fr));
     }
+    // Registered Green Detail: the stored p carries W x x_rel on its logit after the model (field/regdetail.py)
+    const shiftOf = fr => (fr.rgd && fr.rgd.state === 'registered' && fr.rgd.shift) || 0;
+    const shiftE = (e, s) => s ? Object.assign({}, e, { logit: e.logit + s, p: sg(e.logit + s) }) : e;
     function levelFor(fr, pv) {
       // a withheld frame (no edge tile, beyond the noise range) keeps its level; the sliders do not change it
       if (fr.rank_only) return fr.level || 'nodata';
@@ -678,6 +681,7 @@
       $('stripnote').innerHTML = `Bars: P(sharp) under the sliders, coloured by level; white tick: the fitted model's p; dashed lines: the level cuts. Lower bars: the frame's edge-width blur disc (4 sigma of the RAW Edge Width, px, log scale) against the Blur Scale limits of the selected frame (Sharp ${eff[0].toFixed(1)}, Slight ${eff[1].toFixed(1)}, Soft ${eff[2].toFixed(1)} px, the limits ${D.limits.join(' / ')} with the Airy width of its aperture added). Pale bars: the level is withheld (no crisp edge or beyond the calibrated noise); p is the burst-rank p.`;
     }
 
+    const RGD_TIP = 'Registered Green Detail: the burst frames are registered on the reference and their Green Detail is compared across the burst. x_rel = ln(Green Detail + 0.1) minus the burst median, limited to -2..+1; the logit moves by 2.19 x x_rel after the model terms. The sliders do not change it.';
     function termTable(fr) {
       const pv = preview(fr), ft = fr.fitted;
       if (!pv) return `<div class="note">This frame has no model inputs: ${esc(fr.why || 'no RAW reading')}.</div>`;
@@ -692,9 +696,13 @@
         const f0 = ft.terms[i];
         mk(esc(INPUT_NAME[t.name] || t.name), t.missing ? '<span class="warn" title="missing: the fit median is used">missing</span>' : fx(t.value, 4), fx(t.z, 2) + (t.clip ? ' (clip)' : ''), fx(f0.w, 3), fx(t.w, 3), fx(f0.term), fx(t.term), 'effective weight w + w\' Ln of the fitted model, and with the sliders; term = weight x z');
       });
+      const g = fr.rgd;
+      if (g && g.state === 'registered') mk('Registered Green Detail', `x_rel ${fx(g.x_rel, 2)}`, '', '', fx(g.w, 2), fx(g.shift), fx(g.shift), RGD_TIP + (g.ref ? ' This frame is the burst reference.' : '') + (g.gd_z == null ? ' No Green Detail reading for this frame.' : ' Green Detail ' + fx(g.gd_z, 2) + '.'));
+      else if (g) mk('Registered Green Detail', '', '', '', '', '0', '0', RGD_TIP);
       rows.push(`<tr class="tot"><td>Logit</td><td></td><td></td><td></td><td></td><td>${fx(ft.logit)}</td><td>${fx(pv.logit)}</td><td class="${cl(pv.logit - ft.logit)}">${sgn(pv.logit - ft.logit)}</td></tr>`);
       rows.push(`<tr class="tot"><td>P(sharp)</td><td></td><td></td><td></td><td></td><td>${fx(ft.p)}</td><td>${fx(pv.p)}</td><td class="${cl(pv.p - ft.p)}">${sgn(pv.p - ft.p)}</td></tr>`);
-      return `<table><tr><th>Input</th><th>raw value</th><th>z</th><th>fitted weight</th><th>weight now</th><th>fitted term</th><th>term now</th><th>change</th></tr>${rows.join('')}</table>`;
+      const gn = g && g.state !== 'registered' ? `<div class="note" title="${esc(RGD_TIP)}">Registered Green Detail: ${g.state === 'off' ? 'off' : g.state === 'pending' ? 'pending' : 'not registered'}, ${esc(g.why)}. The p is the model p.</div>` : '';
+      return `<table><tr><th>Input</th><th>raw value</th><th>z</th><th>fitted weight</th><th>weight now</th><th>fitted term</th><th>term now</th><th>change</th></tr>${rows.join('')}</table>${gn}`;
     }
 
     function pAxis(fr, pv) {
@@ -784,6 +792,7 @@
     async function loadView() {
       const D = await api('/api/weightsview?p=' + encodeURIComponent(PATH) + '&rmode=' + state.rmode);
       state.data = D; C = D.consts;
+      D.frames.forEach(fr => { const s = shiftOf(fr); if (s && fr.fitted) { fr.fitted0 = fr.fitted; fr.fitted = shiftE(fr.fitted, s); } });
       C.consts_ranges = C.ranges;
       return D;
     }
@@ -792,7 +801,7 @@
       let worst = 0, n = 0, bad = '';
       state.data.frames.forEach(fr => {
         if (!fr.fitted || !fr.feats) return;
-        const e = explainJS(fr.feats, null), d = Math.abs(e.p - fr.fitted.p), dl = Math.abs(e.logit - fr.fitted.logit);
+        const e = shiftE(explainJS(fr.feats, null), shiftOf(fr)), d = Math.abs(e.p - fr.fitted.p), dl = Math.abs(e.logit - fr.fitted.logit);
         n++; worst = Math.max(worst, d);
         if (d > 1e-12 || dl > 1e-9 || e.model !== fr.fitted.model) bad = fr.file;
       });

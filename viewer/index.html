@@ -5785,7 +5785,9 @@
         if (tip !== this.lastTip) { this.lastTip = tip; if (TIP.tgt === el) tipShow(el); }
       },
     };
-    const busy = st => st.state === 'running' || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
+    // Burst Registration (pass 2): waiting (the box passes still run) or running, once the folder is done
+    const rgdBusy = st => st.state === 'done' && !!st.rgd && (st.rgd.state === 'waiting' || st.rgd.state === 'running');
+    const busy = st => st.state === 'running' || reboxing(st) || rgdBusy(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
     // the weight set in force (id, apply, cuts) as one string. The Weights page is another page, so a change made there
     // reaches this tab only through /api/status: fuWatch spots it and keeps polling until the folder is re-scored
     const fuKey = st => st.fusion ? (st.fusion.active || '') + '|' + (st.fusion.apply ? 1 : 0) + '|' + (st.levels || []).join(',') : '';
@@ -5824,7 +5826,7 @@
         setBmeter(st.bmeter); setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         progress(st);
         fwSetBadge(!!st.fusion?.active); fwSettle(st); fuWatch(st);
-        const settled = st.state !== 'running' && !reboxing(st);
+        const settled = st.state !== 'running' && !reboxing(st) && !rgdBusy(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
           S.tDelta = Date.now();
           try {
@@ -5842,6 +5844,9 @@
       const b = st.box || {};
       if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
       else act.clear('rebox');
+      const g = st.rgd || {};
+      if (g.state === 'running' && g.total > 0) act.set('rgd', `registering bursts ${g.done}/${g.total}`, g.done / Math.max(1, g.total), 6);
+      else act.clear('rgd');
       const d = st.det || {};
       const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, MAGPIE_DETECTOR=off or MAGPIE_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
         : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
@@ -10548,9 +10553,14 @@
       let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> ${lvLevelChip(m.p, LV_P_MERGED)}${gatedBadge}<span class="dim">${m.model === 'main' ? (m.mine ? 'RAW · my weights' : 'RAW') : 'JPEG only (no RAW reading)'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
       if (m.noise?.clipped === 'high') h += `<div class="note" title="${esc(extrapTip({ rb_noise_sigma: m.noise.value }))}">Extrapolated: the measured RAW noise σ ${lvF(m.noise.value, 2)} is above the noise the Fusion Score was fitted on (≤ ${lvF(S.noiseMax, 1)}); the model reads it at that limit.</div>`;
-      h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}` +
+      const g = m.rgd;
+      const rgdTip = 'Registered Green Detail: the burst\'s frames are registered on the reference frame and their Green Detail (the green-plane detail of the aligned frame, a RAW reading) is compared across the burst. x_rel = ln(Green Detail + 0.1) minus the burst median, limited to -2..+1; the logit moves by 2.19 x x_rel. A frame that is not registered, or a burst with fewer than 2 registered frames, keeps the model p.';
+      const rgdRow = !g ? '' : g.state === 'registered'
+        ? `<tr title="${esc(rgdTip)}"><td>Registered Green Detail</td><td class="r">x_rel ${lvF(g.x_rel, 2)}</td><td class="r">${lvF(g.shift, 2)}</td><td>${g.gd_z == null ? 'no reading' : 'Green Detail ' + lvF(g.gd_z, 2)}${g.ref ? ' · reference frame' : ''}</td></tr>`
+        : `<tr title="${esc(rgdTip)}"><td>Registered Green Detail</td><td></td><td class="r">0</td><td class="dim">${g.state === 'off' ? 'off: ' : g.state === 'pending' ? 'pending: ' : 'not registered: '}${esc(g.why)}</td></tr>`;
+      h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}${rgdRow}` +
         `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr></table>` +
-        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median.</div>`;
+        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median.${g && g.shift ? ` Model p before the Registered Green Detail step: ${lvF(m.p_base, 3)}.` : ''}</div>`;
       if (rawGated && fin(m.raw?.lum_r2post)) {
         h += `<div class="dim">Edge-gated RAW detail: r<sub>2post</sub> <b>${lvF(m.raw.lum_r2post, 3)}</b> · edge coverage γ <b>${cov}%</b>${m.raw.raw_mask_px ? ` (${m.raw.raw_mask_px} mask px)` : ''}.</div>`;
       }
