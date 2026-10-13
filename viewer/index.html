@@ -2415,7 +2415,7 @@
       border-top: 1px solid var(--edge);
     }
 
-    #lineup .lub > div {
+    #lineup .lub>div {
       flex: 1 1 0;
       max-width: 40px;
       position: relative;
@@ -2423,19 +2423,19 @@
       background: rgba(255, 255, 255, .04);
     }
 
-    #lineup .lub > div > i {
+    #lineup .lub>div>i {
       position: absolute;
       left: 0;
       right: 0;
       border-radius: 1px;
     }
 
-    #lineup .lub > div.cur {
+    #lineup .lub>div.cur {
       outline: 2px solid #fff;
       outline-offset: 0;
     }
 
-    #lineup .lub > div.ref::after {
+    #lineup .lub>div.ref::after {
       content: '';
       position: absolute;
       left: 50%;
@@ -2447,7 +2447,7 @@
       background: #fff;
     }
 
-    #lineup .lub > div.un {
+    #lineup .lub>div.un {
       background: repeating-linear-gradient(45deg, #5d5f66 0 3px, #3b3c41 3px 6px);
     }
 
@@ -5048,7 +5048,7 @@
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
-        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared. [ and ] choose the partner, Esc leaves"><svg
+        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Esc leaves"><svg
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
@@ -5253,7 +5253,8 @@
       title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-lineup" class="vonly"
-      title="Burst lineup (Shift+G): the aligned crops of the burst flipped in place, with each frame's shift against the reference">Burst lineup</button>
+      title="Burst lineup (Shift+G): the aligned crops of the burst flipped in place, with each frame's shift against the reference">Burst
+      lineup</button>
     <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
     <button id="t-exif" class="vonly"
       title="EXIF readout (E): cycle the settings shown on the image; in Split Compare both frames show it">EXIF</button>
@@ -12609,6 +12610,7 @@
       if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
       else { CMP.bmp = null; CMP.bmpUrl = null; CMP.tok++; CMP.fullFor = null; CMP.loading = null; act.clear('cmp'); Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }
       cmpPaint();
+      infoCard(S.mode === 'view' ? vFrame() : null);   // the main card gives way to the halves' cards while compare is on, and returns when it ends
     }
     function cmpPartner(d) {
       const cur = S.view[S.sel]?.file; if (!cur || S.view.length < 2) return;
