@@ -548,7 +548,7 @@
     const lg = p => Math.log(p / (1 - p)), sg = x => 1 / (1 + Math.exp(-x));
     const freshT = () => ({ b: C.band_centres.map(() => 0), w: {}, c: 0, n: 0, h: 0, cuts: null });
     const cutsOf = T => T.cuts || C.levels;
-    const PRESETS = [['Lenient', [0.67, 0.34, 0.10], 'The shipped cuts (merged11): sharp 0.67, likely 0.34, unsure 0.10'], ['Proposed', [0.75, 0.45, 0.10], 'Eagle\'s proposed default: sharp 0.75, likely 0.45, unsure 0.10 (a proposal, not the shipped default)'], ['Strict', [0.82, 0.45, 0.10], 'Strict: sharp 0.82, likely 0.45, unsure 0.10 (the v2 Sharp limit calibrates to about 0.84)']];
+    const PRESETS = [['Strict', [0.82, 0.45, 0.10], 'The shipped cuts (merged11s): sharp 0.82, likely 0.45, unsure 0.10'], ['Lenient', [0.75, 0.45, 0.10], 'Lenient: sharp 0.75, likely 0.45, unsure 0.10 (more frames reach Sharp)'], ['Previous', [0.67, 0.34, 0.10], 'The cuts of merged11 and before: sharp 0.67, likely 0.34, unsure 0.10']];
     const CUTR = [[0.60, 0.95, 'Sharp cut', 'p at or above: Sharp'], [0.25, 0.60, 'Likely cut', 'p at or above: Likely (Slight)'], [0.05, 0.25, 'Unsure cut', 'p at or above: Unsure, below: Soft']];
     const isFitted = T => T.b.every(v => !v) && !Object.values(T.w).some(v => v) && !T.c && !T.n && !T.h && !T.cuts;
 
@@ -633,7 +633,7 @@
       });
       const cu = cutsOf(T);
       const n = $('cutsnote');
-      if (n) n.textContent = `Cuts sharp / likely / unsure: ${cu.map(v => v.toFixed(2)).join(' / ')} (fitted ${C.levels.map(v => v.toFixed(2)).join(' / ')}). They set the AF box levels only. Veto (min of AF box and Subject) and a changed Noise Ceiling are not part of a set yet.`;
+      if (n) n.textContent = `Cuts sharp / likely / unsure: ${cu.map(v => v.toFixed(2)).join(' / ')} (fitted ${C.levels.map(v => v.toFixed(2)).join(' / ')}). They set the AF box levels only. Veto (min of AF box and Subject) and a changed Noise Ceiling are not part of a set yet. Approx., from your Pair Rating picks, the median edge-width blur at the shipped cuts: Sharp 0.82 about 2.4 px, Likely 0.45 about 3.1 px, Unsure 0.10 about 4.1 px.`;
     }
     function loadSet(s) {
       const T = freshT();
