@@ -345,6 +345,11 @@ for _s in SOURCES:
     ]
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
+# Burst Registration (field/regdetail.py): the Green Detail z of the frame, its burst-relative term x_rel, whether it was
+# registered ('' pending), whether it is the burst's reference, why not, and mg_p / mg_rank before the term
+FRAME_COLS += [
+    c for c in ('gd_z', 'gd_rel', 'rgd_ok', 'rgd_ref', 'rgd_why', 'mg_p_base', 'mg_rank_base') if c not in FRAME_COLS
+]
 
 
 def set_occ_reject(on):
@@ -2296,6 +2301,7 @@ class Store:
                 t_score=0.0,
                 score_lock=threading.Lock(),
                 box=dict(state='waiting', done=0, total=0),
+                rgd=dict(state='waiting', done=0, total=0),
             )
             self.folders[d] = st
         st['thread'] = threading.Thread(target=self._run, args=(d, st), daemon=True)
@@ -2529,6 +2535,7 @@ class Store:
                         t_save = time.time()
                 st['phase'] = ''
                 self.save()
+            self._rgd_load(d, st)  # the registrations of an earlier run: scored in at once, nothing decoded
             self._score(st)
             stale = self._stale(st)
             st['box'] = dict(state='running' if stale else 'done', done=0, total=len(stale))
@@ -2553,6 +2560,123 @@ class Store:
             traceback.print_exc()
         self._blur_fill(d, st)
         self._refresh(d, st, stale)
+        try:
+            self._rgd_pass(d, st)
+        except Exception:
+            traceback.print_exc()
+            st['rgd']['state'] = 'error'  # the page stops waiting for it
+
+    # ---- pass 2: Burst Registration (field/regdetail.py), after the first pass and the box passes ----
+    def _rgd_cache(self, d):
+        """the folder's burst cache: regdetail-<hash of the folder path>.json in the state folder, so that pruning by one
+        folder's files never drops another folder's bursts"""
+        h = hashlib.sha1(os.path.abspath(d).encode()).hexdigest()[:12]
+        return regdetail.Cache(os.path.join(CACHE_DIR, regdetail.CACHE_FILE.replace('.json', f'-{h}.json')))
+
+    def _rgd_load(self, d, st):
+        """read the folder's burst cache, drop what the folder no longer holds, put the registrations into self.rgd (the
+        next scoring applies them). Nothing is decoded; a missing file or MAGPIE_RGD=0 does nothing"""
+        st['rgd'] = dict(state='off' if not regdetail.enabled() else 'waiting', done=0, total=0)
+        if not regdetail.enabled():
+            return
+        try:
+            sigs = [regdetail.file_sig(p) for p in st['paths']]
+        except OSError:
+            return
+        cache = self._rgd_cache(d)
+        if not cache.load():
+            return
+        cache.prune(set(sigs))
+        with self.lock:  # the keys are those of the scored rows (dir, file), which a moved folder keeps from before
+            keys = {
+                (self.cache[s]['dir'], self.cache[s]['file']): g
+                for s, g in zip(st['sigs_now'], sigs)
+                if s in self.cache and 'dir' in self.cache[s] and 'file' in self.cache[s]
+            }
+        self.rgd.update(cache.registrations(keys))
+        st['rgd_cache'] = cache
+
+    def _rgd_pass(self, d, st):
+        """pass 2: Burst Registration of the folder's bursts on the box pool, after the first pass, the backfill, the blur
+        fill and the re-analysis (the boxes and the base mg_p that picks each burst's reference are final). The scored
+        table is rebuilt from the cached rows (the page's frames carry no box centre or noise line); a burst that the cache
+        holds complete costs nothing, a grown burst registers only its new frames, a removed reference plans the burst
+        again (regdetail.pass_jobs). Each finished burst goes into self.rgd and marks the folder for re-scoring, so mg_p,
+        the levels and the rank move while the pass runs; the cache is saved every SAVE_EVERY s and at the end.
+        st['rgd'] = dict(state, done, total) in bursts is what /api/status shows; MAGPIE_RGD=0 skips the pass"""
+        if not regdetail.enabled() or self.closing or st.get('cancel'):
+            st['rgd']['state'] = 'off' if not regdetail.enabled() else 'cancelled'
+            return
+        rg = st['rgd'] = dict(state='running', done=0, total=0)
+        try:
+            sigs = [regdetail.file_sig(p) for p in st['paths']]
+        except OSError:
+            rg['state'] = 'done'
+            return
+        with self.lock:
+            rows = [dict(self.cache[s]) for s in st['sigs_now'] if s in self.cache]
+        rows = [r for r in rows if 'error' not in r]
+        if not rows:
+            rg['state'] = 'done'
+            return
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            df = pd.DataFrame(rows)
+            for c, v in NOBOX_COLS.items():
+                if c not in df.columns:
+                    df[c] = v
+            fr = B.analyse(df)
+            uw = FUSION.active() if FUSION else None
+            rawgate.score_frames(fr, uw[1] if uw else None)  # the base mg_p, no burst term: it picks the references
+        sig_of = {os.path.abspath(p): g for p, g in zip(st['paths'], sigs)}
+        fsigs = [sig_of.get(os.path.abspath(p)) for p in fr['path']]
+        keep = [i for i, g in enumerate(fsigs) if g is not None]
+        fr, fsigs = fr.iloc[keep].reset_index(drop=True), [fsigs[i] for i in keep]
+        cache = st.pop('rgd_cache', None)
+        if cache is None:
+            cache = self._rgd_cache(d)
+            cache.load()
+        cache.prune(set(sigs))
+        jobs = regdetail.pass_jobs(fr, cache, fsigs)
+        keys = {k: g for k, g in zip(zip(fr['dir'], fr['file']), fsigs)}
+        rg['total'] = len(jobs)
+        if not jobs:
+            cache.save()
+            self.rgd.update(cache.registrations(keys))
+            rg['state'] = 'done'
+            st['dirty'] = True
+            return
+        n = sum(len(j['todo']) + (j['ref'] is None) for j in jobs)
+        print(f'{d}: registering {len(jobs)} bursts ({n} tasks)', file=sys.stderr)
+        t0 = t_save = time.time()
+        pool = self._box_pool()
+        try:
+            for j in regdetail.run_pass(
+                pool, jobs, cache, self.jobs + 2, cancelled=lambda: self.closing or st.get('cancel')
+            ):
+                rg['done'] += 1
+                self.rgd.update(cache.registrations(keys))
+                st['dirty'] = True
+                if time.time() - t_save > SAVE_EVERY:
+                    cache.save()
+                    t_save = time.time()
+        except CancelledError:
+            cache.save()
+            rg['state'] = 'cancelled'
+            return
+        except Exception:
+            cache.save()
+            rg['state'] = 'error'
+            raise
+        cache.prune(set(sigs))
+        cache.save()
+        self.rgd.update(cache.registrations(keys))
+        rg['state'] = 'done'
+        st['dirty'] = True
+        bad = [j for j in jobs if j['plan'] and 'error' in j['plan']]
+        for j in bad[:5]:
+            print(f"error: burst {j['burst']}: {j['plan']['error']}", file=sys.stderr)
+        print(f'{d}: Burst Registration {len(jobs)} bursts in {time.time() - t0:.1f} s', file=sys.stderr)
 
     # ---- re-analyse cached rows of a removed box backend or an older library model in the background ----
     def _stale(self, st):
@@ -4270,6 +4394,7 @@ class H(BaseHTTPRequestHandler):
                     box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                out['rgd'] = dict(st.get('rgd') or dict(state='off', done=0, total=0))  # pass 2, in bursts
                 bf = st.get('blurfill')
                 out['bmeter'] = dict(
                     on=blurmeter.ENABLED, fill=(bf['total'] - bf['done']) if bf else 0, total=bf['total'] if bf else 0

@@ -399,10 +399,18 @@ def entry_of(res, ab):
     )
 
 
+def _one_thread():
+    """set rawcrop.THREADS to 1 in this process (a pool task decodes with one crxfast thread; the pool fills the cores)
+    -> the value it had, for the caller to put back: the viewer's box pool also serves other passes"""
+    old, rawcrop.THREADS = rawcrop.THREADS, 1
+    return old
+
+
 def plan_task(specs, ref=None):
     """pool task: the plan of one burst (plan_burst on the frames of specs, see frame_dict). ref: index of a reference kept
     from an earlier pass, else the best p. Returns the plan (with plan['entry'], the reference's own cache entry), None
     when the burst has no candidate, or dict(error=text) when it fails"""
+    old = _one_thread()
     try:
         frames = [frame_dict(sp, measure=False) for sp in specs]
         k = pick_ref(frames) if ref is None else ref
@@ -414,15 +422,20 @@ def plan_task(specs, ref=None):
         return plan
     except Exception as e:  # the burst keeps no entry, the Fusion Score alone
         return dict(error=f'{type(e).__name__}: {e}')
+    finally:
+        rawcrop.THREADS = old
 
 
 def frame_task(plan, spec):
     """pool task: register one frame against a plan and read its Green Detail -> its cache entry (ok 0 and the error as
     why when the frame cannot be read)"""
+    old = _one_thread()
     try:
         return entry_of(register_frame(plan, frame_dict(spec)), spec[1])
     except Exception as e:
         return entry_of(dict(ok=0, why=f'error: {type(e).__name__}: {e}'), spec[1])
+    finally:
+        rawcrop.THREADS = old
 
 
 def pass_jobs(fr, cache, sigs):

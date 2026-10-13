@@ -5785,7 +5785,9 @@
         if (tip !== this.lastTip) { this.lastTip = tip; if (TIP.tgt === el) tipShow(el); }
       },
     };
-    const busy = st => st.state === 'running' || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
+    // Burst Registration (pass 2): waiting (the box passes still run) or running, once the folder is done
+    const rgdBusy = st => st.state === 'done' && !!st.rgd && (st.rgd.state === 'waiting' || st.rgd.state === 'running');
+    const busy = st => st.state === 'running' || reboxing(st) || rgdBusy(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
     // the weight set in force (id, apply, cuts) as one string. The Weights page is another page, so a change made there
     // reaches this tab only through /api/status: fuWatch spots it and keeps polling until the folder is re-scored
     const fuKey = st => st.fusion ? (st.fusion.active || '') + '|' + (st.fusion.apply ? 1 : 0) + '|' + (st.levels || []).join(',') : '';
@@ -5824,7 +5826,7 @@
         setBmeter(st.bmeter); setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         progress(st);
         fwSetBadge(!!st.fusion?.active); fwSettle(st); fuWatch(st);
-        const settled = st.state !== 'running' && !reboxing(st);
+        const settled = st.state !== 'running' && !reboxing(st) && !rgdBusy(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
           S.tDelta = Date.now();
           try {
@@ -5842,6 +5844,9 @@
       const b = st.box || {};
       if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
       else act.clear('rebox');
+      const g = st.rgd || {};
+      if (g.state === 'running' && g.total > 0) act.set('rgd', `registering bursts ${g.done}/${g.total}`, g.done / Math.max(1, g.total), 6);
+      else act.clear('rgd');
       const d = st.det || {};
       const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, MAGPIE_DETECTOR=off or MAGPIE_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
         : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
