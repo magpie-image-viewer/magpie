@@ -36,6 +36,7 @@ def main():
     frames = fol.get('frames') or fol.get('rows') or []
     mgp = {os.path.basename(str(f.get('file') or f.get('path'))): f.get('mg_p') for f in frames}
     bad, worst = 0, 0.0
+    models = set()  # the footer's model text of every blind reply: one text, scored frame or not
     for name in sorted(mgp):
         p = os.path.join(a.dir, name)
         out = get(f'{a.url}/api/libview/rows?p={q(p)}')
@@ -67,6 +68,7 @@ def main():
         ) == sorted(
             (r['id'], r['name'], str(r['area']), r['state'] if r['group'] == 'map' else '') for r in out['rows']
         )
+        models.add((bl['status']['model']['short'], bl['status']['model']['detail']))
         blind_ok = not leak and keep and all(bl[k] is None for k in ('p', 'level', 'logit'))
         ok = (d is None or d < TOL_SUM) and (dp is None or dp < TOL_P) and inside and srt and blind_ok
         worst = max(worst, d or 0.0)
@@ -80,6 +82,9 @@ def main():
             for tag, o in (('', out), ('-blind', bl)):
                 with open(os.path.join(a.save, f'{name}{tag}.json'), 'w') as f:
                     json.dump(o, f, indent=1)
+    if len(models) > 1:
+        print('blind footer model text differs between frames:', sorted(models))
+        bad += 1
     print('worst sum-diff', worst, 'failures', bad)
     return 1 if bad else 0
 
