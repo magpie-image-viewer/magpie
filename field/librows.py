@@ -220,15 +220,20 @@ def map_value(rid, v):
 
 
 def _blind(row):
-    """a row with the readings that hint at the level removed (names, ids, areas, states and the rules' states stay)"""
+    """a row with the readings that hint at the level removed (names, ids and areas stay)"""
     for k in ('weight', 'contrib', 'value', 'z'):
         row[k] = None
     row['value_txt'] = ''
     if 'bar' in row:
         row['bar'] = None
     row['weight_why'] = None
-    if row['group'] == 'rule':
-        row['why'] = BLIND_WHY
+    if row['group'] in (
+        'term',
+        'rule',
+    ):  # the state, the reason and the badge would show which rows fired, scored or are off
+        row['state'] = None
+        row['why'] = ''
+        row['badge'] = None
     if 'parts' in row:
         row['parts'] = [dict(name=p['name']) for p in row['parts']]
     return row
@@ -470,7 +475,8 @@ def build(
         )
     rows.append(bl)
     # sorted by weight at the frame's noise, the off rows (no weight) last
-    rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
+    if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
+        rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
     sn = _num(feats.get('rb_sn'))
     ceil = merged.noise_max()
     rows.append(
@@ -490,7 +496,7 @@ def build(
             else (
                 'above the ceiling, but an edge tile is measurable: scored' if over else 'noise within the fitted range'
             ),
-            badge='above ceiling, edges measurable' if (over and not noedge and single) else None,
+            badge='above, edges ok' if (over and not noedge and single) else None,
             area=A('raw_box') or A('box'),
             layer=None,
         )
