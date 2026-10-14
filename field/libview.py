@@ -468,6 +468,10 @@ def _alias_tiles(res):
         ab = res.get('af_box')
         if not r_row.get('af_boxes') and ab:
             r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
+        a, _ = rawgate.noise_of(r_row)  # the Frame Noise chain, never the raw own estimate
+        if not (math.isfinite(a) and a > 0):
+            res['alias'] = None
+            return None
         rd = rawgate._noise_read(p_raw, r_row)
         inf = rd['inf']
         W, H = inf['sensor']
@@ -483,7 +487,7 @@ def _alias_tiles(res):
         x0, y0 = max(0, x0) & ~1, max(0, y0) & ~1
         x1, y1 = min(W, x1), min(H, y1)
         mosaic = rawcrop.sensor(p_raw, x0, y0, x1, y1)
-        out = aliasmap.tiles(mosaic, inf['ph'], (x0, y0), inf['black'], rd['est']['a'], rd['obv'], inf['white'])
+        out = aliasmap.tiles(mosaic, inf['ph'], (x0, y0), inf['black'], a, rd['obv'], inf['white'])
     except (rawgate.Unavailable, rawcrop.Unavailable):
         return None
     if out is not None:
@@ -556,14 +560,16 @@ def _layer_src(res, name):
                     ab = res.get('af_box')
                     if not r_row.get('af_boxes') and ab:
                         r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
-                    rd = rawgate._noise_read(p_raw, r_row)
-                    inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
-                    sx0, sy0, sx1, sy1 = rd['window']
-                    levels = rawgate.detect_edge_mask(
-                        win, inf['ph'], (sx0, sy0), est['a'], obv, inf['black'], return_levels=True
-                    )
-                    res['raw_mask'] = levels
-                    res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
+                    a, _ = rawgate.noise_of(r_row)  # the Frame Noise chain; no slope, no layer
+                    if math.isfinite(a) and a > 0:
+                        rd = rawgate._noise_read(p_raw, r_row)
+                        inf, obv, win = rd['inf'], rd['obv'], rd['win']
+                        sx0, sy0, sx1, sy1 = rd['window']
+                        levels = rawgate.detect_edge_mask(
+                            win, inf['ph'], (sx0, sy0), a, obv, inf['black'], return_levels=True
+                        )
+                        res['raw_mask'] = levels
+                        res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
                 except Exception:
                     levels = None
         if levels is not None:
