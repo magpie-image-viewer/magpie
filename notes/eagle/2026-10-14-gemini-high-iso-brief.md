@@ -356,6 +356,15 @@ Rules for the content:
 - Do not present results on JPEG benchmarks (CUHK, SmartBlur, and so on) as evidence for RAW at high ISO.
 - Do not invent a number to fill a gap. "Unknown" is a useful answer.
 
+## 8b. Extra question: shot-noise slope on C-RAW (Alias Map)
+
+A per-tile test for detail beyond the green Nyquist limit compares the two green planes of a Bayer RAW: D = G1 - G2
+shifted by half a plane pixel, z = sum(D^2 - var_D) / sqrt(2 S sum v^2) per 256-px tile, noise v = a m + b with a from
+the frame's own shot-noise fit and b from the masked black strip. On Canon C-RAW (lossy wavelet) at ISO 640 the per-plane
+noise of dark tiles is 0.66 - 0.69 of a m + b and that of bright tiles is linear with a slope 15 % above the median of
+other frames of the same ISO; a 10 % variance error moves z by about 1. How should a per-frame shot-noise slope be
+estimated on C-RAW so that it stays within 5 % of the true slope when the frame's flat areas are mostly dark?
+
 ## 9. Glossary
 
 - Plane px: one sample of a Bayer plane = 2 sensor px. Sensor px: one photosite pitch (4.39 um).

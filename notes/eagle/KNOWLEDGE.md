@@ -742,6 +742,17 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   - The real false-tile rate rises with luminance: 0.0019 to 0.0255 by quintile on soft ISO >= 6400 frames, against
     the nominal 0.002.
     - Proposed: a per-frame k(m) calibration on low-S1 tiles, or a rule that requires a certain 8-neighbour.
+  - Bright defocused background lit (eagle 2026-10-14, `notes/eagle/2026-10-14-alias-map-bright-background.md`; one
+    frame, user's report, **human** observation that the background is out of focus): R5 Mark II, ISO 640, C-RAW.
+    - Cause: the Library View passes the frame's raw Frame Noise a (0.608, rel. se 0.46, rejected by `own_ok`) to
+      `aliasmap.tiles` (`libview._alias_tiles`), not the resolved a. True slope from flat-tile per-plane Laplacian
+      noise: 1.70 (G1, G2 alike); park1 ISO 640 pool 1.48 (6 frames).
+    - With a 0.608: 71 % of 3844 tiles drawn, bench back 95 %. With 1.48: 18 % / 12 %. With 1.70: 14 % / 0 %; the
+      rest sit on the in-focus light feathers.
+    - Blur test (sigma 3 sensor px + model noise): z >= 3 in 0.5-3 % of tiles; smooth-scene residual in D 1-4.5 % of
+      the noise variance (G1/G2 gain, shift and 7x7 leakage together). True alias on the bench refuted.
+    - C-RAW ISO 640 dark tiles: per-plane noise 0.66-0.69 of a m + b (Dark Strip b); flat-fit intercept b' 78 vs 202.
+    - Sensitivity: about 1 z unit per 10 % noise-model error on a 256-px tile.
 
 ## 5q. Small neural network for blur (eagle 2026-10-14, design only; `notes/2026-10-14-nn-sharpness-design.md`)
 
