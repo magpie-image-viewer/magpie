@@ -1,0 +1,507 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
+its weight at the frame's noise, its contribution to the Fusion Score's logit, its state and the image area it evaluates
+(display only: no version bump, nothing here feeds a score). Three families: the score terms (AF Box Edges, RAW Detail, RAW
+Edge Width, RAW Noise, Green Detail, Band Ladder), the rules that withhold a score (Noise Ceiling, No-Edge Rule) and the
+display maps (Band Detail, Texture Map, Alias Map, Defocus Map, Noise Map: the area and the Library View layer id only, no pixels).
+
+Contract: the contributions of the term rows plus the reply's bias are the reply's logit to rounding (a Fusion Score with the
+Registered Green Detail and Band Ladder shifts included), so the page can draw the sum. The reply's p is the same logistic as
+the scored row's mg_p. Areas are rectangles {x, y, w, h} in the frame's embedded-JPEG pixels, unrotated: the frame of the AF
+boxes (af_boxes) and of the Library View's region / box / img; sensor px = image px + (crop_left, crop_top) of the reply.
+
+Everything here is pure (the caller in af_viewer.py gathers the frame's rows, the RAW features, the registration and the image
+geometry), so field/ stays free of the server's state."""
+
+import math
+
+from field import bandladder, cppmodel, defocusview, libview, merged, rawcrop, rawfeat, rawgate, regdetail
+
+EDGE_ZONE_MARGIN = (
+    16  # sensor px the RAW Edge Width zone lies inside the RAW Detail window (rawedge.ZONE_MARGIN half px)
+)
+ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Band Ladder zone side (288)
+LAYER_OF = dict(
+    band='band', tex='tex2', alias='alias', grain='grain', defocus='defocus'
+)  # map row id -> Library View layer id
+BLUR_MIN_TILES = 3  # fewer rated tiles: the value is too noisy to name a level (the page's BLUR_MIN_TILES)
+BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
+
+
+def _num(v):
+    """float of v, or None when missing / not finite"""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _rect(x0, y0, x1, y1, W=None, H=None):
+    """the area dict of the corners (image px), clipped to the W x H image when it is known; None when empty"""
+    x0, y0 = max(0, int(math.floor(x0))), max(0, int(math.floor(y0)))
+    x1, y1 = int(math.ceil(x1)), int(math.ceil(y1))
+    if W is not None:
+        x1, y1 = min(int(W), x1), min(int(H), y1)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return dict(kind='rect', x=x0, y=y0, w=x1 - x0, h=y1 - y0)
+
+
+def regions(box, geom):
+    """the evaluated areas of an AF box (x0, y0, x1, y1, image px) as dict(box, raw_box, shrink, window, edge, crop, defocus), each an area dict or
+    None. geom: dict(img (W, H) or None, crop (left, top, W, H) or None, sensor (W, H) or None). box: the AF box as measured. raw_box:
+    the RAW Box (rawgate.box_region: the box clipped to the image, measured on the Scoring Tone grey). shrink: the sensor window
+    the Box Shrink decodes for that box (rawcrop.shrink_box, with the demosaic pad and the shrink margin). window: the RAW
+    Detail window (rawfeat.box_window: the box plus MARGIN, the pixels the RAW Detail sums read). edge: the RAW Edge Width zone
+    (the window less EDGE_ZONE_MARGIN px: about the box plus 16 px). crop: the Library View's crop of the AF box (libview.region:
+    the box plus the library's margin, which every library layer of the box mode covers). defocus: the Defocus View's region
+    (defocusview.region). Without geom['crop'] (a file that is not a CR3) only box, crop and defocus are given, on geom['img']"""
+    img, crop, sensor = geom.get('img'), geom.get('crop'), geom.get('sensor')
+    W, H = img if img else (None, None)
+    out = dict(box=_rect(*box, W, H), raw_box=None, shrink=None, window=None, edge=None, crop=None, defocus=None)
+    if img:
+        out['crop'] = _rect(*libview.region(box, W, H), W, H)
+        out['defocus'] = _rect(*defocusview.region(box, W, H), W, H)
+    if not (crop and sensor and img):
+        return out
+    cl, ct, cw, ch = crop
+    reg = rawgate.box_region(box, cw, ch)
+    if reg is not None:
+        Rd, ib, _ = reg
+        out['raw_box'] = _rect(*ib, W, H)
+        try:
+            sx0, sy0, sx1, sy1 = rawcrop.shrink_box(Rd, (cl, ct), sensor)
+            out['shrink'] = _rect(sx0 - cl, sy0 - ct, sx1 - cl, sy1 - ct, W, H)
+        except Exception:  # noqa: BLE001 - a display area only: a failing geometry leaves it out
+            out['shrink'] = None
+    (wx0, wy0, wx1, wy1), _ = rawfeat.box_window(box, cl, ct, sensor[0], sensor[1])
+    out['window'] = _rect(wx0 - cl, wy0 - ct, wx1 - cl, wy1 - ct, W, H)
+    m = EDGE_ZONE_MARGIN
+    out['edge'] = _rect(wx0 - cl + m, wy0 - ct + m, wx1 - cl - m, wy1 - ct - m, W, H)
+    return out
+
+
+def green_areas(reg, geom):
+    """(Green Detail crop area, Band Ladder zone area) of a frame's registration entry (reg: dict(x0, y0), the registered crop's
+    sensor origin, or None). The crop is regdetail.CROP sensor px square (the decode adds regdetail.MARGIN px around it for the
+    filters, cut after filtering); the zone is its middle ZONE_PX px. Both in image px, clipped; None without a registration"""
+    crop, img = geom.get('crop'), geom.get('img')
+    if not (reg and crop and img and _num(reg.get('x0')) is not None and _num(reg.get('y0')) is not None):
+        return None, None
+    ix, iy = reg['x0'] - crop[0], reg['y0'] - crop[1]
+    c = regdetail.CROP
+    k = (c - ZONE_PX) // 2
+    return _rect(ix, iy, ix + c, iy + c, *img), _rect(ix + k, iy + k, ix + k + ZONE_PX, iy + k + ZONE_PX, *img)
+
+
+def inputs(fr, row, rawf):
+    """the merged model's inputs of a frame (as libview.merged_view reads them) -> (features dict, raw_box bool); the features
+    carry fa_p, fa_tile75, rb_sn and, with rawf, the RAW pair and x_E. rawf: rawgate.stored() / libview.raw_for_view() or None"""
+    r = {**fr, **row}
+    if rawf and isinstance(rawf.get('rb'), dict):
+        r.update(rawf['rb'])
+    lp, _, tile, sn = cppmodel.scoring_box(r)
+    raw_box = cppmodel.has_raw_box(r)
+    f = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
+    if rawf:
+        f.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
+    return f, raw_box, r
+
+
+def _w_why(k, ex, L):
+    """one sentence on the effective weight of input k of an explain() dict ex at Ln L: shipped base w, slope w' x Ln, user factor"""
+    if ex['model'] == 'J5':
+        return f'{k}: fixed weight {ex_term(ex, k)["w"]:.3f} (the JPEG-only fallback has no noise slope and no user weights)'
+    base = next(t for t in merged.MAIN['terms'] if t[0] == k)
+    t = ex_term(ex, k)
+    w, wl = base[1], base[2]
+    uf = t['w'] / t['w0'] if t['w0'] else 1.0
+    return (
+        f"{k}: base w {w:.3f} + slope w' {wl:+.3f} x Ln {L:.2f} = {t['w0']:.3f}, user factor x{uf:.2f} = {t['w']:.3f}"
+    )
+
+
+def ex_term(ex, k):
+    """the term dict named k of an explain() result"""
+    return next(t for t in ex['terms'] if t['name'] == k)
+
+
+# the term rows of the main model: id, name, the inputs it holds
+TERMS = (
+    ('afbox', 'AF Box Edges', ('fa_p', 'fa_tile75'), 'raw_box'),
+    ('rawdetail', 'RAW Detail', ('lum_r2post', 'lum_z2_log10'), 'window'),
+    ('edgewidth', 'RAW Edge Width', ('x_E',), 'edge'),
+)
+
+
+def _term_row(rid, name, keys, ex, L, area, blind, off_why=None):
+    """the row of a group of inputs of the explain() dict ex: weight = the sum of the inputs' effective weights, contrib = the sum
+    of their contributions, z = contrib / weight (the weight-averaged z), value / value_txt the readings. off_why: the row is off
+    (no model term: the frame is scored by J5, or has no inputs), with that reason"""
+    if off_why or ex is None:
+        return dict(
+            id=rid,
+            name=name,
+            group='term',
+            weight=None,
+            weight_why=off_why,
+            contrib=None,
+            value=None,
+            value_txt='',
+            z=None,
+            state='off',
+            why=off_why,
+            area=area,
+            layer=None,
+        )
+    ts = [ex_term(ex, k) for k in keys]
+    w = sum(t['w'] for t in ts)
+    c = sum(t['term'] for t in ts)
+    miss = [t['name'] for t in ts if t['missing']]
+    clip = [t['name'] for t in ts if t['clip']]
+    why = (
+        'no reading for ' + ', '.join(miss) + ': the median stands in'
+        if miss
+        else ('z clipped at 6 for ' + ', '.join(clip) if clip else '')
+    )
+    txt = ' · '.join(f"{t['name']} {t['value']:.3g}" if t['value'] is not None else f"{t['name']} –" for t in ts)
+    return dict(
+        id=rid,
+        name=name,
+        group='term',
+        weight=w,
+        weight_why='; '.join(_w_why(k, ex, L) for k in keys),
+        contrib=c,
+        value=ts[0]['value'],
+        value_txt=txt,
+        z=c / w if w else None,
+        state='ok',
+        why=why,
+        area=area,
+        layer=None,
+        parts=[dict(name=t['name'], value=t['value'], w=t['w'], z=t['z'], contrib=t['term']) for t in ts],
+    )
+
+
+def _blind(row):
+    """a row with the readings that hint at the level removed (names, ids, areas, states and the rules' states stay)"""
+    for k in ('weight', 'contrib', 'value', 'z'):
+        row[k] = None
+    row['value_txt'] = ''
+    row['weight_why'] = None
+    if row['group'] == 'rule':
+        row['why'] = BLIND_WHY
+    if 'parts' in row:
+        row['parts'] = [dict(name=p['name']) for p in row['parts']]
+    return row
+
+
+def status_of(fr, bm=True):
+    """the footer of the page's Library numbers block on the server: dict(detector, motion, model), each dict(short, detail).
+    detector: the Subject Detector's finding on the frame; motion: the Blur Meter's reading (the box's, blur_* columns; bm False:
+    the page switched the Motion measurements off); model: the headline method and its input. Text follows libSect in viewer/index.html"""
+    cov = _num(fr.get('fa_s_cov'))
+    if fr.get('subj_box'):
+        det = dict(
+            short=f"found {_num(fr.get('fa_s_conf')) or 0:.2f}",
+            detail=(
+                f"found {_num(fr.get('fa_s_conf')) or 0:.2f} · outline edge fit σ25 {_num(fr.get('fa_s_bf25')) or math.nan:.2f} px "
+                f"({int(_num(fr.get('fa_s_bfn')) or 0)} pts) · boundary σ {_num(fr.get('fa_s_bb')) or math.nan:.2f} px · interior σ25 "
+                f"{_num(fr.get('fa_s_ob25')) or math.nan:.2f} px"
+                + (f' · {100 * cov:.0f} % of box on subject' if cov is not None else '')
+            ),
+        )
+    elif _num(fr.get('fa_s_conf')) == 0:
+        det = dict(short='none found', detail='no subject found near the box')
+    else:
+        det = dict(short='not run', detail='detector not run')
+    px = _num(fr.get('blur_px'))
+    if not bm:
+        mo = dict(short='disabled', detail='Disabled (Motion measurements are off in Settings, Experimental)')
+    elif px is None or not fr.get('blur_lvl'):
+        mo = dict(short='–', detail='no Blur Meter reading')
+    else:
+        tiles = int(_num(fr.get('blur_tiles')) or 0)
+        meas, mx = _num(fr.get('blur_meas')), _num(fr.get('blur_max'))
+        capped = meas is not None and meas > px
+        sat = not capped and mx is not None and px >= mx
+        exp = _num(fr.get('exp_s'))
+        lvl = 'unsure' if tiles < BLUR_MIN_TILES else str(fr.get('blur_lvl'))
+        mo = dict(
+            short=lvl,
+            detail=(
+                f"{lvl} · {'≥ ' if sat else '≤ ' if capped else ''}{px:.0f} px"
+                + (
+                    f" (limited by the 1/{round(1 / exp)} s exposure; measured {meas:.0f} px)"
+                    if capped and exp and exp > 0
+                    else ''
+                )
+                + f" along {_num(fr.get('blur_dir')) or 0:.0f}° (0° = horizontal) · smooth length {_num(fr.get('blur_la')) or math.nan:.0f} px "
+                f"along, {_num(fr.get('blur_lc')) or math.nan:.0f} px across · {tiles} tile{'' if tiles == 1 else 's'}"
+                + (' (box and its surroundings)' if fr.get('blur_region') == 'ring' else '')
+            ),
+        )
+    if _num(fr.get('mg_p')) is not None:
+        raw = fr.get('mg_model') == 'main'
+        mod = dict(
+            short='Fusion Score · ' + ('RAW' if raw else 'J5'),
+            detail='Fusion Score · '
+            + ('RAW' if raw else 'JPEG only (no RAW reading)')
+            + (f" ({fr['mg_why']})" if fr.get('mg_why') else ''),
+        )
+    else:
+        mod = dict(
+            short='Detail Contrast',
+            detail='Detail Contrast' + (f" (Fusion Score: {fr['mg_why']})" if fr.get('mg_why') else ''),
+        )
+    return dict(detector=det, motion=mo, model=mod)
+
+
+def build(fr, row, rawf, why_raw, uw, geom, reg, bm=True, blind=False, box=None, scored=True, scored_why=None):
+    """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
+    the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
+    (merged.WSet) or None; geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
+    sensor px) or None; bm: Motion measurements on; blind: hide values; box: the box the areas and the Library View crop are
+    taken from (image px; default the AF box of the row, None when the frame has none); scored False (a selected subject has its
+    own score): the score rows are off with scored_why. -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
+    img, crop_left, crop_top)"""
+    if box is None:
+        try:
+            box = libview.af_box(row)
+        except libview.Unavailable:
+            box = None
+    reg_areas = regions(box, geom) if box else {}
+
+    def A(k):
+        """the area named k of this frame, or None"""
+        return reg_areas.get(k)
+
+    feats, raw_box, _ = inputs(fr, row, rawf)
+    single = fr.get('af_mode') == 'single'
+    noedge = single and merged.no_edge(feats) if _num(feats.get('fa_p')) is not None else single
+    over = merged.over_noise(feats)
+    ex, g = None, regdetail.describe(fr)
+    off_why = None
+    if not scored:
+        off_why = scored_why
+    elif not single:
+        off_why = 'the Fusion Score reads the AF box of single-box frames'
+    elif _num(feats.get('fa_p')) is None or noedge:
+        off_why = merged.OVERNOISE_WHY if over else merged.NOEDGE_WHY
+    if off_why is None:
+        ex = merged.explain(feats, uw)
+    L = ex['noise']['ln'] if ex and ex['noise'] else None
+    rows = []
+    # the score terms
+    for rid, name, keys, ak in TERMS:
+        area = A(ak) or A('box')
+        if ex and ex['model'] == 'J5' and ak != 'raw_box':
+            rows.append(
+                _term_row(
+                    rid,
+                    name,
+                    keys,
+                    None,
+                    L,
+                    area,
+                    blind,
+                    'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading'),
+                )
+            )
+        else:
+            rows.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
+        if rid == 'afbox' and A('shrink') and raw_box:
+            rows[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
+    # RAW noise: the noise weight x Ln, the main model's intercept term
+    nz = ex['noise'] if ex else None
+    nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
+    if nz:
+        nrow.update(
+            weight=nz['w'],
+            weight_why=f"noise weight w {merged.MAIN['w_noise']:.3f} x (1 + noise prior n {nz['w'] / merged.MAIN['w_noise'] - 1:+.2f}) = {nz['w']:.3f} on Ln {nz['ln']:.2f}",
+            contrib=nz['term'],
+            value=nz['value'],
+            value_txt=f"σ {nz['value']:.2f}" if nz['value'] is not None else '',
+            z=nz['ln'],
+            state='ok',
+            why=f"Ln clipped ({nz['clipped']})" if nz['clipped'] else '',
+        )
+    else:
+        nrow.update(
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=_num(feats.get('rb_sn')),
+            value_txt='',
+            z=None,
+            state='off',
+            why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
+        )
+    rows.append(nrow)
+    # the burst terms: shifts of the logit, no model weight at the frame's noise
+    ga, ba = green_areas(reg, geom)
+    shift_why = lambda w: (
+        f'burst-relative term: a fixed {w:.2f} logit per unit of the frame\'s value against its burst, not a model weight (no noise slope)'
+    )
+    gd_off = g['state'] != 'registered'
+    gd = dict(id='greendetail', name='Green Detail', group='term', area=ga, layer=None)
+    if scored and not gd_off:
+        gd.update(
+            weight=g['w'],
+            weight_why=shift_why(g['w']),
+            contrib=g['shift'] + 0.0,
+            value=g['x_rel'],
+            value_txt=f"x_rel {g['x_rel']:+.3f}" + (f" · z {g['gd_z']:.2f}" if g['gd_z'] is not None else ''),
+            z=g['gd_z'],
+            state='ok',
+            why='',
+        )
+    else:
+        gd.update(
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=None,
+            value_txt='',
+            z=None,
+            state='off',
+            why=g['why'] or (scored_why if not scored else 'no registration'),
+        )
+    rows.append(gd)
+    bl = dict(id='bandladder', name='Band Ladder', group='term', area=ba, layer=None)
+    bl_off = gd_off or g['bl_rel'] is None
+    if scored and not bl_off:
+        bl.update(
+            weight=g['bl_w'],
+            weight_why=shift_why(g['bl_w']) + (' (weight 0: shown, not scored)' if not g['bl_w'] else ''),
+            contrib=g['bl_shift'] + 0.0,
+            value=g['bl_rel'],
+            value_txt=f"bl_rel {g['bl_rel']:+.3f} · term {g['bl_term']:+.3f}",
+            z=None,
+            state='ok' if g['bl_w'] else 'off',
+            why='' if g['bl_w'] else 'a display reading: its weight is 0 until a fit helps',
+        )
+    else:
+        bl.update(
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=None,
+            value_txt='',
+            z=None,
+            state='off',
+            why=g['why'] if gd_off else 'no Band Ladder reading for this frame',
+        )
+    rows.append(bl)
+    # sorted by weight at the frame's noise, the off rows (no weight) last
+    rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
+    sn = _num(feats.get('rb_sn'))
+    ceil = merged.noise_max()
+    rows.append(
+        dict(
+            id='noceil',
+            name='Noise Ceiling',
+            group='rule',
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=sn,
+            value_txt=f'σ {sn:.2f} of {ceil:.2f}' if sn is not None else '',
+            z=None,
+            state='fired' if (over and noedge) else 'pass' if single else 'off',
+            why=merged.OVERNOISE_WHY
+            if (over and noedge)
+            else (
+                'above the ceiling, but an edge tile is measurable: scored' if over else 'noise within the fitted range'
+            ),
+            area=A('raw_box') or A('box'),
+            layer=None,
+        )
+    )
+    tile = _num(feats.get('fa_tile75'))
+    rows.append(
+        dict(
+            id='noedge',
+            name='No-Edge Rule',
+            group='rule',
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=tile,
+            value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
+            z=None,
+            state='fired' if noedge else 'pass' if single else 'off',
+            why=merged.NOEDGE_WHY
+            if noedge
+            else 'a measurable edge tile'
+            if single
+            else 'the Fusion Score reads the AF box of single-box frames',
+            area=A('raw_box') or A('box'),
+            layer=None,
+        )
+    )
+    for rid, name in (
+        ('band', 'Band Detail'),
+        ('tex', 'Texture Map'),
+        ('alias', 'Alias Map'),
+        ('defocus', 'Defocus Map'),
+        ('grain', 'Noise Map'),
+    ):
+        rows.append(
+            dict(
+                id=rid,
+                name=name,
+                group='map',
+                weight=None,
+                weight_why=None,
+                contrib=None,
+                value=None,
+                value_txt='',
+                z=None,
+                state='ok' if box else 'off',
+                why='' if box else 'the frame has no AF box',
+                layer=LAYER_OF[rid],
+                area=A('defocus') if rid == 'defocus' else A('crop'),
+            )
+        )
+    if blind:
+        rows = [_blind(r) if r['group'] != 'map' else r for r in rows]
+    p = lg = bias = None
+    if ex:
+        sh = g['shift'] + g['bl_shift'] if g['state'] == 'registered' else 0.0
+        lg = ex['logit'] + sh
+        pb = (
+            min(1 - 1e-6, max(1e-6, ex['p'])) if sh else ex['p']
+        )  # regdetail.apply_term clips the model's p before the logit
+        z = math.log(pb / (1 - pb)) + sh if sh else None
+        p = 1.0 / (1.0 + math.exp(-z)) if sh else ex['p']
+        bias = ex['intercept']
+    out = dict(
+        model=merged.MODEL_V,
+        p=p,
+        level=fr.get('level'),
+        logit=lg,
+        bias=bias,
+        noise=dict(ln=L, rb_sn=sn),
+        scorer=ex['model'] if ex else None,
+        status=status_of(fr, bm),
+        rows=rows,
+        img=list(geom['img']) if geom.get('img') else None,
+        crop_left=geom['crop'][0] if geom.get('crop') else None,
+        crop_top=geom['crop'][1] if geom.get('crop') else None,
+        coords='image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)',
+    )
+    if blind:
+        out.update(p=None, level=None, logit=None, bias=None, blind=True)
+        out['noise'] = dict(ln=None, rb_sn=None)
+    return out
+
+
+def sum_check(out):
+    """|sum of the term contributions + bias - logit| of a (non-blind) reply, or None when it has no logit. The test of the
+    contract in the module docstring (tools/check_librows.py)"""
+    if out.get('logit') is None:
+        return None
+    s = sum(r['contrib'] for r in out['rows'] if r['group'] == 'term' and r['contrib'] is not None)
+    return abs(s + out['bias'] - out['logit'])
