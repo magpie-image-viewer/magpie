@@ -7460,7 +7460,7 @@
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
         ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
         ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline. Without rows, Up / Down step frames as usual.'],
-        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (AF box edges, RAW Detail, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Hidden with the scores (h).'],
+        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, RAW Detail, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Hidden with the scores (h).'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
         ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
@@ -11291,7 +11291,7 @@
     // The brief of each Algorithms row (the ? button): what it measures and how, in plain words, sourced from
     // docs/viewer/ALGORITHMS.md. They describe the method and carry no value or level, so blind mode keeps them.
     const LR_BRIEF = {
-      afbox: 'Measures the edges inside the AF box, on a grey made from the RAW data (the RAW Box). It combines two readings: the library\'s own probability that the box is sharp, and the steepness of the sharpest tiles, corrected for the blur that diffraction adds. Both are inputs of the Fusion Score, and the row shows their summed weight and contribution.',
+      afbox: 'Measures the edges inside the box the panel scores (the AF box, or with a selected subject the Subject Fusion zone; the panel header says which), on a grey made from the RAW data (the RAW Box). It combines two readings: the library\'s own probability that the box is sharp, and the steepness of the sharpest tiles, corrected for the blur that diffraction adds. Both are inputs of the Fusion Score, and the row shows their summed weight and contribution.',
       rawdetail: 'Measures fine detail in the AF box from the RAW sensor mosaic. The detail is compared with the frame\'s own noise model (Frame Noise), so detail above the noise counts and noise does not. Two such features enter the Fusion Score. A frame with no noise model has no RAW Detail, and the Fusion Score then falls back to the JPEG-only model.',
       edgewidth: 'Measures how wide the edges of the AF box are, in sensor pixels, from the same RAW window as RAW Detail. The two green planes see the same scene with independent noise, so the product of their gradients holds signal only. Its energy at three scales, summed over the edge pixels that stand out of the noise, gives the edge width. A narrower edge scores higher. A frame with no reading takes the typical value of the fit.',
       rawnoise: 'Measures the noise of the RAW Box, the grey the library reads in the AF box. The noise weight times the log2 of its noise sigma (against a reference, clipped to the fitted range) is the part of the score\'s intercept that follows the noise. The same noise level also changes the weights of the other rows. It is a correction for the noise, not an edge reading.',
@@ -11360,7 +11360,7 @@
       const hr = r => LR_BRIEF[r.id] && LR.open[r.id] ? `<div class="abrief">${esc(LR_BRIEF[r.id])}</div>` : '';
       const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
-      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms</h4>`;
+      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion zone (or the Subject Score\'s mask box when the zone has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
       for (const r of terms) {
         const show = !blind && r.state !== 'off' && fin(r.contrib);
         const w = show ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
@@ -11482,7 +11482,7 @@
       const r = lrSelRow();
       return r && r.group === 'term' && LH_ROWS[r.id] && LH.on && scoresOn() ? r : null;
     };
-    const lhKey = (p, id) => p + '|' + id;
+    const lhKey = (p, id) => p + '|' + id + (S.rmode === 'sub' ? '|sub' : '');
     // the heat reply of the selected row: the object (ok or not), or null while it loads or when no heat applies
     function lhGet() {
       const r = lhRow(); if (!r) return null;
@@ -11497,7 +11497,7 @@
       while (LH.c.size > LH_MAX) LH.c.delete(LH.c.keys().next().value);
       const tok = ++LH.tok;
       act.set('heat', 'Heat map: ' + r.name, null, 4);
-      getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=${encodeURIComponent(r.id)}&blind=0`)
+      getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=${encodeURIComponent(r.id)}&blind=0${S.rmode === 'sub' ? '&mode=subject' : ''}`)
         .catch(e => ({ ok: false, why: e.message }))
         .then(d => {
           if (tok === LH.tok) act.clear('heat');

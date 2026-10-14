@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The three Heat Box exports of sharplib (include/sharp/heatbox.h, struct ids 44, 45, 46): the tiles behind the scored
-AF Box Edges (es_q75), RAW Detail (lum_r2post, lum_z2_log10) and RAW Noise (noise_sigma, stored as rb_sn) readings,
+Box Edges (es_q75), RAW Detail (lum_r2post, lum_z2_log10) and RAW Noise (noise_sigma, stored as rb_sn) readings,
 for a Library View heat map. Each call runs the scored arithmetic of the library on the same input and returns what the
 scalar is made of: edge_map the tiles of the legacy offset-0 grid with their values, detail_map the tile sums of the
 REF and B2 cross-spectrum (they add up to the scored band sums), noise_map the 16 px blocks of the noise reading.
@@ -194,7 +194,7 @@ def _call_sized(fn, ptr_type, dtype, guess, rc_name):
 
 
 def edge_map(img, box, iso):
-    """AF Box Edges of the 2-D uint8 grey image img in box (x0, y0, x1, y1, img pixels; as cppbox.measure_u8: the library
+    """Box Edges of the 2-D uint8 grey image img in box (x0, y0, x1, y1, img pixels; as cppbox.measure_u8: the library
     analyses the box plus 32 px, clipped to img). Returns dict(tiles (numpy EDGE_TILE array, one per tile of the
     offset-0 grid, rectangles in img pixels, value NaN unless qualified), es_q50, es_q75, es_max (recomputed from the
     tiles), scored (dict of the same three from the kernel call), n_qualified, tile_px, min_cand, min_edge_px, ms);

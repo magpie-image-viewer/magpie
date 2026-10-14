@@ -3940,6 +3940,43 @@ def selected_frame(p, auto=True, tracked=None):
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
 
+def libview_basis(p, mode):
+    """what the Library View's Algorithms panel (GET /api/libview/rows, /api/libview/heat) scores for frame p in mode ('subject' or
+    'afsub' with a selected subject; any other mode: the AF box) -> dict(basis, sel, box, fusion, why, subj_box). basis: 'af'
+    (the frame's AF box: no selection, or another mode), 'fusion' (the selected subject's Subject Fusion zone has Fusion inputs:
+    box is that zone, rounded to image px, and fusion its fa_sm_ columns), 'subject_score' (the zone has none: the Subject Score
+    stands; box is the subject's mask box) or 'box' (the subject has no mask: the tracked box's own p stands; box is the tracked
+    box). sel: the frame's selection entry (selected_frame) or None. why: for the last two, why the score rows are off. subj_box:
+    the selected subject's tracked box (the areas of the display maps), rounded, or None"""
+    out = dict(basis='af', sel=None, box=None, fusion=None, why=None, subj_box=None)
+    if mode not in ('subject', 'afsub'):
+        return out
+    sel, _ = selected_frame(p)
+    if not sel:
+        return out
+    sj = sel[8] if len(sel) > 8 and sel[8] else {}
+    fu = sj.get('fusion') or {}
+    rnd = lambda b: tuple(int(round(v)) for v in b)
+    out.update(sel=sel, subj_box=rnd(sel[5]))
+    zp, zb = fu.get('fa_sm_mg_p'), parse_box(fu.get('fa_sm_zone') or '')
+    if isinstance(zp, (int, float)) and math.isfinite(zp) and zb:
+        out.update(basis='fusion', box=rnd(zb), fusion=fu)
+    elif sj.get('src') == 'mask':
+        out.update(
+            basis='subject_score',
+            box=rnd(sj.get('sbox') or sel[5]),
+            fusion=fu,
+            why=(fu.get('fa_sm_mg_why') or 'the subject zone has no Fusion inputs') + ' · Subject Score stands',
+        )
+    else:
+        out.update(
+            basis='box',
+            box=rnd(sel[5]),
+            why='the subject has no mask: the tracked box was scored as a box, no row numbers are kept',
+        )
+    return out
+
+
 def anchor_of(fr, box):
     """the anchor of a tracked frame for Nearest Subject and Anchor Zone -> (anchor box, single). The frame's single
     AF box when its centre lies inside the tracked box, so that the anchor is where the camera aimed (the eye or
@@ -6124,12 +6161,14 @@ class H(BaseHTTPRequestHandler):
         return self.json(out)
 
     def get_libview_heat(self, q):
-        """GET /api/libview/heat?path=FILE&row=ROWID[&blind=1]: the measurement map behind one row of the Library View's algorithm
+        """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
         panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
         (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
-        blind mode, or the reading's reason). p= is accepted as path=. Replies are kept in memory per frame and row"""
+        blind mode, or the reading's reason). p= is accepted as path=. With a selected subject (mode=subject|afsub) the maps read the
+        Subject Fusion zone in place of the AF box (the same box as the rows of GET /api/libview/rows); Green Detail and Band Ladder
+        have none there ('registration reads the AF box'), and a subject without Fusion inputs has none. Replies are kept in memory per frame and row"""
         p = STORE.allowed(q.get('path') or q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
@@ -6142,6 +6181,11 @@ class H(BaseHTTPRequestHandler):
             return self.json(
                 dict(ok=False, why='not analysed yet' if row is None else 'the analysis could not read this frame')
             )
+        lb = libview_basis(p, q.get('mode'))
+        if lb['sel'] and rid in ('greendetail', 'bandladder'):
+            return self.json(dict(ok=False, why='registration reads the AF box'))
+        if lb['sel'] and lb['basis'] != 'fusion':
+            return self.json(dict(ok=False, why=lb['why']))
         st = STORE.folders.get(os.path.dirname(p)) or {}
         fmap = st.get('fmap') or {}
         fr = fmap.get(os.path.basename(p)) or {}
@@ -6159,7 +6203,11 @@ class H(BaseHTTPRequestHandler):
                         ref = dict(path=q_, entry=e, ab=(f.get('raw_a_used'), rr.get('raw_bg')))
                         break
         r = {**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')}
-        out = libheat.build(rid, s + ('|' + str(reg.get('x0')) if reg else ''), p, r, ab, reg, ref)
+        key = s + ('|' + str(reg.get('x0')) if reg else '')
+        if lb['sel']:  # the selected subject's Subject Fusion zone stands in for the AF box
+            zk = '%d,%d,%d,%d' % lb['box']
+            r, key = {**r, 'af_boxes': zk, 'af_mode': 'single'}, key + '|zone|' + zk
+        out = libheat.build(rid, key, p, r, ab, reg, ref)
         return self.json(out)
 
     def get_libview_rows(self, q):
@@ -6172,8 +6220,11 @@ class H(BaseHTTPRequestHandler):
         weight_why, contrib (logit units), value, value_txt, z, state ('ok', 'off', 'fired', 'pass'), why, area ({kind: 'rect', x,
         y, w, h} in image px of the embedded JPEG, unrotated, the frame of af_boxes and of the /api/libview region; or None) and
         layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. With a
-        selected subject (mode=subject|afsub) the areas are the subject's box and the score rows are off (the subject has its own
-        score). blind=1 withholds p, level, logit, value, value_txt, contrib, z and weight; names, ids, areas and rule states stay.
+        selected subject (mode=subject|afsub) the reply's mode is 'subject' and basis and header say which box it scores: 'fusion' (the
+        Subject Fusion zone: the score rows, rules, p and level are the zone's, as the overlay's Subject Fusion p; the burst terms and
+        the display-map numbers read the AF box and are off, the maps' areas are the subject's box), 'subject_score' (the zone has no
+        Fusion inputs: the score rows are off, p and level are the Subject Score's) or 'box' (no subject mask: the tracked box's own
+        p). Without a selected subject basis is 'af'. blind=1 withholds p, level, logit, value, value_txt, contrib, z and weight; names, ids, areas and rule states stay.
         bm=0: the page's Motion measurements are off (the status footer says Disabled). The Fusion Score of the frame's own AF box
         reads the same rows as /api/libview's merged block; nothing is analysed here, so the reply is cheap"""
         p = STORE.allowed(q.get('p'))
@@ -6200,13 +6251,26 @@ class H(BaseHTTPRequestHandler):
                 geom = dict(img=(int(c[2]), int(c[3])), crop=tuple(int(v) for v in c[:4]), sensor=tuple(inf['sensor']))
             except Exception:  # noqa: BLE001 - no crop: the areas are the boxes without the RAW windows
                 pass
-        sel = box = None
-        scored, scored_why = True, None
-        if q.get('mode') in ('subject', 'afsub'):
-            sel, _ = selected_frame(p)
-            if sel:
-                box = tuple(int(round(v)) for v in sel[5])
-                scored, scored_why = False, 'the selected subject has its own score (Subject Fusion / Subject Score)'
+        lb = libview_basis(p, q.get('mode'))
+        sel, box, basis = lb['sel'], lb['box'], lb['basis']
+        scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
+        if sel:
+            maps_why = 'display map reads the AF box: no number for the subject, the layer shows the subject'
+            if basis == 'fusion':
+                zone = lb['fusion']
+                burst_why = 'registration reads the AF box'
+                fr_in = dict(
+                    fr,
+                    af_mode='single',
+                    mg_p=zone['fa_sm_mg_p'],
+                    mg_model=zone.get('fa_sm_mg_model'),
+                    mg_why=zone.get('fa_sm_mg_why') or '',
+                    level=sel[1],
+                )
+                if isinstance(zone.get('fa_sm_blur'), dict):
+                    fr_in.update(zone['fa_sm_blur'])
+            else:
+                scored, scored_why = False, lb['why']
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
         reg = dict(STORE.rgd).get(regdetail.key_of(p))
@@ -6224,10 +6288,10 @@ class H(BaseHTTPRequestHandler):
             pending=any(f.get('af_mode') == 'single' and not fin(f.get('rgd_ok')) for f in peers),
         )  # what regdetail.apply needs for a burst term: complete (no pending frame) and MIN_REG registered frames with a reading
         out = librows.build(
-            fr,
+            fr_in,
             row,
             rawf,
-            why,
+            zone.get('fa_sm_mg_why') if zone else why,
             uw[1] if uw else None,
             geom,
             reg,
@@ -6238,8 +6302,31 @@ class H(BaseHTTPRequestHandler):
             scored_why=scored_why,
             burst=burst if 'rgd_ok' in fr else None,
             maps=None if sel else self.map_numbers(p, s, row, fr),
+            zone=zone,
+            burst_why=burst_why,
+            maps_why=maps_why,
+            map_box=lb['subj_box'],
         )
-        out.update(file=os.path.basename(p), mode='subject' if sel else 'box', fusion_user=bool(uw))
+        if sel and basis != 'fusion' and q.get('blind') != '1':  # the Subject Score (or the tracked box's p) stands
+            out.update(p=sel[0], level=sel[1])
+            out['status']['model'] = dict(
+                short='Subject Score' if basis == 'subject_score' else 'tracked box',
+                detail='Subject Score of the subject mask (' + lb['why'] + ')'
+                if basis == 'subject_score'
+                else 'the tracked box\'s own p (' + lb['why'] + ')',
+            )
+        out.update(
+            file=os.path.basename(p),
+            mode='subject' if sel else 'box',
+            basis=basis,
+            header=dict(
+                af='AF box',
+                fusion='Subject zone (Subject Fusion)',
+                subject_score='Subject mask box (Subject Score)',
+                box='Tracked box (no subject mask)',
+            )[basis],
+            fusion_user=bool(uw),
+        )
         return self.json(libview.clean(out))
 
     @staticmethod

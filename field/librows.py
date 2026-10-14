@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
 its weight at the frame's noise, its contribution to the Fusion Score's logit, its state and the image area it evaluates
-(display only: no version bump, nothing here feeds a score). Three families: the score terms (AF Box Edges, RAW Detail, RAW
+(display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Detail, RAW
 Edge Width, RAW Noise, Green Detail, Band Ladder), the rules that withhold a score (Noise Ceiling, No-Edge Rule) and the
 display maps (Band Detail, Texture Map, Alias Map, Defocus Map, Noise Map: the area and the Library View layer id only, no pixels).
 
@@ -120,6 +120,21 @@ def inputs(fr, row, rawf):
     return f, raw_box, r
 
 
+def zone_inputs(zone):
+    """the merged model's inputs of a Subject Fusion zone -> (features dict, raw_box bool), as inputs() gives them for an AF box.
+    zone: the fa_sm_ columns of track.measure_zone (the overlay's per-frame fusion dict): fa_p, fa_tile75 and rb_sn of the zone's
+    scoring box and its RAW Detail and RAW Edge Width readings. raw_box: the zone had a RAW Box (it has a RAW noise reading)"""
+    f = dict(
+        fa_p=_num(zone.get('fa_sm_fa_p')),
+        fa_tile75=_num(zone.get('fa_sm_fa_tile75')),
+        rb_sn=_num(zone.get('fa_sm_rb_sn')),
+        lum_r2post=_num(zone.get('fa_sm_lum_r2post')),
+        lum_z2_log10=_num(zone.get('fa_sm_lum_z2_log10')),
+        x_E=_num(zone.get('fa_sm_x_E')),
+    )
+    return f, f['rb_sn'] is not None
+
+
 def _w_why(k, ex, L):
     """one sentence on the effective weight of input k of an explain() dict ex at Ln L: shipped base w, slope w' x Ln, user factor"""
     if ex['model'] == 'J5':
@@ -140,7 +155,7 @@ def ex_term(ex, k):
 
 # the term rows of the main model: id, name, the inputs it holds
 TERMS = (
-    ('afbox', 'AF Box Edges', ('fa_p', 'fa_tile75'), 'raw_box'),
+    ('afbox', 'Box Edges', ('fa_p', 'fa_tile75'), 'raw_box'),
     ('rawdetail', 'RAW Detail', ('lum_r2post', 'lum_z2_log10'), 'window'),
     ('edgewidth', 'RAW Edge Width', ('x_E',), 'edge'),
 )
@@ -315,6 +330,10 @@ def build(
     scored_why=None,
     maps=None,
     burst=None,
+    zone=None,
+    burst_why=None,
+    maps_why=None,
+    map_box=None,
 ):
     """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
@@ -324,7 +343,11 @@ def build(
     own score): the score rows are off with scored_why. burst: dict(n, reg, pending) of the frame's burst (frames, registered frames
     with a Green Detail reading, single-box frames the registration has not reached) or None: the burst terms are then taken as
     applied for a registered frame, else off when the burst is a single frame, incomplete or below regdetail.MIN_REG. maps: the numbers of the display-map rows the caller took from its caches
-    (dict of band, tex, alias, defocus, grain; a missing or None entry leaves that row empty with MAP_WHY; see map_value). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
+    (dict of band, tex, alias, defocus, grain; a missing or None entry leaves that row empty with MAP_WHY; see map_value). zone: the
+    fa_sm_ columns of a Subject Fusion zone (track.measure_zone) or None: the score rows then read the zone's inputs (zone_inputs)
+    as those of a single AF box, and box is the zone. burst_why: the burst terms are off with that reason (they read the AF box's
+    registration). maps_why: the display-map rows are off with that reason (their numbers read the AF box); map_box: the box their
+    areas are taken from (default box: a map row's layer is the one the page shows). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
     img, crop_left, crop_top)"""
     if box is None:
         try:
@@ -332,12 +355,13 @@ def build(
         except libview.Unavailable:
             box = None
     reg_areas = regions(box, geom) if box else {}
+    map_areas = regions(map_box, geom) if map_box else reg_areas
 
     def A(k):
         """the area named k of this frame, or None"""
         return reg_areas.get(k)
 
-    feats, raw_box, _ = inputs(fr, row, rawf)
+    feats, raw_box = zone_inputs(zone) if zone is not None else inputs(fr, row, rawf)[:2]
     single = fr.get('af_mode') == 'single'
     noedge = single and merged.no_edge(feats) if _num(feats.get('fa_p')) is not None else single
     over = merged.over_noise(feats)
@@ -400,7 +424,7 @@ def build(
         )
     rows.append(nrow)
     # the burst terms: shifts of the logit, no model weight at the frame's noise
-    ga, ba = green_areas(reg, geom)
+    ga, ba = (None, None) if burst_why else green_areas(reg, geom)
     shift_why = lambda w: (
         f'burst-relative term: a fixed {w:.2f} logit per unit of the frame\'s value against its burst, not a model weight (no noise slope)'
     )
@@ -408,7 +432,9 @@ def build(
     # registered, and its burst is complete with at least MIN_REG registered frames (else every x_rel of the burst is 0)
     no_score = _num(fr.get('mg_p')) is None
     base_why = None
-    if not scored:
+    if burst_why:
+        base_why = burst_why
+    elif not scored:
         base_why = scored_why
     elif no_score:
         base_why = 'no Fusion Score' + (f": {fr['mg_why']}" if fr.get('mg_why') else '') + ', so no burst term is added'
@@ -530,7 +556,7 @@ def build(
         ('defocus', 'Defocus Map'),
         ('grain', 'Noise Map'),
     ):
-        mv, mtxt, mbar = map_value(rid, (maps or {}).get(rid))
+        mv, mtxt, mbar = map_value(rid, None if maps_why else (maps or {}).get(rid))
         rows.append(
             dict(
                 id=rid,
@@ -544,10 +570,10 @@ def build(
                 bar=mbar,
                 scale=f'bar: {MAP_SCALE[rid][0]}, {MAP_SCALE[rid][1]:g} to {MAP_SCALE[rid][2]:g}',
                 z=None,
-                state='ok' if box else 'off',
-                why=('' if mv is not None else MAP_WHY) if box else 'the frame has no AF box',
+                state='ok' if box and not maps_why else 'off',
+                why=maps_why if maps_why else ('' if mv is not None else MAP_WHY) if box else 'the frame has no AF box',
                 layer=LAYER_OF[rid],
-                area=A('defocus') if rid == 'defocus' else A('crop'),
+                area=map_areas.get('defocus' if rid == 'defocus' else 'crop'),
             )
         )
     if blind:
