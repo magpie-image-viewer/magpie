@@ -607,7 +607,7 @@ class Burst:
         self.d0 = None  # the fitted blur of the base crop, dict(cur, legacy) (solve())
         self.gain = 1.0  # the burst's one exposure gain (build_cache)
         self.gate = []  # the content gate's tries: (part, bins with |z| >= GATE_Z above GATE_F, noise-aware sd reading)
-        self.gate_how = ''  # which reading let the burst through: 'bins' or 'noise' (content_reading)
+        self.gate_how = ''  # which reading let the burst through: 'bins' or 'noise' (content_reading), or 'forced' (no detail measured at the window; prepare force=True)
         self.override = False  # the user went on after a failed calibration
         self.skipped = False  # the user skipped the burst after a failed calibration
         self.streak = 0  # judgements in a row that changed no frame's most likely grade
@@ -921,7 +921,7 @@ def part_centre(cands, kind, crop):
     return None, None
 
 
-def prepare(b, ref, part_fn, progress=None):
+def prepare(b, ref, part_fn, progress=None, window=None, force=False):
     """fill the Burst b: part, window decode, noise model, registration, machine reading and anchors. ref: index of the
     reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> dict(head, eye, zone, af) of
     (x0, y0, x1, y1) boxes in the RAW crop's JPEG px or None (af_viewer.pair_cands; it raises when the networks are
@@ -931,6 +931,10 @@ def prepare(b, ref, part_fn, progress=None):
     its own, in one centred on that (the part moved); the template is matched in each (match_part) and the better one that
     passes SCORE_MIN and NCC_MIN is taken. A frame that matches is decoded again, in a window shifted by the displacement
     (an even number of sensor px: the Bayer phase is kept, so the crop is a plain cut of the mosaic, no resampling).
+    window: (cx, cy) sensor px, or None. A window replaces every part: the burst's part is 'scene', the crops centre on
+    that point (the point of most detail found for the scene, by the exporter), the gate reads that window first and the
+    frame centre's reading is kept after it in b.gate as a comparison only. force: a burst whose gate fails is prepared
+    anyway on its first window, b.gate_how = 'forced' (the gate readings are still recorded).
     Raises on a failure; b.state is set by the caller. progress(text) reports"""
     from field import framenoise, rawcrop, rawedge, rawfeat_cpp
 
@@ -952,14 +956,18 @@ def prepare(b, ref, part_fn, progress=None):
     # gate, so that no earlier verdict or part changes), and only when no part passes it the noise-aware reading, the first
     # part in the same order that stands GATE_T sd above its own rolled-plane null
     kinds = [k for k in PART_ORDER if cands[ref].get(k)] or ['centre']
+    if window:
+        kinds = ['scene']
     got = None
     b.gate = []
     b.gate_how = ''
     tries = []
     for kind in kinds:
         say(f'content check: {kind}')
-        c0, _k0 = part_centre(cands[ref], kind, crop0) if kind != 'centre' else (None, None)
+        c0, _k0 = part_centre(cands[ref], kind, crop0) if kind not in ('centre', 'scene') else (None, None)
         cx, cy = c0 if c0 else (cl + cw / 2, ct + ch / 2)
+        if kind == 'scene':
+            cx, cy = window
         x0, y0 = _origin(cx, cy, crop0, FW)
         win = rawcrop.sensor(paths[ref], x0, y0, x0 + FW, y0 + FW)
         pl, g1 = rawedge.planes_of(win, ph, (x0, y0), inf0['black'])
@@ -975,10 +983,20 @@ def prepare(b, ref, part_fn, progress=None):
             if tr[9] >= GATE_T:
                 got, b.gate_how = tr[:8], 'noise'
                 break
+    if window:  # the frame centre, read for comparison only: it is never the rated part
+        x0c, y0c = _origin(cl + cw / 2, ct + ch / 2, crop0, FW)
+        plc, _g = rawedge.planes_of(
+            rawcrop.sensor(paths[ref], x0c, y0c, x0c + FW, y0c + FW), ph, (x0c, y0c), inf0['black']
+        )
+        offc = rawedge.offsets_from_plane_offsets(rawfeat_cpp.plane_offsets(ph, (x0c, y0c)))
+        nbc, tc = content_reading(plc['G1'], plc['G2'], (offc['G2'][0], offc['G2'][1]))
+        b.gate.append(('centre', nbc, round(tc, 1)))
+    if got is None and force and tries:
+        got, b.gate_how = tries[0][:8], 'forced'
     if got is None:
         raise NotRatable(
             'no detail at any part ('
-            + ', '.join(f'{k} {n} bins, {t:.1f} sd' for k, n, t in b.gate)
+            + ', '.join(f'{k} {n} bins, {t:.1f} sd' for k, n, t in b.gate if not (window and k == 'centre'))
             + f'; {GATE_BINS} bins or {GATE_T:g} sd needed)'
         )
     b.part, cx, cy, x0, y0, win_r, pl_r, g1_r = got
@@ -1041,7 +1059,7 @@ def prepare(b, ref, part_fn, progress=None):
         inf = infos[k]
         cl_k, ct_k, cw_k, ch_k = inf['crop']
         centres = [(cx, cy)]  # the reference's part: the part has not moved
-        own, _kind = part_centre(cands[k], b.part, inf['crop']) if b.part != 'centre' else (None, None)
+        own, _kind = part_centre(cands[k], b.part, inf['crop']) if b.part not in ('centre', 'scene') else (None, None)
         if own and math.hypot(own[0] - cx, own[1] - cy) > (SEARCH - TMPL) / 4:
             centres.append(own)  # the part moved
         best = None
@@ -1492,7 +1510,15 @@ class Manager:
         b = self.get(sid)
         if b is None:
             return dict(state='none')
-        out = dict(state=b.state, progress=b.progress, why=b.why, n_frames=b.nf, picks=b.n_picks, part=b.part)
+        out = dict(
+            state=b.state,
+            progress=b.progress,
+            why=b.why,
+            n_frames=b.nf,
+            picks=b.n_picks,
+            part=b.part,
+            gate_how=b.gate_how,
+        )
         if b.state == 'ready':
             cnt = b.counts()
             sol = b.solve()
