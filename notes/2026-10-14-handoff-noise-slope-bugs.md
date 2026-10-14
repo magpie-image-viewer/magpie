@@ -154,3 +154,7 @@ Supersedes the drive-mode advice above.
 - The ladder's high EFC b is Dual Pixel RAW: every ladder EFC frame in the f/2-f/2.8 comparisons has `DualPixelRaw` On, all 3401 ladder electronic frames Off. DPRAW EFC reads about 1.88x non-DPRAW EFC in b (mechanism inferred: two sub-pixel reads). Whether DPRAW changes `a` is unknown.
 - Bug 2 key: rounded third stop (`ExifIFD:FNumber` or `Canon:TargetAperture`), shutter mode, compression (lossless vs C-RAW), `DualPixelRaw`. No drive mode, no finer aperture tag (ring position moves b by about 0.6 % and a by about 0.3 % inside one stop; finer keys only split pools).
 - Unverified: DPRAW controlled capture (cap-on plus a lit flat pair, ISO 12800, f/4, EFC, DPRAW On/Off, 5 each).
+
+## Update from session 5 (eagle, 2026-10-15; KNOWLEDGE 5y)
+
+Lit flats at ISO 6400, matched signal level, a ratio to f/4: f/1.4 1.079-1.083, f/2 1.037, f/2.8 1.009 (sqrt(b ratio) predicts 1.090 / 1.051 / 1.014). So a runs 0-1.4 % below sqrt(b ratio); transferring a across f-numbers by the Dark Strip b ratio errs by up to about 1.5 % at f/1.4. The exact f-number key has no such error: the recommendation stands.

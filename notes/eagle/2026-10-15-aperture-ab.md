@@ -615,6 +615,94 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
   `aperture-tagfit.txt`, `aperture-ring-comb.csv`; `aperture-ab4/` (`exif.csv`, `dark.csv`, `ladder_dpraw.csv`,
   tag dumps).
 
+## Session 5: lit flat on a lamp (R52_8232..8277, 46 frames)
+
+### Data
+- RF 50 f/1.4L, ISO 6400, electronic, lossless (Quality 4, 62-70 MB), DPRAW Off. Camera-set apertures (default
+  ApertureRange).
+- Cells (aperture, shutter: frames):
+  - f/1.4 1/32000: 12 (8232-33 early; 8252-54, 8264, 8266-68, 8272-74 later).
+  - f/2 1/32000: 9 (8234-36 early; 8249-51, 8255-57).
+  - f/2.8 1/32000: 3 (8237-39). f/2.8 1/16000: 6 (8246-48, 8258-60).
+  - f/4 1/32000: 3 (8240-42). f/4 1/8000: 6 (8243-45, 8261-63). f/4 1/4000: 7 (8265, 8269-71, 8275-77).
+- Prototype `notes/eagle/proto/2026-10-15-aperture-ab5.py` (profile, and the pair estimator of session 3 on
+  m-matched tiles). Outputs in `$MAGPIE_DATA/_scratch/aperture-ab5/`.
+
+### Exposure check (G1 above the measured black; centre = central 20 % x 20 %)
+
+| cell | n | centre (DN) | corner / centre | raw max (DN) | row banding rms |
+|---|---|---|---|---|---|
+| f/1.4 1/32000 | 12 | 2117 | 0.22 | 5306 | 0.55 % |
+| f/2 1/32000 | 9 | 1093 | 0.40 | 3943 | 0.41 % |
+| f/2.8 1/32000 | 3 | 530 | 0.60 | 3212 | 0.59 % |
+| f/2.8 1/16000 | 6 | 1260 | 0.60 | 4136 | 0.31 % |
+| f/4 1/32000 | 3 | 259 | 0.68 | 2776 | 1.05 % |
+| f/4 1/8000 | 6 | 1324 | 0.67 | 4215 | 0.28 % |
+| f/4 1/4000 | 7 | 2493 | 0.67 | 5692 | 0.20 % |
+
+- Nothing is clipped. The highest raw code is 5692 of 16383 (black about 2049), and no sample is at or above 0.98 of
+  white.
+- The signal is below the 3000-6000 DN target in every cell: centre 7-17 % of the 14335 DN span. It is still
+  shot-dominated (a m about 20000-45000 vs b about 2000 DN^2), so it is usable.
+- Central-region block-mean sd is 0.7-0.9 % (f/2-f/4) and 3.3 % at f/1.4. Corner/centre 0.22 at f/1.4 (lens
+  vignetting plus the lamp's own fall-off). No slow flicker band; banding is 0.2-1 % rms, removed per row by the
+  estimator.
+- The user's "equal exposure" claim (later bursts, aperture and shutter cycled together):
+  - f/1.4 1/32000 vs f/4 1/4000 (3 stops each way): centre 2117 vs 2493, x 0.85.
+  - f/2.8 1/16000 vs f/4 1/8000 (1 stop each way): 1260 vs 1324, x 0.95.
+  - So the later block is close to equal, but not equal.
+  - The short electronic speeds are not proportional: at f/4, 1/32000 to 1/8000 gives x 5.1 (nominal 4), and 1/8000
+    to 1/4000 gives x 1.88 (nominal 2). At f/2.8, 1/32000 to 1/16000 gives x 2.38 (nominal 2). Nominal speeds below
+    1/8000 are therefore not reliable for "equal exposure".
+  - At one shutter speed (1/32000) the aperture ratios are f/1.4 / f/4 8.2, f/2 / f/4 4.2, f/2.8 / f/4 2.05
+    (nominal 8, 4, 2, before the gain). But f/4 is only 259 DN there, and the image dark offset (about 11 DN at 6400
+    electronic) makes these +-4 %.
+- None of this blocks the a measurement: the estimator compares tiles at the same signal (m-matched), so equal
+  exposure is not needed. It only needs overlapping signal ranges, which this set has.
+- a depends on m (a at f/4: +2.8 % from m 1277 to m 2413). Compare only at matched m. Central-tile ratios across
+  cells at different m are invalid (for example f/1.4 vs f/4 1/32000 reads 1.17).
+
+### a ratio, m-matched tiles (G1 and G2; pairs of consecutive frames in a cell; pair bootstrap 95 % CI)
+- Window 900-1150 DN, reference f/4 1/8000 (3 pairs, m 1052):
+  - f/1.4 1/32000: 1.0832 [1.0822, 1.0852] (6 pairs, m 1026).
+  - f/2 1/32000: 1.0372 [1.0364, 1.0387] (4 pairs, m 1012).
+  - f/2.8 1/16000: 1.0091 [1.0075, 1.0113] (3 pairs, m 1048).
+- Window 1700-2200 DN, reference f/4 1/4000 (3 pairs, m 2004): f/1.4 1/32000 1.0791 [1.0761, 1.0797] (6 pairs,
+  m 1884).
+- Prediction sqrt(b ratio): f/1.4 1.090, f/2 1.051, f/2.8 1.014.
+- Session 3 (other field, other speeds): f/1.4 1.075, f/2 1.044-1.049, f/2.8 1.014.
+
+### Verdict
+- The set does give a at f/1.4: 1.079-1.083 (two signal windows), against 1.075 in session 3.
+- Across sessions 3 and 5, a ratios run 0-1.4 % below sqrt(b ratio): f/1.4 1.075-1.083 vs 1.090; f/2 1.037-1.049 vs
+  1.051; f/2.8 1.009-1.014 vs 1.014. In ln, the a step is 0.8-1.0 of the b-derived g.
+- The f/2 kill window (1.035-1.066) holds in both sessions, at its lower edge here. The f/1.4 window (1.075-1.105)
+  holds.
+- Possible causes of the small shortfall (open):
+  - The a(m) rise is in electrons, while the matching is in DN. Matching in DN puts f/1.4 tiles g times lower in
+    electrons, which pulls its a down by about 0.35 % (derived from the +2.8 % per doubling slope).
+  - The image b vs strip b factor (0.946 assumed) is about 0.15-0.3 % of a at m about 1000.
+- The CIs (+-0.002) are frame noise only. The real uncertainty is the about 1 % spread between windows and sessions.
+- For the pool: the a step per f-number is g^(0.8-1.0). A transfer by sqrt(strip b ratio) errs by at most about
+  1.5 % at f/1.4. The exact-f key has no such error.
+
+### Best subset here
+- The later block, 8243-8277: f/1.4 1/32000 (10 frames), f/2 1/32000 (6), f/2.8 1/16000 (6), f/4 1/8000 (6), f/4
+  1/4000 (7).
+- The early frames 8237-8242 (f/2.8 and f/4 at 1/32000, 259-530 DN) are too dark to help.
+
+### If reshooting (optional; the current set already answers the question)
+- Keep ISO 6400, electronic, lossless, DPRAW Off, lens on the same lamp face.
+- Use speeds of 1/8000 or slower where possible, and aim for 3000-6000 DN at the centre. Scaling from the measured
+  means: f/1.4 1/16000 (about 4200 DN), f/2 1/8000 (about 4400), f/2.8 1/4000 (about 4900), f/4 1/2000 (about 4700).
+  - Brightest raw code expected about 9000, so no clipping.
+  - If f/1.4 at 1/16000 is not offered, 1/32000 at the current level (2100 DN) is fine.
+- Order: f/1.4, f/4, f/1.4, f/4 ... in pairs (2 frames per visit), 6 frames per aperture, then the same for f/2 and
+  f/2.8.
+- Flatter field (helps f/1.4): one sheet of white printer paper flat between lens and lamp, touching the lens hood.
+- Add 5 cap-on frames per aperture at the same settings (ISO 6400, electronic, lossless). They give the image-area b
+  directly, so the 0.946 strip-to-image factor is no longer assumed.
+
 ## Files
 
 - Prototypes (PROTOTYPE, not runtime code), in `notes/eagle/proto/`:

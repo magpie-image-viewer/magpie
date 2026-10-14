@@ -1074,6 +1074,11 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
     `DualPixelRaw` On (186 of 220 ladder EFC frames); all 3401 ladder electronic frames are Off. DPRAW EFC b is about
     x 1.88 non-DPRAW EFC at 12800-25600 (two sub-pixel reads, inferred). The pool key needs `DualPixelRaw`, not the
     drive mode.
+- Session 5 (R52_8232..8277, lit lamp flat, lossless, 6400 electronic): no clipping (max 5692), centre 260-2500 DN.
+  m-matched a ratio: f/1.4 1.079-1.083 (6 vs 3 pairs), f/2 1.037, f/2.8 1.009. With session 3, the a step is 0-1.4 %
+  below sqrt(b ratio) (ln ratio 0.8-1.0 of g); the method spread is about 1 %. a rises +2.8 % per doubling of m: compare
+  a only at matched m. Electronic speeds of 1/16000-1/32000 are not proportional to their nominal values (x 5.1 for
+  1/32000 to 1/8000).
 - Open: DPRAW a and b in a controlled capture; a at f/1.4 on a flatter field; the a vs m rise; the signal-dependent
   comb near 0.12 cycles per code; other bodies.
 
