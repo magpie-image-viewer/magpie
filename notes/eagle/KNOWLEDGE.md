@@ -172,6 +172,7 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   G1/G2 gain difference -0.26 to +0.39 % (R1 and controls), mostly an additive black offset that does not carry over from
   the strip to the image.
 - EFC vs electronic (R5 Mark II ISO 12800, n 6 vs 8): a equal, b +10 %. Mechanical shutter untested locally.
+  CONTRADICTED by 5y session 2 (cap-on, C-RAW): electronic b x 1.66-1.68 over EFC and mechanical; EFC = mechanical.
 - Prototype assumption (not measured): b = (2.5 a)^2 + 19 for synthetic data.
 - eagle noise proto (2026-10-07, `notes/eagle/noise_model_proto.py`, one 1024-row centre band, both quincunx directions,
   simulated q25 constant): R5 Mark II a/kISO 2.46-2.84 (median 2.60, 16 frames ISO 400-12800), ratio to v2 a_frame
@@ -275,7 +276,8 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   form reads C = 200 edges at ISO 12800 and pure noise as sigma 0 (maximally sharp): the e1 failure mechanism.
 - Lens-correction flags exist in Canon maker notes (DistortionCorrectionSetting, ChromaticAberrationSetting,
   DigitalLensOptimizerSetting, PeripheralIlluminationCorr). 24 sampled park1 R5 Mark II files: distortion, CA, DLO Off;
-  peripheral illumination On. JPEG 8192 x 5464, sensor width 8480 with masked area.
+  peripheral illumination On. CORRECTION (5y): "On" is the 0x4018 `PeripheralIlluminationCorr` field, which
+  is not the menu value. The menu value `PeripheralLightingSetting` is Off (the user: off on every shoot). JPEG 8192 x 5464, sensor width 8480 with masked area.
 
 ## 5c. Edge Gated Cross and the RAW edge mask (2026-10-10)
 
@@ -967,7 +969,8 @@ not independent evidence.
 - f/2 step (same 50 mm lens, electronic shutter), a ratio / b ratio:
   - High ISO: 1.075 / 1.118 (6400), 1.078 / 1.133 (12800), 1.082 / 1.117 (25600).
   - Analog gain g ≈ 1.08 with 70-80 % of the read variance before it; b/a^2 (e-^2) is lower at f/2.
-    REFUTED at ISO 51200 by the 5y comb test (pure digital gain, b ratio = g^2); untested at 6400-25600.
+    REFUTED at ISO 51200 by the 5y comb test (pure digital gain, b ratio = g^2); at 100-25600 the b ratio is flat in ISO
+    (5y session 2), which argues for digital there too (inferred).
   - Low ISO: b ratio 1.04-1.08 (ADC noise dominates); a ratio 1.18-1.20 there is untrusted (texture).
   - Corrects 5w ("both +13 %").
 - Our noise-correlation numbers are biased by the sigma-6 detrend: lag-1 about -0.007, lag-2 about -0.003, (2,2)
@@ -997,7 +1000,8 @@ not independent evidence.
 
 Physical measurement, no labels. R5 Mark II, 395 cap-on dark frames, one session, EF 50 f/1.8 STM (ISO 6400,
 mechanical) and RF 50 f/1.4L (ISO 12800 mechanical, 25600 and 51200 electronic), f/1.4-f/4.5 in thirds, 10-16 frames
-per main cell. C-RAW except ISO 51200 lossless. Peripheral Illumination Correction ON in every frame.
+per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correction OFF (menu tag 0x4016
+`PeripheralLightingSetting`; see the tag note at the end of this section).
 - b ratio to f/4 (image b_G, frame bootstrap CI about +-0.001):
   - 12800: f/1.4 1.188, 1.6 1.167, 1.8 1.135, 2 1.105, 2.2 1.074, 2.5 1.043, 2.8 1.029, 3.2 1.027, 3.5 1.021.
   - EF 6400 within 0.5 % of RF 12800 at every common f (f/1.8 1.130, f/2 1.105, f/2.8 1.029); f/4.5 1.001.
@@ -1014,8 +1018,28 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral Illumination Correcti
   f/2 (1.075-1.082) is 1.7-2.4 % above that: open.
 - Bug 2: key the pool on the exact f-number; only a needs it (b per frame from the strip, which carries the gain);
   fallback across f by sqrt(strip b ratio). A 2-bucket edge leaves up to +-3.5 % in a.
-- Open: a on a lit lossless flat; lossless dark comb at 6400-25600; lens corrections off; other focal lengths and
-  bodies; EFC.
+- Session 2 (R52_7689..8099, 411 cap-on frames, all C-RAW, 37-43 C, 1/160 s; RF 50 plus RF 70-200 at 183 mm):
+  - f/2 ratio, electronic: 1.123 (ISO 100, strip), 1.110 (800, strip), 1.105 (6400), 1.105 (12800), 1.101 (25600).
+    f/1.4: 1.179-1.219. Same in mechanical, EFC and electronic (within 0.005).
+  - RF 70-200 at 183 mm, f/2.8 / f/4: 1.025-1.028 vs RF 50 1.028-1.029. The gain follows the f-number across focal
+    lengths.
+  - The ratio does not change with ISO from 100 to 12800, though the read-noise make-up changes from ADC to
+    pre-amplifier. So the gain acts on the whole read chain, after the ADC: digital (inferred). The 5x low-ISO b ratio
+    1.04-1.08 is contradicted.
+  - Electronic shutter b is x 1.683 EFC (12800) and x 1.66 mechanical (25600; 70-200 at 12800 x 1.66). EFC equals
+    mechanical (x 0.995). CONTRADICTS section 4 / 5w "EFC b +10 % over electronic". The ladder's electronic b agrees
+    with this; its EFC (9663 at 12800 f/2) is 1.9x this session's EFC. Open: check the ladder EFC frames' tags.
+  - Across sessions, f/4 b at 25600 electronic: 27139 vs 27142; 12800 EFC 4059 vs mechanical 4057 (session 1).
+    Temperature 26-43 C has no effect at 1/160 s.
+  - The ladder's f/2 ratio (1.117-1.133) stays 1.3-2.8 % above both interleaved sessions (1.101-1.105). Likely drift
+    between the ladder groups.
+  - At ISO <= 800, C-RAW suppresses image-area dark variance (ISO 100 image b_G 2.6 vs strip 21 DN^2). Use the strip.
+- Lens-correction tags: `PeripheralIlluminationCorr` (0x4018 `LightingOpt` index 1) reads On on every R5 Mark II file
+  sampled and Off on an R1 that has `PeripheralLightingSetting` On, so it is not the menu value (meaning unverified).
+  The menu value is `PeripheralLightingSetting` (0x4016 index 5). It was Off in both sessions; the user confirms Off on
+  every shoot.
+- Open: a on a lit flat (prediction a ratio = sqrt(b ratio): f/2 about 1.05); lossless comb at 6400-25600 (optional);
+  ladder EFC tags; other bodies.
 
 ## 6. Open questions
 

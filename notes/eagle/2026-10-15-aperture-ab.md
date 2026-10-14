@@ -21,10 +21,15 @@ Feeds `notes/2026-10-14-handoff-noise-slope-bugs.md` (bug 2) and open problem 6 
   from the Dark Strip, which carries the gain. Where no same-f pool exists, transfer a from the same key at another
   f-number by sqrt(Dark Strip b ratio). Per-burst pooling is not needed for this effect.
 
+- Session 2 (added below): the same curve at ISO 100-25600, in all three shutter modes, and on an RF 70-200 at
+  183 mm. Electronic shutter has x 1.66-1.68 the read variance of mechanical or EFC. Peripheral illumination
+  correction was OFF (the first version said ON: tag misread, see "Lens-correction tags").
+
 ## Data and protocol
 
 - Folder `2026-October-15-aperture-ab` (card copy, read only), 395 CR3, R52_6885..7279, one R5 Mark II body.
-- Cells (all 1/125 s at mechanical, 1/160 s at electronic; Peripheral Illumination Correction ON in every frame;
+- Cells (all 1/125 s at mechanical, 1/160 s at electronic; peripheral illumination correction OFF in every frame
+  (see "Lens-correction tags" below);
   High ISO NR setting 3 in every frame):
   - EF 50 f/1.8 STM, ISO 6400, mechanical: f/1.8 x13, f/2 x15, f/2.8 x16, f/4 x13; single frames at f/2.2, 2.5,
     3.2, 3.5, 4.5.
@@ -203,13 +208,142 @@ Field position (G1 tiles, 6 x 8 over the crop, widest f / f/4):
   ratio outside sqrt(b ratio) +-1.5 %.
 - Digital vs analog at 6400-25600. Capture: cap-on lossless RAW (C-RAW off) at 6400, 12800 and 25600, f/1.4, f/2 and
   f/4, 5 frames each, 45 frames in total. The comb reads g directly.
-- Peripheral Illumination Correction was ON in every frame. Capture: one cap-on pair (f/1.4, f/4) at 12800 with lens
-  corrections off. If the ratio changes, the gain is tied to that menu setting, and the pool key needs it.
+- (Dropped: "lens corrections off" pair. Peripheral illumination correction was already off, per the user and the
+  menu-setting tag; see "Lens-correction tags".)
 - Focal length and exit pupil: both lenses are 50 mm. One cap-on f/2.8 vs f/4 or f/5.6 pair on a zoom or tele lens
   (for example the 70-200 at 70 and 200 mm, with and without the 2x) tests whether the gain follows the f-number only.
   Mind: with a teleconverter the camera records the effective f-number.
 - Other bodies (R1, R5): not tested.
 - EFC: not shot.
+
+## Lens-correction tags (correction, 2026-10-15)
+
+The first version of this note said "Peripheral Illumination Correction ON". That was wrong. Peripheral illumination
+correction was OFF in every frame of both sessions (the user's statement; the tags below agree).
+- ExifTool `Canon.pm` (read only):
+  - `PeripheralLightingSetting` is int32 index 5 of maker-note tag 0x4016 (table `VignettingCorr2`). In both sessions
+    it reads Off (the Canon and Track4 copies). `DistortionCorrectionSetting` (index 7) and
+    `ChromaticAberrationSetting` (index 6) also read Off. `DigitalLensOptimizerSetting` reads Off.
+  - `PeripheralIlluminationCorr` is index 1 of maker-note tag 0x4018 (table `LightingOpt`, documented as "new in
+    images from the EOS 7D"). It reads On in every R5 Mark II file sampled (60 files over body-samples, testsets and
+    park1, plus this set). An R1 sample reads the opposite pair: Setting On, IlluminationCorr Off. The 0x4018 field
+    therefore does not mirror the menu on these bodies. Its meaning is unverified; the 0x4016 setting is the menu value.
+  - `VignettingCorrVersion` 2 (0x4015, Track4) is the version byte of the lens vignetting-data block. It is not a
+    switch.
+- The pixels agree with "off": the gain is uniform over the frame (centre equals corners within 0.1 %, tile sd 0.2 %).
+  A vignetting correction would be radial.
+- KNOWLEDGE 5b ("peripheral illumination On" on park1) read the same 0x4018 field. Same caveat.
+
+## Session 2 (R52_7689..8099, 411 frames)
+
+### Data
+- Folder `2026-October-15-aperture-ab-2` (card copy, read only). One R5 Mark II body.
+- Lenses: RF 50 f/1.4L VCM; RF 70-200 f/2.8L IS USM Z at 183 mm (EXIF FocalLength), f/2.8 vs f/4 only.
+- All exposures 1/160 s. Temperature 37-43 C (session 1: 26-35 C).
+- Dark: MeasuredEV2 -38 to -65. The image-minus-strip offset is 6-46 DN. At f/1.4 vs f/4 it changes by x 0.98-1.18;
+  CIs exclude 1 only at ISO 100, 800 and 25600 electronic (x 1.08-1.10). Light would give x 8. So these are cap-on
+  dark frames, and none is a flat field.
+- Compression: every frame is C-RAW (Canon Quality 7, 4-35 MB; lossless frames in session 1 were 77 MB). Decoder
+  reports 14 bits, white 16383. Black is 512 at ISO 100 and about 2048 above.
+- The comb index is about 1.0 at 6400-51200, so the comb is smeared by C-RAW. The digital-gain comb test is not
+  possible on this set.
+- At ISO 100 and 800 the image-area variance is suppressed by C-RAW quantisation (image b_G 2.6 and 39 DN^2 vs strip
+  21 and 109). There, only the strip b is used. At ISO 100 the strip b_G at f/4 is 19.9 DN^2 (KNOWLEDGE 4: 19).
+- Order: two frames per f-number in up-down sweeps (1.4 1.4 2 2 2.8 2.8 4 4 2.8 2.8 2 2 ...). At ISO 12800 electronic
+  the order is single frames, interleaved. Drift and f-number are therefore well separated.
+- Cells (lens, ISO, shutter mode: n):
+  - RF 50, ISO 100, electronic: 50 frames, f/1.4-f/4 in thirds (4-8 per f).
+  - RF 50, ISO 800 electronic: 50. ISO 6400 electronic: 46. Both f/1.4, 2, 2.8, 4.
+  - RF 50, ISO 12800: EFC 38, electronic 28. Both f/1.4, 2, 2.8, 4.
+  - RF 50, ISO 25600: mechanical 62, EFC 50, electronic 56. All f/1.4, 2, 2.8, 4.
+  - RF 70-200 at 183 mm, f/2.8 vs f/4: ISO 12800 mechanical 6, electronic 7; ISO 25600 mechanical 7; ISO 51200
+    mechanical 11 (plus one f/4.5).
+
+### b ratio to f/4 (cell median, frame bootstrap 95 % CI; image b_G at ISO >= 6400, strip b_G at 100 and 800)
+
+| cell | f/4 n | f/1.4 | f/2 | f/2.8 |
+|---|---|---|---|---|
+| ISO 100 el. (strip) | 4 | 1.219 [1.204, 1.243] n 6 | 1.123 [1.110, 1.143] n 8 | 1.037 [1.025, 1.057] n 8 |
+| ISO 800 el. (strip) | 8 | 1.189 [1.186, 1.197] n 10 | 1.110 [1.105, 1.116] n 16 | 1.030 [1.026, 1.036] n 16 |
+| ISO 6400 el. | 8 | 1.189 [1.188, 1.189] n 10 | 1.105 [1.105, 1.106] n 14 | 1.029 [1.029, 1.030] n 14 |
+| ISO 12800 EFC | 6 | 1.188 [1.187, 1.188] n 8 | 1.105 [1.104, 1.105] n 12 | 1.029 [1.028, 1.030] n 12 |
+| ISO 12800 el. | 4 | 1.187 [1.186, 1.188] n 5 | 1.105 [1.104, 1.105] n 10 | 1.029 [1.029, 1.030] n 9 |
+| ISO 25600 mech. | 10 | 1.184 [1.183, 1.185] n 12 | 1.103 [1.103, 1.104] n 20 | 1.029 [1.028, 1.030] n 20 |
+| ISO 25600 EFC | 8 | 1.184 [1.183, 1.184] n 10 | 1.103 [1.102, 1.103] n 16 | 1.029 [1.028, 1.029] n 16 |
+| ISO 25600 el. | 10 | 1.179 [1.179, 1.180] n 10 | 1.101 [1.100, 1.101] n 18 | 1.028 [1.028, 1.028] n 18 |
+
+- ISO 100, f/1.4-f/4 in thirds (strip): 1.4 1.219, 1.6 1.200, 1.8 1.154, 2 1.123, 2.2 1.087, 2.5 1.057, 2.8 1.037,
+  3.2 1.036, 3.5 1.026 (n 4-8, CI about +-0.02). This is the same shape as session 1 at 12800.
+- The strip ratio equals the image ratio within 0.4 % at every cell with ISO >= 6400.
+- Drift-adjusted fit (ln b = c_f + beta t): every ratio within 0.003 of the plain median; |beta| <= 0.021 per 100 s.
+- RF 70-200 at 183 mm, f/2.8 / f/4 (image b_G): 1.027 (12800 mech., n 3/3), 1.028 (12800 el., n 4/3), 1.028
+  (25600 mech., n 3/4), 1.025 (51200 mech., n 5/5); f/4.5 / f/4 1.000. RF 50 at the same f/2.8: 1.028-1.029. The gain
+  follows the f-number across 50 and 183 mm and three lens designs.
+- Reproducibility across sessions (C-RAW, image b_G at f/4): ISO 25600 electronic 27139 (session 2) vs 27142 (session 1);
+  ISO 12800 EFC 4059 vs mechanical 4057 (session 1). The temperature differs by 8-10 C. So b is stable to 0.1 %
+  across sessions and 26-43 C at 1/160 s.
+
+### Shutter mode (same ISO, same f-number, image b_G)
+- Electronic vs EFC, ISO 12800: x 1.683-1.684 at every f (n 4-12 per cell, CI +-0.001).
+- Electronic vs mechanical, ISO 25600: x 1.659-1.665. RF 70-200 at 12800: x 1.661-1.662.
+- EFC vs mechanical, ISO 25600: x 0.994-0.995.
+- The f-number ratio is the same in all three modes, within 0.005.
+- So electronic shutter has 66-68 % more read variance than mechanical or EFC (C-RAW, 12800-25600). Mechanical and
+  EFC are equal within 0.6 %.
+- CONTRADICTION with the record (KNOWLEDGE 4 and 5w: "EFC b +9-10 % over electronic"; ladder 12800 f/2 electronic b
+  8857, EFC 9663). Electronic agrees: ladder 8857 vs here about 8785 (7936 x 1.107, strip). The ladder's EFC (9663) is
+  1.9x this session's EFC (about 5020). The ladder's "EFC" frames do not behave like EFC here. Cause open: drive mode,
+  frame labelling, or a different readout. Check the ladder EFC frames' ShutterMode and drive mode tags before using
+  the old EFC number.
+
+### ISO dependence (electronic; f/2 ratio)
+- 100: 1.123, 800: 1.110, 6400: 1.105, 12800: 1.105, 25600: 1.101.
+- Session 1, lossless: 51200 1.085. RF 70-200 at 51200 (C-RAW) f/2.8: 1.025, vs session 1 lossless 1.024. So the
+  weaker ratio at 51200 is an ISO effect, not compression.
+- The ratio is the same from ISO 100 to 12800 within the CIs (1.10-1.12 at f/2, 1.19-1.22 at f/1.4). Across that range
+  the read noise changes from ADC-dominated (b 20 DN^2) to pre-amplifier-dominated (b 7900 DN^2).
+  - An analog gain partway along the chain would give a ratio that falls toward 1 at low ISO. That is the mixed model
+    of KNOWLEDGE 5x.
+  - A constant g^2 on the whole read variance means the gain acts after the ADC, so it is digital. This is inferred
+    at 100-25600, and shown by the comb at 51200 (session 1).
+  - The ladder's low-ISO b ratio (1.04-1.08 at ISO 100-800, KNOWLEDGE 5x) is contradicted: here it is 1.11-1.12 at
+    f/2.
+
+### Ladder check (bug-2 evidence)
+- Ladder f/2 / f/4 b ratio, electronic: 1.118 (6400), 1.133 (12800), 1.117 (25600).
+- Here, electronic: 1.105, 1.105, 1.101. Session 1, electronic 25600: 1.101.
+- The ladder sits 1.3-2.8 % higher. The ladder groups were an hour apart, with no interleaving, and the ladder
+  compression mix is unknown. Two sessions here, interleaved, agree with each other to 0.4 %. So take 1.10-1.105 as the
+  f/2 ratio; the ladder's extra is unexplained (drift between its groups is the likely cause).
+
+### Updated answers
+- The gain depends on the recorded f-number only:
+  - Lens: EF 50 STM, RF 50 L, RF 70-200 at 183 mm.
+  - Shutter mode: the ratio is the same in all three.
+  - Session and temperature: no effect.
+  - ISO: no effect from 100 to 12800. Slightly weaker at 25600 (ln ratio x 0.96-0.98). Clearly weaker at 51200 (x 0.81-0.83).
+- Recommendation for bug 2 unchanged: an exact f-number key for a, and no bucket.
+  - Optional: drop ISO from the f-dependence, because g(N) is the same for ISO 100-12800. That allows a cross-ISO
+    transfer, but the ISO key stays for a itself.
+  - The shutter mode must stay in the key: b differs x 1.66-1.68 between electronic and mechanical/EFC. a was not
+    measured.
+- Predicted a ratio (digital model, a scales by g = sqrt(b ratio)): f/2 1.050-1.060, f/2.8 1.014-1.018, f/1.4
+  1.086-1.104 (ISO 100-25600).
+
+### Unverified, and the smallest capture that settles it
+1. a on lit frames (the one prediction left). Lossless or C-RAW flat field (defocused even wall, 30-60 % of white),
+   ISO 6400, electronic, f/1.4, f/2, f/4 in ABAB pairs, 6 frames each (18 frames). Kill criterion: an a ratio outside
+   sqrt(b ratio) +-1.5 %, that is f/2 a outside 1.035-1.066.
+2. Digital at 6400-25600, by the comb: 5 cap-on lossless frames each at f/1.4 and f/4, ISO 12800, any shutter (10
+   frames). Optional now: the flat ratio across ISO already argues for it.
+3. The ladder EFC contradiction: read the ShutterMode and drive-mode tags of the ladder EFC frames (no capture). If
+   they are EFC in the same drive mode, shoot 5 cap-on EFC and 5 electronic frames at 12800 f/4 in that drive mode.
+4. Other bodies (R1, R5): untested. One cap-on f/1.4-or-widest vs f/4 pair per body, 5 frames each, at ISO 6400.
+
+### Files (session 2)
+- Prototype: `notes/eagle/proto/2026-10-15-aperture-ab2-analyse.py` (PROTOTYPE). The per-frame measurement reuses
+  `2026-10-15-aperture-ab-measure.py`.
+- Outputs in `$MAGPIE_DATA/_scratch/aperture-ab2/`: `exif.csv`, `dark.csv`, `merged.csv`, `analyse.txt`.
 
 ## Files
 
