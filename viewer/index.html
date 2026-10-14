@@ -2287,7 +2287,7 @@
     }
 
 
-    /* Registered follow (Shift+G or L): the label, the shift arrow and the x_rel bars over the zoomed image */
+    /* Registered follow (Shift+G or L): a row of tiny bars over the zoomed image, one per burst frame */
     #rgov {
       position: absolute;
       inset: 0;
@@ -2301,97 +2301,55 @@
       display: block;
     }
 
-    #rgov .rgl {
-      position: absolute;
-      left: 50%;
-      top: 44px;
-      transform: translateX(-50%);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 3px 9px;
-      border-radius: 3px;
-      background: rgba(12, 12, 13, .75);
-      color: #f1f2f4;
-      font: 600 15px/1.3 ui-monospace, monospace;
-      white-space: nowrap;
-    }
-
-    #rgov .rgl i {
-      display: inline-block;
-      width: 16px;
-      height: 6px;
-      border-radius: 2px;
-      margin-left: 6px;
-      vertical-align: middle;
-    }
-
-    #rgov .rgl small {
-      font: 12px/1.3 system-ui, sans-serif;
-      color: #b8bac1;
-    }
-
-    #rgov .rgn {
-      position: absolute;
-      left: 50%;
-      top: 80px;
-      transform: translateX(-50%);
-      font-size: 13px;
-      color: #ffd9a8;
-      background: rgba(12, 12, 13, .8);
-      padding: 2px 8px;
-      border-radius: 3px;
-      white-space: nowrap;
-    }
-
+    /* the row of tiny bars along the bottom inner edge of the registered crop (left, top and width are set in script,
+   clamped to the image area): one bar per burst frame, coloured by level, the height follows x_rel */
     #rgov .rgb {
       position: absolute;
-      left: 50%;
-      bottom: 12px;
-      transform: translateX(-50%);
       display: flex;
       align-items: stretch;
       gap: 2px;
-      height: 56px;
-      padding: 4px 8px 8px;
-      border-radius: 3px;
-      background: rgba(12, 12, 13, .6);
+      height: 14px;
       pointer-events: auto;
     }
 
     #rgov .rgb>div {
-      width: 22px;
+      flex: 1 1 0;
+      min-width: 2px;
+      max-width: 14px;
       position: relative;
       cursor: pointer;
-      background: rgba(255, 255, 255, .06);
     }
 
     #rgov .rgb>div>i {
       position: absolute;
       left: 0;
       right: 0;
+      bottom: 0;
       border-radius: 1px;
+      box-shadow: 0 0 0 1px rgba(12, 12, 13, .55);
+    }
+
+    #rgov .rgb>div.un>i {
+      height: 5px;
+      background: repeating-linear-gradient(45deg, #8d8f96 0 2px, #4a4b50 2px 4px);
     }
 
     #rgov .rgb>div.cur {
       outline: 2px solid #fff;
-      outline-offset: 0;
+      outline-offset: 1px;
     }
 
     #rgov .rgb>div.ref::after {
       content: '';
       position: absolute;
       left: 50%;
-      bottom: -5px;
-      width: 5px;
-      height: 5px;
+      top: -7px;
+      width: 4px;
+      height: 4px;
       margin-left: -2px;
       border-radius: 50%;
       background: #fff;
-    }
-
-    #rgov .rgb>div.un {
-      background: repeating-linear-gradient(45deg, #5d5f66 0 3px, #3b3c41 3px 6px);
+      box-shadow: 0 0 0 1px rgba(12, 12, 13, .55);
     }
 
     /* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
@@ -7321,7 +7279,7 @@
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
-        ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. The label gives P(sharp), the level and the crop shift against the reference; a strip of bars (x_rel) selects a frame, hatched grey bars did not register. The levels (h) hide the scores and the bars. Again: back to Auto. L reaches the same target.'],
+        ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for P(sharp), the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
         ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
@@ -8978,7 +8936,6 @@
     // the scoring pass and prog until that is done (asked again every second). A burst whose reference has no subject box keeps
     // the AF-box crops (anchor: AF box). Nothing is asked while Registered is off, and nothing here changes a score.
     const RG = { dir: '', byFile: new Map(), tok: 0, fly: new Set(), engage: false, off: false, crop: 480 };
-    const rgTitle = f => { const m = /(\d+)(?=\.[^.]*$)/.exec(f); return m ? m[1] : f.replace(/\.[^.]*$/, ''); };
     // Registered exists for this frame: Burst Registration is on and the frame has a burst mate
     function rgAvail(fr) {
       const b = fr && fr.burst != null ? S.bursts.get(fr.burst) : null;
@@ -9090,52 +9047,53 @@
         fail(m);
       });
     }
-    // the overlay on the zoomed image: the label (name, P(sharp), level, reference), the shift arrow against the reference
-    // crop, the anchor, why a frame did not register, and the x_rel bars (clickable). The levels switch (h) hides P, the
-    // level, the reference mark and the bars. The bars are the scoring pass's x_rel: a subject anchor moves the crops, not the scores
+    // the overlay on the zoomed image: one row of tiny bars along the bottom inner edge of the registered crop, one bar per
+    // frame of the burst (clickable). The colour is the frame's level, the height follows x_rel (the scoring pass's reading: a
+    // subject anchor moves the crops, not the scores), a hatched grey bar is a frame that did not register, the white outline
+    // marks the current frame and the white dot the reference. The row is cut to the image area (the canvas), so nothing sits
+    // under the toolbars or the info bars. The levels switch (h) hides the bars. P(sharp), the level, the crop shift against the
+    // reference, the anchor and why a frame did not register are the hover text of a bar. A crop that is still loading says
+    // so in the activity area.
     function rgPaint(fr, on) {
       const box = $('#rgov'), e = on && fr ? ftEff(fr) : null;
       const show = !!e && e.t === 'reg' && !!V.view && !V.view.fit;
       box.classList.toggle('on', show);
       if (!show) { box.innerHTML = ''; return; }
-      const d = RG.byFile.get(fr.file), sc = scoresOn(), rt = rot(fr);
-      if (!d || d === 'wait' || d.state !== 'ok') { box.innerHTML = `<div class="rgl">${esc(rgTitle(fr.file))}<small>${esc(e.note || 'Registered')}</small></div>`; return; }
-      const cur = d.map.get(fr.file) || {}, fs = d.frames, reg = cur.state === 'registered';
-      const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box · registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
-      const lv = fr.level, p = fr.mg_p;
-      const lab = `${esc(rgTitle(fr.file))}${sc ? '  ' + (p != null && isFinite(p) ? fmt(p, 2) : '') + ' ' + esc(VSHORT[lv] || lv || '') + `<i style="background:${VCOL[lv] || '#8d8f96'}"></i>` : ''}${sc && cur.ref ? '  ref' : ''}`;
-      // the shift arrow: from the reference crop (centre) to this frame's, in sensor px, turned like the picture
-      let vec = '';
-      if (reg && !cur.ref) {
-        let dx = cur.dx, dy = cur.dy;
-        if (rt === 90) [dx, dy] = [-dy, dx]; else if (rt === 270) [dx, dy] = [dy, -dx]; else if (rt === 180) [dx, dy] = [-dx, -dy];
-        const len = Math.hypot(cur.dx, cur.dy), k = 22 / Math.max(len, 22), x = 28 + dx * k, y = 26 + dy * k;
-        vec = `<svg width="56" height="52" viewBox="0 0 56 52"><circle cx="28" cy="26" r="3" fill="none" stroke="#9a9ca3"/>` +
-          (len > 0.5 ? `<line x1="28" y1="26" x2="${x}" y2="${y}" stroke="#ffd166" stroke-width="2"/><circle cx="${x}" cy="${y}" r="3" fill="#ffd166"/>` : '') +
-          `<text x="28" y="50" fill="#e6e7ea" font-size="10" text-anchor="middle">${len.toFixed(0)} px</text></svg>`;
+      const d = RG.byFile.get(fr.file);
+      if (!d || d === 'wait' || d.state !== 'ok') { box.innerHTML = ''; act.set('regfollow', 'Registered: ' + (e.note || 'loading'), null, 5); return; }
+      if (!scoresOn()) { box.innerHTML = ''; return; }
+      const fs = d.frames, cv = $('#vcanvas'), sr = box.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1, v = V.view, vw = cv.clientWidth, vh = cv.clientHeight;
+      const sx = x => (x - v.cx) * v.z / dpr + vw / 2, sy = y => (y - v.cy) * v.z / dpr + vh / 2;
+      // the crop on screen, cut to the canvas (CSS px, canvas origin); a crop that is all but off screen falls back to the canvas
+      let x0 = 0, y0 = 0, x1 = vw, y1 = vh;
+      if (e.b) {
+        const q = rotBox(e.b, fr.img_w, fr.img_h, rot(fr)), a = [Math.max(0, sx(q[0])), Math.max(0, sy(q[1])), Math.min(vw, sx(q[2])), Math.min(vh, sy(q[3]))];
+        if (a[2] - a[0] >= 40 && a[3] - a[1] >= 30) [x0, y0, x1, y1] = a;
       }
-      const mx = Math.max(1, ...fs.map(f => Math.abs(f.x_rel || 0)));
-      const bars = !sc ? '' : '<div class="rgb">' + fs.map((f, k) => {
-        const rg = f.state === 'registered', h = rg ? Math.max(2, 50 * Math.abs(f.x_rel) / mx) : 0;
+      const M = 6, n = fs.length, bw = Math.min(n * 16 - 2, Math.max(0, x1 - x0 - 2 * M));
+      const xr = fs.filter(f => f.state === 'registered' && f.x_rel != null).map(f => f.x_rel), lo = Math.min(...xr), hi = Math.max(...xr);
+      box.innerHTML = `<div class="rgb" style="left:${(cr.left - sr.left + (x0 + x1) / 2 - bw / 2).toFixed(1)}px;top:${(cr.top - sr.top + y1 - M - 14).toFixed(1)}px;width:${bw.toFixed(1)}px">` + fs.map((f, k) => {
+        const rg = f.state === 'registered', h = !rg ? 5 : hi > lo ? 4 + 10 * ((f.x_rel || 0) - lo) / (hi - lo) : 9;
         return `<div data-k="${k}" class="${rg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(rgTip(f, d))}">` +
-          (rg ? `<i style="${f.x_rel >= 0 ? 'bottom:50%' : 'top:50%'};height:${h / 2}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '') + '</div>';
+          (rg ? `<i style="height:${h.toFixed(1)}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '<i></i>') + '</div>';
       }).join('') + '</div>';
-      box.innerHTML = `<div class="rgl">${lab}${vec}<small>${esc(anchor)}</small></div>` +
-        (reg ? '' : `<div class="rgn">not registered: ${esc(cur.why || 'no match')}</div>`) + bars;
       for (const b of box.querySelectorAll('.rgb > div')) b.onclick = () => {
         const f = fs[+b.dataset.k], k = S.view.findIndex(v => v.file === f.file);
         if (k >= 0) select(k, true);
       };
     }
-    // hover text of a bar: x_rel, gd_z, the logit shift Burst Registration applies (2.19 x x_rel), ncc and score, Band Ladder; the scores
-    // are those of the AF-box registration
+    // hover text of a bar: the frame, P(sharp) and the level, the shift of its crop against the reference, x_rel, gd_z, the logit
+    // shift Burst Registration applies (2.19 x x_rel), ncc and score, Band Ladder, the anchor; the scores are those of the
+    // AF-box registration
     function rgTip(f, d) {
-      if (!scoresOn()) return f.file;
-      if (f.state !== 'registered') return `${f.file}\nnot registered: ${f.why || ''}`;
-      const n = (v, k) => v == null ? '-' : v.toFixed(k);
-      return `${f.file}${f.ref ? ' (reference)' : ''}\nx_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
+      const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
+      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nP(sharp) ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${VSHORT[lv] || lv || 'no level'}`;
+      const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box, registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
+      if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
+      return `${head}\ncrop shift ${f.dx}, ${f.dy} px (${Math.hypot(f.dx, f.dy).toFixed(0)} px) · x_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
         (f.bl_rel != null ? `\nBand Ladder ${n(f.bl_rel, 2)} (bl_x ${n(f.bl_x, 2)}; term ${n(f.bl_term, 2)} x its weight)` : '') +
-        (d && d.anchor === 'subj' ? '\nscores: AF-box registration (the crops are anchored on the subject)' : '');
+        `\n${anchor}` + (d.anchor === 'subj' ? '; the scores are those of the AF-box registration' : '') + '\nClick: select this frame';
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
     const FM = { on: false, off: false, key: '', d: null, err: '' };   // off: switched off by hand (a no-AF frame then stays without the Stack Map)
@@ -11379,8 +11337,8 @@
         ftb.dataset.tipt = ovr ? `Follow: ${FT_NAME[fe.t]}` : `Auto · ${FT_NAME[fe.t]}`;
         ftb.dataset.tip = V.ft === 'reg' && fe.t === 'reg' ? `Follow (L): Registered, the zoomed view follows the burst-registered ${RG.crop} px crop of each frame, so the subject stays put (Shift+G toggles it). Press to go back to Auto.`
           : ovr ? `Follow (L): your choice, the ${FT_NAME[V.ft]}${V.ft !== fe.t ? ` (not on this frame, so the view follows the ${FT_NAME[fe.t]})` : ''} (Rating uses the ${FT_NAME[rt]}). Press to go on to ${regOk ? 'Registered' : 'Auto'}; L cycles Auto, ${subjOk ? other + ', ' : ''}${regOk ? 'Registered, ' : ''}Auto.`
-          : can ? `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Press to follow the ${subjOk ? other : 'registered crop'} instead; L cycles Auto, ${subjOk ? other + ', ' : ''}${regOk ? 'Registered, ' : ''}Auto.`
-            : `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Greyed because this frame has no subject to follow instead (T selects one) and no registered crop (${RG.off ? 'Burst Registration is off' : 'no burst mate'}).`;
+            : can ? `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Press to follow the ${subjOk ? other : 'registered crop'} instead; L cycles Auto, ${subjOk ? other + ', ' : ''}${regOk ? 'Registered, ' : ''}Auto.`
+              : `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Greyed because this frame has no subject to follow instead (T selects one) and no registered crop (${RG.off ? 'Burst Registration is off' : 'no burst mate'}).`;
         if (!regOk) ftb.dataset.tip += ` Registered is not available: ${RG.off ? 'Burst Registration is off' : 'this frame has no burst mate'}.`;
         if (fe.hold) ftb.dataset.tip += ` View held: ${fe.note}.`;
       }
