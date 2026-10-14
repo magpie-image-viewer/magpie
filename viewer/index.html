@@ -7448,7 +7448,7 @@
       ]],
       ['Zoom and view', '', [
         ['Click / Wheel', 'Punch in to 100 % (again: fit) / zoom at the cursor; drag pans', 'image', ''],
-        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, re-fitted on each frame. 100 % centres on the target.'],
+        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, re-fitted on each frame. 100 % centres on the target. With the Library view open and an Algorithms row selected, the target is that row\'s area (for AF Box Edges it is the AF box).'],
         ['X', 'Zoom to 200 %', 'image', ''],
         ['L / Shift+L', 'Follow target: Auto, the other target, Registered, Auto', 'image', 'Auto follows whatever the rating mode (M) uses. L overrides it with the other target (the AF box, or the subject: the selected one, else the detector box) and re-zooms onto it; the next L follows Registered (the burst-registered crop of each frame, as Shift+G does), the next goes back to Auto. A target that does not exist for the frame is skipped; M clears an override. Without a subject the Subject override is not offered. A zoom or pan onto a subject away from the target follows that subject; onto anything else it keeps the image position. Z or a zoom back onto the target follows it again. A frame without a single AF box has no target, and while the subject is loading the view stays put.'],
         ['Shift+I', 'Zoom navigator on / off', 'image', 'The whole frame with a rectangle for the visible part, lower left, only while zoomed in. Click to centre, drag to pan, wheel to zoom. On by default, remembered.'],
@@ -7459,8 +7459,8 @@
         ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
         ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
-        ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline. Without rows, Up / Down step frames as usual.'],
-        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, RAW Detail, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Hidden with the scores (h).'],
+        ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline and the heat (the Heat toggle stays). Without rows, Up / Down step frames as usual.'],
+        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, RAW Detail, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Rules, display-map rows and Band Ladder keep the outline only. Esc removes the row\'s overlay, the toggle stays. Hidden with the scores (h).'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
         ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
@@ -7473,8 +7473,8 @@
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for P(sharp), the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
-        ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
-        ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
+        ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (h).'],
+        ['h', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
       ['Subject', '', [
         ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, P(sharp), ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Subject when the track is done (M, Esc or a failed track cancels that).'],
@@ -10398,8 +10398,8 @@
         },
         { sep: 1, id: 'match', name: 'Match view', tip: 'Zoom and pan the main image to show the crop’s region at the same scale as the crop (fits the region when it is bigger than the image area)', icon: LV_ICON.match, on: () => false, off: () => !LV.data?.region || LV.mode === 'img' },
         {
-          id: 'heat', name: 'Heat', tip: 'Paint the selected algorithm row\'s measurement map from the sharpness library inside its outline (diagnostic map, not the score). Rows without a map keep the outline only. Hidden with the scores (h).',
-          icon: LV_ICON.heat, toggle: true, on: () => LH.on, off: () => !scoresOn()
+          id: 'heat', name: 'Heat', tip: 'Paint the selected algorithm row\'s measurement map from the sharpness library inside its outline (diagnostic map, not the score). Rows without a map (rules, display maps, Band Ladder) keep the outline only and the footer says why. Esc removes the row\'s overlay; the toggle stays. Hidden with the scores (h). Shortcut: Shift+W.',
+          icon: LV_ICON.heat, toggle: true, on: () => LH.on && scoresOn(), off: () => !scoresOn()
         },
         { id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
       ];
@@ -11570,8 +11570,12 @@
     function lhLegend() {
       if (!LH.on) return '';
       const r = lrSelRow();
-      if (!r || r.group !== 'term' || !LH_ROWS[r.id]) return '';
+      if (!r) return '';
       if (!scoresOn()) return '<div class="aleg"><span class="note">Heat is hidden with the scores (h).</span></div>';
+      if (r.group !== 'term' || !LH_ROWS[r.id]) {   // a rule or a display-map row: no request, the outline stays
+        const why = r.group === 'rule' ? 'it is a rule, not a measurement' : r.group === 'map' ? 'the map layer is the picture itself' : 'it has no measurement map';
+        return `<div class="aleg"><span class="note">No heat map for this row: ${why}.</span></div>`;
+      }
       const k = LH_ROWS[r.id], e = LH.c.get(lhKey(LR.path, r.id));
       const bar = (a, b, c) => `<div class="lgb">${a} <i style="background:linear-gradient(90deg,${c})"></i> ${b}</div>`;
       const ramp = 'rgb(40,90,235),rgb(40,200,90),rgb(250,220,40),rgb(235,50,40)';
