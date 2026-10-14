@@ -103,7 +103,7 @@ from field import (
 )  # noqa: E402
 from field import blurmeter, blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import cpus, denoise, framenoise, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
+from field import cpus, denoise, framenoise, libheat, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
@@ -4479,6 +4479,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_libview(u.path, q)
             if u.path == '/api/libview/rows':
                 return self.get_libview_rows(q)
+            if u.path == '/api/libview/heat':
+                return self.get_libview_heat(q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
@@ -6119,6 +6121,45 @@ class H(BaseHTTPRequestHandler):
         if m != asked:
             out['fallback'] = dict(to=m, why=str(first))
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))
+        return self.json(out)
+
+    def get_libview_heat(self, q):
+        """GET /api/libview/heat?path=FILE&row=ROWID[&blind=1]: the measurement map behind one row of the Library View's algorithm
+        panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
+        (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
+        'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
+        ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
+        blind mode, or the reading's reason). p= is accepted as path=. Replies are kept in memory per frame and row"""
+        p = STORE.allowed(q.get('path') or q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        if q.get('blind') == '1':
+            return self.json(dict(ok=False, why='hidden'))
+        rid = q.get('row') or ''
+        s = sig(p)
+        row = STORE.cache.get(s)
+        if row is None or 'error' in row:
+            return self.json(
+                dict(ok=False, why='not analysed yet' if row is None else 'the analysis could not read this frame')
+            )
+        st = STORE.folders.get(os.path.dirname(p)) or {}
+        fmap = st.get('fmap') or {}
+        fr = fmap.get(os.path.basename(p)) or {}
+        reg = ref = None
+        ab = (fr.get('raw_a_used'), row.get('raw_bg'))  # the frame's noise line, as the registration pass read it
+        if rid == 'greendetail':
+            rgd = dict(STORE.rgd)
+            reg = rgd.get(regdetail.key_of(p))
+            for name, f in fmap.items():
+                if f.get('burst') == fr.get('burst'):
+                    q_ = os.path.join(os.path.dirname(p), name)
+                    e = rgd.get(regdetail.key_of(q_))
+                    if e and e.get('ref') == 1:  # the burst's reference
+                        rr = STORE.cache.get(sig(q_)) or {}
+                        ref = dict(path=q_, entry=e, ab=(f.get('raw_a_used'), rr.get('raw_bg')))
+                        break
+        r = {**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')}
+        out = libheat.build(rid, s + ('|' + str(reg.get('x0')) if reg else ''), p, r, ab, reg, ref)
         return self.json(out)
 
     def get_libview_rows(self, q):

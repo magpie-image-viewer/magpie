@@ -2839,11 +2839,11 @@
       overflow: hidden;
     }
 
-    #lvtools button,
     #ltools button[hidden] {
       display: none;
     }
 
+    #lvtools button,
     #ltools button {
       display: flex;
       align-items: center;
@@ -3349,6 +3349,32 @@
 
     #libview .alr .astat span {
       cursor: help;
+    }
+
+    #libview .alr .aleg {
+      margin-top: 4px;
+      padding-top: 3px;
+      border-top: 1px solid var(--edge);
+      color: var(--dim);
+      font-size: 10px;
+      line-height: 1.35;
+    }
+
+    #libview .alr .aleg .lgb {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    #libview .alr .aleg .lgb i {
+      flex: 1;
+      height: 6px;
+      border-radius: 3px;
+      border: 1px solid var(--edge);
+    }
+
+    #libview .alr .aleg .note {
+      font-style: italic;
     }
 
     #libview .lvs>h4:first-child {
@@ -7434,6 +7460,7 @@
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
         ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
         ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline. Without rows, Up / Down step frames as usual.'],
+        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (AF box edges, RAW Detail, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Hidden with the scores (h).'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
         ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
@@ -10329,6 +10356,7 @@
       else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
       else if (k === 'side') { if (LV.mode !== 'img') return; LV.side = !LV.side; store.set('lvside', LV.side); }
       else if (k === 'help') LV.help = !LV.help;
+      else if (k === 'heat') { LH.on = !LH.on; store.set('lvheat', LH.on); lhEnsure(); }
       lvRender();
       render();
       lvFetchLayers(LV.tok);
@@ -10355,6 +10383,7 @@
       img: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M2.5 12l3.5-4 2.5 2.5 2-2 3 3.5"/><circle cx="11.5" cy="5.8" r="1"/>',
       details: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M10 2.5v11M11.5 5.5h1.5M11.5 8h1.5M11.5 10.5h1.5"/>',
       match: '<rect x="2" y="2" width="12" height="12" stroke-dasharray="2 1.6"/><rect x="5" y="5" width="6" height="6"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/>',
+      heat: '<rect x="2" y="2" width="12" height="12"/><g fill="currentColor" stroke="none"><rect x="3.5" y="3.5" width="4" height="4" fill-opacity=".25"/><rect x="8.5" y="3.5" width="4" height="4" fill-opacity=".6"/><rect x="3.5" y="8.5" width="4" height="4" fill-opacity=".6"/><rect x="8.5" y="8.5" width="4" height="4"/></g>',
       help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
     };
     function lvTools() {
@@ -10368,6 +10397,10 @@
           icon: LV_ICON.details, toggle: true, on: () => LV.side, off: () => LV.mode !== 'img'
         },
         { sep: 1, id: 'match', name: 'Match view', tip: 'Zoom and pan the main image to show the crop’s region at the same scale as the crop (fits the region when it is bigger than the image area)', icon: LV_ICON.match, on: () => false, off: () => !LV.data?.region || LV.mode === 'img' },
+        {
+          id: 'heat', name: 'Heat', tip: 'Paint the selected algorithm row\'s measurement map from the sharpness library inside its outline (diagnostic map, not the score). Rows without a map keep the outline only. Hidden with the scores (h).',
+          icon: LV_ICON.heat, toggle: true, on: () => LH.on, off: () => !scoresOn()
+        },
         { id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
       ];
     }
@@ -11285,7 +11318,7 @@
         try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=${blind}${ms}${bm}`); }
         catch (e) { d = { error: e.message }; }
         if (tok !== LR.tok) return;
-        LR.d = d; LR.path = p;
+        LR.d = d; LR.path = p; lhRetry();
         if (d.retry) LR.t = setTimeout(() => { if (tok === LR.tok) lrUpdate(true); }, 1500);
         lrRefresh();
         if (LV.path === p) lrMapsAgain(1);
@@ -11351,12 +11384,16 @@
       const st = d.status || {};
       const foot = [['detector', st.detector], ['motion', st.motion], ['model', st.model]].filter(x => x[1]);
       if (foot.length) h += '<div class="astat">ⓘ ' + foot.map(([k, v]) => `<span title="${esc(k + ': ' + (v.detail || v.short))}">${esc(v.short)}</span>`).join(' · ') + '</div>';
-      return h + '</div>';
+      return h + lhLegend() + '</div>';
     }
     // the panel alone, after new rows or another selection (the rest of the column stays)
-    function lrRefresh() {
+    function lrPanelSwap() {
       const el = $('#libview .alr');
       if (el) el.outerHTML = lrPanel();
+    }
+    function lrRefresh() {
+      lhEnsure();
+      lrPanelSwap();
       render();
       lvFetchLayers(LV.tok);
     }
@@ -11415,6 +11452,12 @@
         else lvBlit(ctx, ly, ly === 'grain' ? 2 : 1);
         ctx.restore();
       }
+      if (lhRow()) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+        lhDraw(ctx, z);
+        ctx.restore();
+      }
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 4 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -11424,6 +11467,126 @@
         ctx.strokeRect(sh.x, sh.y, sh.w, sh.h);
       }
       ctx.restore();
+    }
+    // ---------- heat of the algorithm rows (GET /api/libview/heat; display only) ----------
+    // With Heat on (Shift+W) the selected term row paints its measurement map inside the outline. The map comes from the same
+    // sharpness-library exports as the scored value (the server never falls back to Python), is a diagnostic and not the
+    // score, and never changes a score or a cache. Blind mode (scores hidden) never asks. A row without a map (Band Ladder),
+    // an off row or a missing export keeps the outline alone and the footer says why. Replies are kept per frame and row
+    // (at most LH_MAX); a failed reply is dropped when the rows are asked again.
+    const LH_ROWS = { afbox: 'tiles', rawdetail: 'smooth', edgewidth: 'dots', rawnoise: 'flat', greendetail: 'delta', bandladder: 'outline' };
+    const LH_DIAG = { afbox: 1, rawdetail: 1, edgewidth: 1, greendetail: 1 };   // rows whose map is not the scored number
+    const LH_MAX = 24;
+    const LH = { on: !!store.get('lvheat', false), c: new Map(), tok: 0 };
+    const lhRow = () => {
+      const r = lrSelRow();
+      return r && r.group === 'term' && LH_ROWS[r.id] && LH.on && scoresOn() ? r : null;
+    };
+    const lhKey = (p, id) => p + '|' + id;
+    // the heat reply of the selected row: the object (ok or not), or null while it loads or when no heat applies
+    function lhGet() {
+      const r = lhRow(); if (!r) return null;
+      const e = LH.c.get(lhKey(LR.path, r.id));
+      return e && !e.busy ? e : null;
+    }
+    function lhEnsure() {
+      const r = lhRow(); if (!r) return;
+      const p = LR.path, k = lhKey(p, r.id);
+      if (LH.c.has(k) || r.state === 'off' || LH_ROWS[r.id] === 'outline') return;
+      LH.c.set(k, { busy: 1 });
+      while (LH.c.size > LH_MAX) LH.c.delete(LH.c.keys().next().value);
+      const tok = ++LH.tok;
+      act.set('heat', 'Heat map: ' + r.name, null, 4);
+      getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=${encodeURIComponent(r.id)}&blind=0`)
+        .catch(e => ({ ok: false, why: e.message }))
+        .then(d => {
+          if (tok === LH.tok) act.clear('heat');
+          if (!LH.c.has(k)) return;
+          LH.c.set(k, d);
+          if (lhRow()?.id === r.id && LR.path === p) { lrPanelSwap(); render(); }
+        });
+    }
+    function lhToggle() {
+      if (!lvShown() || !scoresOn()) return;
+      lvSet('heat');
+    }
+    // new rows arrived: drop the failed replies so they are asked again
+    function lhRetry() {
+      for (const [k, v] of LH.c) if (!v.busy && !v.ok) LH.c.delete(k);
+    }
+    // the colour ramp blue, green, yellow, red at t in 0..1, as [r, g, b]
+    function lhRamp(t) {
+      t = Math.max(0, Math.min(1, t)) * 3;
+      const st = [[40, 90, 235], [40, 200, 90], [250, 220, 40], [235, 50, 40]], i = Math.min(2, Math.floor(t)), f = t - i;
+      return st[i].map((a, j) => Math.round(a + (st[i + 1][j] - a) * f));
+    }
+    const lhCss = (t, a) => { const c = lhRamp(t); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
+    // paint the selected row's heat on the image, in unrotated image px (the caller clips to the row's outline)
+    function lhDraw(ctx, z) {
+      const h = lhGet(); if (!h || !h.ok) return;
+      const px = 1 / z;
+      ctx.save();
+      if (h.kind === 'tiles') {
+        for (const [x, y, w, hh, v] of h.rects) {
+          if (v == null) { ctx.strokeStyle = 'rgba(200,200,200,.45)'; ctx.lineWidth = px; ctx.strokeRect(x + .5 * px, y + .5 * px, w - px, hh - px); continue; }
+          ctx.fillStyle = lhCss((v - h.lo) / (h.hi - h.lo), .55); ctx.fillRect(x, y, w, hh);
+          ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = px; ctx.strokeRect(x + .5 * px, y + .5 * px, w - px, hh - px);
+        }
+      } else if (h.kind === 'smooth') {
+        if (!h.cv) {   // one pixel per tile, scaled up with smoothing: bilinear between the tile centres
+          const c = document.createElement('canvas'); c.width = h.nx; c.height = h.ny;
+          const cx = c.getContext('2d'), im = cx.createImageData(h.nx, h.ny);
+          h.v.forEach((v, i) => { const q = lhRamp(v == null ? 0 : v); im.data.set([q[0], q[1], q[2], 150], 4 * i); });
+          cx.putImageData(im, 0, 0); h.cv = c;
+        }
+        ctx.beginPath(); ctx.rect(h.x, h.y, h.w, h.h); ctx.clip();
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(h.cv, h.x, h.y, h.nx * h.step, h.ny * h.step);
+      } else if (h.kind === 'dots') {
+        const s = h.size, span = h.hi - h.lo;
+        ctx.strokeStyle = 'rgba(190,190,190,.7)'; ctx.lineWidth = px;
+        h.bx.forEach((x, i) => { if (h.bs[i] !== 0) ctx.strokeRect(x + .5 * px, h.by[i] + .5 * px, s - px, s - px); });
+        const rad = 1.6 * px;
+        for (let i = 0; i < h.px.length; i++) {
+          const v = h.bv[h.pb[i]]; if (v == null) continue;
+          ctx.fillStyle = lhCss(1 - (v - h.lo) / span, .95);   // narrow edges red, wide edges blue
+          ctx.beginPath(); ctx.arc(h.px[i], h.py[i], rad, 0, 6.2832); ctx.fill();
+        }
+      } else if (h.kind === 'flat') {
+        ctx.strokeStyle = 'rgba(120,200,255,.95)'; ctx.lineWidth = 1.5 * px;
+        for (const [x, y] of h.blocks) ctx.strokeRect(x, y, h.size, h.size);
+      } else if (h.kind === 'delta') {
+        const vm = h.vmax || 1;
+        for (let i = 0; i < h.v.length; i++) {
+          const v = h.v[i]; if (v == null) continue;
+          const a = Math.min(1, Math.abs(v) / vm) * .7;
+          ctx.fillStyle = v >= 0 ? `rgba(40,200,80,${a})` : `rgba(235,50,40,${a})`;
+          ctx.fillRect(h.x + (i % h.nx) * h.step, h.y + Math.floor(i / h.nx) * h.step, h.step, h.step);
+        }
+      }
+      ctx.restore();
+    }
+    // the legend and the note of the selected row, for the panel footer
+    function lhLegend() {
+      if (!LH.on) return '';
+      const r = lrSelRow();
+      if (!r || r.group !== 'term' || !LH_ROWS[r.id]) return '';
+      if (!scoresOn()) return '<div class="aleg"><span class="note">Heat is hidden with the scores (h).</span></div>';
+      const k = LH_ROWS[r.id], e = LH.c.get(lhKey(LR.path, r.id));
+      const bar = (a, b, c) => `<div class="lgb">${a} <i style="background:linear-gradient(90deg,${c})"></i> ${b}</div>`;
+      const ramp = 'rgb(40,90,235),rgb(40,200,90),rgb(250,220,40),rgb(235,50,40)';
+      let t = '';
+      if (k === 'outline') t = 'Outline only: this row has no map.';
+      else if (r.state === 'off') t = 'No heat: the row is off' + (r.why ? ' (' + esc(r.why) + ')' : '') + '.';
+      else if (!e || e.busy) t = 'Loading the map…';
+      else if (!e.ok) t = 'No heat: ' + esc(e.why || 'unavailable') + '.';
+      else if (k === 'tiles') t = bar('weak', 'strong', ramp) + 'Edge strength per tile (grey outline: a tile that did not qualify).';
+      else if (k === 'smooth') t = bar('low', 'high', ramp) + 'Fine-band detail density, relative to the frame\'s top 1 %.';
+      else if (k === 'dots') t = bar('wide', 'narrow', ramp) + 'Edge dots by block width (log2 px); grey squares: blocks with no solved width.';
+      else if (k === 'flat') t = 'Light-blue squares: the flat blocks that enter the noise sigma.';
+      else if (k === 'delta') t = bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
+      if (e && e.ok && e.info) t += `<div>${esc(e.info)}</div>`;
+      return `<div class="aleg">${t}${LH_DIAG[r.id] ? '<div class="note">diagnostic map, not the score</div>' : ''}</div>`;
     }
     function lvHover(e) {
       const ro = $('#libview .ro'), [x, y] = canvasPt(e), d = LV.data;
@@ -11467,7 +11630,7 @@
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
-      ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
+      ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'], ['[data-lv="heat"]', 'Shift+W'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
       ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
       ['[data-ov="box"]', 'A'], ['[data-infomode]', 'I'], ['[data-set="scores"]', 'h'],
@@ -12706,7 +12869,7 @@
           ArrowRight: next, ' ': next, ArrowDown: () => lrKey(1) || next(), ArrowLeft: prev, Backspace: prev, ArrowUp: () => lrKey(-1) || prev(),
           Escape: () => lrEsc() || (CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : TK.busy ? tkAbort() : closeViewer()), Enter: closeViewer,
           q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
-          i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
+          i: toggleInfo, I: togglePip, w: toggleStrip, W: lhToggle, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
           x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           l: () => ftCycle(1), L: () => ftCycle(-1),
