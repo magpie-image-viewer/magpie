@@ -247,9 +247,11 @@ Ask, with sources (Canon documents, PhotonsToPhotos data, LibRaw/rawspeed/darkta
 measurement sites; flag forum posts as weak):
 1. Is there any spatial filtering of RAW data ("raw cooking" or in-RAW noise reduction) on the R5 Mark II, R5 or R1 at
    high ISO, or in electronic-shutter mode? PhotonsToPhotos marks bodies with noise reduction in raw data; what does it
-   show for these bodies and ISOs? Any filtering would suppress exactly the fine band we rank on.
+   show for these bodies and ISOs? Any filtering would suppress exactly the fine band we rank on. UPDATE from the human:
+   yes there is, at all ISO values for the R5 II. Confirmed at PhotonsToPhotos.
 2. Gain staging: which ISOs are analog and which are digital push on the R5 Mark II (dual-gain switch points,
    extended ISO), and does electronic-shutter readout change bit depth (12 vs 14 bit) or the read noise?
+   UPDATE from human: all modes run 14 bit on the R5 II and R1.
 3. Lossless RAW vs C-RAW at ISO 6400-51200: is the C-RAW quantisation strong enough there to remove fine-band
    detail or to make the noise spectrum non-white? Any published measurement (not opinion)?
 4. Pattern noise in stacked BSI sensors at high ISO (row noise, row-pair correlation, column FPN, RTS noise): sources

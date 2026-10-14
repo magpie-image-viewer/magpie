@@ -875,6 +875,32 @@ All labels physical (agent-made blur-disc |c|), not human ratings.
 - Label circularity: DP zero crossing vs gd_z peak -1.0 mm (+2 px c) in the AF box, vs box_std peak -0.6 mm; tiles up
   to 2.5 mm (4 px). Ladder labels carry about +-2 px near focus.
 
+## 5v. Gemini high-ISO answers, review checks (eagle 2026-10-14; `notes/eagle/2026-10-14-gemini-high-iso-review.md`)
+
+All labels are physical (agent-made) ladder labels, not human. Outside AI output; it cited our internal notes, so it is
+not independent evidence.
+- Band weights near focus (stored Band Ladder features, ISO 12800+25600, pairs under 6 px, 96-141 pairs, 26-33 stacks):
+  Fisher weight w_b ~ f_b^2 SNR_b^2 / ((1 + SNR_b)^2 relsd_b^2) (derived) 0.780-0.833 vs Band Ladder 0.750-0.851. No
+  gain. Gemini's f^2 / std(P) with a LOO reference: 0.79-0.86 near focus but 0.71-0.81 on all pairs (Band Ladder 0.99).
+  Linear without the floor: +-0.04, no consistent sign.
+- The Band Ladder vs `gd_z` gap (0.823 vs 0.897) is region plus label zero point. With variant-B labels at 576 px:
+  0.833 vs 0.828. On the same fixed zone the `gd_z` band reads 0.74-0.85; the runtime region adds +0.03 to +0.10.
+- Vollath F4 (R(1) - R(2) on S) vs model-subtracted hp(S) energy on the same zone: 0.74-0.86 vs 0.74-0.85, mixed signs.
+  No gain. F4 bias = (rho1 - rho2) var(S), about 3.5 % of var(S) at 51200. Its weight cos 2 pi f - cos 4 pi f is negative
+  above 1/3 cycles per plane px.
+- Green-plane noise correlation, R5 Mark II ladder, defocused zones (|c| > 25 px), lossless RAW and C-RAW:
+  - Lag-1 is <= 0.017 at 6400-25600, the residual being signal.
+  - High-band PSD (0.35-0.5 vs 0.08-0.2 cycles per plane px) is 0.95-0.97.
+  - At 51200, lag-1 is +0.028 and the PSD ratio 0.82-0.83, equal in RAW and C-RAW: a mild low-pass upstream of CRX.
+    One scene only.
+  - corr(G1, G2s) is 0.004-0.026: the green-pair rule holds.
+  - The user-confirmed in-RAW NR (PhotonsToPhotos) shows as no strong green spatial filter at 6400-25600.
+- A LOO or any per-burst reference does not change a within-burst order for scores linear in P or ln P (derived). It
+  only rescales cross-burst magnitudes, by K/(K-1).
+- Power sizing: the answer's SE figures are 2.4x too small. Size from the measured disagreement rate on P:
+  half-width(B) ~ hw_40 sqrt(40 / B). For a paired difference, disagreement-only sampling is unbiased (McNemar). For
+  absolute pacc, keep a random stratum.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
