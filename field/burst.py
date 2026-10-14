@@ -416,11 +416,15 @@ def verdicts(df):
 
 
 def _numeric_box_cols(df):
-    """the box feature columns as float. A row loaded from a cache file holds null for NaN (the viewer saves
-    NaN that way), so a column where every frame lacks the feature is object dtype (all None) and np.isfinite
-    raises on it."""
+    """the box feature columns and the focus distance fd_mm as float. A row loaded from a cache file holds null
+    for NaN (the viewer saves NaN that way; a fresh row holds NaN), so a column where every frame lacks the value
+    (no focus distance tag, no AF box) is object dtype (all None) and np.isfinite raises on it."""
     for c in df.columns:
-        if c.startswith(('box_es', 'ring_es')) and c != 'box_es_dirs' or c in ('box_mb', 'box_lapn', 'ring_lapn'):
+        if (
+            c.startswith(('box_es', 'ring_es'))
+            and c != 'box_es_dirs'
+            or c in ('box_mb', 'box_lapn', 'ring_lapn', 'fd_mm')
+        ):
             df[c] = pd.to_numeric(df[c], errors='coerce')
 
 
