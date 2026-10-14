@@ -5099,8 +5099,8 @@
           class="at"></span><span class="ab">
           <div></div>
         </span><span class="an"></span></div>
-      <button id="t-scores" title="Show / hide the focus levels (h). Hide them to rate blind."><svg class="tbi"
-          aria-hidden="true">
+      <button id="t-scores" aria-pressed="false" title="Show / hide the focus levels (h). Hide them to rate blind."><svg
+          class="tbi" aria-hidden="true">
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
@@ -9217,7 +9217,7 @@
     // AF-box registration
     function rgTip(f, d) {
       const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
-      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nP(sharp) ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${VSHORT[lv] || lv || 'no level'}`;
+      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nP(sharp) ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${lv === 'lost' || lv === 'nodata' ? 'no score' : VSHORT[lv] || lv || 'no level'}`;
       const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box, registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
       if (f.state === 'pending') return `${head}\nRegistration pending: ${f.why || 'the registration pass has not reached this frame yet'}\n${anchor}`;
       if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
@@ -11318,7 +11318,7 @@
       for (const r of rules) {
         const fired = r.state === 'fired';
         h += `<div class="${cls(r)}"${att(r)} title="${tip(r, r.why)}"><span class="an">${esc(r.name)}</span>` +
-          `<span class="abadge ${fired ? 'fired' : r.state === 'off' ? 'offb' : 'pass'}">${fired ? '⚠ FIRED' + (r.why && !blind ? ': ' + esc(r.why) : '') : r.state === 'off' ? 'off' : '✓ within range'}</span></div>`;
+          `<span class="abadge ${fired ? 'fired' : r.state === 'off' ? 'offb' : 'pass'}">${fired ? '⚠ FIRED' + (r.why && !blind ? ': ' + esc(r.why) : '') : r.state === 'off' ? 'off' : r.badge ? '✓ ' + esc(r.badge) : '✓ within range'}</span></div>`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
@@ -11594,7 +11594,7 @@
     }
     // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
     function tbSync() {
-      const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
+      const on = (id, v) => { const b = document.getElementById(id); if (b) { b.classList.toggle('on', !!v); if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', !!v); } };
       const fr = S.mode === 'view' ? curFrame() : null;
       on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
       on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown()); on('lt-lineup', V.ft === 'reg'); on('t-lineup', V.ft === 'reg');
