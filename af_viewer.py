@@ -4238,6 +4238,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
 PAIR_SET_ENV = (
     'MAGPIE_PAIR_SET'  # JSON file of bursts for Pair Rating: noise_bands.json's near_miss, or {"bursts": [...]}
 )
+PAIR_LOCAL_ENV = (
+    'MAGPIE_PAIR_LOCAL'  # folder of local Pair Rating exports (field.pairs.save_local) and their index.json
+)
 
 
 def pair_set():
@@ -4245,9 +4248,10 @@ def pair_set():
     <repo>/analysis-scripts/testsets/noise_bands.json when it exists), read as data (never imported): either
     {"near_miss": {"bursts": [...]}} or {"bursts": [...]}; each burst is {id, iso?, frames: [{path, es_rel?}]} with
     paths relative to MAGPIE_RAWS or absolute. -> list of dict(id, files, ref, iso)"""
-    p = os.environ.get(PAIR_SET_ENV, '').strip() or os.path.join(
-        HERE, 'analysis-scripts', 'testsets', 'noise_bands.json'
-    )
+    p = os.environ.get(PAIR_SET_ENV, '').strip()
+    if not p and os.environ.get(PAIR_LOCAL_ENV, '').strip():
+        return []  # a local export is rated alone: no probing of the default set's (possibly unmounted) paths
+    p = p or os.path.join(HERE, 'analysis-scripts', 'testsets', 'noise_bands.json')
     try:
         with open(p, encoding='utf-8') as f:
             j = json.load(f)
@@ -4268,6 +4272,30 @@ def pair_set():
         except (KeyError, TypeError, ValueError):
             continue
     return [b for b in out if all(os.path.isfile(x) for x in b['files'])]
+
+
+def pair_local():
+    """the bursts of the local export named by MAGPIE_PAIR_LOCAL: its index.json, {"bursts": [{id, key, n, iso?, dir}]}
+    (key: the key picks.csv files the burst under, made from the original RAW files; dir: the burst's folder inside the
+    export, with burst.npz). Read as data; a burst whose burst.npz is missing is left out. No RAW file is touched.
+    -> list of dict(id, key, n, iso, dir)"""
+    root = os.environ.get(PAIR_LOCAL_ENV, '').strip()
+    if not root:
+        return []
+    try:
+        with open(os.path.join(root, 'index.json'), encoding='utf-8') as f:
+            bl = json.load(f).get('bursts') or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    out = []
+    for b in bl:
+        try:
+            d = os.path.join(root, str(b['dir']))
+            if os.path.isfile(os.path.join(d, pairs.LOCAL_FILE)):
+                out.append(dict(id=str(b['id']), key=str(b['key']), n=int(b['n']), iso=b.get('iso'), dir=d))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
 
 
 def pair_key(files):
@@ -6745,16 +6773,17 @@ class H(BaseHTTPRequestHandler):
                                 bursts=[dict(burst=b['burst'], n=b['n']) for b in bl],
                             )
                         )
-            ps = pair_set()
+            ps = [dict(id=b['id'], n=len(b['files']), iso=b.get('iso'), key=pair_key(b['files'])) for b in pair_set()]
+            ps += [dict(id=b['id'], n=b['n'], iso=b.get('iso'), key=b['key']) for b in pair_local()]
             return self.json(
                 dict(
                     near_miss=[
                         dict(
                             id=b['id'],
-                            n=len(b['files']),
+                            n=b['n'],
                             iso=b.get('iso'),
-                            picks=PAIRS.judged(pair_key(b['files'])),
-                            ratable=not PAIRS.unratable(pair_key(b['files'])),
+                            picks=PAIRS.judged(b['key']),
+                            ratable=not PAIRS.unratable(b['key']),
                         )
                         for b in ps
                     ],
@@ -6826,6 +6855,13 @@ class H(BaseHTTPRequestHandler):
         if what != 'open':
             return self.json(dict(error='unknown'), 404)
         if q.get('src') == 'set':
+            loc = next((x for x in pair_local() if x['id'] == q.get('id')), None)
+            if loc is not None:  # a local export: the pictures are stored, no RAW file is needed
+                try:
+                    b = PAIRS.open_local(loc['key'], loc['id'], loc['dir'])
+                except (OSError, ValueError, KeyError) as e:
+                    return self.json(dict(error=f'local export: {e}'), 500)
+                return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
             b = next((x for x in pair_set() if x['id'] == q.get('id')), None)
             if b is None:
                 return self.json(dict(error='unknown burst'), 404)

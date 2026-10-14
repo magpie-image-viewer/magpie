@@ -11,8 +11,12 @@ Crop pipeline (one burst, prepare())
   1  the content gate: the reference frame's window around each of its parts in turn (PART_ORDER) until the G1 x G2 cross
      power of the window has GATE_BINS bins with |z| >= 3 above 0.06 cycles per sensor px (a window of noise or of a smooth
      patch has none, the planes share no signal; a sharp bright window has its cross power mostly negative, aliasing
-     near the plane Nyquist, so the sign does not count). No part passes: the burst is "not ratable" (NotRatable). Then one common
-     window of the sensor around the part, decoded for every frame (rawcrop.sensor, full decode).
+     near the plane Nyquist, so the sign does not count). No part passes: the same windows are read again against their own
+     noise (content_reading: the cross power chi above 0.06, compared with the chi of the window with G2 rolled by 12 plane
+     shifts, a null that keeps the window's noise; the first part with chi GATE_T sd above that null passes; at high ISO the
+     plain bin count above is inflated by the noise, so a real but faint window needs this reading). Still none: the burst is
+     "not ratable" (NotRatable). A burst the plain count passes keeps its part, so stored picks keep their meaning. Then one
+     common window of the sensor around the part, decoded for every frame (rawcrop.sensor, full decode).
   2  registration of every frame to the reference frame (phase correlation of the low-passed G1 plane, whole window,
      then the centre when the content check fails; integer half px, so the Bayer phase is kept) and the content check.
   3  the frame's noise model var = a m + b (Frame Noise a, the green read variance b) of the frame.
@@ -98,6 +102,21 @@ CALIB_WINS = 3  # the base must win this many of the CALIB_REP * len(CALIB_D) ca
 GATE_BINS = 5  # content gate: this many cross-power bins with |z| >= GATE_Z ...
 GATE_Z = 3.0
 GATE_F = 0.06  # ... above this spatial frequency, cycles per sensor px, else the next part is tried
+GATE_T = 4.0  # second gate, tried only when no part passes the bin count: the window's cross power above GATE_F stands this many sd of its own rolled-plane null above the null mean (content_reading)
+GATE_SHIFTS = (
+    (7, 0),
+    (0, 7),
+    (-7, 3),
+    (5, -9),
+    (11, 11),
+    (-13, 6),
+    (9, -4),
+    (0, -12),
+    (-9, -9),
+    (13, -3),
+    (3, 15),
+    (-15, 8),
+)  # plane px by which G2 is rolled for the window's null: further than the crops' blur reaches
 EXPO_P = 90  # exposure gain: percentile of the base crop's linear luma ...
 EXPO_TARGET = 0.45  # ... that goes to this display level (0..1, after the tone LUT)
 EXPO_MAX = 16.0  # the largest burst gain (4 stops)
@@ -343,14 +362,34 @@ def cross_radial(G1, G2, off2, n_bins=N_BINS):
     return np.array(f_mid), np.array(Cm), np.array(se), np.array(cnt)
 
 
-def content_bins(G1, G2, off2, n_pl=256):
-    """the content gate's reading of a window: the number of G1 x G2 cross-power bins with |z| = |C| / se >= GATE_Z above the
-    spatial frequency GATE_F (cycles per sensor px), on the middle n_pl x n_pl block of the two planes -> int"""
+def content_reading(G1, G2, off2, n_pl=256):
+    """the content gate's two readings of a window, on the middle n_pl x n_pl block of the two planes. bins: the number of
+    G1 x G2 cross-power bins with |z| = |C| / se >= GATE_Z above the spatial frequency GATE_F (cycles per sensor px) -> int.
+    t: the noise-aware reading. chi = sum of z^2 over the bins above GATE_F, taken again with G2 rolled by each of
+    GATE_SHIFTS plane px (the signal the planes share is gone, their noise and every fixed pattern stay, so the rolled
+    readings are this window's own null: z is too large by the correlation of neighbouring FFT bins, and more so the
+    noisier the window); t = (chi - mean of the null chi) / sd of the null chi, the window's detail in units of its own noise.
+    -> (bins, t)"""
     h, w = min(G1.shape[0], G2.shape[0]), min(G1.shape[1], G2.shape[1])
     n = min(n_pl, h, w)
     y0, x0 = (h - n) // 2, (w - n) // 2
-    f, C, se, _n = cross_radial(G1[y0 : y0 + n, x0 : x0 + n], G2[y0 : y0 + n, x0 : x0 + n], off2)
-    return int(np.sum((f > GATE_F) & (np.abs(C) >= GATE_Z * np.maximum(se, 1e-12))))
+    A, B = G1[y0 : y0 + n, x0 : x0 + n], G2[y0 : y0 + n, x0 : x0 + n]
+    f, C, se, _n = cross_radial(A, B, off2)
+    z = C / np.maximum(se, 1e-12)
+    above = f > GATE_F
+    bins = int(np.sum(above & (np.abs(z) >= GATE_Z)))
+    chi = float(np.sum(z[above] ** 2))
+    null = []
+    for sh in GATE_SHIFTS:
+        fn, Cn, sen, _m = cross_radial(A, np.roll(B, sh, axis=(0, 1)), off2)
+        null.append(float(np.sum((Cn[above] / np.maximum(sen[above], 1e-12)) ** 2)))
+    sd = float(np.std(null, ddof=1))
+    return bins, (chi - float(np.mean(null))) / max(sd, 1e-9)
+
+
+def content_bins(G1, G2, off2, n_pl=256):
+    """the cross-power bin count of content_reading() -> int"""
+    return content_reading(G1, G2, off2, n_pl)[0]
 
 
 def anchor_ladder(iso):
@@ -567,7 +606,8 @@ class Burst:
         self.legacy = {}  # item -> D (px) of the anchors of older pipeline versions (no picture, never paired, fitted)
         self.d0 = None  # the fitted blur of the base crop, dict(cur, legacy) (solve())
         self.gain = 1.0  # the burst's one exposure gain (build_cache)
-        self.gate = []  # the content gate's tries: (part, bins with |z| >= GATE_Z above GATE_F)
+        self.gate = []  # the content gate's tries: (part, bins with |z| >= GATE_Z above GATE_F, noise-aware sd reading)
+        self.gate_how = ''  # which reading let the burst through: 'bins' or 'noise' (content_reading)
         self.override = False  # the user went on after a failed calibration
         self.skipped = False  # the user skipped the burst after a failed calibration
         self.streak = 0  # judgements in a row that changed no frame's most likely grade
@@ -908,10 +948,14 @@ def prepare(b, ref, part_fn, progress=None):
     FW = CS + 2 * PAD_R
     ph = inf0['ph']
     # the content gate: the reference's window of each part it has, in PART_ORDER, until the cross power of its G1 and G2
-    # planes (the signal the two planes share; their noise is independent) shows detail
+    # planes (the signal the two planes share; their noise is independent) shows detail: the bin count first (the original
+    # gate, so that no earlier verdict or part changes), and only when no part passes it the noise-aware reading, the first
+    # part in the same order that stands GATE_T sd above its own rolled-plane null
     kinds = [k for k in PART_ORDER if cands[ref].get(k)] or ['centre']
     got = None
     b.gate = []
+    b.gate_how = ''
+    tries = []
     for kind in kinds:
         say(f'content check: {kind}')
         c0, _k0 = part_centre(cands[ref], kind, crop0) if kind != 'centre' else (None, None)
@@ -920,14 +964,22 @@ def prepare(b, ref, part_fn, progress=None):
         win = rawcrop.sensor(paths[ref], x0, y0, x0 + FW, y0 + FW)
         pl, g1 = rawedge.planes_of(win, ph, (x0, y0), inf0['black'])
         off_w = rawedge.offsets_from_plane_offsets(rawfeat_cpp.plane_offsets(ph, (x0, y0)))
-        nb = content_bins(pl['G1'], pl['G2'], (off_w['G2'][0], off_w['G2'][1]))
-        b.gate.append((kind, nb))
+        nb, tz = content_reading(pl['G1'], pl['G2'], (off_w['G2'][0], off_w['G2'][1]))
+        b.gate.append((kind, nb, round(tz, 1)))
+        tries.append((kind, cx, cy, x0, y0, win, pl, rawfeat_cpp.plane_offsets(ph, (x0, y0))[1], nb, tz))
         if nb >= GATE_BINS:
-            got = (kind, cx, cy, x0, y0, win, pl, rawfeat_cpp.plane_offsets(ph, (x0, y0))[1])
+            got, b.gate_how = tries[-1][:8], 'bins'
             break
     if got is None:
+        for tr in tries:
+            if tr[9] >= GATE_T:
+                got, b.gate_how = tr[:8], 'noise'
+                break
+    if got is None:
         raise NotRatable(
-            'no detail at any part (' + ', '.join(f'{k} {n} bins' for k, n in b.gate) + f'; {GATE_BINS} needed)'
+            'no detail at any part ('
+            + ', '.join(f'{k} {n} bins, {t:.1f} sd' for k, n, t in b.gate)
+            + f'; {GATE_BINS} bins or {GATE_T:g} sd needed)'
         )
     b.part, cx, cy, x0, y0, win_r, pl_r, g1_r = got
     offs_w = rawfeat_cpp.plane_offsets(ph, (x0, y0))
@@ -1092,6 +1144,82 @@ def prepare(b, ref, part_fn, progress=None):
     say('ready')
 
 
+LOCAL_FILE = 'burst.npz'  # the local export of one burst: everything rating it needs, no RAW (save_local, load_local)
+LOCAL_V = 1  # layout version of LOCAL_FILE
+
+
+def save_local(b, folder):
+    """write the prepared Burst b (prepare() done: the cached pictures, the registration, the noise models, the machine
+    readings, the part, the crop) to folder/LOCAL_FILE, so that load_local() can serve the burst with no RAW file and no
+    network: the page needs nothing else (a pair is two cached pictures, the fit needs the readings, the replay of picks.csv
+    needs the frame names, the crop and the part). Written to a temporary name and renamed. Returns the file's size, bytes"""
+    import json
+
+    os.makedirs(folder, exist_ok=True)
+    have = np.array([p is not None for p in b.pix])
+    pix = np.stack([p if p is not None else np.zeros((CS, CS, 3), np.uint8) for p in b.pix])
+    info = dict(
+        v=LOCAL_V,
+        key=b.key,
+        label=b.label,
+        names=list(b.names),
+        items=list(b.items),
+        crop=b.crop,
+        part=b.part,
+        ref=int(b.ref),
+        gain=float(b.gain),
+        iso=(b.meta or {}).get('iso'),
+        ladder=[float(d) for d in b.ladder],
+        gate=[list(g) for g in b.gate],
+        gate_how=b.gate_how,
+        why_reg=list(b.why_reg),
+        pipeline=VERSION,
+    )
+    tmp = os.path.join(folder, LOCAL_FILE + '.new')
+    with open(tmp, 'wb') as f:
+        np.savez_compressed(
+            f,
+            pix=pix,
+            have=have,
+            ok=np.array(b.ok, bool),
+            mach=np.array([np.nan if m is None else m for m in b.mach], float),
+            noise=np.array(b.noise, float),
+            reg=np.array(b.reg, int),
+            info=np.array(json.dumps(info, default=float)),
+        )
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, os.path.join(folder, LOCAL_FILE))
+    return os.path.getsize(os.path.join(folder, LOCAL_FILE))
+
+
+def load_local(folder, key=None, label=None):
+    """the Burst saved by save_local() in folder, with no RAW read: names, pictures, readings, part and crop restored
+    (b.mos stays empty: nothing after the cache needs it). key, label: replace the stored ones when given. Raises on a file of
+    another LOCAL_V or another pipeline VERSION (the pictures would not be the ones the picks were made on)"""
+    import json
+
+    z = np.load(os.path.join(folder, LOCAL_FILE), allow_pickle=False)
+    info = json.loads(str(z['info']))
+    if info.get('v') != LOCAL_V or info.get('pipeline') != VERSION:
+        raise ValueError(f'local export of another version ({info.get("pipeline")}, layout {info.get("v")})')
+    b = Burst(key or info['key'], label or info['label'], info['names'])
+    pix, have = z['pix'], z['have']
+    b.pix = [pix[i] if have[i] else None for i in range(len(have))]
+    b.ok = [bool(x) for x in z['ok']]
+    b.mach = [None if not np.isfinite(m) else float(m) for m in z['mach']]
+    b.noise = [tuple(float(v) for v in n) for n in z['noise']]
+    b.reg = [tuple(int(v) for v in r) for r in z['reg']]
+    b.items = list(info['items'])
+    b.crop, b.part, b.ref, b.gain = info['crop'], info['part'], int(info['ref']), float(info['gain'])
+    b.ladder = tuple(info['ladder'])
+    b.gate = [tuple(g) for g in info['gate']]
+    b.gate_how = info.get('gate_how', '')
+    b.why_reg = list(info['why_reg'])
+    b.meta = dict(iso=info.get('iso'))
+    return b
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # the manager: bursts, the pending pair with its prefetch render, the picks file
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1204,6 +1332,7 @@ class Manager:
         def work():
             try:
                 prepare(b, ref, part_fn, lambda s: setattr(b, 'progress', s))
+                self._lift_gate_mark(key, b)
                 self._replay(b)
                 b.state = 'ready'
                 with b.lock:
@@ -1218,6 +1347,38 @@ class Manager:
                     if nm:
                         msg = msg.replace(nm, '<frame>')
                 b.state, b.why = 'failed', msg
+
+        self.prep.submit(work)
+        return b
+
+    def _lift_gate_mark(self, key, b):
+        """a burst the content gate once marked 'unratable' ('no detail' in the note, an earlier gate) and that passes
+        the gate now gets a 'ratable' row, so the sets list offers it again; a mark of another reason (the calibration) stays"""
+        with self.lock:
+            last = [r for r in self.rows if r.get('burst') == key and r.get('pick') in MARKS]
+        if last and last[-1]['pick'] == 'unratable' and last[-1].get('note') == 'no detail':
+            self.mark(key, 'ratable', f'content gate passed ({b.gate_how})')
+
+    def open_local(self, key, label, folder):
+        """start (or return) a burst from its local export (save_local): no RAW file is read, no part is looked up; the
+        picks of the file are replayed against the stored crop and part. Returns the Burst, as open() does; raises when the
+        export is missing or of another version"""
+        with self.lock:
+            b = self.bursts.get(key)
+            if b is not None and b.state != 'failed':
+                return b
+            b = load_local(folder, key, label)
+            self.bursts[key] = b
+            self.by_sid[b.sid] = b
+
+        def work():
+            try:
+                self._replay(b)
+                b.state = 'ready'
+                with b.lock:
+                    self._fill(b)
+            except Exception as e:
+                b.state, b.why = 'failed', f'{type(e).__name__}: {e}'
 
         self.prep.submit(work)
         return b
