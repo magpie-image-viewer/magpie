@@ -703,6 +703,100 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
 - Add 5 cap-on frames per aperture at the same settings (ISO 6400, electronic, lossless). They give the image-area b
   directly, so the 0.946 strip-to-image factor is no longer assumed.
 
+## Session 6: lossless ISO 25600 comb and Dual Pixel RAW (R52_8278..8328, 51 frames)
+
+Captured for the round-5 Gemini questions (brief 5, problems 3 and 4). Still on the camera card (read only). RF 50
+f/1.4L, ISO 25600, lossless RAW (66-71 MB; DPRAW 144-147 MB), Single drive, 28-33 C. Prototypes
+`2026-10-15-gemini5-shots.py` (per-frame dark statistics and comb peaks) and `2026-10-15-gemini5-dpraw.py` (pair photon
+transfer). Outputs in `$MAGPIE_DATA/_scratch/gemini5-shots/`; derived data for Gemini in D10 of the package.
+
+### Sets
+- A, R52_8278..8293: cap-on, electronic, DPRAW Off, 1/250 s, f/1.4 x 8 and f/4 x 8 (blocks of 5, then alternating).
+- B, R52_8294..8310: cap-on, mechanical, DPRAW Off, 1/250 s, f/1.4 x 8, f/4 x 8, f/4.5 x 1.
+- C, R52_8311..8320: lit lamp, mechanical, DPRAW On, 1/8000 s, f/1.4 and f/4 alternating (5 each). f/1.4 is too bright
+  and unflat (mean 10600 DN above black, image variance 3.4e6 DN^2): unusable for a. f/4 (m 1600-1700) is usable.
+- D, R52_8321..8328: lit lamp (dimmer), mechanical, DPRAW On, f/1.4 1/6400 x 4 and f/4 1/800 x 4 (equal exposure; m
+  about 1090-1240 DN).
+- Missing in the first pass, added by the reshoot below: DPRAW Off lit cells and DPRAW On cap-on frames.
+
+### Lossless 25600 comb and b ratio (sets A and B)
+- Comb fundamental at f/1.4: 0.3329 cycles per code in every frame, electronic and mechanical. The same delta as at
+  6400, 12800 and 51200.
+- Image b ratio f/1.4 / f/4 (G1, G2 mean; frame bootstrap CI): electronic 1.1777 [1.1773, 1.1781], mechanical 1.1820
+  [1.1816, 1.1825]. Strip: 1.174 / 1.175 (electronic), 1.182 / 1.186 (mechanical). C-RAW sessions read 1.179 at 25600.
+- If b ratio = g^2 (pure gain), U = delta g / (g - 1) = 4.24 (electronic) and 4.15 (mechanical). Not an integer, and
+  different by shutter mode. The "U = 4 or 5 set by ISO" reading is broken at 25600.
+- Alternative (inferred): the gain is the same at every ISO, g = 4 / (4 - delta) (f/1.4 1.0909, g^2 1.190), and a
+  share s of b is added after the gain: s = (1.190 - b ratio) / 0.190 = 2 % (12800 lossless), 4 % (25600
+  mechanical), 6 % (25600 electronic), 21 % (51200). Both readings predict the same comb; they differ in a at 51200
+  (U = 5: a ratio 1.071; fixed gain: 1.091). An a ratio on a lit flat at 51200 decides.
+- Shutter mode at 25600 lossless: electronic / mechanical image b 1.663 (f/4), 1.657 (f/1.4). Image / strip b 0.894
+  (mechanical), 0.866 (electronic).
+- f/4.5 equals f/4 (16555 vs 16550 DN^2).
+- f/4 base comb at 25600: peaks 0.245, 0.312, 0.490 (period about 4.08 and 2.04 codes); a digital factor near 2.04 is
+  suggested (inferred).
+
+### Dual Pixel RAW (sets C, D; lit, pair photon transfer, 128-px tiles, G1 and G2)
+- Strip b, DPRAW On / Off (same session, mechanical): f/4 1.897, f/1.4 1.885. Confirms the ladder's x 1.88.
+- Image b from the intercept of var vs m (lit tiles, m 700-2200): f/4 31900-33800, f/1.4 35500 DN^2, vs DPRAW Off
+  cap-on 16550 / 19570: x 1.8-2.0 (extrapolated, about +-5 %).
+- The aperture gain also acts on DPRAW frames: strip b ratio f/1.4 / f/4 1.174.
+- a ratio f/1.4 / f/4 at matched m (D): 1.079 (m 1090-1110), 1.077 (m about 1560 vs 1690, C f/4 reference). The
+  b-derived g is 1.087: ln ratio 0.88-0.90, the same shortfall as the non-DPRAW sessions 3 and 5 (0.8-1.0).
+- Absolute a with DPRAW, f/4, 25600 mechanical: 71.5-72.1 (b from strip x 0.895) or 69.3-71.7 (slope), flat from m
+  1100 to 2070 (+1.3 % per doubling with measured b; see the reshoot).
+- First pass without a DPRAW Off reference (ladder or session-5 scaling) put DPRAW a at +5 to +13 %. Superseded by the
+  reshoot below (+3-4 %).
+
+### Reshoot: DPRAW Off lit cells and DPRAW On cap-on (R52_8329..8342; copied with sets A-D to the SSD folder `2026-October-15-aperture-ab-6`, 65 files, SHA-1 verified)
+- Lamp about 2x dimmer than set D: DPRAW Off f/4 1/800 reads m about 540 (set D DPRAW On: 1090). The 1/250 cell
+  (m about 1680) overlaps set C (DPRAW On f/4, m about 1660).
+- DPRAW On cap-on f/4 (3 frames): image b 32414 vs DPRAW Off 16550: x 1.959. Strip x 1.901. Image / strip b 0.921 (On)
+  vs 0.894 (Off).
+- Pair photon transfer with b = measured image b (strip x 0.894 Off, x 0.921 On), m-matched tiles:
+  - f/4, m 1656-1661: DPRAW On 71.38 (C, 978 tiles) vs Off 68.74 (830 tiles): x 1.038. Slope estimates 70.15 vs
+    66.20: x 1.060.
+  - f/1.4, m 578 vs 540: On 73.28 (109 tiles) vs Off 71.18 (953 tiles): x 1.030 (about x 1.025 after the a(m) rise).
+  - A b error of 2 % moves a by 0.3-0.6 % here.
+- a(m), f/4: Off 64.80 (m 540), 68.74 (1660): +3.7 % per doubling. On 70.63 (1109), 71.38 (1661): +1.3 % per doubling.
+- f/1.4 / f/4 at m 540, DPRAW Off: 71.18 / 64.80 = 1.098, above g = 1.087 (b-derived) and 1.091 (comb, U = 4). With
+  DPRAW On (set D, m about 1100): 1.078. The a shortfall seen in sessions 3 and 5 does not repeat here.
+
+### ISO 51200 lit flat: U = 5 vs fixed gain (R52_8343..8349; SSD folder `2026-October-15-aperture-ab-6`, now 72 files, SHA-1 verified)
+- Same lamp, RF 50, ISO 51200, mechanical, lossless (85-86 MB), DPRAW Off, Single. f/1.4 1/6400 (3 frames: 8343,
+  8346, 8347) and f/4 1/800 (4: 8344, 8345, 8348, 8349), interleaved, equal exposure. Prototype
+  `2026-10-15-gemini5-51200.py`; pairs 8346-8347 and 8343-8346 (f/1.4), 8344-8345 and 8348-8349 (f/4).
+- No cap-on frames at 51200 mechanical, so image b = strip b x factor. Factor 0.894 (25600 mechanical), checked at
+  0.85 and 0.95.
+- Comb at f/1.4 (lit, G1 + G2 image codes): 0.3330-0.3331 in all 3 frames. delta unchanged.
+- Strip b ratio f/1.4 / f/4: 1.1613 (79225 vs 68219 DN^2, frame medians, n 3 / 4; per-frame spread +-0.5 %). Session 1
+  (electronic, lossless) read 1.145-1.153. With b ratio = g^2: g 1.0776, U 4.62.
+- m-matched a ratio f/1.4 / f/4 (window 1042-1244 DN, m 1140 vs 1138, 448 vs 1602 tiles):
+  - pooled G1 + G2: 1.0906 (factor 0.894), 1.0920 (0.85), 1.0884 (0.95).
+  - per plane: G1 1.084, G2 1.099 (factor 0.894). The planes differ by 1.4 %; G1 a is about 4 % above G2 a in both
+    cells (cause not checked).
+  - window 873-1042 (m 952 vs 987, f/1.4 lower): 1.084.
+- Predictions: U = 5 gives g 1.0714 and an a ratio <= 1.071 (less after the 0.8-1.0 ln shortfall). Fixed gain gives
+  g 1.0909 and an a ratio about 1.091. sqrt(strip b ratio) is 1.0776.
+- Verdict: fixed gain. The a ratio, 1.084-1.099 (pooled 1.091), is 2 % above the U = 5 value (about twice the 1 %
+  method spread) and 1.2 % above sqrt(b ratio). The signal gain at f/1.4 is the same at 51200 as at 12800 (comb,
+  U = 4). The weaker b ratio at high ISO comes from read variance that does not pass through the aperture gain: share
+  s = (1.190 - b ratio) / 0.190 = 15 % (51200 mechanical), 19-24 % (51200 electronic, session 1). The source of
+  that share is open.
+- For bug 2: at 51200, transferring a across f by sqrt(strip b ratio) under-states the f/1.4 a by about 1.2 %. Use g
+  from the comb (fixed per f-number), or the exact-f key.
+- Not checked: image b at 51200 mechanical (no cap-on frames); G1 vs G2 a difference; f/2-f/2.8 at 51200.
+
+### Verdict
+- Lossless 25600: decisive. delta stays 0.333; the b ratio needs a non-integer U, so the integer-U model fails.
+- DPRAW On, ISO 25600, mechanical: b x 1.96 (image) / x 1.90 (strip); a x 1.03-1.04 (pair method; up to x 1.06 by
+  slope). Two summed reads explain about x 2 in b; a should not change if the photons are the same, so the +3-4 % in
+  a is unexplained (a digital scale on the sum would also raise b by its square: x 2 x 1.077 = 2.15, not seen).
+- The aperture gain acts with DPRAW on. The f/1.4 a step is 0.9 of g with DPRAW on (m 1100) and 1.1 of g with it off
+  (m 540): the a step is not yet a stable number.
+- Bug-2 pool key: DPRAW must be in the key for b (x 1.9-2.0) and also for a (x 1.03-1.04).
+- U = 5 vs fixed gain at 51200: decided for fixed gain by the 51200 lit flat above (a ratio 1.091 vs 1.071).
+
 ## Files
 
 - Prototypes (PROTOTYPE, not runtime code), in `notes/eagle/proto/`:

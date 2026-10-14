@@ -1079,7 +1079,23 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   below sqrt(b ratio) (ln ratio 0.8-1.0 of g); the method spread is about 1 %. a rises +2.8 % per doubling of m: compare
   a only at matched m. Electronic speeds of 1/16000-1/32000 are not proportional to their nominal values (x 5.1 for
   1/32000 to 1/8000).
-- Open: DPRAW a and b in a controlled capture; a at f/1.4 on a flatter field; the a vs m rise; the signal-dependent
+- Session 6 (R52_8278..8328, lossless, ISO 25600, RF 50):
+  - Cap-on comb at f/1.4: 0.3329 (electronic and mechanical), the same delta as 6400-51200. Image b ratio f/1.4 / f/4:
+    1.1777 electronic, 1.1820 mechanical (CI +-0.0005). Pure gain then needs U = 4.24 / 4.15: the integer-U-per-ISO
+    form fails. Alternative (inferred): fixed g = 4 / (4 - delta) at every ISO plus a post-gain share of b of 2 %
+    (12800), 4-6 % (25600), 21 % (51200). Decider: lit a ratio at 51200 (1.071 vs 1.091).
+  - Electronic / mechanical image b 1.66 at 25600 lossless. Image / strip b 0.894 mechanical, 0.866 electronic.
+  - DPRAW On / Off, ISO 25600 mechanical lossless, same lamp: cap-on image b x 1.959 (strip x 1.90; image/strip 0.921
+    On vs 0.894 Off). Pair a with measured b, m-matched: f/4 x 1.038 (m 1660; slope estimate x 1.060), f/1.4 x 1.03
+    (m 540-580). The aperture gain acts under DPRAW (strip ratio 1.174). The pool key needs DPRAW for a as well as b.
+  - a(m) at f/4: +3.7 % per doubling DPRAW Off (m 540-1660), +1.3 % On (1110-1660).
+  - f/1.4 / f/4 a ratio: 1.078 DPRAW On (m 1100), 1.098 Off (m 540) vs g 1.087-1.091. The a step is not yet stable
+    across sessions (0.8-1.1 of g in ln).
+  - ISO 51200 lit flat (R52_8343..8349, mechanical, lossless, f/1.4 1/6400 x 3 vs f/4 1/800 x 4): comb 0.333;
+    strip b ratio 1.161; m-matched a ratio 1.091 pooled (G1 1.084, G2 1.099; m 1140; b factor 0.85-0.95 moves it
+    +-0.002). U = 5 (1.071) refuted; fixed g = 4 / (4 - delta) at every ISO holds, and the high-ISO b ratio shortfall is
+    read variance outside the aperture gain (15 % at 51200 mechanical). a ratio exceeds sqrt(b ratio) by 1.2 % at 51200.
+- Open: source of the post-gain read share; why DPRAW raises a by 3-4 %; a at f/1.4 on a flatter field; the a vs m rise; the signal-dependent
   comb near 0.12 cycles per code; other bodies.
 
 ## 5z. Gemini round 4, checks (eagle 2026-10-15; `notes/eagle/2026-10-15-gemini-high-iso-review-4.md`)
