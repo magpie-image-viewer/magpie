@@ -912,6 +912,45 @@ not independent evidence.
   y 0.33, x 0.13: structure, open.
 - The Davidson tie model is already in `pairs.fit_bt` (NU 1.0).
 
+## 5w. Gemini round 2, checks (eagle 2026-10-14; `notes/eagle/2026-10-14-gemini-high-iso-review-2.md`)
+
+- Tile pooling of Registered Green Detail on P (**human**, 39 bursts, 1241 pairs, 4 x 4 tiles of the 480 crop, per-tile
+  ln(max(g, 0) + 0.1) minus the burst median). Paired against full registered Green Detail (0.803; 0.722 at >= 6400):
+  - Trimmed mean: all +0.011 [-0.017, +0.040]; >= 6400 +0.034 [+0.015, +0.059].
+  - Median: all -0.001; >= 6400 +0.048 [+0.019, +0.081].
+  - On the ladders (physical) both lose under 6 px: median -0.05 to -0.16, trim -0.02 to -0.11.
+  - Status: hypothesis. A spike is planned (hybrid outlier-tile drop, decision on held-out human labels).
+- Salient 240 px sub-window (max excess power on the reference frame): >= 6400 +0.000 [-0.040, +0.042], all +0.012.
+  KILLED. The pair-crop advantage (0.822) is not reproduced by a contrast-chosen sub-window.
+- C-RAW step (LibRaw `crx.cpp`):
+  - The format has a per-line qParam (old header) or a per-tile QP map on 8 x 2 blocks (new header); the step per
+    coefficient is qStepBase + q_step_tbl x qStepMult / 8.
+  - Measured HL (HH):
+    - Park shoots: 20 (40) at ISO 1600-5000; 25 (51) at 6400; about 28.5 (57) at 8000; 40 (80) at 12800.
+    - Ladder zones: 64 (128) at 25600; 102 (204) at 51200.
+  - Low-activity blocks take finer steps: at 12800 one frame mixes 25 and 40.
+  - The old "HL 40 from ISO 2000" record is wrong.
+- Noise line vs f-number (ladder cards): f/2 a and b about +13 % over f/4-f/11, at 6400-25600, stable across 3 + 4
+  power-ons. Clock time is confounded. EFC b +9-10 % over electronic at f/2.
+  - Inferred cause: a wide-aperture raw gain.
+  - Risk: the Frame Noise folder pool has no f-number key.
+- 51200 low-pass:
+  - Scene 2, same lens and f/2: lag-1 0.000 / 0.003 / 0.027 at 12800 / 25600 / 51200; PSD ratio 0.98 / 0.955 /
+    0.82-0.83, the same in RAW and C-RAW.
+  - Gemini's 3x3 kernel (c 0.0126, d 0.0056) fits the lags, but its PSD ratio is 0.866, not 0.82.
+  - A slow roll-off with ISO exists at zero lag-1. The kernel is not identified.
+- Registration on the static scene (D5): raw-pixel NCC is within 2 plane px on 0-12 % of frames at 12800-51200. With
+  sigma 2: 83-92 % at 12800-25600 and 54-71 % at 51200 (near focus 86-100 %; failures at |c| >= 45 px). The shipped
+  matcher is already sigma 2.
+- Fisher (derived and checked numerically): a shared unknown scene spectrum costs nothing for D_k - D_l at any K. An
+  unknown per-frame gain costs Var x 1.36-1.37 (f^-2 scene, 0.02-0.25 cycles per sensor px).
+- Sizing (P, **human**): SE of a paired pacc difference ≈ 0.24 sqrt(q / B) at about 32 pairs per burst (q =
+  disagreement rate; design effect about 1.8). B ≈ 0.22 q / h^2 for a half-width h.
+- Alias Map: `field/libview.py:486` and `:562` use the frame's own `est['a']` without `own_ok`. This is a real bug;
+  the fix is `rawgate.noise_of(row)`.
+- Gemini's Popowicz 2017 details are wrong. The real paper is arXiv 1709.09458, DOI 10.1007/s11207-017-1211-3,
+  36 measures, Hinode SOT data; it recommends the Helmli-Scherer Mean, MFGS and the DCT energy ratio. No F4.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
