@@ -58,6 +58,28 @@ Same rules as before:
      order, which leaks the label).
    - Propose a label-free split definition, and a decomposition whose terms do not have to be forced to sum to the
      total.
+6. **What does the f/2 raw gain depend on, and how should the noise pool handle it?**
+   - Our evidence is one body, one 50 mm lens, electronic shutter, one night: f/2 vs f/4 and slower gives a x about
+     1.08 and b x 1.12-1.13 at ISO 6400-25600 (D9). Every f/2 frame was shot before every slower frame, so aperture and
+     clock time are not separated yet. A capture to separate them is planned (alternating f/2, f/4, f/2, f/4 with the cap
+     on and on a flat field; electronic first curtain as a second arm).
+   - Our noise pool (Frame Noise, step 2) keys on model, ISO, shutter mode and bit depth. It has no f-number. We must
+     decide between an f-number bucket (edge unknown: f/2.8 and wider vs slower?) and pooling per burst (no edge
+     needed, fewer frames per pool). We must also say which parameters carry the step: a only, or a and b.
+   - Questions:
+     - Does the gain depend on the f-number alone, or also on the lens, the focal length, the field position (centre
+       vs corner) or the aperture value the camera records? Is it applied per frame, per field position, or by the
+       lens? Please give sources (Canon technical notes, measurement sites, patents on microlens or vignetting gain
+       compensation) and mark forum posts as weak.
+     - Is there a physical reason for the step to start at f/2.8 or at f/2, or does it grow smoothly with the
+       f-number (an analog gain per stop, or a per-pixel microlens-angle correction)? What does that predict for f/1.2
+       and f/1.4 lenses, and for f/4 and slower?
+     - What is the smallest measurement set that settles it (lenses, apertures, ISOs, frames per cell), and what
+       result would make a bucket the wrong design?
+     - Does a per-frame own estimate of a already absorb it? Which of our readings would still be wrong if the pool
+       is, for example, 10 % off in a: please estimate with our noise model, and check the number in code.
+   - Data: D9 (noise line vs aperture; ISO 100-51200, same lens, electronic shutter and EFC at f/2). We have no
+     second lens or body at f/2 yet, and we say so; do not fill the gap with a guess.
 
 ## 3. Data we can add (ask)
 
