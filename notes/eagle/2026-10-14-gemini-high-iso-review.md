@@ -166,6 +166,14 @@ Verdicts: NEW+USEFUL / ALREADY KNOWN / WRONG / UNVERIFIED.
   term is exp(-2 pi^2 sigma^2 / Q^2), about 3e-9 at sigma = Q. But "Q 40-80 at 25600-51200" is unmeasured: our comb is
   measured only at ISO <= 12800, and CRX can vary the quantisation per tile row. The measurement above supports the
   practical conclusion: at 6400-51200, C-RAW and lossless show the same noise spectrum within 1-2 %.
+  - Addendum (measured later the same day, ladder card 1014, comb period of the L0 5/3 coefficient histogram of G1,
+    6 frames per cell): the C-RAW HL/LH step is 25 / 40 / 64 / 102 DN at ISO 6400 / 12800 / 25600 / 51200; the HH step
+    is 50 / 80 DN at 6400 / 12800 (not found in the +-300 DN window above that). The step tracks the noise:
+    sigma_HL / Q is about 6.2 / 5.8 / 5.5 / 5.3. So Q^2 / 12 adds about 0.3 % of the noise variance: fully dithered.
+  - Same scene (scene 2), C-RAW vs lossless: b ratio 0.980 / 0.987 / 0.989 and a ratio about 0.99 at
+    12800 / 25600 / 51200. Between sessions b differs by about 10 % at the same ISO, for both formats. The cause is
+    open; shutter mode is a candidate (our record: electronic b +10 % over EFC).
+  - Contradiction: the earlier park1 C-RAW record reads HL 40 at ISO 2000-12800; the ladder card reads 25 at 6400.
 - C3.4 Row-pair and column pattern noise: ALREADY KNOWN (our Dark Strip numbers restated). No outside magnitude given.
 
 ### Q4
@@ -191,8 +199,8 @@ Verdicts: NEW+USEFUL / ALREADY KNOWN / WRONG / UNVERIFIED.
   - Verdict: UNVERIFIED in the corrected form.
 
 ### Q5
-- C5.1 Davidson ties model: correct formula (Davidson 1970 JASA is real). NEW+USEFUL for fitting the pair scale with
-  ties (the Pair Rating page allows ties), low priority.
+- C5.1 Davidson ties model: correct formula (Davidson 1970 JASA is real). ALREADY KNOWN: `field/pairs.py` `fit_bt`
+  already fits the pair scale with the Davidson tie term (`NU` 1.0, fitted on the pr3-pr5 picks).
 - C5.2 DEFF = 1 + (M - 1) rho: correct (Kish). The power numbers are WRONG by about 2.4x. With the answer's own
   inputs (p 0.75, r 0.70, rho 0.25, M 20):
   - Var = 2 p (1 - p)(1 - r) DEFF / (K M) gives SE 0.057 / 0.040 / 0.028 for 10 / 20 / 40 bursts, not

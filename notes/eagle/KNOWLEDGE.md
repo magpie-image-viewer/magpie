@@ -900,6 +900,17 @@ not independent evidence.
 - Power sizing: the answer's SE figures are 2.4x too small. Size from the measured disagreement rate on P:
   half-width(B) ~ hw_40 sqrt(40 / B). For a paired difference, disagreement-only sampling is unbiased (McNemar). For
   absolute pacc, keep a random stratum.
+- C-RAW L0 quantiser step (ladder card 1014, comb period of the 5/3 L0 histograms of G1):
+  - HL/LH: 25 / 40 / 64 / 102 DN at ISO 6400 / 12800 / 25600 / 51200.
+  - HH: 50 / 80 DN at 6400 / 12800.
+  - sigma_HL / Q is 5.3-6.2, so the quantiser adds about 0.3 % of the noise variance.
+  - Contradiction: park1 reads HL 40 from ISO 2000 up.
+- Same scene, C-RAW vs lossless: b and a within 1-2 % at 12800-51200. Between sessions b moves about 10 % at the same
+  ISO; the cause is open (shutter mode?).
+- Dark Strip after a sigma-6 high-pass (R5 Mark II, lossless ISO 5000 and C-RAW 6400-25600): lag-1 x 0.00-0.02,
+  y 0.01-0.03, all planes. No spatial filter is visible in the strip. A downloaded lossless ISO 1000 sample reads
+  y 0.33, x 0.13: structure, open.
+- The Davidson tie model is already in `pairs.fit_bt` (NU 1.0).
 
 ## 6. Open questions
 
