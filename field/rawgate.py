@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g9' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+    'g10' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
 )  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
@@ -40,6 +40,7 @@ GATE_V = (
 # g9: the RAW Box grey is the RAW Box shrink (the finest wavelet level shrunk by the noise model, rawcrop.BOX_SHRINK 1) in place
 #     of the pruned decode: every rb_* value moves (rb_noise_sigma median 2.21 -> 2.69 on the 854 set); '+k<k>' marks another
 #     strength (MAGPIE_RAW_BOX_SHRINK, '+k0' the pruned decode), on which the Fusion Score is not fitted
+# g10: the Frame Noise pool is keyed on the third-stop f-number and the compression (raw_a_used of a frame that fails own_ok moves)
 # +gx2: Edge Gated Cross mask variance uses the signal above the black level (+gx rows had the black level in it)
 RB_KEYS = (
     'es_c50',
@@ -686,10 +687,10 @@ def score_frames(df, uw=None):
         or c in merged.JPEG
         or c in RAW_COLS
         or c in diffraction.INPUTS
-        or c in ('iso', 'Model', 'ShutterMode')
+        or c in ('iso', 'Model', 'ShutterMode', 'Quality')
     ]
     recs = df[cols].to_dict('records')
-    # Frame Noise: one a per RAW frame from the chain over the whole folder (frame, pool of its settings, slope)
+    # Frame Noise: one a per RAW frame from the chain over the whole folder (frame, pool of its settings and f-number, slope)
     from field import framenoise
 
     on = [i for i in range(n) if recs[i].get('raw_gate') == 'on']
@@ -699,6 +700,8 @@ def score_frames(df, uw=None):
             model=recs[i].get('Model'),
             shutter=recs[i].get('ShutterMode'),
             nbits=_f(recs[i].get('raw_nbits')),
+            quality=recs[i].get('Quality'),
+            fnum=_f(recs[i].get('fnum')),
             a=_f(recs[i].get('raw_a')),
             a_se=_f(recs[i].get('raw_a_se')),
             n_bins=_f(recs[i].get('raw_bins')),

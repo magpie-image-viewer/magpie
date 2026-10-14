@@ -12,9 +12,21 @@ Chain (resolve), per frame, first step that applies:
   1 frame   the frame's own a, when it is finite and positive, has at least MIN_BINS bins, its texture reading contam
             is at least CONTAM_MIN, and the relative standard error of the predicted variance at the AF window's
             mean is <= SE_MAX
-  2 pool    the median a of the step-1 frames with the same key (camera model, ISO, bit depth, shutter mode)
+  2 pool    the median a of the step-1 frames with the same key (camera model, ISO, bit depth, shutter mode, compression,
+            f-number rounded to the nearest third stop). When the key has no step-1 frame, the pool of the nearest f-number
+            with the same other key parts, scaled by sqrt(frame's Dark Strip b_g / median b_g of that pool); the step is
+            still STEP_POOL (raw_step 2). Compression is lossless against C-RAW (the Quality tag; lossless b runs 1.6-2.3 %
+            above C-RAW). The key has no drive mode and no finer aperture tag.
   3 slope   the median a / ISO of all step-1 frames of the same (camera model, bit depth), times the frame's ISO
   4 none    no a: the frame has no RAW readings (it is scored from the JPEG features alone)
+Why the f-number is in the key: the camera applies a digital gain that follows the recorded f-number (aperture A/B
+capture, notes/eagle/2026-10-15-aperture-ab.md): the read variance b relative to f/4 and slower is 1.187 at f/1.4, 1.167
+at f/1.6, 1.135 at f/1.8, 1.104 at f/2, 1.073 at f/2.2, 1.043 at f/2.5, 1.029 at f/2.8, 1.027 at f/3.2, 1.021 at f/3.5
+(ISO 12800), and a scales by about the square root of that (0 to 1.4 % below it). A pool over several apertures would
+give a frame an a that is off by up to 13 % at f/2 against f/4. Dual Pixel RAW (about 1.88 x b of the same frame with it
+off) belongs in the key too, but the maker-note reader (field/fastmeta.py, crxfast) does not return DualPixelRaw yet, so
+the key lacks it. Step 3 (the slope a / ISO, keyed on camera model and bit depth) is unchanged and inherits the
+f-number error. The scaled fallback of step 2 carries the 0 to 1.4 % residual of sqrt(b ratio).
 The gate is the frame's own measurement, not its ISO. contam is the library's reading of how far texture reaches into
 the lower quartile of the tile variances (the median over the mean bins of the q10 / q25 ratio, over its white-noise
 value): the lower quartile of a textured frame is biased high, and its tile variances spread more than noise does, so
@@ -187,21 +199,72 @@ def own_ok(r):
         return False
 
 
+def _third(n):
+    """the f-number n rounded to the nearest third stop, as an integer index round(6 log2 n) (f/4 is 12, f/2 is 6); None when n
+    is missing or not a positive finite number"""
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return None
+    return int(round(6 * math.log2(n))) if math.isfinite(n) and n > 0 else None
+
+
+def _craw(q):
+    """True for C-RAW, False for another known Quality text (lossless RAW), None when the Quality tag is missing"""
+    if not isinstance(q, str) or not q.strip():
+        return None
+    return 'craw' in q.lower().replace('-', '').replace(' ', '')
+
+
+def _base(r):
+    """the key of a frame without its f-number"""
+    return (r.get('model'), r.get('iso'), r.get('shutter'), r.get('nbits'), _craw(r.get('quality')))
+
+
 def _key(r):
-    return (r.get('model'), r.get('iso'), r.get('shutter'), r.get('nbits'))
+    """the pool key: camera model, ISO, shutter mode, bit depth, compression (r['quality']) and the third-stop f-number (r['fnum'])"""
+    return _base(r) + (_third(r.get('fnum')),)
+
+
+def _scaled(r, by_f):
+    """the a of the nearest f-number pool of the same other key parts, scaled by sqrt(b_g of the frame / median b_g of that
+    pool); NaN when there is no such pool or a b_g is not finite and positive. by_f: {third stop: [(a, b_g), ...]}"""
+    try:
+        b = float(r['b_g'])
+    except (KeyError, TypeError, ValueError):
+        return math.nan
+    if not (math.isfinite(b) and b > 0) or not by_f:
+        return math.nan
+    f = _third(r.get('fnum'))
+    best = max(by_f, key=lambda g: len(by_f[g])) if f is None else None
+    if f is not None:  # nearest f-number; the larger pool, then the wider one, on a tie
+        cand = [g for g in by_f if g is not None]
+        if not cand:
+            return math.nan
+        best = min(cand, key=lambda g: (abs(g - f), -len(by_f[g]), g))
+    rows = by_f[best]
+    bs = [x[1] for x in rows if math.isfinite(x[1]) and x[1] > 0]
+    if not bs:
+        return math.nan
+    return float(np.median([x[0] for x in rows])) * math.sqrt(b / float(np.median(bs)))
 
 
 def resolve(recs):
     """the a each frame uses, and the chain step that gave it.
 
-    recs: list of dicts (one per frame with RAW data) with iso, model, shutter, nbits, a, a_se, n_bins, contam, m_w,
+    recs: list of dicts (one per frame with RAW data) with iso, model, shutter, nbits, quality, fnum, a, a_se, n_bins, contam, m_w,
     b_g; a is NaN for a frame whose estimate failed. Returns (a_used float array, step int array), steps STEP_*; a is NaN at
     STEP_NONE. The chain is described in the module docstring; pools and slopes use the step-1 frames of the list only."""
     ok = [own_ok(r) for r in recs]
-    pools, slopes = {}, {}
+    pools, slopes, scaled = {}, {}, {}
     for r, o in zip(recs, ok):
         if o:
             pools.setdefault(_key(r), []).append(float(r['a']))
+            try:
+                b = float(r['b_g'])
+            except (KeyError, TypeError, ValueError):
+                b = math.nan
+            scaled.setdefault(_base(r), {}).setdefault(_third(r.get('fnum')), []).append((float(r['a']), b))
             if float(r['iso']) > 0:
                 slopes.setdefault((r.get('model'), r.get('nbits')), []).append(float(r['a']) / float(r['iso']))
     pool_med = {k: float(np.median(v)) for k, v in pools.items()}
@@ -215,6 +278,12 @@ def resolve(recs):
         k = _key(r)
         if k in pool_med:  # the frame itself is not in the pool (it is not step 1)
             a_used[i], step[i] = pool_med[k], STEP_POOL
+            continue
+        v = _scaled(
+            r, scaled.get(_base(r))
+        )  # no pool at this f-number: another f-number's pool, scaled by the b_g ratio
+        if math.isfinite(v) and v > 0:
+            a_used[i], step[i] = v, STEP_POOL
         elif (r.get('model'), r.get('nbits')) in slope_med:
             try:
                 a_used[i], step[i] = slope_med[(r.get('model'), r.get('nbits'))] * float(r['iso']), STEP_SLOPE
