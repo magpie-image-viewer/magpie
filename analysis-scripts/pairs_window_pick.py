@@ -331,6 +331,52 @@ def scene_job(job):
     )
 
 
+def remeasure_mode(a):
+    """--remeasure NAME:SERIES: the shift of one series again on --reg-frames frames spread over it, against the scene's
+    sharpest detail frame (cands.json); the median, the spread and every frame's shift go to remeasure.json and the median
+    replaces the series' entry of shifts.json"""
+    files = sorted(glob.glob(os.path.join(a.src, '*.CR3')) + glob.glob(os.path.join(a.src, '*.cr3')))
+    with open(os.path.join(a.out, 'cands.json'), encoding='utf-8') as f:
+        cands = json.load(f)
+    with open(os.path.join(a.out, 'shifts.json'), encoding='utf-8') as f:
+        shifts = json.load(f)
+    report = {}
+    for spec in a.remeasure:
+        name, s = spec.split(':')
+        det = cands[name]['detail_series']
+        best = next(p for p in files if os.path.basename(p) == cands[name]['best_frame'])
+        full, inf, _nz, _ob = decode(best)
+        ref, _o = binned(full, inf)
+        sf = files[int(s) * a.size : (int(s) + 1) * a.size]
+        idx = sorted({int(round(i)) for i in np.linspace(0, len(sf) - 1, a.reg_frames)})
+        res = []
+        for j in idx:
+            full_s, inf_s, _nz, _ob = decode(sf[j])
+            img, _o2 = binned(full_s, inf_s)
+            dx, dy, pk = shift_of(ref, img)
+            res.append(dict(frame=j, dx=round(dx * BIN, 1), dy=round(dy * BIN, 1), peak=round(pk, 1)))
+        # a fit at exactly (0, 0) is the fixed pattern of a noisy frame, not a measured shift: left out when others remain
+        use = [r for r in res if abs(r['dx']) >= 0.5 or abs(r['dy']) >= 0.5]
+        use = use if len(use) >= 3 else res
+        dx = np.array([r['dx'] for r in use])
+        dy = np.array([r['dy'] for r in use])
+        med = dict(
+            dx=round(float(np.median(dx)), 1),
+            dy=round(float(np.median(dy)), 1),
+            spread=round(float(max(np.ptp(dx), np.ptp(dy))), 1),
+            peak=round(float(np.median([r['peak'] for r in use])), 1),
+            n_used=len(use),
+            iso=inf_s['iso'],
+        )
+        report[spec] = dict(median=med, frames=res, detail_series=det)
+        shifts[name][s] = med
+        print(spec, json.dumps(report[spec]), flush=True)
+    with open(os.path.join(a.out, 'remeasure.json'), 'w', encoding='utf-8') as f:
+        json.dump(report, f, indent=1)
+    with open(os.path.join(a.out, 'shifts.json'), 'w', encoding='utf-8') as f:
+        json.dump(shifts, f, indent=1)
+
+
 def pick_mode(a):
     """--pick: write the exporter's window file from the person's choices (see the module docstring)"""
     with open(os.path.join(a.out, 'cands.json'), encoding='utf-8') as f:
@@ -378,8 +424,14 @@ def main():
     ap.add_argument(
         '--per-series', action='store_true', help='pick mode: one entry per series, moved by its measured shift'
     )
+    ap.add_argument(
+        '--remeasure', action='append', default=[], help='NAME:SERIES, shift measured again (see remeasure_mode)'
+    )
+    ap.add_argument('--reg-frames', type=int, default=8, help='remeasure mode: frames of the series registered')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if a.remeasure:
+        return remeasure_mode(a)
     if a.pick:
         return pick_mode(a)
     files = sorted(glob.glob(os.path.join(a.src, '*.CR3')) + glob.glob(os.path.join(a.src, '*.cr3')))
