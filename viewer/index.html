@@ -3307,6 +3307,38 @@
       color: var(--dim);
     }
 
+    /* the ? button at the right end of a row, and the brief it opens under the row */
+    #libview .alr .ahelp {
+      flex: 0 0 auto;
+      width: 15px;
+      height: 15px;
+      padding: 0;
+      border: 1px solid var(--edge);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--dim);
+      font-size: 10px;
+      line-height: 13px;
+      cursor: pointer;
+    }
+
+    #libview .alr .ahelp:hover,
+    #libview .alr .ahelp.on {
+      color: #fff;
+      border-color: #9cc3ff;
+    }
+
+    #libview .alr .abrief {
+      margin: 1px 3px 4px 6px;
+      padding: 3px 6px;
+      border-left: 2px solid #9cc3ff;
+      background: rgba(255, 255, 255, .05);
+      color: #cfd3d8;
+      font-size: 10.5px;
+      line-height: 1.3;
+      white-space: normal;
+    }
+
     #libview .alr .astat {
       margin-top: 4px;
       padding-top: 3px;
@@ -3758,27 +3790,6 @@
     #libview .lvs .lvdet[open]>summary {
       color: #fff;
       margin-bottom: 4px;
-    }
-
-    #libview .lvs.wide {
-      flex-basis: 560px;
-      width: 560px;
-      column-count: 2;
-      column-gap: 16px;
-      column-rule: 1px solid var(--edge);
-    }
-
-    #libview .lvs.tight {
-      font-size: 10px;
-      line-height: 1.22;
-    }
-
-    #libview .lvs.tight .ro {
-      height: calc(6 * 1.22em);
-    }
-
-    #libview .lvs.wide .sec {
-      break-inside: avoid;
     }
 
     #afpanel .lvbtn {
@@ -11100,22 +11111,13 @@
       else if (g.r === 180) { ctx.translate(g.w, g.h); ctx.rotate(Math.PI); }
       else if (g.r === 270) { ctx.translate(0, g.w); ctx.rotate(-Math.PI / 2); }
     }
-    // The explanation column fits the window first: when it is taller than the window it becomes two columns (the crop
-    // gets less width), then a smaller font. In a narrow view (side by side) the smaller font comes first, so the
-    // two columns do not take the crop's whole width. A column that still overflows scrolls, so its tail stays reachable.
+    // The explanation column is always one vertical column, with or without Details open; when it is taller than the
+    // window it scrolls inside itself, so its tail stays reachable.
     function lvFitSide() {
       const s = $('#libview .lvs');
       if (!s || !lvShown() || getComputedStyle(s).display === 'none') return;
-      const over = () => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1;
-      s.classList.remove('wide', 'tight', 'scroll');
-      if (LV.det || FW.open) { s.classList.add('scroll'); return; }   // Details or Fusion weights open: the column scrolls
-      if (!over()) return;
-      if ($('#libview').clientWidth < 900) { s.classList.add('tight'); if (!over()) return; s.classList.remove('tight'); }
-      s.classList.add('wide');
-      if (over()) s.classList.add('tight');
-      // two columns must leave the picture room; otherwise one tight column
-      if ($('#libview .lvc').clientWidth < 240 && LV.mode !== 'img') { s.classList.remove('wide'); s.classList.add('tight'); }
-      s.classList.toggle('scroll', over());
+      s.classList.remove('scroll');
+      if (LV.det || FW.open || s.scrollHeight > s.clientHeight + 1) s.classList.add('scroll');
     }
     // Side by side: the stage's --lvw sets the view's width and the main canvas's right edge. lvLayout returns true
     // when the split turned on or off, so the caller refits the main image (lvRelaid).
@@ -11252,7 +11254,24 @@
     // the outline of the row's area and dims the rest; a map row also shows its layer inside the outline. The selection sticks
     // to the algorithm id across frames. Areas are in image pixels of the embedded JPEG, unrotated, like af_boxes. With the
     // scores hidden (h) the endpoint withholds every value, so only names, areas and rule badges show.
-    const LR = { d: null, path: '', key: '', tok: 0, t: 0, sel: '' };
+    const LR = { d: null, path: '', key: '', tok: 0, t: 0, sel: '', open: {} };   // open: the ids whose ? brief is shown (not remembered)
+    // The brief of each Algorithms row (the ? button): what it measures and how, in plain words, sourced from
+    // docs/viewer/ALGORITHMS.md. They describe the method and carry no value or level, so blind mode keeps them.
+    const LR_BRIEF = {
+      afbox: 'Measures the edges inside the AF box, on a grey made from the RAW data (the RAW Box). It combines two readings: the library\'s own probability that the box is sharp, and the steepness of the sharpest tiles, corrected for the blur that diffraction adds. Both are inputs of the Fusion Score, and the row shows their summed weight and contribution.',
+      rawdetail: 'Measures fine detail in the AF box from the RAW sensor mosaic. The detail is compared with the frame\'s own noise model (Frame Noise), so detail above the noise counts and noise does not. Two such features enter the Fusion Score. A frame with no noise model has no RAW Detail, and the Fusion Score then falls back to the JPEG-only model.',
+      edgewidth: 'Measures how wide the edges of the AF box are, in sensor pixels, from the same RAW window as RAW Detail. The two green planes see the same scene with independent noise, so the product of their gradients holds signal only. Its energy at three scales, summed over the edge pixels that stand out of the noise, gives the edge width. A narrower edge scores higher. A frame with no reading takes the typical value of the fit.',
+      rawnoise: 'Measures the noise of the RAW Box, the grey the library reads in the AF box. The noise weight times the log2 of its noise sigma (against a reference, clipped to the fitted range) is the part of the score\'s intercept that follows the noise. The same noise level also changes the weights of the other rows. It is a correction for the noise, not an edge reading.',
+      greendetail: 'Measures the fine-detail power of the two green planes above their noise, on a 480 px crop registered across the burst. The second green plane is moved onto the first by a half-pixel shift, the two are added, and a Gaussian high-pass keeps the fine detail. The frame\'s expected noise power is subtracted from the detail power and the rest is divided by that noise power, over pixels free of clipping. The reading is near zero on noise and falls with blur. It is compared across the frames of the burst and enters the Fusion Score as a shift of its logit.',
+      bandladder: 'A burst-relative blur reading for very noisy frames, where Green Detail falls to the noise. On the middle of the registered crop it splits the green signal into five difference-of-Gaussian octaves. It subtracts the noise power of each octave, taken from the burst\'s pooled noise line, divides by the signal level and sums the logs. Higher is sharper within a burst, and the reading is given relative to the burst\'s median.',
+      noceil: 'A rule, not a score. The Fusion Score was fitted on frames inside a range of measured RAW noise, and the ceiling is the top of that range. Above it the model has no data, and a missing edge cannot be told from an edge the noise hides. A frame above the ceiling that the No-Edge Rule would mark as having no edge gets the level beyond calibrated noise and no probability. A frame above it with a measurable edge keeps its score, with an extrapolated note.',
+      noedge: 'A rule, not a score. It checks the steepness of the sharpest tiles of the RAW Box. If the box has no measurable edge tile, the frame gets no probability and the level no edge. Above the Noise Ceiling that level reads beyond calibrated noise instead. A burst ranks such frames last.',
+      band: 'A display map, not a score. For each 16 px block of the crop it takes the energy of a band-pass image (a fine Gaussian blur minus a coarser one). From it it subtracts the grain energy the library expects there, scaled by the block\'s noise. Blocks where little is left are grey (grain dominates); the others are coloured by the log of what is left. It follows the library\'s feature hf_n block by block.',
+      tex: 'A display map, not a score. For each 32 px block it measures the two texture bands of the library\'s tx feature: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image). The grain expected in the box is subtracted from each, scaled per block by the block\'s grain variance. Blocks where little is left are grey. It is shown always, not only when the library falls back to texture.',
+      alias: 'A display map, not a score: it marks where the lens delivered detail that the pixel grid cannot place. The two green planes each sample on a 2 px lattice. One is shifted onto the other and the difference holds detail beyond the Nyquist limit of the planes, plus noise, while finer-than-limit content cancels. A 16 x 16 plane-pixel tile is drawn when a statistic against the frame\'s noise model is certain, and isolated tiles are dropped. It is computed in the AF box grown by 32 px and for CR3 files only.',
+      defocus: 'A display map, not a score. It estimates the blur sigma in pixels for each 4 px cell, from the range ratio (local maximum minus minimum against the gradient peak) on an image pyramid, with the noise measured from the gradients. Cells with no evidence stay empty. The colour runs from sharp (blue) to blurred (red). Where the lens data allow it, a thin-lens model turns the blur into a distance from the focus plane.',
+      grain: 'A display map, not a score. It shows the library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
+    };
     function lrUpdate(force) {
       const p = bsPath(), blind = scoresOn() ? 0 : 1;
       if (!p) return;
@@ -11303,6 +11322,9 @@
       const sn = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
       const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area ? '' : ' noarea');
       const att = r => ` data-lr="${esc(r.id)}"`;
+      // the ? button (explains the row; never selects it) and, when open, the brief under the row
+      const hb = r => LR_BRIEF[r.id] ? `<button type="button" class="ahelp${LR.open[r.id] ? ' on' : ''}" data-lrh="${esc(r.id)}" title="Explain this row (click only, no hotkey)">?</button>` : '';
+      const hr = r => LR_BRIEF[r.id] && LR.open[r.id] ? `<div class="abrief">${esc(LR_BRIEF[r.id])}</div>` : '';
       const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
       h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms</h4>`;
@@ -11312,19 +11334,19 @@
         const bar = `<span class="ab"><i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w}%"></i></span>`;
         h += `<div class="${cls(r)}"${att(r)} title="${tip(r, !blind && r.weight_why ? 'weight: ' + r.weight_why : '')}"><span class="an">${esc(r.name)}</span>` +
           `<span class="aw">${!blind && r.state !== 'off' && fin(r.weight) ? 'w ' + r.weight.toFixed(2) : ''}</span>${bar}` +
-          `<span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span></div>`;
+          `<span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>${hr(r)}`;
       }
       if (rules.length) h += '<h4>Rules</h4>';
       for (const r of rules) {
         const fired = !blind && r.state === 'fired';
         h += `<div class="${cls(r)}"${att(r)} title="${tip(r, blind ? '' : r.why)}"><span class="an">${esc(r.name)}</span>` +
-          `<span class="abadge ${blind ? 'offb' : fired ? 'fired' : r.state === 'off' ? 'offb' : 'pass'}">${blind ? '•' : fired ? '⚠ FIRED' + (r.why ? ': ' + esc(r.why) : '') : r.state === 'off' ? 'off' : r.badge ? '✓ ' + esc(r.badge) : '✓ within range'}</span></div>`;
+          `<span class="abadge ${blind ? 'offb' : fired ? 'fired' : r.state === 'off' ? 'offb' : 'pass'}">${blind ? '•' : fired ? '⚠ FIRED' + (r.why ? ': ' + esc(r.why) : '') : r.state === 'off' ? 'off' : r.badge ? '✓ ' + esc(r.badge) : '✓ within range'}</span>${hb(r)}</div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
         const mb = !blind && fin(r.bar) ? `<i style="left:0;width:${(100 * r.bar).toFixed(1)}%"></i>` : '';
         h += `<div class="${cls(r)}"${att(r)} title="${tip(r, !blind ? (r.scale || '') + (r.value_txt ? '' : r.why ? (r.scale ? '\n' : '') + r.why : '') : '')}"><span class="an">${esc(r.name)}</span><span class="aw"></span><span class="ab map">${mb}</span>` +
-          `<span class="av">${!blind && r.value_txt ? esc(r.value_txt) : ''}</span></div>`;
+          `<span class="av">${!blind && r.value_txt ? esc(r.value_txt) : ''}</span>${hb(r)}</div>${hr(r)}`;
       }
       const st = d.status || {};
       const foot = [['detector', st.detector], ['motion', st.motion], ['model', st.model]].filter(x => x[1]);
@@ -11337,6 +11359,14 @@
       if (el) el.outerHTML = lrPanel();
       render();
       lvFetchLayers(LV.tok);
+    }
+    // the ? button of a row: shows or hides its brief; the selection and the overlay stay as they are
+    function lrHelp(id) {
+      LR.open[id] = !LR.open[id];
+      const el = $('#libview .alr');
+      if (el) el.outerHTML = lrPanel();
+      $(`#libview .alr .ahelp[data-lrh="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      lvFitSide();
     }
     function lrSelect(id) {
       LR.sel = id === LR.sel ? '' : id;
@@ -11513,6 +11543,8 @@
       document.addEventListener('click', e => {
         const b = e.target.closest('button[data-lv]'), r = e.target.closest('[data-lvoff]');
         const ar = e.target.closest('#libview .ar[data-lr]');
+        const hq = e.target.closest('#libview .ahelp[data-lrh]');
+        if (hq) { e.stopPropagation(); lrHelp(hq.dataset.lrh); return; }
         if (ar) { if (!ar.classList.contains('noarea')) lrSelect(ar.dataset.lr); return; }
         const q = e.target.closest('[data-lvq]'), t = e.target.closest('[data-lvtb]'), ft = e.target.closest('[data-lvfeat]');
         if (q || t || ft) return lvSet(q ? 'q:' + q.dataset.lvq : t ? 'tb:' + t.dataset.lvtb : 'feat:' + ft.dataset.lvfeat);
