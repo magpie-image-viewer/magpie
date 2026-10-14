@@ -1082,6 +1082,35 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
 - Open: DPRAW a and b in a controlled capture; a at f/1.4 on a flatter field; the a vs m rise; the signal-dependent
   comb near 0.12 cycles per code; other bodies.
 
+## 5z. Gemini round 4, checks (eagle 2026-10-15; `notes/eagle/2026-10-15-gemini-high-iso-review-4.md`)
+
+- Label-free tile concordance C(k, l) = max(share of tiles r_k > r_l, share r_l > r_k), P >= 6400 (**human**, 367
+  pairs, 15 bursts), C >= 0.75 consensus, |du| >= 0.5 clear; whole crop / tile median:
+  - clear & consensus n 161: 0.901 / 0.913; clear & split n 142: 0.592 / 0.669; close & consensus n 19: 0.789 /
+    0.789; close & split n 45: 0.467 / 0.567.
+  - Tile median gain: split pairs +0.083 [+0.031, +0.134]; clear & consensus +0.012 [+0.000, +0.039].
+  - Net gain 17.5 of 367 pairs; bursts with 11 and 16 informative tiles carry 10 of it. Bursts with 0-3 informative
+    tiles (four at 12800, 72 pairs) carry 1.5.
+  - Gemini's table (255 / 48 / 55 / 9) did not reproduce.
+- 51200 noise kernel (Gemini, 3x3, c_x 0.0152, c_y 0.0146, d 0.0090): true lag-1 0.034 / 0.033, diagonal 0.020;
+  detrended moments match D1 (reproduced). It predicts detrended lag-2 -0.007; D1 reads -0.004 (x) / -0.001 (y), so
+  there is positive lag-2 correlation beyond 3x3, stronger vertically.
+- Dark Strip lag-1 anisotropy (y about 0.013-0.022, x about 0) is in R5 Mark II C-RAW strips at 6400-25600, weak in
+  the ISO 5000 lossless strip, absent in the R1 51200 lossless strip. Read chain vs C-RAW coding: open.
+- LeGall 5/3, per-pixel variance from unit iid errors in one band (synthesis gain): L0 HL / LH 0.27, HH 0.13 (=
+  (0.71875 / 2)(1.5 / 2) and (0.71875 / 2)^2); L1 0.16 / 0.05; L2 0.135 / 0.040; LL3 0.43. sum_b g_b Var(c_b) = 1.27
+  on white noise (biorthogonal: subbands correlated). A per-tile C-RAW variance correction needs a Monte Carlo table,
+  not a sum of band variances.
+- Aperture comb mechanism (synthetic, our comb statistic): y = round(g x) on 14-bit codes gives 0.082 (12800 f/1.4),
+  measured 0.333: contradicted. y = round(round(g x_U) / U), gain at 1/U-code precision, gives 0.326 (U 4) / 0.336
+  (U 5 at 51200 g): matches. U = 4 at 6400 as well (session 3 set 2 comb = 12800 values); Gemini's U = 2 prediction
+  refuted.
+- a(m) rise is not PRNU: the pair method cancels fixed pattern.
+- Electronic shutter: the original R5 spec has 12-bit A/D in electronic shutter (second-hand); bit depth alone adds
+  about 1.3 DN^2, not the 2700 DN^2 seen at 12800. R5 Mark II electronic bit depth: unsourced.
+- numpy `np.round` rounds half to even: with exactly rational gains it fakes a 0.5 cycles-per-code comb. Use
+  floor(x + 0.5) in comb simulations.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
