@@ -457,6 +457,38 @@ def pass_jobs(fr, cache, sigs):
     return jobs
 
 
+def settle(fr, keys, reg, jobs):
+    """final entries for the single-box frames that the finished pass left without one, so that none stays pending. fr: the
+    scored table (columns path, burst, af_mode); keys: dict key_of(path) -> file sig of the frames of the pass; reg: dict
+    key_of(path) -> entry of the cache's registrations; jobs: the jobs of pass_jobs (with their plans after run_pass). A burst
+    whose job plan failed gives each frame ok 0 with the error; any other burst without entries (no frame can be a reference:
+    no AF box or no noise line, or the plan found no candidate) gives ok 0 'no reference candidate'. Not stored in the cache
+    (a later pass tries again). A burst with an entry for any of its single-box frames is left alone: its missing frames stay
+    pending and the burst stays incomplete (settling it would complete the burst and change mg_p). Returns dict key_of(path) -> entry dict(ok 0, why)"""
+    failed = {}
+    for j in jobs:
+        plan = j.get('plan')
+        if isinstance(plan, dict) and 'error' in plan:
+            failed[j['burst']] = plan['error']
+    out = {}
+    single = (fr['af_mode'] == 'single').to_numpy()
+    covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
+    for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
+        if single[i] and key_of(p) in reg:
+            covered.add(int(b))
+    for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
+        k = key_of(p)
+        if not single[i] or k not in keys or k in reg or int(b) in covered:
+            continue
+        why = (
+            f'burst registration failed ({failed[int(b)]})'
+            if int(b) in failed
+            else 'no reference candidate in the burst'
+        )
+        out[k] = dict(ok=0, why=why, gd_z=None, ref=0)
+    return out
+
+
 def finish_job(job, cache):
     """store a finished job in the cache: the reference's burst entry with the frames it held and the new ones. A job whose
     plan failed or found no candidate stores nothing. Returns True when stored"""
