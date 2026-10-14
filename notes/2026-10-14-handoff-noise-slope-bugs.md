@@ -1,0 +1,100 @@
+# Handoff: two Frame Noise slope bugs (2026-10-14)
+
+Source: eagle's review of Gemini's round-2 answers (`notes/eagle/2026-10-14-gemini-high-iso-review-2.md`, sections 3.2
+and 3.4; `notes/eagle/KNOWLEDGE.md` 5p and 5w). Magpie confirmed the code sites below by reading the code; nobody has
+run a fix. The owner fixes these separately.
+
+## Bug 1: layers use the frame's own noise slope without the `own_ok` check (display only)
+
+The noise slope `a` (DN^2 of variance per DN of signal, per green plane) has a fallback chain, `framenoise.resolve`
+(frame, folder pool, folder slope, none). A frame's own estimate is trusted only when `framenoise.own_ok` passes. The
+resolved value is in the row as `raw_a_used` and `raw_step`; `rawgate.noise_of(row)` returns `(a, step)`: the resolved
+value, else the own value when `own_ok`, else `(NaN, STEP_NONE)`.
+
+Several display layers skip that and read `rd['est']['a']`, the raw own estimate of `rawgate._noise_read`, even when it
+failed `own_ok`.
+
+Evidence (KNOWLEDGE 5p, one ISO 640 frame): own a 0.608 (relative SE 0.46, rejected by `own_ok`) marked 71 % of the
+Alias Map tiles and 95 % of an out-of-focus bench. With the folder pool value 1.48: 18 % / 12 %. With the flat-tile
+truth 1.70: 14 % / 0 %.
+
+Sites (line numbers as of `201b35e`; re-check before editing):
+- `field/libview.py:486` `_alias_tiles`: `aliasmap.tiles(..., rd['est']['a'], ...)`. Confirmed bug.
+- `field/libview.py:563` RAW edge mask layer: `detect_edge_mask(..., est['a'], ...)`. Same pattern. Confirmed.
+- `field/libheat.py:151-153` `_a_of`: takes `noise_of(row)` first (correct), but falls back to the raw own
+  `est['a']` when the chain gives NaN. A frame with no resolved `a` should have no layer, not a bad one.
+- `field/libheat.py:191` `_edgewidth`: uses only the raw own `est['a']`. Likely the same bug. Check.
+- `field/rawgate.py:434` RAW Edge Width: uses the own `est['a']` when finite and positive, no `own_ok`. This one is a
+  stored reading (it changes row values), so judge it separately; do not change it inside the display fix.
+- `field/rawgate.py:397` Edge Gated Cross (proposed, off by default `GATED_CROSS`): same pattern, ignore unless the
+  switch is turned on.
+
+Fix: in the display sites take `a, _ = rawgate.noise_of(row)` (the row there is `r_row`) and skip the layer when `a`
+is not finite and positive. No fallback to the own estimate.
+
+Version bumps: display-only sites (`libview.py`, `libheat.py`) need none. `rawgate.py:434` changes a stored reading:
+`CACHE_V` in `af_field.py` and `GATE_V` in `field/rawgate.py` (see `docs/viewer/DEVELOPMENT.md`, the RAW readings row),
+named in the commit message.
+
+Checks:
+- Re-run the 5p frame (ISO 640, own a 0.608) in a scratch viewer: Alias Map share should fall from about 71 % to about
+  18 % (the pool value) or the layer be absent; never 71 %.
+- A frame with `raw_step` = `STEP_NONE`: the layers show nothing and raise nothing.
+- `python -m py_compile` on changed files; `python tools/check_imports.py`; scratch viewer on a spare port (8101-8109),
+  scratch `--state-dir` and `--ratings`.
+
+## Bug 2: Frame Noise folder pool has no f-number key (changes stored values)
+
+`framenoise._key(r)` is `(model, iso, shutter, nbits)`. `rawgate.py` builds the records at about line 698 from the
+row columns `Model`, `ShutterMode`, `raw_nbits` and `iso`. The f-number is not in the key.
+
+Evidence (eagle 5w, ladder cards; physical metadata, one body, 50 mm lens; a = DN^2 per DN, b = read-noise variance):
+- ISO 12800 electronic shutter: f/2 a 35.3, b 8857; f/4 a 32.8, b 7820; f/5.6 a 32.5, b 7812. The same lens at f/2 and
+  at f/4 and slower differs by about +13 % in a and b.
+- Same pattern at ISO 6400 and ISO 25600 (25600: f/2 a 68.3, b 34579; f/4 a 63.1, b 30951).
+- Ruled out: temperature (42-56 C in both groups), C-RAW, shutter mode, single power cycles.
+- Not separable from clock time yet: every f/2 frame was shot before 23:49, every slower frame after. The cause (an
+  aperture-dependent raw gain at f/2) is an inference, to be settled by the capture protocol below.
+- Electronic first curtain (EFC) adds +9-10 % to b over full electronic at the same f/2. The shutter mode is already
+  in the key.
+
+Consequence: in a folder with mixed apertures, a frame that fails `own_ok` takes the pool median of the other
+apertures' frames, off by up to about 13 %. Frames that pass `own_ok` are unaffected. Eagle's model: a 1 % noise error
+costs 0.02-0.06 of fine-band pair accuracy.
+
+Fix options (decide after the check):
+- (a) Add an f-number bucket to the key: `fnum` (row column, as used by `field/diffraction.py`), buckets
+  "f/2.8 and wider" vs "slower". The bucket edge is a guess from one lens: check it on at least two more lenses and
+  bodies before fixing it.
+- (b) Pool per burst instead of per folder. Fewer frames per pool, so more frames fall to step 3.
+- (c) Both, with (a) for the pool and the slope fallback in step 3 left as is.
+- The step-3 slope (`a / iso`) is keyed on `(model, nbits)` only and inherits the same 13 % error. Decide whether it
+  gets the bucket too.
+
+Check first (short): on a mixed-aperture folder, compute per-frame `a` for step-1 frames grouped by f-number at the
+same ISO, and see whether the gap is present on other lenses and bodies than the ladder card's. If it is, apply (a).
+No bucket without that.
+
+Version bumps: `raw_a_used` changes, so RAW Detail changes: `CACHE_V` in `af_field.py` and `GATE_V` in
+`field/rawgate.py`; also bump `framenoise` documentation (module docstring chain step 2 key) and the Frame Noise row
+in `docs/viewer/ALGORITHMS.md`. Name the bump in the commit message.
+
+Acceptance: on the mixed-aperture check folder, pooled `a` of f/2 frames and f/4 frames each within 3 % of their step-1
+median; frames at one aperture unchanged bit for bit.
+
+## Capture protocol to separate aperture from clock time (needs the camera owner)
+
+One session, one lens at a time, same body, same temperature class:
+1. Lens cap on (dark) and a flat uniform field (grey card or defocused wall, no texture, even light), ISO 12800
+   (repeat at 6400 and 25600 if time allows), full electronic shutter, lossless RAW (C-RAW off).
+2. Alternate f/2, f/4, f/2, f/4, ... with at least 10 frames per aperture, no power cycle in between, no gap
+   between pairs. Shutter speed changes with the aperture on the flat field: pick a speed that leaves the flat field at
+   30-60 % of white level at f/4 and use the same exposure value (change the light, not the ISO).
+3. Repeat with EFC at f/2 and f/4 (b differs by 9-10 % between shutter modes).
+4. Repeat on a second lens and, if possible, a second body.
+Decision: a at f/2 vs f/4 in the interleaved sequence. A 13 % gap that stays means an aperture effect; a gap that
+follows the time order means drift.
+
+## Do not touch
+
+`field/_viewer/` and `ratings_user.csv` in the main checkout. Raw folders read only. Scratch viewers on 8101-8109.
