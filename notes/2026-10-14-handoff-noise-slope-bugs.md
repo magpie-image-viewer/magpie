@@ -120,3 +120,17 @@ Bug 2 (pool key has no f-number): the evidence is refined, and the fix options s
   - With option (a), only a needs the bucket: b is measured per frame from the Dark Strip.
   - The step-3 slope a / ISO also carries the factor of about 1.08 at f/2.
   - The bucket edge (f/2.8 or wider?) is still unmeasured.
+
+## Update from the aperture A/B capture (eagle, 2026-10-15; `notes/eagle/2026-10-15-aperture-ab.md`, KNOWLEDGE 5y)
+
+Bug 2 evidence is now measured, and it changes the fix. Cap-on dark frames, alternating apertures, two lenses (EF 50 f/1.8 STM at ISO 6400, RF 50 f/1.4L VCM at ISO 12800-51200). Only b (read-noise variance) can be measured from dark frames; a is derived.
+- There is no step at f/2. b rises smoothly as the aperture opens: flat at f/4 and slower, +2-3 % at f/2.8-f/3.5, f/2 x1.105, f/1.4 x1.188 (ISO 12800, ratio to f/4).
+- It follows the recorded f-number, not the lens: both lenses agree within 0.5 % at common f-numbers. It is uniform over the frame, the same in the Dark Strip and the image, instant after an aperture change, and free of drift.
+- At ISO 51200 (lossless) it is a digital gain (code-histogram comb fits g = sqrt(b ratio) to 0.15 %). At 6400-25600 C-RAW hides the comb, so digital there is inferred.
+- The earlier ladder's f/2 b ratio (1.117-1.133) is 1.5-3 % above this session's; the cause is open.
+
+Fix, revised:
+- Key the pool on the exact recorded f-number (not a two-bucket edge: a bucket leaves up to +-3.5 % error in a). Only a needs the key; b is measured per frame from the Dark Strip.
+- Fallback with no same-f pool: take step-1 frames at other f-numbers and scale a by sqrt(b_strip(frame) / b_strip(source)).
+- Per-burst pooling is not needed for this effect.
+- Still unverified: a itself (needs lossless flat-field frames), and Peripheral Illumination Correction was on in every frame.

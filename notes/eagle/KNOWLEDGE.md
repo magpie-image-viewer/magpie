@@ -932,7 +932,8 @@ not independent evidence.
   - The old "HL 40 from ISO 2000" record is wrong.
 - Noise line vs f-number (ladder cards): f/2 a and b about +13 % over f/4-f/11, at 6400-25600, stable across 3 + 4
   power-ons. Clock time is confounded. EFC b +9-10 % over electronic at f/2.
-  - Inferred cause: a wide-aperture raw gain.
+  - Inferred cause: a wide-aperture raw gain. Confirmed by the 2026-10-15 A/B capture (5y): smooth in f-number,
+    lens-independent, no drift; digital at 51200.
   - Risk: the Frame Noise folder pool has no f-number key.
 - 51200 low-pass:
   - Scene 2, same lens and f/2: lag-1 0.000 / 0.003 / 0.027 at 12800 / 25600 / 51200; PSD ratio 0.98 / 0.955 /
@@ -966,6 +967,7 @@ not independent evidence.
 - f/2 step (same 50 mm lens, electronic shutter), a ratio / b ratio:
   - High ISO: 1.075 / 1.118 (6400), 1.078 / 1.133 (12800), 1.082 / 1.117 (25600).
   - Analog gain g ≈ 1.08 with 70-80 % of the read variance before it; b/a^2 (e-^2) is lower at f/2.
+    REFUTED at ISO 51200 by the 5y comb test (pure digital gain, b ratio = g^2); untested at 6400-25600.
   - Low ISO: b ratio 1.04-1.08 (ADC noise dominates); a ratio 1.18-1.20 there is untrusted (texture).
   - Corrects 5w ("both +13 %").
 - Our noise-correlation numbers are biased by the sigma-6 detrend: lag-1 about -0.007, lag-2 about -0.003, (2,2)
@@ -990,6 +992,30 @@ not independent evidence.
   - Clear consensus pairs (|du| >= 0.5, tile vote outside 25-75 %): 0.907, n 172.
   - Split-vote pairs: 0.532, n 173.
   - The rest of Gemini's budget is unreproduced.
+
+## 5y. Aperture A/B: the wide-aperture raw gain (eagle 2026-10-15; `notes/eagle/2026-10-15-aperture-ab.md`)
+
+Physical measurement, no labels. R5 Mark II, 395 cap-on dark frames, one session, EF 50 f/1.8 STM (ISO 6400,
+mechanical) and RF 50 f/1.4L (ISO 12800 mechanical, 25600 and 51200 electronic), f/1.4-f/4.5 in thirds, 10-16 frames
+per main cell. C-RAW except ISO 51200 lossless. Peripheral Illumination Correction ON in every frame.
+- b ratio to f/4 (image b_G, frame bootstrap CI about +-0.001):
+  - 12800: f/1.4 1.188, 1.6 1.167, 1.8 1.135, 2 1.105, 2.2 1.074, 2.5 1.043, 2.8 1.029, 3.2 1.027, 3.5 1.021.
+  - EF 6400 within 0.5 % of RF 12800 at every common f (f/1.8 1.130, f/2 1.105, f/2.8 1.029); f/4.5 1.001.
+  - 25600: 0.96-0.98 of 12800 in ln; 51200 RAW: 0.81-0.83 (f/2 1.085, f/1.4 1.149).
+- Smooth, no edge at f/2: flat at f/4 and slower, +2-3 % at f/2.8-3.5, then about +3 % in b per third stop.
+- Follows the recorded f-number, not the lens (two 50 mm lenses; focal length not varied). Uniform over the frame
+  (tile sd 0.2 %). Dark Strip ratio = image ratio within 0.3-0.8 %. Instant (first frame after a change carries it),
+  no drift (revisits within 0.03 %, XYX contrasts within 0.0001 in ln).
+- Per colour: R > G > B (12800 f/1.4: 1.232 / 1.188 / 1.161).
+- ISO 51200 lossless: digital gain. The code-histogram comb sits at |5/g - round(5/g)| cycles per code with
+  g = sqrt(b ratio) (fit u0 5.003, rms 0.0008, six f-numbers); g_comb^2 = b ratio within 0.15 %. Gemini's mixed
+  analog model (5x) does not hold at 51200. At 6400-25600 (C-RAW, comb smeared) the digital nature is inferred.
+- Predicted (not measured): a ratio = g = sqrt(b ratio): f/2 about 1.05, f/1.4 1.07-1.09. The ladder's lit a ratio at
+  f/2 (1.075-1.082) is 1.7-2.4 % above that: open.
+- Bug 2: key the pool on the exact f-number; only a needs it (b per frame from the strip, which carries the gain);
+  fallback across f by sqrt(strip b ratio). A 2-bucket edge leaves up to +-3.5 % in a.
+- Open: a on a lit lossless flat; lossless dark comb at 6400-25600; lens corrections off; other focal lengths and
+  bodies; EFC.
 
 ## 6. Open questions
 
