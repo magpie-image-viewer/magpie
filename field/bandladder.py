@@ -39,7 +39,9 @@ ZONE_PL = 144  # plane px of the zone side (288 sensor px)
 WIN_PL = ZONE_PL + 2 * MARGIN_PL  # plane px of the window side (272)
 MLOC = 5  # side of the local-mean box for the signal level, plane px
 MIN_BURST = 2  # frames with a reading a burst needs for a burst-relative value (as regdetail.MIN_REG)
-W_TERM = 0.0  # logit per unit of bl_term. Joint offset-logistic fit with Green Detail on set P: 0.091 (not different from 0), and the leave-one-burst-out pair accuracy fell (0.777 against 0.779), so the term is off until a fit helps (notes/2026-10-14-band-ladder-runtime.md)
+W_TERM = 5.27  # logit per unit of bl_term at full gate. Offset-logistic pair fit on the user's Pair Rating picks (set P: 1219 pairs, 39 bursts, ISO 400..12800; high-ISO series S00-S06: 340 picks, 7 series, ISO 6400..51200; S07's picks left out, they were made on another part), Green Detail kept at 2.19, ramp gate fitted by log likelihood on the same rows: W 5.27, ramp 0.60 .. 0.85 (notes/2026-10-15-bl-weight-fit.md; analysis-scripts/hiiso_rank/04_fit_bl_weight.py)
+GATE_LN0 = 0.60  # Ln at which the weight starts: Ln = log2(rb_sn / s0), the Fusion Score's noise level (merged.noise_term, without its clip); rb_sn 3.18
+GATE_LNW = 0.25  # Ln width of the ramp: the weight is W_TERM from Ln 0.85 (rb_sn 3.78) up; below Ln 0.60 it is exactly 0.0, so the score is the one without the term
 TERM_SCALE = 5.0  # bl_term = clip(bl_rel / TERM_SCALE, TERM_MIN, TERM_MAX): bl_rel sums five octave logs, so / 5 is the mean octave log
 TERM_MIN, TERM_MAX = (
     -0.6,
@@ -165,6 +167,28 @@ def burst_term(bl_rel):
     -> numpy array"""
     r = np.asarray(bl_rel, float) / TERM_SCALE
     return np.where(np.isfinite(r), np.clip(r, TERM_MIN, TERM_MAX), 0.0)
+
+
+def noise_level(rb_sn):
+    """Ln = log2(rb_sn / s0) of a frame: the Fusion Score's noise level (field/merged.py noise_term) without its clip to
+    [lo, hi], so a frame above the Noise Ceiling keeps its place on the gate; rb_sn: the RAW box noise sigma of the frame
+    (the row's rb_noise_sigma). NaN when rb_sn is missing or not above 0"""
+    from field import merged
+
+    try:
+        v = float(rb_sn)
+    except (TypeError, ValueError):
+        return math.nan
+    return math.log2(v / merged.MAIN['s0']) if math.isfinite(v) and v > 0 else math.nan
+
+
+def weight_at(ln):
+    """the Band Ladder weight at noise level ln (scalar or array): 0.0 below GATE_LN0, a linear ramp of width GATE_LNW up to
+    W_TERM, W_TERM above. NaN ln (no noise reading) gets 0.0, so such a frame keeps the score without the term -> float or
+    numpy array"""
+    ln = np.asarray(ln, float)
+    w = W_TERM * np.clip((np.where(np.isfinite(ln), ln, -np.inf) - GATE_LN0) / GATE_LNW, 0.0, 1.0)
+    return float(w) if w.ndim == 0 else w
 
 
 def pool_noise(a, b):
