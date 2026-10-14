@@ -584,6 +584,9 @@ def build(
     if blind:
         out.update(p=None, level=None, logit=None, bias=None, blind=True)
         out['noise'] = dict(ln=None, rb_sn=None)
+        out['status']['model'] = dict(
+            short='model hidden', detail=BLIND_WHY
+        )  # the method would tell a scored frame from an unscored one
     return out
 
 
