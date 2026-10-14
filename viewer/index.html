@@ -2334,6 +2334,15 @@
       background: repeating-linear-gradient(45deg, #8d8f96 0 2px, #4a4b50 2px 4px);
     }
 
+    /* a frame the registration pass has not reached yet: a dim dotted empty outline, not the hatched grey of a failed match */
+    #rgov .rgb>div.pd>i {
+      height: 5px;
+      border: 1px dotted #8d8f96;
+      background: transparent;
+      box-shadow: none;
+      opacity: .7;
+    }
+
     #rgov .rgb>div.cur {
       outline: 2px solid #fff;
       outline-offset: 1px;
@@ -3143,7 +3152,10 @@
     #libview .lvs {
       flex: 0 0 290px;
       width: 290px;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
+      /* the explanation is taller than a small window: it scrolls inside its column, never the page */
+      scrollbar-width: thin;
       padding: 6px 10px;
       border-left: 1px solid var(--edge);
       background: var(--panel);
@@ -3239,6 +3251,12 @@
 
     #libview .alr .ab.map::after {
       display: none;
+    }
+
+    /* a display map's bar: the same shape as a score bar, greyed, filled from the left to the map's value on its own scale */
+    #libview .alr .ab.map i {
+      background: #8b949e;
+      opacity: .7;
     }
 
     #libview .alr .ab i {
@@ -8504,7 +8522,9 @@
       const el = $('#pipnav'), st = $('#stage'), cv = $('#vcanvas');
       if (!el) return;
       const t = pipTarget(), show = !!t && pipOn() && !t.v.fit && !LV.on && cv.width > 0;
+      const was = st.classList.contains('pip');
       st.classList.toggle('pip', show);
+      if (was !== show && V.ft === 'reg') rgUpdate();   // the Registered bars make room for the navigator
       if (!show) return;
       const dpr = window.devicePixelRatio || 1, fr = t.fr, bmp = t.bmp;
       const [dw, dh] = viewDims(fr, bmp), s = Math.min(PIP_W / dw, PIP_H / dh);
@@ -9149,7 +9169,8 @@
     // frame of the burst (clickable). The colour is the frame's level, the height follows x_rel (the scoring pass's reading: a
     // subject anchor moves the crops, not the scores), a hatched grey bar is a frame that did not register, the white outline
     // marks the current frame and the white dot the reference. The row is cut to the image area (the canvas), so nothing sits
-    // under the toolbars or the info bars. The levels switch (h) hides the bars. P(sharp), the level, the crop shift against the
+    // under the toolbars or the info bars; it moves out of the way of the zoom navigator. A dotted empty bar is a frame the
+    // registration pass has not reached yet. The levels switch (h) hides the bars. P(sharp), the level, the crop shift against the
     // reference, the anchor and why a frame did not register are the hover text of a bar. A crop that is still loading says
     // so in the activity area.
     function rgPaint(fr, on) {
@@ -9171,9 +9192,19 @@
       }
       const M = 6, n = fs.length, bw = Math.min(n * 16 - 2, Math.max(0, x1 - x0 - 2 * M));
       const xr = fs.filter(f => f.state === 'registered' && f.x_rel != null).map(f => f.x_rel), lo = Math.min(...xr), hi = Math.max(...xr);
-      box.innerHTML = `<div class="rgb" style="left:${(cr.left - sr.left + (x0 + x1) / 2 - bw / 2).toFixed(1)}px;top:${(cr.top - sr.top + y1 - M - 14).toFixed(1)}px;width:${bw.toFixed(1)}px">` + fs.map((f, k) => {
-        const rg = f.state === 'registered', h = !rg ? 5 : hi > lo ? 4 + 10 * ((f.x_rel || 0) - lo) / (hi - lo) : 9;
-        return `<div data-k="${k}" class="${rg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(rgTip(f, d))}">` +
+      // the row sits at the bottom inner edge of the crop; the zoom navigator (bottom left of the stage) is never covered: the row
+      // moves right of it when it still fits inside the crop, else above it
+      let bl = cr.left - sr.left + (x0 + x1) / 2 - bw / 2, bt = cr.top - sr.top + y1 - M - 14;
+      const nav = $('#stage').classList.contains('pip') ? $('#pipnav').getBoundingClientRect() : null;
+      if (nav && nav.width) {
+        const G = 5, nl = nav.left - sr.left - G, nr = nav.right - sr.left + G, nt = nav.top - sr.top - G, nb = nav.bottom - sr.top + G;
+        if (bl < nr && bl + bw > nl && bt < nb && bt + 14 > nt) {
+          if (nr + bw <= cr.left - sr.left + x1 - M) bl = nr; else bt = nt - 14;
+        }
+      }
+      box.innerHTML = `<div class="rgb" style="left:${bl.toFixed(1)}px;top:${bt.toFixed(1)}px;width:${bw.toFixed(1)}px">` + fs.map((f, k) => {
+        const rg = f.state === 'registered', pd = f.state === 'pending', h = !rg ? 5 : hi > lo ? 4 + 10 * ((f.x_rel || 0) - lo) / (hi - lo) : 9;
+        return `<div data-k="${k}" class="${pd ? 'pd' : rg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(rgTip(f, d))}">` +
           (rg ? `<i style="height:${h.toFixed(1)}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '<i></i>') + '</div>';
       }).join('') + '</div>';
       for (const b of box.querySelectorAll('.rgb > div')) b.onclick = () => {
@@ -9188,6 +9219,7 @@
       const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
       const head = `${f.file}${f.ref ? ' (reference)' : ''}\nP(sharp) ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${VSHORT[lv] || lv || 'no level'}`;
       const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box, registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
+      if (f.state === 'pending') return `${head}\nRegistration pending: ${f.why || 'the registration pass has not reached this frame yet'}\n${anchor}`;
       if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
       return `${head}\ncrop shift ${f.dx}, ${f.dy} px (${Math.hypot(f.dx, f.dy).toFixed(0)} px) · x_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
         (f.bl_rel != null ? `\nBand Ladder ${n(f.bl_rel, 2)} (bl_x ${n(f.bl_x, 2)}; term ${n(f.bl_term, 2)} x its weight)` : '') +
@@ -10170,12 +10202,14 @@
         if (nx) { LV.bmp = nx.bmp; LV.want = nx.want; }
         if (p !== LV.path || LV.ms !== ms) LV.off = -1;
         LV.data = d; LV.path = p; LV.ms = ms;
+        lrMapsAgain(1);
         if (d.steep) LV.off = Math.min(LV.off, Math.max(0, (d.steep.n_grid || d.steep.n_off) - 1));
         if (d.retry) LV.t = setTimeout(() => { if (tok === LV.tok) lvUpdate(true); }, 1500);
         lvFallback(d);
         lvRender();
         if (nx && LV.mode === 'img') render();
         await lvFetchLayers(tok);
+        if (tok === LV.tok) lrMapsAgain(2);
       }, force ? 0 : 120);
     }
     const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
@@ -11235,7 +11269,25 @@
         LR.d = d; LR.path = p;
         if (d.retry) LR.t = setTimeout(() => { if (tok === LR.tok) lrUpdate(true); }, 1500);
         lrRefresh();
+        if (LV.path === p) lrMapsAgain(1);
       }, force ? 0 : 120);
+    }
+    // The display-map rows read what the Library View has already computed (its cards' numbers, the Alias Map, the Defocus Map),
+    // so their numbers come after the view's own request: ask the rows again once the view's data is in (stage 1) and once its
+    // layers are in (stage 2); the Defocus Map of the box is asked for here when no one has (cheap, kept on disk).
+    function lrMapsAgain(stage) {
+      const p = bsPath(), d = LR.d;
+      if (!p || !d || LR.path !== p || !d.rows) return;
+      const gap = id => d.rows.some(r => r.group === 'map' && r.id === id && r.value == null && r.state === 'ok');
+      if (!d.rows.some(r => r.group === 'map' && r.value == null && r.state === 'ok')) return;
+      const k = p + '|' + stage + '|' + (LV.path === p ? 1 : 0);
+      if (LR.mk === k) return;
+      LR.mk = k;
+      if (stage === 2 && gap('defocus') && scoresOn()) {
+        getJSON(`/api/defocus?p=${encodeURIComponent(p)}${S.rmode === 'box' ? '&mode=box' : ''}`).then(() => { if (bsPath() === p) lrUpdate(true); }).catch(() => { });
+        return;
+      }
+      lrUpdate(true);
     }
     const lrReady = () => !!LR.d && LR.path === bsPath() && !LR.d.error && !LR.d.unavailable && !!LR.d.rows;
     const lrRows = () => lrReady() ? LR.d.rows.filter(r => r.area) : [];
@@ -11270,7 +11322,8 @@
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
-        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, '')}"><span class="an">${esc(r.name)}</span><span class="aw"></span><span class="ab map"></span>` +
+        const mb = !blind && fin(r.bar) ? `<i style="left:0;width:${(100 * r.bar).toFixed(1)}%"></i>` : '';
+        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, !blind ? (r.scale || '') + (r.value_txt ? '' : r.why ? (r.scale ? '\n' : '') + r.why : '') : '')}"><span class="an">${esc(r.name)}</span><span class="aw"></span><span class="ab map">${mb}</span>` +
           `<span class="av">${!blind && r.value_txt ? esc(r.value_txt) : ''}</span></div>`;
       }
       const st = d.status || {};

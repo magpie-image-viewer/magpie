@@ -6182,9 +6182,50 @@ class H(BaseHTTPRequestHandler):
             box=box,
             scored=scored,
             scored_why=scored_why,
+            maps=None if sel else self.map_numbers(p, s, row, fr),
         )
         out.update(file=os.path.basename(p), mode='subject' if sel else 'box', fusion_user=bool(uw))
         return self.json(libview.clean(out))
+
+    @staticmethod
+    def map_numbers(p, s, row, fr):
+        """the numbers of the display-map rows of GET /api/libview/rows, from what is already computed (nothing is analysed here):
+        band hf_n, tex tx and grain noise_sigma are the features the Library View cards show, from the frame's cached Library
+        View result (a CR3 is measured on its RAW by default: the key libview's lk() builds); alias (the share of tiles drawn) from
+        the same result once its Alias Map was made; defocus (median blur in the box, px) from the Defocus Map layer of the AF box
+        in the memory or on-disk cache. A missing number is left out (the row then says to open the layer)"""
+        out = {}
+        key = s + ('|raw' if p.lower().endswith('.cr3') else '') + ('' if subject_cpu.REJECT else '|norej')
+        with LIBVIEW.lock:
+            res = LIBVIEW.d.get(key)
+        if res:
+            feat = res.get('feat') or {}
+            for rid, k in (('band', 'hf_n'), ('tex', 'tx'), ('grain', 'noise_sigma')):
+                v = feat.get(k)
+                if v is None and k == 'noise_sigma':
+                    v = (res.get('dbg') or {}).get('noise_sigma')
+                if isinstance(v, (int, float)) and math.isfinite(v):
+                    out[rid] = v
+            al = res.get('alias')
+            if al:
+                out['alias'] = al['share']
+        box = parse_box(row.get('mbox') or '') or parse_box(row.get('af_boxes') or fr.get('af_boxes') or '')
+        if box:
+            from field import defocusview
+
+            lay = DEFOCUSVIEWS.peek((s, tuple(box), defocusview.MARGIN))
+            if lay is None:  # the on-disk copy of the layer (a read, no computation)
+                k = hashlib.sha1(
+                    f'{DV_V}:{s}:{",".join(f"{v:.1f}" for v in box)}:{defocusview.MARGIN}'.encode()
+                ).hexdigest()[:20]
+                try:
+                    with open(os.path.join(CACHE_DIR, 'defocus_view', k + '.json'), encoding='utf-8') as f:
+                        lay = json.load(f)
+                except (OSError, ValueError):
+                    lay = None
+            if lay and lay.get('box_p50') is not None:
+                out['defocus'] = lay['box_p50']
+        return out
 
     @staticmethod
     def rawf_of(p, s, row, fr):

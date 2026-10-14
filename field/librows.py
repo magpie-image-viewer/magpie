@@ -25,6 +25,17 @@ LAYER_OF = dict(
     band='band', tex='tex2', alias='alias', grain='grain', defocus='defocus'
 )  # map row id -> Library View layer id
 BLUR_MIN_TILES = 3  # fewer rated tiles: the value is too noisy to name a level (the page's BLUR_MIN_TILES)
+MAP_WHY = 'open the layer to compute'  # the why of a map row whose value the caches do not hold yet
+# map row id -> (what the bar shows, value at the empty end, value at the full end): the scales of the Library View cards
+# (hf_n 0 to 5, tx 0.2 to 0.65, grain sigma 8 to 1, the Defocus Map's 16 to 0.5 px on a log axis, the Alias Map's tile share
+# 0 to 1), the good end of a card on the right
+MAP_SCALE = dict(
+    band=('Band detail hf_n', 0.0, 5.0),
+    tex=('Texture tx', 0.2, 0.65),
+    alias=('share of tiles with a reading', 0.0, 1.0),
+    defocus=('blur sigma, log scale', 16.0, 0.5),
+    grain=('grain sigma', 8.0, 1.0),
+)
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
 
 
@@ -184,11 +195,37 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None):
     )
 
 
+def map_value(rid, v):
+    """(value, value_txt, bar) of a display-map row from the number its Library View card shows (band: hf_n, tex: tx, alias: the
+    share of tiles drawn, defocus: the median blur sigma in the box in px, grain: the grain sigma), or (None, '', None) when v
+    is missing. bar is the position on the card's own scale, 0..1, the good end at 1"""
+    v = _num(v)
+    if v is None:
+        return None, '', None
+    _, lo, hi = MAP_SCALE[rid]
+    if rid == 'defocus':
+        t = (math.log(max(v, 1e-3)) - math.log(lo)) / (math.log(hi) - math.log(lo))
+    else:
+        t = (v - lo) / (hi - lo)
+    txt = (
+        f'{100 * v:.0f} %'
+        if rid == 'alias'
+        else f'σ {v:.2f}'
+        if rid == 'grain'
+        else f'{v:.1f} px'
+        if rid == 'defocus'
+        else f'{v:.2f}'
+    )
+    return v, txt, min(1.0, max(0.0, t))
+
+
 def _blind(row):
     """a row with the readings that hint at the level removed (names, ids, areas, states and the rules' states stay)"""
     for k in ('weight', 'contrib', 'value', 'z'):
         row[k] = None
     row['value_txt'] = ''
+    if 'bar' in row:
+        row['bar'] = None
     row['weight_why'] = None
     if row['group'] == 'rule':
         row['why'] = BLIND_WHY
@@ -258,13 +295,16 @@ def status_of(fr, bm=True):
     return dict(detector=det, motion=mo, model=mod)
 
 
-def build(fr, row, rawf, why_raw, uw, geom, reg, bm=True, blind=False, box=None, scored=True, scored_why=None):
+def build(
+    fr, row, rawf, why_raw, uw, geom, reg, bm=True, blind=False, box=None, scored=True, scored_why=None, maps=None
+):
     """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
     (merged.WSet) or None; geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
     sensor px) or None; bm: Motion measurements on; blind: hide values; box: the box the areas and the Library View crop are
     taken from (image px; default the AF box of the row, None when the frame has none); scored False (a selected subject has its
-    own score): the score rows are off with scored_why. -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
+    own score): the score rows are off with scored_why. maps: the numbers of the display-map rows the caller took from its caches
+    (dict of band, tex, alias, defocus, grain; a missing or None entry leaves that row empty with MAP_WHY; see map_value). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
     img, crop_left, crop_top)"""
     if box is None:
         try:
@@ -448,6 +488,7 @@ def build(fr, row, rawf, why_raw, uw, geom, reg, bm=True, blind=False, box=None,
         ('defocus', 'Defocus Map'),
         ('grain', 'Noise Map'),
     ):
+        mv, mtxt, mbar = map_value(rid, (maps or {}).get(rid))
         rows.append(
             dict(
                 id=rid,
@@ -456,17 +497,19 @@ def build(fr, row, rawf, why_raw, uw, geom, reg, bm=True, blind=False, box=None,
                 weight=None,
                 weight_why=None,
                 contrib=None,
-                value=None,
-                value_txt='',
+                value=mv,
+                value_txt=mtxt,
+                bar=mbar,
+                scale=f'bar: {MAP_SCALE[rid][0]}, {MAP_SCALE[rid][1]:g} to {MAP_SCALE[rid][2]:g}',
                 z=None,
                 state='ok' if box else 'off',
-                why='' if box else 'the frame has no AF box',
+                why=('' if mv is not None else MAP_WHY) if box else 'the frame has no AF box',
                 layer=LAYER_OF[rid],
                 area=A('defocus') if rid == 'defocus' else A('crop'),
             )
         )
     if blind:
-        rows = [_blind(r) if r['group'] != 'map' else r for r in rows]
+        rows = [_blind(r) for r in rows]
     p = lg = bias = None
     if ex:
         sh = g['shift'] + g['bl_shift'] if g['state'] == 'registered' else 0.0
