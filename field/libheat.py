@@ -8,7 +8,7 @@ dict(ok=False, why='export missing') and the page paints nothing.
 
 Maps by row id (all coordinates in image px of the embedded JPEG, unrotated, the frame of af_boxes and of the page's row
 areas; the crop origin is taken off the sensor px):
-  afbox        kind 'tiles'   the tile grid of AF Box Edges: rects [x, y, w, h, value or None] (value = the tile's edge strength,
+  afbox        kind 'tiles'   the tile grid of Box Edges: rects [x, y, w, h, value or None] (value = the tile's edge strength,
                               None when the tile did not qualify), the scale lo..hi, scored es_q75
   rawdetail    kind 'smooth'  the RAW Detail tile grid: x, y, step, nx, ny and v (0..1 detail density of the fine band per tile)
   edgewidth    kind 'dots'    the Edge Width dots (px, py, pb: block of each dot) and the 32 px blocks (bx, by, bs status, bv log2 width)
@@ -32,7 +32,7 @@ MAX_READ = 2  # frames whose RAW read is kept for the next row of the same frame
 DETAIL_TILE_PX = 32  # sensor px of a RAW Detail tile
 MAX_DOTS = 9000  # Edge Width dots sent at most (every k-th when the core has more)
 EDGE_LO, EDGE_HI = -1.0, 3.0  # log2 of the block width the dot colours span (plane px: 0.5 to 8)
-ES_HI = 1.0  # edge strength of the top of the AF Box Edges scale (the scored value lies in 0..1)
+ES_HI = 1.0  # edge strength of the top of the Box Edges scale (the scored value lies in 0..1)
 
 _lock = threading.Lock()
 _heat = collections.OrderedDict()  # (key, row id) -> reply
