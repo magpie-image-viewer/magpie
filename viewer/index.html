@@ -3165,6 +3165,142 @@
       margin: 6px 0 2px;
     }
 
+    /* the algorithm rows: name, weight, signed contribution bar (centre line = 0), number; rules show a badge instead */
+    #libview .alr h4 {
+      margin: 5px 0 1px;
+      font-size: 11px;
+    }
+
+    #libview .alr h4 .dim {
+      font-weight: 400;
+      font-size: 10px;
+    }
+
+    #libview .alr .ar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      padding: 0 3px;
+      border-radius: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    #libview .alr .ar:hover {
+      background: rgba(255, 255, 255, .07);
+    }
+
+    #libview .alr .ar.sel {
+      background: rgba(255, 213, 74, .2);
+      box-shadow: inset 0 0 0 1px #ffd54a;
+    }
+
+    #libview .alr .ar.off {
+      opacity: .45;
+    }
+
+    #libview .alr .ar.noarea {
+      cursor: default;
+    }
+
+    #libview .alr .an {
+      flex: 0 0 96px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #libview .alr .aw {
+      flex: 0 0 30px;
+      text-align: right;
+      color: var(--dim);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #libview .alr .ab {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 20px;
+      height: 8px;
+      background: rgba(255, 255, 255, .08);
+      border-radius: 2px;
+    }
+
+    #libview .alr .ab::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: -1px;
+      bottom: -1px;
+      width: 1px;
+      background: rgba(255, 255, 255, .35);
+    }
+
+    #libview .alr .ab.map::after {
+      display: none;
+    }
+
+    #libview .alr .ab i {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 2px;
+    }
+
+    #libview .alr .ab i.pos {
+      background: #3fb950;
+    }
+
+    #libview .alr .ab i.neg {
+      background: #e5534b;
+    }
+
+    #libview .alr .av {
+      flex: 0 0 42px;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #libview .alr .abadge {
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+      font-size: 10px;
+    }
+
+    #libview .alr .abadge.pass {
+      color: #3fb950;
+    }
+
+    #libview .alr .abadge.fired {
+      color: #fff;
+      background: #c9302c;
+      border-radius: 3px;
+      padding: 0 5px;
+      font-weight: 600;
+    }
+
+    #libview .alr .abadge.offb {
+      color: var(--dim);
+    }
+
+    #libview .alr .astat {
+      margin-top: 4px;
+      padding-top: 3px;
+      border-top: 1px solid var(--edge);
+      color: var(--dim);
+      font-size: 10px;
+    }
+
+    #libview .alr .astat span {
+      cursor: help;
+    }
+
     #libview .lvs>h4:first-child {
       margin-top: 0;
     }
@@ -7267,7 +7403,8 @@
       ['Panels', '', [
         ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
-        ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. From the grid it opens the image view.'],
+        ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
+        ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline. Without rows, Up / Down step frames as usual.'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
         ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
@@ -7590,50 +7727,7 @@
           ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
           sc && b.best ? ['Best frame', SVGI('ic-star') + ' ' + esc(b.best)] : null,
-        ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc) + (sc ? libSect(fr) : '');
-    }
-    // The Library numbers section of the AF panel: the fusion inputs and the detector (P(sharp) method, motion blur, Fusion
-    // Score, RAW detail, Subject Detector), then the library's own numbers and the old ones. These are the measurements of
-    // the AF box and the detector, whatever the rating mode; the Rating section follows the mode.
-    function libSect(fr) {
-      const rawStatus = { on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate || '');
-      const head = [
-        ['P(sharp)', fin(fr.fa_p) ? `${fmt(fr.fa_p, 3)} · ${esc(methodOf(fr).name)}${methodOf(fr).more ? ' (' + esc(methodOf(fr).more) + ')' : ''}` : undefined],
-        !bmOn() ? ['Motion blur (Blur Meter)', 'Disabled'] : (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0, ' px')}${b.capped ? ' (limited by the 1/' + b.exp + ' s exposure; measured ' + fmt(b.meas, 0, ' px') + ')' : ''} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
-        ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
-        fin(fr.rb_noise_sigma) ? ['RAW noise σ (Fusion input)', `${fmt(fr.rb_noise_sigma, 2)} (the noise the Fusion Score weighs by; measured on the RAW of the AF box)`] : undefined,
-        fr.raw_gated
-          ? ['RAW Detail · Edge Gated', `${rawStatus} (${Math.round((fr.raw_gamma || 1) * 100)}% coverage): ${esc((fr.raw_why || '').replace(' (no noise gate)', ''))}`]
-          : ['RAW readings', fr.raw_gate ? `${rawStatus}: ${esc((fr.raw_why || '').replace(' (no noise gate)', ''))}` : undefined],
-        fr.raw_gated && fin(fr.lum_r2post)
-          ? ['RAW Detail r2post', `${fmt(fr.lum_r2post, 3)} · γ ${fmt((fr.raw_gamma || 1) * 100, 1)}% · z2 ${fmt(fr.lum_z2_log10, 2)}`]
-          : undefined,
-        fr.raw_ew_state ? ['RAW edge width', `${esc(fr.raw_ew_state)}${fin(fr.raw_ew_s) ? ` · s ${fmt(fr.raw_ew_s, 2)} sensor px` + (fin(fr.raw_ew_se) ? ` ± ${fmt(fr.raw_ew_se, 2)}` : '') : ''}${fin(fr.raw_ew_x) ? ` · x_E ${fmt(fr.raw_ew_x, 3)}` : ''}${fin(fr.raw_ew_share) ? ` · core ${fmt(fr.raw_ew_share * 100, 0, ' %')}` : ''}`] : undefined,
-      ];
-      const lib = [
-        ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
-          ['Fine-detail contrast', `${fmt(fin(fr.lib_es_c50) && fin(fr.lib_es_n50) ? fr.lib_es_c50 - fr.lib_es_n50 : NaN, 3)} (fine detail ${fmt(fr.lib_es_c50, 3)} vs outlines ${fmt(fr.lib_es_n50, 3)}; ${fr.lib_tiles_c ?? 0} of ${fr.lib_tiles_total ?? 0} tiles)`],
-          ['Outline blur σ', fin(fr.lib_ob_med) ? `${fmt(fr.lib_ob_med, 2, ' px')} · σ<sub>25</sub> ${fmt(fr.lib_ob_q25, 2, ' px')} (${fr.lib_ob_n ?? 0} edge points; wrong part ≥ 3 px with ≥ 22 points)` : `– (${fr.lib_ob_n ?? 0} edge points)`],
-          ['Grain reference σ (JPEG library)', fmt(fr.lib_noise_ref, 2)],
-          ['Texture', fr.lib_tiles_c === 0 && fr.lib_tx_ok === 1 ? `p<sub>tex</sub> ${fmt(fr.lib_p_tex, 3)} (no edge tile; the score comes from texture above the grain)` : undefined],
-        ] : [
-          ['Tile edge steepness', `${fmt(fr.fa_tile75, 3)} (${fr.fa_tiles ?? 0} tiles)`],
-          ['Detail over grain', `${fmt(fr.fa_hf, 2)} (JPEG noise σ ${fmt(fr.fa_sn, 2)})`],
-          ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points${S.wrongpart ? '; wrong part ≥ 3 px' : ''})` : `– (${fr.fa_obn ?? 0} edge points)`],
-        ]),
-      ];
-      const det = [
-        ['Subject Detector (YOLO)', fr.subj_box ? `found ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on subject${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>subject</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no subject found near the box' : 'detector not run'],
-      ];
-      const rest = [
-        ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
-        ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
-        ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
-        ['Motion blur excess', bmOn() ? fmt(fr.mb_ex, 3) : 'Disabled'],
-        ['Smear estimate', bmOn() ? (fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined) : 'Disabled'],
-      ];
-      return sect('lib', 'Library numbers', kv([...head, ...det, ...lib, ...rest]),
-        fin(fr.lib_noise_ref) ? `noise \u03c3 ${fmt(fr.lib_noise_ref, 2)}` : '');
+        ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc);
     }
     function updateStatus() {
       const fr0 = S.view[S.sel], fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
@@ -7747,6 +7841,8 @@
     }
     function zoomTarget(fr) {
       if (!fr) return null;
+      const lq = lrZoomBox(fr);   // a selected Library View row: its area is the target
+      if (lq) return [(lq[0] + lq[2]) / 2, (lq[1] + lq[3]) / 2];
       const e = ftEff(fr), b = e.b;
       if (e.hold) return null;
       if (!b) return afCenter(fr);
@@ -7757,6 +7853,8 @@
     // on a frame without a target (many points, no AF)
     function zoomBox(fr) {
       if (!fr) return null;
+      const lq = lrZoomBox(fr);
+      if (lq) return lq;
       const W = fr.img_w || 8192, H = fr.img_h || 5464;
       const e = ftEff(fr);
       if (e.hold) return null;
@@ -8117,10 +8215,10 @@
       fmUpdate(fr);
       rgUpdate();
       tkUpdate(fr);
-      const lvOn = lvOnImage(fr), fmOn = fmShown() && fmReady(fr);
+      const lvOn = lvOnImage(fr), fmOn = fmShown() && fmReady(fr), lrOn = !!lrSelRow() && LV.mode !== 'panel';
       drawFrame($('#vcanvas'), V.bmp, fr, V.view,
         {
-          lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
+          lib: lvOn || fmOn || lrOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); if (lrOn) lrDrawOn(ctx, z, fr); } : null,
           over: (ctx, g) => { mvDrawOver(ctx, g, fr); bmDrawOver(ctx, g, fr); tkDrawOver(ctx, g, fr); }
         });
       hudRefresh(fr); tkInd(); fitPaint(); rawBadge();
@@ -10034,6 +10132,7 @@
     function lvDn(d) { return S.dn && LV.mode !== 'img' && !!d?.denoise; }
     function lvUpdate(force) {
       if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.sw = false; LV.nx = null; return lvRender(); }
+      lrUpdate(force);
       const p = bsPath(), blind = scoresOn() ? 0 : 1;
       if (!p) return;
       // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
@@ -10097,6 +10196,8 @@
     function lvNeeded(d = LV.data, want = LV.want) {
       if (d?.atlas) return [lvDn(d) && want.atlasdn !== 'fail' ? 'atlasdn' : 'atlas'];
       const L = LV.lay, n = [];
+      const rl = lrLayer(lrSelRow());       // the selected map row's layer (drawn inside its outline on the main image)
+      if (rl && rl !== 'defocus' && !n.includes(rl)) n.push(rl);
       if (LV.mode !== 'img') n.push('crop');
       if (L.grain) n.push('grain');
       if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
@@ -10260,7 +10361,7 @@
         (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
         '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
-      $('#libview .lvs').innerHTML = lvSide(d);
+      $('#libview .lvs').innerHTML = lrPanel() + lvSide(d);
       lvHelp();
       if (!d) lvMsg('loading…');
       else if (d.error) lvMsg(d.error, true);
@@ -11110,6 +11211,137 @@
       lvLayers(ctx, z);
       ctx.restore();
     }
+    // ---------- algorithm rows of the Library View (GET /api/libview/rows; display only) ----------
+    // One row per algorithm of the frame's score: the term rows (name, weight on hover, signed contribution bar, number), the
+    // rule rows (a badge: within range or FIRED), the display maps (no score) and a status footer. One row at a time can be
+    // selected (click, or the arrow keys Up and Down while the Library View is open; Esc clears it): the main image then shows
+    // the outline of the row's area and dims the rest; a map row also shows its layer inside the outline. The selection sticks
+    // to the algorithm id across frames. Areas are in image pixels of the embedded JPEG, unrotated, like af_boxes. With the
+    // scores hidden (h) the endpoint withholds every value, so only names, areas and rule badges show.
+    const LR = { d: null, path: '', key: '', tok: 0, t: 0, sel: '' };
+    function lrUpdate(force) {
+      const p = bsPath(), blind = scoresOn() ? 0 : 1;
+      if (!p) return;
+      const ms = S.rmode === 'sub' ? `&mode=subject&src=${S.src}` : '', bm = bmOn() ? '' : '&bm=0';
+      const key = p + '|' + blind + ms + bm;
+      if (key === LR.key && !force) return;
+      LR.key = key; clearTimeout(LR.t);
+      const tok = ++LR.tok;
+      LR.t = setTimeout(async () => {
+        let d;
+        try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=${blind}${ms}${bm}`); }
+        catch (e) { d = { error: e.message }; }
+        if (tok !== LR.tok) return;
+        LR.d = d; LR.path = p;
+        if (d.retry) LR.t = setTimeout(() => { if (tok === LR.tok) lrUpdate(true); }, 1500);
+        lrRefresh();
+      }, force ? 0 : 120);
+    }
+    const lrReady = () => !!LR.d && LR.path === bsPath() && !LR.d.error && !LR.d.unavailable && !!LR.d.rows;
+    const lrRows = () => lrReady() ? LR.d.rows.filter(r => r.area) : [];
+    // the selected row of this frame, or null (none selected, or this frame has no such row or no area for it)
+    const lrSelRow = () => lvShown() ? lrRows().find(r => r.id === LR.sel) || null : null;
+    function lrPanel() {
+      const d = LR.d;
+      if (!d || LR.path !== bsPath()) return '<div class="alr"><div class="dim">loading the algorithms…</div></div>';
+      if (d.error || d.unavailable) return `<div class="alr"><div class="dim">${esc(d.error || 'Algorithms: ' + d.unavailable)}</div></div>`;
+      const blind = !scoresOn(), rows = d.rows || [];
+      const terms = rows.filter(r => r.group === 'term'), rules = rows.filter(r => r.group === 'rule'), maps = rows.filter(r => r.group === 'map');
+      const sc = Math.max(1, ...terms.map(r => Math.abs(r.contrib || 0)));
+      const sn = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
+      const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (r.state === 'off' ? ' off' : '') + (r.area ? '' : ' noarea');
+      const att = r => ` data-lr="${esc(r.id)}"`;
+      const tip = (r, extra) => esc([r.name, r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
+      let h = '<div class="alr">';
+      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms</h4>`;
+      for (const r of terms) {
+        const show = !blind && r.state !== 'off' && fin(r.contrib);
+        const w = show ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
+        const bar = `<span class="ab"><i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w}%"></i></span>`;
+        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, !blind && r.weight_why ? 'weight: ' + r.weight_why : '')}"><span class="an">${esc(r.name)}</span>` +
+          `<span class="aw">${!blind && r.state !== 'off' && fin(r.weight) ? 'w ' + r.weight.toFixed(2) : ''}</span>${bar}` +
+          `<span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span></div>`;
+      }
+      if (rules.length) h += '<h4>Rules</h4>';
+      for (const r of rules) {
+        const fired = r.state === 'fired';
+        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, r.why)}"><span class="an">${esc(r.name)}</span>` +
+          `<span class="abadge ${fired ? 'fired' : r.state === 'off' ? 'offb' : 'pass'}">${fired ? '⚠ FIRED' + (r.why && !blind ? ': ' + esc(r.why) : '') : r.state === 'off' ? 'off' : '✓ within range'}</span></div>`;
+      }
+      if (maps.length) h += '<h4>Display maps (no score)</h4>';
+      for (const r of maps) {
+        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, '')}"><span class="an">${esc(r.name)}</span><span class="aw"></span><span class="ab map"></span>` +
+          `<span class="av">${!blind && r.value_txt ? esc(r.value_txt) : ''}</span></div>`;
+      }
+      const st = d.status || {};
+      const foot = [['detector', st.detector], ['motion', st.motion], ['model', st.model]].filter(x => x[1]);
+      if (foot.length) h += '<div class="astat">ⓘ ' + foot.map(([k, v]) => `<span title="${esc(k + ': ' + (v.detail || v.short))}">${esc(v.short)}</span>`).join(' · ') + '</div>';
+      return h + '</div>';
+    }
+    // the panel alone, after new rows or another selection (the rest of the column stays)
+    function lrRefresh() {
+      const el = $('#libview .alr');
+      if (el) el.outerHTML = lrPanel();
+      render();
+      lvFetchLayers(LV.tok);
+    }
+    function lrSelect(id) {
+      LR.sel = id === LR.sel ? '' : id;
+      lrRefresh();
+      $('#libview .alr .ar.sel')?.scrollIntoView?.({ block: 'nearest' });
+    }
+    // Up / Down while the Library View is open: the previous or next row that has an area (none selected: the first or the
+    // last). Returns false when there is no row to move (the key then keeps its normal meaning).
+    function lrKey(dir) {
+      const rows = lrRows(); if (!lvShown() || !rows.length) return false;
+      const i = rows.findIndex(r => r.id === LR.sel);
+      LR.sel = rows[i < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + dir))].id;
+      lrRefresh();
+      $('#libview .alr .ar.sel')?.scrollIntoView?.({ block: 'nearest' });
+      return true;
+    }
+    function lrEsc() {
+      if (!lvShown() || !LR.sel) return false;
+      LR.sel = ''; lrRefresh();
+      return true;
+    }
+    // the selected row's area as a box [x0, y0, x1, y1] in image pixels (unrotated)
+    function lrBox(r) { const a = r.area; return [a.x, a.y, a.x + a.w, a.y + a.h]; }
+    // the area, rotated as shown, for the zoom target (Z) and the fit
+    function lrZoomBox(fr) {
+      const r = lrSelRow(); if (!r || !fr || fr.file !== curFrame()?.file) return null;
+      return rotBox(lrBox(r), fr.img_w || LR.d.img?.[0] || 8192, fr.img_h || LR.d.img?.[1] || 5464, rot(fr));
+    }
+    // the layer id a map row draws now (the Texture row follows the band chosen in the legend)
+    const lrLayer = r => r?.layer === 'tex2' && LV.tb === 'b3' ? 'tex3' : r?.layer;
+    // drawFrame hook (image pixels, unrotated, inside the rotated transform): dim the image outside the area, draw the area's
+    // outline and, for a map row, its layer inside it
+    function lrDrawOn(ctx, z, fr) {
+      const r = lrSelRow(); if (!r || fr.file !== curFrame()?.file) return;
+      const [x0, y0, x1, y1] = lrBox(r), px = 1 / z, W = fr.img_w || LR.d.img?.[0] || 8192, H = fr.img_h || LR.d.img?.[1] || 5464;
+      const g = LV.data?.region, ly = lrLayer(r);
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
+      if (ly && g && LV.path === S.dir + '/' + fr.file && (ly === 'defocus' ? dfReady() : lvHas(ly))) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+        ctx.translate(g.x0, g.y0);
+        ctx.imageSmoothingEnabled = false;
+        if (ly === 'defocus') dfLayer(ctx, z, g.x0, g.y0, [0, 0, g.w, g.h]);
+        else lvBlit(ctx, ly, ly === 'grain' ? 2 : 1);
+        ctx.restore();
+      }
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 4 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      const sh = r.area_shrink;
+      if (sh) {
+        ctx.setLineDash([6 * px, 5 * px]); ctx.strokeStyle = 'rgba(255,213,74,.8)'; ctx.lineWidth = 1.5 * px;
+        ctx.strokeRect(sh.x, sh.y, sh.w, sh.h);
+      }
+      ctx.restore();
+    }
     function lvHover(e) {
       const ro = $('#libview .ro'), [x, y] = canvasPt(e), d = LV.data;
       const g = LV.geo2 && y >= LV.geo2.top ? LV.geo2 : LV.geo;    // the denoised panel maps like the crop above it
@@ -11227,6 +11459,8 @@
     function setupLibView() {
       document.addEventListener('click', e => {
         const b = e.target.closest('button[data-lv]'), r = e.target.closest('[data-lvoff]');
+        const ar = e.target.closest('#libview .ar[data-lr]');
+        if (ar) { if (!ar.classList.contains('noarea')) lrSelect(ar.dataset.lr); return; }
         const q = e.target.closest('[data-lvq]'), t = e.target.closest('[data-lvtb]'), ft = e.target.closest('[data-lvfeat]');
         if (q || t || ft) return lvSet(q ? 'q:' + q.dataset.lvq : t ? 'tb:' + t.dataset.lvtb : 'feat:' + ft.dataset.lvfeat);
         if (!b && !r) return;
@@ -12382,9 +12616,10 @@
       } else {
         const cv = $('#vcanvas');
         const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
+        // the Library View open: Up / Down move the algorithm row (frames stay on the left / right arrows), Esc clears the overlay
         fn = {
-          ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-          Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : TK.busy ? tkAbort() : closeViewer(), Enter: closeViewer,
+          ArrowRight: next, ' ': next, ArrowDown: () => lrKey(1) || next(), ArrowLeft: prev, Backspace: prev, ArrowUp: () => lrKey(-1) || prev(),
+          Escape: () => lrEsc() || (CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : TK.busy ? tkAbort() : closeViewer()), Enter: closeViewer,
           q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
           i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
