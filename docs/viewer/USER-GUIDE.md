@@ -92,7 +92,7 @@ The viewer looks for the library in the environment variable `MAGPIE_SHARPLIB` (
 
 **Levels of `cpp` frames.** The library has its own measurement and its own focus model (details and accuracy in [FOCUS-MODEL.md](FOCUS-MODEL.md#cpp-box-backend)). Box only, it compares how much steeper the fine detail in the box is than its outlines. It is stricter than the removed `python` / `numpy` model: fewer frames reach *likely* or *sharp*, and more end in *unsure*. Out of fold on your ratings it scores 0.747 box only (the removed box model: 0.695 when refitted the same way). The subject stage of the bird model (0.811 with the detector) applies only to rows from before the rework that still carry the detector's subject features; new rows are box only.
 
-Each frame row records the backend that produced it; the AF panel shows it as *Box features*. For `cpp` frames, the *Library numbers* section of the AF panel shows the library's features instead of the `fa_*` ones:
+Each frame row records the backend that produced it; the AF panel shows it as *Box features*. For `cpp` frames, the *Algorithms* panel of the Library view (V) shows the library's features instead of the `fa_*` ones:
 
 - *Fine-detail contrast*: fine-detail steepness minus outline steepness, both values, and how many tiles qualified.
 - *Outline blur σ*: the median and 25th percentile of the outline blur and the number of outline points (the *wrong part* level, only with `MAGPIE_WRONGPART=1`, needs at least 3 px with at least 22 points).
@@ -287,7 +287,7 @@ The *Caches* section of the settings page (closed at first) lists what the viewe
 These behaviours are fixed (earlier versions had a switch for each):
 
 - *Shooting-info rows*: *Edit rows* under the Autofocus and Exposure & lens sections of the AF panel opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* (or leaving the image view) to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout).
-- *Collapsible details*: the AF panel groups its tables into sections (*Exposure & lens*, *Rating*, *Autofocus*, *AF box*, *Focus distance*, *Burst*, *Subject*, *Library numbers*). Each section header is a band across the panel, and the key / value tables of all sections share one label column. Each section shows a one-line summary and opens on a click. *Exposure & lens* and *Rating* are open at first; each section remembers open or closed. The file head at the top (name, folder, burst position bar, pre-capture mark) is always visible.
+- *Collapsible details*: the AF panel groups its tables into sections (*Exposure & lens*, *Rating*, *Autofocus*, *AF box*, *Focus distance*, *Burst*, *Subject*). Each section header is a band across the panel, and the key / value tables of all sections share one label column. Each section shows a one-line summary and opens on a click. *Exposure & lens* and *Rating* are open at first; each section remembers open or closed. The file head at the top (name, folder, burst position bar, pre-capture mark) is always visible.
 - Compact style: small toolbar and buttons, tight rows, a narrow AF panel.
 - One term per concept: *Levels* (toolbar), *Focus levels* (settings), *My in-focus mark*, *My ratings* (Filter panel section), *Library view*. The rating switch is *Rating* everywhere, the follow switch is *AF box / Subject*, and the AF panel calls the tracker's rectangle *Subject box*.
 - Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
@@ -307,7 +307,7 @@ The panel on the right in viewer mode (`afPanel`) has these parts, in this order
 - *Exposure & lens*, the shooting-info table.
 - *Rating*, below. Its summary line reads `<Level> · <source>` in the level colour, for example `Sharp · Subject`, and stays visible when the section is open.
 - *Autofocus*, *AF box*, *Focus distance*, *Burst* and, once you selected a subject, *Subject*.
-- *Library numbers*, last: the numbers behind P(sharp) (the method, Fusion Score, RAW detail, the Subject Detector), the library's own values and the older ones. These are the measurements of the AF box and the detector whatever the rating mode; the Rating section follows the mode. It replaces the earlier *Sharpness* section.
+- The numbers behind P(sharp) (the method, Fusion Score, RAW detail, the Subject Detector) are no longer a section of this panel: the Library view (V) lists them as the *Algorithms* panel, with the weight of each.
 
 **The Rating section** follows the Rating mode (M) and shows what the viewer applies to this frame, in three groups:
 
@@ -319,7 +319,7 @@ A note follows for the *wrong part*, *no edge*, *beyond calibrated noise*, *no d
 
 The headline and the rows read the measurement the viewer applies to the frame. The *Subject* level of a frame whose burst has a selected subject is the selection's, not the level of the subject finder's own measurement, which can be absent (older versions showed `Subject: no data` next to a sharp headline for this reason).
 
-The *Library numbers* and *Subject* sections show a one-line summary on the right: *Subject* says selected, seed, lost or none. The text *following the subject through the burst…* shows only in the activity area of the top bar, never in the panel.
+The *Subject* section shows a one-line summary on the right: it says selected, seed, lost or none. The text *following the subject through the burst…* shows only in the activity area of the top bar, never in the panel.
 
 With scores hidden, the Rating section says that the levels are hidden and shows the rating buttons. Rows with no value are left out.
 
@@ -559,7 +559,7 @@ The *Filter* button next to *Show* opens a panel of chips, one section per prope
 Press H or click *Scores* in the toolbar to hide the focus model's output (`toggleScores`). While scores are hidden:
 
 - boxes and thumbnail edges are drawn without level colours;
-- badges, stars, `p_sharp`, the level dot, the *Rating* section and the measurements of *Library numbers* are hidden;
+- badges, stars, `p_sharp`, the level dot, the *Rating* section are hidden, and the Library view shows its algorithm rows without values (see *The library view*);
 - the *Focus map* (G) and the *Motion view* (D) are hidden and their buttons greyed; your choice comes back with the levels;
 - Level picks in the Filter window are kept but ignored, and the *Filter* count leaves them out;
 - the burst header and panel leave out the level counts and the best frame;
@@ -572,7 +572,7 @@ With *Rating tools* on, a folder whose path contains `blind` (any case) always o
 
 Ratings given with scores hidden cannot be biased by the level, so they are the most useful for checking the model. `refit.py` reports them separately.
 
-Hidden mode does not hide everything. The [library view](#the-library-view) stays closed while scores are hidden, but the filters still select by level and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
+Hidden mode does not hide everything. The [library view](#the-library-view) shows its algorithm rows and outlines while scores are hidden, without bars, numbers or levels, and the filters still select by level and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
 
 ## The filmstrip
 
@@ -676,6 +676,8 @@ Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting 
 ## The library view
 
 Press V, or click *What the library sees* under the rating buttons of the AF panel, to see what the C++ sharpness library analysed in the current frame and which pixels decide its score (`lvToggle`). In browse mode, V opens the viewer with the view on. Press V again or click *×* to close it. The view stays on while you move between frames and while you go back to browse mode, until you close it or reload the page.
+
+**The Algorithms panel.** The top of the explanation column lists every algorithm the score is made of, one row each, in the order of their weight: its two-word name, a small `w` weight (hover for why it has that weight), a bar for its signed contribution to the score and the number at the end. *Rules* (Noise Ceiling, No-Edge Rule) show `within range` or `FIRED` with the reason. *Display maps (no score)* (Band Detail, Texture Map, Alias Map, Defocus Map, Noise Map) are greyed: they show the library's layer but do not enter the score. An algorithm that is off (Green Detail, Band Ladder and the RAW rows when their state is off) is greyed too, with the reason on hover. The footer line `det · motion · model` says which detector, motion reading and model were used; hover for details. Click a row, or press Up / Down, to select it: the area that algorithm measured is outlined on the image (a dashed line marks the shrunken box where there is one) and the rest of the frame is dimmed; a map row also draws its layer inside the outline. The selection stays on the same algorithm when you step frames with Left / Right. Esc clears it, a second click on the row too, and Z zooms to the selected area. With the scores hidden (H) the rows and outlines stay, but bars, numbers and the reason of a fired rule are hidden. The overlay is not drawn in the *Full* layout. The older layer buttons and cards stay below the panel.
 
 **Buttons.** The buttons stand in one vertical column directly right of the crop, between the crop and the explanation column, in every layout (in *On image* the column sits at the right of the image, next to the explanation card). The main image and the crop touch, with only the divider between them. The bar at the far left of the image area belongs to the main image, see [The image-control bar](#the-image-control-bar). Each has an icon (the *Full* layout on a wide window adds the label). Hover a button or focus it with Tab and a popup explains it; the popup stays inside the window. The active layers and choices are highlighted.
 
