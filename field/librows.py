@@ -220,15 +220,20 @@ def map_value(rid, v):
 
 
 def _blind(row):
-    """a row with the readings that hint at the level removed (names, ids, areas, states and the rules' states stay)"""
+    """a row with the readings that hint at the level removed (names, ids and areas stay)"""
     for k in ('weight', 'contrib', 'value', 'z'):
         row[k] = None
     row['value_txt'] = ''
     if 'bar' in row:
         row['bar'] = None
     row['weight_why'] = None
-    if row['group'] == 'rule':
-        row['why'] = BLIND_WHY
+    if row['group'] in (
+        'term',
+        'rule',
+    ):  # the state, the reason and the badge would show which rows fired, scored or are off
+        row['state'] = None
+        row['why'] = ''
+        row['badge'] = None
     if 'parts' in row:
         row['parts'] = [dict(name=p['name']) for p in row['parts']]
     return row
@@ -296,14 +301,29 @@ def status_of(fr, bm=True):
 
 
 def build(
-    fr, row, rawf, why_raw, uw, geom, reg, bm=True, blind=False, box=None, scored=True, scored_why=None, maps=None
+    fr,
+    row,
+    rawf,
+    why_raw,
+    uw,
+    geom,
+    reg,
+    bm=True,
+    blind=False,
+    box=None,
+    scored=True,
+    scored_why=None,
+    maps=None,
+    burst=None,
 ):
     """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
     (merged.WSet) or None; geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
     sensor px) or None; bm: Motion measurements on; blind: hide values; box: the box the areas and the Library View crop are
     taken from (image px; default the AF box of the row, None when the frame has none); scored False (a selected subject has its
-    own score): the score rows are off with scored_why. maps: the numbers of the display-map rows the caller took from its caches
+    own score): the score rows are off with scored_why. burst: dict(n, reg, pending) of the frame's burst (frames, registered frames
+    with a Green Detail reading, single-box frames the registration has not reached) or None: the burst terms are then taken as
+    applied for a registered frame, else off when the burst is a single frame, incomplete or below regdetail.MIN_REG. maps: the numbers of the display-map rows the caller took from its caches
     (dict of band, tex, alias, defocus, grain; a missing or None entry leaves that row empty with MAP_WHY; see map_value). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
     img, crop_left, crop_top)"""
     if box is None:
@@ -384,9 +404,29 @@ def build(
     shift_why = lambda w: (
         f'burst-relative term: a fixed {w:.2f} logit per unit of the frame\'s value against its burst, not a model weight (no noise slope)'
     )
-    gd_off = g['state'] != 'registered'
+    # a burst term moved the frame's logit only when the frame has a Fusion Score (regdetail.apply leaves a NaN p alone), is
+    # registered, and its burst is complete with at least MIN_REG registered frames (else every x_rel of the burst is 0)
+    no_score = _num(fr.get('mg_p')) is None
+    base_why = None
+    if not scored:
+        base_why = scored_why
+    elif no_score:
+        base_why = 'no Fusion Score' + (f": {fr['mg_why']}" if fr.get('mg_why') else '') + ', so no burst term is added'
+    elif g['state'] != 'registered':
+        base_why = g['why'] or 'no registration'
+    elif burst and burst.get('pending'):
+        base_why = 'the burst is incomplete: the registration has not reached every frame of it, so no burst term yet'
+    base_off = base_why is not None
+    gd_why = base_why
+    if not base_off and burst and burst.get('reg', 0) < regdetail.MIN_REG:
+        gd_why = (
+            'a single frame, no burst: there is nothing to compare with'
+            if burst.get('n', 0) <= 1
+            else f"the burst has {burst.get('reg', 0)} registered frame(s) with a reading, fewer than {regdetail.MIN_REG}: no burst term"
+        )
+    gd_off = gd_why is not None
     gd = dict(id='greendetail', name='Green Detail', group='term', area=ga, layer=None)
-    if scored and not gd_off:
+    if not gd_off:
         gd.update(
             weight=g['w'],
             weight_why=shift_why(g['w']),
@@ -406,12 +446,12 @@ def build(
             value_txt='',
             z=None,
             state='off',
-            why=g['why'] or (scored_why if not scored else 'no registration'),
+            why=gd_why,
         )
     rows.append(gd)
     bl = dict(id='bandladder', name='Band Ladder', group='term', area=ba, layer=None)
-    bl_off = gd_off or g['bl_rel'] is None
-    if scored and not bl_off:
+    bl_off = base_off or g['bl_rel'] is None
+    if not bl_off:
         bl.update(
             weight=g['bl_w'],
             weight_why=shift_why(g['bl_w']) + (' (weight 0: shown, not scored)' if not g['bl_w'] else ''),
@@ -431,11 +471,12 @@ def build(
             value_txt='',
             z=None,
             state='off',
-            why=g['why'] if gd_off else 'no Band Ladder reading for this frame',
+            why=base_why if base_off else 'no Band Ladder reading for this frame',
         )
     rows.append(bl)
     # sorted by weight at the frame's noise, the off rows (no weight) last
-    rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
+    if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
+        rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
     sn = _num(feats.get('rb_sn'))
     ceil = merged.noise_max()
     rows.append(
@@ -455,6 +496,7 @@ def build(
             else (
                 'above the ceiling, but an edge tile is measurable: scored' if over else 'noise within the fitted range'
             ),
+            badge='above, edges ok' if (over and not noedge and single) else None,
             area=A('raw_box') or A('box'),
             layer=None,
         )
@@ -512,7 +554,11 @@ def build(
         rows = [_blind(r) for r in rows]
     p = lg = bias = None
     if ex:
-        sh = g['shift'] + g['bl_shift'] if g['state'] == 'registered' else 0.0
+        sh = sum(
+            r['contrib']
+            for r in rows
+            if r['group'] == 'term' and r['id'] in ('greendetail', 'bandladder') and r['contrib'] is not None
+        )
         lg = ex['logit'] + sh
         pb = (
             min(1 - 1e-6, max(1e-6, ex['p'])) if sh else ex['p']

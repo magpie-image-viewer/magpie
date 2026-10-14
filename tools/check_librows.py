@@ -5,7 +5,7 @@
 
 For every frame of the folder: the term rows' contrib plus the bias equals the logit to 1e-9; p is the scored row's mg_p (the
 frame table of /api/folder) to 1e-6; every area lies inside the image; the term rows are sorted by weight; the blind reply has no
-p, level, logit and no value, value_txt, contrib or weight in any row, and keeps ids, names, areas and rule states. Exit 1 on a
+p, level, logit and no value, value_txt, contrib or weight in any row, and keeps ids, names and areas (no state, why or badge on a term or rule row). Exit 1 on a
 failure. --save writes each reply (and its blind one) as JSON into that folder."""
 
 import argparse
@@ -57,11 +57,16 @@ def main():
         leak = [
             r['id']
             for r in bl['rows']
-            if r['group'] != 'map' and any(r[k] not in (None, '') for k in ('weight', 'contrib', 'value', 'value_txt'))
+            if r['group'] != 'map'
+            and any(r[k] not in (None, '') for k in ('weight', 'contrib', 'value', 'value_txt'))
+            or r['group'] in ('term', 'rule')
+            and any(r.get(k) not in (None, '') for k in ('state', 'why', 'badge'))
         ]
-        keep = [(r['id'], r['name'], r['area'], r['state']) for r in bl['rows']] == [
-            (r['id'], r['name'], r['area'], r['state']) for r in out['rows']
-        ]
+        keep = sorted(
+            (r['id'], r['name'], str(r['area']), r['state'] if r['group'] == 'map' else '') for r in bl['rows']
+        ) == sorted(
+            (r['id'], r['name'], str(r['area']), r['state'] if r['group'] == 'map' else '') for r in out['rows']
+        )
         blind_ok = not leak and keep and all(bl[k] is None for k in ('p', 'level', 'logit'))
         ok = (d is None or d < TOL_SUM) and (dp is None or dp < TOL_P) and inside and srt and blind_ok
         worst = max(worst, d or 0.0)

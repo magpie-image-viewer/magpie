@@ -6169,6 +6169,19 @@ class H(BaseHTTPRequestHandler):
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
         reg = dict(STORE.rgd).get(regdetail.key_of(p))
+        peers = [f for f in (st.get('fmap') or {}).values() if f.get('burst') == fr.get('burst')]  # the frame's burst
+
+        def fin(v):
+            try:
+                return math.isfinite(float(v))
+            except (TypeError, ValueError):
+                return False
+
+        burst = dict(
+            n=len(peers),
+            reg=sum(1 for f in peers if f.get('rgd_ok') == 1 and fin(f.get('gd_z'))),
+            pending=any(f.get('af_mode') == 'single' and not fin(f.get('rgd_ok')) for f in peers),
+        )  # what regdetail.apply needs for a burst term: complete (no pending frame) and MIN_REG registered frames with a reading
         out = librows.build(
             fr,
             row,
@@ -6182,6 +6195,7 @@ class H(BaseHTTPRequestHandler):
             box=box,
             scored=scored,
             scored_why=scored_why,
+            burst=burst if 'rgd_ok' in fr else None,
             maps=None if sel else self.map_numbers(p, s, row, fr),
         )
         out.update(file=os.path.basename(p), mode='subject' if sel else 'box', fusion_user=bool(uw))
