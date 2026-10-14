@@ -2670,7 +2670,9 @@ class Store:
         if not jobs:
             rg['done'] = rg['total'] = int(fr.loc[fr['af_mode'] == 'single', 'burst'].nunique())  # all from the cache
             cache.save()
-            self.rgd.update(cache.registrations(keys))
+            reg = cache.registrations(keys)
+            self.rgd.update(regdetail.settle(fr, keys, reg, jobs))
+            self.rgd.update(reg)
             self._rgd_publish(st, rg)
             return
         n = sum(len(j['todo']) + (j['ref'] is None) for j in jobs)
@@ -2697,7 +2699,9 @@ class Store:
             raise
         cache.prune(set(sigs))
         cache.save()
-        self.rgd.update(cache.registrations(keys))
+        reg = cache.registrations(keys)
+        self.rgd.update(regdetail.settle(fr, keys, reg, jobs))  # frames of bursts with no reference: ok 0 and a why
+        self.rgd.update(reg)
         self._rgd_publish(st, rg)
         bad = [j for j in jobs if j['plan'] and 'error' in j['plan']]
         for j in bad[:5]:
