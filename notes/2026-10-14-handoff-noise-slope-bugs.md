@@ -98,3 +98,25 @@ follows the time order means drift.
 ## Do not touch
 
 `field/_viewer/` and `ratings_user.csv` in the main checkout. Raw folders read only. Scratch viewers on 8101-8109.
+
+## Update from Gemini round 3 (eagle, 2026-10-14; `notes/eagle/2026-10-14-gemini-high-iso-review-3.md`)
+
+Bug 1 (display layers use the raw own slope): no change to the fix. Gemini proposed a per-tile Alias Map noise
+correction from the C-RAW quantiser step. That is a separate enhancement, not part of this fix.
+- Plain rounding would raise the noise, so the measured compression needs an encoder dead zone.
+- At low ISO the step varies inside a frame (about 5-36 DN), so it needs the decoded QP map (crxfast has it).
+- Keep the fix as written: `rawgate.noise_of(row)`, no fallback.
+
+Bug 2 (pool key has no f-number): the evidence is refined, and the fix options stand.
+- At ISO 6400-25600, on the same 50 mm lens with electronic shutter, f/2 vs f/4 gives a x 1.075-1.082 and
+  b x 1.12-1.13. The earlier "both +13 %" was loose.
+- At ISO 100-800, b differs by only x 1.04-1.08.
+- This fits an analog gain of about 1.08 at f/2 ahead of 70-80 % of the read noise (Gemini's mixed-gain model,
+  checked against the ISO pattern). It is still an inference until the capture protocol runs.
+- Gemini's ABAB order (f/2, f/4, f/2, f/4, then (F1 + F3)/2 - (F2 + F4)/2) cancels linear drift. Use it in step 2
+  of the capture protocol.
+- Consequences for the fix:
+  - Per-burst pooling (option b) handles it without a bucket edge.
+  - With option (a), only a needs the bucket: b is measured per frame from the Dark Strip.
+  - The step-3 slope a / ISO also carries the factor of about 1.08 at f/2.
+  - The bucket edge (f/2.8 or wider?) is still unmeasured.

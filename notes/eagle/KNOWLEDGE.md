@@ -951,6 +951,46 @@ not independent evidence.
 - Gemini's Popowicz 2017 details are wrong. The real paper is arXiv 1709.09458, DOI 10.1007/s11207-017-1211-3,
   36 measures, Hinode SOT data; it recommends the Helmli-Scherer Mean, MFGS and the DCT energy ratio. No F4.
 
+## 5x. Gemini round 3, checks (eagle 2026-10-14; `notes/eagle/2026-10-14-gemini-high-iso-review-3.md`)
+
+- Tile pooling, P (**human**, D8) vs ladders (physical), under 6 px:
+  - No variant wins both.
+  - Median: P >= 6400 +0.048 [+0.021, +0.082]; ladders -0.05 to -0.16.
+  - Energy-weighted 3 MAD hybrid: P all +0.023 [-0.003, +0.052], >= 6400 +0.014; ladders -0.08 to -0.16. The
+    review-2 spike's primary variant is killed.
+  - Inverse-variance weights: P >= 6400 +0.000; ladders neutral to -0.12.
+  - Median over informative tiles only (burst-median T > 0.3): ladders fixed, P gain gone (+0.018, CI spans 0).
+  - Mechanism on the ladders: floored flat tiles have r ≈ 0 and pull the median to 0.
+  - P gain comes from low-detail tiles voting equally (ties only 1.9 %). Hypothesis: high-energy tiles in real
+    bursts are often off-subject. Test with the subject mask.
+- f/2 step (same 50 mm lens, electronic shutter), a ratio / b ratio:
+  - High ISO: 1.075 / 1.118 (6400), 1.078 / 1.133 (12800), 1.082 / 1.117 (25600).
+  - Analog gain g ≈ 1.08 with 70-80 % of the read variance before it; b/a^2 (e-^2) is lower at f/2.
+  - Low ISO: b ratio 1.04-1.08 (ADC noise dominates); a ratio 1.18-1.20 there is untrusted (texture).
+  - Corrects 5w ("both +13 %").
+- Our noise-correlation numbers are biased by the sigma-6 detrend: lag-1 about -0.007, lag-2 about -0.003, (2,2)
+  about -0.006 on white noise.
+  - True lag-1 is about +0.033 at 51200 and +0.007-0.010 at 12800-25600 (D1 values plus 0.007).
+  - The negative ring at radius 2 is the detrend.
+  - Gemini's 5x5 kernel sums to 1.012 and gives lag-1 0.029 / lag-2 0.007 / PSD 0.849, not its stated numbers.
+- Band Ladder octave-0 noise per white gain, relative to octave 1, on scene-2 defocused frames: 0.99 / 0.97 / 0.88 at
+  12800 / 25600 / 51200.
+  - With unit gains, octave 0 is floored on 100 of 100 frames at 51200 and 292-443 of about 670 at 25600; g0 x 0.88
+    removes most of it.
+  - Ranking gain at 25600 under 6 px (labels A): +0.02 to +0.04, 54 pairs. Labels B: 0.
+- CRX quantiser (reconstruction kQ):
+  - Plain rounding raises the variance (x 1.08 at sigma/Q 1); compression needs an encoder dead zone.
+  - With w = 1.4: 0.50 / 0.75 / 0.79 / 0.89 at sigma/Q 0.4 / 0.75 / 1 / 2.5. Pixel domain, L0 only: 0.70 at pixel
+    sd/Q 0.5.
+  - Low-ISO park frames (100-1250) mix HL steps of about 5-36 DN inside one frame: no single Q per ISO. A per-tile
+    correction needs the decoded QP map.
+  - Only 2-D subband coefficients sit on the lattice. A 1-D row high-pass does not (comb 0.03 vs 0.97).
+- Error budget at ISO >= 6400 on P (**human**, 367 pairs):
+  - |du| < 0.5: share 0.174, accuracy 0.562, 0.076 of error.
+  - Clear consensus pairs (|du| >= 0.5, tile vote outside 25-75 %): 0.907, n 172.
+  - Split-vote pairs: 0.532, n 173.
+  - The rest of Gemini's budget is unreproduced.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
