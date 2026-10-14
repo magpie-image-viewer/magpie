@@ -173,6 +173,7 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   the strip to the image.
 - EFC vs electronic (R5 Mark II ISO 12800, n 6 vs 8): a equal, b +10 %. Mechanical shutter untested locally.
   CONTRADICTED by 5y session 2 (cap-on, C-RAW): electronic b x 1.66-1.68 over EFC and mechanical; EFC = mechanical.
+  Explained (5y session 3, inferred): the old EFC frames were drive mode Continuous Low; session 2 EFC was Single.
 - Prototype assumption (not measured): b = (2.5 a)^2 + 19 for synthetic data.
 - eagle noise proto (2026-10-07, `notes/eagle/noise_model_proto.py`, one 1024-row centre band, both quincunx directions,
   simulated q25 constant): R5 Mark II a/kISO 2.46-2.84 (median 2.60, 16 frames ISO 400-12800), ratio to v2 a_frame
@@ -1034,12 +1035,29 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   - The ladder's f/2 ratio (1.117-1.133) stays 1.3-2.8 % above both interleaved sessions (1.101-1.105). Likely drift
     between the ladder groups.
   - At ISO <= 800, C-RAW suppresses image-area dark variance (ISO 100 image b_G 2.6 vs strip 21 DN^2). Use the strip.
+- Session 3 (R52_8101..8190, lossless; comb index 3.6-13 vs C-RAW about 1.0; electronic, Single drive, RF 50):
+  - Cap-on ISO 12800: b ratio f/1.4 1.186, f/2 1.104. The comb fundamentals are 0.3332 / 0.1968 / 0.1413 (f/1.4 / 2 /
+    2.2), IDENTICAL to 51200; u0 = 4 (not 5). g_comb^2 = b ratio within 0.4 %. Digital gain at 12800 shown. Inferred
+    form: g = U / (U - delta_N), delta_N fixed per f-number, U = 4 (12800) or 5 (51200).
+  - Lit flat, ISO 6400, frame-pair photon transfer (row-normalised difference, 128-px tiles; synthetic check -0.2 %).
+    a ratio to f/4 at m about 1000-1150 DN: f/2 1.044-1.049 (6 vs 4 pairs, CI +-0.002, method spread 0.5 %), f/2.8
+    1.014 (3 pairs), f/1.4 1.075 (8 pairs, the field there is unflat: corner/centre 0.33). Predicted sqrt(b ratio):
+    1.051 / 1.014 / 1.090. The f/2 kill window 1.035-1.066 is passed. The runtime Frame Noise own a gives 1.047 / 1.015
+    / 1.073 on the same frames.
+  - a rises about 2 % per doubling of m within one f-number (cause open). Compare a at matched m.
+  - Ladder EFC frames were drive mode Continuous Low (b 9663 at 12800 f/2, x 1.11 electronic). Session 2 EFC was
+    Single (b about 5020). Inferred: EFC (and maybe mechanical) in continuous drive uses the high-noise readout. The
+    drive mode belongs in the pool key. Untested by a controlled capture.
+  - The ladder's high f/2 b ratio comes from mixed compression (lossless f/2 vs C-RAW f/4; lossless b +1.6-2.3 %).
+    Like with like: 1.109 (12800), 1.101 (25600), equal to sessions 1-2.
+  - Teleconverter (ladder, 70-200 + 2x): recorded f/5.6 (physical f/2.8) vs f/11, b 7867 vs 7912 (12800), 31160 vs
+    31202 (25600). The gain follows the recorded effective f-number.
 - Lens-correction tags: `PeripheralIlluminationCorr` (0x4018 `LightingOpt` index 1) reads On on every R5 Mark II file
   sampled and Off on an R1 that has `PeripheralLightingSetting` On, so it is not the menu value (meaning unverified).
   The menu value is `PeripheralLightingSetting` (0x4016 index 5). It was Off in both sessions; the user confirms Off on
   every shoot.
-- Open: a on a lit flat (prediction a ratio = sqrt(b ratio): f/2 about 1.05); lossless comb at 6400-25600 (optional);
-  ladder EFC tags; other bodies.
+- Open: the drive-mode readout (cap-on EFC and mechanical, Single vs Continuous); a at f/1.4 on a flatter field; the a
+  vs m rise; other bodies.
 
 ## 6. Open questions
 

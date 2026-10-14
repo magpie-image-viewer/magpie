@@ -13,8 +13,7 @@ Same rules as before:
 
 ## 1. Settled in round 3 (no need to revisit unless you disagree)
 
-- f/2 noise-line step: an analog gain of about 1.08 ahead of 70-80 % of the read noise fits ISO 6400-25600 (a x
-  1.075-1.082, b x 1.12-1.13, b/a^2 lower at f/2). At ISO 100-800 the b ratio falls to 1.04-1.08, as expected.
+- f/2 noise-line step (revised, see problem 6): not a step at f/2. The read variance rises smoothly as the aperture opens and the gain is digital. Your mixed analog-gain model is contradicted at ISO 12800 and 51200 (lossless comb test); the C-RAW sessions at 100-25600 are consistent with a digital gain.
 - The ring in our ACF maps is the sigma-6 detrend. The same detrend biases lag-1 by about -0.007.
 - Band Ladder over-subtracts octave-0 noise at 25600-51200. The measured factor relative to octave 1 is 0.97 and 0.88,
   not 0.83.
@@ -58,28 +57,16 @@ Same rules as before:
      order, which leaks the label).
    - Propose a label-free split definition, and a decomposition whose terms do not have to be forced to sum to the
      total.
-6. **What does the f/2 raw gain depend on, and how should the noise pool handle it?**
-   - Our evidence is one body, one 50 mm lens, electronic shutter, one night: f/2 vs f/4 and slower gives a x about
-     1.08 and b x 1.12-1.13 at ISO 6400-25600 (D9). Every f/2 frame was shot before every slower frame, so aperture and
-     clock time are not separated yet. A capture to separate them is planned (alternating f/2, f/4, f/2, f/4 with the cap
-     on and on a flat field; electronic first curtain as a second arm).
-   - Our noise pool (Frame Noise, step 2) keys on model, ISO, shutter mode and bit depth. It has no f-number. We must
-     decide between an f-number bucket (edge unknown: f/2.8 and wider vs slower?) and pooling per burst (no edge
-     needed, fewer frames per pool). We must also say which parameters carry the step: a only, or a and b.
+6. **The f-number gain: we measured it; what is its mechanism, and what does it predict?**
+   - Cap-on frames, one body, three lenses (RF 50 f/1.4L VCM, EF 50 f/1.8 STM, RF 70-200 f/2.8 at 183 mm; the 70-200 also with a 2x teleconverter), interleaved apertures, no drift. Ratio of the green read variance b to the value at f/4, ISO 12800: f/1.4 1.186, f/1.6 1.167, f/1.8 1.135, f/2 1.104, f/2.2 1.073, f/2.5 1.043, f/2.8 1.029, f/3.2 1.027, f/3.5 1.021, f/4 and slower 1.000. The same at ISO 100-12800, slightly lower at 25600 (f/1.4 1.179) and lower at 51200 (f/1.4 1.149). Uniform over the frame, instant after an aperture change. Same on both 50 mm lenses within 0.5 %, and on the 70-200 (f/2.8 1.025-1.028 vs f/4). With the 2x teleconverter the gain follows the recorded (effective) f-number.
+   - Lossless comb test (histogram comb frequency of the code values): at ISO 12800 f/1.4 0.3332, f/2 0.1968, f/2.2 0.1413 cycles per code; g from the comb squared matches the b ratio within 0.4 %. At ISO 51200 the same peaks. Our inferred form: g = U / (U - d_N), d_N fixed per f-number, U = 4 at ISO 12800 and 5 at ISO 51200. The gain acts on the whole read chain, so it comes after the ADC (inferred; the ratio is flat from ISO 100 to 12800).
+   - Lit frames (ISO 6400, electronic, pair method): the shot-noise slope a scales by g = sqrt(b ratio): f/2 1.044-1.049 (predicted 1.051), f/2.8 1.014 (1.014); f/1.4 1.075 (1.090, poor flat field).
    - Questions:
-     - Does the gain depend on the f-number alone, or also on the lens, the focal length, the field position (centre
-       vs corner) or the aperture value the camera records? Is it applied per frame, per field position, or by the
-       lens? Please give sources (Canon technical notes, measurement sites, patents on microlens or vignetting gain
-       compensation) and mark forum posts as weak.
-     - Is there a physical reason for the step to start at f/2.8 or at f/2, or does it grow smoothly with the
-       f-number (an analog gain per stop, or a per-pixel microlens-angle correction)? What does that predict for f/1.2
-       and f/1.4 lenses, and for f/4 and slower?
-     - What is the smallest measurement set that settles it (lenses, apertures, ISOs, frames per cell), and what
-       result would make a bucket the wrong design?
-     - Does a per-frame own estimate of a already absorb it? Which of our readings would still be wrong if the pool
-       is, for example, 10 % off in a: please estimate with our noise model, and check the number in code.
-   - Data: D9 (noise line vs aperture; ISO 100-51200, same lens, electronic shutter and EFC at f/2). We have no
-     second lens or body at f/2 yet, and we say so; do not fill the gap with a guess.
+     - Is there a known mechanism: a digital gain applied per aperture to compensate lens transmission or sensor angular response, a vignetting-correction block, or a per-lens gain table? What would give U = 4 at ISO 12800 and 5 at ISO 51200? Please check your form against a plain gain model with rounding, in code, and say what it predicts for the comb at ISO 6400 and 25600 lossless (we have C-RAW only there).
+     - Why does the effect differ by colour (R > G > B: f/1.4 1.232 / 1.188 / 1.161 at ISO 12800)? A white-balance-like per-channel gain, or a chromatic angular response?
+     - Within one f-number, a rises about 2 % per doubling of signal (f/2: 17.2 at mean 600 DN, 17.7 at 1158). Cause: a nonlinear response, PRNU, or the gain?
+     - Shutter mode and drive mode: full electronic has 1.66-1.68x the read variance of EFC and mechanical; EFC equals mechanical (single-shot drive). Frames in continuous low drive with EFC read 1.9x higher than single-shot EFC (inferred, one earlier set). Anything published on Canon's readout modes (global vs rolling, ADC resolution, row binning) that predicts a 1.66x variance?
+   - Data: D9 (noise line vs aperture) and the new cap-on sessions; ask if you want histograms or comb spectra.
 
 ## 3. Data we can add (ask)
 

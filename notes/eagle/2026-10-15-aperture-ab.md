@@ -295,6 +295,7 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
   1.9x this session's EFC (about 5020). The ladder's "EFC" frames do not behave like EFC here. Cause open: drive mode,
   frame labelling, or a different readout. Check the ladder EFC frames' ShutterMode and drive mode tags before using
   the old EFC number.
+- RESOLVED in session 3 (inference): the ladder EFC frames are drive mode Continuous Low; session 2 EFC was Single.
 
 ### ISO dependence (electronic; f/2 ratio)
 - 100: 1.123, 800: 1.110, 6400: 1.105, 12800: 1.105, 25600: 1.101.
@@ -315,6 +316,7 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
 - The ladder sits 1.3-2.8 % higher. The ladder groups were an hour apart, with no interleaving, and the ladder
   compression mix is unknown. Two sessions here, interleaved, agree with each other to 0.4 %. So take 1.10-1.105 as the
   f/2 ratio; the ladder's extra is unexplained (drift between its groups is the likely cause).
+- RESOLVED in session 3: the ladder mixed lossless f/2 with C-RAW f/4; like with like it gives 1.109 / 1.101.
 
 ### Updated answers
 - The gain depends on the recorded f-number only:
@@ -344,6 +346,136 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
 - Prototype: `notes/eagle/proto/2026-10-15-aperture-ab2-analyse.py` (PROTOTYPE). The per-frame measurement reuses
   `2026-10-15-aperture-ab-measure.py`.
 - Outputs in `$MAGPIE_DATA/_scratch/aperture-ab2/`: `exif.csv`, `dark.csv`, `merged.csv`, `analyse.txt`.
+
+## Session 3 (R52_8101..8190, 90 frames, lossless RAW, electronic shutter, RF 50 f/1.4L, Single drive)
+
+### Lossless check (from the data)
+- Code-histogram comb index of the G1 image codes: 3.6-7.0 (cap-on 12800) and 4-13 (lit 6400). The strip reads 17-37.
+  C-RAW frames read about 1.0 (sessions 1-2). File size 59-68 MB vs 27-31 MB for C-RAW at the same ISO. So the
+  frames are lossless, as tagged (Quality 4). 14 bits, black about 2048.
+
+### Set 1: cap-on, ISO 12800, 1/160 s (n: f/1.4 8, f/2 12, f/4 7, f/2.2 1, f/3.5 1; order interleaved)
+- Image b_G ratio to f/4: f/1.4 1.186, f/2 1.104, f/2.2 1.073, f/3.5 1.022. This is the same as C-RAW sessions 1-2
+  (12800: 1.188 / 1.105).
+- Comb fundamental per f-number (identical in every frame of a cell):
+  - f/1.4 0.3332, f/2 0.1968, f/2.2 0.1413 cycles per code.
+  - f/4 0.0785. f/3.5 reads 0.0778, the same base comb as f/4; the aperture comb is not resolved at f/3.5.
+- Fit of comb = |u0 / g - round(u0 / g)| with g = sqrt(b ratio): u0 = 3.99 (rms 0.013); integer u0 = 4 rms 0.018;
+  3 and 5 give 0.059 and 0.048.
+
+| f | b ratio | g from b | g from comb (u0 = 4) | g_comb^2 |
+|---|---|---|---|---|
+| 1.4 | 1.1856 | 1.0888 | 1.0909 | 1.1900 |
+| 2 | 1.1039 | 1.0507 | 1.0518 | 1.1062 |
+| 2.2 | 1.0727 | 1.0357 | 1.0366 | 1.0746 |
+
+- The gain is digital at ISO 12800 as well: g_comb^2 = b ratio within 0.2-0.4 %.
+- The comb fundamentals are the SAME numbers as at ISO 51200 (session 1: 0.3330, 0.1968, 0.1413). Only u0 differs:
+  4 at 12800, 5 at 51200. Read as g = U / (U - delta_N), with delta_N fixed per f-number (0.333 at f/1.4, 0.197 at
+  f/2, 0.141 at f/2.2) and U set by ISO (4 at 12800, 5 at 51200).
+  - That reproduces both b ratios and explains the weaker gain at 51200.
+  - It is an inference about the implementation, two ISOs only. An internal lattice of 1/4 output code at 12800 (a
+    16-bit intermediate) would give U = 4; this is a guess.
+
+### Set 2: lit flat field (defocused wall), ISO 6400, electronic
+- Exposures:
+  - Block 1 at 1/2500 s for every f-number: f/1.4 x16 (later frames too), f/2 x9, f/2.8 x1, f/4 x7. Signal differs
+    with f.
+  - EV-matched block: f/2 1/1250 x12, f/2.8 1/640 x6, f/4 1/320 x9, f/1.6 1/2000 x1. f/1.4 exists only at 1/2500,
+    which is EV-matched to the others.
+- Signal: the central half of the frame is at 1000-1160 DN above black (about 7-8 % of white, 14335 DN span) in the
+  EV-matched block, and 150-1000 DN in block 1. Shot noise dominates (a m about 17000-20000 vs b about 2000 DN^2),
+  so the set can decide.
+- Flatness: corner/centre 0.33 (f/1.4), 0.49-0.52 (f/2), 0.70-0.72 (f/2.8), 0.77 (f/4): lens vignetting plus the
+  wall. The 64-px block-mean sd in the central half is 3.0-3.3 % (f/2-f/4) and 12 % at f/1.4. Not flat enough for
+  single-frame var-vs-mean, but the pair method below cancels the scene.
+- Flicker and banding: row-mean residual after a 4th-order fit, rms 0.30-0.33 % at 1/320-1/1250 and 0.5-1.7 % at
+  1/2500 (f/4 1/2500: 1.66 %, dominant period 2 plane rows). There is no slow mains-flicker band. The pair method
+  normalises each row (k_r = row mean ratio), which removes it.
+- Estimator (prototype `notes/eagle/proto/2026-10-15-aperture-ab3.py`):
+  - Pairs of consecutive frames at the same f-number and shutter speed. d = x1 - k_r x2 per row; 128 x 128 plane-px
+    tiles; a = (var(d) - (1 + k^2) b) / (m1 + k^2 m2).
+  - Synthetic check (vignetting, 0.5 % PRNU, 1 % row banding with a different phase per frame, a 17, b 2000):
+    recovered 16.97 (-0.2 %); slope fit 16.83.
+  - Two variants:
+    - (A) central tiles, b = Dark Strip b.
+    - (B) every tile with m in 750-1150 DN, so all apertures are compared at the same signal. Here b = 0.946 x
+      strip b; 0.946 is the median pair-fit intercept / strip b.
+- Results (G1 and G2, pairs as bootstrap units, 4000 resamples; reference f/4 EV-matched, 4 pairs, a 16.89-16.95):
+
+| f | exposure | pairs | m (DN) | a ratio, variant A | a ratio, variant B (m-matched) | prediction sqrt(b ratio) |
+|---|---|---|---|---|---|---|
+| 2 | 1/1250 | 6 | 1159 / 1022 | 1.0486 [1.0460, 1.0501] | 1.0440 [1.0427, 1.0457] | 1.051 (6400 el.) |
+| 2.8 | 1/640 | 3 | 1136 / 1028 | 1.0137 [1.0128, 1.0157] | 1.0139 [1.0129, 1.0154] | 1.0144 |
+| 1.4 | 1/2500 | 8 | 997 / 899 | - | 1.0751 [1.0735, 1.0769] | 1.0904 |
+
+- Frame Noise (the runtime reader, `framenoise.measure_file`, its own a; status 0 on every lit frame; contam 1.00;
+  a_se 3.5-5 %), EV-matched medians: f/4 17.35 (n 9), f/2 18.17 (n 12), f/2.8 17.61 (n 6); f/1.4 18.62 at 1/2500
+  (n 16). Ratios to f/4: f/2 1.047, f/2.8 1.015, f/1.4 1.073. The runtime reader sees the step on its own.
+- Verdict on the prediction:
+  - f/2 a ratio 1.044-1.049 (variant B / A), or 1.047 (Frame Noise). This is inside the kill window 1.035-1.066 and
+    0.2-0.7 % below sqrt(b ratio) 1.051. PASS.
+  - f/2.8: 1.014, equal to the prediction.
+  - f/1.4: 1.075, which is 1.4 % below the prediction (1.090). The f/1.4 field is the least flat (corner/centre 0.33),
+    and its tiles in the matched range lie off-centre. Treat it as consistent within the method spread, not as
+    confirmation.
+  - The CIs (+-0.002) are frame noise only. Method spread between variants A and B is about 0.5 %, which is the
+    real uncertainty.
+  - The ladder's lit a ratio at f/2 (1.075-1.082) is not reproduced. Ladder f/2 C-RAW gives 35.0 / 32.8 = 1.067 on
+    scenes; the scene texture bias is the likely cause.
+- a rises slowly with m within one f-number (f/2: 17.2 at m 600, 17.7 at m 1158; slope fit with free b: 17.45 vs
+  17.80). That is about +2 % per doubling of signal, cause open. It does not affect the m-matched variant B.
+- Signal per unit exposure (inference; the nominal shutter times and f-numbers are taken as exact):
+  - Centre mean / (t / N^2), relative to f/4: f/2 1.011, f/2.8 1.020, f/1.4 0.886.
+  - Divided by g, the light reaching the sensor relative to f/4: f/2 0.96, f/2.8 1.006, f/1.4 0.81.
+  - The gain roughly holds the per-EV brightness at f/2 and f/2.8, but not at f/1.4 (lens transmission and
+    vignetting even at the centre).
+
+### Ladder EFC and the ladder's f/2 ratio (read only: `card-1014`, `card-1014b` frames.csv, physical metadata)
+- The ladder EFC frames are ShutterMode "Electronic First Curtain" with drive mode "Continuous, Low". All ladder
+  electronic frames are drive mode "Single". Session 2 EFC and mechanical frames were drive mode "Single".
+- Ladder b_G (Frame Noise b), 12800 f/2 C-RAW: electronic Single 8672 (n 50), EFC Continuous Low 9663 (n 15),
+  x 1.114. Session 2, 12800 EFC Single at f/2: about 5020.
+- Reading: EFC in Continuous Low uses the high-noise readout (about +11 % over electronic). EFC and mechanical in
+  Single use the low-noise readout (electronic / EFC-Single x 1.66-1.68).
+  - The b of non-electronic modes therefore depends on the drive mode. This is an inference from two sessions; a
+    controlled test is missing.
+  - The ladder also shows EFC Continuous a 36.9 vs electronic 35.0 (C-RAW, scenes), so the readout mode may change a
+    too. Unmeasured.
+- The ladder's f/2 b ratio (1.117-1.133) is explained by mixed compression:
+  - Ladder f/2 frames are mostly lossless, and its f/4-f/11 frames are C-RAW. Lossless b is 1.6-2.3 % above C-RAW at
+    the same settings: ladder 12800 f/2 lossless 8867 vs C-RAW 8672; 25600 34633 vs 34087; session 1 51200 x 0.988.
+  - Like with like (C-RAW f/2 vs C-RAW f/4, both electronic, both RF 50): 12800 8672 / 7820 = 1.109; 25600
+    34087 / 30951 = 1.101. Sessions 1-2 give 1.105 and 1.101. AGREES.
+- Teleconverter (ladder, RF 70-200 + RF 2x, electronic, C-RAW; the recorded f/5.6 is physical f/2.8):
+  - b at recorded f/5.6 vs f/11: 7867 vs 7912 (12800, n 50 / 101); 31160 vs 31202 (25600, n 50 / 50); 1995 vs 2000
+    (6400, n 50 / 100).
+  - Physical f/2.8 would give +2.8 %. The gain follows the RECORDED (effective) f-number (no CI computed; medians).
+
+### Updated answers (after session 3)
+- The f-number gain is digital: shown at 12800 and 51200 by the comb, inferred at 100-25600 from the ISO-flat ratio.
+- a scales by about g = sqrt(b ratio): measured at f/2 and f/2.8 within 0.7 %, and at f/1.4 within 1.4 %.
+- The pool key for bug 2:
+  - Exact recorded f-number (no bucket), plus shutter mode and drive mode. Continuous vs Single matters for EFC and
+    possibly mechanical, by the ladder evidence.
+  - Compression (C-RAW vs lossless) changes b by about 2 % and may change a. It is worth a key too (`Quality`), or at
+    least a check.
+  - The transfer of a across f by sqrt(strip b ratio) is supported by the measured a ratios (within 0.7 % at f/2).
+
+### Unverified, and the smallest further capture
+1. Drive-mode readout: cap-on, ISO 12800, f/4, 5 frames each of EFC Single, EFC Continuous Low, mechanical Single,
+   mechanical Continuous Low, electronic Single (25 frames). Kill: if EFC Continuous b equals EFC Single within 2 %,
+   the drive-mode explanation of the ladder EFC is wrong.
+2. a with the field flat at f/1.4: the same flat, f/1.4 and f/4 at equal EV with signal 3000-6000 DN, 6 frames
+   each, or a flatter field (diffuser over the lens). Kill: f/1.4 a ratio outside 1.075-1.105.
+3. a vs m rise (+2 % per doubling): the same flat at f/4 at 4 exposure levels (1/1250-1/160), 4 frames each.
+4. Other bodies (R1, R5): untested.
+
+### Files (session 3)
+- Prototype: `notes/eagle/proto/2026-10-15-aperture-ab3.py` (part 1 comb; part 2 pair photon transfer; part 2b
+  m-matched, run with the argument `matched`).
+- Outputs in `$MAGPIE_DATA/_scratch/aperture-ab3/`: `exif.csv`, `dark.csv`, `comb12800.csv`, `flat_pairs.csv`,
+  `flat_pairs_matched.csv`, `ab3.txt`, `ab3-matched.txt`.
 
 ## Files
 

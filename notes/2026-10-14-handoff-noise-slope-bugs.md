@@ -134,3 +134,15 @@ Fix, revised:
 - Fallback with no same-f pool: take step-1 frames at other f-numbers and scale a by sqrt(b_strip(frame) / b_strip(source)).
 - Per-burst pooling is not needed for this effect.
 - Still unverified: a itself (needs lossless flat-field frames), and Peripheral Illumination Correction was on in every frame.
+
+## Update from sessions 2 and 3 (eagle, 2026-10-15; `notes/eagle/2026-10-15-aperture-ab.md`, KNOWLEDGE 5y)
+
+Bug 2 recommendation, final shape:
+- Key the pool on the exact recorded f-number (no bucket). The gain follows the recorded (effective) f-number: same on two lenses, on the 70-200 at 183 mm, and with a 2x teleconverter (no CI on that last one).
+- Keep the shutter mode in the key: full electronic has 1.66-1.68x the read variance of EFC and mechanical (EFC = mechanical within 0.6 %, single-shot drive).
+- Add the drive mode to the key (Continuous vs Single). Inferred: the ladder's EFC frames were Continuous Low and read 1.9x higher than single-shot EFC. No controlled capture yet.
+- Add compression (`Quality`: lossless vs C-RAW) to the key or at least check it: lossless b runs 1.6-2.3 % above C-RAW. This also explains the ladder's high f/2 b ratio (mixed compression).
+- Only `a` needs the f-number key; b comes per frame from the Dark Strip.
+- Fallback with no same-f pool: scale a from another f-number's pool by sqrt(Dark Strip b ratio). Measured on lit flat frames at ISO 6400 (pair estimator): f/2 a ratio 1.044-1.049 (prediction 1.051), f/2.8 1.014 (1.014), f/1.4 1.075 vs 1.090 (flat field poor there; consistent within method spread).
+- The gain is digital (comb at ISO 12800 lossless and 51200 lossless; g = sqrt(b ratio) within 0.4 %). It is the same from ISO 100 to 12800, weaker at 51200.
+- Within one f-number `a` rises about 2 % per doubling of signal (cause open); this does not affect the matched-signal method.
