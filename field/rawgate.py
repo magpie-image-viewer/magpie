@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g9' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+    'g10' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
 )  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
@@ -37,6 +37,7 @@ GATE_V = (
 # g6: Noise Anchor ratio measured at equal RAW noise (srel) instead of equal ISO (CAL_V na2)
 # g7: the RAW features are the ungated sums again (Edge Gated Cross left the rating pass; '+gx2' marks the switch)
 # g8: no noise gate (every CR3 frame is read) and no Noise Anchor; + the RAW Box columns rb_* (RAW Box, Scoring Tone)
+# g10: RAW Edge Width is read only when the frame's own noise slope passes framenoise.own_ok (else NaN columns)
 # g9: the RAW Box grey is the RAW Box shrink (the finest wavelet level shrunk by the noise model, rawcrop.BOX_SHRINK 1) in place
 #     of the pruned decode: every rb_* value moves (rb_noise_sigma median 2.21 -> 2.69 on the 854 set); '+k<k>' marks another
 #     strength (MAGPIE_RAW_BOX_SHRINK, '+k0' the pruned decode), on which the Fusion Score is not fitted
@@ -379,8 +380,8 @@ def features(path, row, threads=0):
     """the RAW readings of the frame's AF box: dict(lum_r2post, lum_z2_log10, edge, rb, backend, decoder, window, ms); rb is the
     RAW Box (box_features: the library's features of the RAW grey image, keys rb_*; raises Unavailable when its window
     cannot be decoded); lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
-    pitch; edge is the RAW Edge Width reading of the same window (field/rawedge.read, with the frame's own noise slope;
-    None when that is unusable); raise Unavailable(why). One decode covers the analysis window and the optical-black
+    pitch; edge is the RAW Edge Width reading of the same window (field/rawedge.read, with the frame's own noise slope when it
+    passes framenoise.own_ok; None when that is unusable or not trusted); raise Unavailable(why). One decode covers the analysis window and the optical-black
     strip (the same rows).
     threads: rawfeat_cpp threads (0: the library default)"""
     from field import diffraction, framenoise, rawedge, rawfeat, rawfeat_cpp
@@ -431,7 +432,7 @@ def features(path, row, threads=0):
             gated = {k: f.get(k) for k in ('raw_gated', 'raw_gamma', 'raw_mask_px')}
     t3 = time.perf_counter()
     edge = None
-    if math.isfinite(float(est['a'])) and float(est['a']) > 0:  # RAW Edge Width: the frame's own slope, the same window
+    if own:  # RAW Edge Width: the frame's own slope when it passes own_ok (else no reading), the same window
         try:
             edge = rawedge.read(win, inf['ph'], (sx0, sy0), float(est['a']), obv, inf['black'], inf['white'])
         except Exception:  # a failed edge reading must not lose the two features
