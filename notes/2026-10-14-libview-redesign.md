@@ -27,10 +27,25 @@ screen, and I want a toggleable visual representation of the area that they're e
 11. Status (detector, motion blur, model): a small footer line, detail on hover.
 12. Blind mode: rows and overlays work; bars, values, p and the level are hidden.
 
-## Open (parked by the user: "lets decide on the heatmaps later")
+## Heatmaps (chosen by the user, 2026-10-14)
 
-- The heatmap of each row. To be decided in an interactive playground page with mock data in the viewer's colours. Until
-  then the overlay draws the outline only (display maps keep their existing libview layer).
+User: "All these views should be from sharplib with accurate measurement representations." Every map comes from a sharplib
+export that shares its kernel with the scored function (scalars stay bit-identical). Maps are diagnostics: tips and footers
+say "diagnostic map, not the score" where the map differs from the scored value.
+
+- AF box edges: tile grid (the exact tiles behind es_q75). A typical AF box holds one edge tile, so this is informative on large boxes only.
+- RAW Detail: smooth heat (per-tile Parseval sums, about 5e-7 relative to the scored sums; up to 28 ms per frame, on demand).
+- Edge Width: edge dots coloured by block width (core edge pixels plus 16x16 plane blocks).
+- RAW Noise: flat patches, outline only.
+- Green Detail: signed gain/loss tiles against the burst reference.
+- Band Ladder: outline only.
+- Rules and display-map rows: unchanged.
+
+Exports: `sharp_raw_box_heat_*` (heatbox), `sharp_raw_mosaic_heat_edge`, `sharp_raw_mosaic_heat_green`. Python wrappers:
+`field/heatlib_box.py`, `field/heatlib_eg.py` (heat is unavailable when the export is missing; no fallback).
+
+Open: the endpoint `GET /api/libview/heat` and the page painting. Extreme-ISO bursts (12800, 25600, 51200, 3 scenes each)
+come later for the Band Ladder and NN high-noise test.
 
 ## Implementation
 
