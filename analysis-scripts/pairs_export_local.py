@@ -2,8 +2,8 @@
 so that the viewer serves and rates them with the RAW drive unmounted.
 
 For each burst (a series of consecutive CR3 files) it
-  1. reads the content-gate reading of every frame's window (field.pairs.content_reading) and takes the frame with the most
-     detail as the reference (the reference is the burst's sharpest frame by design; the gate then judges that frame),
+  1. picks the reference: with a window, the frame with the highest RAW Detail z_b2 at that window; without one, the frame
+     with the highest content-gate t (field.pairs.content_reading) at the frame's first part (the gate then judges it),
   2. runs field.pairs.prepare (registration, noise models, machine readings, anchors, cached pictures) and
   3. writes field.pairs.save_local into <out>/<dir>/burst.npz.
 <out>/index.json lists the bursts with the key picks.csv files them under (made from the original CR3 file names, so a
@@ -40,7 +40,10 @@ sys.path.insert(0, os.path.dirname(HERE))
 import numpy as np  # noqa: E402
 
 import af_viewer  # noqa: E402
-from field import fastframe, pairs, rawcrop, rawedge, rawfeat_cpp  # noqa: E402
+import pairs_window_pick as pwp  # noqa: E402
+from field import fastframe, framenoise, heatlib_box, pairs, rawcrop, rawedge, rawfeat_cpp  # noqa: E402
+
+ANCHOR_FRAMES = 6  # frames of a series sampled (whole-crop z_b2) to find the anchor the series is registered to
 
 
 def _init(state_dir):
@@ -71,6 +74,57 @@ def window_t(path, window=None):
     return pairs.content_reading(pl['G1'], pl['G2'], (off['G2'][0], off['G2'][1]))
 
 
+def _decode(path):
+    """whole-sensor decode of one frame -> (mosaic, info, noise slope a, read variances of the four planes)"""
+    inf = rawcrop.info(path)
+    W, H = inf['sensor']
+    full = rawcrop.sensor(path, 0, 0, W, H)
+    o0, o1 = inf['ob']
+    obv = rawfeat_cpp.ob_variances(full[:, o0:o1], inf['ph'], (o0, 0))
+    nz = framenoise.measure_file(path, inf)
+    a = nz['a'] if nz.get('status') == 0 and np.isfinite(nz['a']) and nz['a'] > 0 else 1.0
+    return full, inf, a, obv
+
+
+def _detail_at(full, inf, a, obv, window):
+    """RAW Detail z_b2 (heatlib_box.detail_map) of the window pairs.prepare decodes, centre window (cx, cy) -> float"""
+    fw = pairs.CS + 2 * pairs.PAD_R
+    x0, y0 = pairs._origin(window[0], window[1], inf['crop'], fw)
+    m = heatlib_box.detail_map(full[y0 : y0 + fw, x0 : x0 + fw], inf['ph'], (x0, y0), inf['black'], obv, a)
+    return float(m['z_b2'])
+
+
+def choose_reference(files, window):
+    """the reference frame of a series with a window: the frame with the highest RAW Detail z_b2 (the fine-band energy over
+    the frame's own noise model) at the place the window's content is in that frame. The camera drifts within a series, so
+    the window is not at one sensor point: every frame is registered to the sharpest of ANCHOR_FRAMES sampled frames (whole
+    crop z_b2; phase correlation of pairs_window_pick.shift_of) and its window is the series' window moved by its
+    displacement minus the median displacement (the window is the series' median pose). Returns (ref, window of the ref
+    frame (cx, cy), z_b2 list, shift list of (dx, dy) sensor px relative to the median pose)"""
+    n = len(files)
+    best = None
+    for i in sorted({int(round(v)) for v in np.linspace(0, n - 1, ANCHOR_FRAMES)}):
+        full, inf, a, obv = _decode(files[i])
+        cl, ct, cw, ch = inf['crop']
+        x0, y0 = (cl + 3) & ~3, (ct + 3) & ~3
+        m = heatlib_box.detail_map(full[y0 : ct + ch, x0 : cl + cw], inf['ph'], (x0, y0), inf['black'], obv, a)
+        if best is None or m['z_b2'] > best[0]:
+            best = (float(m['z_b2']), pwp.binned(full, inf)[0])
+    sh = []
+    for p in files:
+        full, inf, _a, _obv = _decode(p)
+        dx, dy, _pk = pwp.shift_of(best[1], pwp.binned(full, inf)[0])
+        sh.append((dx * pwp.BIN, dy * pwp.BIN))
+    med = np.median(np.array(sh), axis=0)
+    rel = [(dx - med[0], dy - med[1]) for dx, dy in sh]
+    zs = []
+    for p, (dx, dy) in zip(files, rel):
+        full, inf, a, obv = _decode(p)
+        zs.append(_detail_at(full, inf, a, obv, (window[0] + dx, window[1] + dy)))
+    ref = int(np.argmax(zs))
+    return ref, (window[0] + rel[ref][0], window[1] + rel[ref][1]), zs, rel
+
+
 def export_one(args):
     """one burst: reference choice, prepare, save_local -> dict(n, id, key, dir, iso, ref, gate, how, error)"""
     n, files, out, window, force = args
@@ -82,19 +136,32 @@ def export_one(args):
     sid = f'S{n:02d} ISO {iso} {shut} s'
     key = af_viewer.pair_key(files)
     row = dict(n=n, id=sid, key=key, dir=f's{n:02d}', iso=iso, count=len(files), first=os.path.basename(files[0]))
-    read = [window_t(p, window) for p in files]
-    ref = int(np.argmax([r[1] for r in read]))
     if window:
-        row.update(window=list(window))
-    row.update(
-        ref=ref,
-        ref_bins=read[ref][0],
-        ref_t=round(read[ref][1], 1),
-        frames_t4=int(sum(r[1] >= pairs.GATE_T for r in read)),
-    )
+        # the reference is the frame with the most fine-band detail at the series' window (z_b2), not the gate's highest t:
+        # the base pool of pairs.prepare is the frames it can read against the reference, so a blurry one starves it
+        ref, window, zs, rel = choose_reference(files, window)
+        rt = window_t(files[ref], window)
+        row.update(
+            window=[round(window[0], 1), round(window[1], 1)],
+            drift=[[round(float(dx), 1), round(float(dy), 1)] for dx, dy in rel],
+            ref=ref,
+            ref_z=round(zs[ref], 2),
+            ref_bins=rt[0],
+            ref_t=round(rt[1], 1),
+            z_b2=[round(z, 2) for z in zs],
+        )
+    else:
+        read = [window_t(p, window) for p in files]
+        ref = int(np.argmax([r[1] for r in read]))
+        row.update(
+            ref=ref,
+            ref_bins=read[ref][0],
+            ref_t=round(read[ref][1], 1),
+            frames_t4=int(sum(r[1] >= pairs.GATE_T for r in read)),
+        )
     b = pairs.Burst(key, sid, files)
     try:
-        pairs.prepare(b, ref, af_viewer.pair_cands, window=window, force=force)
+        pairs.prepare(b, ref, af_viewer.pair_cands, window=window, force=force, keep_ref=bool(window))
     except pairs.NotRatable as e:
         row.update(error=f'Not ratable: {e}', gate=[list(g) for g in b.gate])
         if window:

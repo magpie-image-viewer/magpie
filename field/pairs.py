@@ -921,7 +921,7 @@ def part_centre(cands, kind, crop):
     return None, None
 
 
-def prepare(b, ref, part_fn, progress=None, window=None, force=False):
+def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=False):
     """fill the Burst b: part, window decode, noise model, registration, machine reading and anchors. ref: index of the
     reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> dict(head, eye, zone, af) of
     (x0, y0, x1, y1) boxes in the RAW crop's JPEG px or None (af_viewer.pair_cands; it raises when the networks are
@@ -934,7 +934,10 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False):
     window: (cx, cy) sensor px, or None. A window replaces every part: the burst's part is 'scene', the crops centre on
     that point (the point of most detail found for the scene, by the exporter), the gate reads that window first and the
     frame centre's reading is kept after it in b.gate as a comparison only. force: a burst whose gate fails is prepared
-    anyway on its first window, b.gate_how = 'forced' (the gate readings are still recorded).
+    anyway on its first window, b.gate_how = 'forced' (the gate readings are still recorded). keep_ref: the base is the
+    reference itself, not the frame with the smallest machine reading (for a caller that chose the reference as the sharpest
+    frame by an independent reading: the Registered Spectral Ratio of a frame far blurrier than the reference can fit as
+    negative, and that frame would be taken for a sharper base).
     Raises on a failure; b.state is set by the caller. progress(text) reports"""
     from field import framenoise, rawcrop, rawedge, rawfeat_cpp
 
@@ -1131,7 +1134,7 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False):
     # frame reads sharper. The readings are then taken against the base
     cand = [k for k in range(n) if b.ok[k] and mach[k] is not None]
     base_k = min(cand, key=lambda k: mach[k]) if cand else ref
-    if mach[base_k] is None or mach[base_k] >= 0.0:
+    if keep_ref or mach[base_k] is None or mach[base_k] >= 0.0:
         base_k = ref
     m0 = mach[base_k] or 0.0
     mach = [None if m is None else (0.0 if k == base_k else float(m - m0)) for k, m in enumerate(mach)]
