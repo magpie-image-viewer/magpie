@@ -14,8 +14,16 @@ Rate from the export (no RAW access):
     MAGPIE_PAIR_LOCAL=<out> python af_viewer.py --host 127.0.0.1 --port 8102 --state-dir <state> --ratings <scratch>/r.csv
 then open /pairs.html. The picks are <state>/picks.csv.
 
+A window file (--windows) replaces the parts for the series it names: the crops of every frame centre on that sensor point
+(the point of most detail found for the scene), the part is named 'scene' (the part column of picks.csv, so keys do not collide
+with the parts of other exports), and the frame centre's reading is recorded as a comparison (centre_t, and the 'centre' entry
+of gate). With --force a series whose gate fails at the window is exported anyway, gate_how 'forced', and index.json marks it.
+
+Window file, JSON: {"scenes": {"A": {"series": [0, 1, 2], "window": [cx, cy]}, ...}}; cx, cy in sensor px (the centre of the
+window; analysis-scripts/pairs_scene_scan.py finds it).
+
 Usage: python analysis-scripts/pairs_export_local.py <folder of CR3> --out <out> --state-dir <scratch state>
-           [--size 30] [--jobs 4] [--only 0,3,5]
+           [--size 30] [--jobs 4] [--only 0,3,5] [--windows windows.json] [--force]
 """
 
 import argparse
@@ -43,16 +51,19 @@ def _init(state_dir):
     af_viewer.set_state_dir(own)
 
 
-def window_t(path):
-    """the content gate's two readings (bins, t) of one frame's window: the first part the frame has in PART_ORDER, else the
-    frame centre, as pairs.prepare reads the reference -> (bins, t)"""
+def window_t(path, window=None):
+    """the content gate's two readings (bins, t) of one frame's window: window (cx, cy sensor px) when given, else the first
+    part the frame has in PART_ORDER, else the frame centre, as pairs.prepare reads the reference -> (bins, t)"""
     inf = rawcrop.info(path)
-    cands = af_viewer.pair_cands(path)
-    kinds = [k for k in pairs.PART_ORDER if cands.get(k)] or ['centre']
     cl, ct, cw, ch = inf['crop']
     fw = pairs.CS + 2 * pairs.PAD_R
-    c0 = pairs.part_centre(cands, kinds[0], inf['crop'])[0] if kinds[0] != 'centre' else None
-    cx, cy = c0 if c0 else (cl + cw / 2, ct + ch / 2)
+    if window:
+        cx, cy = window
+    else:
+        cands = af_viewer.pair_cands(path)
+        kinds = [k for k in pairs.PART_ORDER if cands.get(k)] or ['centre']
+        c0 = pairs.part_centre(cands, kinds[0], inf['crop'])[0] if kinds[0] != 'centre' else None
+        cx, cy = c0 if c0 else (cl + cw / 2, ct + ch / 2)
     x0, y0 = pairs._origin(cx, cy, inf['crop'], fw)
     win = rawcrop.sensor(path, x0, y0, x0 + fw, y0 + fw)
     pl, _g1 = rawedge.planes_of(win, inf['ph'], (x0, y0), inf['black'])
@@ -62,7 +73,7 @@ def window_t(path):
 
 def export_one(args):
     """one burst: reference choice, prepare, save_local -> dict(n, id, key, dir, iso, ref, gate, how, error)"""
-    n, files, out = args
+    n, files, out, window, force = args
     t0 = time.time()
     meta, _h, _j = fastframe._meta(files[0], os.path.basename(files[0]), False)
     iso = meta.get('ISO')
@@ -71,8 +82,10 @@ def export_one(args):
     sid = f'S{n:02d} ISO {iso} {shut} s'
     key = af_viewer.pair_key(files)
     row = dict(n=n, id=sid, key=key, dir=f's{n:02d}', iso=iso, count=len(files), first=os.path.basename(files[0]))
-    read = [window_t(p) for p in files]
+    read = [window_t(p, window) for p in files]
     ref = int(np.argmax([r[1] for r in read]))
+    if window:
+        row.update(window=list(window))
     row.update(
         ref=ref,
         ref_bins=read[ref][0],
@@ -81,10 +94,14 @@ def export_one(args):
     )
     b = pairs.Burst(key, sid, files)
     try:
-        pairs.prepare(b, ref, af_viewer.pair_cands)
+        pairs.prepare(b, ref, af_viewer.pair_cands, window=window, force=force)
     except pairs.NotRatable as e:
         row.update(error=f'Not ratable: {e}', gate=[list(g) for g in b.gate])
+        if window:
+            row['centre_t'] = next((g[2] for g in b.gate if g[0] == 'centre'), None)
         return row
+    if window:
+        row['centre_t'] = next((g[2] for g in b.gate if g[0] == 'centre'), None)
     size = pairs.save_local(b, os.path.join(out, row['dir']))
     row.update(gate=[list(g) for g in b.gate], how=b.gate_how, part=b.part, bytes=size, secs=round(time.time() - t0))
     return row
@@ -98,11 +115,23 @@ def main():
     ap.add_argument('--size', type=int, default=30, help='frames per burst, consecutive files in name order')
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--only', default='', help='comma list of burst numbers (0-based) to export')
+    ap.add_argument(
+        '--windows', default='', help='JSON file of scene windows (see the header); a series it names is read there'
+    )
+    ap.add_argument(
+        '--force', action='store_true', help='export a series whose gate fails at its window (gate_how forced)'
+    )
     a = ap.parse_args()
     files = sorted(glob.glob(os.path.join(a.src, '*.CR3')) + glob.glob(os.path.join(a.src, '*.cr3')))
     groups = [files[i : i + a.size] for i in range(0, len(files), a.size)]
     only = {int(x) for x in a.only.split(',') if x.strip()}
-    jobs = [(n, g, a.out) for n, g in enumerate(groups) if len(g) > 1 and (not only or n in only)]
+    win = {}
+    if a.windows:
+        with open(a.windows, encoding='utf-8') as f:
+            for sc in json.load(f)['scenes'].values():
+                for n in sc['series']:
+                    win[int(n)] = tuple(float(v) for v in sc['window'])
+    jobs = [(n, g, a.out, win.get(n), a.force) for n, g in enumerate(groups) if len(g) > 1 and (not only or n in only)]
     os.makedirs(a.out, exist_ok=True)
     rows = []
     with ProcessPoolExecutor(a.jobs, initializer=_init, initargs=(a.state_dir,)) as ex:
@@ -118,7 +147,20 @@ def main():
     except (OSError, ValueError):
         pass
     bursts = sorted(
-        old + [dict(id=r['id'], key=r['key'], n=r['count'], iso=r['iso'], dir=r['dir'], series=r['n']) for r in keep],
+        old
+        + [
+            dict(
+                id=r['id'],
+                key=r['key'],
+                n=r['count'],
+                iso=r['iso'],
+                dir=r['dir'],
+                series=r['n'],
+                gate_how=r.get('how', ''),
+                **({'note': 'no detail measured here: forced'} if r.get('how') == 'forced' else {}),
+            )
+            for r in keep
+        ],
         key=lambda b: b.get('series', 0),
     )
     with open(idx, 'w', encoding='utf-8') as f:
