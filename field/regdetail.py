@@ -712,7 +712,7 @@ def describe(f):
     has not run for the folder; bl_x, bl_rel and bl_term, the Band Ladder columns, may be there too). -> dict(state, why, ref, gd_z,
     x_rel, shift, w, bl_x, bl_rel (None when none), bl_term, bl_w, bl_shift (Band Ladder's logit, bandladder.W_TERM x bl_term)): state is 'registered' (x_rel and shift =
     W_TERM x x_rel, the logit added to mg_p and mg_rank; gd_z None when the frame has no reading), 'unregistered' (why says
-    why not, shift 0), 'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no
+    why not, shift 0; also a frame that is not single-box AF, which the pass never takes), 'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no
     library; why says which)"""
 
     def num(k):
@@ -739,6 +739,10 @@ def describe(f):
     if not enabled():
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
     ok = f.get('rgd_ok')
+    mode = f.get('af_mode')
+    if 'rgd_ok' in f and mode is not None and mode != 'single':
+        # pass_jobs takes single-box frames only: any other frame never gets an entry, so it is final here, not pending
+        return dict(out, state='unregistered', why=f'not a single-box AF frame (AF mode {mode}), so not registered')
     if ok is None or ok == '' or (isinstance(ok, float) and math.isnan(ok)):
         return dict(out, why='the registration pass has not reached this frame yet')
     out['ref'] = bool(f.get('rgd_ref'))
