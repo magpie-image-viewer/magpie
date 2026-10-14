@@ -440,6 +440,8 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
   Single use the low-noise readout (electronic / EFC-Single x 1.66-1.68).
   - The b of non-electronic modes therefore depends on the drive mode. This is an inference from two sessions; a
     controlled test is missing.
+  - REFUTED by session 4 (EFC Continuous Low / EFC Single = 0.999). The real cause is Dual Pixel RAW, which was On
+    in the ladder EFC frames; see "Session 4".
   - The ladder also shows EFC Continuous a 36.9 vs electronic 35.0 (C-RAW, scenes), so the readout mode may change a
     too. Unmeasured.
 - The ladder's f/2 b ratio (1.117-1.133) is explained by mixed compression:
@@ -457,7 +459,8 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
 - a scales by about g = sqrt(b ratio): measured at f/2 and f/2.8 within 0.7 %, and at f/1.4 within 1.4 %.
 - The pool key for bug 2:
   - Exact recorded f-number (no bucket), plus shutter mode and drive mode. Continuous vs Single matters for EFC and
-    possibly mechanical, by the ladder evidence.
+    possibly mechanical, by the ladder evidence. (Superseded by session 4: no drive-mode key is needed; key Dual Pixel
+    RAW instead.)
   - Compression (C-RAW vs lossless) changes b by about 2 % and may change a. It is worth a key too (`Quality`), or at
     least a check.
   - The transfer of a across f by sqrt(strip b ratio) is supported by the measured a ratios (within 0.7 % at f/2).
@@ -465,7 +468,7 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
 ### Unverified, and the smallest further capture
 1. Drive-mode readout: cap-on, ISO 12800, f/4, 5 frames each of EFC Single, EFC Continuous Low, mechanical Single,
    mechanical Continuous Low, electronic Single (25 frames). Kill: if EFC Continuous b equals EFC Single within 2 %,
-   the drive-mode explanation of the ladder EFC is wrong.
+   the drive-mode explanation of the ladder EFC is wrong. DONE (session 4): KILLED.
 2. a with the field flat at f/1.4: the same flat, f/1.4 and f/4 at equal EV with signal 3000-6000 DN, 6 frames
    each, or a flatter field (diffuser over the lens). Kill: f/1.4 a ratio outside 1.075-1.105.
 3. a vs m rise (+2 % per doubling): the same flat at f/4 at 4 exposure levels (1/1250-1/160), 4 frames each.
@@ -476,6 +479,141 @@ correction was OFF in every frame of both sessions (the user's statement; the ta
   m-matched, run with the argument `matched`).
 - Outputs in `$MAGPIE_DATA/_scratch/aperture-ab3/`: `exif.csv`, `dark.csv`, `comb12800.csv`, `flat_pairs.csv`,
   `flat_pairs_matched.csv`, `ab3.txt`, `ab3-matched.txt`.
+
+## Aperture tags and the lens aperture ring (2026-10-15)
+
+### Tags present (exiftool -G1 -n, all frames of sessions 1-3; Track4 copies equal the main ones)
+- `ExifIFD:FNumber`: the rounded nominal value (1.4, 1.6, ... 4.5). Same as `Track4:FNumber` (first copy) and
+  `Composite:Aperture`.
+- `ExifIFD:ApertureValue`: APEX Av rounded to 1/8 stop (f/2.2 is Av 2.375, f/1.8 1.625).
+- `Canon:TargetAperture` (and its Track4 copy): exact third-stop Av (k / 3). It is one-to-one with the nominal value.
+- `Canon:FNumber` (and its Track4 copy): Av in 1/8-stop steps.
+  - The RF 50 encodes some thirds lower than the EF 50: f/2.2 is 2.25 vs EF 2.333; f/1.6 is 1.25 vs 1.333.
+  - It differs from the nominal value inside a cell in session 3 set 2 only: 1.875 vs 2.0, 2.875 vs 3.0, 3.875 vs 4.0.
+- `CanonCustom:ApertureRange` (4 numbers): elements 3-4 hold the lens default range (12.9358 ... 1.405 for the RF 50,
+  1.751 for the EF 50, 2.664 for the RF 70-200) in every frame of sessions 1, 2 and session 3 set 1.
+  - In session 3 set 2 (61 frames), elements 3 and 4 collapse to one value that varies frame to frame.
+  - Values: 1.4049 (f/1.4, 16 frames); 1.5527 (f/1.6, 1); 1.8589 / 1.8965 / 1.9348 (f/2: 1 / 14 / 6); 2.5600 / 2.6117
+    (f/2.8: 2 / 5); 3.5254 / 3.5966 / 3.6693 (f/4: 5 / 9 / 2).
+  - Steps are 0.0577 "Av" in exiftool's conversion (about a constant step of the underlying code). ExifTool's
+    decoding of this field as f-numbers is not verified: the values do not equal the f-number.
+- No tag named for the ring state exists in these files. `SameExposureForNewAperture`, `DialDirectionTvAv` and
+  `RFLensMFFocusRingSensitivity` are constant.
+- Reading (inference): when the lens aperture ring sets the aperture, the camera writes the ring position into
+  ApertureRange elements 3-4 (the camera's settable range collapses to that one value).
+  - Ring-controlled: session 3 set 2 (lit flat).
+  - Camera-controlled: sessions 1 and 2, and session 3 set 1, including R52_8115. Its finer tags (ApertureValue
+    2.2776, TargetAperture 2.2449, Canon FNumber 2.1810) are only the three encodings of f/2.2.
+
+### Which tag predicts b (sessions 1-3, cap-on, 825 frames, 17 cells; prototype `2026-10-15-aperture-tagfit.py`)
+- y = ln(b / cell median at nominal f/4); per cell a cubic in Av of each tag. RMS residual (ln b), frame bootstrap CI:
+  - Exif FNumber 0.00525 [0.00488, 0.00564].
+  - Exif ApertureValue 0.00510 [0.00473, 0.00548].
+  - Canon TargetAperture 0.00474 [0.00437, 0.00515].
+  - Canon FNumber 0.00459 [0.00423, 0.00498].
+  - Categorical floor (median per cell and nominal f) 0.00236 [0.00186, 0.00280].
+- The cells with 1/3-stop sweeps (6 cells, 464 frames): 0.00683 / 0.00662 / 0.00613 / 0.00593, floor 0.00271.
+- Reading:
+  - In camera-controlled frames every tag is a fixed function of the nominal stop, so no tag beats the categorical
+    model.
+  - The cubic misses the f/3.5-f/4 step. Canon FNumber's 1/8-stop spacing fits that step slightly better (about
+    0.0007 lower RMS; the CIs overlap).
+  - A smooth curve in any tag costs about 0.5 % in b against an exact-stop lookup.
+
+### Within a nominal stop: the ring position moves the gain (session 3 set 2, lossless, ISO 6400, 1/2500 s block)
+- Comb fundamental per frame (`2026-10-15-aperture-ring.py`; at 6400 the aperture comb equals the 12800 values,
+  U = 4):
+
+| nominal | ring (ApertureRange) | Canon FNumber Av | n | comb (cycles per code) | g = 4 / (4 - comb) |
+|---|---|---|---|---|---|
+| f/1.4 | 1.4049 | 1.0 | 16 | 0.3329-0.3330 | 1.0908 |
+| f/2 | 1.8589 | 1.875 | 1 | 0.2074 | 1.0547 |
+| f/2 | 1.8965 | 2.0 | 6 | 0.1969 | 1.0518 |
+| f/2 | 1.9348 | 2.0 | 2 | 0.1862 | 1.0488 |
+
+- Camera-set f/2 (session 3 set 1, cap-on) reads 0.1968, the same as ring 1.8965.
+- One ring step (0.0577 in exiftool's units) moves g by about 0.29 % and b by about 0.57 %. Neither Exif FNumber nor
+  TargetAperture sees it; Canon FNumber sees one of the two steps (1.875).
+- Dark Strip b agrees in direction (noisy, per-frame sd about 0.6 %): ring 1.8589 2243, 1.8965 2220 (n 6), 1.9348
+  2207 (n 2) DN^2.
+- At f/4 the aperture comb is not resolvable (g near 1, under the base comb at 0.0785). Strip b at f/4 shows no
+  trend across 3.5254 / 3.5966 / 3.6693 (2008 / 2012 / 2003 at 1/2500), within +-0.3 %.
+- In the EV-matched block (higher signal) the strongest peak is a different, signal-dependent comb (0.1165-0.1225
+  for f/2-f/4), so those frames do not read g. That comb's origin is open.
+- Reading: the gain follows the actual aperture position the lens reports, finer than any rounded tag. With the ring
+  the spread inside one nominal stop was +-0.6 % in b (+-0.3 % in a).
+
+### Distinct values per folder (bug-2 key)
+- Session 1: Exif FNumber 11, ApertureValue 11, TargetAperture 11, Canon FNumber 14 (EF and RF encode three thirds
+  differently). Session 2: 11 each. Session 3: 7 / 7 / 7 / 10, ring 10.
+- Buckets on Canon FNumber Av: 0.05 or 0.1 stop give the same count as the distinct values (its step is 1/8 stop).
+- Buckets on the ring value (session 3, 61 frames): 0.05 stop gives 10 pools, 0.1 stop gives 8. Nominal f/2 (21
+  frames) splits into pools of 14 / 6 / 1 at 0.05 stop.
+- Recommendation: key on the rounded third stop (`ExifIFD:FNumber`, or equivalently `Canon:TargetAperture`).
+  - Within a stop the ring adds at most +-0.3 % in a, far under the pool tolerance (1 %).
+  - Finer keys (Canon FNumber, ring) only split pools. Canon FNumber also splits EF and RF frames at the same stop
+    for no measurable b difference (EF vs RF within 0.5 %).
+
+## Session 4: drive mode (R52_8191..8231, 41 frames)
+
+### Data
+- RF 50 f/1.4L, f/4, ISO 12800, 1/200 s, cap-on. Temperature 33-34 C. Dual Pixel RAW Off.
+- Lossless: Quality 4, 58-61 MB, comb index 4.0-4.4 (C-RAW reads about 1.0).
+- Cells (verified from tags; `Canon:ContinuousDrive` 0 = Single, 4 = Continuous Low; Composite DriveMode 2 / 0):
+  - EFC Single R52_8191-8195 (n 5); EFC Continuous Low 8196-8210 (n 15).
+  - Mechanical Single 8211 (n 1); mechanical Continuous Low 8212-8226 (n 15).
+  - Electronic Single 8227-8231 (n 5).
+
+### b per cell (G, DN^2; median, sd)
+
+| cell | n | image b_G | sd | strip b_G | sd |
+|---|---|---|---|---|---|
+| EFC Single | 5 | 4160.0 | 2.4 | 4664.7 | 14.2 |
+| EFC Continuous Low | 15 | 4156.3 | 2.3 | 4656.5 | 18.5 |
+| mechanical Single | 1 | 4166.7 | - | 4674.4 | - |
+| mechanical Continuous Low | 15 | 4167.2 | 1.8 | 4666.6 | 18.7 |
+| electronic Single | 5 | 7003.7 | 3.0 | 8127.9 | 24.0 |
+
+- Ratios (frame bootstrap):
+  - EFC Continuous / EFC Single: image 0.9991 [0.9989, 1.0006], strip 0.9982 [0.9924, 1.0032].
+  - Mechanical Continuous / EFC Continuous: image 1.0026 [1.0021, 1.0029].
+  - Electronic / EFC Single: image 1.6836 [1.6832, 1.6861], strip 1.7424 [1.7360, 1.7523].
+  - Mechanical Single / mechanical Continuous: image 1.0001.
+    - n 1 allows only a check against the spread: the single frame (4166.7) lies inside the 15 continuous frames'
+      range (4163.5-4169.7, z -0.3). That excludes a difference above about 0.2 %, but it is one frame.
+- KILL criterion met: EFC Continuous b is within 0.1 % of EFC Single. The drive-mode explanation is WRONG. The drive
+  mode does not change b, for EFC or (one frame) mechanical.
+
+### The real cause of the ladder EFC b: Dual Pixel RAW
+- Tag diff of a ladder EFC frame against a session-4 EFC frame: `DualPixelRaw` On (and RecordMode CR3+JPEG). Ladder
+  electronic frames: Off.
+- All ladder frames (exiftool on the card copy `2026-October-13-14`, joined to `card-1014` frames.csv):
+  - Electronic: 3401 frames, all DPRAW Off.
+  - EFC: 186 frames DPRAW On, 34 Off. Every ladder EFC frame in the f/2 and f/2.8 comparisons is DPRAW On.
+- Ladder b (Frame Noise strip b, physical metadata): EFC DPRAW On vs electronic DPRAW Off.
+  - 12800 f/2 C-RAW: 9663 vs 8672 (x 1.114).
+  - 25600 f/2 C-RAW: 38140 vs 34087 (x 1.119).
+  - 6400 f/2: 2437 (C-RAW) vs 2204 (lossless).
+- Non-DPRAW EFC is x 0.59 of electronic (sessions 2 and 4). So DPRAW EFC is about 1.11 / 0.594 = 1.88x non-DPRAW EFC
+  in b at 12800-25600.
+  - That fits two sub-pixel reads summed (read variance x 2 minus a shared part). The mechanism is an inference.
+  - At ISO 800 the ladder DPRAW EFC b (69) is below electronic (108). No non-DPRAW EFC at 800 was measured.
+- The ladder's EFC a was 36.9 vs electronic 35.0 (scenes, 12800). It is not known whether DPRAW changes a.
+- Consequence for the record: "EFC b +10 % over electronic" (KNOWLEDGE 4, 5w) is "DPRAW EFC". The pool key needs
+  `DualPixelRaw` (or the frames are excluded). The drive mode is not needed.
+
+### Unverified, and the smallest capture
+1. DPRAW a and b controlled: cap-on and one lit flat pair, ISO 12800, f/4, EFC, DPRAW On vs Off, 5 frames each (20
+   frames).
+2. Mechanical Single vs Continuous: 5 more mechanical Single cap-on frames would turn the n-1 check into a CI.
+   Optional; EFC already shows no drive effect.
+
+### Files
+- Prototypes: `notes/eagle/proto/2026-10-15-aperture-tagfit.py`, `notes/eagle/proto/2026-10-15-aperture-ring.py`;
+  session 4 reuses `2026-10-15-aperture-ab-measure.py`.
+- Outputs in `$MAGPIE_DATA/_scratch/`: `aperture-tags.csv`, `aperture-tags-2.csv`, `aperture-tags-3.csv`,
+  `aperture-tagfit.txt`, `aperture-ring-comb.csv`; `aperture-ab4/` (`exif.csv`, `dark.csv`, `ladder_dpraw.csv`,
+  tag dumps).
 
 ## Files
 

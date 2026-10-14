@@ -173,7 +173,8 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   the strip to the image.
 - EFC vs electronic (R5 Mark II ISO 12800, n 6 vs 8): a equal, b +10 %. Mechanical shutter untested locally.
   CONTRADICTED by 5y session 2 (cap-on, C-RAW): electronic b x 1.66-1.68 over EFC and mechanical; EFC = mechanical.
-  Explained (5y session 3, inferred): the old EFC frames were drive mode Continuous Low; session 2 EFC was Single.
+  Explained (5y session 4): the old EFC frames were Dual Pixel RAW On (DPRAW EFC b x 1.11 electronic); non-DPRAW EFC
+  is x 0.59 of electronic, in Single and Continuous drive alike.
 - Prototype assumption (not measured): b = (2.5 a)^2 + 19 for synthetic data.
 - eagle noise proto (2026-10-07, `notes/eagle/noise_model_proto.py`, one 1024-row centre band, both quincunx directions,
   simulated q25 constant): R5 Mark II a/kISO 2.46-2.84 (median 2.60, 16 frames ISO 400-12800), ratio to v2 a_frame
@@ -1045,9 +1046,7 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
     1.051 / 1.014 / 1.090. The f/2 kill window 1.035-1.066 is passed. The runtime Frame Noise own a gives 1.047 / 1.015
     / 1.073 on the same frames.
   - a rises about 2 % per doubling of m within one f-number (cause open). Compare a at matched m.
-  - Ladder EFC frames were drive mode Continuous Low (b 9663 at 12800 f/2, x 1.11 electronic). Session 2 EFC was
-    Single (b about 5020). Inferred: EFC (and maybe mechanical) in continuous drive uses the high-noise readout. The
-    drive mode belongs in the pool key. Untested by a controlled capture.
+  - (Drive-mode inference here was REFUTED by session 4; see below.)
   - The ladder's high f/2 b ratio comes from mixed compression (lossless f/2 vs C-RAW f/4; lossless b +1.6-2.3 %).
     Like with like: 1.109 (12800), 1.101 (25600), equal to sessions 1-2.
   - Teleconverter (ladder, 70-200 + 2x): recorded f/5.6 (physical f/2.8) vs f/11, b 7867 vs 7912 (12800), 31160 vs
@@ -1056,8 +1055,27 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   sampled and Off on an R1 that has `PeripheralLightingSetting` On, so it is not the menu value (meaning unverified).
   The menu value is `PeripheralLightingSetting` (0x4016 index 5). It was Off in both sessions; the user confirms Off on
   every shoot.
-- Open: the drive-mode readout (cap-on EFC and mechanical, Single vs Continuous); a at f/1.4 on a flatter field; the a
-  vs m rise; other bodies.
+- Aperture tags (sessions 1-3, 896 frames):
+  - Exif FNumber is the rounded third stop. Canon TargetAperture is the exact third. Exif ApertureValue is 1/8-stop
+    rounded. Canon FNumber is a 1/8-stop code (RF and EF encode three thirds differently).
+  - CanonCustom ApertureRange elements 3-4 collapse to the actual ring position when the lens ring sets the aperture
+    (inferred). Only session 3 set 2 was ring-set. Steps are 0.0577 in exiftool's units; the decoding is unverified.
+  - b vs a cubic in Av per tag, RMS ln residual (825 cap-on frames): Exif FNumber 0.0053, ApertureValue 0.0051,
+    TargetAperture 0.0047, Canon FNumber 0.0046; categorical floor 0.0024. In camera-set frames no tag carries more
+    than the stop.
+  - Ring-set f/2 (lossless comb): ring positions 1.8589 / 1.8965 / 1.9348 give g 1.0547 / 1.0518 / 1.0488; camera
+    f/2 1.0518. The gain follows the actual aperture: about +-0.6 % in b (+-0.3 % in a) inside one stop.
+  - Bug 2: key on the rounded third stop (Exif FNumber or TargetAperture). Finer keys only split pools.
+- Session 4 (R52_8191..8231, lossless, cap-on, 12800, f/4, 1/200 s, DPRAW Off):
+  - EFC Continuous Low / EFC Single image b 0.9991 [0.9989, 1.0006] (n 15 / 5). Mechanical Continuous / EFC
+    Continuous 1.0026. Mechanical Single (n 1) inside the continuous range. Electronic / EFC 1.684.
+  - The drive mode does not change b. The drive-mode explanation is KILLED.
+  - The cause of the ladder EFC b is Dual Pixel RAW: every ladder EFC frame in the f/2-f/2.8 comparisons has
+    `DualPixelRaw` On (186 of 220 ladder EFC frames); all 3401 ladder electronic frames are Off. DPRAW EFC b is about
+    x 1.88 non-DPRAW EFC at 12800-25600 (two sub-pixel reads, inferred). The pool key needs `DualPixelRaw`, not the
+    drive mode.
+- Open: DPRAW a and b in a controlled capture; a at f/1.4 on a flatter field; the a vs m rise; the signal-dependent
+  comb near 0.12 cycles per code; other bodies.
 
 ## 6. Open questions
 

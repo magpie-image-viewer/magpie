@@ -146,3 +146,11 @@ Bug 2 recommendation, final shape:
 - Fallback with no same-f pool: scale a from another f-number's pool by sqrt(Dark Strip b ratio). Measured on lit flat frames at ISO 6400 (pair estimator): f/2 a ratio 1.044-1.049 (prediction 1.051), f/2.8 1.014 (1.014), f/1.4 1.075 vs 1.090 (flat field poor there; consistent within method spread).
 - The gain is digital (comb at ISO 12800 lossless and 51200 lossless; g = sqrt(b ratio) within 0.4 %). It is the same from ISO 100 to 12800, weaker at 51200.
 - Within one f-number `a` rises about 2 % per doubling of signal (cause open); this does not affect the matched-signal method.
+
+## Update from sessions 3 and 4 (eagle, 2026-10-15; KNOWLEDGE 5y)
+
+Supersedes the drive-mode advice above.
+- Drive mode is not a factor: EFC continuous low vs EFC single image b ratio 0.9991 [0.9989, 1.0006] (n 15 / 5).
+- The ladder's high EFC b is Dual Pixel RAW: every ladder EFC frame in the f/2-f/2.8 comparisons has `DualPixelRaw` On, all 3401 ladder electronic frames Off. DPRAW EFC reads about 1.88x non-DPRAW EFC in b (mechanism inferred: two sub-pixel reads). Whether DPRAW changes `a` is unknown.
+- Bug 2 key: rounded third stop (`ExifIFD:FNumber` or `Canon:TargetAperture`), shutter mode, compression (lossless vs C-RAW), `DualPixelRaw`. No drive mode, no finer aperture tag (ring position moves b by about 0.6 % and a by about 0.3 % inside one stop; finer keys only split pools).
+- Unverified: DPRAW controlled capture (cap-on plus a lit flat pair, ISO 12800, f/4, EFC, DPRAW On/Off, 5 each).
