@@ -16,10 +16,14 @@ GD_STRUCT_ID = 41  # SHARP_STRUCT_RAW_GREEN_DETAIL of include/sharp/core.h
 MP_STRUCT_ID = 42  # SHARP_STRUCT_MATCH_PART
 GD_VERSION = 1  # SHARP_GREENDETAIL_VERSION
 MP_VERSION = 1  # SHARP_MATCHPART_VERSION
+BL_STRUCT_ID = 43  # SHARP_STRUCT_RAW_BAND_LADDER
+BL_VERSION = 1  # SHARP_BANDLADDER_VERSION
+BL_OK = 0  # SHARP_BL_OK: E, mloc and m are valid
 GD_OK = 0  # SHARP_GD_OK: gd_z is valid
 
 _lib = None
 _tried = False
+_bl_ok = False  # the library has a usable sharp_raw_mosaic_band_ladder
 reason = ''  # why available() is False ('' when it is True)
 
 
@@ -51,6 +55,20 @@ class MatchPart(ctypes.Structure):
         ('ncc', _d),
         ('ceil', _d),
         ('score', _d),
+        ('total_ms', _d),
+        ('reserved', _d * 4),
+    ]
+
+
+class BandLadder(ctypes.Structure):
+    """sharp_raw_band_ladder of include/sharp/bandladder.h (SHARP_BANDLADDER_VERSION 1)"""
+
+    _fields_ = [
+        ('version', ctypes.c_int),
+        ('state', ctypes.c_int),
+        ('E', _d * 5),
+        ('mloc', _d),
+        ('m', _d),
         ('total_ms', _d),
         ('reserved', _d * 4),
     ]
@@ -89,12 +107,56 @@ def _load():
         reason = f'{cppbox.path}: {e}'
         return None
     _lib, reason = lib, ''
+    _bind_bl(lib)
     return lib
+
+
+def _bind_bl(lib):
+    """probe sharp_raw_mosaic_band_ladder (a newer export than the other two); a library without it, or with a struct of
+    another size, leaves band_ladder_ok False and Band Ladder on its numpy path (field/bandladder.py)"""
+    global _bl_ok
+    _bl_ok = False
+    if not hasattr(lib, 'sharp_raw_mosaic_band_ladder'):
+        return
+    try:
+        imgapi.check_struct(lib, 'sharp', BL_STRUCT_ID, BandLadder)
+        P, i32 = ctypes.POINTER, ctypes.c_int32
+        lib.sharp_raw_mosaic_band_ladder.restype = i32
+        lib.sharp_raw_mosaic_band_ladder.argtypes = [P(imgapi.IcImage), i32, _d * 4, P(BandLadder)]
+    except (OSError, AttributeError, imgapi.ImgError):
+        return
+    _bl_ok = True
 
 
 def available():
     """libsharp loaded with both exports and struct sizes that match"""
     return _load() is not None
+
+
+def band_ladder_ok():
+    """libsharp loaded with sharp_raw_mosaic_band_ladder and a struct size that matches"""
+    return _load() is not None and _bl_ok
+
+
+def band_ladder(win, ph, origin, black):
+    """Band Ladder zone features of a uint16 Bayer mosaic window through sharp_raw_mosaic_band_ladder (the top-left 544 x 544
+    sensor px are read). win, ph, origin, black as green_detail. Returns dict(E (5 floats), mloc, m) as field/bandladder.py
+    window_features, or None when the window is under 544 px a side; raises ImgError on a bad call or a missing export"""
+    lib = _load()
+    if lib is None or not _bl_ok:
+        raise imgapi.ImgError(imgapi.IC_E_ARG, reason or 'no sharp_raw_mosaic_band_ladder')
+    win = np.asarray(win)
+    if win.strides[1] != win.itemsize:
+        win = np.ascontiguousarray(win)
+    im = imgapi.view(win, imgapi.IC_CFA_RGGB)[0]
+    out = BandLadder()
+    rc = lib.sharp_raw_mosaic_band_ladder(
+        ctypes.byref(im), rawfeat_cpp._cfa(ph, origin), (_d * 4)(*(float(x) for x in black)), ctypes.byref(out)
+    )
+    imgapi.check(lib, 'sharp', rc, 'sharp_raw_mosaic_band_ladder')
+    if out.state != BL_OK:
+        return None
+    return dict(E=np.array(out.E, dtype=np.float64), mloc=out.mloc, m=out.m)
 
 
 def green_detail(win, ph, origin, black, a, b, white, margin):

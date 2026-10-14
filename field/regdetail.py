@@ -116,7 +116,11 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
     if (
         side == CROP and bandladder.enabled()
     ):  # Band Ladder rides the same decoded window: its zone is the crop's middle 288 px
-        bl = bandladder.window_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
+        bl = None
+        if rgdlib.band_ladder_ok():  # sharplib's export; the numpy window_features is the fallback and the reference
+            bl = rgdlib.band_ladder(sub, inf['ph'], org, inf['black'])
+        else:
+            bl = bandladder.window_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
         if bl is not None:
             g = dict(g or {}, bl=bl)
     return g

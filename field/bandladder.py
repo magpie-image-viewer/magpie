@@ -21,7 +21,9 @@ The noise line (a, b) is pooled per burst: the median of the frames' a and of th
 G_CAL and RELSD_CAL below were made once offline (not at startup) with analysis-scripts/bandladder/bl_lib.calibrate(
 draws=300, seed=1) for the 288 px zone: white noise of unit variance on every green sample through zone_features; G_CAL =
 mean(E_k) / 2, RELSD_CAL = sd(E_k) / mean(E_k). A change of the filter, the zone or the margin needs a new calibration and a
-BL_V bump. numpy only.
+BL_V bump. The runtime reads the zone features through sharplib (sharp_raw_mosaic_band_ladder, field/rgdlib.py band_ladder) when the
+library has the export; the numpy zone_features / window_features here are the fallback and the reference (parity <= 3e-13 relative). The
+reading itself (octave_x, burst_scores) is numpy.
 """
 
 import math
