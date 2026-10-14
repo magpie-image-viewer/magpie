@@ -6431,9 +6431,10 @@ class H(BaseHTTPRequestHandler):
             # the Registered Green Detail step the stored mg_p carries: p_base is the model's, p the headline
             g = regdetail.describe(fr)
             m['rgd'], m['p_base'] = g, m['p']
-            if g['shift']:
-                m['logit'] += g['shift']
-                m['p'] = float(regdetail.apply_term(m['p_base'], g['x_rel']))
+            tot = g['shift'] + g['bl_shift']  # Green Detail's logit plus Band Ladder's (0.0 below its noise gate)
+            if tot:
+                m['logit'] += tot
+                m['p'] = float(regdetail.apply_term(m['p_base'], tot, 1.0))
         return (
             (libview.clean(m), None)
             if m

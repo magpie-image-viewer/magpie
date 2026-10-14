@@ -480,13 +480,21 @@ def build(
     if not bl_off:
         bl.update(
             weight=g['bl_w'],
-            weight_why=shift_why(g['bl_w']) + (' (weight 0: shown, not scored)' if not g['bl_w'] else ''),
+            weight_why=(
+                f"{g['bl_w']:.2f} at this frame's noise level Ln {g['bl_ln']:+.2f}"
+                f" (full {bandladder.W_TERM:.2f} from Ln {bandladder.GATE_LN0 + bandladder.GATE_LNW:.2f}, 0 below Ln {bandladder.GATE_LN0:.2f})"
+                if g['bl_ln'] is not None
+                else 'weight 0: no noise reading for this frame'
+            ),
             contrib=g['bl_shift'] + 0.0,
             value=g['bl_rel'],
             value_txt=f"bl_rel {g['bl_rel']:+.3f} · term {g['bl_term']:+.3f}",
             z=None,
             state='ok' if g['bl_w'] else 'off',
-            why='' if g['bl_w'] else 'a display reading: its weight is 0 until a fit helps',
+            why=''
+            if g['bl_w']
+            else 'below its noise gate (Ln %s < %.2f) or no noise reading: shown, not scored'
+            % ('?' if g['bl_ln'] is None else f"{g['bl_ln']:+.2f}", bandladder.GATE_LN0),
         )
     else:
         bl.update(

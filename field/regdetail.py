@@ -696,9 +696,11 @@ def apply(fr, reg):
         rel[idx] = burst_term(gd[idx], ok[idx])
     bx, br = apply_bl(fr, ent, ok, pending) if bandladder.enabled() else (None, None)
     blt = np.zeros(n) if br is None else bandladder.burst_term(br)
-    shift = (
-        W_TERM * rel + bandladder.W_TERM * blt
-    )  # the logit both terms add; W 0 adds 0.0, so Green Detail's bits stay
+    # Band Ladder's weight follows the frame's noise level (bandladder.weight_at: exactly 0.0 below the gate, so a frame
+    # below it keeps the bits of Green Detail's shift alone); a row without a noise reading gets 0.0
+    sn = fr['rb_noise_sigma'].to_numpy(float) if 'rb_noise_sigma' in fr else np.full(n, np.nan)
+    blw = bandladder.weight_at([bandladder.noise_level(v) for v in sn])
+    shift = W_TERM * rel + blw * blt  # the logit both terms add
     mv = shift != 0
     p, r = pb.copy(), rb.copy()
     p[mv] = apply_term(pb[mv], shift[mv], 1.0)
@@ -744,7 +746,7 @@ def describe(f):
     """what the Registered Green Detail step did to one scored frame, for the Library View headline and the Weights page. f:
     the frame's scored row as a dict (the columns apply() adds: rgd_ok, rgd_ref, rgd_why, gd_z, gd_rel; absent when the pass
     has not run for the folder; bl_x, bl_rel and bl_term, the Band Ladder columns, may be there too). -> dict(state, why, ref, gd_z,
-    x_rel, shift, w, bl_x, bl_rel (None when none), bl_term, bl_w, bl_shift (Band Ladder's logit, bandladder.W_TERM x bl_term)): state is 'registered' (x_rel and shift =
+    x_rel, shift, w, bl_x, bl_rel (None when none), bl_term, bl_w, bl_shift (Band Ladder's logit, bl_w x bl_term), bl_ln (the frame's noise level Ln, None without a reading); bl_w is bandladder.weight_at(Ln), 0.0 below the gate): state is 'registered' (x_rel and shift =
     W_TERM x x_rel, the logit added to mg_p and mg_rank; gd_z None when the frame has no reading), 'unregistered' (why says
     why not, shift 0; also a frame that is not single-box AF, which the pass never takes), 'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no
     library; why says which)"""
@@ -756,6 +758,7 @@ def describe(f):
             return None
         return v if math.isfinite(v) else None
 
+    ln = bandladder.noise_level(f.get('rb_noise_sigma'))
     out = dict(
         state='pending',
         why='',
@@ -767,7 +770,8 @@ def describe(f):
         bl_x=num('bl_x'),
         bl_rel=num('bl_rel'),
         bl_term=0.0,
-        bl_w=bandladder.W_TERM,
+        bl_w=bandladder.weight_at(ln),
+        bl_ln=ln if math.isfinite(ln) else None,
         bl_shift=0.0,
     )
     if not enabled():
@@ -791,7 +795,7 @@ def describe(f):
         x_rel=rel,
         shift=W_TERM * rel,
         bl_term=blt,
-        bl_shift=bandladder.W_TERM * blt,
+        bl_shift=bandladder.weight_at(ln) * blt,
     )
 
 
