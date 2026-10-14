@@ -147,10 +147,9 @@ def _origin(got):
 
 
 def _a_of(got, row):
-    """the noise slope the row's scored RAW Detail uses (the Frame Noise chain), else the frame's own estimate; NaN if none"""
+    """the noise slope the row's scored RAW Detail uses (the Frame Noise chain); NaN if none. No fallback to the frame's
+    raw own estimate, which may have failed the own_ok check"""
     a, _ = rawgate.noise_of(row)
-    if not (math.isfinite(a) and a > 0):
-        a = rawgate._f(got['rd']['est'].get('a'))
     return a
 
 
@@ -159,9 +158,10 @@ def _rawdetail(got, path, row):
     inf = rd['inf']
     sx0, sy0, ix, iy = _origin(got)
     a = _a_of(got, row)
+    if not (math.isfinite(a) and a > 0):
+        raise Off('the frame has no usable noise slope')
     m = heatlib_box.detail_map(
-        rd['win'], inf['ph'], (sx0, sy0), inf['black'], rd['obv'], a if math.isfinite(a) and a > 0 else 1.0,
-        tile_px=DETAIL_TILE_PX,
+        rd['win'], inf['ph'], (sx0, sy0), inf['black'], rd['obv'], a, tile_px=DETAIL_TILE_PX
     )  # fmt: skip
     t = m['tiles']
     ny, nx = m['n_ty'], m['n_tx']
@@ -188,7 +188,7 @@ def _rawdetail(got, path, row):
 def _edgewidth(got, path, row):
     rd = got['rd']
     inf = rd['inf']
-    a = rawgate._f(rd['est'].get('a'))
+    a, _ = rawgate.noise_of(row)
     if not (math.isfinite(a) and a > 0):
         raise Off('the frame has no usable noise slope')
     sx0, sy0, ix, iy = _origin(got)
