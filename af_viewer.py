@@ -346,9 +346,23 @@ for _s in SOURCES:
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
 # Burst Registration (field/regdetail.py): the Green Detail z of the frame, its burst-relative term x_rel, whether it was
-# registered ('' pending), whether it is the burst's reference, why not, and mg_p / mg_rank before the term
+# registered ('' pending), whether it is the burst's reference, why not, and mg_p / mg_rank before the term; Band Ladder
+# (field/bandladder.py): bl_x, its burst-relative bl_rel and the bounded term bl_term
 FRAME_COLS += [
-    c for c in ('gd_z', 'gd_rel', 'rgd_ok', 'rgd_ref', 'rgd_why', 'mg_p_base', 'mg_rank_base') if c not in FRAME_COLS
+    c
+    for c in (
+        'gd_z',
+        'gd_rel',
+        'rgd_ok',
+        'rgd_ref',
+        'rgd_why',
+        'mg_p_base',
+        'mg_rank_base',
+        'bl_x',
+        'bl_rel',
+        'bl_term',
+    )
+    if c not in FRAME_COLS
 ]
 
 
@@ -4863,6 +4877,7 @@ class H(BaseHTTPRequestHandler):
         mate). frames: one dict per frame of the burst in capture (file) order with file, state ('registered', 'unregistered',
         'pending', 'off'), why, ref, x0, y0 (the registered crop's origin, sensor px), ix0, iy0 (the same in image px, the
         page's frame), dx, dy (the shift of that crop against the reference's, sensor px), ncc, score, mg_p, level, gd_z,
+        bl_x, bl_rel, bl_term (Band Ladder, null when none),
         x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The crops are those of the scoring
         registration (anchor 'af': the reference's single AF box). With anchor=subj and c (the subject box centres of the
         burst's frames in image px, FILE:CX:CY joined by |) and a subject centre for the scoring reference, the burst is
@@ -4926,6 +4941,9 @@ class H(BaseHTTPRequestHandler):
                     mg_p=num(r.get('mg_p')),
                     level=r.get('level'),
                     gd_z=ds['gd_z'],
+                    bl_x=num(r.get('bl_x')),
+                    bl_rel=num(r.get('bl_rel')),
+                    bl_term=num(r.get('bl_term')),
                     x_rel=ds['x_rel'],
                     shift=ds['shift'],
                     orient=r.get('Orientation') or '',

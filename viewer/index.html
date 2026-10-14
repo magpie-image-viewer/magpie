@@ -9127,13 +9127,14 @@
         if (k >= 0) select(k, true);
       };
     }
-    // hover text of a bar: x_rel, gd_z, the logit shift Burst Registration applies (2.19 x x_rel), ncc and score; the scores
+    // hover text of a bar: x_rel, gd_z, the logit shift Burst Registration applies (2.19 x x_rel), ncc and score, Band Ladder; the scores
     // are those of the AF-box registration
     function rgTip(f, d) {
       if (!scoresOn()) return f.file;
       if (f.state !== 'registered') return `${f.file}\nnot registered: ${f.why || ''}`;
       const n = (v, k) => v == null ? '-' : v.toFixed(k);
       return `${f.file}${f.ref ? ' (reference)' : ''}\nx_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
+        (f.bl_rel != null ? `\nBand Ladder ${n(f.bl_rel, 2)} (bl_x ${n(f.bl_x, 2)}; term ${n(f.bl_term, 2)} x its weight)` : '') +
         (d && d.anchor === 'subj' ? '\nscores: AF-box registration (the crops are anchored on the subject)' : '');
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
@@ -10982,7 +10983,10 @@
       const rgdRow = !g ? '' : g.state === 'registered'
         ? `<tr title="${esc(rgdTip)}"><td>Registered Green Detail</td><td class="r">x_rel ${lvF(g.x_rel, 2)}</td><td class="r">${lvF(g.shift, 2)}</td><td>${g.gd_z == null ? 'no reading' : 'Green Detail ' + lvF(g.gd_z, 2)}${g.ref ? ' · reference frame' : ''}</td></tr>`
         : `<tr title="${esc(rgdTip)}"><td>Registered Green Detail</td><td></td><td class="r">0</td><td class="dim">${g.state === 'off' ? 'off: ' : g.state === 'pending' ? 'pending: ' : 'not registered: '}${esc(g.why)}</td></tr>`;
-      h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}${rgdRow}` +
+      const blTip = 'Band Ladder: the sum over five spatial-frequency octaves of the green planes of the registered crop of the noise-debiased power in units of the signal level, as a log, minus the burst median (bl_rel). Higher is sharper within the burst; it reads at high ISO where Green Detail is near zero. It adds weight x bl_term to the model logit (weight 0 for now: shown, not applied).';
+      const blRow = g && g.state === 'registered' && g.bl_rel != null
+        ? `<tr title="${esc(blTip)}"><td>Band Ladder</td><td class="r">rel ${lvF(g.bl_rel, 2)}</td><td class="r">${lvF(g.bl_shift || 0, 2)}</td><td>bl_x ${lvF(g.bl_x, 2)}, term ${lvF(g.bl_term, 2)}, w ${lvF(g.bl_w, 2)}</td></tr>` : '';
+      h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}${rgdRow}${blRow}` +
         `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr></table>` +
         `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median.${g && g.shift ? ` Model p before the Registered Green Detail step: ${lvF(m.p_base, 3)}.` : ''}</div>`;
       if (rawGated && fin(m.raw?.lum_r2post)) {

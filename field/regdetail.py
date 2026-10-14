@@ -46,6 +46,13 @@ apply runs after rawgate.score_frames (which already holds the user's fusion wei
 from mg_p (cppmodel.classify_row reads mg_p and the cuts in force, merged.cuts_of through mg_cuts). MAGPIE_RGD=0 turns
 the term off: apply returns at once and mg_p is what score_frames wrote, bit for bit.
 
+Band Ladder (field/bandladder.py) rides the same decoded window: the middle 288 sensor px of each registered crop give five
+octave features per frame, stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the display columns
+bl_x, bl_rel and bl_term (apply_bl, bandladder.burst_term) for complete bursts, and adds bandladder.W_TERM x bl_term to the
+same logit shift as Green Detail's term (W_TERM 0.0 since the joint fit on set P did not support more: no change of mg_p).
+MAGPIE_BL=0 stores and shows nothing of it and removes its term; frames registered while it was off keep no features until
+their cache entry is rebuilt.
+
 Decisions for the later steps (magpie, 2026-10-15; recorded here so they are not lost):
 - The weight of the burst term is W = 2.19 (the tested value); refit later with analysis-scripts/nn/ladder.py.
 - x_rel is clipped to [-2.0, +1.0], a guard against a misregistered crop. The tested range on set P is -1.88..+0.89, so
@@ -64,9 +71,9 @@ from collections import deque
 
 import numpy as np
 
-from field import pairs, rawcrop, rawfeat_cpp, rgdlib
+from field import bandladder, pairs, rawcrop, rawfeat_cpp, rgdlib
 
-RGD_V = 'rgd2'  # version of the Green Detail reading and of Burst Registration (stored in regdetail.json)
+RGD_V = 'rgd3'  # version of the Green Detail reading, Burst Registration and the stored Band Ladder features (regdetail.json)
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
@@ -100,12 +107,19 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
     """Green Detail (sharp_raw_mosaic_green_detail) of the crop of side px (plus MARGIN px each side) that starts at the
     sensor px k = (ky, kx), both even, inside the mosaic window win, whose top-left is at the sensor (x, y) origin. inf:
     rawcrop.info(path) with the Dark Strip measured; ab: the frame's noise line (a, b). Returns dict(gd_z, E_S, var_hp, ok_share,
-    tiles) or None (no noise model, fewer than 4 tiles)"""
+    tiles, and bl = bandladder.window_features' dict when Band Ladder is on) or None (no noise model, fewer than 4 tiles, no bl);
+    with bl and no Green Detail the dict holds bl only"""
     n = side + 2 * MARGIN
     sub = win[k[0] : k[0] + n, k[1] : k[1] + n]
-    return rgdlib.green_detail(
-        sub, inf['ph'], (origin[0] + k[1], origin[1] + k[0]), inf['black'], ab[0], ab[1], inf['white'], MARGIN // 2
-    )
+    org = (origin[0] + k[1], origin[1] + k[0])
+    g = rgdlib.green_detail(sub, inf['ph'], org, inf['black'], ab[0], ab[1], inf['white'], MARGIN // 2)
+    if (
+        side == CROP and bandladder.enabled()
+    ):  # Band Ladder rides the same decoded window: its zone is the crop's middle 288 px
+        bl = bandladder.window_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
+        if bl is not None:
+            g = dict(g or {}, bl=bl)
+    return g
 
 
 def region_gd(path, inf, ab, x0, y0, side=CROP):
@@ -239,7 +253,7 @@ def _clean(v):
 class Cache:
     """the burst cache regdetail.json: one JSON object {"v": RGD_V, "bursts": {reference sig: {"x0", "y0", "tref",
     "noise_ref": [a, b], "frames": {frame sig: {"ok", "x0", "y0", "ncc", "score", "why", "gd_z", "gd_es", "gd_var",
-    "gd_ok", "gd_tiles", "a", "b"}}}}} (spec 3.5; the entry keys are the caller's, this class only stores them). path:
+    "gd_ok", "gd_tiles", "bl_e" (5 octave mean squares), "bl_mloc", "bl_m", "a", "b"}}}}} (spec 3.5; the entry keys are the caller's, this class only stores them). path:
     the file. load() reads it (a missing, unreadable or malformed file, or another "v", gives an empty cache); save() writes
     it atomically (.tmp then rename), non-finite numbers as null; prune(live) drops what is no longer in the folder. numpy
     scalars are accepted; tuples come back as lists"""
@@ -301,6 +315,9 @@ class Cache:
                 ent[sig] = dict(
                     ok=e.get('ok', 0),
                     gd_z=e.get('gd_z'),
+                    bl_e=e.get('bl_e'),
+                    bl_mloc=e.get('bl_mloc'),
+                    bl_m=e.get('bl_m'),
                     ref=int(sig == ref),
                     why=e.get('why', ''),
                     x0=e.get('x0'),
@@ -350,6 +367,9 @@ def entry_of(res, ab):
         gd_var=g.get('var_hp'),
         gd_ok=g.get('ok_share'),
         gd_tiles=g.get('tiles'),
+        bl_e=[float(v) for v in g['bl']['E']] if g.get('bl') else None,
+        bl_mloc=g['bl']['mloc'] if g.get('bl') else None,
+        bl_m=g['bl']['m'] if g.get('bl') else None,
         a=ab[0],
         b=ab[1],
     )
@@ -636,23 +656,57 @@ def apply(fr, reg):
         if pending[idx].any():
             continue  # incomplete burst: the Fusion Score alone
         rel[idx] = burst_term(gd[idx], ok[idx])
-    mv = rel != 0
+    bx, br = apply_bl(fr, ent, ok, pending) if bandladder.enabled() else (None, None)
+    blt = np.zeros(n) if br is None else bandladder.burst_term(br)
+    shift = (
+        W_TERM * rel + bandladder.W_TERM * blt
+    )  # the logit both terms add; W 0 adds 0.0, so Green Detail's bits stay
+    mv = shift != 0
     p, r = pb.copy(), rb.copy()
-    p[mv] = apply_term(pb[mv], rel[mv])
-    r[mv] = apply_term(rb[mv], rel[mv])
+    p[mv] = apply_term(pb[mv], shift[mv], 1.0)
+    r[mv] = apply_term(rb[mv], shift[mv], 1.0)
     fr['mg_p_base'], fr['mg_rank_base'] = pb, rb
     fr['mg_p'], fr['mg_rank'] = p, r
     fr['gd_z'], fr['gd_rel'] = gd, rel
     fr['rgd_ok'] = ['' if e is None else int(bool(e.get('ok'))) for e in ent]
     fr['rgd_ref'] = [int(bool(e and e.get('ref'))) for e in ent]
     fr['rgd_why'] = ['' if e is None else e.get('why', '') for e in ent]
+    if bx is not None:
+        fr['bl_x'], fr['bl_rel'], fr['bl_term'] = bx, br, blt
     return fr
+
+
+def apply_bl(fr, ent, ok, pending):
+    """Band Ladder readings of the table fr (not changed). ent: the reg entry of each row or None; ok: registered flags;
+    pending: single-box rows with no entry. Returns (bl_x, bl_rel) arrays (NaN where none). The
+    noise line is pooled per burst over the rows of the burst (raw_a_used, raw_bg: bandladder.pool_noise); a burst that is
+    incomplete, has fewer than bandladder.MIN_BURST frames with a reading or no noise line keeps NaN. Frames that are not
+    registered or have no stored features are NaN"""
+    n = len(fr)
+    bx, br = np.full(n, np.nan), np.full(n, np.nan)
+    if 'raw_a_used' in fr and 'raw_bg' in fr:
+        a, b = fr['raw_a_used'].to_numpy(float), fr['raw_bg'].to_numpy(float)
+        bursts = fr['burst'].to_numpy()
+        for bid in np.unique(bursts):
+            idx = np.flatnonzero(bursts == bid)
+            if pending[idx].any():
+                continue
+            has = [i for i in idx if ok[i] and ent[i].get('bl_e') and ent[i].get('bl_m') is not None]
+            ab = bandladder.pool_noise(a[idx], b[idx])
+            if ab is None or len(has) < bandladder.MIN_BURST:
+                continue
+            E = np.array([ent[i]['bl_e'] for i in has], float)
+            mloc = np.array([ent[i]['bl_mloc'] for i in has], float)
+            m = np.array([ent[i]['bl_m'] for i in has], float)
+            bx[has], br[has] = bandladder.burst_scores(E, mloc, m, ab[0], ab[1])
+    return bx, br
 
 
 def describe(f):
     """what the Registered Green Detail step did to one scored frame, for the Library View headline and the Weights page. f:
     the frame's scored row as a dict (the columns apply() adds: rgd_ok, rgd_ref, rgd_why, gd_z, gd_rel; absent when the pass
-    has not run for the folder). -> dict(state, why, ref, gd_z, x_rel, shift, w): state is 'registered' (x_rel and shift =
+    has not run for the folder; bl_x, bl_rel and bl_term, the Band Ladder columns, may be there too). -> dict(state, why, ref, gd_z,
+    x_rel, shift, w, bl_x, bl_rel (None when none), bl_term, bl_w, bl_shift (Band Ladder's logit, bandladder.W_TERM x bl_term)): state is 'registered' (x_rel and shift =
     W_TERM x x_rel, the logit added to mg_p and mg_rank; gd_z None when the frame has no reading), 'unregistered' (why says
     why not, shift 0), 'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no
     library; why says which)"""
@@ -664,7 +718,20 @@ def describe(f):
             return None
         return v if math.isfinite(v) else None
 
-    out = dict(state='pending', why='', ref=False, gd_z=None, x_rel=0.0, shift=0.0, w=W_TERM)
+    out = dict(
+        state='pending',
+        why='',
+        ref=False,
+        gd_z=None,
+        x_rel=0.0,
+        shift=0.0,
+        w=W_TERM,
+        bl_x=num('bl_x'),
+        bl_rel=num('bl_rel'),
+        bl_term=0.0,
+        bl_w=bandladder.W_TERM,
+        bl_shift=0.0,
+    )
     if not enabled():
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
     ok = f.get('rgd_ok')
@@ -674,7 +741,16 @@ def describe(f):
     if not int(ok):
         return dict(out, state='unregistered', why=str(f.get('rgd_why') or 'not registered'))
     rel = num('gd_rel') or 0.0
-    return dict(out, state='registered', gd_z=num('gd_z'), x_rel=rel, shift=W_TERM * rel)
+    blt = num('bl_term') or 0.0
+    return dict(
+        out,
+        state='registered',
+        gd_z=num('gd_z'),
+        x_rel=rel,
+        shift=W_TERM * rel,
+        bl_term=blt,
+        bl_shift=bandladder.W_TERM * blt,
+    )
 
 
 _trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy 2 renamed trapz
