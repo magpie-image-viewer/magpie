@@ -1,0 +1,359 @@
+{
+ "model": "merged11u",
+ "p": 0.008614458234099306,
+ "level": "unsure",
+ "logit": -4.745661520173619,
+ "bias": 0.280361234435105,
+ "noise": {
+  "ln": 2.0894913287535988,
+  "rb_sn": 9.173765182495117
+ },
+ "scorer": "main",
+ "status": {
+  "detector": {
+   "short": "not run",
+   "detail": "detector not run"
+  },
+  "motion": {
+   "short": "\u2013",
+   "detail": "no Blur Meter reading"
+  },
+  "model": {
+   "short": "Fusion Score \u00b7 RAW",
+   "detail": "Fusion Score \u00b7 RAW"
+  }
+ },
+ "rows": [
+  {
+   "id": "greendetail",
+   "name": "Green Detail",
+   "group": "term",
+   "area": {
+    "kind": "rect",
+    "x": 3678,
+    "y": 2392,
+    "w": 480,
+    "h": 480
+   },
+   "layer": null,
+   "weight": 2.19,
+   "weight_why": "burst-relative term: a fixed 2.19 logit per unit of the frame's value against its burst, not a model weight (no noise slope)",
+   "contrib": 0.0,
+   "value": 0.0,
+   "value_txt": "x_rel +0.000 \u00b7 z -0.00",
+   "z": -0.000978432362633001,
+   "state": "ok",
+   "why": ""
+  },
+  {
+   "id": "rawdetail",
+   "name": "RAW Detail",
+   "group": "term",
+   "weight": 2.0676174137922327,
+   "weight_why": "lum_r2post: base w 1.164 + slope w' +0.084 x Ln 2.09 = 1.339, user factor x1.00 = 1.339; lum_z2_log10: base w 0.140 + slope w' +0.282 x Ln 2.09 = 0.729, user factor x1.00 = 0.729",
+   "contrib": -4.997201916148155,
+   "value": -1.644881825036856,
+   "value_txt": "lum_r2post -1.64 \u00b7 lum_z2_log10 -0.0547",
+   "z": -2.416889064105312,
+   "state": "ok",
+   "why": "",
+   "area": {
+    "kind": "rect",
+    "x": 3920,
+    "y": 2406,
+    "w": 238,
+    "h": 238
+   },
+   "layer": null,
+   "parts": [
+    {
+     "name": "lum_r2post",
+     "value": -1.644881825036856,
+     "w": 1.3388811378435457,
+     "z": -2.257946147390242,
+     "contrib": -3.023121507007297
+    },
+    {
+     "name": "lum_z2_log10",
+     "value": -0.05468869977456882,
+     "w": 0.7287362759486873,
+     "z": -2.70890920939945,
+     "contrib": -1.974080409140858
+    }
+   ]
+  },
+  {
+   "id": "afbox",
+   "name": "AF Box Edges",
+   "group": "term",
+   "weight": 0.6718973655533294,
+   "weight_why": "fa_p: base w 0.418 + slope w' +0.157 x Ln 2.09 = 0.747, user factor x1.00 = 0.747; fa_tile75: base w 1.329 + slope w' -0.672 x Ln 2.09 = -0.075, user factor x1.00 = -0.075",
+   "contrib": -0.894973444595578,
+   "value": 0.012644216418266296,
+   "value_txt": "fa_p 0.0126 \u00b7 fa_tile75 0.183",
+   "z": -1.3320091586585374,
+   "state": "ok",
+   "why": "",
+   "area": {
+    "kind": "rect",
+    "x": 3936,
+    "y": 2422,
+    "w": 206,
+    "h": 206
+   },
+   "layer": null,
+   "parts": [
+    {
+     "name": "fa_p",
+     "value": 0.012644216418266296,
+     "w": 0.7473360673343454,
+     "z": -1.2433847953021102,
+     "contrib": -0.9292263031043991
+    },
+    {
+     "name": "fa_tile75",
+     "value": 0.1826580235716528,
+     "w": -0.07543870178101608,
+     "z": -0.45404888605122756,
+     "contrib": 0.03425285850882111
+    }
+   ],
+   "area_shrink": {
+    "kind": "rect",
+    "x": 3884,
+    "y": 2372,
+    "w": 308,
+    "h": 306
+   }
+  },
+  {
+   "id": "rawnoise",
+   "name": "RAW Noise",
+   "group": "term",
+   "area": {
+    "kind": "rect",
+    "x": 3936,
+    "y": 2422,
+    "w": 206,
+    "h": 206
+   },
+   "layer": null,
+   "weight": 0.4315447226984305,
+   "weight_why": "noise weight w 0.432 x (1 + noise prior n +0.00) = 0.432 on Ln 2.09",
+   "contrib": 0.9017089560477469,
+   "value": 9.173765182495117,
+   "value_txt": "\u03c3 9.17",
+   "z": 2.0894913287535988,
+   "state": "ok",
+   "why": "Ln clipped (high)"
+  },
+  {
+   "id": "edgewidth",
+   "name": "RAW Edge Width",
+   "group": "term",
+   "weight": 0.1223745762244941,
+   "weight_why": "x_E: base w 0.065 + slope w' +0.027 x Ln 2.09 = 0.122, user factor x1.00 = 0.122",
+   "contrib": -0.035556349912738296,
+   "value": -0.5234131329184454,
+   "value_txt": "x_E -0.523",
+   "z": -0.29055340586030526,
+   "state": "ok",
+   "why": "",
+   "area": {
+    "kind": "rect",
+    "x": 3936,
+    "y": 2422,
+    "w": 206,
+    "h": 206
+   },
+   "layer": null,
+   "parts": [
+    {
+     "name": "x_E",
+     "value": -0.5234131329184454,
+     "w": 0.1223745762244941,
+     "z": -0.29055340586030526,
+     "contrib": -0.035556349912738296
+    }
+   ]
+  },
+  {
+   "id": "bandladder",
+   "name": "Band Ladder",
+   "group": "term",
+   "area": {
+    "kind": "rect",
+    "x": 3774,
+    "y": 2488,
+    "w": 288,
+    "h": 288
+   },
+   "layer": null,
+   "weight": 0.0,
+   "weight_why": "burst-relative term: a fixed 0.00 logit per unit of the frame's value against its burst, not a model weight (no noise slope) (weight 0: shown, not scored)",
+   "contrib": 0.0,
+   "value": -0.579930882529851,
+   "value_txt": "bl_rel -0.580 \u00b7 term -0.116",
+   "z": null,
+   "state": "off",
+   "why": "a display reading: its weight is 0 until a fit helps"
+  },
+  {
+   "id": "noceil",
+   "name": "Noise Ceiling",
+   "group": "rule",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": 9.173765182495117,
+   "value_txt": "\u03c3 9.17 of 8.94",
+   "z": null,
+   "state": "pass",
+   "why": "above the ceiling, but an edge tile is measurable: scored",
+   "area": {
+    "kind": "rect",
+    "x": 3936,
+    "y": 2422,
+    "w": 206,
+    "h": 206
+   },
+   "layer": null
+  },
+  {
+   "id": "noedge",
+   "name": "No-Edge Rule",
+   "group": "rule",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": 0.1826580235716528,
+   "value_txt": "edge steepness 0.183",
+   "z": null,
+   "state": "pass",
+   "why": "a measurable edge tile",
+   "area": {
+    "kind": "rect",
+    "x": 3936,
+    "y": 2422,
+    "w": 206,
+    "h": 206
+   },
+   "layer": null
+  },
+  {
+   "id": "band",
+   "name": "Band Detail",
+   "group": "map",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": null,
+   "value_txt": "",
+   "z": null,
+   "state": "ok",
+   "why": "",
+   "layer": "band",
+   "area": {
+    "kind": "rect",
+    "x": 3904,
+    "y": 2390,
+    "w": 270,
+    "h": 270
+   }
+  },
+  {
+   "id": "tex",
+   "name": "Texture Map",
+   "group": "map",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": null,
+   "value_txt": "",
+   "z": null,
+   "state": "ok",
+   "why": "",
+   "layer": "tex2",
+   "area": {
+    "kind": "rect",
+    "x": 3904,
+    "y": 2390,
+    "w": 270,
+    "h": 270
+   }
+  },
+  {
+   "id": "alias",
+   "name": "Alias Map",
+   "group": "map",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": null,
+   "value_txt": "",
+   "z": null,
+   "state": "ok",
+   "why": "",
+   "layer": "alias",
+   "area": {
+    "kind": "rect",
+    "x": 3904,
+    "y": 2390,
+    "w": 270,
+    "h": 270
+   }
+  },
+  {
+   "id": "defocus",
+   "name": "Defocus Map",
+   "group": "map",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": null,
+   "value_txt": "",
+   "z": null,
+   "state": "ok",
+   "why": "",
+   "layer": "defocus",
+   "area": {
+    "kind": "rect",
+    "x": 3833,
+    "y": 2319,
+    "w": 412,
+    "h": 412
+   }
+  },
+  {
+   "id": "grain",
+   "name": "Noise Map",
+   "group": "map",
+   "weight": null,
+   "weight_why": null,
+   "contrib": null,
+   "value": null,
+   "value_txt": "",
+   "z": null,
+   "state": "ok",
+   "why": "",
+   "layer": "grain",
+   "area": {
+    "kind": "rect",
+    "x": 3904,
+    "y": 2390,
+    "w": 270,
+    "h": 270
+   }
+  }
+ ],
+ "img": [
+  8192,
+  5464
+ ],
+ "crop_left": 272,
+ "crop_top": 176,
+ "coords": "image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)",
+ "file": "R52_6464.CR3",
+ "mode": "box",
+ "fusion_user": false
+}

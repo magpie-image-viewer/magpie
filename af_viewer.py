@@ -103,7 +103,7 @@ from field import (
 )  # noqa: E402
 from field import blurmeter, blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
+from field import cpus, denoise, framenoise, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
@@ -4473,6 +4473,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_scale(u.path, q)
             if u.path in ('/api/libview', '/api/libview/img', '/api/libview/atlas'):
                 return self.get_libview(u.path, q)
+            if u.path == '/api/libview/rows':
+                return self.get_libview_rows(q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
@@ -6115,6 +6117,87 @@ class H(BaseHTTPRequestHandler):
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))
         return self.json(out)
 
+    def get_libview_rows(self, q):
+        """GET /api/libview/rows?p=FILE[&mode=subject|afsub&src=SOURCE][&blind=1][&bm=0]: the Library View's algorithm panel of one
+        frame (field/librows.py; display only, no version bump). JSON: model (merged.MODEL_V), p, level, logit, bias (the
+        intercept; the term rows' contrib plus bias is logit, the Registered Green Detail and Band Ladder shifts included), noise
+        {ln, rb_sn}, scorer ('main' / 'J5' / None), status {detector, motion, model} (each {short, detail}, the footer of the page's
+        Library numbers block), img [W, H], crop_left, crop_top, coords, and rows: one per algorithm with id, name, group ('term',
+        'rule', 'map'), weight (the effective weight at the frame's noise with the user's fusion weights; None for rules and maps),
+        weight_why, contrib (logit units), value, value_txt, z, state ('ok', 'off', 'fired', 'pass'), why, area ({kind: 'rect', x,
+        y, w, h} in image px of the embedded JPEG, unrotated, the frame of af_boxes and of the /api/libview region; or None) and
+        layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. With a
+        selected subject (mode=subject|afsub) the areas are the subject's box and the score rows are off (the subject has its own
+        score). blind=1 withholds p, level, logit, value, value_txt, contrib, z and weight; names, ids, areas and rule states stay.
+        bm=0: the page's Motion measurements are off (the status footer says Disabled). The Fusion Score of the frame's own AF box
+        reads the same rows as /api/libview's merged block; nothing is analysed here, so the reply is cheap"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        s = sig(p)
+        row = STORE.cache.get(s)
+        if row is None or 'error' in row:
+            return self.json(
+                dict(
+                    unavailable='not analysed yet' if row is None else 'the analysis could not read this frame',
+                    retry=row is None,
+                )
+            )
+        st = STORE.folders.get(os.path.dirname(p)) or {}
+        fr = (st.get('fmap') or {}).get(os.path.basename(p))
+        if not fr:
+            return self.json(dict(unavailable='the frame is not scored yet', retry=True))
+        geom = dict(img=None, crop=None, sensor=None)
+        if p.lower().endswith('.cr3'):
+            try:
+                inf = rawcrop.info(p, measure=False)
+                c = inf['crop']
+                geom = dict(img=(int(c[2]), int(c[3])), crop=tuple(int(v) for v in c[:4]), sensor=tuple(inf['sensor']))
+            except Exception:  # noqa: BLE001 - no crop: the areas are the boxes without the RAW windows
+                pass
+        sel = box = None
+        scored, scored_why = True, None
+        if q.get('mode') in ('subject', 'afsub'):
+            sel, _ = selected_frame(p)
+            if sel:
+                box = tuple(int(round(v)) for v in sel[5])
+                scored, scored_why = False, 'the selected subject has its own score (Subject Fusion / Subject Score)'
+        rawf, why = self.rawf_of(p, s, row, fr)
+        uw = FUSION.active() if FUSION else None
+        reg = dict(STORE.rgd).get(regdetail.key_of(p))
+        out = librows.build(
+            fr,
+            row,
+            rawf,
+            why,
+            uw[1] if uw else None,
+            geom,
+            reg,
+            bm=q.get('bm') != '0',
+            blind=q.get('blind') == '1',
+            box=box,
+            scored=scored,
+            scored_why=scored_why,
+        )
+        out.update(file=os.path.basename(p), mode='subject' if sel else 'box', fusion_user=bool(uw))
+        return self.json(libview.clean(out))
+
+    @staticmethod
+    def rawf_of(p, s, row, fr):
+        """(the RAW features of the frame, or None; why none): the ones the analysis pass stored (field/rawgate.py), else computed
+        once per frame and kept in RAWFEAT. fr: the scored frame (it carries the Frame Noise chain's a); row: its stored row"""
+        # the scored frame carries the Frame Noise chain's a (raw_a_used, raw_step); the stored row its own estimate
+        rawf, why = rawgate.stored({**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')})
+        if not (rawf or why):
+            # a row the analysis pass has no RAW step for (another box backend): computed once and cached per frame
+            def make():
+                f, w = libview.raw_for_view(p, row)
+                return f if f else dict(error=w)
+
+            got, _ = RAWFEAT.get(s, make)
+            rawf, why = (None, got['error']) if 'error' in got else (got, None)
+        return rawf, why
+
     def merged_of(self, p, s, row):
         """(the library view's headline score, field/libview.merged_view, or None; why it is None): the merged
         model's P(sharp) of the frame's AF box from its scored row (the JPEG features and the burst focus score)
@@ -6126,16 +6209,7 @@ class H(BaseHTTPRequestHandler):
         if fr.get('af_mode') != 'single':
             return None, 'the merged model scores the AF box of single-box frames'
 
-        # the scored frame carries the Frame Noise chain's a (raw_a_used, raw_step); the stored row its own estimate
-        rawf, why = rawgate.stored({**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')})
-        if not (rawf or why):
-            # a row the analysis pass has no RAW step for (another box backend): computed once and cached per frame
-            def make():
-                f, w = libview.raw_for_view(p, row)
-                return f if f else dict(error=w)
-
-            got, _ = RAWFEAT.get(s, make)
-            rawf, why = (None, got['error']) if 'error' in got else (got, None)
+        rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
         m = libview.merged_view(fr, row, rawf, why, uw[1] if uw else None)
         if m:
