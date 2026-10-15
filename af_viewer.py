@@ -6824,6 +6824,14 @@ class H(BaseHTTPRequestHandler):
                     except (TypeError, ValueError):
                         v = None
                     f[c] = v if v is not None and math.isfinite(v) else None
+                # gd_rel is 0.0 for a frame Green Detail did not measure (regdetail.apply): a placeholder, not a reading.
+                # A reading needs rgd_ok 1 (registered) and a finite gd_z; otherwise null
+                try:
+                    gz = float(row.get('gd_z'))
+                except (TypeError, ValueError):
+                    gz = None
+                if str(row.get('rgd_ok')) not in ('1', '1.0') or gz is None or not math.isfinite(gz):
+                    f['gd_rel'] = None
             return self.json(r)
         if what == 'thumb':
             png = PAIRS.thumb(q.get('k', ''), q.get('f', ''))

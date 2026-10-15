@@ -153,6 +153,7 @@
     }
 
     #res {
+      overflow: auto;
       width: min(1100px, 96vw);
       border-top: 1px solid var(--line);
       padding-top: 10px;
@@ -208,6 +209,11 @@
       color: var(--dim);
     }
 
+    #stb.on {
+      border-color: var(--acc);
+      color: var(--acc);
+    }
+
     #rer.arm {
       border-color: #ffd84a;
       color: #ffd84a;
@@ -228,7 +234,7 @@
     #sstrip .sc {
       flex: 1 1 0;
       min-width: 0;
-      max-width: 150px;
+      max-width: min(150px, 13vh);
       padding: 2px;
       border: 2px solid transparent;
       cursor: pointer;
@@ -321,7 +327,7 @@
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="rer" disabled
       title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it). No hotkey">Rerate</button>
-    <button id="stb"
+    <button id="stb" disabled aria-pressed="false"
       title="Show or hide the strip of the burst's frames, sharpest in the middle, with the bars of the human fit and the viewer's scores (S). Showing it while you rate can bias later picks; it shows by itself when the burst is finished">Strip</button>
     <button id="resb"
       title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
@@ -432,7 +438,7 @@
 
     function stopRating() {
       S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
-      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; disarmRerate(); $('prog').textContent = '';
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; syncStrip(); disarmRerate(); $('prog').textContent = '';
     }
 
     async function pollStatus() {
@@ -440,7 +446,7 @@
       if (s.state === 'failed') { act('Failed: ' + s.why); return; }
       if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
       S.ready = true; S.part = s.part || '';
-      $('rer').disabled = false;
+      $('rer').disabled = false; $('stb').disabled = false;
       act('');
       $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
       showProg(s);
@@ -563,6 +569,7 @@
       h += '</table>';
       box.innerHTML = h;
       box.hidden = false;
+      fitRes();
     }
 
 
@@ -582,7 +589,7 @@
       disarmRerate();
       S.busy = true; S.done = false; S.names = false;
       act('Restarting the burst...');
-      $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true;
+      $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; syncStrip();
       $('cal').hidden = true;
       const r = await post('/api/pair/rerate', { k: S.k });
       if (r.error) { S.busy = false; act(r.error); return; }
@@ -611,15 +618,29 @@
       const ok = fr.filter(f => f[key] !== null && f[key] !== undefined).sort((a, b) => b[key] - a[key]);
       return new Map(ok.map((f, i) => [f.id, i]));
     }
+    // the Strip button shows its state (class on, aria-pressed); the page never scrolls: the fit table scrolls inside its
+    // own box, which gets the height left under the strip
+    function syncStrip() {
+      const on = !$('sstrip').hidden;
+      $('stb').classList.toggle('on', on); $('stb').setAttribute('aria-pressed', on ? 'true' : 'false');
+      fitRes();
+    }
+    function fitRes() {
+      const r = $('res');
+      if (r.hidden) { r.style.maxHeight = ''; return; }
+      const top = r.getBoundingClientRect().top + window.scrollY;
+      r.style.maxHeight = Math.max(120, window.innerHeight - top - 48) + 'px';
+    }
+    window.addEventListener('resize', fitRes);
     async function showStrip(force) {
       const box = $('sstrip'), lg = $('slg');
       if (!S.k) return;
-      if (!force && !box.hidden) { box.hidden = lg.hidden = true; return; }
+      if (!force && !box.hidden) { box.hidden = lg.hidden = true; syncStrip(); return; }
       const j = await (await fetch('/api/pair/strip?k=' + encodeURIComponent(S.k) + (S.names ? '&names=1' : ''))).json();
       if (j.error) { act(j.error); return; }
       const fr = j.frames;
       const fit = fr.filter(f => f.sharp !== null).length;
-      if (fit < 2) { box.hidden = lg.hidden = true; act('The strip needs a fit: rate a few more pairs.'); return; }
+      if (fit < 2) { box.hidden = lg.hidden = true; syncStrip(); act('The strip needs a fit: rate a few more pairs.'); return; }
       const rk = Object.fromEntries(ALGOS.map(a => [a.key, ranks(fr, a.key)]));
       const norm = Object.fromEntries(ALGOS.map(a => {
         const v = fr.map(f => f[a.key]).filter(x => x !== null && x !== undefined);
@@ -644,6 +665,7 @@
       box.innerHTML = h;
       lg.innerHTML = '<span title="Left to right: sharpest in the middle, the next ones alternately to its right and left. Frames without a fit are at the right end">Order: sharpest in the middle</span>' + ALGOS.map(a => `<span title="${esc(a.tip)}. The bar is normalised within the burst (min to max); a hollow marker means no score"><i style="background:${a.col}"></i>${a.name}</span>`).join('') + `<span title="Outlined red: the algorithm's rank differs from the fit's by ${RANK_GAP} or more">red: rank gap of ${RANK_GAP}+</span>`;
       box.hidden = lg.hidden = false;
+      syncStrip();
       box.querySelectorAll('.sc').forEach(c => {
         c.onclick = () => {
           const f = fr.find(x => x.id === c.dataset.f);
