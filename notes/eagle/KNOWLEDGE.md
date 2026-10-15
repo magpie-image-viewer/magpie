@@ -1176,6 +1176,9 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
 
 ## 6. Open questions
 
+- R5 Mark II sensor physics (sections 4, 5u-5aa): PARKED by the user on 2026-10-15. One-file summary:
+  `notes/eagle/R5M2-SENSOR.md`.
+
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
   test there); a clip of x_rel; refit W when new Pair Rating bursts arrive; why pool scaling is sub-linear.
 
