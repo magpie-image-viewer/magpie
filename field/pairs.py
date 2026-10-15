@@ -1742,9 +1742,9 @@ class Manager:
                 if sol['ok_scale'] and b.ok[i] and cnt[i] > 0:
                     u, se = float(sol['u'][i]), float(sol['se'][i])
                     r.update(
-                        px=2**u,
-                        lo=2 ** (u - 1.96 * se),
-                        hi=2 ** (u + 1.96 * se),
+                        px=2.0 ** max(-60.0, min(60.0, u)),
+                        lo=2.0 ** max(-60.0, min(60.0, u - 1.96 * se)),
+                        hi=2.0 ** max(-60.0, min(60.0, u + 1.96 * se)),
                         log2d=u,
                         se=se,
                         grade=[round(v, 3) for v in grade_probs(u, se)],
