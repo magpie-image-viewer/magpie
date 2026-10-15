@@ -193,7 +193,7 @@ The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_b
 | `af_mode` | What the camera recorded | What is drawn | Label |
 |---|---|---|---|
 | `single` | One AF area: the subject box of the tracking system. | The box. | `HEAD/EYE` for a square box (width and height within 2 %), else `BODY`. |
-| `multi` | Several AF areas: no subject was tracked. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
+| `multi` | Several AF areas: no subject was tracked. With a selected subject (T or AutoSubject) the frame is scored on its Subject Fusion zone, or on the tracked box when the subject has no mask; without one it has no score and the panel says why. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
 | `none` | No AF areas. | Nothing. | none (`NO AF`) |
 
 Box drawing (`drawFrame`):
@@ -443,7 +443,7 @@ Every level has a colour and a shape, so the levels can be told apart without co
 | no edge (`noedge`) | orange `#d9822b` | No 160 px tile of the box has enough crisp, coherent edges, while the noise could be measured. | Nothing in the box is sharp enough to measure: usually defocus, sometimes featureless plumage. |
 | beyond calibrated noise (`overnoise`) | grey `#b4bac4` | The box would be *no edge*, but the frame's measured noise is above the range the Fusion Score was fitted on (about 6.4 on the noise scale; the server sends the number). | No score: at this noise a missing edge may be the noise's doing, so the frame is not called soft. It ranks like *no edge* (last). A scored frame above that noise keeps its level and shows a small *extrapolated* note; its hover tip gives the measured noise and the limit. |
 | wrong part sharp (`wrongpart`) | pink `#ff6fb5` | A *sharp* or *likely* frame whose outline blur σ is ≥ 3.0 px from at least 50 edge points. | Missed focus target: something in the box is crisp (often a grass blade or leaf) but the bird's outline is soft. **Off by default** (user decision 2026-10-10): set `MAGPIE_WRONGPART=1` before starting the viewer to get this level; without it no frame has it, and the filter and the legend hide it. |
-| lost | grey `#8d8f96` | No single subject box (`af_mode` is `multi` or `none`). | The camera had no subject. No focus rating. |
+| lost | grey `#8d8f96` | No single subject box (`af_mode` is `multi` with no selected subject, or `none`). | The camera had no subject and none was selected. No focus rating. |
 | no data (`nodata`) | dark grey `#6b6d73` | A subject box, but the features could not be computed. | The box is too small (under 32 px, or under 128 px in either direction for the detail feature), or the noise could not be estimated. |
 
 The level purity figures come from 250 frames rated in the two anchor rounds (your own blind ratings). They are stored as a comment next to `LEVELS` in `field/focus_abs.py`. Motion blur is not separated from defocus: a motion-blurred bird usually lands in *unsure*.
