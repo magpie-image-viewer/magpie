@@ -55,6 +55,7 @@ Storage: picks.csv in the viewer state folder, append only, every row flushed an
 
 import csv
 import io
+import json
 import math
 import os
 import threading
@@ -143,6 +144,8 @@ NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated ma
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
 MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
+TOP_FILE = 'top_round.json'  # in a local export's burst folder: {"frames": [k, ...]}, frame indices; a round of direct frame against frame pairs
+TOP_NOTE = 'top'  # note column of a pick of that round
 PICK_COLS = ('time', 'burst', 'a', 'b', 'pick', 'crop', 'part', 'reg', 'ms', 'pipeline', 'note')
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
@@ -616,10 +619,34 @@ class Burst:
             set()
         )  # frames (indices) the user marked as motion: they stay in the fit, flagged in the table and the CSV
         self.hist = []  # per comp: (streak, last_grade) before it, for undo
+        self.top = []  # frames (indices) of the top-frames round: every pair of them is judged directly, whatever the finishing rule says (set_top)
 
     def set_ladder(self, ladder):
         """the anchors of the burst: items nf .. nf + len(ladder) - 1 with these disc diameters"""
         self.ladder = tuple(ladder)
+
+    def set_top(self, frames):
+        """the frames of the top-frames round (indices into the burst's frames; out of range or duplicate ones are dropped)"""
+        self.top = sorted({int(k) for k in frames if 0 <= int(k) < self.nf})
+
+    def is_top_pair(self, i, j):
+        """whether both items are frames of the top-frames round"""
+        return i != j and i in self.top and j in self.top
+
+    def top_pairs(self, held=()):
+        """the pairs (i, j), i < j, of the top-frames round with no direct judgement yet (pair_n, an undo took its count back)
+        and not in held (queued) -> list. Only registered frames count"""
+        out = []
+        for a, i in enumerate(self.top):
+            for j in self.top[a + 1 :]:
+                if self.ok[i] and self.ok[j] and not self.pair_n.get((i, j), 0) and (i, j) not in held:
+                    out.append((i, j))
+        return out
+
+    def top_left(self):
+        """(pairs of the round not yet judged, pairs of the round) -> (int, int)"""
+        m = sum(1 for a, i in enumerate(self.top) for j in self.top[a + 1 :] if self.ok[i] and self.ok[j])
+        return len(self.top_pairs()), m
 
     @property
     def pending(self):
@@ -701,13 +728,16 @@ class Burst:
             for i in range(self.nf)
         )
 
-    def note_grades(self):
+    def note_grades(self, top=False):
         """update the burst-stop streak after a judgement was added: judgements in a row that left every frame's most
-        likely grade as it was (the streak only counts while the scale is fixed)"""
+        likely grade as it was (the streak only counts while the scale is fixed). top: a judgement of the top-frames round,
+        which leaves the streak as it was (the round is a separate measurement: a finished burst is finished again when it
+        ends), the grades are noted"""
         self.hist.append((self.streak, self.last_grade))
         sol = self.solve()
         g = self.grades(sol)
-        self.streak = self.streak + 1 if sol['ok_scale'] and g == self.last_grade else 0
+        if not top:
+            self.streak = self.streak + 1 if sol['ok_scale'] and g == self.last_grade else 0
         self.last_grade = g
 
     def forget_grades(self):
@@ -743,7 +773,8 @@ class Burst:
         Then by expected information p (1 - p) of the current fit; None when every frame is finished or the burst is
         (burst_done()). One judgement per pair (MAX_PAIR); 5 % of the draws repeat an earlier pair (up to REPEAT_MAX); 20 %
         of the pairs hold an anchor; a pair of two items that both have K_MIN judgements is skipped when the fit puts
-        them under GAP_MIN logit apart (it would be a tie or a coin toss). held: the pairs (i, j) already queued: they
+        them under GAP_MIN logit apart (it would be a tie or a coin toss). Before all of that, the pairs of the top-frames
+        round (set_top) that have no direct judgement yet, in random order, a finished burst included. held: the pairs (i, j) already queued: they
         count as judged, and a pair sharing an item with them is weighted down (0.6 per shared item) so that the queue
         spreads over the frames"""
         used = {}
@@ -753,6 +784,9 @@ class Burst:
             used[k] = used.get(k, 0) + 1
             inq[i] = inq.get(i, 0) + 1
             inq[j] = inq.get(j, 0) + 1
+        top = self.top_pairs(set((min(i, j), max(i, j)) for i, j in held))
+        if top:  # the top-frames round comes first, before the calibration and whatever the finishing rule says
+            return top[int(rng.integers(len(top)))]
         cal = self.calib_state()
         if cal == 'pending':
             for d in CALIB_D:
@@ -1389,6 +1423,11 @@ class Manager:
             if b is not None and b.state != 'failed':
                 return b
             b = load_local(folder, key, label)
+            try:
+                with open(os.path.join(folder, TOP_FILE), encoding='utf-8') as f:
+                    b.set_top(json.load(f).get('frames') or [])
+            except (OSError, ValueError, AttributeError, TypeError):
+                pass  # no round for this burst
             self.bursts[key] = b
             self.by_sid[b.sid] = b
 
@@ -1436,7 +1475,7 @@ class Manager:
                 ok = ia is not None and ib is not None
             seq.append(ok)
             if ok:
-                self._add(b, ia, ib, r['pick'])
+                self._add(b, ia, ib, r["pick"], r.get("note") == TOP_NOTE)
 
     @staticmethod
     def _item(b, idx, name, ver):
@@ -1457,14 +1496,14 @@ class Manager:
             b.legacy[idx[key]] = d
         return idx[key]
 
-    def _add(self, b, i, j, pick):
+    def _add(self, b, i, j, pick, top=False):
         o = {'L': 1.0, 'R': 0.0, 'T': 0.5}[pick]
         b.comps.append((i, j, o, i))
         k = (min(i, j), max(i, j))
         b.pair_n[k] = b.pair_n.get(k, 0) + 1
         b.done_stack.append(len(b.comps) - 1)
         b.n_picks += 1
-        b.note_grades()
+        b.note_grades(top)
 
     def _drop(self, b, ci):
         i, j, _o, _l = b.comps.pop(ci)
@@ -1477,19 +1516,19 @@ class Manager:
         """put the pair (i left, j right) at the end of the queue and start its render"""
         tok = os.urandom(8).hex()
         fut = self.pool.submit(self._timed_render, b, i, j, rep)
-        b.queue.append(dict(token=tok, i=i, j=j, rep=rep, fut=fut, t0=time.perf_counter()))
+        b.queue.append(dict(token=tok, i=i, j=j, rep=rep, fut=fut, t0=time.perf_counter(), top=b.is_top_pair(i, j)))
         with self.lock:
             self.tokens[tok] = b
 
     def _fill(self, b):
         """top the queue up to QUEUE pairs (each chosen by the current fit, the queued ones held out); the pairs queued
         whose frames are all finished since are dropped first, the shown one stays"""
-        if len(b.queue) > 1 and b.calib_state() != 'pending':
+        if len(b.queue) > 1 and b.calib_state() != 'pending' and not b.top_pairs():
             sol, cnt = b.solve(), b.counts()
             live = [i for i in range(b.nf) if b.ok[i] and not b.frame_done(i, cnt, sol)]
             keep = [b.queue[0]]
             for p in b.queue[1:]:
-                if (p['i'] in live or p['j'] in live) and not b.burst_done():
+                if p['top'] or (p['i'] in live or p['j'] in live) and not b.burst_done():
                     keep.append(p)
                 else:
                     self.tokens.pop(p['token'], None)
@@ -1530,6 +1569,8 @@ class Manager:
                 finished=fin,
                 unregistered=sum(1 for o in b.ok if not o),
                 done=b.pending is None,
+                top_left=b.top_left()[0],
+                top_total=b.top_left()[1],
                 can_undo=bool(b.done_stack),
                 calib=b.calib_state(),
                 override=b.override,
@@ -1610,10 +1651,11 @@ class Manager:
                     part=b.part,
                     reg=f'{b.reg[i][0]},{b.reg[i][1]}/{b.reg[j][0]},{b.reg[j][1]}',
                     ms=int(ms),
+                    note=TOP_NOTE if p['top'] else '',
                     pipeline=VERSION,
                 )
             )
-            self._add(b, i, j, side)
+            self._add(b, i, j, side, p["top"])
             self.tokens.pop(token, None)
             b.queue.pop(0)
             self._fill(b)
