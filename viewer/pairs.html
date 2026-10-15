@@ -207,6 +207,101 @@
     .dim {
       color: var(--dim);
     }
+
+    #rer.arm {
+      border-color: #ffd84a;
+      color: #ffd84a;
+    }
+
+    /* the strip: the burst's frames, sharpest in the middle, then falling off both ways (the look of the viewer's filmstrip) */
+    #sstrip {
+      width: min(1400px, 98vw);
+      display: flex;
+      gap: 4px;
+      padding: 6px;
+      background: #151517;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #sstrip .sc {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 150px;
+      padding: 2px;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    #sstrip .sc.off {
+      border-color: #ff4a3d;
+    }
+
+    #sstrip .sc.nofit {
+      opacity: .6;
+    }
+
+    #sstrip .sc.sel {
+      background: #2a2a2e;
+    }
+
+    #sstrip .sc.gap {
+      margin-left: 14px;
+    }
+
+    #sstrip img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      background: #000;
+    }
+
+    #sstrip .sb {
+      position: relative;
+      height: 7px;
+      margin-top: 3px;
+      background: #1b1b1b;
+      border: 1px solid #2c2c30;
+    }
+
+    #sstrip .sb i {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+    }
+
+    #sstrip .sb.off {
+      outline: 1px solid #ff4a3d;
+    }
+
+    #sstrip .sb u {
+      position: absolute;
+      left: 2px;
+      top: 0;
+      width: 5px;
+      height: 5px;
+      border: 1px solid var(--dim);
+      border-radius: 50%;
+      text-decoration: none;
+    }
+
+    #slg {
+      width: min(1400px, 98vw);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    #slg i {
+      display: inline-block;
+      width: 10px;
+      height: 7px;
+      margin-right: 4px;
+    }
   </style>
 </head>
 
@@ -224,6 +319,10 @@
       <input id="zoom" type="range" min="1" max="3" step="0.25" value="1" style="width:90px;vertical-align:middle">
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
+    <button id="rer" disabled
+      title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it). No hotkey">Rerate</button>
+    <button id="stb"
+      title="Show or hide the strip of the burst's frames, sharpest in the middle, with the bars of the human fit and the viewer's scores (S). Showing it while you rate can bias later picks; it shows by itself when the burst is finished">Strip</button>
     <button id="resb"
       title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
     <button id="nmb"
@@ -257,11 +356,13 @@
         title="Rate this burst anyway: the calibration pairs showed no difference you could see between the base crop and a 4 to 6 px blur">Rate
         anyway</button>
     </div>
+    <div id="sstrip" hidden></div>
+    <div id="slg" hidden></div>
     <div id="res" hidden></div>
   </div>
   <script>
     const $ = id => document.getElementById(id);
-    const S = { set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
+    const S = { rerA: false, rerT: null, set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
     // the zoom of both crops (1x to 3x), kept in localStorage
     const ZMIN = 1, ZMAX = 3, ZSTEP = 0.25;
     let zoom = parseFloat(localStorage.getItem('pair.zoom'));
@@ -331,7 +432,7 @@
 
     function stopRating() {
       S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
-      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('prog').textContent = '';
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; disarmRerate(); $('prog').textContent = '';
     }
 
     async function pollStatus() {
@@ -339,6 +440,7 @@
       if (s.state === 'failed') { act('Failed: ' + s.why); return; }
       if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
       S.ready = true; S.part = s.part || '';
+      $('rer').disabled = false;
       act('');
       $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
       showProg(s);
@@ -376,6 +478,7 @@
         S.names = true;
         $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence or its judgement budget, or 10 judgements in a row changed no grade.';
         showRes(true);
+        showStrip(true);
         return;
       }
       S.token = r.token; S.busy = true;
@@ -401,6 +504,7 @@
       if (r.error) { S.busy = false; act(r.error); return; }
       show(r);
       if (!$('res').hidden) showRes(true);
+      if (!$('sstrip').hidden) showStrip(true);
     }
 
     // M arms the motion mark: the next 1 / 2 (or left / right arrow, or a click on a motion button) marks that frame of the
@@ -418,6 +522,7 @@
       if (r.error) { act(r.error); return; }
       act((side === 'L' ? 'Left' : 'Right') + (r.marked ? ' frame marked as motion.' : ' frame: motion mark removed.'));
       if (!$('res').hidden) showRes(true);
+      if (!$('sstrip').hidden) showStrip(true);
     }
 
     async function undo() {
@@ -429,6 +534,7 @@
       if (r.error) { S.busy = false; act(r.error); return; }
       show(r);
       if (!$('res').hidden) showRes(true);
+      if (!$('sstrip').hidden) showStrip(true);
     }
 
     function bandHTML(r, lim) {
@@ -459,6 +565,95 @@
       box.hidden = false;
     }
 
+
+    // Rerate: the first click arms the button for 4 s (the label changes), the second click restarts the burst: the server
+    // keeps the old picks in picks.csv as superseded rows, the queue starts from zero, the strip and the fit table clear
+    function disarmRerate() {
+      clearTimeout(S.rerT); S.rerA = false;
+      $('rer').classList.remove('arm'); $('rer').textContent = 'Rerate';
+    }
+    async function rerate() {
+      if (!S.ready || S.busy) return;
+      if (!S.rerA) {
+        S.rerA = true; $('rer').classList.add('arm'); $('rer').textContent = 'Click again to rerate';
+        S.rerT = setTimeout(disarmRerate, 4000);
+        return;
+      }
+      disarmRerate();
+      S.busy = true; S.done = false; S.names = false;
+      act('Restarting the burst...');
+      $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true;
+      $('cal').hidden = true;
+      const r = await post('/api/pair/rerate', { k: S.k });
+      if (r.error) { S.busy = false; act(r.error); return; }
+      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
+      show(r);
+    }
+
+    // The strip. Frames in centre-out order of the fit (the sharpest in the middle, the next ones alternately right and
+    // left), a bar per algorithm under each thumbnail, each bar normalised within the burst (min to max); a missing score is a
+    // hollow marker, never zero. A frame whose rank under an algorithm differs from its fit rank by RANK_GAP or more is outlined red.
+    const RANK_GAP = 3;
+    const ALGOS = [
+      { key: 'sharp', name: 'Fit', col: '#4c8dff', tip: 'the Bradley-Terry fit of your picks (minus log2 of the blur diameter)' },
+      { key: 'mg_p', name: 'Fusion Score', col: '#5fd38a', tip: 'the Fusion Score p(sharp) of the viewer' },
+      { key: 'bl_rel', name: 'Band Ladder', col: '#d8a24a', tip: 'Band Ladder, burst-relative (bl_rel)' },
+      { key: 'gd_rel', name: 'Green Detail', col: '#c27ae0', tip: 'Registered Green Detail, burst-relative (gd_rel)' },
+    ];
+    function centreOut(fr) {
+      const fit = fr.filter(f => f.sharp !== null).sort((a, b) => b.sharp - a.sharp);
+      const L = [], R = [];
+      fit.forEach((f, i) => { if (i === 0) return; (i % 2 ? R : L).push(f); });
+      return [...L.reverse(), ...(fit.length ? [fit[0]] : []), ...R, ...fr.filter(f => f.sharp === null)];
+    }
+    // rank (0 = sharpest) of every frame with a value under key, among those with one
+    function ranks(fr, key) {
+      const ok = fr.filter(f => f[key] !== null && f[key] !== undefined).sort((a, b) => b[key] - a[key]);
+      return new Map(ok.map((f, i) => [f.id, i]));
+    }
+    async function showStrip(force) {
+      const box = $('sstrip'), lg = $('slg');
+      if (!S.k) return;
+      if (!force && !box.hidden) { box.hidden = lg.hidden = true; return; }
+      const j = await (await fetch('/api/pair/strip?k=' + encodeURIComponent(S.k) + (S.names ? '&names=1' : ''))).json();
+      if (j.error) { act(j.error); return; }
+      const fr = j.frames;
+      const fit = fr.filter(f => f.sharp !== null).length;
+      if (fit < 2) { box.hidden = lg.hidden = true; act('The strip needs a fit: rate a few more pairs.'); return; }
+      const rk = Object.fromEntries(ALGOS.map(a => [a.key, ranks(fr, a.key)]));
+      const norm = Object.fromEntries(ALGOS.map(a => {
+        const v = fr.map(f => f[a.key]).filter(x => x !== null && x !== undefined);
+        return [a.key, [Math.min(...v), Math.max(...v)]];
+      }));
+      const off = (f, k) => k !== 'sharp' && rk[k].has(f.id) && rk.sharp.has(f.id) && Math.abs(rk[k].get(f.id) - rk.sharp.get(f.id)) >= RANK_GAP;
+      let h = '', gap = false;
+      for (const f of centreOut(fr)) {
+        const bad = ALGOS.some(a => off(f, a.key));
+        const nofit = f.sharp === null;
+        const cls = 'sc' + (bad ? ' off' : '') + (nofit ? ' nofit' : '') + (nofit && !gap ? ' gap' : '');
+        if (nofit) gap = true;
+        h += `<div class="${cls}" data-f="${esc(f.id)}" title="${esc(f.name || 'frame ' + f.id)}: click for its numbers${bad ? '. Red outline: an algorithm ranks it ' + RANK_GAP + ' or more places away from the fit' : ''}${nofit ? '. No fit yet (not registered or not judged)' : ''}"><img src="/api/pair/thumb?k=${encodeURIComponent(S.k)}&f=${encodeURIComponent(f.id)}" alt="" onerror="this.style.visibility='hidden'">`;
+        for (const a of ALGOS) {
+          const v = f[a.key], [lo, hi] = norm[a.key];
+          const t = `${a.name}: ${v === null || v === undefined ? 'no score' : v.toFixed(3) + (rk[a.key].has(f.id) ? ', rank ' + (rk[a.key].get(f.id) + 1) + ' of ' + rk[a.key].size : '')}${off(f, a.key) ? ' (' + RANK_GAP + ' or more places from the fit)' : ''}`;
+          if (v === null || v === undefined) h += `<div class="sb" title="${esc(t)}"><u></u></div>`;
+          else h += `<div class="sb${off(f, a.key) ? ' off' : ''}" title="${esc(t)}"><i style="width:${hi > lo ? Math.max(3, (v - lo) / (hi - lo) * 100) : 50}%;background:${a.col}"></i></div>`;
+        }
+        h += '</div>';
+      }
+      box.innerHTML = h;
+      lg.innerHTML = '<span title="Left to right: sharpest in the middle, the next ones alternately to its right and left. Frames without a fit are at the right end">Order: sharpest in the middle</span>' + ALGOS.map(a => `<span title="${esc(a.tip)}. The bar is normalised within the burst (min to max); a hollow marker means no score"><i style="background:${a.col}"></i>${a.name}</span>`).join('') + `<span title="Outlined red: the algorithm's rank differs from the fit's by ${RANK_GAP} or more">red: rank gap of ${RANK_GAP}+</span>`;
+      box.hidden = lg.hidden = false;
+      box.querySelectorAll('.sc').forEach(c => {
+        c.onclick = () => {
+          const f = fr.find(x => x.id === c.dataset.f);
+          box.querySelectorAll('.sc').forEach(x => x.classList.toggle('sel', x === c));
+          const n = v => v === null || v === undefined ? 'none' : v.toFixed(3);
+          act(`${f.name || 'frame ' + f.id}: ${f.n} judgements, fit ${f.px === null ? 'none' : f.px.toFixed(2) + ' px'}, Fusion ${n(f.mg_p)}, Band Ladder ${n(f.bl_rel)}, Green Detail ${n(f.gd_rel)}`);
+        };
+      });
+    }
+
     async function calAct(what) {
       if (!S.ready || S.busy) return;
       S.busy = true;
@@ -476,6 +671,8 @@
     $('nextb').onclick = nextBurst;
     $('undo').onclick = undo;
     $('resb').onclick = () => showRes(false);
+    $('stb').onclick = () => showStrip(false);
+    $('rer').onclick = rerate;
     $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
     $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
     $('zoom').oninput = () => setZoom(parseFloat($('zoom').value));
@@ -500,6 +697,7 @@
       else if (k === '-' || k === '_') setZoom(zoom - ZSTEP);
       else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
       else if (k === 'r' || k === 'R') showRes(false);
+      else if (k === 's' || k === 'S') showStrip(false);
       else if (k === 'n' || k === 'N') $('nmb').click();
       else if (k === 'e' || k === 'E') $('csv').click();
       else if (k === 'b' || k === 'B') nextBurst();

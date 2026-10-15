@@ -143,6 +143,7 @@ SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling 
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
+RERATE = 'rerate'  # a row of picks.csv that restarts a burst: every judgement row of the burst before it is superseded (kept in the file, ignored by replay and by judged()); motion marks stay
 MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
 TOP_FILE = 'top_round.json'  # in a local export's burst folder: {"frames": [k, ...]}, frame indices; a round of direct frame against frame pairs
 TOP_NOTE = 'top'  # note column of a pick of that round
@@ -1346,6 +1347,9 @@ class Manager:
             for r in self.rows:
                 if r.get('burst') != key or r.get('pick') in MARKS or r.get('pick') == MOTION:
                     continue
+                if r.get('pick') == RERATE:  # the judgements before a restart are superseded
+                    n = 0
+                    continue
                 n = max(0, n - 1) if r.get('pick') == 'undo' else n + 1
         return n
 
@@ -1451,17 +1455,24 @@ class Manager:
           keep their frame-against-frame picks as they are (a frame is one strength in the fit, whichever version judged
           it), and their anchors become legacy anchor items 'anchor:<D>@legacy' of their own: known D, their own strengths,
           never paired again, and one common base blur D0 of their own in the scale fit (anchor_scale_d0)
-        An undo drops the last pick of the file, whether it was replayed or not."""
+        An undo drops the last pick of the file, whether it was replayed or not.
+        - the rows before the burst's last 'rerate' row are superseded: their judgements and undos are skipped (their motion
+          marks still count)"""
         idx = {nm: i for i, nm in enumerate(b.items)}
         seq = []  # per pick row of the burst: whether it was replayed
-        for r in self.rows:
-            if r.get('burst') != b.key or r.get('pick') in MARKS:
+        last_re = max(
+            (n for n, r in enumerate(self.rows) if r.get('burst') == b.key and r.get('pick') == RERATE), default=-1
+        )
+        for n, r in enumerate(self.rows):
+            if r.get('burst') != b.key or r.get('pick') in MARKS or r.get('pick') == RERATE:
                 continue
             if (
                 r['pick'] == MOTION
             ):  # a frame's motion mark, kept whatever the pipeline version: the last row of a frame wins
                 if r.get('a') in b.names:
                     (b.motion.add if r.get('note') == 'motion' else b.motion.discard)(b.names.index(r['a']))
+                continue
+            if n < last_re:  # superseded by a restart
                 continue
             if r['pick'] == 'undo':
                 if seq and seq.pop():
@@ -1720,6 +1731,62 @@ class Manager:
             self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0))
             self._fill(b)
         return self.next(sid)
+
+    def rerate(self, sid):
+        """restart the burst: a row 'rerate' is appended (the earlier judgement rows stay in the file as superseded rows,
+        replay and judged() ignore them), the judgements, the streak, the calibration state and the queue are thrown away,
+        the pairs start again from the calibration pairs. Motion marks stay. Returns the first pair (as next) or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            self._append(
+                dict(
+                    time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
+                    burst=b.key,
+                    pick=RERATE,
+                    pipeline=VERSION,
+                )
+            )
+            for p in b.queue:
+                self.tokens.pop(p['token'], None)
+            b.queue = []
+            b.comps, b.done_stack, b.hist, b.pair_n = [], [], [], {}
+            b.n_picks, b.streak, b.last_grade = 0, 0, None
+            b.override = b.skipped = False
+            self._fill(b)
+        return self.next(sid)
+
+    def strip(self, sid, names=False):
+        """the frames of the burst for the page's strip: per frame id, n (judgements), px (the fit's blur, None before the
+        fit has it), sharp (minus its log2 D: larger is sharper, None when no px), path (server side only, the caller drops
+        it; the name only with names), in capture order. Returns dict(frames) or an error dict"""
+        f = self.fit(sid, names)
+        if 'error' in f:
+            return f
+        b = self.get(sid)
+        out = []
+        for i, r in enumerate(f['frames']):
+            e = dict(id=r['id'], n=r['n'], px=r.get('px'), sharp=-r['log2d'] if 'log2d' in r else None, path=b.paths[i])
+            if names:
+                e['name'] = r['name']
+            out.append(e)
+        return dict(frames=out)
+
+    def thumb(self, sid, fid, w=160):
+        """PNG of the cached crop of the frame with the opaque id fid, scaled to w px wide, or None (unknown id, a frame
+        without a picture)"""
+        from PIL import Image
+
+        b = self.get(sid)
+        if b is None or b.state != 'ready' or fid not in b.fid:
+            return None
+        i = b.fid.index(fid)
+        if i >= len(b.pix) or b.pix[i] is None:
+            return None
+        buf = io.BytesIO()
+        Image.fromarray(b.pix[i]).resize((w, w), Image.BILINEAR).save(buf, 'PNG', compress_level=1)
+        return buf.getvalue()
 
     def fit(self, sid, names=False):
         """the fit of a burst: per frame the judgement count, strength, log2 D with its se, px with a 95 % band, the
