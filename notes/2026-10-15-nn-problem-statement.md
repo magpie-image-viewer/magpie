@@ -78,6 +78,25 @@ Pairwise accuracy on the owner's picks. All three scorers below are within noise
 - Lesson: the network finds the best frame about as well as the hand-built scorers, but is weak at ordering the ordinary
   frames of a stack, which is where the owner's picks live.
 
+### 2.5 Diagnosis of run 1 and run 2 on the high-ISO picks (2026-10-15, `notes/2026-10-15-model-improve.md`)
+
+Human picks, series bootstrap 95 % CI, 12 series (773 decided pairs, 159 top-round); all pairs | top pairs.
+
+- Band Ladder 0.924 [0.900, 0.948] | 0.918. Green Detail 0.750 | 0.899. NN run 2 0.675 [0.636, 0.709] | 0.874.
+- NN run 1 0.400 | 0.629: below chance in every series (Spearman -0.18 to -0.78). It reads noise as detail.
+- Run 2 sits on a flat floor on the shoulders of the stack: `mu` is about 3.0 (about 8 px, the top of its trained range)
+  with scatter of about 0.05 on every frame except the 3 nearest the peak. It finds the best frame but orders shoulder pairs
+  like a coin flip. Accuracy 0.59-0.68 when the owner's rating gap is below 3, 0.77 above 3; Band Ladder is 0.83 below 1
+  and 0.99 above 3. Only 44 real training tiles exist at ISO 51200.
+- The run 2 residual does not track brightness, noise or frame index.
+- Re-reading the saved run 2 cell maps (no retraining, **optimistic**: the readings were chosen after seeing the same
+  picks): 25th percentile of `mu` 0.746 | 0.893; negated mean of the sd head 0.780 | 0.679; 25th percentile of `mu` plus
+  negated sd head, z-scored per series, 0.821 [0.791, 0.854] | 0.918. Equal-weight Band Ladder + that reading 0.878 | 0.925
+  (worse than Band Ladder alone on all pairs). No fitted fusion was run.
+- Interpretation (**guess**): the training label range tops out near 24 px and the shoulder frames of a stack are
+  beyond or at that edge with little informative detail left, so the network has no gradient to order them. Pair-based
+  training and a wider label range should help most.
+
 ## 3. Ground truth and data (where it lives, what it means)
 
 **Only the owner's own picks are human ground truth.** Everything labelled by Claude agents (blind raters, band-pass
@@ -90,8 +109,7 @@ curves, "physical" labels) is an agent label and says so. Never mix the two with
   **focus stack**: the focus distance moves through the subject, so most series have a sharpness curve with a distinct
   peak over a few frames. Frame index inside a series = file number minus (6178 + 30 k). All 690 frames use multi-point AF
   (no single AF box).
-- Series S00-S12 are rated; S13 onward are not (picks exist for some but there are no machine features for them; check
-  the pairs file). The RAW files live on an external SSD and are read only; they are **not** in the export (about
+- Picks cover 20 of the 23 series (S18 none, S14 and S22 almost none); machine features exist for S00-S11 only. The RAW files live on an external SSD and are read only; they are **not** in the export (about
   45 MB each).
 - The owner rated these on **square 480x480 px crops** (registered across the burst so the crops show the same scene
   area; shifts in `reg`), through the Pair Rating page: two crops side by side, "which is sharper?" answer L, R or T
@@ -110,12 +128,24 @@ curves, "physical" labels) is an agent label and says so. Never mix the two with
 
 ### 3.2 The training-data export (built for this effort)
 
-A self-contained package is being assembled in `<magpie-data>/_scratch/nn-train-export/` (about 0.4 GB so far; its own
-`README.md` is authoritative on the final format and on the recommended split when it is finished): `pairs.csv`
-(`series,a,b,label,weight,top,n_votes,conflict,iso`; `label` 1.0 = `a` sharper, 0.0 = `b` sharper, 0.5 = tie; one row per
-frame pair with the votes aggregated; 1669 rows now), `series.json` (frame names, ok flags, ISO per series), `crops/sNN.npz`
-(the 480 px display crops, same as 3.1) and `planes/` (RAW green planes, still being written). If a field is missing there,
-ask the owner; do not guess.
+The package is finished: `<magpie-data>/_scratch/nn-train-export/` (534 MB). Read its `README.md` first (provenance, split,
+protocol, what not to do); `loader.py` loads it (tested: 1669 pairs, 23 series). Builder:
+`<magpie>/analysis-scripts/hiiso_rank/10_export_training.py`, picks parser `picks_util.py` (undo handled, last verdict of a
+pair wins).
+
+- `pairs.csv`: `series,a,b,label,weight,top,n_votes,conflict,iso`, 1669 judged pairs (159 top-round, 15 with conflicting
+  verdicts). `a`, `b` are image indices in a series: 0-29 frames, 30-35 synthetic blur anchors (the sharpest frame blurred
+  with discs of 1.5, 2.1, 3.0, 4.2, 6.0, 8.5 px; images only in `crops`, no RAW planes). `label` 1 = `a` sharper, 0 = `b`
+  sharper, 0.5 = tie; `weight` 1 for decided pairs, 0.5 for ties.
+- `series.json`: ISO, frame names, per-frame ok flag, noise line (a, b) and registration shift.
+- `crops/sNN.npz`: `pix` (36, 480, 480, 3) uint8 rendered crops (what the owner looked at), `ok`, `noise`.
+- `planes/sNN.npz`: `g1`, `g2` (30, 271, 271) uint16, the two green Bayer planes of the same square plus a 32 sensor px
+  margin (the rated square is the central about 240 x 240 plane px), black level removed. This is the network input of
+  the earlier runs. 672 frames exported with no error.
+- Not in the package: the earlier field Pair Rating set P (46 bursts, 2768 pick rows); its crops exist only in the owner's
+  state folder and need a separate rebuild from RAW.
+- Coverage: picks exist for 20 of the 23 series (S18 has none; S14 and S22 have almost none). Cached machine features
+  exist only for S00-S11, so all scorer comparisons in this note use those 12 series.
 
 Important mismatch to know about: the owner **judged the display crops** (rendered RGB, 480 px), while the earlier networks
 read the **RAW green planes** (noise-normalised). Pairs and crops line up in the export, so either input can be tried, but
@@ -189,7 +219,7 @@ at least 12-24 GB is assumed; ask the owner). Targets:
 
 ### 5.3 Ideas that are worth testing (all **guesses**, ordered by my belief, most promising first)
 
-1. **Train on the owner's pairs directly** (Bradley-Terry / Davidson-ties logistic loss on score_a - score_b, weight =
+1. **Train on the owner's pairs directly** (the diagnosis above ranks this first; the sparrow's estimate is the largest expected gain) (Bradley-Terry / Davidson-ties logistic loss on score_a - score_b, weight =
    votes, ties as 0.5). The synthetic-blur runs ranked the wrong thing; the pairs are the target itself. Start from the
    run 2 weights (`best.pt` under `<magpie-data>/_scratch/nn-design/run2/`) and fine-tune, and also train from scratch.
 2. **Noise-aware inputs**: ISO or (a, b) as an extra channel, per-ISO-band normalisation, FiLM conditioning.
@@ -201,7 +231,8 @@ at least 12-24 GB is assumed; ask the owner). Targets:
 5. **Hard-pair mining** near the peak of each stack, where the top-round pairs are, and weighting by vote count.
 6. **Burst-relative inputs**: the frame together with the burst's median or best frame (the model scores the difference).
    The earlier note judged a true pair network as risky because it needs registration and gives no per-frame number.
-7. Tile-level training with inverse-variance pooling as before (architecture A), with the new loss.
+7. Extend the synthetic D range beyond 24 px and add shoulder ranking pairs (the run 2 floor, section 2.5).
+8. Tile-level training with inverse-variance pooling as before (architecture A), with the new loss.
 
 ### 5.4 What not to do
 
