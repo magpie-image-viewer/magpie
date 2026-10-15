@@ -796,6 +796,82 @@ transfer). Outputs in `$MAGPIE_DATA/_scratch/gemini5-shots/`; derived data for G
   (m 540): the a step is not yet a stable number.
 - Bug-2 pool key: DPRAW must be in the key for b (x 1.9-2.0) and also for a (x 1.03-1.04).
 - U = 5 vs fixed gain at 51200: decided for fixed gain by the 51200 lit flat above (a ratio 1.091 vs 1.071).
+- Scope (user, 2026-10-15): Dual Pixel RAW physics is dropped. What the project keeps: DPRAW frames have b x 1.9-2.0
+  and a x 1.03-1.04, so DPRAW belongs in the noise pool key; b per frame from the Dark Strip already covers b.
+
+## Series 1: exposure series, ISO 6400, f/4, mechanical (R52_8350..8400, 51 frames)
+
+- Lossless, DPRAW Off, lit flat, 3 frames per speed. Pass A (8350-8361): 1/500-1/250. Pass B (8362-8400): 1/4000-1/250
+  in third stops. The light was about 7.9x brighter in pass B (pass B / pass A at the common speeds 7.80-7.97).
+- Prototype `notes/eagle/proto/2026-10-15-series1-linearity.py` (image b = strip b x 0.90; strip b 1157-1167 DN^2 in
+  every frame). Outputs `$MAGPIE_DATA/_scratch/series1/series1_frames.csv`, `series1_tiles.csv`.
+- Linearity of the mean (pass B, central half, 13 speeds, m 252-3472 DN):
+  - Ratio per third stop: 1.219-1.245 at 1/4000-1/1600, 1.250-1.262 at 1/1250-1/250 (exact third 1.2599).
+  - Against exact third-stop times, ln m vs ln t: gamma 0.948 (all), 0.988 (1/1000-1/250). The fast speeds give more
+    exposure than nominal.
+  - Model m = c (t + t0)^gamma (t0 = shutter offset): best gamma 1.010-1.015, t0 55-59 us, rms 0.38-0.40 %.
+    gamma 1.000: t0 47 us, rms 0.55 %; gamma 1.042 (Gemini): rms 0.79 %, chi2 2227 vs 52 (dof 11).
+  - So gamma 1.042 is refuted. gamma between 1.00 and 1.02 cannot be told apart from shutter timing errors with
+    this series.
+- a(m), pass B, all tiles (m 193-3488 DN): a 17.01 (m 237) to 17.82 (m 2857), +1.37 % per doubling, steady over
+  the range. G1 is 1.5-3 % above G2.
+  - Across exposure at a fixed tile: +1.40 % per doubling. Across tiles inside one pair: -1.04 % per doubling (the
+    low-m tiles are the vignetted outer tiles, so location and m are mixed there).
+  - Texture term (scene residue from a sub-pixel shift): coefficient -0.38 on tex x m, the wrong sign for scene
+    residue. Scene residue is not the cause.
+  - A superlinear response with gamma 1.020 would give +1.4 % per doubling, so a mild superlinearity is still
+    consistent with both the mean and the a slope here. Gemini's +2.8 % basis came from session 5 (m 1277-2413).
+- To separate gamma from the shutter: series 2 (proposed) at long mechanical times, where a 59 us offset is under
+  0.4 %: ISO 6400, f/4, 1/60-1/4 s (or 1/125-1/8), dimmer light so that the longest time stays near 4000 DN, 3 frames
+  per third stop. Kill superlinearity if the slope is 1.000 +- 0.003 there.
+
+## Series 2: long exposures, ISO 6400, f/4, mechanical (R52_8401..8433, 33 frames)
+
+- Lossless, DPRAW Off, lit flat dimmed by folded paper (some unevenness in the field, the same in every frame), 3
+  frames per third stop, 1/4 s down to 1/40 s in that order (about 28 s in all). m 176-1867 DN, central half.
+- Same prototype with `SERIES="8401 8433 8400" TAG=series2`; outputs `series2_frames.csv`, `series2_tiles.csv`.
+- Strip b rises with exposure time: 1158-1162 DN^2 at 1/40, 1183-1191 at 1/4 (+2.6 %; subtracted per frame).
+- Linearity against exact third-stop times (a 59 us shutter offset is under 0.25 % here):
+  - Per-third ratios 1.249-1.275 (exact 1.2599).
+  - gamma 1.0094 +- 0.0021 (fit), frame bootstrap 95 % [1.0059, 1.0133]; 1.0072 without 1/4 s.
+  - Dark offset sensitivity: gamma moves 0.006 per 3 DN of image dark offset. At ISO 6400 mechanical the image dark
+    level sits about 0.1 DN above the file black (session 1 cap-on: strip 2.9 DN below black, image 3.0 DN above the
+    strip; another session, inferred to hold here), so the offset error is about +-1 DN, +-0.002 in gamma.
+  - gamma 1.042 (Gemini): rms 1.32 % vs 0.46 % for the free fit. Refuted.
+  - The kill rule (1.000 +- 0.003) is not met either: gamma is 1.006-1.013. Not separated from lamp drift: both series
+    ran from the longest to the shortest time, and a lamp that dims by about 2 % over 28 s gives the same slope.
+- a(m), all tiles: 16.77 (m 185) to 17.68 (m 1803), +1.58 % per doubling; at a fixed tile +1.61 %. Across tiles
+  inside one pair +0.13 % (series 1: -1.04 %; the field differs). Texture term negative again (-0.43).
+- What the two numbers say together (derived): for y = f(x) the a slope per doubling is about (s - 1) ln 2 plus a
+  curvature term, s = d ln f / d ln x. gamma 1.009 gives +0.6 % per doubling; the measured +1.6 % needs gamma 1.023.
+  So a response non-linearity explains at most about 40 % of the a rise, and less if part of gamma is lamp drift.
+- Next: done as series 3-4 and the cap-on frames (next section).
+
+## Series 3-4 and cap-on: lamp drift separated (R52_8434..8502, 69 frames)
+
+- Same set-up as series 2, shot about 15 minutes later (lamp about 10 % dimmer). Series 3 (8434-8466): 1/40 -> 1/4 s;
+  series 4 (8467-8496): 1/5 -> 1/40 s, straight after. Cap-on: 8497-8499 at 1/40 s, 8500-8502 at 1/4 s.
+- Copied with series 1-2 to the SSD folder `2026-October-15-linearity` (R52_8350..8502, 153 files, checksums
+  verified).
+- Prototype `notes/eagle/proto/2026-10-15-series-joint.py` (needs the series2/3/4 frame tables of
+  `2026-10-15-series1-linearity.py`); output `series_joint_frames.csv`.
+- Dark offset of the image area (central half, cap-on): +0.55 DN at 1/40 s, -0.99 DN at 1/4 s (frame scatter about
+  +-0.7 DN). Negligible: it moves gamma by 0.002.
+- Joint fit ln(m - delta) = gamma ln t + c_block + drift x time, exact third-stop times:
+  - Series 3 + 4 (up then down, so drift and gamma separate): gamma 1.0135 +- 0.0011 (linear drift), 1.0140 +-
+    0.0047 (quadratic drift). Lamp drift +0.020 % per s (brightening, about 0.8 % over the block).
+  - Series 2 alone cannot separate drift from gamma (0.97 +- 0.015 with a drift term).
+  - Series 4 / series 3 at the same speed: 0.997-1.004 at 1/5-1/20 s; 1.012 and 1.021 at 1/30 and 1/40 s (the
+    darkest frames, m about 200, and the end of the block).
+- Verdict on linearity: the mean response is slightly superlinear, gamma about 1.013 over m 160-1650 DN, unless the
+  mechanical shutter's slow times deviate from exact third stops by a matching 3 % over 1/40-1/4 s (not excluded by
+  this design; an electronic-shutter sweep or a light-level sweep at fixed time would separate them). Gemini's 1.042
+  is refuted; the kill rule (1.000 +- 0.003) is not met.
+- a at a fixed tile: +1.72 % (series 3) and +1.92 % (series 4) per doubling. gamma 1.0135 predicts +0.93 %. So the
+  response non-linearity explains about half of the a rise; the other half (about +0.8-1.0 % per doubling) has no
+  identified cause. Texture term negative in all four series: not scene residue.
+- For the noise model: over a 16x range of m, a changes by about 6-7 %. var = a m + b with one a per ISO is off by
+  up to about 3 % at the ends of the range when a is fitted mid-range.
 
 ## Files
 

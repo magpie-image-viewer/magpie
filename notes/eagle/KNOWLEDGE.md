@@ -1127,6 +1127,53 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
 - numpy `np.round` rounds half to even: with exactly rational gains it fakes a 0.5 cycles-per-code comb. Use
   floor(x + 0.5) in comb simulations.
 
+## 5aa. Gemini round 5, checks (eagle 2026-10-15; `notes/eagle/2026-10-15-gemini-high-iso-review-5.md`)
+
+- Pooling, P >= 6400 (**human**, 367 pairs, 15 bursts), all / split / consensus: full 0.722 / 0.561 / 0.889; tile
+  median 0.770 / 0.644 / 0.900; top8 (mean of the frame's 8 largest burst-relative r) 0.794 / 0.676 / 0.917; Rule 2
+  (full if H > 0.65 or C >= 0.75, else top8; H = top-4 share of max(T, 0)) 0.781 / 0.676 / 0.889. Burst bootstrap
+  minus full: tmed +0.048 [+0.019, +0.081], top8 +0.072 [+0.014, +0.166], Rule 2 +0.059 [+0.004, +0.158]. P is the
+  discovery set.
+- Same readings on the ladders (**physical, agent-made**, labels A, 12800-25600, both |c| < 10, 446 pairs), zone 576
+  / 288: full 0.901 / 0.868, tmed 0.726 / 0.682, top8 0.854 / 0.857, Rule 2 0.899 / 0.874. Near-focus C median
+  0.47-0.50 (flat tiles tie), C < 0.75 in 74-83 %; Gemini's "C = 0.625 always" is false (5-9 %).
+- Octave noise shape at 51200: Gemini's true ACF (lag-1 0.034 / 0.033, diagonal 0.020, lag-2 x 0.0036, y 0.0071,
+  (2,2) 0.0016) gives octave gain / white 0.983, 1.117, 1.201, 1.230, 1.238 (octaves 0-4); pure-noise R10 =
+  (E1 / E0) / (g1 / g0) predicted 1.137, measured 1.140-1.146 on |c| > 40 ladder frames (n 104). At 6400-25600
+  pure-noise R10 is 1.024-1.037 (p90 1.07-1.20). Mild defocus (|c| 10-20) R10: 2.1-2.4 (6400), 1.4-1.5 (12800),
+  1.19-1.25 (25600), 1.17-1.19 (51200). A residual-signal cut needs a per-ISO noise reference.
+- Comb: g = 12/11 gives 0.333 cycles per code for U = 4, 8 and 16; the comb fixes g, not U.
+- R5 Mark II 51200 / 25600, f/4 mechanical lossless: strip b x 3.68 (G1 and G2; n 4 / 15). a about x 1.84-1.89 (a at
+  different m). A pure x2 push gives 4.00; the step is about 1.9 (inference).
+- Post-gain read variance s b (sizes): about 100 DN^2 (12800 mech.), 700 (25600 mech.), 1800 (25600 el.), 9000
+  (51200 mech.), 20000 (51200 el.). It grows x 7 and x 13 per stop, faster than b; rounding, dither or a filter cannot
+  supply it. Source open.
+- ISO 51200 lossless ladder noise: b 115657 DN^2, a 132.5 (D4); b is 42 % of the variance at m 1191.
+- Electronic 25600 lossless frames have the same comb as mechanical (0.245 / 0.312) and no 0.25-cycle peak: not
+  12-bit codes stored x 4 (inferred from the comb; residue count not done).
+- Dark Strip vertical lag-2 (y2 0.006-0.012) appears only in C-RAW strips; lossless strips (R5 Mark II 5000, R1
+  51200) do not show it.
+- Series 1 (ISO 6400, f/4, mechanical, lossless, 1/4000-1/250 s, 13 third stops, m 252-3472 DN): fast mechanical
+  speeds give more exposure than nominal (per-third ratio 1.22-1.245 at 1/4000-1/1600, 1.25-1.26 at 1/1250-1/250).
+  m = c (t + t0)^gamma fits best at gamma 1.010-1.015, t0 55-59 us; gamma 1.042 refuted (chi2 2227 vs 52). a rises
+  +1.4 % per doubling (17.01 at m 237 to 17.82 at m 2857, image b = strip x 0.90), same at a fixed tile; texture
+  term has the wrong sign, so scene residue is not the cause. Do not use nominal mechanical times below 1/1250 s as
+  exact exposure ratios.
+- Series 2 (ISO 6400, f/4, mechanical, 1/4-1/40 s, 11 third stops, m 176-1867 DN, longest first): gamma 1.009
+  [1.006, 1.013] against exact third-stop times; 0.006 per 3 DN of dark offset (offset about 0 +- 1 DN at 6400
+  mechanical, from another session). Lamp drift not excluded (both series ran longest first). a +1.6 % per doubling
+  (16.77 at m 185 to 17.68 at m 1803), the same at a fixed tile. A response with gamma 1.009 gives only +0.6 %, so
+  non-linearity explains at most about 40 % of the a rise. Strip b rises 2.6 % from 1/40 to 1/4 s.
+- Series 3-4 + cap-on (R52_8434..8502; up then down sweep, 1/40-1/4 s): lamp drift separated, gamma 1.0135 +-
+  0.0011 (linear drift; 1.014 +- 0.005 quadratic); dark offset of the image -1.0 to +0.6 DN (negligible). The mean
+  response is slightly superlinear (or the slow mechanical times deviate by about 3 % over 1/40-1/4 s; not
+  separated). gamma 1.0135 explains +0.9 % of the +1.7-1.9 % per doubling rise of a; the rest has no known cause.
+  Raw files: SSD folder `2026-October-15-linearity` (R52_8350..8502).
+- Scope: Dual Pixel RAW physics dropped by the user (2026-10-15). Keep DPRAW in the noise pool key only.
+- Unsourced Gemini physics, untested: DPRAW conversion gain +3.8 % from FD overlap capacitance (its own shared-FD
+  architecture predicts b x 1.0, not 1.96); electronic shutter as a 3/5 CDS window; a superlinear ADC ramp (gamma
+  1.042) for the a(m) rise; a horizontal DIGIC filter for x1 > y1; absorption depth for R > G > B.
+
 ## 6. Open questions
 
 - Registered Green Detail (5r, 5s): adopted. Open: chained frame-to-frame registration for long bursts (spec 2.5, kill
