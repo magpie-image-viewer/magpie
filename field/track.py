@@ -1939,14 +1939,16 @@ ROW_KEYS = (
 # so af_viewer's FRAME_MEAS key and TRACKS check use the whole tuple
 
 
-def measure(path, jpg, row, box):
+def measure(path, jpg, row, box, row_out=None):
     """the AF analysis of the cpp box backend on box instead of the AF box: the library's box features of the JPEG (the
     Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Detail, RAW Edge Width), the box-only p
     of the box the score reads (cppmodel.scoring_box) and the merged P(sharp) with its level (field/merged.py). row: the
     frame's stored row (iso, Model). Display only: nothing is stored.
     -> dict(box, lib_p, lib_level, p, level, model, fa_sn (JPEG noise), rb_sn (RAW noise), raw_gate, raw_why, blur, ms) or dict(box, error). blur: the Blur
     Meter of the box (blurmeter.row_cols: blur_px, blur_dir, blur_lvl, ..., rated on the crop the sharpness decodes; None
-    when it failed), so the page's motion-blur row reads the zone the focus measure rates"""
+    when it failed), so the page's motion-blur row reads the zone the focus measure rates. row_out: a dict, or None; a dict is
+    filled with the measured row's own columns (the library's box features, the RAW readings and the frame's noise line: what
+    rawgate.score_frames reads; not the columns copied from row), so that a caller can score the box as the frame's box"""
     from field import blurmeter, boxbackend, cppmodel, merged, rawgate, sharp
 
     t0 = time.perf_counter()
@@ -1997,6 +1999,8 @@ def measure(path, jpg, row, box):
         if rf:
             r.update(lum_r2post=rf['lum_r2post'], lum_z2_log10=rf['lum_z2_log10'])
     t3 = time.perf_counter()
+    if row_out is not None:
+        row_out.update({k: v for k, v in r.items() if k not in ROW_KEYS})
     lp, lb, tile, sn = (
         cppmodel.scoring_box(r) if cppmodel.has_features(r) else (float('nan'), 'nodata', float('nan'), float('nan'))
     )
@@ -2031,6 +2035,19 @@ def measure(path, jpg, row, box):
     return out
 
 
+def json_row(r):
+    """the columns of a measured row that JSON holds: numbers (a non-finite one as None), strings and booleans, no arrays or objects"""
+    out = {}
+    for k, v in r.items():
+        if isinstance(v, (bool, str)):
+            out[k] = v
+        elif isinstance(v, (int, float, np.integer, np.floating)):
+            out[k] = float(v) if np.isfinite(float(v)) else None
+        elif v is None:
+            out[k] = None
+    return out
+
+
 def measure_zone(path, jpg, row, zone):
     """the Fusion Score of the Subject-mode zone (Subject Fusion): measure() on the zone rectangle in place of the
     AF box, with the same inputs (the RAW Box of the zone, RAW Detail, RAW Edge Width) and the same J5 fallback (a zone with
@@ -2039,7 +2056,9 @@ def measure_zone(path, jpg, row, zone):
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'),
     fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_lum_r2post,
-    fa_sm_lum_z2_log10, fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_x_E (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur)"""
+    fa_sm_lum_z2_log10, fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_x_E (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
+    fa_sm_row (the zone's measured row, measure()'s row_out as JSON values: scored as the frame's box when the frame has several AF
+    points and no single box, af_viewer.zone_rows; absent when the zone is not measured)"""
     from field import merged
 
     out = dict(fa_sm_zone=zone or '', fa_sm_mg_p=None, fa_sm_mg_model=None, fa_sm_mg_why='')
@@ -2050,11 +2069,13 @@ def measure_zone(path, jpg, row, zone):
     except ValueError:
         out['fa_sm_mg_why'] = 'the subject has no measurable zone'
         return out
-    m = measure(path, jpg, row, z)
+    zr = {}
+    m = measure(path, jpg, row, z, row_out=zr)
     if 'error' in m:
         out['fa_sm_mg_why'] = 'the zone is under 32 px a side'
         return out
     out.update(
+        fa_sm_row=json_row(zr),
         fa_sm_fa_p=m['lib_p'],
         fa_sm_fa_tile75=m.get('fa_tile75'),
         fa_sm_rb_sn=m.get('rb_sn'),

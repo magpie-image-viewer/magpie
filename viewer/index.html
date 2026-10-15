@@ -7253,7 +7253,7 @@
         if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
         else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">No Subject-mode data for this frame. Press T to select the subject of this burst.</div>';
-        else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
+        else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'Several AF points and no single box: no focus rating.')}</div>`;
         else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
         else if (fin(fr.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
       } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
@@ -7263,8 +7263,9 @@
       else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the measured RAW noise (σ ${fmt(fr.rb_noise_sigma, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
       else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
-      else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
+      else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'Several AF points and no single box: no focus rating.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
+      if (fr.zone_box) warn = `<div class="note">Several AF points: scored on ${fr.zone_src === 'box' ? 'the tracked box of the selected subject (no subject mask)' : 'the Subject Fusion zone of the selected subject'}.</div>` + warn;
       return warn;
     }
     // The score block of the browse-mode info panel: the level chip with its source, the motion-blur row and the rank. The
@@ -9534,7 +9535,9 @@
     }
     function taRefresh(burst) {
       const ch = new Set();
-      for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
+      let zoned = false;                          // a multi-point frame is scored on the selection's zone: the server scores it again
+      for (const f of S.frames.values()) if (String(f.burst) === String(burst)) { ch.add(f.file); if (f.af_mode === 'multi' || f.zone_box) zoned = true; }
+      if (zoned && S.dir) { S.holdPoll = Date.now() + 8000; pollDir(S.dir); }   // fetch those rows (score, zone note) without a reload
       const keep = subjStale(ch);                 // only this burst's frames are stale; the open one keeps its subject on screen
       lvUpdate(true);
       projectAll();
