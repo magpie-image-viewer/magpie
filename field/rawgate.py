@@ -2,7 +2,7 @@
 """RAW step of the analysis pass and the scoring inputs of the merged model (field/merged.py).
 
 Since merged10 (GATE_V g8) the Fusion Score reads the RAW, not the embedded JPEG. For every CR3 frame with a single AF
-box this step makes two readings from the RAW file (the JPEG is not read):
+box (or, for a multi-point frame, a window: its Subject Fusion zone, since g12) this step makes two readings from the RAW file (the JPEG is not read):
 
   RAW Box     the library's box features (the C++ sharpness library, the same measurement as for the JPEG) on a grey image
               of the AF window made from the RAW: crxfast pruned decode (PRUNE_HF), full-resolution demosaic, camera-matrix
@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g11' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+    'g12' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
 )  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
@@ -37,6 +37,7 @@ GATE_V = (
 # g6: Noise Anchor ratio measured at equal RAW noise (srel) instead of equal ISO (CAL_V na2)
 # g7: the RAW features are the ungated sums again (Edge Gated Cross left the rating pass; '+gx2' marks the switch)
 # g8: no noise gate (every CR3 frame is read) and no Noise Anchor; + the RAW Box columns rb_* (RAW Box, Scoring Tone)
+# g12: the RAW readings take a window (the Subject Fusion zone of a multi-point frame) in place of the AF box; rows of single-box frames are bit-identical to g11
 # g11: RAW Edge Width is read only when the frame's own noise slope passes framenoise.own_ok (else NaN columns)
 # g9: the RAW Box grey is the RAW Box shrink (the finest wavelet level shrunk by the noise model, rawcrop.BOX_SHRINK 1) in place
 #     of the pruned decode: every rb_* value moves (rb_noise_sigma median 2.21 -> 2.69 on the 854 set); '+k<k>' marks another
@@ -146,7 +147,15 @@ REF_A, REF_B, REF_S0 = 0.7738, 0.7390, 0.04960  # ln fa_ref = REF_A + REF_B ln(s
 RATIO_MIN, RATIO_MAX = 0.4, 1.0
 
 
-def _box(row):
+def _box(row, window=None):
+    """the box the RAW readings are taken on, image px (x0, y0, x1, y1). window: a box (x0, y0, x1, y1) that stands in for the AF
+    box, whatever the AF mode (the Subject Fusion zone of a multi-point frame); None: the frame's single AF box. Raises
+    Unavailable when there is none or it is empty"""
+    if window is not None:
+        b = [int(round(float(v))) for v in window]
+        if len(b) != 4 or b[2] <= b[0] or b[3] <= b[1]:
+            raise Unavailable('the window is empty')
+        return tuple(b)
     try:
         b = [int(v) for v in str(row.get('af_boxes') or '').split(';')[0].split(',')]
     except ValueError:
@@ -158,17 +167,17 @@ def _box(row):
     return tuple(b)
 
 
-def _noise_read(path, row, box_read=False):
+def _noise_read(path, row, box_read=False, window=None):
     """the RAW read both features() and cal_raw() start from: one decode of the AF window's rows (plus the rows above
     them for the Frame Noise band) from sensor column 0, the Dark Strip measured on it, the read-noise variances and the
     Frame Noise estimate. -> dict(inf, window (sensor px), win (mosaic of the window), obv, est, box_read, ms_decode,
     ms_noise); raise Unavailable(why). box_read: when the RAW Box shrink is on (rawcrop.BOX_SHRINK, and the library has
     it), the decode is widened to the window of the RAW Box (rawcrop.shrink_box) so the same pixels serve it; the
     Dark Strip, the Frame Noise band and the window are slices of it, the same values as without the widening, and
-    box_read is (mosaic, (X0, Y0)) of the whole read; otherwise box_read is None"""
+    box_read is (mosaic, (X0, Y0)) of the whole read; otherwise box_read is None. window: _box's window"""
     from field import framenoise, rawcrop, rawfeat, rawfeat_cpp
 
-    box = _box(row)
+    box = _box(row, window)
     if not str(path).lower().endswith('.cr3'):
         raise Unavailable('the file is not a CR3')
     ok, why = rawcrop.available()
@@ -377,21 +386,21 @@ def detect_edge_mask(win, ph, origin, a, obv, black, dilate_r=3, z_thresh=5.0, r
     return out.astype(np.uint8)
 
 
-def features(path, row, threads=0):
+def features(path, row, threads=0, window=None):
     """the RAW readings of the frame's AF box: dict(lum_r2post, lum_z2_log10, edge, rb, backend, decoder, window, ms); rb is the
     RAW Box (box_features: the library's features of the RAW grey image, keys rb_*; raises Unavailable when its window
     cannot be decoded); lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
     pitch; edge is the RAW Edge Width reading of the same window (field/rawedge.read, with the frame's own noise slope when it
     passes framenoise.own_ok; None when that is unusable or not trusted); raise Unavailable(why). One decode covers the analysis window and the optical-black
     strip (the same rows).
-    threads: rawfeat_cpp threads (0: the library default)"""
+    threads: rawfeat_cpp threads (0: the library default); window: _box's window (the zone of a multi-point frame)"""
     from field import diffraction, framenoise, rawedge, rawfeat, rawfeat_cpp
 
-    rd = _noise_read(path, row, box_read=True)
+    rd = _noise_read(path, row, box_read=True, window=window)
     inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
     sx0, sy0, sx1, sy1 = rd['window']
     # RAW Box: the pruned decode of its own, or (RAW Box shrink on) the shared full decode with the finest level shrunk
-    rb = box_features(path, _box(row), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read']))
+    rb = box_features(path, _box(row, window), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read']))
     t2 = time.perf_counter()
 
     if GATED_CROSS:
@@ -467,7 +476,7 @@ def worker_init():
     rawcrop.THREADS = WORKER_THREADS
 
 
-def add_to_row(path, row):
+def add_to_row(path, row, window=None):
     """the analysis-pass step for a cpp row of a single-box frame: the RAW readings of every CR3 frame (no gate since GATE_V g8),
     as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; the lum_* and rb_* columns NaN unless
     computed). The RAW Box (rb_*: the library's features of the RAW grey image, box_features) is what the Fusion Score reads.
@@ -488,7 +497,7 @@ def add_to_row(path, row):
     else:
         t0 = time.perf_counter()
         try:
-            f = features(path, row, threads=1)
+            f = features(path, row, threads=1, window=window)
             nz = f['noise']
             out.update(
                 lum_r2post=f['lum_r2post'],
@@ -669,7 +678,8 @@ def score_frames(df, uw=None):
     columns mg_p, mg_model ('main' / 'J5' / ''), mg_why (why J5, or why no merged p) and mg_rank (the P(sharp) the burst
     ranking uses: mg_p, and for a frame whose level is withheld (noedge / beyond calibrated noise) the main model's
     P(sharp) from its inputs with the missing ones at their medians; NaN for a frame with no RAW reading). Only cpp rows of
-    single-box frames get one (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); the other rows keep the
+    single-box frames get one (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with a Subject Fusion
+    zone counts as a single-box frame: af_viewer.zone_rows gives its row the zone's measurements and af_mode 'single'. The other rows keep the
     backend's own model (mg_p NaN, with mg_why saying why). uw: the user's fusion balance per RAW-noise band (field/fusion_user.py)
     or None; it enters mg_p, mg_rank and the levels, not J5. A set with its own level cuts (two: sharp, likely) also writes them in mg_cuts (None: LEVELS), which
     cppmodel.box_level reads."""
@@ -720,7 +730,13 @@ def score_frames(df, uw=None):
     df['raw_a_used'], df['raw_step'] = A, STEP
     for i in range(n):
         if not single[i]:
-            WHY[i] = 'the merged model scores the AF box of single-box frames'
+            zw = (
+                str(df['zone_why'].iat[i]) if 'zone_why' in df else ''
+            )  # a multi-point frame: why it has no zone (af_viewer.zone_rows)
+            WHY[i] = (
+                zw
+                or 'the merged model scores the AF box of single-box frames, or the Subject Fusion zone of multi-point ones'
+            )
             continue
         if not cpp[i]:
             WHY[i] = 'the merged model needs the C++ library\'s box features (cpp box backend)'
