@@ -193,6 +193,12 @@ def _noise_read(path, row, box_read=False, window=None):
         if sx1 - sx0 < 2 or sy1 - sy0 < 2:
             raise Unavailable('the AF box lies outside the sensor crop')
         tm, lm = inf['ob_extra']['margins']
+        # a box within a few px of the image top reaches into the decoder's top margin rows, which band_rows never reads:
+        # keep the window and its context rows below them (else the window slice starts at a negative row)
+        ymin = (int(tm) + rawfeat.OB_BAND_TOP + 1) & ~1
+        oy0, sy0 = max(oy0, ymin), max(sy0, ymin)
+        if sx1 - sx0 < 2 or sy1 - sy0 < 2:
+            raise Unavailable('the AF box lies outside the sensor crop')
         # one read: from column 0 (the dark strip and the lit edge are measured on it), the window's rows and the rows
         # above them up to OB_BAND_ROWS + OB_BAND_LEAD in all; the decoder reads those rows anyway
         by0, by1 = rawfeat.band_rows(oy0, oy1, tm, H)
@@ -410,6 +416,8 @@ def features(path, row, threads=0, window=None):
         f = rawfeat_cpp.raw_gated_cross(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), zone=zone, mask=mask)
     else:
         f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), threads=threads)
+    if any(k not in f for k in SUMS_KEYS):  # the library found the window too small: it returns no sums
+        raise Unavailable('the AF box window is too small for the RAW Detail reading')
     sums = {k: f[k] for k in SUMS_KEYS}  # the sums do not depend on a; lum_from_sums puts the slope in
     noise = dict(
         iso=_f(row.get('iso')),
@@ -520,7 +528,7 @@ def add_to_row(path, row, window=None):
         except Unavailable as e:
             out.update(raw_gate='fail', raw_why=f'no RAW reading: {e}')
         except Exception as e:  # a decoder or library error must not lose the row
-            out.update(raw_gate='fail', raw_why=f'no RAW reading: {type(e).__name__}: {e}')
+            out.update(raw_gate='fail', raw_why=f'no RAW reading: the RAW decode or the library failed ({e})')
         out['raw_ms'] = 1e3 * (time.perf_counter() - t0)
         try:
             from field import rawcrop
