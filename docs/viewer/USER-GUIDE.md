@@ -193,7 +193,7 @@ The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_b
 | `af_mode` | What the camera recorded | What is drawn | Label |
 |---|---|---|---|
 | `single` | One AF area: the subject box of the tracking system. | The box. | `HEAD/EYE` for a square box (width and height within 2 %), else `BODY`. |
-| `multi` | Several AF areas: no subject was tracked. With a selected subject (T or AutoSubject) the frame is scored on its Subject Fusion zone, or on the tracked box when the subject has no mask; without one it has no score and the panel says why. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
+| `multi` | Several AF areas: no subject was tracked. With a selected subject (T or AutoSubject) the frame is scored on its Subject Fusion zone, or on the tracked box when the subject has no mask; without one it has no score and the panel says why. A box as wide as the whole frame leaves no pixels outside it to read the frame's noise from, so it has no RAW readings, no Green Detail and no Band Ladder: draw a tighter box. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
 | `none` | No AF areas. | Nothing. | none (`NO AF`) |
 
 Box drawing (`drawFrame`):

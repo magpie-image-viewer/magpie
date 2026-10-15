@@ -592,7 +592,7 @@ def stored(row):
     if not math.isfinite(a):
         return (
             None,
-            'no noise slope for this frame: its own estimate is not usable and no frame of its settings has one',
+            'no noise slope for this frame: its own estimate is not usable (a box as wide as the frame leaves no pixels outside it to read the noise from) and no frame of its settings has one',
         )
     lum = rawfeat.lum_from_sums(sums, a, diffraction.r2_shift(row) or 0.0)
     gm, mp = _f(row.get('raw_gamma')), _f(row.get('raw_mask_px'))

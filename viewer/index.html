@@ -9535,7 +9535,9 @@
     }
     function taRefresh(burst) {
       const ch = new Set();
-      for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
+      let zoned = false;                          // a multi-point frame is scored on the selection's zone: the server scores it again
+      for (const f of S.frames.values()) if (String(f.burst) === String(burst)) { ch.add(f.file); if (f.af_mode === 'multi' || f.zone_box) zoned = true; }
+      if (zoned && S.dir) { S.holdPoll = Date.now() + 8000; pollDir(S.dir); }   // fetch those rows (score, zone note) without a reload
       const keep = subjStale(ch);                 // only this burst's frames are stale; the open one keeps its subject on screen
       lvUpdate(true);
       projectAll();

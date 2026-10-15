@@ -4204,8 +4204,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         try:
             jpg, W, H = read(i)
             br = (
-                {} if fr.get('af_mode') == 'multi' else None
-            )  # Subject Zone Box: a multi-point frame keeps the box's row
+                {} if fr.get('af_mode') == 'multi' or fr.get('zone_box') else None
+            )  # Subject Zone Box: a multi-point frame (also one now scored on a zone, which reads single) keeps the box's row
             if nn and len(paths) == 1 and TRACK_MEASURE_JOBS > 1:
                 # one frame (AutoSubject's seed frame) has the pool to itself: the box measurement runs on a
                 # second thread next to the subject's (they are independent; the subject's is dropped when
