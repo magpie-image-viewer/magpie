@@ -379,6 +379,8 @@
         return;
       }
       S.token = r.token; S.busy = true;
+      if (r.top_left > 0) { S.topMsg = true; $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.`; }
+      else if (S.topMsg) { S.topMsg = false; $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.'; }
       act('Rendering the pair...');
       const im = $('pair');
       im.onload = () => {
