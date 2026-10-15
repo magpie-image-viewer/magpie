@@ -134,3 +134,133 @@ agent-made blur labels). No human ratings are involved. "Inferred" marks a concl
 - Aperture sessions 1-6: SSD folders `2026-October-15-aperture-ab` to `-ab-6`.
 - Linearity series 1-4 and cap-on: SSD folder `2026-October-15-linearity` (R52_8350..8502).
 - Ladders: cards 1014 and 1014b. Derived tables: the Gemini data package (`<workspace>/scratch/gemini-data/`).
+
+## 11. Reproducing the measurements: shots and analysis
+
+This section lets someone else take the same shots on an R5 Mark II (or another body) and run the same analysis. Frame
+numbers below are ours; the scripts that list frame numbers or pairs in their code must be edited to the new numbers
+(marked "edit PAIRS").
+
+### 11.1 Equipment and common settings
+
+- Body: one R5 Mark II, firmware recorded (DPRAW needs 1.3.0 or later). Lenses: a fast 50 mm (we used RF 50 f/1.4L
+  VCM; EF 50 f/1.8 STM and RF 70-200 f/2.8 as cross-checks). Tripod.
+- Light for lit flats: a steady lamp (DC or high-frequency LED) behind or in front of a diffuser (white paper; fold it
+  for less light). Fill the frame, defocus the lens (focus at the closest distance) so the field has no texture.
+- Settings for every shot unless a set says otherwise:
+  - Manual exposure, manual ISO, manual focus, image stabiliser off.
+  - Quality: lossless RAW (not C-RAW). The histogram-comb tests need lossless; C-RAW smears the comb.
+  - Peripheral illumination correction OFF (menu tag `PeripheralLightingSetting`), all other lens corrections off.
+  - High ISO noise reduction and long-exposure NR: record the setting; ours: High ISO NR 3, long-exposure NR off.
+  - Dual Pixel RAW Off (except set G). Drive Single (drive mode does not matter, set F).
+  - Cap-on (dark) frames: lens cap on, eyepiece covered or the camera in a dark room. Check afterwards that the image
+    mean is within a few DN of the Dark Strip mean, and that it does not scale with the aperture area (light would).
+- Lit frames: keep the central half of the frame between about 200 and 4000 DN above black (1.5-30 % of the 14-bit
+  range) and never clipped (max below 16000).
+- Order: interleave the cells you compare (for example f/1.4 f/1.4 f/4 f/4 f/1.4 ...). Shoot back-to-back; note the
+  clock time if the light may drift.
+- Copy the files to a read-only working folder and keep the camera numbering; record a shot log (frame range, set,
+  cell).
+
+### 11.2 Software
+
+- The Magpie repository with its virtual environment (numpy, pandas, rawpy) and the `field` package (CR3 decode via
+  `field.rawcrop`, Dark Strip geometry via `field.rawfeat`). exiftool in `<workspace>/exiftool/` (the series scripts call
+  it by that relative path) or on the PATH.
+- Scripts (all PROTOTYPE, in `notes/eagle/proto/`): every one reads the CR3 folder read-only and writes CSVs to the
+  scratch folder given as an argument or in `$OUT`.
+- Per-frame dark statistics for any frame range (strip and image b per plane, image dark offset, row and column
+  banding, comb index, three strongest comb peaks):
+  `python 2026-10-15-gemini5-shots.py <cr3 folder> <first num> <last num> <out.csv> [workers]`.
+  Most tables below are cell medians of this output.
+
+### 11.3 Shot sets
+
+A. Read noise vs f-number (the digital aperture gain on b).
+- Cap-on, lossless, one ISO per block: 6400 and 12800 (mechanical), 25600 and 51200 (mechanical and electronic);
+  optional 100 and 800. Shutter 1/125-1/250 s.
+- Apertures f/1.4 to f/4.5 in third stops (minimum set: f/1.4, f/2, f/2.8, f/4), 8-13 frames each, in up-down sweeps
+  of two frames per f-number.
+- Analysis: `2026-10-15-gemini5-shots.py` (or `2026-10-15-aperture-ab-measure.py <folder> <out.csv>`), then ratio of
+  the cell median image b_G and strip b_G to f/4, frame bootstrap CI (`2026-10-15-aperture-ab-analyse.py <scratch
+  dir>` does this for the session-1 layout).
+- Expected (ours): b ratio f/1.4 1.188, f/2 1.105, f/2.8 1.029 at 12800; 1.182 (mechanical) / 1.178 (electronic) at
+  25600; 1.149-1.161 at 51200. Per colour R > G > B.
+
+B. Histogram comb (digital vs analog gain).
+- The lossless cap-on frames of set A. Analysis: `2026-10-15-aperture-ab-comb.py <cr3 folder> <scratch dir>` (51200
+  layout) or the comb peaks in the `gemini5-shots` output; model check `2026-10-15-gemini4-combmodel.py` (synthetic).
+- Expected: fundamental 0.333 cycles per code at f/1.4, 0.197 at f/2, 0.141 at f/2.2, the same at every ISO from 6400
+  to 51200; f/4 shows only weak base combs.
+
+C. Shot-noise slope vs f-number (does a follow the gain).
+- Lit flat, lossless, ISO 6400 (electronic) or 51200 (mechanical). f/1.4 and f/4 (plus f/2, f/2.8) at equal exposure
+  (f/1.4 1/6400 vs f/4 1/800; avoid electronic times faster than 1/8000), 3-6 frames per cell, consecutive frames.
+- Analysis: frame-pair photon transfer on 128-px tiles, row-normalised difference, image b = strip b x the
+  image/strip factor from set A cap-on frames of the same ISO and shutter: `2026-10-15-aperture-ab3.py <cr3 folder>
+  <scratch dir> matched` (ISO 6400 layout), `2026-10-15-aperture-ab5.py <cr3 folder> <scratch dir> [m_lo m_hi]`,
+  `2026-10-15-gemini5-51200.py <cr3 folder> 0.894` (51200; edit PAIRS). Compare a only in the same m window.
+- Expected: a ratio f/1.4 / f/4 1.08 (6400), 1.091 (51200); f/2 1.04-1.05.
+
+D. Read noise per ISO and the noise line on scenes.
+- Either cap-on frames at every ISO (100, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200; 5 each, f/4, mechanical
+  and electronic), or focus-stack ladders: a static scene, 50 mm f/2, the same scene at every ISO, the focus moved
+  through the scene in small steps (we used 14-50 frames per stack, 16 scenes, ISO 100-51200). The ladders also give
+  strongly defocused zones for the noise shape (set E).
+- Analysis: per-frame strip b from `gemini5-shots`; a by set C frame pairs on lit flats, or from the runtime Frame
+  Noise chain on scenes (`field/rawgate.py`, per-frame fields raw_a_used and raw_bg, filled during a viewer or
+  `af_field.py` pass; our ladder tables were built from these fields).
+- Expected: a / (ISO / 1000) 2.5-2.7 (ISO >= 500); b_G 1970 (6400), about 7800-8900 (12800), 34500 (25600), 115500
+  (51200); a dip at ISO 800.
+
+E. Noise shape (spatial correlation, the ISO 51200 low-pass).
+- Strongly defocused lit zones (|blur| > 25 px) at 6400-51200, lossless and C-RAW, or lit flats; plus the cap-on frames
+  of set A for the read-only part.
+- Analysis: `2026-10-14-gemini-hiiso-noise-acf.py` (set its placeholder paths; residual r = G - Gauss(G, 6) per green
+  plane, lag correlations, PSD ratio 0.35-0.5 / 0.08-0.2 cycles per plane px, corr(G1, shifted G2)) and
+  `2026-10-15-gemini4-kernel.py` (detrend bias). Add +0.007 to detrended lag-1 for the true value.
+- Expected: lag-1 <= 0.017 and PSD ratio 0.95-0.98 at 6400-25600; lag-1 about 0.027 detrended (0.034 true) and PSD ratio
+  0.82-0.83 at 51200, the same in lossless and C-RAW.
+
+F. Shutter and drive mode.
+- Cap-on, lossless, ISO 12800 and 25600, f/4, 1/200-1/250 s: electronic, EFC and mechanical, each in Single and
+  Continuous Low, 5-15 frames per cell.
+- Analysis: `gemini5-shots`, cell median image b.
+- Expected: electronic / mechanical 1.66-1.68; EFC = mechanical; Continuous = Single within 0.3 %.
+
+G. Dual Pixel RAW.
+- Cap-on and lit, lossless, ISO 25600 mechanical, f/4 (and f/1.4), DPRAW On and Off with the same light and an
+  overlapping signal level, 3-5 frames per cell, plus cap-on frames for both.
+- Analysis: `gemini5-shots` for b; `2026-10-15-gemini5-dpraw.py <cr3 folder> 0.894 0.921` for a (edit PAIRS).
+- Expected: b x 1.96 (image), x 1.90 (strip); a x 1.03-1.04.
+
+H. Linearity and the a(m) rise.
+- Lit flat, ISO 6400, f/4, mechanical, lossless. Three sweeps in third stops, 3 frames per speed:
+  1. Short times 1/4000-1/250 s (shows the shutter offset at fast speeds).
+  2. Long times 1/4-1/40 s, then straight after 1/40-1/4 s and 1/5-1/40 s again (up and down, so lamp drift
+     separates from the exposure slope). Dim the light so 1/4 s stays near 2000-4000 DN.
+  3. Cap-on 3 frames at 1/40 s and 3 at 1/4 s (dark level at those times).
+- Analysis: `SERIES="<first> <last> <last of pass A>" TAG=<name> OUT=<scratch> python
+  2026-10-15-series1-linearity.py <cr3 folder> 0.90` per sweep (mean vs time, a(m) by pairs, fixed-tile and texture
+  regressions); then `OUT=<scratch> python 2026-10-15-series-joint.py <cr3 folder>` for the joint fit with drift and
+  dark offset (edit its frame ranges and the cap-on numbers).
+- Expected: per-third ratio 1.22-1.245 at 1/4000-1/1600 (shutter offset about 59 us); gamma 1.0135 +- 0.0011 on the
+  long sweeps; a +1.4 to +1.9 % per doubling of m at a fixed tile.
+
+I. Aperture tags and ring positions (optional).
+- Cap-on, lossless, ISO 12800: the same nominal f/2 set from the camera and from the lens ring at several ring
+  positions. Analysis: `2026-10-15-aperture-tagfit.py` and the comb of set B. Expected: the gain follows the actual
+  aperture, about +-0.6 % in b inside one stop.
+
+J. C-RAW quantiser (optional).
+- Any C-RAW frames at ISO 1600-51200 (scenes are fine). Analysis: `2026-10-14-gemini2-crx_comb.py` (set its paths;
+  it reads a file inventory). Expected: L0 HL step 20 (1600-5000), 25 (6400), 40 (12800), 64 (25600), 102 (51200).
+
+### 11.4 Minimum session to reproduce the main findings (about 45 minutes, about 250 frames)
+
+1. Set A at ISO 12800 mechanical and 51200 electronic: f/1.4, f/2, f/2.8, f/4, 8 frames each, cap-on (64 frames).
+2. Set F at ISO 12800: electronic, EFC, mechanical, 5 frames each (15).
+3. Set C at ISO 6400: f/1.4 vs f/4 at equal exposure, 6 frames each (12).
+4. Set G at ISO 25600: DPRAW On and Off, lit and cap-on, 4 frames per cell (16).
+5. Set H: the three sweeps and the cap-on frames (about 130).
+6. Run 11.2 and the analyses of A, B, C, F, G, H; compare with the expected values above.
