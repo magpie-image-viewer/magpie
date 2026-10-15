@@ -1274,6 +1274,14 @@ def update_config(**kw):
 
 
 RECENT_ROOTS = 4  # folders picked with "Open folder…" that are reopened at the next start
+
+
+def recent_roots():
+    """the saved list `roots_recent` of config.json as a list of strings (empty when missing or damaged)"""
+    v = load_config().get('roots_recent')
+    return [r for r in v if isinstance(r, str)] if isinstance(v, list) else []
+
+
 PICK_LOCK = threading.Lock()  # one folder dialog at a time
 PICK_TITLE = 'Open folder (Magpie viewer)'
 
@@ -4470,7 +4478,15 @@ class H(BaseHTTPRequestHandler):
                         return self.json(dict(error='not under a root'), 403)
                 if q.get('open'):
                     want = STORE.allowed(q['open'], want_dir=True)
-                return self.json(dict(roots=STORE.roots, top=top, dirs=STORE.tree(top, want), pick=self.local()))
+                return self.json(
+                    dict(
+                        roots=STORE.roots,
+                        top=top,
+                        dirs=STORE.tree(top, want),
+                        pick=self.local(),
+                        recent=len(recent_roots()),
+                    )
+                )
             if u.path == '/api/engines':
                 return self.json(dict(STORE.engines_state(), owner=OWNER[0]))
             if u.path in ('/api/folder', '/api/status'):
@@ -4697,7 +4713,7 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/cull/batch', '/api/cull/batch/cancel'):
                 return self.post_cull_batch(urlparse(self.path).path)
-            if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
+            if urlparse(self.path).path in ('/api/root/pick', '/api/root/add', '/api/root/forget'):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/occluder':
                 return self.post_occluder()
@@ -7186,7 +7202,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_root(self, path):
         """POST /api/root/pick {}: show the folder dialog on this computer and browse the chosen folder;
-        POST /api/root/add {root}: browse a folder typed by hand (when no dialog program works).
+        POST /api/root/add {root}: browse a folder typed by hand (when no dialog program works);
+        POST /api/root/forget {}: empty the saved recent folders (config.json roots_recent), -> {ok, cleared}; the folders
+        open now stay open until the viewer stops.
         Only for a browser on this computer: a root makes every CR3/JPG under it readable."""
         if not self.local():
             return self.json(dict(error='folders can be opened only from a browser on the viewer\'s computer'), 403)
@@ -7199,6 +7217,10 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad JSON'), 400)
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
+        if path == '/api/root/forget':
+            n_old = len(recent_roots())
+            update_config(roots_recent=[])
+            return self.json(dict(ok=True, cleared=n_old))
         if path == '/api/root/pick':
             if not PICK_LOCK.acquire(blocking=False):
                 return self.json(dict(error='a folder dialog is already open'), 409)

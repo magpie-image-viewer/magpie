@@ -600,6 +600,10 @@
       display: flex;
     }
 
+    #t-forget.armed {
+      color: var(--bad, #e66);
+    }
+
     #tree {
       flex: 1;
       min-height: 0;
@@ -5170,7 +5174,7 @@
       <div id="left">
         <div id="treewrap">
           <div id="treebar"><button id="t-open" title="Choose a folder with the file manager and browse it">Open
-              folder…</button></div>
+              folder…</button><button id="t-forget" title="Forget the saved recent folders: the next start asks for a folder. Folders open now stay open until the viewer stops. Click twice to confirm. No hotkey">Forget recent</button></div>
           <div id="tree"></div>
         </div>
         <div class="split"></div>
@@ -5969,7 +5973,8 @@
       const sel = want ? null : h.get('f');
       want = want || h.get('d') || store.get('dir', null);
       const t = await getJSON('/api/tree' + (want ? '?open=' + encodeURIComponent(want) : ''));
-      S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick;
+      S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick; S.recent = t.recent || 0;
+      $('#t-forget').disabled = !S.recent;
       $('#treebar').classList.toggle('on', !!t.pick);
       const o = treeOpen();                       // show the wanted folder: expand its parents
       if (want) for (const d of S.dirs) {
@@ -6022,6 +6027,27 @@
         b.disabled = false;
         if (b2) b2.disabled = false;
       }
+    }
+
+    function forgetNote(text, err) {
+      act.idle = { text, err, tip: '' }; act.draw();
+      setTimeout(() => { if (act.idle.text === text) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 8000);
+    }
+    async function forgetRecent() {
+      // two clicks within 4 s: the first arms the button (no confirm() box), the second clears the saved list
+      const b = $('#t-forget');
+      if (!b.classList.contains('armed')) {
+        b.classList.add('armed'); b.textContent = 'Click again to forget';
+        forgetRecent.tm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Forget recent'; }, 4000);
+        return;
+      }
+      clearTimeout(forgetRecent.tm); b.classList.remove('armed'); b.textContent = 'Forget recent';
+      try {
+        const [code, j] = await postJSON('/api/root/forget', {});
+        if (code !== 200 || !j.ok) return forgetNote('forget recent folders failed: ' + (j.error || 'HTTP ' + code), true);
+        S.recent = 0; b.disabled = true;
+        forgetNote(`recent folders forgotten (${j.cleared}); open folders stay until the viewer stops`, false);
+      } catch (e) { forgetNote('forget recent folders failed: ' + e.message, true); }
     }
 
     // ---------- folder ----------
@@ -12746,6 +12772,7 @@
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
+      $('#t-forget').onclick = e => { e.currentTarget.blur(); forgetRecent(); };
       $('#t-detail').onclick = e => { e.currentTarget.blur(); if (S.parts.ok) switchParts(!S.parts.on); };
       $('#t-aseed').onclick = e => {
         e.currentTarget.blur();
