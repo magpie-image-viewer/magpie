@@ -164,6 +164,7 @@ FRAME_COLS = [
     'af_mode',
     'af_boxes',
     'zone_box',
+    'zone_src',
     'zone_why',
     'focus_pts',
     'af_in_focus',
@@ -2673,6 +2674,11 @@ class Store:
         zoned = [
             regdetail.key_of(p) for p, z in zip(fr['path'], fr['zone_box']) if z
         ]  # scored on a Subject Fusion zone
+        unzoned = [
+            regdetail.key_of(p) for p, z, m in zip(fr['path'], fr['zone_box'], fr['af_mode']) if not z and m == 'multi'
+        ]  # a multi-point frame whose selection is gone has no zone: its registration of the zone goes too
+        for k in unzoned:
+            self.rgd.pop(k, None)
         have = cache.registrations(keys)
         for k in zoned:  # a registration of another zone of the frame is not this one's: until its own is read, none
             if k not in have:
@@ -2785,8 +2791,8 @@ class Store:
         on (zone_rows) may differ, so the folder is scored again and, once the folder's own passes are over, Burst Registration
         runs again on the zones (a burst already registered on the same zones is read from its cache and costs nothing)"""
         st = self.folders.get(d)
-        if not st or not any(f.get('af_mode') == 'multi' for f in (st.get('fmap') or {}).values()):
-            return
+        if not st or not any(f.get('af_mode') == 'multi' or f.get('zone_box') for f in (st.get('fmap') or {}).values()):
+            return  # no multi-point frame, scored on a zone or not: no selection can change a score here (single-box rows ignore it)
         st['dirty'] = True
         if st.get('state') != 'done' or (st.get('rgd') or {}).get('state') in ('running', 'waiting'):
             return  # the folder's first pass reads the zones when it gets to Burst Registration
@@ -4023,12 +4029,13 @@ def zone_rows(fr):
     The zone is the one of the burst's applied selection (T or AutoSubject, tracked.json: the frame's fusion dict, whose fa_sm_row
     track.measure_zone stored). Such a row takes the measured columns of the zone (the library's box features, the RAW readings,
     the noise line), af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its geometry, and zone_box the
-    zone 'x0,y0,x1,y1' (the other rows: ''); everything after (rawgate.score_frames, Burst Registration, levels, ranks) then reads
+    zone 'x0,y0,x1,y1' (the other rows: ''; zone_src 'zone' or, for the tracked box that stands in, 'box'); everything after (rawgate.score_frames, Burst Registration, levels, ranks) then reads
     it as a single-box frame. Where the subject has no mask (a subject rectangle, a hand-drawn T box on a scene the detector knows
     nothing of) the tracked box stands in for the zone: its own measured row (box_row of the frame's subject dict, kept for
     multi-point frames only) is used the same way. A multi-point row that cannot be scored says why in zone_why (no selection,
     subject not in the frame, no measurable zone, a selection measured before the row was kept); other rows: ''. Returns fr"""
     fr['zone_box'] = ''
+    fr['zone_src'] = ''
     fr['zone_why'] = ''
     multi = np.flatnonzero((fr['af_mode'] == 'multi').to_numpy())
     if not len(multi):
@@ -4042,7 +4049,7 @@ def zone_rows(fr):
         if d not in ovs:
             ovs[d] = tracked_folder(tracked, d)
         ov = ovs[d].get(str(fr['burst'].iat[i]))
-        why, row, zone = ZONE_NONE_WHY, None, None
+        why, row, zone, src = ZONE_NONE_WHY, None, None, 'zone'
         if ov:
             ent = (ov.get('frames') or {}).get(os.path.basename(p))
             sj = (ent[8] if ent and ent[5] is not None and len(ent) > 8 else None) or {}
@@ -4051,9 +4058,10 @@ def zone_rows(fr):
             if not ent or ent[5] is None:
                 why = 'several AF points and the selected subject is not in this frame: no Subject Fusion zone'
             elif not fu and isinstance(sj.get('box_row'), dict):
-                zone, row = (
+                zone, row, src = (
                     ent[5],
                     sj['box_row'],
+                    'box',
                 )  # no mask: the tracked box (the subject rectangle) stands in for the zone
             elif not fu:
                 why = 'several AF points and the subject has no mask: no Subject Fusion zone'
@@ -4078,6 +4086,7 @@ def zone_rows(fr):
             af_boxes=zs,
             mbox=zs,
             zone_box=zs,
+            zone_src=src,
             box_cx=(z[0] + z[2]) / 2,
             box_cy=(z[1] + z[3]) / 2,
             box_w=z[2] - z[0],
