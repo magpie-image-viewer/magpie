@@ -121,7 +121,17 @@ def _ts(s):
 def _boxes(s):
     if not isinstance(s, str) or not s:
         return []
-    return [tuple(map(float, b.split(','))) for b in s.split(';')]
+    out = []
+    for b in s.split(';'):
+        if not b.strip():
+            continue
+        try:
+            v = [float(x) for x in b.split(',')]
+            if len(v) == 4:
+                out.append(tuple(v))
+        except (ValueError, TypeError):
+            continue
+    return out
 
 
 def shot_numbers(df):
@@ -169,7 +179,8 @@ def group(df, gap=GAP):
 def box_geometry(df):
     cx, cy, bw, bh = [], [], [], []
     for s, m in zip(df.af_boxes, df.mbox):
-        b = _boxes(s) or _boxes(m)
+        bs, bm = _boxes(s), _boxes(m)
+        b = bs if len(bs) == 1 else (bm if len(bm) == 1 else bs)
         if len(b) == 1:
             x0, y0, x1, y1 = b[0]
             cx.append((x0 + x1) / 2)
@@ -247,11 +258,17 @@ def _outside_change(a, r, thr=6.0):
     if not isinstance(A, (list, np.ndarray)) or not isinstance(C, (list, np.ndarray)) or len(A) != len(C):
         return np.nan
     gw, gh = 32, 22
+    if len(A) != gw * gh:
+        return np.nan
     A, C = np.asarray(A, float).reshape(gh, gw), np.asarray(C, float).reshape(gh, gw)
-    x0, y0, x1, y1 = (float(v) for v in r.af_boxes.split(','))
-    cw, ch = r.img_w / gw, r.img_h / gh
+    boxes = _boxes(r.get('af_boxes')) or _boxes(r.get('mbox'))
+    iw, ih = r.get('img_w'), r.get('img_h')
+    if not boxes or not iw or not ih or not (np.isfinite(iw) and np.isfinite(ih)) or iw <= 0 or ih <= 0:
+        return np.nan
+    cw, ch = iw / gw, ih / gh
     m = np.ones((gh, gw), bool)
-    m[max(0, int(y0 // ch) - 1) : int(y1 // ch) + 2, max(0, int(x0 // cw) - 1) : int(x1 // cw) + 2] = False
+    for x0, y0, x1, y1 in boxes:
+        m[max(0, int(y0 // ch) - 1) : int(y1 // ch) + 2, max(0, int(x0 // cw) - 1) : int(x1 // cw) + 2] = False
     return float((np.abs(C - A)[m] > thr).mean()) if m.any() else np.nan
 
 

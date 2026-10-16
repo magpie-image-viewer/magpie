@@ -4493,7 +4493,7 @@ def pair_cands(path):
     mode, use, mbox = fastframe._use_box(boxes, frame._in_focus_points(e), W, H)
     fr = dict(
         af_mode=mode,
-        af_boxes=';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else '',
+        af_boxes=';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use) if mode == 'single' else '',
         mbox=','.join(str(round(v)) for v in mbox) if mbox else '',
         iso=e.get('ISO'),
     )
@@ -6366,19 +6366,28 @@ class H(BaseHTTPRequestHandler):
         fmap = st.get('fmap') or {}
         fr = fmap.get(os.path.basename(p)) or {}
         reg = ref = None
-        ab = (fr.get('raw_a_used'), row.get('raw_bg'))  # the frame's noise line, as the registration pass read it
-        if rid == 'greendetail':
+        a_used = fr.get('raw_a_used')
+        if a_used is None or not (isinstance(a_used, (int, float)) and math.isfinite(a_used)):
+            a_used, _ = rawgate.noise_of(row)
+        bg_used = row.get('raw_bg') or fr.get('raw_bg')
+        ab = (a_used, bg_used)  # the frame's noise line, as the registration pass read it
+        if rid in ('greendetail', 'bandladder'):
             rgd = dict(STORE.rgd)
             reg = rgd.get(regdetail.key_of(p))
-            for name, f in fmap.items():
-                if f.get('burst') == fr.get('burst'):
-                    q_ = os.path.join(os.path.dirname(p), name)
-                    e = rgd.get(regdetail.key_of(q_))
-                    if e and e.get('ref') == 1:  # the burst's reference
-                        rr = STORE.cache.get(sig(q_)) or {}
-                        ref = dict(path=q_, entry=e, ab=(f.get('raw_a_used'), rr.get('raw_bg')))
-                        break
-        r = {**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')}
+            if rid == 'greendetail':
+                for name, f in fmap.items():
+                    if f.get('burst') == fr.get('burst'):
+                        q_ = os.path.join(os.path.dirname(p), name)
+                        e = rgd.get(regdetail.key_of(q_))
+                        if e and e.get('ref') == 1:  # the burst's reference
+                            rr = STORE.cache.get(sig(q_)) or {}
+                            ref_a = f.get('raw_a_used')
+                            if ref_a is None or not (isinstance(ref_a, (int, float)) and math.isfinite(ref_a)):
+                                ref_a, _ = rawgate.noise_of(rr)
+                            ref_bg = rr.get('raw_bg') or f.get('raw_bg')
+                            ref = dict(path=q_, entry=e, ab=(ref_a, ref_bg))
+                            break
+        r = {**fr, **row, 'raw_a_used': a_used, 'raw_step': fr.get('raw_step')}
         key = s + ('|' + str(reg.get('x0')) if reg else '')
         if lb['sel']:  # the selected subject's Subject Fusion zone stands in for the AF box
             zk = '%d,%d,%d,%d' % lb['box']

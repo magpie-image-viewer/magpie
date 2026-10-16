@@ -480,6 +480,8 @@ def build(
         )
     rows.append(gd)
     bl = dict(id='bandladder', name='Band Ladder', group='term', area=ba, layer=None)
+    if ga:
+        bl['area_crop'] = ga
     bl_off = base_off or g['bl_rel'] is None
     if not bl_off:
         bl.update(

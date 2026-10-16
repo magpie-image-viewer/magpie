@@ -303,7 +303,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
     mode, use, mbox = _use_box(boxes, focus_pts, W, H)
     row['af_mode'] = mode
     if mode == 'single':
-        row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes)
+        row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use)
         row['focus_pts'] = ''
     elif mode == 'zone':
         row['af_boxes'] = '%d,%d,%d,%d' % tuple(map(round, mbox)) if mbox else ''
@@ -324,7 +324,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
         else:  # box_measure's own region too (box + margin), one decode for both
             # the origin stays even: the library rounds its region's origin down to an even pixel of the
             # image it gets, so an even crop origin gives it the same region as in the full frame
-            ib = tuple(int(round(v)) for v in (boxes[0] if mode == 'single' else mbox))
+            ib = tuple(int(round(v)) for v in (use[0] if mode == 'single' else mbox))
             Rd = (
                 max(0, min(R[0], ib[0] - margin)) & ~1,
                 max(0, min(R[1], ib[1] - margin)) & ~1,

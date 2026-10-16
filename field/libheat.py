@@ -311,7 +311,11 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
     t0 = time.perf_counter()
     try:
         if rid == 'bandladder':
-            out = dict(kind='outline', info='outline only, no heat', ms=0.0)
+            inf = 'outline only, no heat'
+            if reg and reg.get('bl_e'):
+                eb = reg['bl_e']
+                inf = 'Octaves E0..E4: ' + ' · '.join(f'{float(v):.2e}' for v in eb)
+            out = dict(kind='outline', info=inf, ms=0.0)
         elif rid == 'greendetail':
             if not (reg and reg.get('ok') and reg.get('x0') is not None):
                 raise Off('the frame is not registered to its burst')
