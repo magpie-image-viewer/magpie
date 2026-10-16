@@ -375,8 +375,8 @@ def build(
         off_why = scored_why
     elif not single and zone is None:
         off_why = 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone'
-    elif _num(feats.get('fa_p')) is None or noedge:
-        off_why = merged.OVERNOISE_WHY if over else merged.NOEDGE_WHY
+    elif _num(feats.get('fa_p')) is None:
+        off_why = 'no AF box probability'
     if off_why is None:
         ex = merged.explain(feats, uw)
     L = ex['noise']['ln'] if ex and ex['noise'] else None
@@ -434,7 +434,7 @@ def build(
     )
     # a burst term moved the frame's logit only when the frame has a Fusion Score (regdetail.apply leaves a NaN p alone), is
     # registered, and its burst is complete with at least MIN_REG registered frames (else every x_rel of the burst is 0)
-    no_score = _num(fr.get('mg_p')) is None
+    no_score = _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None
     base_why = None
     if burst_why:
         base_why = burst_why
@@ -557,6 +557,8 @@ def build(
         rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
     sn = _num(feats.get('rb_sn'))
     ceil = merged.noise_max()
+    noceil_state = 'fired' if (over and noedge) else 'warn' if over else 'pass' if single else 'off'
+    noceil_badge = 'peak noise' if (over and noedge) else 'above ceiling' if over else 'within range'
     rows.append(
         dict(
             id='noceil',
@@ -568,18 +570,28 @@ def build(
             value=sn,
             value_txt=f'σ {sn:.2f} of {ceil:.2f}' if sn is not None else '',
             z=None,
-            state='fired' if (over and noedge) else 'pass' if single else 'off',
+            state=noceil_state,
             why=merged.OVERNOISE_WHY
             if (over and noedge)
             else (
                 'above the ceiling, but an edge tile is measurable: scored' if over else 'noise within the fitted range'
             ),
-            badge='above, edges ok' if (over and not noedge and single) else None,
+            badge=noceil_badge if single else None,
             area=A('raw_box') or A('box'),
             layer=None,
         )
     )
     tile = _num(feats.get('fa_tile75'))
+    noedge_state = (
+        'fired'
+        if noedge
+        else 'warn'
+        if (tile is not None and tile <= 0.35)
+        else 'pass'
+        if (single or zone is not None)
+        else 'off'
+    )
+    noedge_badge = 'no edge' if noedge else 'weak edge' if (tile is not None and tile <= 0.35) else 'edges ok'
     rows.append(
         dict(
             id='noedge',
@@ -591,12 +603,17 @@ def build(
             value=tile,
             value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
             z=None,
-            state='fired' if noedge else 'pass' if (single or zone is not None) else 'off',
+            state=noedge_state,
             why=merged.NOEDGE_WHY
             if noedge
-            else 'a measurable edge tile'
+            else (
+                f'weak edge tile steepness {tile:.3f}'
+                if (tile is not None and tile <= 0.35)
+                else 'a measurable edge tile'
+            )
             if (single or zone is not None)
             else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
+            badge=noedge_badge if (single or zone is not None) else None,
             area=A('raw_box') or A('box'),
             layer=None,
         )

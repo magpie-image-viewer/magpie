@@ -3297,13 +3297,22 @@
 
     #libview .alr .abadge.pass {
       color: #3fb950;
+      font-weight: 500;
+    }
+
+    #libview .alr .abadge.warn {
+      color: #e3b341;
+      background: rgba(227, 179, 65, 0.18);
+      border-radius: 3px;
+      padding: 1px 6px;
+      font-weight: 600;
     }
 
     #libview .alr .abadge.fired {
-      color: #fff;
-      background: #c9302c;
+      color: #f85149;
+      background: rgba(248, 81, 73, 0.18);
       border-radius: 3px;
-      padding: 0 5px;
+      padding: 1px 6px;
       font-weight: 600;
     }
 
@@ -5174,7 +5183,9 @@
       <div id="left">
         <div id="treewrap">
           <div id="treebar"><button id="t-open" title="Choose a folder with the file manager and browse it">Open
-              folder…</button><button id="t-forget" title="Forget the saved recent folders: the next start asks for a folder. Folders open now stay open until the viewer stops. Click twice to confirm. No hotkey">Forget recent</button></div>
+              folder…</button><button id="t-forget"
+              title="Forget the saved recent folders: the next start asks for a folder. Folders open now stay open until the viewer stops. Click twice to confirm. No hotkey">Forget
+              recent</button></div>
           <div id="tree"></div>
         </div>
         <div class="split"></div>
@@ -11425,8 +11436,13 @@
       if (rules.length) h += '<h4>Rules</h4>';
       for (const r of rules) {
         const fired = !blind && r.state === 'fired';
-        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, blind ? '' : r.why)}"><span class="an">${esc(r.name)}</span>` +
-          `<span class="abadge ${blind ? 'offb' : fired ? 'fired' : r.state === 'off' ? 'offb' : 'pass'}">${blind ? '•' : fired ? '⚠ FIRED' + (r.why ? ': ' + esc(r.why) : '') : r.state === 'off' ? 'off' : r.badge ? '✓ ' + esc(r.badge) : '✓ within range'}</span>${hb(r)}</div>${hr(r)}`;
+        const warn = !blind && r.state === 'warn';
+        const stCls = blind ? 'offb' : fired ? 'fired' : warn ? 'warn' : r.state === 'off' ? 'offb' : 'pass';
+        const icon = blind ? '•' : fired ? '● ' : warn ? '▲ ' : r.state === 'off' ? '' : '✓ ';
+        const txt = blind ? '' : fired ? (r.badge || 'fired') : warn ? (r.badge || 'caution') : r.state === 'off' ? 'off' : (r.badge || 'within range');
+        const ruleTip = [r.name, r.value_txt, !blind && r.why ? 'reason: ' + r.why : '', r.area ? 'click: outline on image' : ''].filter(Boolean).join('\n');
+        h += `<div class="${cls(r)}"${att(r)} title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
+          `<span class="abadge ${stCls}" title="${esc(r.why || '')}">${icon}${esc(txt)}</span>${hb(r)}</div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
