@@ -7184,9 +7184,7 @@ class H(BaseHTTPRequestHandler):
                 row = dict(STORE.cache.get(sig_of.get(n)) or {})
             r = {**f, **row, 'raw_a_used': f.get('raw_a_used'), 'raw_step': f.get('raw_step')}
             feats, rawf, why = rawgate.merged_inputs(r)
-            rank_only = feats is None
-            if rank_only:
-                feats = rawgate.rank_inputs(r)
+            rank_only = rawgate.level_withheld(feats)
             e = dict(
                 file=n,
                 iso=fnum(f.get('iso')),
@@ -7235,6 +7233,8 @@ class H(BaseHTTPRequestHandler):
                     if 'fa_sm_fa_tile75' in fu
                     else None
                 )
+                if sf is not None and merged.no_edge(sf):
+                    sf = None
                 e['subject'] = dict(
                     p=ent[0],
                     level=ent[1],

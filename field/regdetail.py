@@ -73,7 +73,12 @@ import numpy as np
 
 from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, resfilm, rgdlib
 
-RGD_V = 'rgd6'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json); rgd6: a frame with no noise line is measured from its own file, no body constants
+RGD_V = (
+    (
+        'rgd6'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json); rgd6: a frame with no noise line is measured from its own file, no body constants
+    )
+    + ('-' + resfilm.RF_V if resfilm.enabled() else '')
+)  # a cache made with ResFiLM on carries its version (resfilm.RF_V); the default (off) key is the plain one
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
@@ -591,16 +596,14 @@ def _eval_resfilm(job, burst_entry):
                 mloc = np.array([e['bl_mloc'] for e in reg_entries], float)
                 m = np.array([e['bl_m'] for e in reg_entries], float)
                 bx, _ = bandladder.burst_scores(E, mloc, m, ab_pool[0], ab_pool[1])
-                bl_scores = np.where(np.isfinite(bx), bx, 0.0)
+                bl_scores = bx  # NaN readings take the burst median in resfilm.bl_zscore
             else:
                 bl_scores = [0.0] * len(reg_sigs)
 
             ranker = resfilm.get_ranker()
             scores, ranks = ranker.rank_burst(g1_crops, g2_crops, noise_params, iso, bl_scores)
 
-            bl_arr = np.array(bl_scores, dtype=np.float32)
-            mu, sig = float(np.mean(bl_arr)), float(np.std(bl_arr))
-            bl_norm = (bl_arr - mu) / max(sig, 1e-6)
+            bl_norm = resfilm.bl_zscore(bl_scores)
             delta_rf = scores - bl_norm
 
             for k, s in enumerate(reg_sigs):
@@ -928,7 +931,7 @@ def describe(f):
     ln = bandladder.noise_level(f.get('rb_noise_sigma'))
     rf_rank_val = f.get('rf_rank')
     rf_rank_int = int(rf_rank_val) if rf_rank_val is not None and math.isfinite(float(rf_rank_val)) else None
-    rfw = resfilm.weight_at(ln)
+    rfw = resfilm.weight_at(ln) if resfilm.enabled() else 0.0  # off (the default): no weight, no shift
     out = dict(
         state='pending',
         why='',

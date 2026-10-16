@@ -2059,8 +2059,10 @@ def measure(path, jpg, row, box, row_out=None):
         x_E=num(r.get('raw_ew_x')),
         blur=blur,
     )
-    if feats is None or (feats.get('rb_sn') is None and feats.get('fa_p') is None):
+    if num(lp) is None:
         out.update(p=None, level='nodata', model=None, why=why)
+    elif merged.no_edge(feats):  # no edge tile: no p, the noedge / overnoise level (No-Edge Rule, Noise Ceiling)
+        out.update(p=None, level=merged.noedge_level(dict(rb_sn=sn)), model=None, why=why)
     else:
         ex = merged.explain(feats)
         out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'])

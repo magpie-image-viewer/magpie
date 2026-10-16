@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ResFiLM: Deep Neural Sharpness Ranker for Canon EOS R5 Mark II RAW Bursts.
+"""ResFiLM: Deep Neural Sharpness Ranker for Canon EOS R5 Mark II RAW Bursts (proposed; off unless MAGPIE_RESFILM=1).
 Pure NumPy and ONNX Runtime CPU inference for high-noise bursts with camera-independent measured RAW noise
 gating (Ln >= 0.60, GATE_LN0 = 0.60). Conditions on sensor noise parameters (a, b) via FiLM layers and pools
-spatial features via heteroscedastic precision pooling, predicting a residual refinement over Band Ladder."""
+spatial features via heteroscedastic precision pooling, predicting a residual refinement over Band Ladder.
+It is off by default: it was trained on one body's tripod focus sweeps, its gain over Band Ladder is not significant and
+its weight and scale are not fitted. With it off no frame gets an rf shift (field/regdetail.py apply)."""
 
 import math
 import os
 import threading
 
 import numpy as np
+
+from field import bandladder
 
 RF_V = 'rf1'  # version of ResFiLM architecture and weights
 MODEL_NAME = 'resfilm_nano.onnx'
@@ -55,14 +59,14 @@ def available():
 
 
 def enabled():
-    """True unless MAGPIE_RESFILM is 0 or environment lacks onnxruntime."""
-    return os.environ.get('MAGPIE_RESFILM', '1') != '0' and available()[0]
+    """True only when MAGPIE_RESFILM is set to something other than 0 (default 0: off) and onnxruntime and the model exist."""
+    return os.environ.get('MAGPIE_RESFILM', '0') != '0' and available()[0]
 
 
 def why_off():
     """Explains why ResFiLM is disabled."""
-    if os.environ.get('MAGPIE_RESFILM', '1') == '0':
-        return 'MAGPIE_RESFILM=0'
+    if os.environ.get('MAGPIE_RESFILM', '0') == '0':
+        return 'off by default (set MAGPIE_RESFILM=1 to try it)'
     return available()[1]
 
 
@@ -82,6 +86,17 @@ def weight_at(ln):
     ln = np.asarray(ln, float)
     w = W_TERM * np.clip((np.where(np.isfinite(ln), ln, -np.inf) - GATE_LN0) / GATE_LNW, 0.0, 1.0)
     return float(w) if w.ndim == 0 else w
+
+
+def bl_zscore(bl):
+    """Band Ladder scores of one burst as z-scores, the input the network was trained on. A frame without a reading (NaN)
+    takes the burst median of the others (0.0 when none has one): bl is a sum of logs on an absolute scale, so 0.0 is not
+    neutral. The spread is floored at bandladder.NOISE_SD, the noise-only sd of a Band Ladder reading, so a flat burst
+    (or two frames) does not turn measurement noise into whole-sd differences. -> float array like bl"""
+    bl = np.array(bl, float)
+    fin = np.isfinite(bl)
+    bl[~fin] = float(np.median(bl[fin])) if fin.any() else 0.0
+    return (bl - bl.mean()) / max(float(bl.std()), bandladder.NOISE_SD)
 
 
 def burst_term(rf_delta):
@@ -191,9 +206,7 @@ class ResFiLMRanker:
             return np.empty(0, dtype=np.float32), np.empty(0, dtype=int)
 
         # 1. Normalize Band Ladder scores within burst
-        bl_arr = np.array(bl_scores, dtype=np.float32)
-        mu, sig = float(np.mean(bl_arr)), float(np.std(bl_arr))
-        bl_rel = (bl_arr - mu) / max(sig, 1e-6)
+        bl_rel = bl_zscore(bl_scores).astype(np.float32)
         bl_input = bl_rel[:, None]  # [B, 1]
 
         # 2. Extract 4-channel tensors and 4D noise vectors
