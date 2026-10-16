@@ -1,3 +1,5 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Audit & Logic Chain Specification: Target Fit Retention & YOLO11 Model Options
 
 **Date**: 2026-10-17  

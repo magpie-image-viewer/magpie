@@ -94,6 +94,11 @@ SHARPLIB_URL = 'https://github.com/magpie-image-viewer/sharplib.git'
 CRXFAST_URL = 'https://github.com/magpie-image-viewer/crxfast.git'
 FETCH_ERRORS = ('Failed to clone', 'HASH mismatch', 'Could not resolve host', 'fatal: unable to access')  # FetchContent
 DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx', 'yolo11n.onnx', 'yolo11s.onnx')
+SEG_MODELS = (
+    'yolo11m-seg.onnx',
+    'yolo11m_dyn640.onnx',
+    'yolo11m.onnx',
+)  # the models that give a subject mask (yolo11n/s are box-only)
 EXPORT_PT = 'yolo11m-seg.pt'
 MIN_PY = (3, 11)
 PREFER_PY = ((3, 14), (3, 13), (3, 12), (3, 11))  # the tested version first
@@ -1575,6 +1580,13 @@ def have_model(d):
     return any((d / m).exists() for m in DET_MODELS)
 
 
+def have_seg_model(d):
+    """-> whether d holds a mask-giving detector model (the seg/m files); the box-only yolo11n/s do not count, so they do not stop the seg export"""
+    if os.environ.get('MAGPIE_SUBJECT_MODEL'):
+        return have_model(d)
+    return any((d / m).exists() for m in SEG_MODELS)
+
+
 def export_venv():
     data = data_dir()
     return data / '_venv_yolo_export' if data else REPO / '.venv-yolo-export'
@@ -1589,14 +1601,14 @@ def _interactive():
 
 def want_models(args, d):
     """-> whether to get the detector models into d (asked on a terminal; --get-models says yes)"""
-    det = not (have_model(d) and (d / 'yolo11m-seg.ncnn.param').exists())
+    det = not (have_seg_model(d) and (d / 'yolo11m-seg.ncnn.param').exists())
     if not det:
         return False
     if args.get_models and not args.check_only:
         return True
     if args.no_install or args.check_only or args.non_interactive or not _interactive():
         return False
-    if have_model(d):  # without the ncnn files alone, only --get-models exports them
+    if have_seg_model(d):  # without the ncnn files alone, only --get-models exports them
         return False
     note(
         f'no subject detector model in {d}; without one T selects a subject by dragging a box and tracks it '

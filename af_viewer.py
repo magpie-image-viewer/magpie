@@ -6464,6 +6464,7 @@ class H(BaseHTTPRequestHandler):
         sel, box, basis = lb['sel'], lb['box'], lb['basis']
         scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
         if sel:
+            maps_why = 'display map reads the AF box: no number for the subject, the layer shows the subject'
             if basis in ('fusion', 'box') and lb.get('box'):
                 zone = lb['fusion']
                 p_val = zone.get('fa_sm_mg_p') if basis == 'fusion' else (zone.get('mg_p') or sel[0])
@@ -6512,7 +6513,7 @@ class H(BaseHTTPRequestHandler):
             scored=scored,
             scored_why=scored_why,
             burst=burst if 'rgd_ok' in fr else None,
-            maps=self.map_numbers(p, s, row, fr_in),
+            maps=None if sel else self.map_numbers(p, s, row, fr),
             zone=zone,
             burst_why=burst_why,
             maps_why=maps_why,

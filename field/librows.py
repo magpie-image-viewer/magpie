@@ -32,6 +32,10 @@ LAYER_OF = dict(
     alias='alias',
     raw_mask='raw_mask',
 )  # map row id -> Library View layer id
+# Weak-edge warning of the No-Edge Rule row (display only, no score or cache change): an AF box whose tile steepness (fa_tile75)
+# is at most this value. Human check against the user's grades (854 set, 833 rows): <= 0.16 flags 17.5 % of the rows and 97 % of those are
+# soft; a threshold of 0.35 flagged 98.9 % of the rows; at ISO >= 6400 4.3 % of the rows are flagged and P(soft) among them is 1.00.
+WEAK_EDGE_TILE = 0.16
 BLUR_MIN_TILES = 3  # fewer rated tiles: the value is too noisy to name a level (the page's BLUR_MIN_TILES)
 MAP_WHY = 'open the layer to compute'  # the why of a map row whose value the caches do not hold yet
 # map row id -> (what the bar shows, value at the empty end, value at the full end): the scales of the Library View cards
@@ -602,12 +606,12 @@ def build(
         'fired'
         if noedge
         else 'warn'
-        if (tile is not None and tile <= 0.16)
+        if (tile is not None and tile <= WEAK_EDGE_TILE)
         else 'pass'
         if (single or zone is not None)
         else 'off'
     )
-    noedge_badge = 'no edge' if noedge else 'weak edge' if (tile is not None and tile <= 0.16) else 'edges ok'
+    noedge_badge = 'no edge' if noedge else 'weak edge' if (tile is not None and tile <= WEAK_EDGE_TILE) else 'edges ok'
     rows.append(
         dict(
             id='noedge',
@@ -624,7 +628,7 @@ def build(
             if noedge
             else (
                 f'weak edge tile steepness {tile:.3f}'
-                if (tile is not None and tile <= 0.16)
+                if (tile is not None and tile <= WEAK_EDGE_TILE)
                 else 'a measurable edge tile'
             )
             if (single or zone is not None)

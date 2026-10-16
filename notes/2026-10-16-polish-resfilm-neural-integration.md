@@ -1,15 +1,17 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architecture Polish & Sign-Off Report: ResFiLM Neural Network Integration
 
 **Date:** 2026-10-16  
-**Validator:** jay (Architecture & Coherence Validator)  
+**Validator:** Gemini session
 **Principal:** magpie  
 **Branch:** `feature/resfilm-nn`  
-**Worktree:** `/home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn`  
+**Worktree:** `<workspace>/sparrow-scratch/wt-resfilm-nn`  
 **Base Commit on main:** `4cc5360` (*Fetch diagnostic heat maps and display legend for off algorithm rows*)  
 **Commits Under Review:**  
 - `0dfda94`: field: integrate ResFiLM neural ranker for high-noise burst detail  
 - `5134ae7`: af_viewer: include resfilm in libview heat registration lookup  
-**Independent QA Verification:** `woodpecker-scratch/qa_resfilm_report.json` (PASS across all 4 execution phases: unit, cache, API/heat, headless Chrome CDP).  
+**QA self-report (Gemini session, not independent):** `woodpecker-scratch/qa_resfilm_report.json` (PASS across all 4 execution phases: unit, cache, API/heat, headless Chrome CDP).  
 **Static Import Isolation Check:** `python3 tools/check_imports.py` PASS (67 static modules, 64 dynamic modules; zero imports from `core/`, `analysis-scripts/`, `parked/`, `tools/`).  
 
 ---
@@ -60,7 +62,7 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
 ## 3. Systematic Logic Chain Evaluation
 
 ### 3.1 Control Chain
-- **ResFiLM Singleton & Session Config** ([field/resfilm.py:27-77](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/resfilm.py#L27-L77)):
+- **ResFiLM Singleton & Session Config** ([field/resfilm.py:27-77](../field/resfilm.py#L27-L77)):
   - Lazy double-checked singleton `get_ranker()` instantiated under `threading.Lock()`.
   - ONNX Runtime session configured with:
     - `intra_op_num_threads = 4`
@@ -69,12 +71,12 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
     - `graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL`
     - `providers = ['CPUExecutionProvider']` (strictly CPU).
   - Model path resolution checks `paths.models() / 'resfilm_nano.onnx'` before falling back to repository `models/`.
-- **RAW Bayer Slicing** ([field/regdetail.py:128-135](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/regdetail.py#L128-L135)):
+- **RAW Bayer Slicing** ([field/regdetail.py:128-135](../field/regdetail.py#L128-L135)):
   - In `read_gd()`, when `side == CROP` (480 sensor px) and `resfilm.enabled()`:
     - Extracts `g1_270` and `g2_270` from decoded 544x544 Bayer mosaic `sub` using plane offsets `(r1, c1)` and `(r2, c2)`.
     - Black level subtracted directly from sensor Dark Strip tags: `inf['black'][1]` and `inf['black'][2]`.
     - Zero additional disk reads or decoding overhead.
-- **Burst Job Aggregation & Execution** ([field/regdetail.py:476-494, 534-604](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/regdetail.py#L476-L494)):
+- **Burst Job Aggregation & Execution** ([field/regdetail.py:476-494, 534-604](../field/regdetail.py#L476-L494)):
   - `pass_jobs()` calculates `iso_burst = int(np.nanmedian(iso_arr[idx]))` and `max_ln = max([l for l in lns if math.isfinite(l)])`.
   - In `finish_job()`, `_eval_resfilm(job, burst_entry)` evaluates candidate frames where `frames_dict[s].get('ok')` and `rf_crops` are present.
   - If gate passes and $\ge 2$ registered frames:
@@ -86,14 +88,14 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
   - If gate fails or inference throws:
     - Gracefully sets `rf_score = None`, `rf_delta = None`, `rf_rank = None`.
   - **Memory Safeguard**: Pop operations (`e.pop('rf_crops', None)`) unconditionally release large Bayer arrays across `frames_dict`, `job['done']`, and `plan['entry']`.
-- **Table Application & Descriptions** ([field/regdetail.py:818-843, 887-940](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/regdetail.py#L818-L843)):
+- **Table Application & Descriptions** ([field/regdetail.py:818-843, 887-940](../field/regdetail.py#L818-L843)):
   - `apply()` populates dataframe columns: `rf_score`, `rf_delta`, `rf_term`, `rf_w`, `rf_shift`, `rf_rank`.
   - `describe(f)` populates metadata dictionary for Library View, ensuring 0-indexed integer `rf_rank` and valid `rfw = resfilm.weight_at(ln)`.
-- **API Row & Heat Delivery** ([af_viewer.py:5176-5183, 6388](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/af_viewer.py#L5176-L5183), [field/libheat.py:328-333](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/libheat.py#L328-L333)):
+- **API Row & Heat Delivery** ([af_viewer.py:5176-5183, 6388](../af_viewer.py#L5176-L5183), [field/libheat.py:328-333](../field/libheat.py#L328-L333)):
   - `/api/libview/rows` delivers `resfilm` row metadata.
   - Commit `5134ae7` fixed `get_libview_heat()` to include `'resfilm'` in registration cache retrieval (`STORE.rgd`).
   - `libheat.build()` returns `kind='outline'` and formats `info`: `"ResFiLM-Nano: score {rf_score:.3f} · delta {rf_delta:+.3f} · rank #{rf_rank + 1}"`.
-- **UI Presentation** ([viewer/index.html:9291, 11259-11270, 11524, 11538, 11636](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/viewer/index.html#L9291)):
+- **UI Presentation** ([viewer/index.html:9291, 11259-11270, 11524, 11538, 11636](../viewer/index.html#L9291)):
   - Registered crop outline renders in distinct cyan (`#00e5ff`, linewidth 2 px) on selection.
   - Burst keeper tooltip shows `ResFiLM Neural: #1 (★ TOP PICK) · delta ...` for rank 0, and `#K (score ...) · delta ...` for others.
 
@@ -115,7 +117,7 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
   - `apply()` sets `rfw = 0.0` and `rft = 0.0`, ensuring immediate fallback to heuristic Band Ladder.
 
 ### 3.3 Algorithm Chain
-- **Tensor Preprocessing** ([field/resfilm.py:93-155](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/resfilm.py#L93-L155)):
+- **Tensor Preprocessing** ([field/resfilm.py:93-155](../field/resfilm.py#L93-L155)):
   - Sinc sub-pixel alignment of Green2 onto Green1 using 4-tap Kaiser-windowed sinc interpolation (`HALF_TAPS = 4`).
   - 4-channel physical normalization:
     - $c_0, c_1$: Green1 and Green2 Bayer residuals standardized by local noise standard deviation $\sigma = \sqrt{\max(a \cdot m + b, 10^{-3})}$.
@@ -123,17 +125,17 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
     - $c_3$: Weber-Anscombe log-SNR plane $\ln(1 + m / \sigma)$.
   - Cropped to central $240\times 240$ plane px (`[15:255, 15:255]`), eliminating boundary artifacts.
   - 4D noise vector $z_{\text{noise}}$ conditions on ISO, $a$, $b$, and signal-to-noise ratio.
-- **Residual Delta & Bounded Term** ([field/resfilm.py:87-91](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/resfilm.py#L87-L91)):
+- **Residual Delta & Bounded Term** ([field/resfilm.py:87-91](../field/resfilm.py#L87-L91)):
   - Heuristic Band Ladder normalized: $\text{bl\_norm} = (\text{bl\_arr} - \mu) / \max(\sigma, 10^{-6})$.
   - Residual prediction: $\Delta_{\text{rf}} = \text{scores} - \text{bl\_norm}$.
   - Normalization and bounding:
     $$\text{rf\_term} = \text{clip}\left(\frac{\Delta_{\text{rf}}}{0.25}, -0.5, 0.5\right)$$
   - Logit shift: $\text{rf\_shift} = w_{\text{rf}} \cdot \text{rf\_term}$ where $w_{\text{rf}} \in [0.0, 2.0]$.
   - Maximum shift is bounded to $\pm 1.0$ logit.
-- **Sum Check Coherence** ([field/librows.py:639-649](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/librows.py#L639-L649)):
+- **Sum Check Coherence** ([field/librows.py:639-649](../field/librows.py#L639-L649)):
   - Effective contributions of `greendetail`, `bandladder`, and `resfilm` sum to $sh = \sum r[\text{'contrib'}]$.
   - Logit $lg = ex[\text{'logit'}] + sh$ and probability $p = 1 / (1 + \exp(-z))$.
-  - Woodpecker QA verification step 2b recorded `sum_check_diff: 0.0` across all burst frames.
+  - Gemini session QA step 2b recorded `sum_check_diff: 0.0` across all burst frames.
 
 ### 3.4 Value Chain
 - `field/resfilm.py:13`: `RF_V = 'rf1'`.
@@ -153,7 +155,7 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
 
 #### `MISMATCH-1`: Mermaid Flowchart in `docs/viewer/ALGORITHMS.md` Omits ResFiLM Node
 - **Severity**: mismatch
-- **Location**: [`docs/viewer/ALGORITHMS.md:177-179`](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/docs/viewer/ALGORITHMS.md#L177-L179)
+- **Location**: [`docs/viewer/ALGORITHMS.md:177-179`](../docs/viewer/ALGORITHMS.md#L177-L179)
 - **Evidence**:
   The flowchart under `## What feeds into what` contains:
   ```mermaid
@@ -171,7 +173,7 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
 
 #### `DEBT-1`: Docstring Line Length Exceeds 120 Characters in `field/resfilm.py`
 - **Severity**: debt
-- **Location**: [`field/resfilm.py:3-4`](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/resfilm.py#L3-L4)
+- **Location**: [`field/resfilm.py:3-4`](../field/resfilm.py#L3-L4)
 - **Evidence**:
   Ruff check (`--select E501`) flags lines 3 (124 characters) and 4 (126 characters):
   ```python
@@ -183,7 +185,7 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
 
 #### `DEBT-2`: Unused Unpacked Variable `br` in `field/regdetail.py`
 - **Severity**: debt
-- **Location**: [`field/regdetail.py:565`](file:///home/yaro/personal-repos/r52-viewer/sparrow-scratch/wt-resfilm-nn/field/regdetail.py#L565)
+- **Location**: [`field/regdetail.py:565`](../field/regdetail.py#L565)
 - **Evidence**:
   In `_eval_resfilm()`:
   ```python
@@ -196,9 +198,9 @@ Zero breaks or regressions were found. One documentation diagram mismatch and tw
 
 ---
 
-## 5. Independent QA Results Summary (Woodpecker)
+## 5. Independent QA Results Summary (Gemini session)
 
-Woodpecker conducted exhaustive verification against commit `5134ae7` (`woodpecker-scratch/qa_resfilm_report.json`):
+The Gemini session ran exhaustive verification against commit `5134ae7` (`woodpecker-scratch/qa_resfilm_report.json`):
 1. **Compilation & Imports**:
    - `python -m py_compile` passed across all modified files.
    - `tools/check_imports.py` passed with 67 static and 64 dynamic modules; zero imports from forbidden folders.

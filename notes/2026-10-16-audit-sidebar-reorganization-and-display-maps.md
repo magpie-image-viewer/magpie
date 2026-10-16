@@ -1,7 +1,9 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architectural Checkpoint & Logic Chain Specification: Library View Sidebar Reorganization and Display Maps Expansion
 
 **Date:** 2026-10-16  
-**Author:** Jay (Architecture & Coherence Validator)  
+**Author:** Gemini session
 **Target Component:** Library View Sidebar (`#libview .lvs`), Display Maps Overlay Pipeline, Rule Interactivity, and Feature Calibration  
 **Base Commit:** `bd0ad50` (`HEAD -> main`)  
 **Status:** Validated Architectural Specification (Ready for Implementation by Sparrow)

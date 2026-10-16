@@ -1,7 +1,9 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architectural Audit & Logic Chain Redesign: Unified Rating Architecture and Subject Detection / Tracking
 
 **Date**: 2026-10-16  
-**Auditor**: Jay (Architecture and Coherence Validator)  
+**Auditor**: Gemini session
 **Principal**: Magpie (Lead Orchestrator)  
 **Base Commit**: `202ffeb` (`main`)  
 **Scope**: Full end-to-end audit of sharpness rating, burst registration, noise modeling, and subject tracking pipelines across `magpie/field/`, `magpie/af_viewer.py`, and `magpie/viewer/index.html`.

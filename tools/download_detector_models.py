@@ -3,7 +3,7 @@
 """Download YOLO detector models (yolo11n, yolo11s, etc.) and export them to ONNX.
 
 Usage:
-    python tools/download_detector_models.py [yolo11n] [yolo11s] [--dest models] [--all]
+    python tools/download_detector_models.py [yolo11n] [yolo11s] [--dest DIR] [--all]
 
 This downloads the Ultralytics PyTorch weights (.pt) and exports them to dynamic
 ONNX models (.onnx) for onnxruntime CPU / GPU detection.
@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from field import paths  # noqa: E402 - the models folder the runtime reads (MAGPIE_MODELS, else MAGPIE_DATA/_models, else <repo>/models)
+
 DEFAULT_MODELS = ['yolo11n', 'yolo11s']
 ALL_MODELS = ['yolo11n', 'yolo11s', 'yolo11m']
 
@@ -87,8 +90,8 @@ def main():
     )
     parser.add_argument(
         '--dest',
-        default=str(REPO / 'models'),
-        help='Destination directory for models (default: %(default)s)',
+        default=str(paths.models()),
+        help='Destination directory for models (default: the folder the viewer reads: MAGPIE_MODELS, else MAGPIE_DATA/_models, else <repo>/models; here %(default)s)',
     )
     parser.add_argument(
         '--all',
