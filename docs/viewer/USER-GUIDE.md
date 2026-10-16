@@ -21,6 +21,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [The image-control bar](#the-image-control-bar)
 - [The top bar](#the-top-bar)
 - [The library view](#the-library-view)
+- [Debug package](#debug-package)
 - [The motion view](#the-motion-view)
 - [Culling (C and C C)](#culling-c-and-c-c)
 - [LAN access](#lan-access)
@@ -141,7 +142,7 @@ The top bar sits above the grid and above the viewer; the image view starts belo
 
 **Activity area.** A single spinner and one short line replace the separate progress bars and busy badges. It shows the most important running job (first analysis pass with a percentage, re-analysis, loading the full-size image, the tracker stages after T, AutoSubject, the focus map, the library view, the blur scale, the EXIF read, the folder scan). When more jobs run, a `+N` badge counts them and the hover tip lists all of them. A job with a known share shows its percentage; the others show the seconds they have run. When nothing runs it is empty, or shows the failure of the analysis in red; its tip has the Noise Gate details. With reduced-motion set in the system, the spinner does not turn.
 
-The rarely used buttons are under **Options**: *Copy to folder…* (C), *Edit EXIF rows…* (Shift+E), and in the viewer *Focus map* (G), *Follow: Registered* (Shift+G), *Blur scale* (R), *EXIF* (E), *Library* (V), *Motion* (D), *Strip* (W), *Focus distance*, *Fit* (Z). Their hotkeys work as before. In viewer mode the bar shows *‹ Back* (Esc), the file name with its place in the list and the burst chip, the activity area in the middle, and at the right *Levels* (h), *Tools* (Y; hidden, compact, extended), *Info* (I), *Full* (F), **Options**, *Settings* (O) and *?*.
+The rarely used buttons are under **Options**: *Copy to folder…* (C), *Edit EXIF rows…* (Shift+E), *Debug package…* (no key; see [Debug package](#debug-package)), and in the viewer *Focus map* (G), *Follow: Registered* (Shift+G), *Blur scale* (R), *EXIF* (E), *Library* (V), *Motion* (D), *Strip* (W), *Focus distance*, *Fit* (Z). Their hotkeys work as before. In viewer mode the bar shows *‹ Back* (Esc), the file name with its place in the list and the burst chip, the activity area in the middle, and at the right *Levels* (h), *Tools* (Y; hidden, compact, extended), *Info* (I), *Full* (F), **Options**, *Settings* (O) and *?*.
 
 **Full screen** (F or the *Full* button, in the browser and in the viewer) uses the browser's full screen. The top bar floats over the image, and after about 2 s without a mouse move or key every bar fades out; the next move or key brings them back, and the top bar stays while something is loading. The choice is remembered; after a reload the browser may ask for one click, shown as a hint under the top bar. In blind mode the sharpness card stays hidden, in full screen too.
 
@@ -818,6 +819,20 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 **Hidden scores.** While scores are hidden (h), the view shows only a note and the server returns no measurements: the layers would hint at the level (steep, well-covered tiles suggest a sharp frame). Show scores (h) to open it.
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
+
+## Debug package
+
+**Options > Debug package…** zips the frame on screen so that an agent can replay what the viewer measured, offline. It works in the image view and in the library view, and has no hotkey. The top bar's activity area says *Building debug package…*, then *Debug package: magpie-debug-<h>.zip*; the browser saves the file. The viewer also keeps the newest five packages in `debug/` of its state folder.
+
+The zip (format `magpie-debug/1`) holds:
+
+- `manifest.json`: the CR3's name, size, SHA-256 and time, the viewer's git commit, every version constant, the library versions, the `MAGPIE_*` settings (a path value shows as `<path>`), the viewer settings that can change a reading, and `gaps`: what could not be filled, with the reason.
+- `target.json` and, for a subject mask, `target_mask.png`: what was measured (an AF box, a subject mask, or no target), in RAW sensor pixels, with every AF point of the camera.
+- `readings/frame.json`: every reading the viewer holds for the frame (the Library rows with their numbers, the heat maps, the level and why, the scores, Frame Noise, Green Detail registration, the Noise Ceiling, the AF maker-note data). `readings/burst.json`: the summary row of every frame of its burst.
+- `raw/<name>.CR3`: the CR3, byte for byte. `images/preview.jpg` (the frame with the target drawn), `images/target_crop.png` (16-bit linear luma of the target) and `images/target_crop_display.png` (8 bit, as scored).
+- `README.txt`: what each file is.
+
+The name is a hash of the CR3, the target and the code versions: the same frame, target and code give the same name. **Privacy:** the CR3 carries its EXIF, with the camera and lens serial numbers and possibly the GPS position and the owner name. `frame.json` leaves those tags out, the CR3 does not. Share the package deliberately. The command is off while scores are hidden (blind mode), because the package holds them.
 
 ## The Motion view
 

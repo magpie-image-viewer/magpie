@@ -5493,7 +5493,7 @@
           <use href="#ic-full" />
         </svg>Full</button>
       <button id="t-more"
-        title="Options: Copy to folder, Edit EXIF rows; in the image view also Focus map, Blur scale, EXIF, Library, Motion (when on), Dock, Strip, Focus distance, Fit">Options</button>
+        title="Options: Copy to folder, Edit EXIF rows, Debug package; in the image view also Focus map, Blur scale, EXIF, Library, Motion (when on), Dock, Strip, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
@@ -5694,6 +5694,9 @@
       folder…</button>
     <button id="t-exed" title="Edit EXIF rows: choose and order the settings shown in the panel and on the image">Edit
       EXIF rows…</button>
+    <button id="t-dpkg"
+      title="Debug package: zip this frame with its readings, target, the CR3 and images, so that the frame can be replayed offline. The zip holds the CR3 with its EXIF (camera and lens serials, maybe GPS and owner): share it deliberately">Debug
+      package…</button>
     <button id="t-lv" class="vonly"
       title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box)">Library</button>
     <button id="t-mv" hidden
@@ -13114,6 +13117,31 @@
     }
     // Settings, Caches (GET /api/caches, POST /api/caches/reset): what the server keeps, where and how big, one reset per
     // section; the progress and the result show in the activity area
+    // Options > Debug package: GET /api/debug/package builds the zip of the frame on screen (same key as the Library rows);
+    // the browser saves it. Progress, result and errors show in the activity area only.
+    const DP = { busy: false };
+    function dpNote(msg, bad) {
+      act.idle = { text: msg, err: !!bad, tip: '' }; act.draw();
+      setTimeout(() => { if (act.idle.text === msg) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 12000);
+    }
+    async function debugPackage() {
+      const p = bsPath();
+      if (!p) return dpNote('Debug package: no frame open', true);
+      if (!scoresOn()) return dpNote('Debug package: not available in blind mode (it holds the scores)', true);
+      if (DP.busy) return;
+      DP.busy = true;
+      act.set('dpkg', 'Building debug package…', null, 3);
+      try {
+        const ms = S.rmode === 'sub' ? `&mode=subject&src=${S.src}` : '';
+        const r = await fetch(`/api/debug/package?p=${encodeURIComponent(p)}${ms}`);
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'HTTP ' + r.status); }
+        const name = r.headers.get('X-Debug-Name') || 'magpie-debug.zip', url = URL.createObjectURL(await r.blob());
+        const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        act.clear('dpkg'); dpNote('Debug package: ' + name);
+      } catch (e) { act.clear('dpkg'); dpNote('Debug package failed: ' + e.message, true); }
+      DP.busy = false;
+    }
     const CH = { list: [], state: '', ok: false, busy: false };
     async function cachesLoad() {
       try { const j = await getJSON('/api/caches'); CH.list = j.sections || []; CH.state = j.state || ''; CH.ok = true; } catch (e) { CH.ok = false; }
@@ -13394,6 +13422,7 @@
       $('#ticks').addEventListener('auxclick', e => { const i = e.button === 1 && e.target.closest('i[data-k]'); if (i) { e.preventDefault(); cmpPick(+i.dataset.k); } });
       $('#t-back').onclick = e => { e.currentTarget.blur(); closeViewer(); };
       $('#t-copy').onclick = () => cullKeyC({ repeat: false });
+      $('#t-dpkg').onclick = () => debugPackage();
       $('#t-exed').onclick = () => rxOpen(!RX.edit && !RX.menuWas);   // Options had closed an open editor: this click leaves it closed
       $('#t-fit').onclick = e => { e.currentTarget.blur(); viewFit(); };
       // the image controls bar: the same actions as their keys (T, Shift+T, L, M, 0, G, H)

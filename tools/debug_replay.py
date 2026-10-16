@@ -45,33 +45,35 @@ REL_TOL = 1e-6  # a reading matches when it is equal or its relative difference 
 FRAME_KEYS = ('readings/frame.json', 'frame.json')  # where the package keeps the frame's readings (first found)
 BURST_KEYS = ('readings/burst.json', 'burst.json')
 
-# The key table: a replay reading -> the keys that may hold it in the package's readings/frame.json (or burst.json, or the file
+# The key table: a replay reading -> the keys that hold it in the package's readings/frame.json (or burst.json, or the file
 # given with --runtime-json). The first candidate present wins; a candidate matches a flattened key ('a.b.c') exactly or by its
-# last segment. The runtime's column names are the default; fix this table once the package's real key names are known.
+# last segment. The keys are the real ones of the "magpie-debug/1" frame.json: cache_row (the stored row: the RAW Box columns
+# rb_*, the own Frame Noise line raw_a / raw_bg), framenoise (the Frame Noise line the score used and its step), noise_ceiling,
+# score (the runtime's final p and level) and merged.term.<name> (package_terms(): the value of each Fusion Score term, taken
+# from merged.view.terms). The stored folder row (frame_row) columns fa_p and fa_tile75 are NOT the RAW Box ones (its fa_p
+# carries the final Fusion p and its fa_tile75 the JPEG box), so they are not candidates; the RAW Box values are the Fusion
+# Score terms fa_p and fa_tile75 (the Box Edges row of the Library View)
 KEY_TABLE = {
-    'noise_a': ('raw_a', 'noise_a', 'frame_noise_a'),
-    'noise_a_se': ('raw_a_se', 'noise_a_se'),
-    'noise_b': ('raw_bg', 'noise_b', 'b_g'),
-    'noise_step': ('raw_step', 'noise_step'),
-    'noise_a_used': ('raw_a_used', 'noise_a_used'),
-    'rb_noise_sigma': ('rb_noise_sigma', 'rb_sn'),
-    'rb_es_q75': ('rb_es_q75',),
-    'rb_es_c50': ('rb_es_c50',),
-    'rb_es_n50': ('rb_es_n50',),
-    'rb_ob_q25': ('rb_ob_q25',),
-    'rb_tiles': ('rb_tiles',),
-    'rb_tiles_c': ('rb_tiles_c',),
-    # fa_p and fa_tile75 here are the RAW Box inputs of the Fusion Score. The stored folder row's columns of the same
-    # names are NOT these (its fa_p carries the final Fusion p and its fa_tile75 the JPEG box), so they are not candidates;
-    # the Library View (/api/libview/rows) 'Box Edges' row holds the RAW Box values (fa_p, fa_tile75)
-    'fa_p': ('rawbox_fa_p', 'box_p', 'lib_p'),
-    'fa_tile75': ('rawbox_fa_tile75',),
-    'lum_r2post': ('lum_r2post',),
-    'lum_z2_log10': ('lum_z2_log10',),
-    'x_E': ('raw_ew_x', 'x_E'),
-    'subject_p': ('sub_p', 'subject_p'),
-    'fusion_p': ('mg_p', 'p'),
-    'level': ('level', 'mg_level', 'box_level'),
+    'noise_a': ('cache_row.raw_a',),
+    'noise_a_se': ('cache_row.raw_a_se',),
+    'noise_b': ('cache_row.raw_bg',),
+    'noise_step': ('framenoise.step',),
+    'noise_a_used': ('framenoise.a',),
+    'rb_noise_sigma': ('cache_row.rb_noise_sigma', 'noise_ceiling.rb_sn'),
+    'rb_es_q75': ('cache_row.rb_es_q75',),
+    'rb_es_c50': ('cache_row.rb_es_c50',),
+    'rb_es_n50': ('cache_row.rb_es_n50',),
+    'rb_ob_q25': ('cache_row.rb_ob_q25',),
+    'rb_tiles': ('cache_row.rb_tiles',),
+    'rb_tiles_c': ('cache_row.rb_tiles_c',),
+    'fa_p': ('merged.term.fa_p',),
+    'fa_tile75': ('merged.term.fa_tile75',),
+    'lum_r2post': ('merged.term.lum_r2post',),
+    'lum_z2_log10': ('merged.term.lum_z2_log10',),
+    'x_E': ('merged.term.x_E', 'cache_row.raw_ew_x'),
+    'subject_p': ('sub_p', 'subject_p'),  # mask target: not seen in a package yet (no mask package checked)
+    'fusion_p': ('score.mg_p', 'rows.p'),
+    'level': ('score.level', 'rows.level'),
 }
 # Burst-only readings: listed in the summary as not replayable on one frame
 BURST_ONLY = ('x_rel (Green Detail)', 'Band Ladder', 'Burst Ranking', 'regdetail (rgd)')
@@ -122,6 +124,14 @@ def flatten(d, prefix=''):
                 prefix + str(k), v
             )
     return out
+
+
+def package_terms(frame):
+    """{'merged.term.<name>': value} for each term of the package's merged.view.terms (a list, which flatten keeps as one value):
+    the Fusion Score inputs (fa_p, fa_tile75, lum_r2post, lum_z2_log10, x_E) as the runtime used them; {} when the frame has no
+    merged view (a no-edge frame, a frame with no target)"""
+    view = ((frame or {}).get('merged') or {}).get('view') or {}
+    return {'merged.term.' + str(t.get('name')): t.get('value') for t in view.get('terms') or [] if isinstance(t, dict)}
 
 
 def find_key(flat, cands):
@@ -296,9 +306,11 @@ def read_target(args, pk, row):
         b = [int(round(float(v))) for v in args.box.split(',')]
         return 'box', b, None, '--box'
     if t.get('kind') == 'mask' and pk.get('mask'):
-        return 'mask', t.get('box'), pk['mask'], 'package target.json (mask)'
+        return 'mask', t.get('box_jpeg') or t.get('box'), pk['mask'], 'package target.json (mask)'
     if t.get('kind') == 'box' and t.get('box'):
-        return 'box', [int(round(float(v))) for v in t['box']], None, 'package target.json (box)'
+        # box is in sensor px; box_jpeg (image px of the embedded JPEG) is what the replay measures in
+        b = t.get('box_jpeg') or t['box']
+        return 'box', [int(round(float(v))) for v in b], None, 'package target.json (box)'
     if row.get('af_mode') == 'single' and row.get('af_boxes'):
         b = [int(v) for v in str(row['af_boxes']).split(';')[0].split(',')]
         return 'camera', b, None, 'the camera AF box (single AF box frame)'
@@ -888,6 +900,7 @@ def main(argv=None):
         if want and want != got:
             warnings.append('cr3 sha256 differs from the manifest')
         vals = dict(flatten(pk['frame'] or {}), **flatten(pk['burst'] or {}))
+        vals.update(package_terms(pk['frame']))
         warnings += compare_versions(mf, current_versions())
     if args.runtime_json:
         with open(args.runtime_json) as f:
