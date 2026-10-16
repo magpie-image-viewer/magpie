@@ -636,7 +636,9 @@
       const box = $('sstrip'), lg = $('slg');
       if (!S.k) return;
       if (!force && !box.hidden) { box.hidden = lg.hidden = true; syncStrip(); return; }
-      const j = await (await fetch('/api/pair/strip?k=' + encodeURIComponent(S.k) + (S.names ? '&names=1' : ''))).json();
+      const resp = await fetch('/api/pair/strip?k=' + encodeURIComponent(S.k) + (S.names ? '&names=1' : ''));
+      if (resp.status === 404) { box.hidden = lg.hidden = true; syncStrip(); return; } // a stale key (the burst was closed or reopened): drop it quietly
+      const j = await resp.json();
       if (j.error) { act(j.error); return; }
       const fr = j.frames;
       const fit = fr.filter(f => f.sharp !== null).length;

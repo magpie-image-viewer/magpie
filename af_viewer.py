@@ -7046,12 +7046,12 @@ class H(BaseHTTPRequestHandler):
                     f['gd_rel'] = None
             return self.json(r)
         if what == 'thumb':
-            png = PAIRS.thumb(q.get('k', ''), q.get('f', ''))
-            if png is None:
+            got = PAIRS.thumb(q.get('k', ''), q.get('f', ''))
+            if got is None:
                 return self.send(404, b'none', 'text/plain')
-            return self.send(
-                200, png, 'image/png', 'private, max-age=3600'
-            )  # the frame ids are random per burst: a thumb never changes
+            png, real = got
+            # the frame ids are random per burst: a real thumb never changes; a placeholder may (the frame gets registered)
+            return self.send(200, png, 'image/png', 'private, max-age=3600' if real else 'no-store')
         if what == 'fit':
             if q.get('format') == 'csv':
                 t = PAIRS.fit_csv(q.get('k', ''))
