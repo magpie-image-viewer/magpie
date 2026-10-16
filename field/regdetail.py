@@ -74,7 +74,7 @@ import numpy as np
 from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, resfilm, rgdlib
 
 RGD_V = (
-    'rgd4'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json)
+    'rgd5'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json)
 )
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
@@ -440,11 +440,18 @@ def pass_jobs(fr, cache, sigs):
     frames with no entry; a burst with no cached reference chooses one. A frame with no noise line gets its ok 0 entry
     here. Returns the jobs: dict(burst, specs, sigs, ref (index or None), todo (indices for frame tasks), done (sig ->
     entry), plan (None until planned))"""
-    single = (
+    has_zone = (fr['zone_box'] != '').to_numpy() if 'zone_box' in fr else np.zeros(len(fr), bool)
+    has_box = (
+        (fr['box_cx'].notna() & fr['box_cy'].notna()).to_numpy()
+        if ('box_cx' in fr and 'box_cy' in fr)
+        else np.zeros(len(fr), bool)
+    )
+    mode_ok = (
         (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
         if hasattr(fr['af_mode'], 'isin')
         else np.isin(fr['af_mode'], ['single', 'zone'])
     )
+    target_ok = mode_ok | has_zone | has_box
     bursts = fr['burst'].to_numpy()
     path = fr['path'].to_numpy()
     p = fr['mg_p'].to_numpy(float)
@@ -456,7 +463,7 @@ def pass_jobs(fr, cache, sigs):
     iso_arr = fr['iso'].to_numpy(float) if 'iso' in fr else nan
     sn_arr = fr['rb_noise_sigma'].to_numpy(float) if 'rb_noise_sigma' in fr else nan
     for bid in np.unique(bursts):
-        idx = [i for i in np.flatnonzero(bursts == bid) if single[i]]
+        idx = [i for i in np.flatnonzero(bursts == bid) if target_ok[i]]
         if not idx:
             continue
         ss = [sigs[i] for i in idx]
@@ -516,18 +523,25 @@ def settle(fr, keys, reg, jobs):
         if isinstance(plan, dict) and 'error' in plan:
             failed[j['burst']] = plan['error']
     out = {}
-    single = (
+    has_zone = (fr['zone_box'] != '').to_numpy() if 'zone_box' in fr else np.zeros(len(fr), bool)
+    has_box = (
+        (fr['box_cx'].notna() & fr['box_cy'].notna()).to_numpy()
+        if ('box_cx' in fr and 'box_cy' in fr)
+        else np.zeros(len(fr), bool)
+    )
+    mode_ok = (
         (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
         if hasattr(fr['af_mode'], 'isin')
         else np.isin(fr['af_mode'], ['single', 'zone'])
     )
+    target_ok = mode_ok | has_zone | has_box
     covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
     for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
-        if single[i] and key_of(p) in reg:
+        if target_ok[i] and key_of(p) in reg:
             covered.add(int(b))
     for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
         k = key_of(p)
-        if not single[i] or k not in keys or k in reg or int(b) in covered:
+        if not target_ok[i] or k not in keys or k in reg or int(b) in covered:
             continue
         why = (
             f'burst registration failed ({failed[int(b)]})'
@@ -802,18 +816,25 @@ def apply(fr, reg):
         return fr
     n = len(fr)
     keys = [key_of(p) for p in fr['path']]
-    single = (
+    has_zone = (fr['zone_box'] != '').to_numpy() if 'zone_box' in fr else np.zeros(len(fr), bool)
+    has_box = (
+        (fr['box_cx'].notna() & fr['box_cy'].notna()).to_numpy()
+        if ('box_cx' in fr and 'box_cy' in fr)
+        else np.zeros(len(fr), bool)
+    )
+    mode_ok = (
         (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
         if hasattr(fr['af_mode'], 'isin')
         else np.isin(fr['af_mode'], ['single', 'zone'])
     )
+    target_ok = mode_ok | has_zone | has_box
     ent = [reg.get(k) for k in keys]
     ok = np.array([bool(e and e.get('ok')) for e in ent])
     gd = np.array([float(e['gd_z']) if e and e.get('gd_z') is not None else np.nan for e in ent])
     pb, rb = fr['mg_p'].to_numpy(float), fr['mg_rank'].to_numpy(float)
     rel = np.zeros(n)
     bursts = fr['burst'].to_numpy()
-    pending = np.array([e is None for e in ent]) & single
+    pending = np.array([e is None for e in ent]) & target_ok
     for b in np.unique(bursts):
         idx = np.flatnonzero(bursts == b)
         if pending[idx].any():
@@ -942,7 +963,7 @@ def describe(f):
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
     ok = f.get('rgd_ok')
     mode = f.get('af_mode')
-    if 'rgd_ok' in f and mode is not None and mode not in ('single', 'zone'):
+    if 'rgd_ok' in f and mode is not None and mode not in ('single', 'zone') and not f.get('zone_box'):
         # pass_jobs takes single-box and zone frames: any other frame never gets an entry, so it is final here, not pending
         return dict(
             out, state='unregistered', why=f'not a single-box or zone AF frame (AF mode {mode}), so not registered'

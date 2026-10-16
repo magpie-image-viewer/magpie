@@ -2700,7 +2700,7 @@ class Store:
         rg['total'] = len(jobs)
         if not jobs:
             rg['done'] = rg['total'] = int(
-                fr.loc[fr['af_mode'].isin(['single', 'zone']), 'burst'].nunique()
+                fr.loc[fr['af_mode'].isin(['single', 'zone']) | (fr['zone_box'] != ''), 'burst'].nunique()
             )  # all from the cache
             cache.save()
             reg = cache.registrations(keys)
@@ -6492,7 +6492,10 @@ class H(BaseHTTPRequestHandler):
         burst = dict(
             n=len(peers),
             reg=sum(1 for f in peers if f.get('rgd_ok') == 1 and fin(f.get('gd_z'))),
-            pending=any(f.get('af_mode') in ('single', 'zone') and not fin(f.get('rgd_ok')) for f in peers),
+            pending=any(
+                (f.get('af_mode') in ('single', 'zone') or f.get('zone_box')) and not fin(f.get('rgd_ok'))
+                for f in peers
+            ),
         )  # what regdetail.apply needs for a burst term: complete (no pending frame) and MIN_REG registered frames with a reading
         out = librows.build(
             fr_in,
@@ -6610,7 +6613,9 @@ class H(BaseHTTPRequestHandler):
             # the Registered Green Detail step the stored mg_p carries: p_base is the model's, p the headline
             g = regdetail.describe(fr)
             m['rgd'], m['p_base'] = g, m['p']
-            tot = g['shift'] + g['bl_shift']  # Green Detail's logit plus Band Ladder's (0.0 below its noise gate)
+            tot = (
+                g['shift'] + g['bl_shift'] + g.get('rf_shift', 0.0)
+            )  # Green Detail's logit plus Band Ladder's plus ResFiLM's
             if tot:
                 m['logit'] += tot
                 m['p'] = float(regdetail.apply_term(m['p_base'], tot, 1.0))
