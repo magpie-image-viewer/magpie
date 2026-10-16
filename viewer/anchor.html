@@ -8,6 +8,10 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script>
+    /* colour theme (Settings > Theme in the viewer), set before the first paint */
+    try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('afv.theme')) || 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+  </script>
   <style>
     :root {
       --bg: #262626;
@@ -16,6 +20,61 @@
       --dim: #9a9a9a;
       --line: #3a3a3a;
       --acc: #4c8dff;
+      --act: #ffd84a;
+      --ctl: #333;
+      --well: #1b1b1b;
+      --strip: #151517;
+      --sel2: #2a2a2e;
+      --wedge: #2c2c30;
+      --ctl2: #2e2e2e;
+      --strong: #fff;
+    }
+
+    html[data-theme="oled"] {
+      --bg: #000000;
+      --panel: #050505;
+      --fg: #d7d8dc;
+      --dim: #85878e;
+      --line: #1f1f22;
+      --ctl: #0e0e0f;
+      --well: #050505;
+      --strip: #050505;
+      --sel2: #17181a;
+      --wedge: #1f1f22;
+      --ctl2: #0e0e0f;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f3f3f4;
+      --panel: #ffffff;
+      --fg: #1f2328;
+      --dim: #626a74;
+      --line: #d3d6db;
+      --acc: #0b66d6;
+      --act: #8a6100;
+      --ctl: #eef0f3;
+      --well: #ffffff;
+      --strip: #e9ebee;
+      --sel2: #e6e9ee;
+      --wedge: #d3d6db;
+      --ctl2: #eef0f3;
+      --strong: #111418;
+    }
+
+    html[data-theme="cobalt"] {
+      --bg: #193549;
+      --panel: #15232d;
+      --fg: #e1efff;
+      --dim: #8eabc6;
+      --line: #0d3a58;
+      --acc: #0088ff;
+      --act: #ffc600;
+      --ctl: #1f4662;
+      --well: #15232d;
+      --strip: #122738;
+      --sel2: #234e6e;
+      --wedge: #0d3a58;
+      --ctl2: #1f4662;
     }
 
     * {
@@ -53,13 +112,13 @@
     }
 
     #what {
-      color: #ffd84a;
+      color: var(--act);
       font-weight: 600;
       white-space: nowrap;
     }
 
     #what b {
-      color: #ffd84a;
+      color: var(--act);
     }
 
     #prog {
@@ -95,7 +154,7 @@
       border: 1px solid var(--line);
       border-radius: 4px;
       color: var(--fg);
-      background: #2e2e2e;
+      background: var(--ctl2);
     }
 
     /* a crop that fits is shown at 1:1; a larger one is scaled down to fit, never scrolled */

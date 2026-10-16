@@ -251,7 +251,8 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *AF box line* | *Solid* (default: corner brackets on big boxes) or *Dashed*. A frozen box is dotted either way. |
 | | *AF box opacity* | 15 to 100 %, default 60 %. The labels stay opaque. |
 | | *EXIF readout* (E) | See [The EXIF readout](#the-exif-readout). |
-| Viewer layout | *AF panel* (I) | Hidden, compact (a two-line card on the image) or extended (the panel on the right). |
+| Viewer layout | *Theme* (no hotkey) | The colours of the viewer: *Dark* (default, the original look), *OLED black*, *Light* or *Cobalt*. Layout, sizes and fonts stay the same; the data colour scales of the maps and the level colours keep their meaning (the level colours are darker in *Light*). Kept in the browser (`afv.theme`), applied before the page is drawn, and shared with Pair Rating and the anchor page. The page reloads when you pick one. |
+| | *AF panel* (I) | Hidden, compact (a two-line card on the image) or extended (the panel on the right). |
 | | *Filmstrip* | The strip under the image (W). On by default and independent of the AF panel (I). Without it the image uses the full height. |
 | | *Zoom navigator* (Shift+I) | The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. On by default. See [Zoom and pan](#zoom-and-pan). |
 | | *Follow target when zoomed* (L) | Auto, AF box or Subject, the same choice as the *Follow* button of the rail (Auto follows *Rating*). See [Zoom and pan](#zoom-and-pan). |

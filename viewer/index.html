@@ -9,6 +9,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Magpie Image Viewer</title>
+  <script>
+    /* colour theme (Settings > Theme), set before the first paint; the same line is in pairs.html and anchor.html */
+    try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('afv.theme')) || 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+  </script>
   <style>
     :root {
       --bg: #202124;
@@ -38,6 +42,187 @@
       /* AF panel: the one label column of every key / value grid */
       --tsep: #5d5f66;
       /* image tools: the rule beside a group title */
+      /* themes: one token block per theme, chosen by html[data-theme]; Dark is the viewer as it always was */
+      --strong: #fff;
+      /* bright text on a panel (the on-selection white stays a literal #fff) */
+      --link: #9cc3ff;
+      --seledge: #8fb6ff;
+      --stage: #111;
+      --viewbg: #0c0c0d;
+      --strip: #151517;
+      --cellbg: #151515;
+      --pane: #18191c;
+      --pane2: #1d1e21;
+      --notch: #191a1d;
+      --hov2: #26282c;
+      --ovl: rgba(33, 34, 37, .96);
+      --ovl2: rgba(43, 44, 48, .92);
+      --ovl3: rgba(24, 24, 26, .88);
+      --tint: rgba(255, 255, 255, .08);
+      --tint7: rgba(255, 255, 255, .07);
+      --tint5: rgba(255, 255, 255, .05);
+      --tint35: rgba(255, 255, 255, .35);
+      --hatch1: #55575d;
+      --hatch2: #26272b;
+      --gold: #c9a227;
+      --gold2: #c8a24f;
+      --gold3: #ffd25e;
+      --goldbg: rgba(201, 162, 39, .18);
+      --target: #ffd54a;
+      --targetbg: rgba(255, 213, 74, .2);
+      --hint: #889;
+      --errtxt: #f88;
+      --warntxt: #fb8;
+      --warnt: #e3b341;
+      --firet: #f85149;
+      --teal: #5fd3c9;
+      --t2a: #cfd9ea;
+      --t2b: #d6dae0;
+      --t2c: #cfd3d8;
+      --t2e: #e6e6ea;
+      --cvtxt: #b8b8b8;
+      --cvdim: #8a8a8a;
+    }
+
+    html[data-theme="oled"] {
+      --bg: #000000;
+      --panel: #050505;
+      --panel2: #0e0e0f;
+      --edge: #1f1f22;
+      --dim: #85878e;
+      --hover: #17181a;
+      --tool: #000000;
+      --nodata: #5b5d63;
+      --sepc: #17181a;
+      --hband: #050505;
+      --segoff: #3a3b40;
+      --tsep: #3a3b40;
+      --sel2: #1b3a6b;
+      --stage: #000;
+      --viewbg: #000;
+      --strip: #050505;
+      --cellbg: #000;
+      --pane: #0a0a0b;
+      --pane2: #0e0e0f;
+      --notch: #0a0a0b;
+      --hov2: #17181a;
+      --ovl: rgba(5, 5, 5, .96);
+      --ovl2: rgba(14, 14, 15, .92);
+      --ovl3: rgba(0, 0, 0, .88);
+      --hatch1: #3a3b40;
+      --hatch2: #0e0e0f;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f3f3f4;
+      --panel: #ffffff;
+      --panel2: #eef0f3;
+      --edge: #d3d6db;
+      --text: #1f2328;
+      --dim: #626a74;
+      --sel: #0b66d6;
+      --sel2: #cfe0f7;
+      --hover: #e6e9ee;
+      --sharp: #1a7f37;
+      --soft: #cf222e;
+      --motion: #b35900;
+      --bg-v: #7c3aed;
+      --lost: #626a74;
+      --nodata: #8c959f;
+      --mid: #8a6100;
+      --tool: #f7f7f8;
+      --sepc: #e1e4e8;
+      --hband: #ffffff;
+      --segoff: #c8cbd1;
+      --tsep: #b8bcc4;
+      --strong: #111418;
+      --link: #0b56b4;
+      --seledge: #084ea6;
+      --stage: #e4e5e7;
+      --viewbg: #e4e5e7;
+      --strip: #e9ebee;
+      --cellbg: #e4e5e7;
+      --pane: #ffffff;
+      --pane2: #e6e8ec;
+      --notch: #ffffff;
+      --hov2: #e6e9ee;
+      --ovl: rgba(255, 255, 255, .96);
+      --ovl2: rgba(255, 255, 255, .92);
+      --ovl3: rgba(247, 247, 248, .9);
+      --tint: rgba(0, 0, 0, .06);
+      --tint7: rgba(0, 0, 0, .05);
+      --tint5: rgba(0, 0, 0, .04);
+      --tint35: rgba(0, 0, 0, .35);
+      --hatch1: #c8cbd1;
+      --hatch2: #eceef1;
+      --gold: #8a6d00;
+      --gold2: #8a6d00;
+      --gold3: #8a6100;
+      --goldbg: rgba(138, 109, 0, .15);
+      --target: #d48a00;
+      --targetbg: rgba(212, 138, 0, .2);
+      --hint: #6b7280;
+      --errtxt: #cf222e;
+      --warntxt: #b35900;
+      --warnt: #8a6100;
+      --firet: #cf222e;
+      --teal: #0f766e;
+      --t2a: #3a424c;
+      --t2b: #3a424c;
+      --t2c: #3a424c;
+      --t2e: #1f2328;
+      --cvtxt: #3a424c;
+      --cvdim: #626a74;
+    }
+
+    html[data-theme="cobalt"] {
+      --bg: #193549;
+      --panel: #15232d;
+      --panel2: #1f4662;
+      --edge: #0d3a58;
+      --dim: #8eabc6;
+      --hover: #234e6e;
+      --sel: #0088ff;
+      --sel2: #0050a4;
+      --sharp: #3ad900;
+      --soft: #ff628c;
+      --motion: #ff9d00;
+      --mid: #ffc600;
+      --nodata: #6b8aa3;
+      --tool: #122738;
+      --sepc: #0d3a58;
+      --hband: #15232d;
+      --segoff: #35566f;
+      --tsep: #35566f;
+      --link: #ffc600;
+      --seledge: #7fc4ff;
+      --stage: #0e1f2c;
+      --viewbg: #0e1f2c;
+      --strip: #122738;
+      --cellbg: #0e1f2c;
+      --pane: #0f1d28;
+      --pane2: #122738;
+      --notch: #0f1d28;
+      --hov2: #1f4662;
+      --ovl: rgba(21, 35, 45, .96);
+      --ovl2: rgba(31, 70, 98, .92);
+      --ovl3: rgba(18, 39, 56, .9);
+      --hatch1: #35566f;
+      --hatch2: #122738;
+      --gold: #ffc600;
+      --gold2: #ffc600;
+      --goldbg: rgba(255, 198, 0, .18);
+      --target: #ffc600;
+      --targetbg: rgba(255, 198, 0, .2);
+      --hint: #8eabc6;
+      --errtxt: #ff628c;
+      --warnt: #ffc600;
+      --firet: #ff628c;
+      --t2a: #cfe3f7;
+      --t2b: #cfe3f7;
+      --t2c: #cfe3f7;
+      --cvtxt: #b8cfe3;
+      --cvdim: #8eabc6;
     }
 
     * {
@@ -147,7 +332,7 @@
 
     #toolbar .title {
       font-weight: 600;
-      color: #fff;
+      color: var(--strong);
       margin-right: 6px;
     }
 
@@ -430,7 +615,7 @@
     }
 
     #vtitle b {
-      color: #fff;
+      color: var(--strong);
       font-weight: 600;
     }
 
@@ -458,16 +643,16 @@
     }
 
     #vchips .vc b {
-      color: #e6e6ea;
+      color: var(--t2e);
       font-weight: 600;
     }
 
     #vchips .vc.z {
-      color: #9cc3ff;
+      color: var(--link);
     }
 
     #vchips .vc.cpd {
-      color: #5fd3c9;
+      color: var(--teal);
     }
 
     #vchips .vc.pill {
@@ -475,8 +660,8 @@
       padding: 0 8px;
       border: 0;
       border-radius: 9px;
-      background: rgba(255, 255, 255, .08);
-      color: #e6e6ea;
+      background: var(--tint);
+      color: var(--t2e);
     }
 
     #vchips .vc.pill.trk {
@@ -528,7 +713,7 @@
     }
 
     #afpanel .srct tr.cur td {
-      color: #fff;
+      color: var(--strong);
       font-weight: 600;
     }
 
@@ -627,7 +812,7 @@
     }
 
     .dir .tw:hover {
-      color: #fff;
+      color: var(--strong);
     }
 
     .dir .s {
@@ -670,7 +855,7 @@
 
     #preview {
       position: relative;
-      background: #111;
+      background: var(--stage);
       aspect-ratio: 3 / 2;
       cursor: zoom-in;
     }
@@ -707,7 +892,7 @@
     }
 
     .bh b {
-      color: #fff;
+      color: var(--strong);
     }
 
     .bh .d {
@@ -764,14 +949,14 @@
 
     .cell.sel {
       background: var(--sel);
-      border-color: #8fb6ff;
+      border-color: var(--seledge);
     }
 
     .cell .im {
       position: relative;
       width: 100%;
       aspect-ratio: 3 / 2;
-      background: #151515;
+      background: var(--cellbg);
       overflow: hidden;
       border-bottom: 3px solid #4a4b50;
     }
@@ -830,7 +1015,7 @@
       background: rgba(0, 0, 0, .7);
       padding: 0 3px;
       border-radius: 2px;
-      color: #9cc3ff;
+      color: var(--link);
     }
 
     .cell .name {
@@ -915,7 +1100,8 @@
     }
 
     .evsw button.on {
-      background: var(--sel);
+      background: var(--sel2);
+      border-color: var(--sel);
       color: var(--text);
     }
 
@@ -1016,6 +1202,10 @@
       color: var(--dim);
     }
 
+    html[data-theme="light"] .chip.vpill {
+      color: var(--panel);
+    }
+
     /* the verdict pill: the percentage first in a fixed-width slot, then the level word */
     .chip.vpill .pc {
       display: inline-block;
@@ -1048,7 +1238,7 @@
     }
 
     .cell .name .sh {
-      color: #9cc3ff;
+      color: var(--link);
     }
 
     /* a frame with deleted frames of its camera burst just before it: an amber edge */
@@ -1069,6 +1259,7 @@
     .si .sn u {
       text-decoration: none;
       color: #9cc3ff;
+      /* on the photo, so the same in every theme */
     }
 
     /* pre-capture indicator (Press Mark): the PRE icon above the score block; buffered = muted amber, press frame = bright, after = dim */
@@ -1078,7 +1269,7 @@
       gap: 5px;
       margin: 3px 0;
       line-height: 14px;
-      color: #c8a24f;
+      color: var(--gold2);
     }
 
     .pcap svg {
@@ -1086,7 +1277,7 @@
     }
 
     .pcap.press {
-      color: #ffd25e;
+      color: var(--gold3);
     }
 
     .pcap.after {
@@ -1098,13 +1289,13 @@
       font-weight: 600;
       padding: 0 5px;
       border-radius: 8px;
-      background: #ffd25e;
+      background: var(--gold3);
       color: #111;
     }
 
     .pcap .pnote {
       font-size: 10px;
-      color: #8d8f96;
+      color: var(--dim);
     }
 
     .v-sharp {
@@ -1147,7 +1338,7 @@
     .rate button.on {
       color: #111;
       font-weight: 700;
-      border-color: #fff;
+      border-color: var(--strong);
     }
 
     .rate button.tag {
@@ -1222,7 +1413,7 @@
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .06em;
-      color: #9cc3ff;
+      color: var(--link);
       border-bottom: 1px solid var(--edge);
       padding-bottom: 2px;
     }
@@ -1246,7 +1437,7 @@
     #viewer {
       position: fixed;
       inset: var(--tbh) 0 0 0;
-      background: #0c0c0d;
+      background: var(--viewbg);
       display: none;
       grid-template-columns: 1fr 320px;
       grid-template-rows: 1fr auto auto auto;
@@ -1535,7 +1726,7 @@
       grid-row: 2;
       height: 132px;
       position: relative;
-      background: #151517;
+      background: var(--strip);
       border-top: 1px solid var(--edge);
       overflow: hidden;
       min-width: 0;
@@ -1557,7 +1748,7 @@
       gap: 3px;
       height: 24px;
       padding: 0 12px;
-      background: #151517;
+      background: var(--strip);
       border-top: 1px solid var(--edge);
       overflow: hidden;
       min-width: 0;
@@ -1590,7 +1781,7 @@
 
     #ticks i.cur {
       opacity: 1;
-      outline: 2px solid #fff;
+      outline: 2px solid var(--strong);
       outline-offset: 1px;
     }
 
@@ -1603,7 +1794,7 @@
       align-items: center;
       gap: 4px 12px;
       padding: 5px 12px;
-      background: #151517;
+      background: var(--strip);
       border-top: 1px solid var(--edge);
       min-width: 0;
     }
@@ -1744,7 +1935,7 @@
       min-width: 0;
       overflow: hidden;
       border-radius: 2px;
-      background: #1d1e21;
+      background: var(--pane2);
     }
 
     .sb i {
@@ -1753,7 +1944,7 @@
     }
 
     .sb i.un {
-      background: repeating-linear-gradient(135deg, #55575d 0 2px, #26272b 2px 5px);
+      background: repeating-linear-gradient(135deg, var(--hatch1) 0 2px, var(--hatch2) 2px 5px);
     }
 
     .sb b {
@@ -1783,7 +1974,7 @@
       width: 30%;
       top: 106px;
       height: 3px;
-      background: #9cc3ff;
+      background: var(--link);
     }
 
     .si .mx {
@@ -1812,17 +2003,17 @@
       height: 14px;
       line-height: 14px;
       font-size: 11px;
-      color: #cfd9ea;
+      color: var(--t2a);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
       padding-right: 4px;
-      background: #151517;
+      background: var(--strip);
     }
 
     .slab b {
-      color: #fff;
+      color: var(--strong);
     }
 
     .sbr {
@@ -2043,7 +2234,7 @@
       position: relative;
       flex: 0 0 56px;
       height: 8px;
-      background: #1d1e21;
+      background: var(--pane2);
       overflow: hidden;
     }
 
@@ -2056,7 +2247,7 @@
 
     .sblk .bmbar.un i {
       width: 100%;
-      background: repeating-linear-gradient(135deg, #55575d 0 2px, #26272b 2px 5px);
+      background: repeating-linear-gradient(135deg, var(--hatch1) 0 2px, var(--hatch2) 2px 5px);
     }
 
     #help {
@@ -2147,7 +2338,7 @@
       border: 1px solid var(--edge);
       border-bottom-width: 2px;
       background: var(--panel2);
-      color: #9cc3ff;
+      color: var(--link);
       font: 11px/14px inherit;
       text-align: center;
     }
@@ -2233,7 +2424,7 @@
       margin: 0;
       flex: 1;
       font-size: 14px;
-      color: #fff;
+      color: var(--strong);
     }
 
     #settings .scols {
@@ -2286,7 +2477,7 @@
     }
 
     #settings details.fold>summary:hover {
-      color: #fff;
+      color: var(--strong);
     }
 
     html:root #settings details.fold>summary {
@@ -2294,7 +2485,7 @@
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .06em;
-      color: #9cc3ff;
+      color: var(--link);
     }
 
     #settings h4 {
@@ -2317,7 +2508,7 @@
     }
 
     #settings .srow .k {
-      color: #9cc3ff;
+      color: var(--link);
       margin-left: 4px;
       font-size: 11px;
     }
@@ -2347,7 +2538,7 @@
     }
 
     #settings .xp {
-      color: #e3c341;
+      color: var(--mid);
       font-size: 11px;
       margin-left: 4px;
     }
@@ -2480,7 +2671,7 @@
     }
 
     #rgov .rgb>div.cur {
-      outline: 2px solid #fff;
+      outline: 2px solid var(--strong);
       outline-offset: 1px;
     }
 
@@ -2493,7 +2684,7 @@
       height: 4px;
       margin-left: -2px;
       border-radius: 50%;
-      background: #fff;
+      background: var(--strong);
       box-shadow: 0 0 0 1px rgba(12, 12, 13, .55);
     }
 
@@ -2504,7 +2695,7 @@
       left: 340px;
       bottom: 30px;
       display: none;
-      background: rgba(33, 34, 37, .96);
+      background: var(--ovl);
       border: 1px solid var(--edge);
       border-radius: 5px;
       padding: 6px 8px 5px;
@@ -2540,7 +2731,7 @@
     }
 
     #bscale .bsh b {
-      color: #9cc3ff;
+      color: var(--link);
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .05em;
@@ -2577,12 +2768,12 @@
     #bscale .g img {
       display: block;
       image-rendering: pixelated;
-      background: #111;
+      background: var(--stage);
       border-bottom: 3px solid var(--c);
     }
 
     #bscale .g .gn {
-      color: #fff;
+      color: var(--strong);
       white-space: nowrap;
     }
 
@@ -2635,7 +2826,7 @@
       inset: 0;
       z-index: 5;
       display: none;
-      background: #0c0c0d;
+      background: var(--viewbg);
       grid-template-rows: auto 1fr;
       min-width: 0;
       min-height: 0;
@@ -2738,7 +2929,7 @@
       right: 0;
       bottom: 0;
       z-index: 7;
-      background: #18191c;
+      background: var(--pane);
       pointer-events: auto;
       padding: 8px 14px;
       overflow: hidden;
@@ -2782,7 +2973,7 @@
 
     #libview .lvs .lvp {
       font-size: 13px;
-      color: #fff;
+      color: var(--strong);
       margin: 1px 0 2px;
     }
 
@@ -2804,12 +2995,12 @@
     }
 
     #libview .lvhelp b {
-      color: #fff;
+      color: var(--strong);
       font-weight: 600;
     }
 
     #libview .lvhelp .k {
-      color: #9cc3ff;
+      color: var(--link);
       font-weight: 600;
     }
 
@@ -2843,7 +3034,7 @@
       align-items: center;
       gap: 4px;
       padding: 4px 8px;
-      background: rgba(33, 34, 37, .96);
+      background: var(--ovl);
       border-bottom: 1px solid var(--edge);
       white-space: nowrap;
       overflow: hidden;
@@ -2860,7 +3051,7 @@
     }
 
     #libview .lvh b {
-      color: #9cc3ff;
+      color: var(--link);
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .05em;
@@ -2939,7 +3130,7 @@
       flex-direction: column;
       gap: 3px;
       padding: 4px;
-      background: rgba(33, 34, 37, .96);
+      background: var(--ovl);
       border-left: 1px solid var(--edge);
       min-height: 0;
       overflow: hidden;
@@ -2964,7 +3155,7 @@
       flex-direction: column;
       gap: 3px;
       padding: 4px;
-      background: rgba(33, 34, 37, .96);
+      background: var(--ovl);
       border-right: 1px solid var(--edge);
       min-height: 0;
       overflow: hidden;
@@ -3218,7 +3409,7 @@
       z-index: 1000;
       max-width: 300px;
       padding: 5px 8px;
-      background: #18191c;
+      background: var(--pane);
       color: var(--text);
       border: 1px solid var(--edge);
       border-radius: 4px;
@@ -3232,7 +3423,7 @@
     #tip b {
       display: block;
       margin-bottom: 2px;
-      color: #9cc3ff;
+      color: var(--link);
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .05em;
@@ -3300,7 +3491,7 @@
       pointer-events: auto;
       border: 1px solid var(--edge);
       border-radius: 4px;
-      background: rgba(43, 44, 48, .92);
+      background: var(--ovl2);
       max-height: 100%;
     }
 
@@ -3331,12 +3522,12 @@
     }
 
     #libview .alr .ar:hover {
-      background: rgba(255, 255, 255, .07);
+      background: var(--tint7);
     }
 
     #libview .alr .ar.sel {
-      background: rgba(255, 213, 74, .2);
-      box-shadow: inset 0 0 0 1px #ffd54a;
+      background: var(--targetbg);
+      box-shadow: inset 0 0 0 1px var(--target);
     }
 
     #libview .alr .ar.off {
@@ -3366,7 +3557,7 @@
       flex: 1 1 0;
       min-width: 20px;
       height: 8px;
-      background: rgba(255, 255, 255, .08);
+      background: var(--tint);
       border-radius: 2px;
     }
 
@@ -3377,7 +3568,7 @@
       top: -1px;
       bottom: -1px;
       width: 1px;
-      background: rgba(255, 255, 255, .35);
+      background: var(--tint35);
     }
 
     #libview .alr .ab.map::after {
@@ -3423,12 +3614,12 @@
     }
 
     #libview .alr .abadge.pass {
-      color: #3fb950;
+      color: var(--sharp);
       font-weight: 500;
     }
 
     #libview .alr .abadge.warn {
-      color: #e3b341;
+      color: var(--warnt);
       background: rgba(227, 179, 65, 0.18);
       border-radius: 3px;
       padding: 1px 6px;
@@ -3436,7 +3627,7 @@
     }
 
     #libview .alr .abadge.fired {
-      color: #f85149;
+      color: var(--firet);
       background: rgba(248, 81, 73, 0.18);
       border-radius: 3px;
       padding: 1px 6px;
@@ -3464,16 +3655,16 @@
 
     #libview .alr .ahelp:hover,
     #libview .alr .ahelp.on {
-      color: #fff;
-      border-color: #9cc3ff;
+      color: var(--strong);
+      border-color: var(--link);
     }
 
     #libview .alr .abrief {
       margin: 1px 3px 4px 6px;
       padding: 3px 6px;
-      border-left: 2px solid #9cc3ff;
-      background: rgba(255, 255, 255, .05);
-      color: #cfd3d8;
+      border-left: 2px solid var(--link);
+      background: var(--tint5);
+      color: var(--t2c);
       font-size: 10.5px;
       line-height: 1.3;
       white-space: normal;
@@ -3539,7 +3730,7 @@
 
     #libview .lvs tr.sum td {
       border-top: 1px solid var(--edge);
-      color: #fff;
+      color: var(--strong);
       font-weight: 600;
     }
 
@@ -3570,7 +3761,7 @@
     }
 
     #libview .lvs .ro {
-      color: #cfd9ea;
+      color: var(--t2a);
       height: calc(6 * 1.3em);
       overflow: hidden;
     }
@@ -3592,7 +3783,7 @@
 
     #libview .lvs .gmean {
       border-top: 1px solid var(--edge);
-      color: #fff;
+      color: var(--strong);
     }
 
     #libview .lvs .gc {
@@ -3625,7 +3816,7 @@
 
     #libview .lvs .qb.cur {
       background: var(--edge);
-      color: #fff;
+      color: var(--strong);
     }
 
     #libview .lvs td.gc {
@@ -3633,11 +3824,11 @@
     }
 
     #libview .lvs .gc:hover {
-      background: #26282c;
+      background: var(--hov2);
     }
 
     #libview .lvs .gc.cur {
-      color: #fff;
+      color: var(--strong);
       font-weight: 600;
       outline: 1px solid var(--sel);
       outline-offset: -1px;
@@ -3668,7 +3859,7 @@
       align-items: baseline;
       gap: 6px;
       font-size: 12px;
-      color: #fff;
+      color: var(--strong);
       margin: 0 0 3px;
       white-space: nowrap;
       overflow: hidden;
@@ -3708,7 +3899,7 @@
       bottom: -1px;
       width: 3px;
       margin-left: -1.5px;
-      background: #fff;
+      background: var(--strong);
       border-radius: 1px;
       box-shadow: 0 0 0 1px rgba(0, 0, 0, .75);
     }
@@ -3811,21 +4002,21 @@
     }
 
     #libview .lvs .lr.fl:hover {
-      background: #26282c;
+      background: var(--hov2);
     }
 
     #libview .lvs .lr .ln {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      color: #d6dae0;
+      color: var(--t2b);
     }
 
     #libview .lvs .lr .lval {
       text-align: right;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #fff;
+      color: var(--strong);
       white-space: nowrap;
     }
 
@@ -3897,8 +4088,8 @@
     }
 
     #libview .lvs #fwtools button.on {
-      border-color: #c9a227;
-      color: #c9a227;
+      border-color: var(--gold);
+      color: var(--gold);
     }
 
     #libview .lvs .fwt th {
@@ -3908,11 +4099,11 @@
 
     #libview .lvs .fwt .cur,
     #libview .lvs .fwr.cur {
-      background: rgba(201, 162, 39, .18);
+      background: var(--goldbg);
     }
 
     #libview .lvs .fwu {
-      color: #c9a227;
+      color: var(--gold);
       font-weight: 600;
     }
 
@@ -3940,7 +4131,7 @@
     }
 
     #libview .lvs .fwr:hover {
-      background: rgba(255, 255, 255, .08);
+      background: var(--tint);
     }
 
     #libview .lvs .fwf {
@@ -3960,7 +4151,7 @@
     }
 
     #libview .lvs .lvdet[open]>summary {
-      color: #fff;
+      color: var(--strong);
       margin-bottom: 4px;
     }
 
@@ -3983,7 +4174,7 @@
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .06em;
-      color: #9cc3ff;
+      color: var(--link);
       display: flex;
       gap: 6px;
       align-items: baseline;
@@ -4005,7 +4196,7 @@
     }
 
     #afpanel details.fold>summary:hover {
-      color: #fff;
+      color: var(--strong);
     }
 
     #afpanel details.fold>summary .fh {
@@ -4122,7 +4313,7 @@
     }
 
     #afpanel .bpos .lbl b {
-      color: #fff;
+      color: var(--strong);
       font: 600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
@@ -4143,7 +4334,7 @@
     }
 
     #afpanel .ticks i.pb {
-      background: #c8a24f;
+      background: var(--gold2);
       opacity: .5;
     }
 
@@ -4152,7 +4343,7 @@
     }
 
     #afpanel .ticks i.cur {
-      background: #fff;
+      background: var(--strong);
       opacity: 1;
     }
 
@@ -4178,7 +4369,7 @@
       top: -9px;
       margin-left: -5px;
       border: 5px solid transparent;
-      border-top-color: #c8a24f;
+      border-top-color: var(--gold2);
       border-bottom-width: 0;
     }
 
@@ -4203,7 +4394,7 @@
     }
 
     #afpanel .btrack .pre {
-      background: #c8a24f;
+      background: var(--gold2);
       opacity: .6;
     }
 
@@ -4213,7 +4404,7 @@
       bottom: -3px;
       width: 2px;
       margin-left: -1px;
-      background: #191a1d;
+      background: var(--notch);
     }
 
     #afpanel .btrack .notch::after {
@@ -4222,7 +4413,7 @@
       left: -4px;
       top: -6px;
       border: 5px solid transparent;
-      border-top-color: #c8a24f;
+      border-top-color: var(--gold2);
       border-bottom-width: 0;
     }
 
@@ -4233,7 +4424,7 @@
       height: 9px;
       margin-left: -1.5px;
       border-radius: 1px;
-      background: #fff;
+      background: var(--strong);
     }
 
     #afpanel details.fold>table.kv {
@@ -4369,7 +4560,7 @@
       left: 0;
       right: 0;
       z-index: 30;
-      background: rgba(24, 24, 26, .88);
+      background: var(--ovl3);
     }
 
     html.full #tmore {
@@ -4517,7 +4708,7 @@
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: .06em;
-      color: #9cc3ff;
+      color: var(--link);
       font-weight: 600;
     }
 
@@ -4654,7 +4845,7 @@
 
     .sk.sel {
       background: var(--sel);
-      border-color: #8fb6ff;
+      border-color: var(--seledge);
     }
 
     /* the stack of frames: two plain back layers under the hero thumbnail; a hover fans them out */
@@ -4670,7 +4861,7 @@
     .sk .deck i {
       position: absolute;
       inset: 0;
-      background: #151515;
+      background: var(--cellbg);
       border: 1px solid var(--edge);
       border-radius: 2px;
       transition: transform .12s ease;
@@ -4696,7 +4887,7 @@
       position: absolute;
       inset: 0;
       overflow: hidden;
-      background: #151515;
+      background: var(--cellbg);
       border: 1px solid var(--edge);
       border-bottom: 3px solid #4a4b50;
       border-radius: 2px;
@@ -4748,7 +4939,7 @@
     }
 
     .sk .ttl {
-      color: #fff;
+      color: var(--strong);
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
@@ -5610,7 +5801,17 @@
     const $ = s => document.querySelector(s);
     // the top bar's real height (it wraps when narrow) sets --tbh: the grid row, the viewer, the full-screen padding and the popups below it
     new ResizeObserver(() => document.documentElement.style.setProperty('--tbh', $('#toolbar').offsetHeight + 'px')).observe($('#toolbar'));
-    const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
+    // a CSS token of the page (themes), read when a canvas is drawn
+    const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const THEME = document.documentElement.dataset.theme || 'dark';
+    // level and blur colours for the light and Cobalt themes (Dark and OLED keep the ones below): text on a light panel needs darker ones
+    const VCOL_T = {
+      light: { sharp: '#1a7f37', likely: '#4d8a1c', unsure: '#8a6100', soft: '#cf222e', noedge: '#b35900', overnoise: '#6b7280', wrongpart: '#c2187a', nosubject: '#6f42c1', lost: '#626a74', nodata: '#8c959f' },
+      cobalt: { sharp: '#3ad900', likely: '#a5ff90', unsure: '#ffc600', soft: '#ff628c', noedge: '#ff9d00', overnoise: '#9fb4c7', wrongpart: '#ff6fb5', nosubject: '#c9a8ff', lost: '#8eabc6', nodata: '#6b8aa3' },
+    };
+    const BCOL_T = { light: { none: '#0e7490', slight: '#4f46e5', visible: '#9333ea', heavy: '#c2410c' } };
+    const VCOL_D = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
+    const VCOL = Object.assign({}, VCOL_D, VCOL_T[THEME]); // VCOL_D stays for drawing on photos (dark label boxes, box outlines)
     // Plain words of the levels, one table for every pill, legend, filter, tip and label (the internal ids and the API keep the old names)
     const VNAME = { sharp: 'Sharp', likely: 'Probably sharp', unsure: 'Not sure', noedge: 'Nothing to judge', overnoise: 'Too noisy to judge', wrongpart: 'Wrong part is sharp', nosubject: 'No subject found', lost: 'No target', nodata: 'No data' };
     // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
@@ -5629,7 +5830,7 @@
     // the same as plain text, for the labels drawn on the image
     const verdictText = (l, pc) => (pc ? pc + ' · ' : '') + (VNAME[l] || l);
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF level; a distinct colour scale
-    const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
+    const BCOL = Object.assign({ none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' }, BCOL_T[THEME]);
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
     const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES, max: f.blur_max, ring: f.blur_region === 'ring', capped: typeof f.blur_meas === 'number' && f.blur_meas > px, meas: f.blur_meas, exp: +f.exp_s > 0 ? Math.round(1 / f.exp_s) : 0, sat: !(typeof f.blur_meas === 'number' && f.blur_meas > px) && typeof f.blur_max === 'number' && px >= f.blur_max } : null; };
     // Subject mode: the Blur Meter reading of the zone the Subject mode rates (the subject zone, else the tracked box), measured with the
@@ -6754,7 +6955,7 @@
         return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${col}"></div>`;
       };
       const { box, pts } = boxesOf(f), tr = thumbRot(f);
-      const col = sc && f.level ? VCOL[f.level] : '#ffffff';
+      const col = sc && f.level ? VCOL_D[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
       const irow = sc ? sbBars(f, true) : '';
@@ -7083,7 +7284,7 @@
       const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
       if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = opts.bg || '#0c0c0d';
+      ctx.fillStyle = opts.bg || cssv('--viewbg');
       ctx.fillRect(0, 0, cw, ch);
       if (!fr && !bmp) return;
       const W = fr?.img_w || (bmp ? bmp.width : 1), H = fr?.img_h || (bmp ? bmp.height : 1), r = rot(fr);
@@ -7168,13 +7369,13 @@
           ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
           const tw = ctx.measureText(t).width + 8 * dpr, th = 16 * dpr, ly = y0 + h + 3 * dpr + th > ch ? y0 - th - 3 * dpr : y0 + h + 3 * dpr;
           ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
-          ctx.fillStyle = VCOL[fr.level] || '#ffffff'; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 12 * dpr);
+          ctx.fillStyle = VCOL_D[fr.level] || '#ffffff'; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 12 * dpr);
         }
       }
       partsDraw(ctx, dpr, W, H, r, fr, tx, ty, view.z, cw, ch, S.ov.lab && opts.labels !== false);
       if (S.ov.box && box) {
         const q = rotBox(box, W, H, r);
-        const col = sc && fr.level && !sub ? VCOL[fr.level] : '#ffffff';
+        const col = sc && fr.level && !sub ? VCOL_D[fr.level] : '#ffffff';
         const x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
         // settings (O): a dashed frame (default) or Canon-style corner brackets on big boxes and a plain frame on small
         // ones, at the chosen opacity so the subject under the box stays visible; a frozen box is dotted. A dark line
@@ -7204,7 +7405,7 @@
           }
         } else if (w > 2 * o && h > 2 * o) ctx.rect(x0 + o, y0 + o, w - 2 * o, h - 2 * o);
         ctx.lineWidth = 2.4 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
-        ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = sc && fr.level && !sub ? VCOL[fr.level] : '#8d8f96'; ctx.stroke();
+        ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = sc && fr.level && !sub ? VCOL_D[fr.level] : '#8d8f96'; ctx.stroke();
         ctx.globalAlpha = 1;
         ctx.setLineDash([]);
         if (S.ov.lab && opts.labels !== false) {
@@ -7354,7 +7555,7 @@
       const fr0 = S.view[S.sel];
       const fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
       renderInfo(fr);
-      if (!fr) { prevTok++; drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
+      if (!fr) { prevTok++; drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: cssv('--stage') }); return; }
       const tok = ++prevTok;
       if (S.mode === 'view') return;      // the viewer covers the grid: closeViewer() redraws it
       subjFetch(fr);
@@ -7363,8 +7564,8 @@
         const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
         if (tok !== prevTok) { bmp.close(); return; }
         prevBmp?.close(); prevBmp = bmp;
-        drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: '#111', labels: true });
-      } catch (e) { if (tok === prevTok) drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: '#111' }); }
+        drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: cssv('--stage'), labels: true });
+      } catch (e) { if (tok === prevTok) drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: cssv('--stage') }); }
     }
 
     // ---------- info ----------
@@ -7723,7 +7924,7 @@
       const el = $('#pinfo');
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst);
-      el.innerHTML = `<div style="color:#fff;font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr) + kv([
+      el.innerHTML = `<div style="color:var(--strong);font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr) + kv([
         ['AF', servoText(fr)],
         ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
         ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
@@ -8068,7 +8269,7 @@
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
-      el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
+      el.innerHTML = `<div style="color:var(--strong);font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
         `<div class="note">${esc(S.dir)}</div>` + burstPos(fr) + precapLine(fr) +
         sect('exp', 'Exposure & lens', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
         ratingSect(fr) +
@@ -8111,7 +8312,7 @@
       fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
       fr && scoresOn() && VSHORT[fr.level] ? `<span>focus ${verdictPill(fr.level, lvPct(fr.level, fr), 'Focus level and its score', 10)}</span>` : '',
       `<span title="Rating and subject source (M, S)">${esc(ratingName(fr))}</span>`,
-      asHud() ? `<span style="color:#889" title="AutoSubject is selecting a subject in each burst">${asHud()}</span>` : '',
+      asHud() ? `<span style="color:var(--hint)" title="AutoSubject is selecting a subject in each burst">${asHud()}</span>` : '',
       fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
       S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
       fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
@@ -9655,7 +9856,7 @@
     }
     function fmHud(fr) {
       if (!fmShown() || !fr) return '';
-      if (FM.err) return `  ·  <span style="color:#f88">focus map: ${esc(FM.err)}</span>`;
+      if (FM.err) return `  ·  <span style="color:var(--errtxt)">focus map: ${esc(FM.err)}</span>`;
       if (!fmReady(fr)) return '  ·  focus map …';
       const f = FM.d.features || {}, n = v => v === null || v === undefined ? '–' : (+v).toFixed(2);
       const sk = FM.d.stack;
@@ -9664,7 +9865,7 @@
         return `  ·  Stack Map: shot ${sk.k + 1} of ${sk.n} (depth index d${sk.k}, ${fin(sk.s_obj) ? sk.s_obj.toFixed(1) + ' mm object distance, m ' + n(sk.m) + ', DOF ' + n(sk.dof) + ' mm' : 'object distance, m and DOF unknown'})` +
           `, step to next ${st(sk.next)}, to previous ${st(sk.prev)}, ${sk.sharp_shot} sharp chunks here, ${Math.round(100 * (sk.covered || 0))} % of the frame sharp somewhere in the stack`;
       }
-      if (sk && sk.error) return `  ·  <span style="color:#f88">Stack Map: ${esc(sk.error)}</span>`;
+      if (sk && sk.error) return `  ·  <span style="color:var(--errtxt)">Stack Map: ${esc(sk.error)}</span>`;
       return `  ·  focus map (${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
         `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
     }
@@ -9782,19 +9983,19 @@
     }
     // the layer's numbers: the legend of the explanation column
     function dfInfo() {
-      if (DF.err) return `<span style="color:#f88">${esc(DF.err)}</span>`;
+      if (DF.err) return `<span style="color:var(--errtxt)">${esc(DF.err)}</span>`;
       if (!dfReady()) return 'loading …';
       const d = DF.d, f = d.floor || {};
       let t = `<span class="dfbar"></span>σ ${d.lo}–${d.hi} px, log · clear: no evidence · ${d.subject ? 'subject' : 'AF box'} `;
       if (d.box_p50 === null) t += 'no evidence';
       else t += `${(+d.box_p50).toFixed(2)} px${dfTail(dfState(+d.box_p50))}`;
       if (f.state === 'ok') t += ` · Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames)`;
-      if (!d.mm) t += ` · <span style="color:#fb8" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm</span>`;
+      if (!d.mm) t += ` · <span style="color:var(--warntxt)" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm</span>`;
       return t;
     }
     function dfHud(fr) {                  // On image: the readout in the title line, as there is no explanation column to hover
       if (!fr || !lvOnImage(fr) || !LV.lay.defocus) return '';
-      if (DF.err) return `  ·  <span style="color:#f88">defocus: ${esc(DF.err)}</span>`;
+      if (DF.err) return `  ·  <span style="color:var(--errtxt)">defocus: ${esc(DF.err)}</span>`;
       if (!dfReady()) return '  ·  defocus …';
       return `  ·  defocus σ ${DF.d.lo}–${DF.d.hi} px` + (DF.hv ? '  ·  ' + esc(dfReadout(DF.hv)).replace(/^Defocus: /, '') : '');
     }
@@ -10277,10 +10478,10 @@
       const c = `<span style="color:${TK_COL}">`;
       if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
         (TK.cands && !TK.mask ? ` <span style="color:var(--mid)">· no neural network: Template Tracker, box only, no mask</span>` : '');
-      if (TK.err) return `  ·  <span style="color:#f88">subject: ${esc(TK.err)}</span>`;
+      if (TK.err) return `  ·  <span style="color:var(--errtxt)">subject: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
-      if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${asClrTip()}</span>`;
-      if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">${taBurst(fr.burst).auto ? 'auto subject' : 'selected subject'} kept for Subject mode</span>`;
+      if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:var(--hint)">${asClrTip()}</span>`;
+      if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:var(--hint)">${taBurst(fr.burst).auto ? 'auto subject' : 'selected subject'} kept for Subject mode</span>`;
       if (ap && (!TK.res || !tkOf(fr))) return '';   // the selector line names the tracker; no note is needed
       if (!TK.res) return '';
       const t = tkOf(fr);
@@ -10419,8 +10620,8 @@
         const a = pos(fr[i], sf), b = pos(bk[i], sb);
         g += `<rect x="${cx - a}" y="2" width="${a + b}" height="10" fill="${cols[i]}"/>`;
       }
-      g += `<line x1="${cx}" y1="0" x2="${cx}" y2="14" stroke="#fff" stroke-width="1.5"/>`;
-      const lab = (x, t, anc) => `<text x="${x}" y="25" fill="#8d8f96" font-size="10" text-anchor="${anc}">${t}</text>`;
+      g += `<line x1="${cx}" y1="0" x2="${cx}" y2="14" style="stroke:var(--strong)" stroke-width="1.5"/>`;
+      const lab = (x, t, anc) => `<text x="${x}" y="25" style="fill:var(--dim)" font-size="10" text-anchor="${anc}">${t}</text>`;
       const len = mm => `${bsLen(mm)} ${bsUnit(mm)[0]}`;
       g += lab(cx, `focus ${fmt(o.fd_m, 2)} m`, 'middle');
       g += lab(Math.max(cx - pos(fr[2], sf), 40), `${len(fr[2])} nearer`, 'middle');
@@ -11520,7 +11721,7 @@
       if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
       const ctx = cv.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = '#0c0c0d'; ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = cssv('--viewbg'); ctx.fillRect(0, 0, cw, ch);
       const d = LV.data;
       LV.geo = LV.geo2 = null;
       if (!d || !d.region || LV.path !== bsPath() || !lvHas('crop')) return;
@@ -11536,7 +11737,7 @@
       if (!dn) return;
       const g2 = Object.assign({}, g, { oy: g.oy + hh + lab, top: hh });
       ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`; ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left'; ctx.fillStyle = '#b8b8b8';
+      ctx.textAlign = 'left'; ctx.fillStyle = cssv('--cvtxt');
       ctx.fillText(d.denoise.label, Math.max(6 * dpr, g.ox), hh + lab / 2);
       if (LV.data.atlas ? LV.bmp.atlasdn : LV.bmp.denoise) {
         LV.geo2 = g2;
@@ -11545,7 +11746,7 @@
         lvBlit(ctx, 'denoise');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
       } else {
-        ctx.textAlign = 'center'; ctx.fillStyle = LV.dnWhy || d.denoise.why ? '#d08770' : '#8a8a8a';
+        ctx.textAlign = 'center'; ctx.fillStyle = LV.dnWhy || d.denoise.why ? '#d08770' : cssv('--cvdim');
         ctx.fillText(LV.dnWhy || d.denoise.why || 'denoising…', cw / 2, hh + lab + hh / 2);
       }
     }
@@ -11580,7 +11781,7 @@
           ctx.setLineDash([]);
         }
         if (ba) {
-          ctx.strokeStyle = hr.id === 'resfilm' ? '#00e5ff' : '#ffd54a'; ctx.lineWidth = 2 * px;
+          ctx.strokeStyle = hr.id === 'resfilm' ? '#00e5ff' : cssv('--target'); ctx.lineWidth = 2 * px;
           ctx.strokeRect(ba.x, ba.y, ba.w, ba.h);
         }
         ctx.restore();
@@ -11879,9 +12080,9 @@
       ctx.lineJoin = 'round';
       if (hasMap) {
         ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 4 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-        ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       } else if (isOutlineOnly) {
-        ctx.strokeStyle = r.id === 'resfilm' ? '#00e5ff' : '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.strokeStyle = r.id === 'resfilm' ? '#00e5ff' : cssv('--target'); ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       } else {
         ctx.setLineDash([6 * px, 4 * px]);
         ctx.strokeStyle = 'rgba(255,213,74,.6)'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -12004,7 +12205,7 @@
           ctx.setLineDash([]);
         }
         if (ba) {
-          ctx.strokeStyle = r?.id === 'resfilm' ? '#00e5ff' : '#ffd54a'; ctx.lineWidth = 2 * px;
+          ctx.strokeStyle = r?.id === 'resfilm' ? '#00e5ff' : cssv('--target'); ctx.lineWidth = 2 * px;
           ctx.strokeRect(ba.x, ba.y, ba.w, ba.h);
         }
       }
@@ -12754,6 +12955,8 @@
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1">Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks');
       let b = '<h4>Viewer layout</h4>';
+      const thT = 'Colour theme of the viewer: Dark (the original), OLED black, Light or Cobalt. The page reloads to apply it. No hotkey';
+      b += row('Theme', '', `<span class="seg">${[['dark', 'Dark'], ['oled', 'OLED black'], ['light', 'Light'], ['cobalt', 'Cobalt']].map(([t, n]) => `<button data-theme="${t}"${on(THEME === t)}>${n}</button>`).join('')}</span>`, thT);
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it (without moving) to centre the view, drag to pan, wheel to zoom.'), '');
@@ -12969,6 +13172,7 @@
         if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
         if (d.ft) { ftSet(d.ft); return setRender(); }
         if (d.infomode) { if (d.infomode !== infoMode()) infoSet(d.infomode); return setRender(); }
+        if (d.theme) { if (d.theme !== THEME) { store.set('theme', d.theme); location.reload(); } return; }
         if (d.lay) return { strip: toggleStrip, pip: togglePip }[d.lay]();
         if (d.set === 'scores') { toggleScores(); return setRender(); }
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
