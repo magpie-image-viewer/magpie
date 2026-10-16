@@ -5769,7 +5769,7 @@
     function parseBoxes(s) { return (s || '').split(';').filter(Boolean).map(b => b.split(',').map(Number)); }
     function boxesOf(fr) {
       if (!fr) return { box: null, pts: [] };
-      return { box: fr.af_mode === 'single' ? parseBoxes(fr.af_boxes)[0] || null : null, pts: parseBoxes(fr.focus_pts) };
+      return { box: (fr.af_mode === 'single' || fr.af_mode === 'zone') ? parseBoxes(fr.af_boxes)[0] || null : null, pts: parseBoxes(fr.focus_pts) };
     }
     function servoText(fr) {
       if (!fr) return '–';
@@ -5778,7 +5778,7 @@
       return `${fr.ServoAFCharacteristics ?? ''} · TS ${sgn(fr.AFTrackingSensitivity)} · A/D ${sgn(fr.AFAccelDecelTracking)}`;
     }
     function kindLabel(fr) {
-      if (!fr || fr.af_mode !== 'single') return fr && fr.af_mode === 'multi' ? 'POINTS' : 'NO AF';
+      if (!fr || (fr.af_mode !== 'single' && fr.af_mode !== 'zone')) return fr && fr.af_mode === 'multi' ? 'POINTS' : 'NO AF';
       return fr.box_kind === 'head' ? 'HEAD/EYE' : fr.box_kind === 'body' ? 'BODY' : (fr.box_kind || 'BOX').toUpperCase();
     }
     function rot(fr) {
@@ -7783,7 +7783,7 @@
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
         sect('box', 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
-          ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
+          ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'zone' ? 'AF zone' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
           fr.af_note ? ['Note', esc(fr.af_note)] : null,
           ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
           ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
@@ -8712,7 +8712,7 @@
     // Hidden scores: grey stubs for the focus bar only.
     function sbBars(f, icons) {
       const sc = scoresOn(), v = levelOf(f), bm = sc && bmOn() ? blurOf(f) : null;
-      const fcol = sc && (fin(f.fa_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
+      const fcol = sc && (fin(f.fa_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : (f.af_mode === 'single' || f.af_mode === 'zone') ? '#55575d' : '#3a3b40';
       const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
       const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
       const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
@@ -8729,7 +8729,7 @@
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
       const bm = sc && bmOn() ? blurOf(f) : null;
-      const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
+      const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' && f.af_mode !== 'zone' ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
       return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }

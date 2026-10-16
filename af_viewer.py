@@ -592,7 +592,7 @@ def rescore(df):
         )
     ]
     if 'box_backend' in df:  # cpp rows: their own model (field/cppmodel.py) on the lib_* features
-        cpp = ((df['box_backend'] == 'cpp') & (df.af_mode == 'single')).to_numpy()
+        cpp = ((df['box_backend'] == 'cpp') & (df.af_mode.isin(['single', 'zone']))).to_numpy()
         if cpp.any():
             # the aperture columns give the AF box's widths their Diffraction Correction (cppmodel.classify_row)
             cols = [
@@ -616,7 +616,7 @@ def source_levels(df, pb_yolo):
     get the box-only level in the AF-box and AF+Subject modes and nodata in the Subject mode; frames without a
     single AF box get nodata in all three."""
     n = len(df)
-    single = (df.af_mode == 'single').to_numpy()
+    single = (df.af_mode.isin(['single', 'zone'])).to_numpy()
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
     need = [
         c
@@ -2693,7 +2693,9 @@ class Store:
                 self.rgd.pop(k, None)
         rg['total'] = len(jobs)
         if not jobs:
-            rg['done'] = rg['total'] = int(fr.loc[fr['af_mode'] == 'single', 'burst'].nunique())  # all from the cache
+            rg['done'] = rg['total'] = int(
+                fr.loc[fr['af_mode'].isin(['single', 'zone']), 'burst'].nunique()
+            )  # all from the cache
             cache.save()
             reg = cache.registrations(keys)
             self.rgd.update(regdetail.settle(fr, keys, reg, jobs))
@@ -2919,7 +2921,7 @@ class Store:
         rp = pd.to_numeric(fr['mg_rank'], errors='coerce') if 'mg_rank' in fr else pd.Series(np.nan, index=fr.index)
         rp = rp.where(rp.notna(), fr.fa_p)
         fr['rank_raw'] = rp.notna() & fr.fa_p.isna()  # ranked while the level is withheld
-        ok = (fr.af_mode == 'single') & rp.notna()
+        ok = (fr.af_mode.isin(['single', 'zone'])) & rp.notna()
         fr['rank'] = np.nan
         key = rp - (fr.level == 'wrongpart')
         fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
@@ -2927,7 +2929,7 @@ class Store:
         best = fr[fr['rank'] == 1].set_index('burst').file
         # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
         # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
-        lost = (fr.af_mode != 'single').to_numpy()
+        lost = (~fr.af_mode.isin(['single', 'zone'])).to_numpy()
         kb, kbest, kcnt = {}, {}, {}
         for k in LEVEL_KEYS:
             pk = pd.to_numeric(fr['p_' + k], errors='coerce')
@@ -6457,7 +6459,7 @@ class H(BaseHTTPRequestHandler):
         burst = dict(
             n=len(peers),
             reg=sum(1 for f in peers if f.get('rgd_ok') == 1 and fin(f.get('gd_z'))),
-            pending=any(f.get('af_mode') == 'single' and not fin(f.get('rgd_ok')) for f in peers),
+            pending=any(f.get('af_mode') in ('single', 'zone') and not fin(f.get('rgd_ok')) for f in peers),
         )  # what regdetail.apply needs for a burst term: complete (no pending frame) and MIN_REG registered frames with a reading
         out = librows.build(
             fr_in,
@@ -6565,7 +6567,7 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return None, 'the frame is not scored yet'
-        if fr.get('af_mode') != 'single':
+        if fr.get('af_mode') not in ('single', 'zone'):
             return None, 'the merged model scores the AF box of single-box frames'
 
         rawf, why = self.rawf_of(p, s, row, fr)

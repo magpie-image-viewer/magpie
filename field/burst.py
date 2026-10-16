@@ -213,7 +213,7 @@ def box_behaviour(df):
         anchor, run, prev = None, 0, None  # anchor = the frame where the box last moved
         for b in g.index:
             r = df.loc[b]
-            if r.af_mode != 'single':
+            if r.af_mode not in ('single', 'zone'):
                 anchor, run, prev = None, 0, None
                 continue
             if prev is None or r.dt_ms > 100:
@@ -346,7 +346,7 @@ def focus_scores(df):
     df['es'] = np.nan
     df['ring_es'] = np.nan
     for bid, g in df.groupby('burst'):
-        m = g[g.af_mode == 'single']
+        m = g[g.af_mode.isin(['single', 'zone'])]
         if not len(m):
             m = g
         for f in FLOORS:
@@ -367,11 +367,11 @@ def focus_scores(df):
         + ' '
         + df.get('Sharpness', pd.Series('', index=df.index)).astype(str)
     )
-    tracked = df[(df.af_mode == 'single') & np.isfinite(df.es)]
+    tracked = df[df.af_mode.isin(['single', 'zone']) & np.isfinite(df.es)]
     levels = [('optics', ['dir', '_optics', '_style']), ('style', ['dir', '_style']), ('folder', ['dir'])]
     refs = {name: (keys, tracked.groupby(keys).es.agg(['size', lambda v: v.quantile(REF_Q)])) for name, keys in levels}
     for bid, g in df.groupby('burst'):
-        s = g[(g.af_mode == 'single') & np.isfinite(g.es)]
+        s = g[g.af_mode.isin(['single', 'zone']) & np.isfinite(g.es)]
         if len(s) >= MIN_REF:
             df.loc[g.index, 'es_ref'], df.loc[g.index, 'ref_scope'] = s.es.quantile(REF_Q), 'burst'
             continue
@@ -389,7 +389,7 @@ def focus_scores(df):
     df['bg_rel'] = np.nan
     df['mb_ex'] = np.nan
     for bid, g in df.groupby('burst'):
-        sharp = g[(g.es_rel >= SHARP) & (g.af_mode == 'single')]
+        sharp = g[(g.es_rel >= SHARP) & g.af_mode.isin(['single', 'zone'])]
         if len(sharp) >= 3:  # ring / ratio references need >= 3 sharp frames of the burst
             df.loc[g.index, 'ring_rel'] = g.ring_es / sharp.ring_es.median()
             df.loc[g.index, 'bg_rel'] = g.bg_ratio / sharp.bg_ratio.median()
@@ -400,7 +400,7 @@ def focus_scores(df):
 
 def verdicts(df):
     v = np.full(len(df), 'soft', dtype=object)
-    lost = (df.af_mode != 'single').values
+    lost = (~df.af_mode.isin(['single', 'zone'])).values
     sharp = (df.es_rel >= SHARP).values
     motion = (df.mb_ex >= MB_EX).values  # smear_px alone fires on the screen (stepped display), so image evidence only
     bg = ((df.bg_rel >= BG) & (df.ring_rel >= 1.0)).values  # NaN (no burst reference) -> False
@@ -458,7 +458,7 @@ def shot_span(g):
 def summarise(df):
     out = []
     for bid, g in df.groupby('burst'):
-        s = g[g.af_mode == 'single']
+        s = g[g.af_mode.isin(['single', 'zone'])]
         # first drop: first frame from which two frames in a row are neither sharp nor likely (lost counts as neither);
         # the level, not the old es_rel verdict (user decision 2026-10-15)
         ns = (~g.level.isin(('sharp', 'likely'))).values
@@ -495,7 +495,7 @@ def summarise(df):
                 floor=r0.floor,
                 es_ref=float(r0.es_ref),
                 ref_scope=r0.ref_scope,
-                single=float((g.af_mode == 'single').mean()),
+                single=float(g.af_mode.isin(['single', 'zone']).mean()),
                 head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
                 # the shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart), as each frame
                 # shows it; the old es_rel verdict stays a per-frame column only
@@ -507,8 +507,8 @@ def summarise(df):
                 level_noedge=int((s.level == 'noedge').sum()),
                 level_overnoise=int((s.level == 'overnoise').sum()),
                 level_wrong=int((s.level == 'wrongpart').sum()),
-                lost=int((g.af_mode != 'single').sum()),
-                first_lost_ms=_first(g, g.af_mode != 'single'),
+                lost=int((~g.af_mode.isin(['single', 'zone'])).sum()),
+                first_lost_ms=_first(g, ~g.af_mode.isin(['single', 'zone'])),
                 first_drop_ms=float(g.t_ms.iloc[k]) if k is not None else np.nan,
                 frozen=int(g.frozen.sum()),
                 first_frozen_ms=_first(g, g.frozen == 1),

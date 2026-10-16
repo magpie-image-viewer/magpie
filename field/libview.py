@@ -113,11 +113,11 @@ def af_box(row, points=False):
         b = points_box(row)
         if b:
             return b
-    if mode != 'single':
+    if mode not in ('single', 'zone'):
         what = {'multi': 'in-focus points, no subject box', 'none': 'no AF data'}.get(mode, 'no AF box')
         raise Unavailable(f'the library measures the AF box of single-box frames; this frame has {what}')
     try:
-        b = [int(v) for v in str(row.get('af_boxes') or '').split(';')[0].split(',')]
+        b = [int(v) for v in str(row.get('af_boxes') or row.get('mbox') or '').split(';')[0].split(',')]
     except ValueError:
         b = []
     if len(b) != 4:
@@ -796,7 +796,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None):
     JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None), version, mine (the user's
     fusion weights were applied)); None when the
     frame has no single AF box, no box p or no measurable edge tile (merged.no_edge)"""
-    if not fr or fr.get('af_mode') != 'single':
+    if not fr or fr.get('af_mode') not in ('single', 'zone'):
         return None
     r = {**fr, **row}
     if rawf and isinstance(rawf.get('rb'), dict):

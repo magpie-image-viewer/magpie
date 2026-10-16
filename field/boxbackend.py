@@ -216,7 +216,7 @@ def compatible(r):
         return True
     if row_backend(r) != 'cpp':
         return False
-    if r.get('af_mode') != 'single' or not r.get('mbox'):
+    if r.get('af_mode') not in ('single', 'zone') or not r.get('mbox'):
         return True
     from field import cppmodel
 

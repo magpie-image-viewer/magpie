@@ -495,7 +495,7 @@ Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width
 
 ### Merged model `merged11x`: multi-point frames on the Subject Fusion zone *(proposed)*
 
-`MODEL_V` `merged11x` (with `GATE_V` `g12`, 2026-10-15, user decision) scores a multi-point AF frame that has an applied subject selection on its Subject Fusion zone as the box. The weights, cuts and every single-box value are unchanged bit for bit. The zone rectangle stands in for the AF box in the RAW Box, RAW Detail and RAW Edge Width readings, and so in the Fusion Score, Green Detail and the Band Ladder (the Burst Registration crop is centred on it). The model was fitted on AF boxes, not on zones; the shift of `mg_p` between the two boxes on the graded single-box frames is in `notes/2026-10-15-multi-af-score.md`. A multi frame without a zone has no score, and the page says why (`zone_why`).
+`MODEL_V` `merged11x` (with `GATE_V` `g13`, 2026-10-15, user decision) scores a multi-point AF frame that has an applied subject selection on its Subject Fusion zone as the box. The weights, cuts and every single-box value are unchanged bit for bit. The zone rectangle stands in for the AF box in the RAW Box, RAW Detail and RAW Edge Width readings, and so in the Fusion Score, Green Detail and the Band Ladder (the Burst Registration crop is centred on it). The model was fitted on AF boxes, not on zones; the shift of `mg_p` between the two boxes on the graded single-box frames is in `notes/2026-10-15-multi-af-score.md`. A multi frame without a zone has no score, and the page says why (`zone_why`).
 
 ### Merged model `merged11v`: Band Ladder above a noise gate *(proposed)*
 
