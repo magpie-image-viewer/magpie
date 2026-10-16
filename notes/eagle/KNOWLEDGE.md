@@ -1194,7 +1194,30 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   (159 events). Same pick set as the Band Ladder weight fit: no held-out human pairs for the combination. Verdict:
   out of the score until a joint leave-one-series-out test passes.
 
+## 5ac. Sky-dominated AF boxes and the No-Edge Rule (eagle 2026-10-17; `notes/eagle/2026-10-17-noedge-sky-box.md`)
+
+- Burst R52_0001-0024 (101EOSR5 card, R5 Mark II, ISO 640-1250, flying bird on sky). Current main c6dfdcd replay equals
+  the stale 00c0523 replay on every compared field. Runtime: 0022 sharp p 0.857 (box: blurred wing corner on sky,
+  1/42 qualified tiles), 0023 likely 0.811 (tail tip, 2/42), 0012-0021 and 0024 unsure, 0001-0004 noedge, 0005-0011
+  multi-point (no single box). User (**human**): "No-edge - bad", "only one image is rated". Crop readings are **agent**.
+- Cause: lum_r2post is one Hann window over the whole box (`rawfeat.py:177`); on sky both band sums are noise and the
+  log ratio is Cauchy-like. 0022: z_REF 1.32, z_B2 3.44, r2 +0.78, posterior +0.10, Fusion term +2.54 (logit 1.79). 0023
+  term +1.92; 0013 +4.16. Pure-sky boxes 0001 / 0003 / 0004 read +0.17 / -0.11 / -0.01. fa_p, fa_tile75 (qualified
+  tiles) and x_E (edge band) are not the cause. The wing quarter of 0022 alone reads -0.93.
+- RAW Detail z is 1.94x too large (Hann cell correlation; derived 1 + 2(4/9) + 2(1/36) per axis, squared; checked: pure
+  noise sd z 1.92-1.95 at 256 px, 1.60 at 1024 px; real sky shifted-RB null 1.9-2.4). Posterior variance about 3.8x too
+  small. Pure noise: runtime posterior > -0.30 in 5 %, > -0.75 in 9-10 %.
+- Fine-band G x RB cross on sky weakly positive (whole-box z_B2 +2.5..+4.1 on 4/4 sky boxes, r2 0.69-0.78 near the
+  white-cross value log10 5.33 = 0.73); neighbour-photosite noise correlation |rho| <= 0.006 (unresolved). Cause open.
+- Proposal: Content Map (DoG 1.5/6 half px on G1 x G2, tile SNR >= 1, 64 px tiles) + RAW Detail summed over 128 px
+  content tiles; coverage rule notarget when share < 0.15 or content < 4 map tiles. This burst: 0022 0.857 to 0.356
+  (restriction alone), 0023 0.811 to 0.095; rule withholds 0012, 0022, 0023, keeps 0016 (share 0.444). Untested on
+  human sets; evaluation plan in the note (picks non-regression, 854 paired AUC, round-3 low-ISO zones).
+
 ## 6. Open questions
+
+- Is the round-3 low-ISO false sharp of v1 (section 3) partly flat-area noise ratio (5ac)? Recompute the content-
+  restricted RAW Detail on those 14 zones.
 
 - R5 Mark II sensor physics (sections 4, 5u-5aa): PARKED by the user on 2026-10-15. One-file summary:
   `notes/eagle/R5M2-SENSOR.md`.
