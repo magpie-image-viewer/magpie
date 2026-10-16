@@ -11541,60 +11541,62 @@
       if (r.layer === 'edges' || r.layer === 'edges_c') return LV.gate === 'n' ? 'edges_n' : 'edges_c';
       return r.layer;
     };
-    // drawFrame hook (image pixels, unrotated, inside the rotated transform): dim the image outside the area, draw the area's
-    // outline and, for a map row, its layer inside it
+    // drawFrame hook (image pixels, unrotated, inside the rotated transform): in "On image" mode dim the image outside the area
+    // and draw the layer/heatmap inside it; in "Side by side" mode draw only the area's outline
     function lrDrawOn(ctx, z, fr) {
       const r = lrSelRow(); if (!r || fr.file !== curFrame()?.file) return;
       const [x0, y0, x1, y1] = lrBox(r), px = 1 / z, W = fr.img_w || LR.d.img?.[0] || 8192, H = fr.img_h || LR.d.img?.[1] || 5464;
       const d = LV.data, g = d?.region, ly = lrLayer(r);
       const tilesReady = ly === 'tiles' && !!d?.steep?.tiles;
       ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,.5)';
-      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
-      if (ly && g && LV.path === S.dir + '/' + fr.file && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) {
-        ctx.save();
-        ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
-        ctx.translate(g.x0, g.y0);
-        ctx.imageSmoothingEnabled = false;
-        if (ly === 'defocus') dfLayer(ctx, z, g.x0, g.y0, [0, 0, g.w, g.h]);
-        else if (ly === 'tiles') {
-          const vi = LV.gate === 'n' ? 8 : 7;
-          if (LV.off < 0) {
-            for (const [cx0, cy0, cx1, cy1, v, q, n] of lvHeatCells(d, vi)) {
-              if (v == null) continue;
-              ctx.fillStyle = lvHeat(v, 0.1 + 0.3 * q / n); ctx.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
-            }
-          } else {
-            const tiles = d.steep.tiles.filter(t => t[0] === LV.off);
-            for (const t of tiles) {
-              const [cx0, cy0, cx1, cy1] = [t[1], t[2], t[3], t[4]], v = t[vi];
-              if (v == null) {
-                const path = () => { ctx.beginPath(); ctx.rect(cx0 + px, cy0 + px, cx1 - cx0 - 2 * px, cy1 - cy0 - 2 * px); ctx.moveTo(cx0, cy0); ctx.lineTo(cx1, cy1); ctx.moveTo(cx1, cy0); ctx.lineTo(cx0, cy1); };
-                path(); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2.5 * px; ctx.stroke();
-                ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(235,235,235,.9)'; ctx.lineWidth = 1.2 * px; ctx.stroke();
-                ctx.setLineDash([]);
-              } else {
-                ctx.fillStyle = lvHeat(v, 0.22); ctx.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
-                ctx.strokeStyle = lvHeat(v, 0.95); ctx.lineWidth = 1.5 * px;
-                ctx.strokeRect(cx0 + px, cy0 + px, cx1 - cx0 - 2 * px, cy1 - cy0 - 2 * px);
+      if (LV.mode === 'img') {
+        ctx.fillStyle = 'rgba(0,0,0,.5)';
+        ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
+        if (ly && g && LV.path === S.dir + '/' + fr.file && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+          ctx.translate(g.x0, g.y0);
+          ctx.imageSmoothingEnabled = false;
+          if (ly === 'defocus') dfLayer(ctx, z, g.x0, g.y0, [0, 0, g.w, g.h]);
+          else if (ly === 'tiles') {
+            const vi = LV.gate === 'n' ? 8 : 7;
+            if (LV.off < 0) {
+              for (const [cx0, cy0, cx1, cy1, v, q, n] of lvHeatCells(d, vi)) {
+                if (v == null) continue;
+                ctx.fillStyle = lvHeat(v, 0.1 + 0.3 * q / n); ctx.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+              }
+            } else {
+              const tiles = d.steep.tiles.filter(t => t[0] === LV.off);
+              for (const t of tiles) {
+                const [cx0, cy0, cx1, cy1] = [t[1], t[2], t[3], t[4]], v = t[vi];
+                if (v == null) {
+                  const path = () => { ctx.beginPath(); ctx.rect(cx0 + px, cy0 + px, cx1 - cx0 - 2 * px, cy1 - cy0 - 2 * px); ctx.moveTo(cx0, cy0); ctx.lineTo(cx1, cy1); ctx.moveTo(cx1, cy0); ctx.lineTo(cx0, cy1); };
+                  path(); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2.5 * px; ctx.stroke();
+                  ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(235,235,235,.9)'; ctx.lineWidth = 1.2 * px; ctx.stroke();
+                  ctx.setLineDash([]);
+                } else {
+                  ctx.fillStyle = lvHeat(v, 0.22); ctx.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+                  ctx.strokeStyle = lvHeat(v, 0.95); ctx.lineWidth = 1.5 * px;
+                  ctx.strokeRect(cx0 + px, cy0 + px, cx1 - cx0 - 2 * px, cy1 - cy0 - 2 * px);
+                }
               }
             }
-          }
-          if (d.subject && S.occ.on) {
-            const rj = LV.off >= 0 ? d.steep.tiles.filter(t => t[0] === LV.off && t[9] === 1).map(t => [t[1], t[2], t[3] - t[1], t[4] - t[2]])
-              : lvRejCells(d).map(([cx0, cy0, cx1, cy1]) => [cx0, cy0, cx1 - cx0, cy1 - cy0]);
-            hatchRects(ctx, (window.devicePixelRatio || 1) * px, rj);
-          }
-        } else lvBlit(ctx, ly, ly === 'grain' ? 2 : 1);
-        ctx.restore();
-      }
-      if (lhRow()) {
-        ctx.save();
-        if (lhRow().id !== 'bandladder' && lhRow().id !== 'resfilm') {
-          ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+            if (d.subject && S.occ.on) {
+              const rj = LV.off >= 0 ? d.steep.tiles.filter(t => t[0] === LV.off && t[9] === 1).map(t => [t[1], t[2], t[3] - t[1], t[4] - t[2]])
+                : lvRejCells(d).map(([cx0, cy0, cx1, cy1]) => [cx0, cy0, cx1 - cx0, cy1 - cy0]);
+              hatchRects(ctx, (window.devicePixelRatio || 1) * px, rj);
+            }
+          } else lvBlit(ctx, ly, ly === 'grain' ? 2 : 1);
+          ctx.restore();
         }
-        lhDraw(ctx, z);
-        ctx.restore();
+        if (lhRow()) {
+          ctx.save();
+          if (lhRow().id !== 'bandladder' && lhRow().id !== 'resfilm') {
+            ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+          }
+          lhDraw(ctx, z);
+          ctx.restore();
+        }
       }
       const h = lhGet();
       const hasMap = (ly && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
