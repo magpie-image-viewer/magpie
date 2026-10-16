@@ -1,7 +1,9 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architecture & Logic Chain Audit: Library View Visualizations, Display Maps, and the Yellow Bounding Square
 
 **Date**: 2026-10-16  
-**Auditor**: jay (Architecture and Coherence Validator)  
+**Auditor**: Gemini session
 **Base Commit**: `f865e72` (*Switch ResFiLM gating to pure camera-independent noise gate*)  
 **Scope**:
 1. User Query: Why clicking algorithms (Band Ladder, Green Detail, RAW details) or display maps (Alias Map, Defocus Map) does not show measurement visualizations in Library View.

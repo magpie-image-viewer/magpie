@@ -1,3 +1,5 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # High-ISO Sharpness NN (run_pairs): Model Integration Handoff
 
 **Date**: 2026-10-15  

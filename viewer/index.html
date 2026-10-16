@@ -11634,10 +11634,10 @@
     const LH_ROWS = { afbox: 'tiles', rawdetail: 'smooth', edgewidth: 'dots', rawnoise: 'flat', greendetail: 'delta', bandladder: 'outline', resfilm: 'outline' };
     const LH_DIAG = { afbox: 1, rawdetail: 1, edgewidth: 1, greendetail: 1 };   // rows whose map is not the scored number
     const LH_MAX = 24;
-    const LH = { on: !!store.get('lvheat', true), c: new Map(), tok: 0 };
+    const LH = { on: !!store.get('lvheat', false), c: new Map(), tok: 0 };
     const lhRow = () => {
       const r = lrSelRow();
-      return r && r.group === 'term' && LH_ROWS[r.id] && (LH.on || r.id === LR.sel) && scoresOn() ? r : null;
+      return r && r.group === 'term' && LH_ROWS[r.id] && LH.on && scoresOn() ? r : null;
     };
     const lhKey = (p, id) => p + '|' + id + (S.rmode === 'sub' ? '|sub' : '');
     // the heat reply of the selected row: the object (ok or not), or null while it loads or when no heat applies
@@ -11737,7 +11737,7 @@
     }
     // the legend and the note of the selected row, for the panel footer
     function lhLegend() {
-      if (!LH.on && !lhRow()) return '';
+      if (!LH.on) return '';
       const r = lrSelRow();
       if (!r) return '';
       if (!scoresOn()) return '<div class="aleg"><span class="note">Heat is hidden with the scores (h).</span></div>';

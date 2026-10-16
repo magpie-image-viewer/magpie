@@ -1,9 +1,11 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Session Changes Summary: Neural Ranker, Visualizations, and Indicative Rules
 
 **Date**: 2026-10-16  
 **Active Branch**: `main`  
 **Latest Commit**: `690101b`  
-**Repository**: `/home/yaro/personal-repos/r52-viewer/magpie`
+**Repository**: `<magpie>`
 
 ---
 
@@ -108,4 +110,4 @@ This session executed four major architectural improvements:
 - **Check Imports**: Clean (67 static, 67 dynamic, 0 forbidden imports).
 - **Python Syntax**: `field/librows.py`, `field/regdetail.py`, `field/resfilm.py` compile cleanly.
 - **Node.js Script Validation**: `viewer/index.html` inline JavaScript parses with zero errors.
-- **Woodpecker Automated Browser CDP Suite**: 17/17 PASS, 0 FAIL on port 8110 / debug port 9370 (report: `woodpecker-scratch/qa_vis_report.json`).
+- **Automated Browser CDP Suite**: 17/17 PASS, 0 FAIL on port 8110 / debug port 9370 (report: `woodpecker-scratch/qa_vis_report.json`).

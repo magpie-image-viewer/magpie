@@ -1,7 +1,9 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architecture & Logical Workflow Validation: ResFiLM Neural Network Integration
 
 **Date**: 2026-10-16  
-**Auditor**: jay (Architecture and Coherence Validator)  
+**Auditor**: Gemini session
 **Base Commit**: `a987ab8` (*Propagate zone AF mode through burst, viewer, and library models*)  
 **Scope**: Prepare for ResFiLM-Nano neural network integration into the sharpness detection and burst ranking pipeline.
 
@@ -25,7 +27,7 @@
 
 ### 2.1 ONNX Model Interface Verification
 
-The production ONNX model [`magpie/models/resfilm_nano.onnx`](file:///home/yaro/personal-repos/r52-viewer/magpie/models/resfilm_nano.onnx) was directly inspected and benchmarked using ONNX Runtime with `CPUExecutionProvider`:
+The production ONNX model [`magpie/models/resfilm_nano.onnx`](../models/resfilm_nano.onnx) was directly inspected and benchmarked using ONNX Runtime with `CPUExecutionProvider`:
 
 | Input Name | Shape | Dtype | Contract & Physical Source |
 |---|---|---|---|
@@ -37,7 +39,7 @@ The production ONNX model [`magpie/models/resfilm_nano.onnx`](file:///home/yaro/
 
 ### 2.2 Physical 4-Channel Spatial Representation (`x`)
 
-From [`resfilm/inference.py:44-67`](file:///home/yaro/personal-repos/r52-viewer/resfilm/inference.py#L44-L67):
+From `resfilm/inference.py:44-67` (outside the repository):
 1. **Fractional Sinc Alignment**: Green2 plane is shifted by $(-0.5, -0.5)$ plane pixels via 4-tap Kaiser-windowed sinc interpolation (`HALF_TAPS = 4`), placing $G_2$ samples onto the $G_1$ sampling grid.
 2. **Noise Model Normalization**: Local mean $m = \frac{1}{2}(\mu_1 + \mu_2)$ and noise standard deviation $\sigma = \sqrt{\max(a \cdot m + b, 10^{-3})}$.
 3. **Planes**:
@@ -49,7 +51,7 @@ From [`resfilm/inference.py:44-67`](file:///home/yaro/personal-repos/r52-viewer/
 
 ### 2.3 Direct Bayer Slicing from `regdetail.py` (Zero Extra RAW Decoding)
 
-In [`magpie/field/regdetail.py:112-113`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/regdetail.py#L112-L113), the decoding window for Registered Green Detail is:
+In [`magpie/field/regdetail.py:112-113`](../field/regdetail.py#L112-L113), the decoding window for Registered Green Detail is:
 - `CROP = 480` sensor px.
 - `MARGIN = 32` sensor px on all sides.
 - Window size $n = \text{CROP} + 2 \cdot \text{MARGIN} = 480 + 64 = 544$ sensor px.
@@ -62,7 +64,7 @@ Given the sensor mosaic phase `inf['ph']` and window sensor origin `org`, plane 
 - `(r1, c1) = offs[1]` (G1 offset in sensor pixels: 0 or 1).
 - `(r2, c2) = offs[2]` (G2 offset in sensor pixels: 0 or 1).
 
-In [`magpie/field/bandladder.py:143-144`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/bandladder.py#L143-L144), full $272\times 272$ plane arrays are cut via:
+In [`magpie/field/bandladder.py:143-144`](../field/bandladder.py#L143-L144), full $272\times 272$ plane arrays are cut via:
 ```python
 g1 = sub[r1 : r1 + 544 : 2, c1 : c1 + 544 : 2].astype(np.float64) - float(black[1])
 g2 = sub[r2 : r2 + 544 : 2, c2 : c2 + 544 : 2].astype(np.float64) - float(black[2])
@@ -220,13 +222,13 @@ def burst_term(rf_delta):
 ### 5.2 Invocation Strategy in `magpie/field/regdetail.py`
 
 #### A. Slicing in `frame_task`:
-Inside [`magpie/field/regdetail.py:106-126`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/regdetail.py#L106-L126) (`read_gd`):
+Inside [`magpie/field/regdetail.py:106-126`](../field/regdetail.py#L106-L126) (`read_gd`):
 When the burst is in the high-noise candidate set (or `side == CROP and resfilm.enabled()`):
 1. Slice `g1_270` and `g2_270` from `sub` directly.
 2. Return crops in `res['rf_crops'] = (g1_270, g2_270)` during `frame_task`.
 
 #### B. Burst Evaluation in `finish_job` / `run_pass`:
-In [`magpie/field/regdetail.py:502-520`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/regdetail.py#L502-L520) (`finish_job`):
+In [`magpie/field/regdetail.py:502-520`](../field/regdetail.py#L502-L520) (`finish_job`):
 When all frames of a burst have completed registration:
 1. Check if the burst satisfies the noise gate:
    $$\text{Burst ISO} \ge 6400 \quad \text{or} \quad \max(Ln) \ge \text{GATE\_LN0}$$
@@ -273,7 +275,7 @@ $$\text{rf\_term}_i = \text{clip}\left(\frac{\Delta_{\text{rf}, i}}{\text{TERM\_
 With $\text{TERM\_SCALE} = 0.25$.
 
 #### 3. Total Logit Shift in `regdetail.apply`:
-In [`magpie/field/regdetail.py:715-719`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/regdetail.py#L715-L719):
+In [`magpie/field/regdetail.py:715-719`](../field/regdetail.py#L715-L719):
 $$\text{shift}_i = W_{\text{GD}} \cdot x_{\text{rel}, i} + w_{\text{bl}, i} \cdot \text{bl\_term}_i + w_{\text{rf}, i} \cdot \text{rf\_term}_i$$
 Where:
 - $W_{\text{GD}} = 2.19$ (Green Detail weight).
@@ -299,7 +301,7 @@ The scored table `fr` receives the following columns:
 
 ### 7.1 Algorithm Rows (`GET /api/libview/rows`)
 
-In [`magpie/field/librows.py:482-516`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/librows.py#L482-L516):
+In [`magpie/field/librows.py:482-516`](../field/librows.py#L482-L516):
 Add the `resfilm` row to the `term` group:
 ```python
 rf = dict(
@@ -320,7 +322,7 @@ rf = dict(
 rows.append(rf)
 ```
 
-In [`magpie/field/librows.py:601-605`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/librows.py#L601-L605):
+In [`magpie/field/librows.py:601-605`](../field/librows.py#L601-L605):
 Update the logit summation check:
 ```python
 sh = sum(
@@ -334,7 +336,7 @@ $$\sum r[\text{'contrib'}] + \text{bias} = \text{logit}$$
 
 ### 7.2 Library Heat / Map View (`GET /api/libview/heat`)
 
-In [`magpie/field/libheat.py:29`](file:///home/yaro/personal-repos/r52-viewer/magpie/field/libheat.py#L29):
+In [`magpie/field/libheat.py:29`](../field/libheat.py#L29):
 Add `'resfilm'` to `ROWS`:
 ```python
 ROWS = ('afbox', 'rawdetail', 'edgewidth', 'rawnoise', 'greendetail', 'bandladder', 'resfilm')

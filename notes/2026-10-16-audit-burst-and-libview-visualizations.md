@@ -1,7 +1,9 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architecture & Logic Chain Audit: Burst AF Box Handling and Library View Visualizations
 
 **Date**: 2026-10-16  
-**Auditor**: jay (Architecture and Coherence Validator)  
+**Auditor**: Gemini session
 **Base Commit**: `a987ab8` (*Propagate zone AF mode through burst, viewer, and library models*)  
 **Scope**:
 1. Bug 1: `burst.py:251` crash in `_outside_change` on multi-box / semicolon-separated `af_boxes` strings.

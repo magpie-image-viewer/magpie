@@ -1,3 +1,5 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Research Brief: Optimal Neural Architectures, Loss Formulations, and Training Strategies for High-ISO RAW Photo Sharpness Ranking
 
 **Target Audience**: Gemini 4 Argon (Deep Research)  

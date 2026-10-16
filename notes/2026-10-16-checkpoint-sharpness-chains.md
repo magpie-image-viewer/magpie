@@ -1,7 +1,9 @@
+Written by a Gemini session (2026-10-15..17), unreviewed; claims unverified.
+
 # Architecture Checkpoint: Logic Chains, Gating, and Data Flow for Sharpness Algorithms Across Zones and Scoring Models
 
 **Date:** 2026-10-16  
-**Validator:** jay (Architecture & Coherence Validator)  
+**Validator:** Gemini session
 **Principal:** magpie  
 **Base Commit:** `5a2999f` (HEAD -> main)  
 **Tracked Version Constants:** `MODEL_V = 'merged11x'`, `CACHE_V = 'c12'`, `GATE_V = 'g12'`, `SM_V = 'm7'`, `CAL_V = 'lf2'`, `RGD_V = 'rgd3'`, `BL_V = 'bl1'`, `track.VERSION = 't18'`  
@@ -261,37 +263,37 @@ def _use_box(boxes, focus_pts, W, H):
 ### 4.1 Breaks (Broken functionality or incorrect values)
 
 #### [BREAK-1] `measure_zone` strips RAW Detail features before `merged_inputs`
-- **Location:** [track.py:1998-2007](file:///home/yaro/personal-repos/r52-viewer/magpie/field/track.py#L1998-L2007) and [rawgate.py:649](file:///home/yaro/personal-repos/r52-viewer/magpie/field/rawgate.py#L649)
+- **Location:** [track.py:1998-2007](../field/track.py#L1998-L2007) and [rawgate.py:649](../field/rawgate.py#L649)
 - **Evidence:** `track.py:1998` calls `rawgate.stored({**r, 'raw_a_used': ...})` and updates `r` with `lum_*`, but does not save `raw_a_used` into `r`. Line 2007 calls `rawgate.merged_inputs(r)`, which calls `stored(r)` without `raw_a_used`. If `own_ok` fails, `stored(r)` returns `rawf = None`, stripping `lum_*` from `feats`.
 - **Proposed Fix:** Add `r.update(raw_a_used=a, raw_step=step)` to `r` in `track.py:1998` and pass `rawf` directly to `merged_inputs`.
 
 #### [BREAK-2] `measure_zone` noise slope fails on multi-AF and unscored frames
-- **Location:** [track.py:1998](file:///home/yaro/personal-repos/r52-viewer/magpie/field/track.py#L1998)
+- **Location:** [track.py:1998](../field/track.py#L1998)
 - **Evidence:** `row.get('raw_a_used')` is read from the frame's stored row. Multi-point AF frames have `raw_a_used = NaN`. If the zone's own noise estimate fails `framenoise.own_ok`, `noise_of` returns `NaN`, killing RAW Detail.
 - **Proposed Fix:** If `row.get('raw_a_used')` is missing/NaN, resolve $a$ from the frame's own estimate or folder settings pool or camera ISO default slope before evaluating `stored()`.
 
 #### [BREAK-3] `field/merged.py:which` forces J5 fallback when RAW Detail is missing
-- **Location:** [merged.py:353-354](file:///home/yaro/personal-repos/r52-viewer/magpie/field/merged.py#L353-L354)
+- **Location:** [merged.py:353-354](../field/merged.py#L353-L354)
 - **Evidence:** `if all(_num(features.get(k)) is None for k in RAW): return 'J5'`. When RAW Box was successfully decoded and `rb_sn` is valid, missing `lum_r2post` or `lum_z2_log10` throws away the RAW Box, RAW noise, and user weights, dropping to JPEG J5.
 - **Proposed Fix:** Delete lines 353–354 so `which()` returns `'J5'` strictly when `noise_term(features) is None`.
 
 #### [BREAK-4] Multi-AF frames disabled in `librows.py` even with Subject Zone
-- **Location:** [librows.py:372-373](file:///home/yaro/personal-repos/r52-viewer/magpie/field/librows.py#L372-L373)
+- **Location:** [librows.py:372-373](../field/librows.py#L372-L373)
 - **Evidence:** `elif not single: off_why = 'the Fusion Score reads the AF box of single-box frames'`. Even if `zone` inputs are provided, if `single` is false, `ex` is set to `None` and all term rows are marked `state = 'off'`.
 - **Proposed Fix:** Change condition to `elif not single and zone is None:`.
 
 #### [BREAK-5] Green Detail and Band Ladder hard-disabled for Subject Zone in Library View
-- **Location:** [af_viewer.py:6439](file:///home/yaro/personal-repos/r52-viewer/magpie/af_viewer.py#L6439) and [librows.py:435](file:///home/yaro/personal-repos/r52-viewer/magpie/field/librows.py#L435)
+- **Location:** [af_viewer.py:6439](../af_viewer.py#L6439) and [librows.py:435](../field/librows.py#L435)
 - **Evidence:** `burst_why = 'registration reads the AF box'` unconditionally forces `base_why = burst_why`, turning off Green Detail and Band Ladder.
 - **Proposed Fix:** Remove the hardcoded `burst_why` assignment and wire zone registration lookups.
 
 #### [BREAK-6] `/api/libview/heat` hard-blocks Green Detail and Band Ladder for Subject
-- **Location:** [af_viewer.py:6363-6364](file:///home/yaro/personal-repos/r52-viewer/magpie/af_viewer.py#L6363-L6364)
+- **Location:** [af_viewer.py:6363-6364](../af_viewer.py#L6363-L6364)
 - **Evidence:** `if lb['sel'] and rid in ('greendetail', 'bandladder'): return self.json(dict(ok=False, why='registration reads the AF box'))`.
 - **Proposed Fix:** Remove the block; pass the registered zone coordinates to `libheat.build()`.
 
 #### [BREAK-7] Multi-AF frames excluded from `rawgate.add_to_row` in initial analysis
-- **Location:** [boxbackend.py:186](file:///home/yaro/personal-repos/r52-viewer/magpie/field/boxbackend.py#L186) and [rawgate.py:163](file:///home/yaro/personal-repos/r52-viewer/magpie/field/rawgate.py#L163)
+- **Location:** [boxbackend.py:186](../field/boxbackend.py#L186) and [rawgate.py:163](../field/rawgate.py#L163)
 - **Evidence:** `if raw and row.get('af_mode') == 'single' and 'error' not in row: rawgate.add_to_row(...)`. Multi-AF frames never have their Frame Noise band read, resulting in missing noise slope and missing dark strip data.
 - **Proposed Fix:** Allow `add_to_row` to run whenever `row.get('mbox')` is present and non-scattered.
 
@@ -300,22 +302,22 @@ def _use_box(boxes, focus_pts, W, H):
 ### 4.2 Mismatches (Two parts disagree)
 
 #### [MISMATCH-1] Clustered AF points treated as unrateable scattered points
-- **Location:** [af_viewer.py:4029](file:///home/yaro/personal-repos/r52-viewer/magpie/af_viewer.py#L4029) vs [viewer/index.html:7282](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L7282)
+- **Location:** [af_viewer.py:4029](../af_viewer.py#L4029) vs [viewer/index.html:7282](../viewer/index.html#L7282)
 - **Evidence:** All multi-point AF frames receive `af_mode = 'multi'` and `ZONE_NONE_WHY` (*"several AF points and no single box: select a subject..."*), even when points form a compact cluster covering an eye or small bird.
 - **Proposed Fix:** Distinguish clustered points (`af_mode = 'zone'`, rateable as AF zone) from scattered points.
 
 #### [MISMATCH-2] ALGORITHMS.md claims registration cannot evaluate Subject Zone
-- **Location:** [ALGORITHMS.md:103](file:///home/yaro/personal-repos/r52-viewer/magpie/docs/viewer/ALGORITHMS.md#L103) vs [regdetail.py:421](file:///home/yaro/personal-repos/r52-viewer/magpie/field/regdetail.py#L421)
+- **Location:** [ALGORITHMS.md:103](../docs/viewer/ALGORITHMS.md#L103) vs [regdetail.py:421](../field/regdetail.py#L421)
 - **Evidence:** Docs state *"Green Detail, Band Ladder and the display maps stay off (they read the AF box)"*. In reality, `sharp_match_part` operates on arbitrary pixel coordinates and `af_viewer.py:2674` already supports zone signature tags (`#x0,y0,x1,y1`).
 - **Proposed Fix:** Update documentation and remove artificial restriction.
 
 #### [MISMATCH-3] Display maps disabled for Subject in Library View
-- **Location:** [af_viewer.py:6436](file:///home/yaro/personal-repos/r52-viewer/magpie/af_viewer.py#L6436) and [librows.py:582](file:///home/yaro/personal-repos/r52-viewer/magpie/field/librows.py#L582)
+- **Location:** [af_viewer.py:6436](../af_viewer.py#L6436) and [librows.py:582](../field/librows.py#L582)
 - **Evidence:** `maps_why = 'display map reads the AF box: no number for the subject...'` forces Band Detail, Texture Map, Alias Map, Defocus Map, and Noise Map to `state = 'off'`.
 - **Proposed Fix:** Compute display maps on the Subject zone crop instead of disabling them.
 
 #### [MISMATCH-4] Tooltip documents forced fallback to JPEG on missing noise model
-- **Location:** [viewer/index.html:11324](file:///home/yaro/personal-repos/r52-viewer/magpie/viewer/index.html#L11324)
+- **Location:** [viewer/index.html:11324](../viewer/index.html#L11324)
 - **Evidence:** *"A frame with no noise model has no RAW Detail, and the Fusion Score then falls back to the JPEG-only model."*
 - **Proposed Fix:** Update tooltip text to reflect that missing noise uses the ISO slope fallback and feature medians.
 
@@ -324,17 +326,17 @@ def _use_box(boxes, focus_pts, W, H):
 ### 4.3 Drifts (Departures from user directives or statistical design)
 
 #### [DRIFT-1] Hard failure on noise slope in `field/rawgate.py:600-604`
-- **Location:** [rawgate.py:600-604](file:///home/yaro/personal-repos/r52-viewer/magpie/field/rawgate.py#L600-L604)
+- **Location:** [rawgate.py:600-604](../field/rawgate.py#L600-L604)
 - **Evidence:** `if not math.isfinite(a): return None, 'no noise slope for this frame...'`. Drops all RAW features when $a$ cannot be resolved, directly conflicting with User Directive 1.
 - **Proposed Fix:** Implement camera ISO slope fallback ($a = k \times \text{ISO}$) in Step 4 so $a$ is always finite.
 
 #### [DRIFT-2] Discarding calibrated medians in favor of J5 fallback
-- **Location:** [merged.py:353](file:///home/yaro/personal-repos/r52-viewer/magpie/field/merged.py#L353)
+- **Location:** [merged.py:353](../field/merged.py#L353)
 - **Evidence:** The logistic model was explicitly fitted with feature medians so partial features could be scored. Abandoning the model for J5 degrades score accuracy.
 - **Proposed Fix:** Allow `MAIN` model to score with available features and medians when `rb_sn` is present.
 
 #### [DRIFT-3] Multi-AF handled as post-hoc dataframe mutation instead of native zone
-- **Location:** [af_viewer.py:4034-4113](file:///home/yaro/personal-repos/r52-viewer/magpie/af_viewer.py#L4034-L4113)
+- **Location:** [af_viewer.py:4034-4113](../af_viewer.py#L4034-L4113)
 - **Evidence:** `zone_rows` mutates the dataframe after `B.analyse`, leaving single-AF frames with subjects on an entirely different code path.
 - **Proposed Fix:** Unify zone evaluation in `Store.score` so any zone (AF box, clustered AF zone, or Subject zone) follows identical processing.
 
@@ -343,7 +345,7 @@ def _use_box(boxes, focus_pts, W, H):
 ### 4.4 Technical Debt
 
 #### [DEBT-1] `libview.af_box` raises `Unavailable` on multi-point frames
-- **Location:** [libview.py:107-128](file:///home/yaro/personal-repos/r52-viewer/magpie/field/libview.py#L107-L128)
+- **Location:** [libview.py:107-128](../field/libview.py#L107-L128)
 - **Evidence:** Does not support returning the zone box for non-scattered multi-point frames.
 - **Proposed Fix:** Support returning `points_box(row)` when clustered.
 
@@ -353,7 +355,7 @@ def _use_box(boxes, focus_pts, W, H):
 - **Proposed Fix:** Consolidate into a single canonical `extract_fusion_inputs(row)` function in `field/merged.py`.
 
 #### [DEBT-3] Absence of explicit scattered point detection logic
-- **Location:** [fastframe.py:88-105](file:///home/yaro/personal-repos/r52-viewer/magpie/field/fastframe.py#L88-L105)
+- **Location:** [fastframe.py:88-105](../field/fastframe.py#L88-L105)
 - **Evidence:** No metric exists to compute AF point dispersion or density.
 - **Proposed Fix:** Add `classify_af_points(boxes, focus_pts, W, H)` in `field/fastframe.py`.
 
