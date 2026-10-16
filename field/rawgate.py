@@ -699,8 +699,10 @@ def merged_inputs(r, rawf=None):
     fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the sharpest tiles
     (es_q75), rb_sn its RAW noise sigma and the stored RAW Detail and Edge Width are added: the main model. Without one
     (a file that is not a CR3, a failed decode, a box under 32 px, or a row analysed before the RAW step) the inputs are
-    the JPEG box's (J5, no noise term) and why says why. features is None when the frame gets no merged p, and why
-    says so (no box p, or no measurable edge tile: the No-Edge Rule, decided on the tiles of the RAW Box)"""
+    the JPEG box's (J5, no noise term) and why says why. A frame with no box p or no measurable edge tile (the No-Edge
+    Rule, decided on the tiles of the RAW Box; or beyond the Noise Ceiling) still gets its features, with the missing
+    ones at the training medians (merged._z): the p is an indicative number and the burst ranking's input, never a level
+    (level_withheld says so; why holds the rule's reason)"""
     from field import cppmodel, merged
 
     lp, _, tile, sn = cppmodel.scoring_box(r)
@@ -715,11 +717,24 @@ def merged_inputs(r, rawf=None):
         why = 'the row has no RAW Detail reading'
     if rawf:
         feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE if k in rawf})
-    if not math.isfinite(_f(lp)) or merged.no_edge(feats):
-        rule_why = merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY
-        if why is None:
-            why = rule_why
+    if level_withheld(feats):
+        why = (
+            merged.OVERNOISE_WHY
+            if merged.over_noise(feats)
+            else merged.NOEDGE_WHY
+            if math.isfinite(_f(lp))
+            else 'no box p (no crisp edge in the AF box)'
+        )
     return feats, rawf, why
+
+
+def level_withheld(feats):
+    """True when the frame gets no merged level from these inputs (merged_inputs): no box p, or no measurable edge
+    tile (No-Edge Rule, which the Noise Ceiling refines to overnoise). Its p is then indicative and used for the
+    burst ranking only"""
+    from field import merged
+
+    return not math.isfinite(_f(feats.get('fa_p'))) or merged.no_edge(feats)
 
 
 def rank_inputs(r):
@@ -742,8 +757,9 @@ def rank_inputs(r):
 def score_frames(df, uw=None):
     """the merged model's P(sharp) for the frames of a scored table (after burst.analyse: es is known), as
     columns mg_p, mg_model ('main' / 'J5' / ''), mg_why (why J5, or why no merged p) and mg_rank (the P(sharp) the burst
-    ranking uses: mg_p, and for a frame whose level is withheld (noedge / beyond calibrated noise) the main model's
-    P(sharp) from its inputs with the missing ones at their medians; NaN for a frame with no RAW reading). Only cpp rows of
+    ranking uses: mg_p). A frame whose level is withheld (noedge / overnoise / nodata, level_withheld) still gets mg_p
+    from its inputs with the missing ones at their medians: an indicative number and the burst ranking's input, never a
+    level (cppmodel.box_level), and mg_why holds the rule's reason. Only cpp rows of
     single-box frames get one (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with a Subject Fusion
     zone counts as a single-box frame: af_viewer.zone_rows gives its row the zone's measurements and af_mode 'single'. The other rows keep the
     backend's own model (mg_p NaN, with mg_why saying why). uw: the user's fusion balance per RAW-noise band (field/fusion_user.py)
@@ -809,15 +825,11 @@ def score_frames(df, uw=None):
             continue
         r = recs[i]
         feats, rawf, why = merged_inputs(r)
-        if feats is None:
-            WHY[i] = why
-            rf = rank_inputs(r)  # the level is withheld; the burst ranking still reads the full model
-            if rf is not None:
-                RK[i] = merged.score(rf, uw)
-            continue
         m = merged.explain(feats, uw)
         P[i], MOD[i], RK[i] = m['p'], m['model'], m['p']
-        if m['model'] == 'J5':
+        if level_withheld(feats):
+            WHY[i] = why  # the level is noedge / overnoise / nodata (cppmodel.box_level); P is indicative
+        elif m['model'] == 'J5':
             WHY[i] = merged.why_j5(feats, rawf, why)
     df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, RK
     cuts = merged.cuts_of(uw)  # the user set's own level cuts (Model Weights page), else None: LEVELS

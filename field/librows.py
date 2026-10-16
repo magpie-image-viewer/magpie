@@ -533,7 +533,13 @@ def build(
     rf = dict(id='resfilm', name='ResFiLM Neural', group='term', area=ga, layer=None)
     if ga:
         rf['area_crop'] = ga
-    rf_off = base_off or g['rf_delta'] is None
+    rf_off = base_off or not resfilm.enabled() or g['rf_delta'] is None
+    if base_off:
+        rf_why = base_why
+    elif not resfilm.enabled():
+        rf_why = resfilm.why_off()  # off by default (MAGPIE_RESFILM=1 to try)
+    else:
+        rf_why = 'no ResFiLM reading for this frame'
     if not rf_off:
         burst_len = burst.get('n', '?') if burst else '?'
         rf.update(
@@ -565,7 +571,7 @@ def build(
             value_txt='',
             z=None,
             state='off',
-            why=base_why if base_off else 'no ResFiLM reading for this frame',
+            why=rf_why,
         )
     rows.append(rf)
     # sorted by weight at the frame's noise, the off rows (no weight) last

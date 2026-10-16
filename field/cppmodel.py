@@ -252,24 +252,27 @@ def box_level(r):
     """(p, level) of the AF box alone for a cpp row: the merged model's P(sharp) and its level (field/merged.py
     LEVELS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the box-only contrast
     level of the box the Fusion Score reads (scoring_box: the RAW Box, else the JPEG box). noedge / nodata of that box
-    stand (no p, no merged p); a noedge box whose RAW noise rb_noise_sigma is above the range the Fusion Score was
+    stand (no box p, no level from mg_p: the row's mg_p of such a frame is an indicative number and the burst ranking's
+    input); a noedge box whose RAW noise rb_noise_sigma is above the range the Fusion Score was
     fitted on gets overnoise instead (Noise Ceiling, merged.noedge_level); the wrong-part rule applies to a passing merged
     level as to the library's"""
     from field import merged
 
     p, b, tile, sn = scoring_box(r)
     mp = _f(r.get('mg_p'))
-    if math.isfinite(mp):
-        cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
-        nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
-        if WRONGPART and nb in PASS and _wrongpart(r):
-            nb = 'wrongpart'
-        return mp, nb
-    if not math.isfinite(tile) and b not in ('noedge', 'nodata'):
-        return math.nan, merged.noedge_level(
-            dict(rb_sn=sn)
-        )  # texture fallback without an edge tile: no p (merged.no_edge)
-    return p, merged.noedge_level(dict(rb_sn=sn)) if b == 'noedge' else b
+    if b == 'nodata':
+        return p, b
+    if b == 'noedge' or not math.isfinite(tile):
+        # No-Edge Rule / Noise Ceiling: the level stands withheld and so does the box p; the row's mg_p (missing inputs
+        # at their medians) stays an indicative number and the burst ranking's input (mg_rank), never a level
+        return p, merged.noedge_level(dict(rb_sn=sn))
+    if not math.isfinite(mp):
+        return p, b
+    cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
+    nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
+    if WRONGPART and nb in PASS and _wrongpart(r):
+        nb = 'wrongpart'
+    return mp, nb
 
 
 def _num(r, k, default=math.nan):
