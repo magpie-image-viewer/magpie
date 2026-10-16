@@ -1774,19 +1774,20 @@ class Manager:
         return dict(frames=out)
 
     def thumb(self, sid, fid, w=160):
-        """PNG of the cached crop of the frame with the opaque id fid, scaled to w px wide, or None (unknown id, a frame
-        without a picture)"""
+        """(png, real) for the frame with the opaque id fid, scaled to w px wide: real is True for the cached crop, False
+        for a flat grey placeholder (a frame that is not registered has no crop, so its strip cell still gets a picture).
+        Returns None for an unknown burst, a burst that is not ready or an unknown frame id"""
         from PIL import Image
 
         b = self.get(sid)
         if b is None or b.state != 'ready' or fid not in b.fid:
             return None
         i = b.fid.index(fid)
-        if i >= len(b.pix) or b.pix[i] is None:
-            return None
+        real = i < len(b.pix) and b.pix[i] is not None
+        arr = b.pix[i] if real else np.full((8, 8, 3), 48, np.uint8)
         buf = io.BytesIO()
-        Image.fromarray(b.pix[i]).resize((w, w), Image.BILINEAR).save(buf, 'PNG', compress_level=1)
-        return buf.getvalue()
+        Image.fromarray(arr).resize((w, w), Image.BILINEAR).save(buf, 'PNG', compress_level=1)
+        return buf.getvalue(), real
 
     def fit(self, sid, names=False):
         """the fit of a burst: per frame the judgement count, strength, log2 D with its se, px with a 95 % band, the

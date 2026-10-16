@@ -656,6 +656,8 @@ def build(
         ('alias', 'Alias Map'),
         ('raw_mask', 'RAW Mask'),
     ):
+        if rid == 'raw_mask' and not rawgate.GATED_CROSS:
+            continue  # the layer exists only with MAGPIE_RAW_GATED_CROSS=1 (libview.layers_for): no row without it
         mv, mtxt, mbar = map_value(rid, None if maps_why else (maps or {}).get(rid))
         raw_only = rid in ('alias', 'raw_mask')
         state = 'off' if (raw_only and not is_raw) else ('ok' if (box or zone is not None) and not maps_why else 'off')

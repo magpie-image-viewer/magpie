@@ -2928,13 +2928,13 @@
 
     #ltools .seg2 span {
       display: flex;
-      padding: 1px;
+      padding: 1px 0;
       opacity: .45;
     }
 
     #ltools .seg2 svg {
-      width: 10px;
-      height: 10px;
+      width: 8px;
+      height: 8px;
     }
 
     #viewer.ltext #ltools .seg2 span {
@@ -9189,7 +9189,9 @@
       if (RG.engage) {
         RG.engage = false;
         const tz = targetFitZoom(fr), c = zoomTarget(fr);
-        if (baseView().fit && tz && c) { V.zs = { s: 'tfit', z: tz, t: 'reg' }; zoomCenter(tz, c); }
+        // at fit, or already in a target fit of another target (the AF box's 250 %): fill the view with the crop, so the first
+        // step keeps this zoom like the later ones (adaptView re-fits a 'reg' target fit on every frame)
+        if ((baseView().fit || zoomState(baseView()) === 'tfit') && tz && c) { V.zs = { s: 'tfit', z: tz, t: 'reg' }; zoomCenter(tz, c); }
         else if (!baseView().fit) refollow();
         toast(`Follow: Registered (${d.anchor === 'subj' ? 'anchor: subject' : d.prog ? 'anchor: AF box, registering on the subject' : 'anchor: AF box'})`);
       } else {
@@ -9529,7 +9531,7 @@
     // The server tracks forward and backward through the burst (the combined tracker with neural networks on, the
     // classic one with them off), cuts the subject's mask on every tracked box and measures the subject (the
     // Subject Score), and applies the result to the burst: levels, P(sharp), ranking, best frame and the library
-    // view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
+    // view come from the selected subject. Shift+T clears it. Without a network the box alone is measured.
     const TK = {
       mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null,
       kind: store.get('tracker', ''), dead: new Set(), prev: null
@@ -9724,10 +9726,10 @@
       const done = `Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''}`;
       const sw = AU.tk === tok;
       AU.tk = 0;
-      if (!(sw && j.applied)) toast(done + ' The burst now shows this subject (Shift+T undoes).');
+      if (!(sw && j.applied)) toast(done + ' The burst now shows this subject (Shift+T clears the subject).');
       refollow(true); render(); afPanel(vFrame());
       if (sw) {   // one toast: the track result and the mode switch
-        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T undoes.');
+        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T clears the subject.');
         else auStay('The tracker found no subject in this burst');
       }
     }
