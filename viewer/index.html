@@ -9365,7 +9365,7 @@
     // (Side by side, Full) or over the main image (On image). Both work in image pixels: the map's rect and the crop's
     // region are in the same frame. Hover reads the blur of a cell, in px and, where the Lens Floor is calibrated, in mm.
     const DF = { key: '', d: null, img: null, err: '', hv: null };
-    function dfWanted() { return lvShown() && !!LV.lay.defocus; }
+    function dfWanted() { return lvShown() && (!!LV.lay.defocus || lrSelRow()?.id === 'defocus'); }
     function dfEnsure() {
       if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
       const path = LV.path || bsPath();
@@ -9375,7 +9375,7 @@
       const key = path && (e && e[5] ? path + '|sel|' + JSON.stringify((e[8] && e[8].box) || e[5]) : path);
       if (!key || key === DF.key) return;
       DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
-      const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img') render(); } };
+      const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img' || lrSelRow()) render(); } };
       getJSON(`/api/defocus?p=${encodeURIComponent(path)}${S.rmode === 'box' ? '&mode=box' : ''}`)
         .then(d => {
           if (DF.key !== key) return;
@@ -10343,7 +10343,7 @@
       tkInd();
       if (!shown) return;           // a staged refresh is drawn by the swap that follows
       lvDraw();
-      if (LV.mode === 'img') render();
+      if (LV.mode === 'img' || lrSelRow()) render();
     }
     function lvToggle() {
       if (S.mode !== 'view') { LV.on = true; if (S.sel < 0) select(0, true); openViewer(); }
@@ -11240,16 +11240,17 @@
     function lvLayers(ctx, z) {
       const d = LV.data, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
       ctx.imageSmoothingEnabled = false;
-      if (L.grain && lvHas('grain')) lvBlit(ctx, 'grain', 2);
+      const selLay = lrLayer(lrSelRow());
+      if ((L.grain || selLay === 'grain') && lvHas('grain')) lvBlit(ctx, 'grain', 2);
       const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
-      if (L.defocus && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
-      if (L.band && lvHas('band')) lvBlit(ctx, 'band');
+      if ((L.defocus || selLay === 'defocus') && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
+      if ((L.band || selLay === 'band') && lvHas('band')) lvBlit(ctx, 'band');
       const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
-      if (L.tex && lvHas(tk)) lvBlit(ctx, tk);
+      if ((L.tex || selLay === tk) && lvHas(tk)) lvBlit(ctx, tk);
       if (L.edges && lvHas(ek)) lvBlit(ctx, ek);
       if (L.points && lvHas('points')) lvBlit(ctx, 'points');
       if (L.raw_mask && lvHas('raw_mask')) lvBlit(ctx, 'raw_mask');
-      if (L.alias && lvHas('alias')) lvBlit(ctx, 'alias');
+      if ((L.alias || selLay === 'alias') && lvHas('alias')) lvBlit(ctx, 'alias');
       const hr = lhRow(), h = hr ? lhGet() : null;
       if (hr && h && h.ok) {
         ctx.save();
@@ -11513,9 +11514,20 @@
         lhDraw(ctx, z);
         ctx.restore();
       }
+      const h = lhGet();
+      const hasMap = (ly && (ly === 'defocus' ? dfReady() : lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
+      const isOutlineOnly = r.id === 'bandladder' || r.id === 'resfilm';
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 4 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      if (hasMap) {
+        ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 4 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      } else if (isOutlineOnly) {
+        ctx.strokeStyle = r.id === 'resfilm' ? '#00e5ff' : '#ffd54a'; ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      } else {
+        ctx.setLineDash([6 * px, 4 * px]);
+        ctx.strokeStyle = 'rgba(255,213,74,.6)'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.setLineDash([]);
+      }
       const sh = r.area_shrink;
       if (sh) {
         ctx.setLineDash([6 * px, 5 * px]); ctx.strokeStyle = 'rgba(255,213,74,.8)'; ctx.lineWidth = 1.5 * px;
@@ -11541,7 +11553,7 @@
     const LH = { on: !!store.get('lvheat', true), c: new Map(), tok: 0 };
     const lhRow = () => {
       const r = lrSelRow();
-      return r && r.group === 'term' && LH_ROWS[r.id] && LH.on && scoresOn() ? r : null;
+      return r && r.group === 'term' && LH_ROWS[r.id] && (LH.on || r.id === LR.sel) && scoresOn() ? r : null;
     };
     const lhKey = (p, id) => p + '|' + id + (S.rmode === 'sub' ? '|sub' : '');
     // the heat reply of the selected row: the object (ok or not), or null while it loads or when no heat applies
@@ -11641,7 +11653,7 @@
     }
     // the legend and the note of the selected row, for the panel footer
     function lhLegend() {
-      if (!LH.on) return '';
+      if (!LH.on && !lhRow()) return '';
       const r = lrSelRow();
       if (!r) return '';
       if (!scoresOn()) return '<div class="aleg"><span class="note">Heat is hidden with the scores (h).</span></div>';
@@ -11655,14 +11667,22 @@
       let t = '';
       if (!e || e.busy) t = 'Loading the map…';
       else if (!e.ok) t = 'No heat: ' + esc(e.why || (r.state === 'off' ? r.why : 'unavailable')) + '.';
-      else if (k === 'outline') t = 'Band Ladder: 288 px active zone (yellow) within 512 px registered crop (dashed).';
+      else if (k === 'outline') {
+        if (r.id === 'bandladder' && e && e.info && e.info.startsWith('Octaves')) {
+          t = 'Band Ladder: 288 px zone (yellow) within 512 px registered crop (dashed).<div class="note">' + esc(e.info) + '</div>';
+        } else if (r.id === 'resfilm' && e && e.info) {
+          t = 'ResFiLM-Nano: evaluated Bayer crop.<div class="note">' + esc(e.info) + '</div>';
+        } else {
+          t = (r.name || 'Zone') + ': active measurement zone within registered crop.';
+        }
+      }
       else if (k === 'tiles') t = bar('weak', 'strong', ramp) + 'Edge strength per tile (grey outline: a tile that did not qualify).';
       else if (k === 'smooth') t = bar('low', 'high', ramp) + 'Fine-band detail density, relative to the frame\'s top 1 %.';
       else if (k === 'dots') t = bar('wide', 'narrow', ramp) + 'Edge dots by block width (log2 px); grey squares: blocks with no solved width.';
       else if (k === 'flat') t = 'Light-blue squares: the flat blocks that enter the noise sigma.';
       else if (k === 'delta') t = bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
       if (r.state === 'off' && e && e.ok) t += `<div class="note">row is off: ${esc(r.why || 'not in score')}</div>`;
-      if (e && e.ok && e.info) t += `<div>${esc(e.info)}</div>`;
+      if (e && e.ok && e.info && k !== 'outline') t += `<div>${esc(e.info)}</div>`;
       return `<div class="aleg">${t}${LH_DIAG[r.id] ? '<div class="note">diagnostic map, not the score</div>' : ''}</div>`;
     }
     function lvHover(e) {
@@ -11679,7 +11699,7 @@
       }
       const ix = Math.floor(cx), iy = Math.floor(cy);
       const L = [`x ${d.region.x0 + ix} · y ${d.region.y0 + iy} (image px)`];   // one line each, cut with an ellipsis: the box never changes height
-      if (LV.lay.defocus && dfReady()) {
+      if ((LV.lay.defocus || lrSelRow()?.id === 'defocus') && dfReady()) {
         const hv = dfCellAt(d.region.x0 + ix, d.region.y0 + iy);
         L.push(dfReadout(hv));
         if (dfSetHover(hv)) lvDraw();
