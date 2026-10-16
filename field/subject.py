@@ -63,7 +63,7 @@ from . import cpus, det_backend, paths, tjdec
 
 # $MAGPIE_DATA/_models when MAGPIE_DATA is set, else <repo>/models (field/paths.py); MAGPIE_MODELS overrides it
 DEFAULT_MODEL_DIR = paths.models()
-DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
+DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx', 'yolo11s.onnx', 'yolo11n.onnx')
 PREFERRED_PROVIDERS = (
     'CUDAExecutionProvider',
     'ROCMExecutionProvider',

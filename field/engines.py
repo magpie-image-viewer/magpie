@@ -242,9 +242,21 @@ def _opts_det_backend(ctx):
 
 
 def _opts_det_model(ctx):
-    names = _files('*.onnx', drop=('pose', 'rtmpose', 'ap10k'))
+    names = set(_files('*.onnx', drop=('pose', 'rtmpose', 'ap10k', 'resfilm', 'yunet')))
     opts = [_o(AUTO, 'Automatic (yolo11m-seg)', bool(names), 'no model file in ' + str(_models_dir()))]
-    for n in names:
+    standard = [
+        ('yolo11m-seg.onnx', 'yolo11m-seg (segments & boxes, default)'),
+        ('yolo11n.onnx', 'yolo11n (boxes only, ultra fast ~15ms)'),
+        ('yolo11s.onnx', 'yolo11s (boxes only, fast ~45ms)'),
+        ('yolo11m.onnx', 'yolo11m (boxes only, accurate)'),
+    ]
+    seen = set()
+    for fname, desc in standard:
+        seen.add(fname)
+        have = fname in names
+        why = '' if have else 'not downloaded (run python tools/download_detector_models.py)'
+        opts.append(_o(fname, desc if have else f'{fname} [not downloaded]', have, why))
+    for n in sorted(names - seen):
         note = '' if 'seg' in n else ' (boxes only)'
         if 'int8' in n:
             note += ' (INT8, CPU)'

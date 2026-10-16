@@ -7116,6 +7116,7 @@
       if (v.fit || !v.dw) { V.view = fitView($('#vcanvas'), fr, V.bmp); return; }
       const f = dw / v.dw;
       V.view = { ...v, z: v.z / f, cx: v.cx * f, cy: v.cy * f, dw };
+      if (V.zs && typeof V.zs.z === 'number') V.zs.z /= f;
     }
 
     // ---------- image loading ----------
@@ -8142,9 +8143,10 @@
       // scaled old zoom stays while the frame has no target box) and 100 % stays 1; only a zoom of the user's own goes
       // back to the saved zoom (V.zpct) on a new frame
       const f = fit.dw / (v.dw || fit.dw), st = zoomState(v);
-      const o = { ...v, z: st === 'one' && recentre ? 1 : recentre && V.zpct && !st ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
+      const isRegFit = (st === 'tfit' || (V.ft === 'reg' && V.zs?.s === 'tfit'));
+      const o = { ...v, z: st === 'one' && recentre ? 1 : recentre && V.zpct && !st && !isRegFit ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
       if (recentre) { V.sw = null; followTarget(fr, o); }
-      if (recentre && st === 'tfit') {   // the new frame's target fills the view again, not the old frame's zoom
+      if (recentre && (st === 'tfit' || isRegFit)) {   // the new frame's target fills the view again, not the old frame's zoom
         const tz = targetFitZoom(fr, bmp);
         if (tz) o.z = tz;
       }
@@ -8236,9 +8238,9 @@
           if (tok !== V.tok) return;
         }
       }
-      const src = req ? req.view : V.view, tfit = zoomState(src) === 'tfit';
+      const src = req ? req.view : V.view, tfit = zoomState(src) === 'tfit' || (V.ft === 'reg' && V.zs?.s === 'tfit');
       const view = adaptView(src, fr, !manual && V.bmpKey !== key);
-      if (tfit) V.zs = { ...V.zs, z: view.z, t: ftEff(fr).hold ? V.zs.t : ftEff(fr).t };      // target fit keeps its step at the new frame's own target fit
+      if (tfit) V.zs = { ...V.zs, s: 'tfit', z: view.z, t: ftEff(fr).hold ? (V.zs?.t || 'reg') : ftEff(fr).t };      // target fit keeps its step at the new frame's own target fit
       V.req = { view, manual };
       const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp && (!V.full || V.fsrc === S.fullSrc);   // not the shown bitmap when it is a full image of another source
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
@@ -8412,7 +8414,10 @@
       if (!v) return 'fit';
       if (v.fit) return 'fit';
       const c = V.zs;
-      return c && Math.abs(v.z - c.z) <= 1e-3 * c.z ? c.s : '';
+      if (!c) return '';
+      if (Math.abs(v.z - c.z) <= 1e-3 * c.z) return c.s;
+      if (c.s === 'tfit' && V.ft === 'reg' && c.t === 'reg') return 'tfit';
+      return '';
     }
     // the zoom at which the target box fills ZOOM_FILL of the view (at most ZOOM_TARGET_MAX), or 0 when there is no target box or it would not zoom in
     function targetFitZoom(fr, bmp) {
@@ -9187,7 +9192,17 @@
         if (baseView().fit && tz && c) { V.zs = { s: 'tfit', z: tz, t: 'reg' }; zoomCenter(tz, c); }
         else if (!baseView().fit) refollow();
         toast(`Follow: Registered (${d.anchor === 'subj' ? 'anchor: subject' : d.prog ? 'anchor: AF box, registering on the subject' : 'anchor: AF box'})`);
-      } else refollow(true);
+      } else {
+        if (V.zs?.s === 'tfit') {
+          const tz = targetFitZoom(fr), c = zoomTarget(fr);
+          if (tz && c) {
+            V.zs = { ...V.zs, s: 'tfit', z: tz, t: 'reg' };
+            zoomCenter(tz, c);
+            return;
+          }
+        }
+        refollow(true);
+      }
     }
     // the subject box centres (image px) of the burst's frames that have one, FILE -> [x, y]: the Subject follow's box
     // (the track, the selected subject, the detector box of the source in use)

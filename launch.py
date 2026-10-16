@@ -93,7 +93,7 @@ WINDOWS = os.name == 'nt'
 SHARPLIB_URL = 'https://github.com/magpie-image-viewer/sharplib.git'
 CRXFAST_URL = 'https://github.com/magpie-image-viewer/crxfast.git'
 FETCH_ERRORS = ('Failed to clone', 'HASH mismatch', 'Could not resolve host', 'fatal: unable to access')  # FetchContent
-DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
+DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx', 'yolo11n.onnx', 'yolo11s.onnx')
 EXPORT_PT = 'yolo11m-seg.pt'
 MIN_PY = (3, 11)
 PREFER_PY = ((3, 14), (3, 13), (3, 12), (3, 11))  # the tested version first
