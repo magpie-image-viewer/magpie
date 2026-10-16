@@ -7682,7 +7682,7 @@
     const EV_NOISE = [
       { max: 0.5, key: 'low', col: 'var(--sharp)', sent: iso => `Low noise${iso}.` },
       { max: 1.0, key: 'high', col: 'var(--mid)', sent: iso => `High noise${iso}, still within the range the rating can judge.` },
-      { max: Infinity, key: 'over', col: 'var(--soft)', sent: iso => `Noise${iso} is stronger than the detail here.` },
+      { max: Infinity, key: 'over', col: 'var(--soft)', sent: iso => `Very high noise${iso}, above the range the rating was fitted on: the score is rough.` },
     ];
     const EV_MAX = 40, EV_PIC = 64;   // frames kept; picture size in px
     const EV = { mode: store.get('evmode', 'cards'), c: new Map() };
