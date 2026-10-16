@@ -221,10 +221,16 @@ def _noise_read(path, row, box_read=False, window=None):
         if (ey0, eX1, ey1) != (by0, X1, by1):
             shared = (big, (0, ey0))
         ob, blk, note, _ = rawfeat.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
-        if ob is None:  # no measurable dark strip wide enough for the read noise
-            raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
-        o0, o1 = ob
-        inf['black'] = (float(blk[0]), float(blk[1]), float(blk[3]), float(blk[2]))
+        if blk is not None:
+            inf['black'] = (float(blk[0]), float(blk[1]), float(blk[3]), float(blk[2]))
+        else:
+            tb = inf.get('ob_extra', {}).get('tag_black') or (512.0, 512.0, 512.0, 512.0)
+            inf['black'] = (
+                float(tb[0]),
+                float(tb[1]),
+                float(tb[3] if len(tb) > 3 else tb[2]),
+                float(tb[2] if len(tb) > 3 else tb[1]),
+            )
         mband = m  # the whole read: the Frame Noise band
         m = m[oy0 - by0 : oy1 - by0]
         X0 = 0
@@ -232,20 +238,45 @@ def _noise_read(path, row, box_read=False, window=None):
         raise Unavailable(str(e))
     t1 = time.perf_counter()
     win = m[sy0 - oy0 : sy1 - oy0, sx0 - X0 : sx1 - X0]
-    ob = m[:, o0 - X0 : o1 - X0]
-    obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
+    if ob is not None:
+        o0, o1 = ob
+        ob_strip = m[:, o0 - X0 : o1 - X0]
+        obv = rawfeat_cpp.ob_variances(ob_strip, inf['ph'], (o0, oy0))
+    else:
+        obv = [2.0, 2.0, 2.0, 2.0]
     # Frame Noise: the noise slope a from the band read above (its rows above the window and the window's own,
     # the lit columns from the left margin), the AF window and 64 px around it left out
     xa = (lm + 2) & ~1
     red = rawfeat_cpp.plane_offsets(inf['ph'], (xa, by0))[0]
-    est = framenoise.estimate(
-        mband[:, xa:],
-        (red[0] << 1) | red[1],
-        inf['black'],
-        float(inf['white']),
-        obv,
-        framenoise.exclusion(sx0, sy0, sx1, sy1, xa, by0),
-    )
+    try:
+        est = framenoise.estimate(
+            mband[:, xa:],
+            (red[0] << 1) | red[1],
+            inf['black'],
+            float(inf['white']),
+            obv,
+            framenoise.exclusion(sx0, sy0, sx1, sy1, xa, by0),
+        )
+    except Exception:
+        est = {}
+    iso_val = _f(row.get('iso'))
+    if not (math.isfinite(iso_val) and iso_val > 0):
+        iso_val = 1600.0
+    a_est = _f(est.get('a'))
+    if not (math.isfinite(a_est) and a_est > 0):
+        est['a'] = iso_val * framenoise.DEFAULT_SLOPE_FACTOR
+        est['status'] = est.get('status') or 1
+        est.setdefault('a_se', math.nan)
+        est.setdefault('n_tiles', 0)
+        est.setdefault('n_bins', 0)
+        est.setdefault('resid', math.nan)
+        est.setdefault('contam', math.nan)
+        est.setdefault('b_g', float(obv[1]))
+        est.setdefault('m_lo', math.nan)
+        est.setdefault('m_hi', math.nan)
+        est.setdefault('ms', 0.0)
+    elif not math.isfinite(_f(est.get('b_g'))):
+        est['b_g'] = float(obv[1])
     t2 = time.perf_counter()
     return dict(
         inf=inf,

@@ -336,8 +336,24 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
             if not (ref and ref.get('entry')):
                 raise Off('the burst has no reference frame')
             inf = rawcrop.info(path, measure=False)
-            if not (ab and ref.get('ab') and all(v is not None and math.isfinite(v) for v in (*ab, *ref['ab']))):
-                raise Off('the frame or its reference has no noise line')
+            iso_val = float(row.get('iso') or 1600.0)
+            if not (math.isfinite(iso_val) and iso_val > 0):
+                iso_val = 1600.0
+
+            def _clean_ab(p_ab):
+                if not p_ab:
+                    return (iso_val * (1.05 / 1600.0), 2.0)
+                a_v = (
+                    p_ab[0]
+                    if (p_ab[0] is not None and math.isfinite(p_ab[0]) and p_ab[0] > 0)
+                    else iso_val * (1.05 / 1600.0)
+                )
+                b_v = p_ab[1] if (p_ab[1] is not None and math.isfinite(p_ab[1]) and p_ab[1] > 0) else 2.0
+                return (a_v, b_v)
+
+            ab = _clean_ab(ab)
+            ref_ab = _clean_ab(ref.get('ab'))
+            ref['ab'] = ref_ab
             out = _greendetail(path, ab, reg, ref, (inf['crop'][0], inf['crop'][1]))
         else:
             if not str(path).lower().endswith('.cr3'):

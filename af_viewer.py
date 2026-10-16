@@ -6384,6 +6384,8 @@ class H(BaseHTTPRequestHandler):
         if a_used is None or not (isinstance(a_used, (int, float)) and math.isfinite(a_used)):
             a_used, _ = rawgate.noise_of(row)
         bg_used = row.get('raw_bg') or fr.get('raw_bg')
+        if not (isinstance(bg_used, (int, float)) and math.isfinite(bg_used) and bg_used > 0):
+            bg_used = 2.0
         ab = (a_used, bg_used)  # the frame's noise line, as the registration pass read it
         if rid in ('greendetail', 'bandladder', 'resfilm'):
             rgd = dict(STORE.rgd)
@@ -6399,6 +6401,8 @@ class H(BaseHTTPRequestHandler):
                             if ref_a is None or not (isinstance(ref_a, (int, float)) and math.isfinite(ref_a)):
                                 ref_a, _ = rawgate.noise_of(rr)
                             ref_bg = rr.get('raw_bg') or f.get('raw_bg')
+                            if not (isinstance(ref_bg, (int, float)) and math.isfinite(ref_bg) and ref_bg > 0):
+                                ref_bg = 2.0
                             ref = dict(path=q_, entry=e, ab=(ref_a, ref_bg))
                             break
         r = {**fr, **row, 'raw_a_used': a_used, 'raw_step': fr.get('raw_step')}

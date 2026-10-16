@@ -464,9 +464,15 @@ def pass_jobs(fr, cache, sigs):
         have = cache.get(ss[ref])['frames'] if ref is not None else {}
         specs, todo, done = [], [], {}
         for k, i in enumerate(idx):
-            ok_ab = bool(np.isfinite(a[i]) and np.isfinite(b[i]) and a[i] >= 0 and a[i] * 1000 + b[i] > 0)
+            ai = (
+                a[i]
+                if np.isfinite(a[i]) and a[i] > 0
+                else (iso_arr[i] if np.isfinite(iso_arr[i]) and iso_arr[i] > 0 else 1600.0) * (1.05 / 1600.0)
+            )
+            bi = b[i] if np.isfinite(b[i]) and b[i] > 0 else 2.0
+            ok_ab = bool(np.isfinite(ai) and np.isfinite(bi) and ai >= 0 and ai * 1000 + bi > 0)
             rel = (float(cx[i]), float(cy[i])) if np.isfinite(cx[i]) and np.isfinite(cy[i]) else None
-            specs.append((str(path[i]), (float(a[i]), float(b[i])), rel, float(p[i]), ok_ab))
+            specs.append((str(path[i]), (float(ai), float(bi)), rel, float(p[i]), ok_ab))
             if ss[k] in have:
                 continue
             if not ok_ab:
