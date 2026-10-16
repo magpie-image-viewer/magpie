@@ -2497,7 +2497,7 @@
       color: var(--mid);
     }
 
-    /* library view: what the C++ sharpness library analysed in the AF box and which pixels decide its score */
+    /* library view: what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score */
     #libview {
       position: absolute;
       inset: 0;
@@ -5283,7 +5283,7 @@
                 <path d="M5 2.5h8.5V11" />
               </svg></span></span></button>
         <div class="gr" role="presentation"><span class="gl">Overlays</span><span class="gs">Show</span></div><button
-          id="lt-obox" data-tipt="AF box" data-tip="AF box: show or hide the camera's AF box (and the in-focus points)"
+          id="lt-obox" data-tipt="AF box" data-tip="AF box (A): show or hide the target (your box or mask, else the camera's AF box), the thin camera AF box beside it and the in-focus points"
           aria-label="AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 7.5V4h4M9.5 4h4v3.5M13.5 8.5V12h-4M6.5 12h-4V8.5" />
             <circle cx="8" cy="8" r=".8" style="fill:currentColor" />
@@ -5381,7 +5381,7 @@
     <button id="t-exed" title="Edit EXIF rows: choose and order the settings shown in the panel and on the image">Edit
       EXIF rows…</button>
     <button id="t-lv" class="vonly"
-      title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
+      title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box)">Library</button>
     <button id="t-mv" hidden
       title="Pan Diff, experimental (N): the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Pan
       Diff</button>
@@ -5786,7 +5786,8 @@
     function parseBoxes(s) { return (s || '').split(';').filter(Boolean).map(b => b.split(',').map(Number)); }
     function boxesOf(fr) {
       if (!fr) return { box: null, pts: [] };
-      return { box: (fr.af_mode === 'single' || fr.af_mode === 'zone' || fr.zone_box) ? parseBoxes(fr.zone_box || fr.af_boxes)[0] || null : null, pts: parseBoxes(fr.focus_pts) };
+      // box: the target (the user's box or mask zone, else the camera's single AF box); cam: the camera's own AF box when a target replaces it
+      return { box: (fr.af_mode === 'single' || fr.zone_box) ? parseBoxes(fr.zone_box || fr.af_boxes)[0] || null : null, cam: parseBoxes(fr.cam_box)[0] || null, pts: parseBoxes(fr.focus_pts) };
     }
     function servoText(fr) {
       if (!fr) return '–';
@@ -5795,8 +5796,8 @@
       return `${fr.ServoAFCharacteristics ?? ''} · TS ${sgn(fr.AFTrackingSensitivity)} · A/D ${sgn(fr.AFAccelDecelTracking)}`;
     }
     function kindLabel(fr) {
-      if (fr && fr.zone_box) return fr.zone_src === 'zone' ? 'SUBJECT ZONE' : 'TARGET BOX';
-      if (!fr || (fr.af_mode !== 'single' && fr.af_mode !== 'zone')) return fr && fr.af_mode === 'multi' ? 'POINTS' : 'NO AF';
+      if (fr && fr.zone_box) return fr.zone_src === 'zone' ? 'TARGET MASK' : 'TARGET BOX';
+      if (!fr || fr.af_mode !== 'single') return fr && fr.af_mode === 'multi' ? 'POINTS' : 'NO AF';
       return fr.box_kind === 'head' ? 'HEAD/EYE' : fr.box_kind === 'body' ? 'BODY' : (fr.box_kind || 'BOX').toUpperCase();
     }
     function rot(fr) {
@@ -6961,7 +6962,7 @@
       }
       if (!fr) return;
       const sc = scoresOn();
-      const { box, pts } = boxesOf(fr);
+      const { box, cam, pts } = boxesOf(fr);
       const lw = Math.max(1.5, 2 * dpr);
       ctx.lineWidth = lw;
       if (S.ov.box && pts.length) {   // the AF box switch (A) shows and hides the points too
@@ -6971,6 +6972,11 @@
           const q = rotBox(p, W, H, r);
           ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
         }
+      }
+      if (S.ov.box && cam && box && cam.some((v, i) => Math.abs(v - box[i]) > 1)) {   // the camera's AF box beside the target: thin, dotted
+        const q = rotBox(cam, W, H, r);
+        ctx.save(); ctx.setLineDash([2 * dpr, 3 * dpr]); ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(255,255,255,.75)';
+        ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z); ctx.restore();
       }
       // the selected subject: its mask outline, else its subject
       // box dashed; in Subject mode also the rejected tiles, hatched, and the level under the subject
@@ -7298,7 +7304,7 @@
         if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
         else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">No Subject-mode data for this frame. Press T to select the subject of this burst.</div>';
-        else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.')}</div>`;
+        else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
         else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
         else if (fin(fr.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
       } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
@@ -7308,9 +7314,9 @@
       else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the measured RAW noise (σ ${fmt(fr.rb_noise_sigma, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
       else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
-      else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.')}</div>`;
+      else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-      if (fr.zone_box) warn = `<div class="note">${fr.zone_why?.includes('No AF') ? 'Target ROI' : 'Several AF points'}: scored on ${fr.zone_src === 'box' ? 'the tracked box of the selected subject (no subject mask)' : 'the Subject Fusion zone of the selected subject'}.</div>` + warn;
+      if (fr.zone_box) warn = `<div class="note">Target: scored on ${fr.zone_src === 'box' ? 'the box of the selected subject (no subject mask)' : 'the mask of the selected subject (its Subject Fusion zone)'}${fr.cam_box ? '; the camera AF box is the thin dotted outline' : ''}.</div>` + warn;
       return warn;
     }
     // The score block of the browse-mode info panel: the level chip with its source, the motion-blur row and the rank. The
@@ -7406,7 +7412,7 @@
         `<div class="rsub">Motion</div>${rkv([[src, bmOn() ? motionCell(fr, onSub) : '<span class="note" title="Motion measurements are off: Settings, Experimental, Motion measurements">Disabled</span>']])}` +
         `<div class="rsub">Tracking</div>${trk.length ? rkv(trk) : noTrk}` +
         warnOf(fr, v, sub) +
-        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">Library view</button>`;
+        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Library view</button>`;
       const name = VNAME[v] || v;
       return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}">${esc(name.charAt(0).toUpperCase() + name.slice(1))} · ${src}</span>`, true);
     }
@@ -7504,7 +7510,7 @@
       ['Panels', '', [
         ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
-        ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
+        ['V', 'Library view', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
         ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline and the heat (the Heat toggle stays). Without rows, Up / Down step frames as usual.'],
         ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, RAW Detail, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Rules, display-map rows and Band Ladder keep the outline only. Esc removes the row\'s overlay, the toggle stays. Hidden with the scores (h).'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
@@ -7802,7 +7808,7 @@
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
         sect('box', 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
-          ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'zone' ? 'AF zone' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
+          ['Mode', fr.zone_box ? (fr.zone_src === 'zone' ? 'target mask' : 'target box') : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
           fr.af_note ? ['Note', esc(fr.af_note)] : null,
           ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
           ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
@@ -8735,7 +8741,7 @@
     // Hidden scores: grey stubs for the focus bar only.
     function sbBars(f, icons) {
       const sc = scoresOn(), v = levelOf(f), bm = sc && bmOn() ? blurOf(f) : null;
-      const fcol = sc && (fin(f.fa_p) || fin(f.mg_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : (f.af_mode === 'single' || f.af_mode === 'zone' || f.zone_box) ? '#55575d' : '#3a3b40';
+      const fcol = sc && (fin(f.fa_p) || fin(f.mg_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : (f.af_mode === 'single' || f.zone_box) ? '#55575d' : '#3a3b40';
       const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
       const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
       const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
@@ -8752,7 +8758,7 @@
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
       const bm = sc && bmOn() ? blurOf(f) : null;
-      const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' && f.af_mode !== 'zone' && !f.zone_box ? '<i class="mx">×</i>' : '');
+      const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' && !f.zone_box ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
       return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
@@ -10315,7 +10321,7 @@
     }
     const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
     function lvModeName(d) {
-      if (d && d.selected) return d.mode === 'subject' ? 'Selected subject' : 'Selected subject (box, no mask)';
+      if (d && d.selected) return d.mode === 'subject' ? 'Target: selected subject' : 'Target: selected subject (box, no mask)';
       if (!d || !d.mode) return MODE_NAME[S.rmode];
       return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');
     }

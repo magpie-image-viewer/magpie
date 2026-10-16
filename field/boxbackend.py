@@ -183,7 +183,7 @@ def analyse(path, tile_dir=None, name='cpp', raw=True, blur=True):
     if cppbox.load() is None or not cpp_enabled():
         raise SharplibMissing(f'the C++ library does not load in this process ({cppbox.error})\n{BUILD_HELP}')
     row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row, blur=blur)
-    if raw and (row.get('af_mode') in ('single', 'zone') or row.get('mbox')) and 'error' not in row:
+    if raw and row.get('af_mode') == 'single' and 'error' not in row:
         from field import rawgate  # the merged model's RAW readings (every CR3 frame, no noise gate)
 
         rawgate.add_to_row(path, row)
@@ -216,7 +216,7 @@ def compatible(r):
         return True
     if row_backend(r) != 'cpp':
         return False
-    if r.get('af_mode') not in ('single', 'zone') or not r.get('mbox'):
+    if r.get('af_mode') != 'single' or not r.get('mbox'):
         return True
     from field import cppmodel
 
