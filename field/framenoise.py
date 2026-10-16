@@ -49,8 +49,9 @@ CONTAM_MIN = 0.97  # step 1: smallest texture reading (NoiseFrame.contam); below
 SE_MAX = 0.05  # step 1: largest relative standard error of the predicted variance at the window mean
 MIN_BINS = 3  # step 1: fewest mean bins in the fit
 EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
-STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_NONE = 1, 2, 3, 4
-STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_NONE: 'none'}
+DEFAULT_SLOPE_FACTOR = 1.05 / 1600.0  # step 4: sensor ISO fallback slope when folder pool slopes are unavailable
+STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_FALLBACK, STEP_NONE = 1, 2, 3, 4, 5
+STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_FALLBACK: 'fallback', STEP_NONE: 'none'}
 SYM = 'sharp_raw_noise_frame'
 STRUCT_ID = 34  # SHARP_STRUCT_NOISE_FRAME of include/sharp/core.h
 
@@ -289,6 +290,14 @@ def resolve(recs):
                 a_used[i], step[i] = slope_med[(r.get('model'), r.get('nbits'))] * float(r['iso']), STEP_SLOPE
             except (TypeError, ValueError):
                 pass
+        if not (math.isfinite(a_used[i]) and a_used[i] > 0):
+            try:
+                iso = float(r.get('iso') or 1600.0)
+                if not (math.isfinite(iso) and iso > 0):
+                    iso = 1600.0
+            except (TypeError, ValueError):
+                iso = 1600.0
+            a_used[i], step[i] = iso * DEFAULT_SLOPE_FACTOR, STEP_FALLBACK
     return a_used, step
 
 

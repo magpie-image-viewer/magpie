@@ -182,7 +182,7 @@ def box_geometry(df):
             bw.append(np.nan)
             bh.append(np.nan)
     df['box_cx'], df['box_cy'], df['box_w'], df['box_h'] = cx, cy, bw, bh
-    single = df.af_mode == 'single'
+    single = df.af_mode.isin(['single', 'zone'])
     sq = np.abs(df.box_w - df.box_h) <= 0.02 * np.maximum(df.box_w, df.box_h)
     df['box_kind'] = np.where(~single, 'lost', np.where(sq, 'head', 'body'))
     df['box_size'] = np.maximum(df.box_w, df.box_h)
@@ -191,7 +191,7 @@ def box_geometry(df):
     df['kind_flip'] = 0
     df['box_kind_s'] = df.box_kind
     for _, g in df.groupby('burst'):
-        s = g[g.af_mode == 'single']
+        s = g[g.af_mode.isin(['single', 'zone'])]
         if len(s) < 2:
             continue
         k = (s.box_kind == 'head').astype(float)

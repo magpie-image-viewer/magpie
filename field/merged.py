@@ -350,8 +350,6 @@ def which(features):
     """'main' or 'J5': the model score() uses for these inputs"""
     if noise_term(features) is None:
         return 'J5'
-    if all(_num(features.get(k)) is None for k in RAW):
-        return 'J5'
     return 'main'
 
 

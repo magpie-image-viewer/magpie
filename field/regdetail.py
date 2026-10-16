@@ -425,7 +425,11 @@ def pass_jobs(fr, cache, sigs):
     frames with no entry; a burst with no cached reference chooses one. A frame with no noise line gets its ok 0 entry
     here. Returns the jobs: dict(burst, specs, sigs, ref (index or None), todo (indices for frame tasks), done (sig ->
     entry), plan (None until planned))"""
-    single = (fr['af_mode'] == 'single').to_numpy()
+    single = (
+        (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
+        if hasattr(fr['af_mode'], 'isin')
+        else np.isin(fr['af_mode'], ['single', 'zone'])
+    )
     bursts = fr['burst'].to_numpy()
     path = fr['path'].to_numpy()
     p = fr['mg_p'].to_numpy(float)
@@ -473,7 +477,11 @@ def settle(fr, keys, reg, jobs):
         if isinstance(plan, dict) and 'error' in plan:
             failed[j['burst']] = plan['error']
     out = {}
-    single = (fr['af_mode'] == 'single').to_numpy()
+    single = (
+        (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
+        if hasattr(fr['af_mode'], 'isin')
+        else np.isin(fr['af_mode'], ['single', 'zone'])
+    )
     covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
     for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
         if single[i] and key_of(p) in reg:
@@ -681,7 +689,11 @@ def apply(fr, reg):
         return fr
     n = len(fr)
     keys = [key_of(p) for p in fr['path']]
-    single = (fr['af_mode'] == 'single').to_numpy()
+    single = (
+        (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
+        if hasattr(fr['af_mode'], 'isin')
+        else np.isin(fr['af_mode'], ['single', 'zone'])
+    )
     ent = [reg.get(k) for k in keys]
     ok = np.array([bool(e and e.get('ok')) for e in ent])
     gd = np.array([float(e['gd_z']) if e and e.get('gd_z') is not None else np.nan for e in ent])
@@ -778,9 +790,11 @@ def describe(f):
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
     ok = f.get('rgd_ok')
     mode = f.get('af_mode')
-    if 'rgd_ok' in f and mode is not None and mode != 'single':
-        # pass_jobs takes single-box frames only: any other frame never gets an entry, so it is final here, not pending
-        return dict(out, state='unregistered', why=f'not a single-box AF frame (AF mode {mode}), so not registered')
+    if 'rgd_ok' in f and mode is not None and mode not in ('single', 'zone'):
+        # pass_jobs takes single-box and zone frames: any other frame never gets an entry, so it is final here, not pending
+        return dict(
+            out, state='unregistered', why=f'not a single-box or zone AF frame (AF mode {mode}), so not registered'
+        )
     if ok is None or ok == '' or (isinstance(ok, float) and math.isnan(ok)):
         return dict(out, why='the registration pass has not reached this frame yet')
     out['ref'] = bool(f.get('rgd_ref'))

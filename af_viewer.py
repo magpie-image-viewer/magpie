@@ -4026,9 +4026,7 @@ def libview_basis(p, mode):
     return out
 
 
-ZONE_NONE_WHY = (
-    'several AF points and no single box: select a subject (T or AutoSubject) to score its Subject Fusion zone'
-)
+ZONE_NONE_WHY = 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.'
 
 
 def zone_rows(fr):
@@ -6360,8 +6358,6 @@ class H(BaseHTTPRequestHandler):
                 dict(ok=False, why='not analysed yet' if row is None else 'the analysis could not read this frame')
             )
         lb = libview_basis(p, q.get('mode'))
-        if lb['sel'] and rid in ('greendetail', 'bandladder'):
-            return self.json(dict(ok=False, why='registration reads the AF box'))
         if lb['sel'] and lb['basis'] != 'fusion':
             return self.json(dict(ok=False, why=lb['why']))
         st = STORE.folders.get(os.path.dirname(p)) or {}
@@ -6433,10 +6429,8 @@ class H(BaseHTTPRequestHandler):
         sel, box, basis = lb['sel'], lb['box'], lb['basis']
         scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
         if sel:
-            maps_why = 'display map reads the AF box: no number for the subject, the layer shows the subject'
             if basis == 'fusion':
                 zone = lb['fusion']
-                burst_why = 'registration reads the AF box'
                 fr_in = dict(
                     fr,
                     af_mode='single',

@@ -21,6 +21,7 @@ measurable difference, because glibc's dynamic mmap threshold already adapts.
 """
 
 import ctypes, ctypes.util, os, sys
+from collections import deque
 import numpy as np
 from PIL import Image
 from field import (
@@ -85,19 +86,72 @@ SUBJECT_FRAC = (
 )
 
 
+SCATTERED_PROMPT = 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.'
+
+
+def _is_clustered(use, W, H):
+    """True when in-focus AF boxes form a compact cluster (span <= 3.5 * point size or connected component)"""
+    if len(use) <= 1:
+        return True
+    min_x = min(b[0] for b in use)
+    min_y = min(b[1] for b in use)
+    max_x = max(b[2] for b in use)
+    max_y = max(b[3] for b in use)
+    w_box = max_x - min_x
+    h_box = max_y - min_y
+    if w_box < 16 or h_box < 16 or w_box > 0.5 * W or h_box > 0.5 * H:
+        return False
+    w_pts = [b[2] - b[0] for b in use]
+    h_pts = [b[3] - b[1] for b in use]
+    med_w = float(np.median(w_pts))
+    med_h = float(np.median(h_pts))
+    if med_w <= 0 or med_h <= 0:
+        return False
+    if w_box <= 3.5 * med_w and h_box <= 3.5 * med_h and w_box <= 0.35 * W and h_box <= 0.35 * H:
+        return True
+    n = len(use)
+    adj = [[] for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            dx = max(0, max(use[i][0], use[j][0]) - min(use[i][2], use[j][2]))
+            dy = max(0, max(use[i][1], use[j][1]) - min(use[i][3], use[j][3]))
+            if dx <= 1.5 * med_w and dy <= 1.5 * med_h:
+                adj[i].append(j)
+                adj[j].append(i)
+    visited = [False] * n
+    queue = deque([0])
+    visited[0] = True
+    count = 1
+    while queue:
+        curr = queue.popleft()
+        for neighbor in adj[curr]:
+            if not visited[neighbor]:
+                visited[neighbor] = True
+                count += 1
+                queue.append(neighbor)
+    return count == n
+
+
 def _use_box(boxes, focus_pts, W, H):
     """(mode, use, mbox) of a frame from its AF boxes and the indices of its in-focus points: mode 'single' (one box),
-    'multi' (the in-focus boxes, use) or 'none'; mbox the box that is measured (the single box, or the union of the
-    in-focus boxes) clipped to the image, None when absent or smaller than 16 px"""
+    'zone' (clustered compact points), 'multi' (scattered points) or 'none'; mbox the box that is measured, clipped
+    to the image, None when absent, scattered, or smaller than 16 px"""
     if len(boxes) == 1:
         mode, use = 'single', boxes
     elif boxes:
-        mode = 'multi'
         use = [boxes[i] for i in focus_pts if i < len(boxes)]
+        if not use:
+            mode = 'none'
+        elif len(use) == 1:
+            mode = 'single'
+        elif _is_clustered(use, W, H):
+            mode = 'zone'
+        else:
+            mode = 'multi'
     else:
         mode, use = 'none', []
     mbox = None
-    if use:
+    if use and mode in ('single', 'zone'):
         mbox = (min(b[0] for b in use), min(b[1] for b in use), max(b[2] for b in use), max(b[3] for b in use))
         mbox = (max(0, mbox[0]), max(0, mbox[1]), min(W, mbox[2]), min(H, mbox[3]))
         if mbox[2] - mbox[0] < 16 or mbox[3] - mbox[1] < 16:
@@ -248,18 +302,29 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
     row['af_in_focus'] = len(focus_pts)
     mode, use, mbox = _use_box(boxes, focus_pts, W, H)
     row['af_mode'] = mode
-    row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else ''
-    row['focus_pts'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use) if mode == 'multi' else ''
+    if mode == 'single':
+        row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes)
+        row['focus_pts'] = ''
+    elif mode == 'zone':
+        row['af_boxes'] = '%d,%d,%d,%d' % tuple(map(round, mbox)) if mbox else ''
+        row['focus_pts'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use)
+    elif mode == 'multi':
+        row['af_boxes'] = ''
+        row['focus_pts'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use)
+        row['zone_why'] = SCATTERED_PROMPT
+    else:
+        row['af_boxes'] = ''
+        row['focus_pts'] = ''
     crop = None
     if mbox is not None:
         R, b = sharp.region(mbox, W, H)
-        margin = getattr(box_measure, 'margin', None) if mode == 'single' else None
+        margin = getattr(box_measure, 'margin', None) if mode in ('single', 'zone') else None
         if margin is None:
             crop = tjdec.decode_gray(jpg, R)
         else:  # box_measure's own region too (box + margin), one decode for both
             # the origin stays even: the library rounds its region's origin down to an even pixel of the
             # image it gets, so an even crop origin gives it the same region as in the full frame
-            ib = tuple(int(round(v)) for v in boxes[0])
+            ib = tuple(int(round(v)) for v in (boxes[0] if mode == 'single' else mbox))
             Rd = (
                 max(0, min(R[0], ib[0] - margin)) & ~1,
                 max(0, min(R[1], ib[1] - margin)) & ~1,
@@ -274,7 +339,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
             m = {k: (v if not k.startswith('ring') else float('nan')) for k, v in m.items()}
         row.update(m)
         row['mbox'] = '%d,%d,%d,%d' % tuple(map(round, mbox))
-        if mode == 'single':
+        if mode in ('single', 'zone'):
             try:
                 iso = float(e.get('ISO'))
             except (TypeError, ValueError):

@@ -362,15 +362,19 @@ def build(
         return reg_areas.get(k)
 
     feats, raw_box = zone_inputs(zone) if zone is not None else inputs(fr, row, rawf)[:2]
-    single = fr.get('af_mode') == 'single'
-    noedge = single and merged.no_edge(feats) if _num(feats.get('fa_p')) is not None else single
+    single = fr.get('af_mode') in ('single', 'zone')
+    noedge = (
+        (single or zone is not None) and merged.no_edge(feats)
+        if _num(feats.get('fa_p')) is not None
+        else (single or zone is not None)
+    )
     over = merged.over_noise(feats)
     ex, g = None, regdetail.describe(fr)
     off_why = None
     if not scored:
         off_why = scored_why
-    elif not single:
-        off_why = 'the Fusion Score reads the AF box of single-box frames'
+    elif not single and zone is None:
+        off_why = 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone'
     elif _num(feats.get('fa_p')) is None or noedge:
         off_why = merged.OVERNOISE_WHY if over else merged.NOEDGE_WHY
     if off_why is None:
@@ -547,12 +551,12 @@ def build(
             value=tile,
             value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
             z=None,
-            state='fired' if noedge else 'pass' if single else 'off',
+            state='fired' if noedge else 'pass' if (single or zone is not None) else 'off',
             why=merged.NOEDGE_WHY
             if noedge
             else 'a measurable edge tile'
-            if single
-            else 'the Fusion Score reads the AF box of single-box frames',
+            if (single or zone is not None)
+            else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
             area=A('raw_box') or A('box'),
             layer=None,
         )
@@ -578,8 +582,12 @@ def build(
                 bar=mbar,
                 scale=f'bar: {MAP_SCALE[rid][0]}, {MAP_SCALE[rid][1]:g} to {MAP_SCALE[rid][2]:g}',
                 z=None,
-                state='ok' if box and not maps_why else 'off',
-                why=maps_why if maps_why else ('' if mv is not None else MAP_WHY) if box else 'the frame has no AF box',
+                state='ok' if (box or zone is not None) and not maps_why else 'off',
+                why=maps_why
+                if maps_why
+                else ('' if mv is not None else MAP_WHY)
+                if (box or zone is not None)
+                else 'the frame has no AF box',
                 layer=LAYER_OF[rid],
                 area=map_areas.get('defocus' if rid == 'defocus' else 'crop'),
             )

@@ -29,8 +29,9 @@ log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g12' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
-)  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+    'g13' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+)  # g13: RAW readings run for clustered AF zones; stored() resolves sensor ISO slope fallback; J5 strictly non-CR3/decode failure
+# g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
 # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
@@ -149,19 +150,24 @@ RATIO_MIN, RATIO_MAX = 0.4, 1.0
 
 def _box(row, window=None):
     """the box the RAW readings are taken on, image px (x0, y0, x1, y1). window: a box (x0, y0, x1, y1) that stands in for the AF
-    box, whatever the AF mode (the Subject Fusion zone of a multi-point frame); None: the frame's single AF box. Raises
+    box, whatever the AF mode (the Subject Fusion zone of a multi-point frame); None: the frame's single AF box or mbox. Raises
     Unavailable when there is none or it is empty"""
     if window is not None:
         b = [int(round(float(v))) for v in window]
         if len(b) != 4 or b[2] <= b[0] or b[3] <= b[1]:
             raise Unavailable('the window is empty')
         return tuple(b)
-    try:
-        b = [int(v) for v in str(row.get('af_boxes') or '').split(';')[0].split(',')]
-    except ValueError:
-        b = []
-    if row.get('af_mode') != 'single' or len(b) != 4:
-        raise Unavailable('the frame has no single AF box')
+    b = []
+    for src in (row.get('af_boxes'), row.get('mbox')):
+        if src:
+            try:
+                b = [int(round(float(v))) for v in str(src).split(';')[0].split(',')]
+                if len(b) == 4 and b[2] > b[0] and b[3] > b[1]:
+                    break
+            except (ValueError, TypeError):
+                b = []
+    if (row.get('af_mode') not in ('single', 'zone') and not row.get('mbox')) or len(b) != 4:
+        raise Unavailable('the frame has no single or zone AF box')
     if b[2] <= b[0] or b[3] <= b[1]:
         raise Unavailable('the camera recorded no AF area on this frame')
     return tuple(b)
@@ -560,11 +566,16 @@ def unpack_sums(text):
 
 def noise_of(row):
     """(a, step) the Frame Noise chain gave this row's frame: the resolved values score_frames wrote (raw_a_used,
-    raw_step), else the frame's own slope when it passes step 1; (NaN, STEP_NONE) otherwise"""
+    raw_step), else the frame's own slope when it passes step 1, else sensor ISO slope fallback; (NaN, STEP_NONE) otherwise"""
     from field import framenoise
 
     a, st = _f(row.get('raw_a_used')), _f(row.get('raw_step'))
-    if math.isfinite(a) and st in (framenoise.STEP_FRAME, framenoise.STEP_POOL, framenoise.STEP_SLOPE):
+    if math.isfinite(a) and st in (
+        framenoise.STEP_FRAME,
+        framenoise.STEP_POOL,
+        framenoise.STEP_SLOPE,
+        framenoise.STEP_FALLBACK,
+    ):
         return a, int(st)
     own = dict(
         iso=_f(row.get('iso')),
@@ -577,7 +588,9 @@ def noise_of(row):
     )
     if framenoise.own_ok(own):
         return own['a'], framenoise.STEP_FRAME
-    return math.nan, framenoise.STEP_NONE
+    iso = _f(row.get('iso'))
+    a_fall = (iso if math.isfinite(iso) and iso > 0 else 1600.0) * framenoise.DEFAULT_SLOPE_FACTOR
+    return a_fall, framenoise.STEP_FALLBACK
 
 
 def stored(row):
@@ -597,11 +610,10 @@ def stored(row):
     sums = unpack_sums(row.get('raw_sums'))
     if sums is None:
         return None, 'the row has no RAW sums (clear the cache to analyse the folder again)'
-    if not math.isfinite(a):
-        return (
-            None,
-            'no noise slope for this frame: its own estimate is not usable (a box as wide as the frame leaves no pixels outside it to read the noise from) and no frame of its settings has one',
-        )
+    if not (math.isfinite(a) and a > 0):
+        iso = _f(row.get('iso'))
+        a = (iso if math.isfinite(iso) and iso > 0 else 1600.0) * framenoise.DEFAULT_SLOPE_FACTOR
+        step = framenoise.STEP_FALLBACK
     lum = rawfeat.lum_from_sums(sums, a, diffraction.r2_shift(row) or 0.0)
     gm, mp = _f(row.get('raw_gamma')), _f(row.get('raw_mask_px'))
     ew = {k: _f(row.get(col)) for k, col in EDGE_KEYS}
@@ -634,7 +646,7 @@ def raw_box_why(r):
     return 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
 
 
-def merged_inputs(r):
+def merged_inputs(r, rawf=None):
     """(features, RAW features or None, why): the merged model's inputs of one cpp row. With a RAW Box (cppmodel.has_raw_box)
     fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the sharpest tiles
     (es_q75), rb_sn its RAW noise sigma and the stored RAW Detail and Edge Width are added: the main model. Without one
@@ -646,7 +658,9 @@ def merged_inputs(r):
     lp, _, tile, sn = cppmodel.scoring_box(r)
     raw_box = cppmodel.has_raw_box(r)
     feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
-    rawf, why = stored(r)
+    why = None
+    if rawf is None:
+        rawf, why = stored(r)
     if not math.isfinite(_f(lp)):
         return (
             None,
@@ -658,7 +672,7 @@ def merged_inputs(r):
     elif rawf is None and why is None:
         why = 'the row has no RAW Detail reading'
     if rawf:
-        feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
+        feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE if k in rawf})
     if merged.no_edge(feats):
         return None, rawf, merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY
     return feats, rawf, why
@@ -698,7 +712,7 @@ def score_frames(df, uw=None):
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
     RK = np.full(n, np.nan)
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
-    single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
+    single = (df['af_mode'].isin(['single', 'zone'])).to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [
         c
         for c in df.columns
@@ -743,7 +757,7 @@ def score_frames(df, uw=None):
             )  # a multi-point frame: why it has no zone (af_viewer.zone_rows)
             WHY[i] = (
                 zw
-                or 'the merged model scores the AF box of single-box frames, or the Subject Fusion zone of multi-point ones'
+                or 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.'
             )
             continue
         if not cpp[i]:
