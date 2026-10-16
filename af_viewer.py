@@ -2803,12 +2803,12 @@ class Store:
             st['dirty'] = True
 
     def zones_changed(self, d):
-        """the applied selections of folder d changed (tracked_save): the Subject Fusion zones that multi-point frames are scored
+        """the applied selections of folder d changed (tracked_save): the Subject Fusion zones that frames are scored
         on (zone_rows) may differ, so the folder is scored again and, once the folder's own passes are over, Burst Registration
         runs again on the zones (a burst already registered on the same zones is read from its cache and costs nothing)"""
         st = self.folders.get(d)
-        if not st or not any(f.get('af_mode') == 'multi' or f.get('zone_box') for f in (st.get('fmap') or {}).values()):
-            return  # no multi-point frame, scored on a zone or not: no selection can change a score here (single-box rows ignore it)
+        if not st or not st.get('fmap'):
+            return
         st['dirty'] = True
         if st.get('state') != 'done' or (st.get('rgd') or {}).get('state') in ('running', 'waiting'):
             return  # the folder's first pass reads the zones when it gets to Burst Registration
@@ -4025,6 +4025,14 @@ def libview_basis(p, mode):
             fusion=fu,
             why=(fu.get('fa_sm_mg_why') or 'the subject zone has no Fusion inputs') + ' · Subject Score stands',
         )
+    elif sj.get('box_row') or not fu:
+        brow = sj.get('box_row') or {}
+        out.update(
+            basis='box',
+            box=rnd(sel[5]),
+            fusion=brow,
+            why='',
+        )
     else:
         out.update(
             basis='box',
@@ -4038,59 +4046,56 @@ ZONE_NONE_WHY = 'Several AF points are scattered across the scene: select a subj
 
 
 def zone_rows(fr):
-    """Subject Zone Box: the frames with several AF points (af_mode 'multi') that have a measured Subject Fusion zone are scored
-    on it as if it were their single AF box. fr: the folder's rows after B.analyse (columns path, burst, af_mode); changed in place.
-    The zone is the one of the burst's applied selection (T or AutoSubject, tracked.json: the frame's fusion dict, whose fa_sm_row
-    track.measure_zone stored). Such a row takes the measured columns of the zone (the library's box features, the RAW readings,
-    the noise line), af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its geometry, and zone_box the
-    zone 'x0,y0,x1,y1' (the other rows: ''; zone_src 'zone' or, for the tracked box that stands in, 'box'); everything after (rawgate.score_frames, Burst Registration, levels, ranks) then reads
-    it as a single-box frame. Where the subject has no mask (a subject rectangle, a hand-drawn T box on a scene the detector knows
-    nothing of) the tracked box stands in for the zone: its own measured row (box_row of the frame's subject dict, kept for
-    multi-point frames only) is used the same way. A multi-point row that cannot be scored says why in zone_why (no selection,
-    subject not in the frame, no measurable zone, a selection measured before the row was kept); other rows: ''. Returns fr"""
+    """Subject Zone Box: frames with an applied tracked overlay selection in tracked.json (Subject Fusion zone or tracked
+    box) are scored on it as if it were their single AF box. fr: the folder's rows after B.analyse (columns path, burst, af_mode);
+    changed in place. The zone is the one of the burst's applied selection (T or AutoSubject, tracked.json: the frame's fusion dict,
+    whose fa_sm_row track.measure_zone stored). Such a row takes the measured columns of the zone (the library's box features, the
+    RAW readings, the noise line), af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its geometry, and
+    zone_box the zone 'x0,y0,x1,y1' (the other rows: ''; zone_src 'zone' or, for the tracked box that stands in, 'box'); everything
+    after (rawgate.score_frames, Burst Registration, levels, ranks) then reads it as a single-box frame. Where the subject has no mask
+    the tracked box stands in for the zone: its own measured row (box_row of the frame's subject dict) is used the same way. A
+    multi-point or manual-focus row that cannot be scored says why in zone_why (no selection, subject not in the frame, no
+    measurable zone, a selection measured before the row was kept); other rows: ''. Returns fr"""
     fr['zone_box'] = ''
     fr['zone_src'] = ''
     fr['zone_why'] = ''
-    multi = np.flatnonzero((fr['af_mode'] == 'multi').to_numpy())
-    if not len(multi):
+    if not len(fr):
         return fr
     with TRACKED_LOCK:
         tracked = tracked_load()
     ovs, cols = {}, {}  # folder -> its overlays on the current bursts; column -> {row index: value}
-    for i in multi:
+    for i in range(len(fr)):
         p = str(fr['path'].iat[i])
         d = os.path.dirname(p)
         if d not in ovs:
             ovs[d] = tracked_folder(tracked, d)
         ov = ovs[d].get(str(fr['burst'].iat[i]))
-        why, row, zone, src = ZONE_NONE_WHY, None, None, 'zone'
+        why, row, zone, src = None, None, None, 'zone'
         if ov:
             ent = (ov.get('frames') or {}).get(os.path.basename(p))
-            sj = (ent[8] if ent and ent[5] is not None and len(ent) > 8 else None) or {}
-            fu = sj.get('fusion') or {}
-            zone = parse_box(fu.get('fa_sm_zone') or '')
-            if not ent or ent[5] is None:
-                why = 'several AF points and the selected subject is not in this frame: no Subject Fusion zone'
-            elif not fu and isinstance(sj.get('box_row'), dict):
-                zone, row, src = (
-                    ent[5],
-                    sj['box_row'],
-                    'box',
-                )  # no mask: the tracked box (the subject rectangle) stands in for the zone
-            elif not fu:
-                why = 'several AF points and the subject has no mask: no Subject Fusion zone'
-            elif not zone:
-                why = 'several AF points and the subject has no measurable zone: ' + (
-                    fu.get('fa_sm_mg_why') or 'no Subject Fusion zone'
-                )
-            elif not isinstance(fu.get('fa_sm_row'), dict):
-                why = (
-                    'several AF points and the subject was measured before the zone row was kept: it is measured again'
-                )
+            if ent and ent[5] is not None:
+                sj = (ent[8] if len(ent) > 8 else None) or {}
+                fu = sj.get('fusion') or {}
+                zone = parse_box(fu.get('fa_sm_zone') or '')
+                if zone:
+                    row = fu.get('fa_sm_row') or sj.get('box_row')
+                    src = 'zone'
+                elif isinstance(sj.get('box_row'), dict):
+                    zone = ent[5]
+                    row = sj['box_row']
+                    src = 'box'
+                else:
+                    zone = ent[5]
+                    row = None
+                    src = 'box'
+                    why = fu.get('fa_sm_mg_why') or 'no Subject Fusion zone'
             else:
-                row = fu['fa_sm_row']
+                why = 'several AF points and the selected subject is not in this frame: no Subject Fusion zone'
         if row is None:
-            fr.iat[i, fr.columns.get_loc('zone_why')] = why
+            if fr['af_mode'].iat[i] == 'multi':
+                fr.iat[i, fr.columns.get_loc('zone_why')] = why or ZONE_NONE_WHY
+            elif fr['af_mode'].iat[i] == 'none':
+                fr.iat[i, fr.columns.get_loc('zone_why')] = 'No AF data: select a subject (T) to rate.'
             continue
         z = [int(round(v)) for v in zone]
         zs = '%d,%d,%d,%d' % tuple(z)
@@ -4217,9 +4222,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fr = fmap.get(names[i]) or {}
         try:
             jpg, W, H = read(i)
-            br = (
-                {} if fr.get('af_mode') == 'multi' or fr.get('zone_box') else None
-            )  # Subject Zone Box: a multi-point frame (also one now scored on a zone, which reads single) keeps the box's row
+            br = {}  # Target ROI: every tracked frame preserves its measured box_row
             if nn and len(paths) == 1 and TRACK_MEASURE_JOBS > 1:
                 # one frame (AutoSubject's seed frame) has the pool to itself: the box measurement runs on a
                 # second thread next to the subject's (they are independent; the subject's is dropped when
@@ -6460,14 +6463,15 @@ class H(BaseHTTPRequestHandler):
         sel, box, basis = lb['sel'], lb['box'], lb['basis']
         scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
         if sel:
-            if basis == 'fusion':
+            if basis in ('fusion', 'box') and lb.get('box'):
                 zone = lb['fusion']
+                p_val = zone.get('fa_sm_mg_p') if basis == 'fusion' else (zone.get('mg_p') or sel[0])
                 fr_in = dict(
                     fr,
                     af_mode='single',
-                    mg_p=zone['fa_sm_mg_p'],
-                    mg_model=zone.get('fa_sm_mg_model'),
-                    mg_why=zone.get('fa_sm_mg_why') or '',
+                    mg_p=p_val,
+                    mg_model=zone.get('fa_sm_mg_model') or zone.get('mg_model') or 'main',
+                    mg_why=zone.get('fa_sm_mg_why') or zone.get('mg_why') or '',
                     level=sel[1],
                 )
                 if isinstance(zone.get('fa_sm_blur'), dict):
@@ -6504,7 +6508,7 @@ class H(BaseHTTPRequestHandler):
             scored=scored,
             scored_why=scored_why,
             burst=burst if 'rgd_ok' in fr else None,
-            maps=None if sel else self.map_numbers(p, s, row, fr),
+            maps=self.map_numbers(p, s, row, fr_in),
             zone=zone,
             burst_why=burst_why,
             maps_why=maps_why,
@@ -6514,9 +6518,9 @@ class H(BaseHTTPRequestHandler):
             out.update(p=sel[0], level=sel[1])
             out['status']['model'] = dict(
                 short='Subject Score' if basis == 'subject_score' else 'tracked box',
-                detail='Subject Score of the subject mask (' + lb['why'] + ')'
+                detail=('Subject Score of the subject mask (' + lb['why'] + ')')
                 if basis == 'subject_score'
-                else 'the tracked box\'s own p (' + lb['why'] + ')',
+                else (('the tracked box\'s own p (' + lb['why'] + ')') if lb['why'] else 'the tracked box\'s own p'),
             )
         out.update(
             file=os.path.basename(p),
