@@ -1174,6 +1174,26 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   architecture predicts b x 1.0, not 1.96); electronic shutter as a 3/5 CDS window; a superlinear ADC ramp (gamma
   1.042) for the a(m) rise; a horizontal DIGIC filter for x1 > y1; absorption depth for R > G > B.
 
+## 5ab. Gemini session commits 5a2999f..566384a, checks (eagle 2026-10-17; `notes/eagle/2026-10-17-gemini-review.md`)
+
+- Input-referred read noise sigma_e = sqrt(b_G strip) / a (frame), 80 frames (validation/main 2 per burst + body-samples):
+  R5 Mark II 14.3-14.4 e- (ISO 160), 9.6-10.8 (250-640), 4.7-6.2 (800-1250), 2.6-3.1 (1600-12800); R1 1.46-1.73
+  (12800-102400); R5 1.65-2.28 (800-51200). R5 ISO 12800: b 4037 / 4381 / 8838 DN^2 on three frames (2.2x at one ISO).
+- So b = (2.65 a)^2 (Gemini `framenoise.fallback_read_variance`) fits the strip only on the R5 Mark II at ISO >= 6400
+  (ratio 0.99-1.02); 0.04-0.32 below ISO 1600, 0.69-0.89 at 1600-5000; R1 9.2-10.3 (with a = ISO x 2.625/1000) or
+  2.4-3.3 (frame a). `DEFAULT_SLOPE_FACTOR` 1.05/400 is the R5 Mark II slope (R1 1.26-1.55 per kISO).
+- Dark Strip found on 80 of 80 CR3 frames (R5 II and R5 (8, 248) / (8, 120), R1 (8, 118)); `ob` None never fires on CR3.
+  Missing `raw_bg` comes from rows that skipped `rawgate.add_to_row`; `framenoise.measure_file` is the per-file fix.
+- Weak-edge badge (**human**, 854 set, 833 rows, shrink-k1 RAW Box `fa_tile75`, AUC 0.853): t <= 0.16 flags 17.5 %,
+  P(soft | flag) 0.97, soft recall 0.44; 0.35 flags 98.9 % (P(soft) = base 0.39); 0.14: 8.4 %, 1.00; 0.18: 27.4 %, 0.86.
+  ISO >= 6400 (184 rows): 0.16 flags 4.3 %, P(soft) 1.00. RAW-Box fa_tile75 mean 0.211 (JPEG-box era 0.249).
+- merged11 with every input at its median: p 0.64 (Ln 0), 0.73 (1), 0.77 (1.5), 0.82 (Ln hi 2.09); fa_tile75 weight
+  1.33 - 0.67 Ln is about 0 at the ceiling. Median imputation puts a no-edge box in the middle level.
+- ResFiLM-Nano (Gemini): trained on the user's high-ISO pair picks (**human**, 23 tripod focus sweeps, R5 Mark II, ISO
+  6400-51200), 5-fold by series: pairs 0.928 vs Band Ladder 0.921 (n 1108, not significant), top pick 0.943 vs 0.918
+  (159 events). Same pick set as the Band Ladder weight fit: no held-out human pairs for the combination. Verdict:
+  out of the score until a joint leave-one-series-out test passes.
+
 ## 6. Open questions
 
 - R5 Mark II sensor physics (sections 4, 5u-5aa): PARKED by the user on 2026-10-15. One-file summary:
