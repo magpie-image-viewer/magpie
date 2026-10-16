@@ -108,6 +108,7 @@ from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
 from field import fusion_user, merged, regdetail  # noqa: E402
+from field import debugpack  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import pairs  # noqa: E402
@@ -540,6 +541,15 @@ def compact(r):
         if isinstance(r.get(k), list):
             r[k] = np.asarray(r[k], np.float32)
     return r
+
+
+def jsonable_tree(v):
+    """a copy of v that json.dumps(allow_nan=False) takes (jsonable at every level: numpy values as Python ones, NaN as None)"""
+    if isinstance(v, dict):
+        return {str(k): jsonable_tree(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [jsonable_tree(x) for x in v]
+    return jsonable(v)
 
 
 def jsonable(v):
@@ -3116,6 +3126,7 @@ ATLAS = libview.Cache(
 BLURS = LRU(32)  # Blur Meter tiles of the last frames (GET /api/blur; display only)
 # one Blur Meter tile computation at a time (GET /api/blur): it never takes more than one core from the images
 BLUR_LOCK = threading.Lock()
+DEBUG_LOCK = threading.Lock()  # one debug package at a time (GET /api/debug/package)
 # image requests (thumb, prvw, full) being served; a blur computation waits for them (BLUR_YIELD_S at most)
 IMG_ACTIVE = [0]
 IMG_ACTIVE_LOCK = threading.Lock()
@@ -4712,6 +4723,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_libview_rows(q)
             if u.path == '/api/libview/heat':
                 return self.get_libview_heat(q)
+            if u.path == '/api/debug/package':
+                return self.get_debug_package(q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
@@ -6361,6 +6374,213 @@ class H(BaseHTTPRequestHandler):
             out['fallback'] = dict(to=m, why=str(first))
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))
         return self.json(out)
+
+    def debug_capture(self, fn, q):
+        """the object a libview reader (get_libview_rows, get_libview_heat) would send as JSON, taken from the same function
+        with the same query q, without sending it: fn is run with a stand-in for self that keeps json() instead of writing"""
+
+        class Cap:
+            def __init__(cap, h):
+                cap.h, cap.out = h, None
+
+            def json(cap, obj, code=200):
+                cap.out = jsonable_tree(obj)
+
+            def __getattr__(cap, k):
+                return getattr(cap.h, k)
+
+        c = Cap(self)
+        fn(c, q)
+        return c.out
+
+    def debug_gather(self, p, q):
+        """everything the debug package of frame p holds that only the viewer knows (field/debugpack.py builds the zip from it) ->
+        dict of the arguments of debugpack.build: fr, row, subject, geom, tags, mode, src, readings, burst, settings, jpg,
+        orientation, gaps0. The readings are taken from the Store caches and from the same functions the page's endpoints
+        call (get_libview_rows, get_libview_heat, merged_of, regdetail.describe), with the page's own query; None for a
+        frame that is not analysed yet"""
+        s = sig(p)
+        row = STORE.cache.get(s)
+        d, name = os.path.dirname(p), os.path.basename(p)
+        st = STORE.folders.get(d) or {}
+        fr = (st.get('fmap') or {}).get(name)
+        if row is None or 'error' in row or not fr:
+            return None
+        gaps = []
+        mode = q.get('mode')
+        qq = {k: v for k, v in q.items() if k in ('mode', 'src')}
+        qq['p'] = p
+        geom = dict(img=None, crop=None, sensor=None)
+        if p.lower().endswith('.cr3'):
+            try:
+                inf = rawcrop.info(p, measure=False)
+                c = inf['crop']
+                geom = dict(img=(int(c[2]), int(c[3])), crop=tuple(int(v) for v in c[:4]), sensor=tuple(inf['sensor']))
+            except Exception as e:  # noqa: BLE001
+                gaps.append(f'target.crop: RAW geometry unreadable ({type(e).__name__}: {e})')
+        tags = {}
+        try:
+            if p.lower().endswith('.cr3'):
+                tags, _ = fastmeta.get(None, name, cr3.read_head(p), extra=True, path=p)
+            else:
+                gaps.append('readings.af_meta: not a CR3, no maker-note tags')
+        except Exception as e:  # noqa: BLE001
+            gaps.append(f'readings.af_meta: maker notes unreadable ({type(e).__name__}: {e})')
+        lb = libview_basis(p, mode)
+        subject = None
+        if lb['sel']:
+            sel = lb['sel']
+            sj = _ent_subj(sel)
+            subject = dict(
+                box=list(sel[5]),
+                mask=sj.get('mask') or None,
+                conf=sj.get('conf'),
+                cls=sj.get('cls'),
+                how=sel[4],
+                basis=lb['basis'],
+                zone_box=list(lb['box']) if lb['basis'] == 'fusion' and lb['box'] else None,
+                why=lb['why'],
+                tracker=None,
+            )
+            _, ov = selected_frame(p)
+            if ov:
+                subject['tracker'] = ov.get('tracker')
+        readings = dict(
+            query=qq,
+            frame_row=fr,
+            cache_row={k: v for k, v in row.items() if not (isinstance(v, (str, list, dict)) and len(str(v)) > 4000)},
+        )
+        try:
+            readings['rows'] = self.debug_capture(type(self).get_libview_rows, qq)
+            if lb['sel']:  # the AF box's rows too: the subject rows replace them in the page
+                readings['rows_af_box'] = self.debug_capture(type(self).get_libview_rows, dict(qq, mode='af'))
+        except Exception as e:  # noqa: BLE001
+            gaps.append(f'readings.rows: {type(e).__name__}: {e}')
+        heat = {}
+        for rid in ('afbox', 'rawdetail', 'edgewidth', 'rawnoise', 'greendetail', 'bandladder'):
+            try:
+                heat[rid] = self.debug_capture(type(self).get_libview_heat, dict(qq, path=p, row=rid))
+            except Exception as e:  # noqa: BLE001
+                heat[rid] = dict(ok=False, why=f'{type(e).__name__}: {e}')
+        readings['heat'] = heat
+        try:
+            m, why = self.merged_of(p, s, row)
+            readings['merged'] = dict(view=m, why=why)
+        except Exception as e:  # noqa: BLE001
+            readings['merged'] = dict(view=None, why=f'{type(e).__name__}: {e}')
+        readings['score'] = {
+            k: fr.get(k)
+            for k in (
+                'level',
+                'mg_p',
+                'mg_p_base',
+                'mg_model',
+                'mg_why',
+                'rank',
+                'n_ranked',
+                'rank_raw',
+                'af_mode',
+                'box_kind',
+            )
+        }
+        readings['framenoise'] = dict(a=fr.get('raw_a_used'), b=row.get('raw_bg'), step=fr.get('raw_step'))
+        readings['regdetail'] = dict(describe=regdetail.describe(fr), entry=STORE.rgd.get(regdetail.key_of(p)))
+        sn = row.get('rb_noise_sigma', fr.get('rb_noise_sigma'))
+        readings['noise_ceiling'] = dict(
+            rb_sn=sn, ceiling=merged.noise_max(), over=bool(merged.over_noise(dict(rb_sn=sn))), why=merged.OVERNOISE_WHY
+        )
+        readings['af_meta'] = debugpack.tags_clean(tags)
+        readings['selected_subject'] = None if not lb['sel'] else dict(subject, entry=list(lb['sel']))
+        bkeys = (
+            'file level mg_p mg_p_base mg_model mg_why rank n_ranked rank_raw rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term '
+            'raw_a_used raw_step raw_ew_x rb_noise_sigma iso af_mode box_kind burst i t_ms'
+        ).split()
+        peers = sorted(
+            (f for f in (st.get('fmap') or {}).values() if f.get('burst') == fr.get('burst')),
+            key=lambda f: (f.get('i') if isinstance(f.get('i'), (int, float)) else 0, f.get('file') or ''),
+        )
+        burst = dict(
+            burst=fr.get('burst'),
+            this=name,
+            frames=[{k: f.get(k) for k in bkeys} for f in peers],
+            summary=[
+                b
+                for b in (st.get('bursts') or [])
+                if isinstance(b, dict) and b.get('burst', b.get('id')) == fr.get('burst')
+            ],
+        )
+        try:
+            box = boxbackend.describe(STORE.box)
+        except Exception:  # noqa: BLE001
+            box = str(STORE.box)
+        uw = FUSION.active() if FUSION else None
+        settings = dict(
+            config=debugpack.clean_settings(load_config()),
+            det_mode=STORE.det_mode,
+            box_backend=box,
+            subject_reject=subject_cpu.REJECT,
+            blur_meter=blurmeter.ENABLED,
+            detailed_subject=parts.ENABLED,
+            wrongpart=cppmodel.WRONGPART,
+            fusion_weights=uw[0] if uw else None,
+            subject_af_fallback=subject_af_fallback(),
+            auto_seed=auto_seed_setting(),
+            tracked_stamp=tracked_stamp(),
+            crxfast_shrink=bool(rawcrop._crx.get('shrink')),
+            view=dict(mode=mode, src=q.get('src')),
+        )
+        jpg = FULLS.get(s, lambda: display_bytes(p))
+        return dict(
+            fr=fr,
+            row=row,
+            subject=subject,
+            geom=geom,
+            tags=tags,
+            mode=mode,
+            src=q.get('src'),
+            readings=readings,
+            burst=burst,
+            settings=settings,
+            jpg=jpg,
+            orientation=fr.get('Orientation'),
+            gaps0=gaps,
+        )
+
+    def get_debug_package(self, q):
+        """GET /api/debug/package?p=FILE[&mode=subject|afsub&src=SOURCE]: the debug package of one frame (field/debugpack.py, format
+        magpie-debug/1): a zip with the frame's readings, its target, the CR3 byte for byte and images, so that an agent can replay
+        the frame offline. The page's frame key (p, mode, src) is the query of /api/libview/rows. Built into <state-dir>/debug (the
+        newest debugpack.KEEP packages are kept), sent as application/zip with Content-Disposition attachment and the headers
+        X-Debug-Name, X-Debug-Ms and X-Debug-Gaps (the number of entries in the manifest's gaps). 403 for a blind query (blind=1: the
+        package holds the scores), 404 for a frame that is not analysed yet"""
+        p = STORE.allowed(q.get('p') or q.get('path'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        if q.get('blind') == '1':
+            return self.json(dict(error='hidden in blind mode'), 403)
+        g = self.debug_gather(p, q)
+        if g is None:
+            return self.json(dict(error='the frame is not analysed yet', retry=True), 404)
+        with DEBUG_LOCK:  # one package at a time: each reads a whole CR3
+            r = debugpack.build(
+                p, os.path.join(CACHE_DIR, 'debug'), repo=HERE, extra_modules=dict(af_viewer=sys.modules[__name__]), **g
+            )
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/zip')
+        self.send_header('Content-Length', str(r['size']))
+        self.send_header('Content-Disposition', f'attachment; filename="{r["name"]}"')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Debug-Name', r['name'])
+        self.send_header('X-Debug-Ms', str(r['ms']['total']))
+        self.send_header('X-Debug-Gaps', str(len(r['gaps'])))
+        self.end_headers()
+        if self.command != 'HEAD':
+            with open(r['path'], 'rb') as f:
+                while True:
+                    b = f.read(1 << 20)
+                    if not b:
+                        break
+                    self.wfile.write(b)
 
     def get_libview_heat(self, q):
         """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
