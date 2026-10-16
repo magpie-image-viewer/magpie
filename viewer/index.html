@@ -7303,7 +7303,7 @@
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
       else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-      if (fr.zone_box) warn = `<div class="note">Several AF points: scored on ${fr.zone_src === 'box' ? 'the tracked box of the selected subject (no subject mask)' : 'the Subject Fusion zone of the selected subject'}.</div>` + warn;
+      if (fr.zone_box) warn = `<div class="note">${fr.zone_why?.includes('No AF') ? 'Target ROI' : 'Several AF points'}: scored on ${fr.zone_src === 'box' ? 'the tracked box of the selected subject (no subject mask)' : 'the Subject Fusion zone of the selected subject'}.</div>` + warn;
       return warn;
     }
     // The score block of the browse-mode info panel: the level chip with its source, the motion-blur row and the rank. The
