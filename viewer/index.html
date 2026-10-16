@@ -11551,7 +11551,7 @@
     function lhEnsure() {
       const r = lhRow(); if (!r) return;
       const p = LR.path, k = lhKey(p, r.id);
-      if (LH.c.has(k) || r.state === 'off') return;
+      if (LH.c.has(k)) return;
       LH.c.set(k, { busy: 1 });
       while (LH.c.size > LH_MAX) LH.c.delete(LH.c.keys().next().value);
       const tok = ++LH.tok;
@@ -11651,15 +11651,15 @@
       const bar = (a, b, c) => `<div class="lgb">${a} <i style="background:linear-gradient(90deg,${c})"></i> ${b}</div>`;
       const ramp = 'rgb(40,90,235),rgb(40,200,90),rgb(250,220,40),rgb(235,50,40)';
       let t = '';
-      if (r.state === 'off') t = 'No heat: the row is off' + (r.why ? ' (' + esc(r.why) + ')' : '') + '.';
-      else if (!e || e.busy) t = 'Loading the map…';
-      else if (!e.ok) t = 'No heat: ' + esc(e.why || 'unavailable') + '.';
+      if (!e || e.busy) t = 'Loading the map…';
+      else if (!e.ok) t = 'No heat: ' + esc(e.why || (r.state === 'off' ? r.why : 'unavailable')) + '.';
       else if (k === 'outline') t = 'Band Ladder: 288 px active zone (yellow) within 512 px registered crop (dashed).';
       else if (k === 'tiles') t = bar('weak', 'strong', ramp) + 'Edge strength per tile (grey outline: a tile that did not qualify).';
       else if (k === 'smooth') t = bar('low', 'high', ramp) + 'Fine-band detail density, relative to the frame\'s top 1 %.';
       else if (k === 'dots') t = bar('wide', 'narrow', ramp) + 'Edge dots by block width (log2 px); grey squares: blocks with no solved width.';
       else if (k === 'flat') t = 'Light-blue squares: the flat blocks that enter the noise sigma.';
       else if (k === 'delta') t = bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
+      if (r.state === 'off' && e && e.ok) t += `<div class="note">row is off: ${esc(r.why || 'not in score')}</div>`;
       if (e && e.ok && e.info) t += `<div>${esc(e.info)}</div>`;
       return `<div class="aleg">${t}${LH_DIAG[r.id] ? '<div class="note">diagnostic map, not the score</div>' : ''}</div>`;
     }
