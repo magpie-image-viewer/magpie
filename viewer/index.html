@@ -1149,11 +1149,6 @@
       height: 100%;
     }
 
-    .evw {
-      margin: 6px 0;
-      font-size: 12px;
-      color: var(--dim);
-    }
 
     .evr {
       display: flex;
@@ -7664,8 +7659,8 @@
     // ---------- evidence cards of the info panel (GET /api/libview/rows, /api/libview/heat; display only) ----------
     // Under the verdict: up to four cards, each a 64 px picture, a heading, one plain sentence and a strength bar, so the
     // reason for the level reads at a glance. Three cards sum the logit contributions of their Algorithms rows (Edge
-    // crispness: Box Edges; Fine detail: RAW Detail + Green Detail; Noise: RAW Noise); the fourth (Against the burst) is the
-    // frame's rank. The switch Cards / Rows (remembered) shows the same rows as a list instead. The rows are asked lazily,
+    // crispness: Box Edges; Fine detail: RAW Detail + Green Detail); Noise is worded from the noise amount against the Noise Ceiling (EV_NOISE);
+    // the fourth (Against the burst) is the frame's rank, without a picture. The switch Cards / Rows (remembered) shows the same rows as a list instead. The rows are asked lazily,
     // once per frame, and kept; nothing here changes a score, a cache or a version. Hidden with the scores (h, blind mode).
     // The bands on the contribution c (logit): above +0.30 strong, +0.10 to +0.30 good, -0.10 to +0.10 neutral, below -0.10 weak.
     const EV_BANDS = [
@@ -7679,7 +7674,15 @@
     const EV_CARDS = [
       { id: 'edge', head: 'Edge crispness', terms: ['afbox'], area: ['afbox'], heat: 'afbox', sent: { strong: 'The target has crisp, well-defined edges.', good: 'The target edges are fairly crisp.', neutral: 'The target edges are of average crispness.', weak: 'The target edges look soft.' } },
       { id: 'detail', head: 'Fine detail', terms: ['rawdetail', 'greendetail'], area: ['rawdetail', 'greendetail', 'afbox'], sent: { strong: 'Fine detail stands well clear of the noise.', good: 'Fine detail stands out from the noise.', neutral: 'Fine detail is about as strong as the noise.', weak: 'Fine detail is lost in the noise.' } },
-      { id: 'noise', head: 'Noise', terms: ['rawnoise'], area: ['rawnoise', 'afbox'], sent: { strong: 'The noise level strongly supports a sharp frame.', good: 'The noise level supports a sharp frame.', neutral: 'The noise level neither helps nor hurts.', weak: 'The noise level speaks against a sharp frame.' } },
+      { id: 'noise', head: 'Noise', terms: [], area: ['rawnoise', 'afbox'], noise: true },   // worded from the noise amount, not from a logit
+    ];
+    // The Noise card describes the noise itself: the frame's noise reading (the Noise Ceiling row: sigma of a ceiling) as a share
+    // r of the ceiling. Below 0.5 of it the noise is low (green bar); from 0.5 up to the ceiling it is high but within the range
+    // the rating can judge (amber); above 1.0 it is over the ceiling (red). The bar is r clipped to 0..1 (at least 8 %).
+    const EV_NOISE = [
+      { max: 0.5, key: 'low', col: 'var(--sharp)', sent: iso => `Low noise${iso}.` },
+      { max: 1.0, key: 'high', col: 'var(--mid)', sent: iso => `High noise${iso}, still within the range the rating can judge.` },
+      { max: Infinity, key: 'over', col: 'var(--soft)', sent: iso => `Noise${iso} is stronger than the detail here.` },
     ];
     const EV_MAX = 40, EV_PIC = 64;   // frames kept; picture size in px
     const EV = { mode: store.get('evmode', 'cards'), c: new Map() };
@@ -7747,6 +7750,13 @@
     function evCards(fr, e) {
       const rows = (e.d && e.d.rows) || [], out = [];
       for (const c of EV_CARDS) {
+        if (c.noise) {
+          const nr = rows.find(r => r.id === 'noceil' && r.state !== 'off' && fin(r.value)), cm = nr && /of\s+([0-9.]+)/.exec(nr.value_txt || '');
+          if (!cm || !(+cm[1] > 0)) continue;
+          const q = nr.value / +cm[1], nb = EV_NOISE.find(b => q <= b.max);
+          out.push({ head: c.head, sent: nb.sent(fin(fr.iso) ? ` (ISO ${fr.iso})` : ''), band: { word: nb.key, bar: Math.max(8, Math.min(100, 100 * q)), col: nb.col }, pic: e.pics[c.id] });
+          continue;
+        }
         const have = c.terms.map(id => rows.find(r => r.id === id && r.group === 'term' && r.state !== 'off' && fin(r.contrib))).filter(Boolean);
         if (!have.length) continue;
         const b = evBand(have.reduce((s, r) => s + r.contrib, 0));
@@ -7755,15 +7765,13 @@
       if (fin(fr.rank) && fr.n_ranked >= 2) {
         const n = fr.n_ranked - fr.rank, m = fr.n_ranked - 1, f = n / m;
         const key = f >= EV_RANK_FRAC[0] ? 'strong' : f >= EV_RANK_FRAC[1] ? 'good' : f >= EV_RANK_FRAC[2] ? 'neutral' : 'weak';
-        out.push({ head: 'Against the burst', sent: n === 0 ? `Not sharper than any of the other ${m} frames.` : `Sharper than ${n} of the other ${m} frame${m === 1 ? '' : 's'}.`, band: EV_BANDS.find(b => b.key === key), pic: '' });
+        out.push({ head: 'Against the burst', sent: n === 0 ? `Not sharper than any of the other ${m} frames.` : `Sharper than ${n} of the other ${m} frame${m === 1 ? '' : 's'}.`, band: EV_BANDS.find(b => b.key === key), pic: null });
       }
       return out;
     }
     function evBlock(fr) {
       if (!scoresOn() || !fr || !fr.file || !S.frames.has(fr.file)) return '';
       const v = levelOf(fr);
-      if (v === 'noedge') return '<div class="evw">The target has no clear edge to judge.</div>';
-      if (v === 'overnoise') return `<div class="evw">Noise at ISO ${esc(fr.iso ?? '–')} is stronger than the detail here.</div>`;
       if (!['sharp', 'likely', 'unsure', 'wrongpart'].includes(v)) return '';
       const e = evEnsure(fr);
       const sw = '<div class="evsw">' + ['cards', 'rows'].map(m => `<button type="button" data-evm="${m}" class="${EV.mode === m ? 'on' : ''}" title="Show the evidence behind the level as ${m}. No hotkey">${m === 'cards' ? 'Cards' : 'Rows'}</button>`).join('') + '</div>';
@@ -7780,7 +7788,7 @@
         }).join('') + '</div>';
       }
       return `<div class="ev">${sw}` + evCards(fr, e).map(c =>
-        `<div class="evc" title="${esc(c.head + ': ' + c.band.word)}">${c.pic ? `<img src="${c.pic}" width="${EV_PIC}" height="${EV_PIC}" alt="">` : `<span class="evnp" style="width:${EV_PIC}px;height:${EV_PIC}px"></span>`}` +
+        `<div class="evc" title="${esc(c.head + ': ' + c.band.word)}">${c.pic === null ? '' : c.pic ? `<img src="${c.pic}" width="${EV_PIC}" height="${EV_PIC}" alt="">` : `<span class="evnp" style="width:${EV_PIC}px;height:${EV_PIC}px"></span>`}` +
         `<div class="evt"><b>${esc(c.head)}</b><span class="evs">${esc(c.sent)}</span><span class="evbar"><i style="width:${c.band.bar}%;background:${c.band.col}"></i></span></div></div>`).join('') + '</div>';
     }
     document.addEventListener('click', e => {
