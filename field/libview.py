@@ -796,7 +796,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None):
     JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None), version, mine (the user's
     fusion weights were applied)); None when the
     frame has no single AF box, no box p or no measurable edge tile (merged.no_edge)"""
-    if not fr or fr.get('af_mode') not in ('single', 'zone'):
+    if not fr or (fr.get('af_mode') not in ('single', 'zone') and not fr.get('zone_box')):
         return None
     r = {**fr, **row}
     if rawf and isinstance(rawf.get('rb'), dict):

@@ -6604,8 +6604,8 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return None, 'the frame is not scored yet'
-        if fr.get('af_mode') not in ('single', 'zone'):
-            return None, 'the merged model scores the AF box of single-box frames'
+        if fr.get('af_mode') not in ('single', 'zone') and not fr.get('zone_box'):
+            return None, 'the merged model scores the AF box of single-box frames or the target zone'
 
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
