@@ -77,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't19'  # t19: measure_zone resolves noise slope via zone estimate, folder pool or ISO fallback slope and passes raw_a_used, raw_step and rawf directly to merged_inputs; Subject Fusion zones keep full RAW detail readings and score with MAIN model; t18: the tracked box's Fusion Score reads the RAW Box (RAW-only scoring, merged10): track.measure carries rb_sn and the reason a frame has no RAW reading; t17: every tracked box and Subject-mode zone carries its Blur Meter reading (track.measure blur), so the page's motion-blur row needs no request; t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+VERSION = 't20'  # t20: seed frame evaluation box normalizes to detected subject instance bbox, dynamic box scaling across burst frames; t19: measure_zone resolves noise slope via zone estimate, folder pool or ISO fallback slope and passes raw_a_used, raw_step and rawf directly to merged_inputs; Subject Fusion zones keep full RAW detail readings and score with MAIN model; t18: the tracked box's Fusion Score reads the RAW Box (RAW-only scoring, merged10): track.measure carries rb_sn and the reason a frame has no RAW reading; t17: every tracked box and Subject-mode zone carries its Blur Meter reading (track.measure blur), so the page's motion-blur row needs no request; t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -520,7 +520,10 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         refs = [pred] + ([ncc_box] if ncc_box is not None and score >= NCC_OK else [])
         best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
         if best is not None:
-            new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
+            dw = 0.10 * (best['box'][2] - best['box'][0])
+            dh = 0.10 * (best['box'][3] - best['box'][1])
+            eval_box = _clip((best['box'][0] - dw, best['box'][1] - dh, best['box'][2] + dw, best['box'][3] + dh), W, H)
+            new, how, mask = tuple(eval_box), 'yolo', best.get('mask')
             res.update(conf=float(best['conf']), cls=int(best['cls']))
             tr.last_mask = mask
             tr.last_sbox = list(best['box'])
@@ -825,8 +828,9 @@ def _merge_ends(read, n, seed_i, out):
 
 def _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, det):
     """the seed's mask and class: the detection that matches the seed box gives its mask and class (det: the
-    detector may run), else the CPU finder's mask -> (mask or None, class)"""
+    detector may run), else the CPU finder's mask -> (mask or None, class, det_box or None)"""
     b = seed_box
+    d_box = None
     if seed_mask is None:
         if det:
             gw = 0.25 * max(b[2] - b[0], b[3] - b[1])
@@ -835,30 +839,38 @@ def _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, det):
             if ds:
                 d = max(ds, key=lambda d: iou(d['box'], b))
                 seed_mask, seed_cls = d.get('mask'), int(d['cls'])
+                d_box = tuple(float(v) for v in d['box'])
                 if seed_mask is not None:  # the detection's mask covers its box: move it onto seed_box
                     seed_mask = _remap_mask(seed_mask, d['box'], b)
         if seed_mask is None:
             seed_mask = finder_mask(jpg, seed_box, W, H)
-    return seed_mask, seed_cls
+    return seed_mask, seed_cls, d_box
 
 
 def _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls, t0, t1):
     """track() from its seed frame on: the seed's grey image, mask and class, then both directions"""
     g0 = _grey(jpg)
     t2 = time.perf_counter()
-    seed_mask, seed_cls = _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, nn)
+    seed_mask, seed_cls, det_box = _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, nn)
     t3 = time.perf_counter()
+    if det_box is not None:
+        dw = 0.10 * (det_box[2] - det_box[0])
+        dh = 0.10 * (det_box[3] - det_box[1])
+        eval_box = _clip((det_box[0] - dw, det_box[1] - dh, det_box[2] + dw, det_box[3] + dh), W, H)
+    else:
+        eval_box = seed_box
     out[seed_i] = dict(
-        box=tuple(int(round(v)) for v in seed_box),
+        box=tuple(int(round(v)) for v in eval_box),
+        user_box=tuple(int(round(v)) for v in seed_box),
         how='seed',
         ncc=1.0,
         second=None,
-        conf=None,
+        conf=1.0 if det_box is not None else None,
         cls=seed_cls,
         ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)),
     )
     for rng in dirs:
-        _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn)
+        _follow(ah, rng, out, g0, eval_box, seed_mask, seed_cls, nn)
 
 
 def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
@@ -879,10 +891,13 @@ def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
             if d is None:
                 out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms=ms)
                 continue
-            tr.restart(g, d['box'], d.get('mask'))
+            dw = 0.10 * (d['box'][2] - d['box'][0])
+            dh = 0.10 * (d['box'][3] - d['box'][1])
+            eval_box = _clip((d['box'][0] - dw, d['box'][1] - dh, d['box'][2] + dw, d['box'][3] + dh), W, H)
+            tr.restart(g, eval_box, d.get('mask'))
             gp = g
             out[i] = dict(
-                box=tuple(int(round(v)) for v in d['box']),
+                box=tuple(int(round(v)) for v in eval_box),
                 how='reacquired',
                 ncc=None,
                 second=None,
