@@ -6385,12 +6385,9 @@ class H(BaseHTTPRequestHandler):
         fr = fmap.get(os.path.basename(p)) or {}
         reg = ref = None
         a_used = fr.get('raw_a_used')
-        if a_used is None or not (isinstance(a_used, (int, float)) and math.isfinite(a_used)):
-            a_used, _ = rawgate.noise_of(row)
-        bg_used = row.get('raw_bg') or fr.get('raw_bg')
-        if not (isinstance(bg_used, (int, float)) and math.isfinite(bg_used) and bg_used > 0):
-            bg_used = framenoise.fallback_read_variance(row.get('iso') or fr.get('iso'), a=a_used)
-        ab = (a_used, bg_used)  # the frame's noise line, as the registration pass read it
+        ab = regdetail.own_line(
+            p, a_used if a_used is not None else math.nan, row.get('raw_bg') or fr.get('raw_bg') or math.nan
+        )  # the frame's noise line, as the registration pass read it; a missing value is measured from the file
         if rid in ('greendetail', 'bandladder', 'resfilm'):
             rgd = dict(STORE.rgd)
             reg = rgd.get(regdetail.key_of(p))
@@ -6402,16 +6399,14 @@ class H(BaseHTTPRequestHandler):
                         if e and e.get('ref') == 1:  # the burst's reference
                             rr = STORE.cache.get(sig(q_)) or {}
                             ref_a = f.get('raw_a_used')
-                            if ref_a is None or not (isinstance(ref_a, (int, float)) and math.isfinite(ref_a)):
-                                ref_a, _ = rawgate.noise_of(rr)
-                            ref_bg = rr.get('raw_bg') or f.get('raw_bg')
-                            if not (isinstance(ref_bg, (int, float)) and math.isfinite(ref_bg) and ref_bg > 0):
-                                ref_bg = framenoise.fallback_read_variance(
-                                    rr.get('iso') or f.get('iso') or row.get('iso'), a=ref_a
-                                )
-                            ref = dict(path=q_, entry=e, ab=(ref_a, ref_bg))
+                            ref_ab = regdetail.own_line(
+                                q_,
+                                ref_a if ref_a is not None else math.nan,
+                                rr.get('raw_bg') or f.get('raw_bg') or math.nan,
+                            )
+                            ref = dict(path=q_, entry=e, ab=ref_ab)
                             break
-        r = {**fr, **row, 'raw_a_used': a_used, 'raw_step': fr.get('raw_step')}
+        r = {**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')}
         key = s + ('|' + str(reg.get('x0')) if reg else '')
         if lb['sel']:  # the selected subject's Subject Fusion zone stands in for the AF box
             zk = '%d,%d,%d,%d' % lb['box']

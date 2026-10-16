@@ -25,7 +25,7 @@ import time
 
 import numpy as np
 
-from field import framenoise, heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
+from field import heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
 
 ROWS = (
     'afbox',
@@ -336,29 +336,8 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
             if not (ref and ref.get('entry')):
                 raise Off('the burst has no reference frame')
             inf = rawcrop.info(path, measure=False)
-            iso_val = float(row.get('iso') or 1600.0)
-            if not (math.isfinite(iso_val) and iso_val > 0):
-                iso_val = 1600.0
-
-            def _clean_ab(p_ab):
-                if not p_ab:
-                    a_v = iso_val * framenoise.DEFAULT_SLOPE_FACTOR
-                    return (a_v, framenoise.fallback_read_variance(iso_val, a=a_v))
-                a_v = (
-                    p_ab[0]
-                    if (p_ab[0] is not None and math.isfinite(p_ab[0]) and p_ab[0] > 0)
-                    else iso_val * framenoise.DEFAULT_SLOPE_FACTOR
-                )
-                b_v = (
-                    p_ab[1]
-                    if (p_ab[1] is not None and math.isfinite(p_ab[1]) and p_ab[1] > 0)
-                    else framenoise.fallback_read_variance(iso_val, a=a_v)
-                )
-                return (a_v, b_v)
-
-            ab = _clean_ab(ab)
-            ref_ab = _clean_ab(ref.get('ab'))
-            ref['ab'] = ref_ab
+            if not (ab and ref.get('ab') and all(v is not None and math.isfinite(v) for v in (*ab, *ref['ab']))):
+                raise Off('the frame or its reference has no noise line')
             out = _greendetail(path, ab, reg, ref, (inf['crop'][0], inf['crop'][1]))
         else:
             if not str(path).lower().endswith('.cr3'):

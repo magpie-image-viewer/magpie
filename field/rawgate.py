@@ -29,8 +29,9 @@ log = logging.getLogger(__name__)
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g13' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
-)  # g13: RAW readings run for clustered AF zones; stored() resolves sensor ISO slope fallback; J5 strictly non-CR3/decode failure
+    'g14' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+)  # g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+# g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
@@ -221,16 +222,10 @@ def _noise_read(path, row, box_read=False, window=None):
         if (ey0, eX1, ey1) != (by0, X1, by1):
             shared = (big, (0, ey0))
         ob, blk, note, _ = rawfeat.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
-        if blk is not None:
-            inf['black'] = (float(blk[0]), float(blk[1]), float(blk[3]), float(blk[2]))
-        else:
-            tb = inf.get('ob_extra', {}).get('tag_black') or (512.0, 512.0, 512.0, 512.0)
-            inf['black'] = (
-                float(tb[0]),
-                float(tb[1]),
-                float(tb[3] if len(tb) > 3 else tb[2]),
-                float(tb[2] if len(tb) > 3 else tb[1]),
-            )
+        if ob is None:  # no measurable dark strip wide enough for the read noise
+            raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
+        o0, o1 = ob
+        inf['black'] = (float(blk[0]), float(blk[1]), float(blk[3]), float(blk[2]))
         mband = m  # the whole read: the Frame Noise band
         m = m[oy0 - by0 : oy1 - by0]
         X0 = 0
@@ -238,62 +233,20 @@ def _noise_read(path, row, box_read=False, window=None):
         raise Unavailable(str(e))
     t1 = time.perf_counter()
     win = m[sy0 - oy0 : sy1 - oy0, sx0 - X0 : sx1 - X0]
-    iso_val = _f(row.get('iso'))
-    if not (math.isfinite(iso_val) and iso_val > 0):
-        iso_val = 1600.0
-    if ob is not None:
-        o0, o1 = ob
-        ob_strip = m[:, o0 - X0 : o1 - X0]
-        obv = rawfeat_cpp.ob_variances(ob_strip, inf['ph'], (o0, oy0))
-    else:
-        b_fall = framenoise.fallback_read_variance(iso_val)
-        obv = [b_fall, b_fall, b_fall, b_fall]
+    ob = m[:, o0 - X0 : o1 - X0]
+    obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
     # Frame Noise: the noise slope a from the band read above (its rows above the window and the window's own,
     # the lit columns from the left margin), the AF window and 64 px around it left out
     xa = (lm + 2) & ~1
     red = rawfeat_cpp.plane_offsets(inf['ph'], (xa, by0))[0]
-    try:
-        est = framenoise.estimate(
-            mband[:, xa:],
-            (red[0] << 1) | red[1],
-            inf['black'],
-            float(inf['white']),
-            obv,
-            framenoise.exclusion(sx0, sy0, sx1, sy1, xa, by0),
-        )
-    except Exception:
-        est = {}
-    a_est = _f(est.get('a'))
-    if not (math.isfinite(a_est) and a_est > 0):
-        a_est = iso_val * framenoise.DEFAULT_SLOPE_FACTOR
-        est['a'] = a_est
-        est['status'] = est.get('status') or 1
-        est.setdefault('a_se', math.nan)
-        est.setdefault('n_tiles', 0)
-        est.setdefault('n_bins', 0)
-        est.setdefault('resid', math.nan)
-        est.setdefault('contam', math.nan)
-        b_fall = framenoise.fallback_read_variance(iso_val, a=a_est)
-        b_val = (
-            float(obv[1])
-            if (ob is not None and len(obv) > 1 and math.isfinite(float(obv[1])) and float(obv[1]) > 0)
-            else b_fall
-        )
-        est.setdefault('b_g', b_val)
-        est.setdefault('m_lo', math.nan)
-        est.setdefault('m_hi', math.nan)
-        est.setdefault('ms', 0.0)
-    bg_val = _f(est.get('b_g'))
-    if not (math.isfinite(bg_val) and bg_val > 0) or ob is None:
-        est['b_g'] = framenoise.fallback_read_variance(iso_val, a=a_est)
-        if ob is None:
-            obv = [est['b_g'], est['b_g'], est['b_g'], est['b_g']]
-    elif not math.isfinite(_f(est.get('b_g'))):
-        est['b_g'] = (
-            float(obv[1])
-            if (ob is not None and len(obv) > 1 and math.isfinite(float(obv[1])) and float(obv[1]) > 0)
-            else framenoise.fallback_read_variance(iso_val, a=a_est)
-        )
+    est = framenoise.estimate(
+        mband[:, xa:],
+        (red[0] << 1) | red[1],
+        inf['black'],
+        float(inf['white']),
+        obv,
+        framenoise.exclusion(sx0, sy0, sx1, sy1, xa, by0),
+    )
     t2 = time.perf_counter()
     return dict(
         inf=inf,
@@ -614,16 +567,11 @@ def unpack_sums(text):
 
 def noise_of(row):
     """(a, step) the Frame Noise chain gave this row's frame: the resolved values score_frames wrote (raw_a_used,
-    raw_step), else the frame's own slope when it passes step 1, else sensor ISO slope fallback; (NaN, STEP_NONE) otherwise"""
+    raw_step), else the frame's own slope when it passes step 1; (NaN, STEP_NONE) otherwise"""
     from field import framenoise
 
     a, st = _f(row.get('raw_a_used')), _f(row.get('raw_step'))
-    if math.isfinite(a) and st in (
-        framenoise.STEP_FRAME,
-        framenoise.STEP_POOL,
-        framenoise.STEP_SLOPE,
-        framenoise.STEP_FALLBACK,
-    ):
+    if math.isfinite(a) and st in (framenoise.STEP_FRAME, framenoise.STEP_POOL, framenoise.STEP_SLOPE):
         return a, int(st)
     own = dict(
         iso=_f(row.get('iso')),
@@ -636,9 +584,7 @@ def noise_of(row):
     )
     if framenoise.own_ok(own):
         return own['a'], framenoise.STEP_FRAME
-    iso = _f(row.get('iso'))
-    a_fall = (iso if math.isfinite(iso) and iso > 0 else 1600.0) * framenoise.DEFAULT_SLOPE_FACTOR
-    return a_fall, framenoise.STEP_FALLBACK
+    return math.nan, framenoise.STEP_NONE
 
 
 def stored(row):
@@ -658,10 +604,11 @@ def stored(row):
     sums = unpack_sums(row.get('raw_sums'))
     if sums is None:
         return None, 'the row has no RAW sums (clear the cache to analyse the folder again)'
-    if not (math.isfinite(a) and a > 0):
-        iso = _f(row.get('iso'))
-        a = (iso if math.isfinite(iso) and iso > 0 else 1600.0) * framenoise.DEFAULT_SLOPE_FACTOR
-        step = framenoise.STEP_FALLBACK
+    if not math.isfinite(a):
+        return (
+            None,
+            'no noise slope for this frame: its own estimate is not usable (a box as wide as the frame leaves no pixels outside it to read the noise from) and no frame of its settings has one',
+        )
     lum = rawfeat.lum_from_sums(sums, a, diffraction.r2_shift(row) or 0.0)
     gm, mp = _f(row.get('raw_gamma')), _f(row.get('raw_mask_px'))
     ew = {k: _f(row.get(col)) for k, col in EDGE_KEYS}
