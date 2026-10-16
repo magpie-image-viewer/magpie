@@ -6355,7 +6355,7 @@ class H(BaseHTTPRequestHandler):
     def get_libview_heat(self, q):
         """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
         panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
-        (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
+        (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder, resfilm). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
         blind mode, or the reading's reason). p= is accepted as path=. With a selected subject (mode=subject|afsub) the maps read the
@@ -6385,7 +6385,7 @@ class H(BaseHTTPRequestHandler):
             a_used, _ = rawgate.noise_of(row)
         bg_used = row.get('raw_bg') or fr.get('raw_bg')
         ab = (a_used, bg_used)  # the frame's noise line, as the registration pass read it
-        if rid in ('greendetail', 'bandladder'):
+        if rid in ('greendetail', 'bandladder', 'resfilm'):
             rgd = dict(STORE.rgd)
             reg = rgd.get(regdetail.key_of(p))
             if rid == 'greendetail':
