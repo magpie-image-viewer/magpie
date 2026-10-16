@@ -465,9 +465,7 @@ def pass_jobs(fr, cache, sigs):
         else np.zeros(len(fr), bool)
     )
     mode_ok = (
-        (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
-        if hasattr(fr['af_mode'], 'isin')
-        else np.isin(fr['af_mode'], ['single', 'zone'])
+        (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
     target_ok = mode_ok | has_zone | has_box
     bursts = fr['burst'].to_numpy()
@@ -542,9 +540,7 @@ def settle(fr, keys, reg, jobs):
         else np.zeros(len(fr), bool)
     )
     mode_ok = (
-        (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
-        if hasattr(fr['af_mode'], 'isin')
-        else np.isin(fr['af_mode'], ['single', 'zone'])
+        (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
     target_ok = mode_ok | has_zone | has_box
     covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
@@ -833,9 +829,7 @@ def apply(fr, reg):
         else np.zeros(len(fr), bool)
     )
     mode_ok = (
-        (fr['af_mode'].isin(['single', 'zone'])).to_numpy()
-        if hasattr(fr['af_mode'], 'isin')
-        else np.isin(fr['af_mode'], ['single', 'zone'])
+        (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
     target_ok = mode_ok | has_zone | has_box
     ent = [reg.get(k) for k in keys]
@@ -957,7 +951,7 @@ def describe(f):
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
     ok = f.get('rgd_ok')
     mode = f.get('af_mode')
-    if 'rgd_ok' in f and mode is not None and mode not in ('single', 'zone') and not f.get('zone_box'):
+    if 'rgd_ok' in f and mode is not None and mode != 'single' and not f.get('zone_box'):
         # pass_jobs takes single-box and zone frames: any other frame never gets an entry, so it is final here, not pending
         return dict(
             out, state='unregistered', why=f'not a single-box or zone AF frame (AF mode {mode}), so not registered'

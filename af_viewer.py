@@ -166,6 +166,7 @@ FRAME_COLS = [
     'zone_box',
     'zone_src',
     'zone_why',
+    'cam_box',
     'focus_pts',
     'af_in_focus',
     'box_kind',
@@ -598,7 +599,7 @@ def rescore(df):
         )
     ]
     if 'box_backend' in df:  # cpp rows: their own model (field/cppmodel.py) on the lib_* features
-        cpp = ((df['box_backend'] == 'cpp') & (df.af_mode.isin(['single', 'zone']))).to_numpy()
+        cpp = ((df['box_backend'] == 'cpp') & (df.af_mode == 'single')).to_numpy()
         if cpp.any():
             # the aperture columns give the AF box's widths their Diffraction Correction (cppmodel.classify_row)
             cols = [
@@ -622,7 +623,7 @@ def source_levels(df, pb_yolo):
     get the box-only level in the AF-box and AF+Subject modes and nodata in the Subject mode; frames without a
     single AF box get nodata in all three."""
     n = len(df)
-    single = (df.af_mode.isin(['single', 'zone'])).to_numpy()
+    single = (df.af_mode == 'single').to_numpy()
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
     need = [
         c
@@ -2700,7 +2701,7 @@ class Store:
         rg['total'] = len(jobs)
         if not jobs:
             rg['done'] = rg['total'] = int(
-                fr.loc[fr['af_mode'].isin(['single', 'zone']) | (fr['zone_box'] != ''), 'burst'].nunique()
+                fr.loc[(fr['af_mode'] == 'single') | (fr['zone_box'] != ''), 'burst'].nunique()
             )  # all from the cache
             cache.save()
             reg = cache.registrations(keys)
@@ -2927,7 +2928,7 @@ class Store:
         rp = pd.to_numeric(fr['mg_rank'], errors='coerce') if 'mg_rank' in fr else pd.Series(np.nan, index=fr.index)
         rp = rp.where(rp.notna(), fr.fa_p)
         fr['rank_raw'] = rp.notna() & fr.fa_p.isna()  # ranked while the level is withheld
-        ok = (fr.af_mode.isin(['single', 'zone'])) & rp.notna()
+        ok = (fr.af_mode == 'single') & rp.notna()
         fr['rank'] = np.nan
         key = rp - (fr.level == 'wrongpart')
         fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
@@ -2935,7 +2936,7 @@ class Store:
         best = fr[fr['rank'] == 1].set_index('burst').file
         # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
         # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
-        lost = (~fr.af_mode.isin(['single', 'zone'])).to_numpy()
+        lost = (fr.af_mode != 'single').to_numpy()
         kb, kbest, kcnt = {}, {}, {}
         for k in LEVEL_KEYS:
             pk = pd.to_numeric(fr['p_' + k], errors='coerce')
@@ -4042,16 +4043,17 @@ def libview_basis(p, mode):
     return out
 
 
-ZONE_NONE_WHY = 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.'
+ZONE_NONE_WHY = rawgate.NO_TARGET_WHY  # a frame with no target: no single AF box and no selection
 
 
 def zone_rows(fr):
-    """Subject Zone Box: frames with an applied tracked overlay selection in tracked.json (Subject Fusion zone or tracked
+    """Target ROI: frames with an applied tracked overlay selection in tracked.json (Subject Fusion zone or tracked
     box) are scored on it as if it were their single AF box. fr: the folder's rows after B.analyse (columns path, burst, af_mode);
     changed in place. The zone is the one of the burst's applied selection (T or AutoSubject, tracked.json: the frame's fusion dict,
     whose fa_sm_row track.measure_zone stored). Such a row takes the measured columns of the zone (the library's box features, the
     RAW readings, the noise line), af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its geometry, and
-    zone_box the zone 'x0,y0,x1,y1' (the other rows: ''; zone_src 'zone' or, for the tracked box that stands in, 'box'); everything
+    zone_box the zone 'x0,y0,x1,y1' (the other rows: ''; zone_src 'zone' or, for the tracked box that stands in, 'box') and cam_box the
+    frame's own camera AF box when it had one ('' otherwise; af_boxes no longer holds it); everything
     after (rawgate.score_frames, Burst Registration, levels, ranks) then reads it as a single-box frame. Where the subject has no mask
     the tracked box stands in for the zone: its own measured row (box_row of the frame's subject dict) is used the same way. A
     multi-point or manual-focus row that cannot be scored says why in zone_why (no selection, subject not in the frame, no
@@ -4059,6 +4061,7 @@ def zone_rows(fr):
     fr['zone_box'] = ''
     fr['zone_src'] = ''
     fr['zone_why'] = ''
+    fr['cam_box'] = ''
     if not len(fr):
         return fr
     with TRACKED_LOCK:
@@ -4090,17 +4093,20 @@ def zone_rows(fr):
                     src = 'box'
                     why = fu.get('fa_sm_mg_why') or 'no Subject Fusion zone'
             else:
-                why = 'several AF points and the selected subject is not in this frame: no Subject Fusion zone'
+                why = 'the selected subject is not in this frame: no target. Run subject detection (T) to rate it.'
         if row is None:
             if fr['af_mode'].iat[i] == 'multi':
                 fr.iat[i, fr.columns.get_loc('zone_why')] = why or ZONE_NONE_WHY
             elif fr['af_mode'].iat[i] == 'none':
-                fr.iat[i, fr.columns.get_loc('zone_why')] = 'No AF data: select a subject (T) to rate.'
+                fr.iat[i, fr.columns.get_loc('zone_why')] = ZONE_NONE_WHY
             continue
         z = [int(round(v)) for v in zone]
         zs = '%d,%d,%d,%d' % tuple(z)
         vals = {k: (np.nan if v is None else v) for k, v in row.items()}
         vals.update(
+            cam_box=str(fr['af_boxes'].iat[i])
+            if fr['af_mode'].iat[i] == 'single'
+            else '',  # the camera's own AF box, drawn thin beside the target
             af_mode='single',
             af_boxes=zs,
             mbox=zs,
@@ -6490,8 +6496,7 @@ class H(BaseHTTPRequestHandler):
             n=len(peers),
             reg=sum(1 for f in peers if f.get('rgd_ok') == 1 and fin(f.get('gd_z'))),
             pending=any(
-                (f.get('af_mode') in ('single', 'zone') or f.get('zone_box')) and not fin(f.get('rgd_ok'))
-                for f in peers
+                (f.get('af_mode') == 'single' or f.get('zone_box')) and not fin(f.get('rgd_ok')) for f in peers
             ),
         )  # what regdetail.apply needs for a burst term: complete (no pending frame) and MIN_REG registered frames with a reading
         out = librows.build(
@@ -6631,7 +6636,7 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return None, 'the frame is not scored yet'
-        if fr.get('af_mode') not in ('single', 'zone') and not fr.get('zone_box'):
+        if fr.get('af_mode') != 'single' and not fr.get('zone_box'):
             return None, 'the merged model scores the AF box of single-box frames or the target zone'
 
         rawf, why = self.rawf_of(p, s, row, fr)

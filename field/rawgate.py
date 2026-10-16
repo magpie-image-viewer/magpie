@@ -27,10 +27,11 @@ from field import rawcrop as _rawcrop  # BOX_SHRINK and shrink_tag for GATE_V (r
 
 log = logging.getLogger(__name__)
 
+NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g14' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
-)  # g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g15' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+)  # g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -151,24 +152,19 @@ RATIO_MIN, RATIO_MAX = 0.4, 1.0
 
 def _box(row, window=None):
     """the box the RAW readings are taken on, image px (x0, y0, x1, y1). window: a box (x0, y0, x1, y1) that stands in for the AF
-    box, whatever the AF mode (the Subject Fusion zone of a multi-point frame); None: the frame's single AF box or mbox. Raises
+    box, whatever the AF mode (the Subject Fusion zone of a multi-point frame); None: the frame's single AF box. Raises
     Unavailable when there is none or it is empty"""
     if window is not None:
         b = [int(round(float(v))) for v in window]
         if len(b) != 4 or b[2] <= b[0] or b[3] <= b[1]:
             raise Unavailable('the window is empty')
         return tuple(b)
-    b = []
-    for src in (row.get('af_boxes'), row.get('mbox')):
-        if src:
-            try:
-                b = [int(round(float(v))) for v in str(src).split(';')[0].split(',')]
-                if len(b) == 4 and b[2] > b[0] and b[3] > b[1]:
-                    break
-            except (ValueError, TypeError):
-                b = []
-    if (row.get('af_mode') not in ('single', 'zone') and not row.get('mbox')) or len(b) != 4:
-        raise Unavailable('the frame has no single or zone AF box')
+    try:
+        b = [int(v) for v in str(row.get('af_boxes') or '').split(';')[0].split(',')]
+    except ValueError:
+        b = []
+    if row.get('af_mode') != 'single' or len(b) != 4:
+        raise Unavailable('the frame has no single AF box')
     if b[2] <= b[0] or b[3] <= b[1]:
         raise Unavailable('the camera recorded no AF area on this frame')
     return tuple(b)
@@ -719,7 +715,7 @@ def score_frames(df, uw=None):
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
     RK = np.full(n, np.nan)
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
-    single = (df['af_mode'].isin(['single', 'zone'])).to_numpy() if 'af_mode' in df else np.zeros(n, bool)
+    single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [
         c
         for c in df.columns
@@ -762,10 +758,7 @@ def score_frames(df, uw=None):
             zw = (
                 str(df['zone_why'].iat[i]) if 'zone_why' in df else ''
             )  # a multi-point frame: why it has no zone (af_viewer.zone_rows)
-            WHY[i] = (
-                zw
-                or 'Several AF points are scattered across the scene: select a subject (T or AutoSubject) to score its Subject Fusion zone.'
-            )
+            WHY[i] = zw or NO_TARGET_WHY
             continue
         if not cpp[i]:
             WHY[i] = 'the merged model needs the C++ library\'s box features (cpp box backend)'

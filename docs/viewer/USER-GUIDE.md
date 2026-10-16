@@ -193,8 +193,10 @@ The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_b
 | `af_mode` | What the camera recorded | What is drawn | Label |
 |---|---|---|---|
 | `single` | One AF area: the subject box of the tracking system. | The box. | `HEAD/EYE` for a square box (width and height within 2 %), else `BODY`. |
-| `multi` | Several AF areas: no subject was tracked. With a selected subject (T or AutoSubject) the frame is scored on its Subject Fusion zone, or on the tracked box when the subject has no mask; without one it has no score and the panel says why. A box as wide as the whole frame leaves no pixels outside it to read the frame's noise from, so it has no RAW readings, no Green Detail and no Band Ladder: draw a tighter box. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
+| `multi` | Several AF areas: no subject was tracked. With a selected subject (T or AutoSubject) the frame is scored on that target, the subject's mask zone or the tracked box when it has no mask; without one it is unrated and the panel asks you to run subject detection (T). A box as wide as the whole frame leaves no pixels outside it to read the frame's noise from, so it has no RAW readings, no Green Detail and no Band Ladder: draw a tighter box. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
 | `none` | No AF areas. | Nothing. | none (`NO AF`) |
+
+The target. The rating works on a box or a mask, whichever you provide: select a subject (T) or run AutoSubject and the frame is scored on that box or mask, labelled `TARGET BOX` or `TARGET MASK`, whatever the camera's AF mode was. The camera's own AF box stays as a thin dotted outline beside it. A frame with several AF boxes, no AF data or manual focus and no selection has no target: it is left unrated (no level, no rank) and the info panel, the library view and the burst say "run subject detection (T)". A frame with one camera AF box and no selection is scored on that box.
 
 Box drawing (`drawFrame`):
 

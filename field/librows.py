@@ -382,7 +382,7 @@ def build(
         return reg_areas.get(k)
 
     feats, raw_box = zone_inputs(zone) if zone is not None else inputs(fr, row, rawf)[:2]
-    single = fr.get('af_mode') in ('single', 'zone')
+    single = fr.get('af_mode') == 'single'
     noedge = (
         (single or zone is not None) and merged.no_edge(feats)
         if _num(feats.get('fa_p')) is not None
