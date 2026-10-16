@@ -71,7 +71,7 @@ from collections import deque
 
 import numpy as np
 
-from field import bandladder, pairs, rawcrop, rawfeat_cpp, resfilm, rgdlib
+from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, resfilm, rgdlib
 
 RGD_V = (
     'rgd4'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json)
@@ -467,9 +467,10 @@ def pass_jobs(fr, cache, sigs):
             ai = (
                 a[i]
                 if np.isfinite(a[i]) and a[i] > 0
-                else (iso_arr[i] if np.isfinite(iso_arr[i]) and iso_arr[i] > 0 else 1600.0) * (1.05 / 1600.0)
+                else (iso_arr[i] if np.isfinite(iso_arr[i]) and iso_arr[i] > 0 else 1600.0)
+                * framenoise.DEFAULT_SLOPE_FACTOR
             )
-            bi = b[i] if np.isfinite(b[i]) and b[i] > 0 else 2.0
+            bi = b[i] if (np.isfinite(b[i]) and b[i] > 0) else framenoise.fallback_read_variance(iso_arr[i], a=ai)
             ok_ab = bool(np.isfinite(ai) and np.isfinite(bi) and ai >= 0 and ai * 1000 + bi > 0)
             rel = (float(cx[i]), float(cy[i])) if np.isfinite(cx[i]) and np.isfinite(cy[i]) else None
             specs.append((str(path[i]), (float(ai), float(bi)), rel, float(p[i]), ok_ab))
@@ -865,8 +866,28 @@ def apply_bl(fr, ent, ok, pending):
             idx = np.flatnonzero(bursts == bid)
             if pending[idx].any():
                 continue
-            has = [i for i in idx if ok[i] and ent[i].get('bl_e') and ent[i].get('bl_m') is not None]
-            ab = bandladder.pool_noise(a[idx], b[idx])
+            has = [i for i in idx if ok[i] and ent[i] and ent[i].get('bl_e') and ent[i].get('bl_m') is not None]
+            b_pool = b[idx].copy()
+            bad_b = ~np.isfinite(b_pool) | (b_pool <= 0)
+            if bad_b.any():
+                iso_arr = fr['iso'].to_numpy(float) if 'iso' in fr else np.full(n, 1600.0)
+                for j, i_idx in enumerate(idx):
+                    if bad_b[j]:
+                        b_pool[j] = framenoise.fallback_read_variance(iso_arr[i_idx], a=a[i_idx])
+            ab = bandladder.pool_noise(a[idx], b_pool)
+            if (ab is None or not (math.isfinite(ab[1]) and ab[1] > 0)) and len(has) >= bandladder.MIN_BURST:
+                iso_burst = (
+                    float(np.nanmedian(fr['iso'].iloc[idx]))
+                    if 'iso' in fr and np.isfinite(fr['iso'].iloc[idx]).any()
+                    else 1600.0
+                )
+                a_med = (
+                    float(np.nanmedian(a[idx]))
+                    if np.isfinite(a[idx]).any()
+                    else iso_burst * framenoise.DEFAULT_SLOPE_FACTOR
+                )
+                b_med = framenoise.fallback_read_variance(iso_burst, a=a_med)
+                ab = (ab[0] if ab is not None else a_med, b_med)
             if ab is None or len(has) < bandladder.MIN_BURST:
                 continue
             E = np.array([ent[i]['bl_e'] for i in has], float)

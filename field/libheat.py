@@ -25,7 +25,7 @@ import time
 
 import numpy as np
 
-from field import heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
+from field import framenoise, heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
 
 ROWS = (
     'afbox',
@@ -342,13 +342,18 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
 
             def _clean_ab(p_ab):
                 if not p_ab:
-                    return (iso_val * (1.05 / 1600.0), 2.0)
+                    a_v = iso_val * framenoise.DEFAULT_SLOPE_FACTOR
+                    return (a_v, framenoise.fallback_read_variance(iso_val, a=a_v))
                 a_v = (
                     p_ab[0]
                     if (p_ab[0] is not None and math.isfinite(p_ab[0]) and p_ab[0] > 0)
-                    else iso_val * (1.05 / 1600.0)
+                    else iso_val * framenoise.DEFAULT_SLOPE_FACTOR
                 )
-                b_v = p_ab[1] if (p_ab[1] is not None and math.isfinite(p_ab[1]) and p_ab[1] > 0) else 2.0
+                b_v = (
+                    p_ab[1]
+                    if (p_ab[1] is not None and math.isfinite(p_ab[1]) and p_ab[1] > 0)
+                    else framenoise.fallback_read_variance(iso_val, a=a_v)
+                )
                 return (a_v, b_v)
 
             ab = _clean_ab(ab)

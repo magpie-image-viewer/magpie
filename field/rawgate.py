@@ -238,12 +238,16 @@ def _noise_read(path, row, box_read=False, window=None):
         raise Unavailable(str(e))
     t1 = time.perf_counter()
     win = m[sy0 - oy0 : sy1 - oy0, sx0 - X0 : sx1 - X0]
+    iso_val = _f(row.get('iso'))
+    if not (math.isfinite(iso_val) and iso_val > 0):
+        iso_val = 1600.0
     if ob is not None:
         o0, o1 = ob
         ob_strip = m[:, o0 - X0 : o1 - X0]
         obv = rawfeat_cpp.ob_variances(ob_strip, inf['ph'], (o0, oy0))
     else:
-        obv = [2.0, 2.0, 2.0, 2.0]
+        b_fall = framenoise.fallback_read_variance(iso_val)
+        obv = [b_fall, b_fall, b_fall, b_fall]
     # Frame Noise: the noise slope a from the band read above (its rows above the window and the window's own,
     # the lit columns from the left margin), the AF window and 64 px around it left out
     xa = (lm + 2) & ~1
@@ -259,24 +263,37 @@ def _noise_read(path, row, box_read=False, window=None):
         )
     except Exception:
         est = {}
-    iso_val = _f(row.get('iso'))
-    if not (math.isfinite(iso_val) and iso_val > 0):
-        iso_val = 1600.0
     a_est = _f(est.get('a'))
     if not (math.isfinite(a_est) and a_est > 0):
-        est['a'] = iso_val * framenoise.DEFAULT_SLOPE_FACTOR
+        a_est = iso_val * framenoise.DEFAULT_SLOPE_FACTOR
+        est['a'] = a_est
         est['status'] = est.get('status') or 1
         est.setdefault('a_se', math.nan)
         est.setdefault('n_tiles', 0)
         est.setdefault('n_bins', 0)
         est.setdefault('resid', math.nan)
         est.setdefault('contam', math.nan)
-        est.setdefault('b_g', float(obv[1]))
+        b_fall = framenoise.fallback_read_variance(iso_val, a=a_est)
+        b_val = (
+            float(obv[1])
+            if (ob is not None and len(obv) > 1 and math.isfinite(float(obv[1])) and float(obv[1]) > 0)
+            else b_fall
+        )
+        est.setdefault('b_g', b_val)
         est.setdefault('m_lo', math.nan)
         est.setdefault('m_hi', math.nan)
         est.setdefault('ms', 0.0)
+    bg_val = _f(est.get('b_g'))
+    if not (math.isfinite(bg_val) and bg_val > 0) or ob is None:
+        est['b_g'] = framenoise.fallback_read_variance(iso_val, a=a_est)
+        if ob is None:
+            obv = [est['b_g'], est['b_g'], est['b_g'], est['b_g']]
     elif not math.isfinite(_f(est.get('b_g'))):
-        est['b_g'] = float(obv[1])
+        est['b_g'] = (
+            float(obv[1])
+            if (ob is not None and len(obv) > 1 and math.isfinite(float(obv[1])) and float(obv[1]) > 0)
+            else framenoise.fallback_read_variance(iso_val, a=a_est)
+        )
     t2 = time.perf_counter()
     return dict(
         inf=inf,

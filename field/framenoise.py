@@ -49,7 +49,9 @@ CONTAM_MIN = 0.97  # step 1: smallest texture reading (NoiseFrame.contam); below
 SE_MAX = 0.05  # step 1: largest relative standard error of the predicted variance at the window mean
 MIN_BINS = 3  # step 1: fewest mean bins in the fit
 EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
-DEFAULT_SLOPE_FACTOR = 1.05 / 1600.0  # step 4: sensor ISO fallback slope when folder pool slopes are unavailable
+DEFAULT_SLOPE_FACTOR = (
+    1.05 / 400.0
+)  # step 4: sensor ISO fallback slope when folder pool slopes are unavailable (a = 1.05 at ISO 400)
 STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_FALLBACK, STEP_NONE = 1, 2, 3, 4, 5
 STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_FALLBACK: 'fallback', STEP_NONE: 'none'}
 SYM = 'sharp_raw_noise_frame'
@@ -299,6 +301,23 @@ def resolve(recs):
                 iso = 1600.0
             a_used[i], step[i] = iso * DEFAULT_SLOPE_FACTOR, STEP_FALLBACK
     return a_used, step
+
+
+def fallback_read_variance(iso, a=None):
+    """Physically grounded fallback for read noise variance b_g (DN^2) when optical black strip is missing.
+    Canon R5 Mark II input-referred read noise is ~2.65 e- across all high ISOs.
+    Read variance in DN^2 scales as b ~ (2.65 * a)^2, with ADC floor 2.0 DN^2 at base ISO.
+    If a is not supplied, a is estimated from ISO via DEFAULT_SLOPE_FACTOR."""
+    try:
+        v = float(iso)
+        if not (math.isfinite(v) and v > 0):
+            v = 1600.0
+    except (TypeError, ValueError):
+        v = 1600.0
+    if a is None or not (isinstance(a, (int, float)) and math.isfinite(a) and a > 0):
+        a = v * DEFAULT_SLOPE_FACTOR
+    # b ~= (2.65 * a)^2 with floor at 2.0 DN^2 (ISO 100)
+    return max(2.0, float((2.65 * a) ** 2))
 
 
 _file_cache = {}  # path -> estimate dict, for measure_file
