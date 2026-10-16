@@ -6543,17 +6543,26 @@ class H(BaseHTTPRequestHandler):
     @staticmethod
     def map_numbers(p, s, row, fr):
         """the numbers of the display-map rows of GET /api/libview/rows, from what is already computed (nothing is analysed here):
-        band hf_n, tex tx and grain noise_sigma are the features the Library View cards show, from the frame's cached Library
-        View result (a CR3 is measured on its RAW by default: the key libview's lk() builds); alias (the share of tiles drawn) from
-        the same result once its Alias Map was made; defocus (median blur in the box, px) from the Defocus Map layer of the AF box
-        in the memory or on-disk cache. A missing number is left out (the row then says to open the layer)"""
+        band hf_n, tex tx, grain noise_sigma, tiles es_c50, edges es_n50, and points ob_med are the features the Library
+        View cards show, from the frame's cached Library View result (a CR3 is measured on its RAW by default: the key libview's
+        lk() builds); alias (the share of tiles drawn) from the same result once its Alias Map was made; raw_mask (edge coverage γ);
+        defocus (median blur in the box, px) from the Defocus Map layer of the AF box in the memory or on-disk cache. A missing number
+        is left out (the row then says to open the layer)"""
         out = {}
+        _num = librows._num
         key = s + ('|raw' if p.lower().endswith('.cr3') else '') + ('' if subject_cpu.REJECT else '|norej')
         with LIBVIEW.lock:
             res = LIBVIEW.d.get(key)
         if res:
             feat = res.get('feat') or {}
-            for rid, k in (('band', 'hf_n'), ('tex', 'tx'), ('grain', 'noise_sigma')):
+            for rid, k in (
+                ('band', 'hf_n'),
+                ('tex', 'tx'),
+                ('grain', 'noise_sigma'),
+                ('tiles', 'es_c50'),
+                ('edges', 'es_n50'),
+                ('points', 'ob_med'),
+            ):
                 v = feat.get(k)
                 if v is None and k == 'noise_sigma':
                     v = (res.get('dbg') or {}).get('noise_sigma')
@@ -6562,6 +6571,28 @@ class H(BaseHTTPRequestHandler):
             al = res.get('alias')
             if al:
                 out['alias'] = al['share']
+
+        # Fallbacks from stored analysis row and frame when res was evicted or pending:
+        if 'tiles' not in out:
+            v = _num(row.get('lib_es_c50') if row else None) or _num(fr.get('fa_tile75') if fr else None)
+            if v is not None:
+                out['tiles'] = v
+        if 'edges' not in out:
+            v = _num(row.get('lib_es_n50') if row else None)
+            if v is not None:
+                out['edges'] = v
+        if 'points' not in out:
+            v = _num(row.get('lib_ob_med') if row else None) or _num(fr.get('fa_ob') if fr else None)
+            if v is not None:
+                out['points'] = v
+
+        # RAW Edge Mask coverage gamma:
+        gamma = _num(row.get('raw_gamma') if row else None)
+        if gamma is None and fr:
+            gamma = _num(fr.get('raw_gamma'))
+        if gamma is not None:
+            out['raw_mask'] = gamma
+
         box = parse_box(row.get('mbox') or '') or parse_box(row.get('af_boxes') or fr.get('af_boxes') or '')
         if box:
             from field import defocusview

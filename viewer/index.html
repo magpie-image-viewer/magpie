@@ -3530,6 +3530,12 @@
       overflow-x: hidden;
     }
 
+    #libview .lvs .lvhead {
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--edge);
+    }
+
     #libview .lvs .lvv {
       display: flex;
       align-items: baseline;
@@ -10311,7 +10317,7 @@
       if (d?.atlas) return [lvDn(d) && want.atlasdn !== 'fail' ? 'atlasdn' : 'atlas'];
       const L = LV.lay, n = [];
       const rl = lrLayer(lrSelRow());       // the selected map row's layer (drawn inside its outline on the main image)
-      if (rl && rl !== 'defocus' && !n.includes(rl)) n.push(rl);
+      if (rl && rl !== 'defocus' && rl !== 'tiles' && !n.includes(rl)) n.push(rl);
       if (LV.mode !== 'img') n.push('crop');
       if (L.grain) n.push('grain');
       if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
@@ -10481,7 +10487,7 @@
         (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
         '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
-      $('#libview .lvs').innerHTML = lrPanel() + lvSide(d);
+      $('#libview .lvs').innerHTML = lvSide(d);
       lvHelp();
       if (!d) lvMsg('loading…');
       else if (d.error) lvMsg(d.error, true);
@@ -11033,19 +11039,24 @@
     });
     function lvSide(d) {
       // without a view the message is on the panel canvas; on image (no canvas) the column says it
-      if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
+      if (!d || d.error || d.unavailable || !d.region) {
+        const msg = LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
+        return msg + lrPanel();
+      }
       const ws = d.dec === 'raw' ? 'raw' : 'jpeg', tips = {};
       for (const [, fs] of LV_FGROUPS) for (const [k, tip] of fs) tips[k] = tip;
       tips.contrast = 'Fine detail minus outline steepness (es_c50 − es_n50): blur flattens fine detail first';
       tips.lum_r2post = 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px (edge-gated)';
       tips.raw_gamma = 'RAW edge coverage fraction γ: retained edge pixels over AF box window';
-      let h = lvVerdict(d);
+      let h = '<div class="lvhead">' + lvVerdict(d);
       const note = d.centre ? 'Frame centre: no AF box or subject' : d.points ? 'AF points: no single AF box' : d.subject ? 'Subject: ' + (SRC_NAME[d.subject.source] || d.subject.source) : '';
       if (d.fallback) h += `<div class="warn" title="${esc(d.fallback.why)}">Fallback: ${esc(lvModeName(d))}</div>`;
       else if (note) h += `<div class="dim">${esc(note)}</div>`;
-      h += '<div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('');
+      h += '</div>';
+      h += lrPanel();
       h += fwCard();
-      h += `<details class="lvdet"${LV.det ? ' open' : ''} ontoggle="LV.det=this.open;lvFitSide()"><summary>Details</summary>${lvDetails(d)}</details>`;
+      const legacyCards = '<details class="lvlegacy" style="margin-top:6px"><summary style="cursor:pointer;color:var(--dim);font-weight:600">Legacy feature cards</summary><div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('') + '</details>';
+      h += `<details class="lvdet"${LV.det ? ' open' : ''} ontoggle="LV.det=this.open;lvFitSide()"><summary>Details</summary>${lvDetails(d)}${legacyCards}</details>`;
       if (LV.mode !== 'img') h += '<div class="ro"></div>';
       return h;
     }
@@ -11259,9 +11270,9 @@
       if ((L.band || selLay === 'band') && lvHas('band')) lvBlit(ctx, 'band');
       const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
       if ((L.tex || selLay === tk) && lvHas(tk)) lvBlit(ctx, tk);
-      if (L.edges && lvHas(ek)) lvBlit(ctx, ek);
-      if (L.points && lvHas('points')) lvBlit(ctx, 'points');
-      if (L.raw_mask && lvHas('raw_mask')) lvBlit(ctx, 'raw_mask');
+      if ((L.edges || selLay === 'edges_n' || selLay === 'edges_c') && lvHas(ek)) lvBlit(ctx, ek);
+      if ((L.points || selLay === 'points') && lvHas('points')) lvBlit(ctx, 'points');
+      if ((L.raw_mask || selLay === 'raw_mask') && lvHas('raw_mask')) lvBlit(ctx, 'raw_mask');
       if ((L.alias || selLay === 'alias') && lvHas('alias')) lvBlit(ctx, 'alias');
       const hr = lhRow(), h = hr ? lhGet() : null;
       if (hr && h && h.ok) {
@@ -11292,13 +11303,14 @@
         ctx.stroke();
       }
       const vi = LV.gate === 'n' ? 8 : 7;
-      if (L.tiles && LV.off < 0) {         // all grids: the per-pixel mean, opacity by the share of grids that qualified
+      const showTiles = L.tiles || selLay === 'tiles';
+      if (showTiles && LV.off < 0) {         // all grids: the per-pixel mean, opacity by the share of grids that qualified
         for (const [x0, y0, x1, y1, v, q, n] of lvHeatCells(d, vi)) {
           if (v == null) continue;
           ctx.fillStyle = lvHeat(v, 0.1 + 0.3 * q / n); ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
         }
       }
-      const tiles = L.tiles && LV.off >= 0 ? d.steep.tiles.filter(t => t[0] === LV.off) : [];
+      const tiles = showTiles && LV.off >= 0 ? d.steep.tiles.filter(t => t[0] === LV.off) : [];
       for (const t of tiles) {
         const [x0, y0, x1, y1] = [t[1], t[2], t[3], t[4]], v = t[vi];
         if (v == null) {                    // gated: a light dashed outline and cross over a dark one (visible on any grey)
@@ -11312,7 +11324,7 @@
           ctx.strokeRect(x0 + px, y0 + px, x1 - x0 - 2 * px, y1 - y0 - 2 * px);
         }
       }
-      if (L.tiles && d.subject && S.occ.on) {   // Subject mode: tiles rejected because something else crosses the subject
+      if (showTiles && d.subject && S.occ.on) {   // Subject mode: tiles rejected because something else crosses the subject
         const rj = LV.off >= 0 ? tiles.filter(t => t[9] === 1).map(t => [t[1], t[2], t[3] - t[1], t[4] - t[2]])
           : lvRejCells(d).map(([x0, y0, x1, y1]) => [x0, y0, x1 - x0, y1 - y0]);
         hatchRects(ctx, dpr * px, rj);
@@ -11364,11 +11376,15 @@
       resfilm: 'A deep neural sharpness ranker (ResFiLM-Nano, ~0.29M params) for extreme high-ISO bursts (ISO 6400 to 51200). Operating directly on black-subtracted Bayer Green1 and Green2 crops, it conditions on sensor noise parameters (a, b) via FiLM layers and pools spatial features via heteroscedastic precision pooling (InvVarPool2d). It predicts a residual refinement over Band Ladder, decisively ranking the sharpest frame under heavy photon and read noise.',
       noceil: 'A rule, not a score. The Fusion Score was fitted on frames inside a range of measured RAW noise, and the ceiling is the top of that range. Above it the model has no data, and a missing edge cannot be told from an edge the noise hides. A frame above the ceiling that the No-Edge Rule would mark as having no edge gets the level beyond calibrated noise and no probability. A frame above it with a measurable edge keeps its score, with an extrapolated note.',
       noedge: 'A rule, not a score. It checks the steepness of the sharpest tiles of the RAW Box. If the box has no measurable edge tile, the frame gets no probability and the level no edge. Above the Noise Ceiling that level reads beyond calibrated noise instead. A burst ranks such frames last.',
+      tiles: 'A display map, not a score. The measured box is split into 160 px square tiles across 16 shifted grids. A tile\'s steepness is how abruptly brightness changes across its strongest 10 % of edge pixels, coloured from low/soft (blue) to sharp (red). By default it shows the mean over all grids.',
+      edges: 'A display map, not a score. It marks the edge pixels analysed across the box: dim blue are candidates, bright pixels (cyan fine, orange outline) made their tile\'s top 10 % and determined its steepness.',
+      points: 'A display map, not a score. Spots along strong outlines where blur width sigma is measured in pixels: green is crisp (0.5 px), through yellow and red to pink (4 px blurred). Grey spots were rejected as too weak or not a clean step.',
       band: 'A display map, not a score. For each 16 px block of the crop it takes the energy of a band-pass image (a fine Gaussian blur minus a coarser one). From it it subtracts the grain energy the library expects there, scaled by the block\'s noise. Blocks where little is left are grey (grain dominates); the others are coloured by the log of what is left. It follows the library\'s feature hf_n block by block.',
       tex: 'A display map, not a score. For each 32 px block it measures the two texture bands of the library\'s tx feature: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image). The grain expected in the box is subtracted from each, scaled per block by the block\'s grain variance. Blocks where little is left are grey. It is shown always, not only when the library falls back to texture.',
       alias: 'A display map, not a score: it marks where the lens delivered detail that the pixel grid cannot place. The two green planes each sample on a 2 px lattice. One is shifted onto the other and the difference holds detail beyond the Nyquist limit of the planes, plus noise, while finer-than-limit content cancels. A 16 x 16 plane-pixel tile is drawn when a statistic against the frame\'s noise model is certain, and isolated tiles are dropped. It is computed in the AF box grown by 32 px and for CR3 files only.',
       defocus: 'A display map, not a score. It estimates the blur sigma in pixels for each 4 px cell, from the range ratio (local maximum minus minimum against the gradient peak) on an image pyramid, with the noise measured from the gradients. Cells with no evidence stay empty. The colour runs from sharp (blue) to blurred (red). Where the lens data allow it, a thin-lens model turns the blur into a distance from the focus plane.',
       grain: 'A display map, not a score. It shows the library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
+      raw_mask: 'A display map, not a score: it shows the edge mask used to gate RAW fine detail. High-contrast edges are identified on the RAW Bayer green planes (green core edge, translucent green dilation) so that edge energy does not elevate the fine-detail noise floor. CR3 only.',
     };
     function lrUpdate(force) {
       const p = bsPath(), blind = scoresOn() ? 0 : 1;
@@ -11441,8 +11457,8 @@
         const stCls = blind ? 'offb' : fired ? 'fired' : warn ? 'warn' : r.state === 'off' ? 'offb' : 'pass';
         const icon = blind ? '•' : fired ? '● ' : warn ? '▲ ' : r.state === 'off' ? '' : '✓ ';
         const txt = blind ? '' : fired ? (r.badge || 'fired') : warn ? (r.badge || 'caution') : r.state === 'off' ? 'off' : (r.badge || 'within range');
-        const ruleTip = [r.name, r.value_txt, !blind && r.why ? 'reason: ' + r.why : '', r.area ? 'click: outline on image' : ''].filter(Boolean).join('\n');
-        h += `<div class="${cls(r)}"${att(r)} title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
+        const ruleTip = [r.name, r.value_txt, !blind && r.why ? 'reason: ' + r.why : ''].filter(Boolean).join('\n');
+        h += `<div class="${cls(r)} noarea" title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
           `<span class="abadge ${stCls}" title="${esc(r.why || '')}">${icon}${esc(txt)}</span>${hb(r)}</div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
@@ -11504,23 +11520,57 @@
       return rotBox(lrBox(r), fr.img_w || LR.d.img?.[0] || 8192, fr.img_h || LR.d.img?.[1] || 5464, rot(fr));
     }
     // the layer id a map row draws now (the Texture row follows the band chosen in the legend)
-    const lrLayer = r => r?.layer === 'tex2' && LV.tb === 'b3' ? 'tex3' : r?.layer;
+    const lrLayer = r => {
+      if (!r?.layer) return null;
+      if (r.layer === 'tex2' && LV.tb === 'b3') return 'tex3';
+      if (r.layer === 'edges' || r.layer === 'edges_c') return LV.gate === 'n' ? 'edges_n' : 'edges_c';
+      return r.layer;
+    };
     // drawFrame hook (image pixels, unrotated, inside the rotated transform): dim the image outside the area, draw the area's
     // outline and, for a map row, its layer inside it
     function lrDrawOn(ctx, z, fr) {
       const r = lrSelRow(); if (!r || fr.file !== curFrame()?.file) return;
       const [x0, y0, x1, y1] = lrBox(r), px = 1 / z, W = fr.img_w || LR.d.img?.[0] || 8192, H = fr.img_h || LR.d.img?.[1] || 5464;
-      const g = LV.data?.region, ly = lrLayer(r);
+      const d = LV.data, g = d?.region, ly = lrLayer(r);
+      const tilesReady = ly === 'tiles' && !!d?.steep?.tiles;
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,.5)';
       ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
-      if (ly && g && LV.path === S.dir + '/' + fr.file && (ly === 'defocus' ? dfReady() : lvHas(ly))) {
+      if (ly && g && LV.path === S.dir + '/' + fr.file && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) {
         ctx.save();
         ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
         ctx.translate(g.x0, g.y0);
         ctx.imageSmoothingEnabled = false;
         if (ly === 'defocus') dfLayer(ctx, z, g.x0, g.y0, [0, 0, g.w, g.h]);
-        else lvBlit(ctx, ly, ly === 'grain' ? 2 : 1);
+        else if (ly === 'tiles') {
+          const vi = LV.gate === 'n' ? 8 : 7;
+          if (LV.off < 0) {
+            for (const [cx0, cy0, cx1, cy1, v, q, n] of lvHeatCells(d, vi)) {
+              if (v == null) continue;
+              ctx.fillStyle = lvHeat(v, 0.1 + 0.3 * q / n); ctx.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+            }
+          } else {
+            const tiles = d.steep.tiles.filter(t => t[0] === LV.off);
+            for (const t of tiles) {
+              const [cx0, cy0, cx1, cy1] = [t[1], t[2], t[3], t[4]], v = t[vi];
+              if (v == null) {
+                const path = () => { ctx.beginPath(); ctx.rect(cx0 + px, cy0 + px, cx1 - cx0 - 2 * px, cy1 - cy0 - 2 * px); ctx.moveTo(cx0, cy0); ctx.lineTo(cx1, cy1); ctx.moveTo(cx1, cy0); ctx.lineTo(cx0, cy1); };
+                path(); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2.5 * px; ctx.stroke();
+                ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(235,235,235,.9)'; ctx.lineWidth = 1.2 * px; ctx.stroke();
+                ctx.setLineDash([]);
+              } else {
+                ctx.fillStyle = lvHeat(v, 0.22); ctx.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+                ctx.strokeStyle = lvHeat(v, 0.95); ctx.lineWidth = 1.5 * px;
+                ctx.strokeRect(cx0 + px, cy0 + px, cx1 - cx0 - 2 * px, cy1 - cy0 - 2 * px);
+              }
+            }
+          }
+          if (d.subject && S.occ.on) {
+            const rj = LV.off >= 0 ? d.steep.tiles.filter(t => t[0] === LV.off && t[9] === 1).map(t => [t[1], t[2], t[3] - t[1], t[4] - t[2]])
+              : lvRejCells(d).map(([cx0, cy0, cx1, cy1]) => [cx0, cy0, cx1 - cx0, cy1 - cy0]);
+            hatchRects(ctx, (window.devicePixelRatio || 1) * px, rj);
+          }
+        } else lvBlit(ctx, ly, ly === 'grain' ? 2 : 1);
         ctx.restore();
       }
       if (lhRow()) {
@@ -11532,7 +11582,7 @@
         ctx.restore();
       }
       const h = lhGet();
-      const hasMap = (ly && (ly === 'defocus' ? dfReady() : lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
+      const hasMap = (ly && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
       const isOutlineOnly = r.id === 'bandladder' || r.id === 'resfilm';
       ctx.lineJoin = 'round';
       if (hasMap) {

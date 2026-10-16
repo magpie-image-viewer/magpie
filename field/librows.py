@@ -22,7 +22,15 @@ EDGE_ZONE_MARGIN = (
 )
 ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Band Ladder zone side (288)
 LAYER_OF = dict(
-    band='band', tex='tex2', alias='alias', grain='grain', defocus='defocus'
+    tiles='tiles',
+    edges='edges',
+    points='points',
+    defocus='defocus',
+    grain='grain',
+    band='band',
+    tex='tex2',
+    alias='alias',
+    raw_mask='raw_mask',
 )  # map row id -> Library View layer id
 BLUR_MIN_TILES = 3  # fewer rated tiles: the value is too noisy to name a level (the page's BLUR_MIN_TILES)
 MAP_WHY = 'open the layer to compute'  # the why of a map row whose value the caches do not hold yet
@@ -30,11 +38,15 @@ MAP_WHY = 'open the layer to compute'  # the why of a map row whose value the ca
 # (hf_n 0 to 5, tx 0.2 to 0.65, grain sigma 8 to 1, the Defocus Map's 16 to 0.5 px on a log axis, the Alias Map's tile share
 # 0 to 1), the good end of a card on the right
 MAP_SCALE = dict(
+    tiles=('Tile steepness es_c50', 0.15, 0.32),
+    edges=('Outline steepness es_n50', 0.12, 0.30),
+    points=('Blur sigma (px), log scale', 4.0, 0.6),
+    defocus=('blur sigma, log scale', 16.0, 0.5),
+    grain=('grain sigma', 8.0, 1.0),
     band=('Band detail hf_n', 0.0, 5.0),
     tex=('Texture tx', 0.2, 0.65),
     alias=('share of tiles with a reading', 0.0, 1.0),
-    defocus=('blur sigma, log scale', 16.0, 0.5),
-    grain=('grain sigma', 8.0, 1.0),
+    raw_mask=('RAW edge coverage fraction', 0.0, 1.0),
 )
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
 
@@ -212,23 +224,27 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None):
 
 def map_value(rid, v):
     """(value, value_txt, bar) of a display-map row from the number its Library View card shows (band: hf_n, tex: tx, alias: the
-    share of tiles drawn, defocus: the median blur sigma in the box in px, grain: the grain sigma), or (None, '', None) when v
-    is missing. bar is the position on the card's own scale, 0..1, the good end at 1"""
+    share of tiles drawn, defocus: the median blur sigma in the box in px, grain: the grain sigma, tiles: es_c50, edges: es_n50,
+    points: ob_med, raw_mask: raw_gamma), or (None, '', None) when v is missing. bar is the position on the card's own scale, 0..1, the good end at 1"""
     v = _num(v)
     if v is None:
         return None, '', None
     _, lo, hi = MAP_SCALE[rid]
-    if rid == 'defocus':
+    if rid in ('defocus', 'points'):
         t = (math.log(max(v, 1e-3)) - math.log(lo)) / (math.log(hi) - math.log(lo))
     else:
         t = (v - lo) / (hi - lo)
     txt = (
         f'{100 * v:.0f} %'
-        if rid == 'alias'
+        if rid in ('alias', 'raw_mask')
         else f'σ {v:.2f}'
         if rid == 'grain'
         else f'{v:.1f} px'
         if rid == 'defocus'
+        else f'{v:.2f} px'
+        if rid == 'points'
+        else f'{v:.3f}'
+        if rid in ('tiles', 'edges')
         else f'{v:.2f}'
     )
     return v, txt, min(1.0, max(0.0, t))
@@ -577,7 +593,7 @@ def build(
                 'above the ceiling, but an edge tile is measurable: scored' if over else 'noise within the fitted range'
             ),
             badge=noceil_badge if single else None,
-            area=A('raw_box') or A('box'),
+            area=None,
             layer=None,
         )
     )
@@ -586,12 +602,12 @@ def build(
         'fired'
         if noedge
         else 'warn'
-        if (tile is not None and tile <= 0.35)
+        if (tile is not None and tile <= 0.16)
         else 'pass'
         if (single or zone is not None)
         else 'off'
     )
-    noedge_badge = 'no edge' if noedge else 'weak edge' if (tile is not None and tile <= 0.35) else 'edges ok'
+    noedge_badge = 'no edge' if noedge else 'weak edge' if (tile is not None and tile <= 0.16) else 'edges ok'
     rows.append(
         dict(
             id='noedge',
@@ -608,24 +624,40 @@ def build(
             if noedge
             else (
                 f'weak edge tile steepness {tile:.3f}'
-                if (tile is not None and tile <= 0.35)
+                if (tile is not None and tile <= 0.16)
                 else 'a measurable edge tile'
             )
             if (single or zone is not None)
             else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
             badge=noedge_badge if (single or zone is not None) else None,
-            area=A('raw_box') or A('box'),
+            area=None,
             layer=None,
         )
     )
+    is_raw = bool(geom.get('crop') or (fr.get('file') and fr['file'].lower().endswith('.cr3')))
     for rid, name in (
+        ('tiles', 'Tile Map'),
+        ('edges', 'Edge Map'),
+        ('points', 'Blur Points'),
+        ('defocus', 'Defocus Map'),
+        ('grain', 'Noise Map'),
         ('band', 'Band Detail'),
         ('tex', 'Texture Map'),
         ('alias', 'Alias Map'),
-        ('defocus', 'Defocus Map'),
-        ('grain', 'Noise Map'),
+        ('raw_mask', 'RAW Mask'),
     ):
         mv, mtxt, mbar = map_value(rid, None if maps_why else (maps or {}).get(rid))
+        raw_only = rid in ('alias', 'raw_mask')
+        state = 'off' if (raw_only and not is_raw) else ('ok' if (box or zone is not None) and not maps_why else 'off')
+        why = (
+            'CR3 RAW only'
+            if (raw_only and not is_raw)
+            else maps_why
+            if maps_why
+            else ('' if mv is not None else MAP_WHY)
+            if (box or zone is not None)
+            else 'the frame has no AF box'
+        )
         rows.append(
             dict(
                 id=rid,
@@ -639,12 +671,8 @@ def build(
                 bar=mbar,
                 scale=f'bar: {MAP_SCALE[rid][0]}, {MAP_SCALE[rid][1]:g} to {MAP_SCALE[rid][2]:g}',
                 z=None,
-                state='ok' if (box or zone is not None) and not maps_why else 'off',
-                why=maps_why
-                if maps_why
-                else ('' if mv is not None else MAP_WHY)
-                if (box or zone is not None)
-                else 'the frame has no AF box',
+                state=state,
+                why=why,
                 layer=LAYER_OF[rid],
                 area=map_areas.get('defocus' if rid == 'defocus' else 'crop'),
             )
