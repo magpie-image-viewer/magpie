@@ -562,7 +562,7 @@ def _eval_resfilm(job, burst_entry):
                 E = np.array([e['bl_e'] for e in reg_entries], float)
                 mloc = np.array([e['bl_mloc'] for e in reg_entries], float)
                 m = np.array([e['bl_m'] for e in reg_entries], float)
-                bx, br = bandladder.burst_scores(E, mloc, m, ab_pool[0], ab_pool[1])
+                bx, _ = bandladder.burst_scores(E, mloc, m, ab_pool[0], ab_pool[1])
                 bl_scores = np.where(np.isfinite(bx), bx, 0.0)
             else:
                 bl_scores = [0.0] * len(reg_sigs)

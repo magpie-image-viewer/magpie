@@ -177,6 +177,9 @@ flowchart LR
   BR["Burst Registration"] -- "x_rel: after the user weights, before the levels" --> FS
   BR -- "bl_term, W 5.27 above Ln 0.60" --> BLD["Band Ladder"]
   BLD -.-> FS
+  BR -- "rf_term, W 2.00 above Ln 0.60" --> RF["ResFiLM Neural<br/>(proposed)"]
+  BLD -. "anchor" .-> RF
+  RF -.-> FS
   RDT --> FS
   RAW --> EW["RAW Edge Width<br/>same window"]
   FN -- "a" --> EW
