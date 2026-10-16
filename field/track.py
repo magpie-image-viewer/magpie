@@ -2050,15 +2050,15 @@ def measure(path, jpg, row, box, row_out=None):
         x_E=num(r.get('raw_ew_x')),
         blur=blur,
     )
-    if num(lp) is None:
-        out.update(p=None, level='nodata', model=None)
-    elif feats is None:  # no edge tile: no p, the noedge level (No-Edge Rule)
-        out.update(p=None, level=merged.noedge_level(dict(rb_sn=sn)), model=None, why=why)
+    if feats is None or (feats.get('rb_sn') is None and feats.get('fa_p') is None):
+        out.update(p=None, level='nodata', model=None, why=why)
     else:
         ex = merged.explain(feats)
         out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'])
         if ex['model'] == 'J5':
             out['why'] = merged.why_j5(feats, rawf, why)
+        elif why:
+            out['why'] = why
     out['ms'] = dict(decode=1e3 * (t1 - t0), blur=1e3 * (t1b - t1), measure=1e3 * (t2 - t1b), raw=1e3 * (t3 - t2))
     return out
 

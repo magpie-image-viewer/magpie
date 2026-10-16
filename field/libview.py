@@ -804,7 +804,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None):
     lp, _, tile, sn = cppmodel.scoring_box(r)
     raw_box = cppmodel.has_raw_box(r)
     feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
-    if _f(feats['fa_p']) is None or merged.no_edge(feats):
+    if _f(feats['fa_p']) is None and feats.get('rb_sn') is None:
         return None
     if rawf:
         feats.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})

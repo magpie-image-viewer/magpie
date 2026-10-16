@@ -7192,8 +7192,6 @@ class H(BaseHTTPRequestHandler):
                     if 'fa_sm_fa_tile75' in fu
                     else None
                 )
-                if sf is not None and merged.no_edge(sf):
-                    sf = None
                 e['subject'] = dict(
                     p=ent[0],
                     level=ent[1],

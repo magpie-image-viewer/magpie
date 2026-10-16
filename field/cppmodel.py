@@ -259,17 +259,17 @@ def box_level(r):
 
     p, b, tile, sn = scoring_box(r)
     mp = _f(r.get('mg_p'))
+    if math.isfinite(mp):
+        cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
+        nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
+        if WRONGPART and nb in PASS and _wrongpart(r):
+            nb = 'wrongpart'
+        return mp, nb
     if not math.isfinite(tile) and b not in ('noedge', 'nodata'):
         return math.nan, merged.noedge_level(
             dict(rb_sn=sn)
         )  # texture fallback without an edge tile: no p (merged.no_edge)
-    if not math.isfinite(mp) or b in ('noedge', 'nodata'):
-        return p, merged.noedge_level(dict(rb_sn=sn)) if b == 'noedge' else b
-    cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
-    nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
-    if WRONGPART and nb in PASS and _wrongpart(r):
-        nb = 'wrongpart'
-    return mp, nb
+    return p, merged.noedge_level(dict(rb_sn=sn)) if b == 'noedge' else b
 
 
 def _num(r, k, default=math.nan):

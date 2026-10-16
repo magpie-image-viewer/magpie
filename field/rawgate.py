@@ -661,20 +661,16 @@ def merged_inputs(r, rawf=None):
     why = None
     if rawf is None:
         rawf, why = stored(r)
-    if not math.isfinite(_f(lp)):
-        return (
-            None,
-            None,
-            merged.OVERNOISE_WHY if merged.over_noise(feats) else 'no box p (no crisp edge in the AF box)',
-        )
     if not raw_box:
         why = raw_box_why(r)
     elif rawf is None and why is None:
         why = 'the row has no RAW Detail reading'
     if rawf:
         feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE if k in rawf})
-    if merged.no_edge(feats):
-        return None, rawf, merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY
+    if not math.isfinite(_f(lp)) or merged.no_edge(feats):
+        rule_why = merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY
+        if why is None:
+            why = rule_why
     return feats, rawf, why
 
 
