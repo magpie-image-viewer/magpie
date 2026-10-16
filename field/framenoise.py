@@ -19,6 +19,8 @@ Chain (resolve), per frame, first step that applies:
             above C-RAW). The key has no drive mode and no finer aperture tag.
   3 slope   the median a / ISO of all step-1 frames of the same (camera model, bit depth), times the frame's ISO
   4 none    no a: the frame has no RAW readings (it is scored from the JPEG features alone)
+The read variance b of a frame is always its own Dark Strip (there is no b without a strip); a frame whose row has no noise
+columns is measured from its file by file_line.
 Why the f-number is in the key: the camera applies a digital gain that follows the recorded f-number (aperture A/B
 capture, notes/eagle/2026-10-15-aperture-ab.md): the read variance b relative to f/4 and slower is 1.187 at f/1.4, 1.167
 at f/1.6, 1.135 at f/1.8, 1.104 at f/2, 1.073 at f/2.2, 1.043 at f/2.5, 1.029 at f/2.8, 1.027 at f/3.2, 1.021 at f/3.5
@@ -49,11 +51,8 @@ CONTAM_MIN = 0.97  # step 1: smallest texture reading (NoiseFrame.contam); below
 SE_MAX = 0.05  # step 1: largest relative standard error of the predicted variance at the window mean
 MIN_BINS = 3  # step 1: fewest mean bins in the fit
 EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
-DEFAULT_SLOPE_FACTOR = (
-    1.05 / 400.0
-)  # step 4: sensor ISO fallback slope when folder pool slopes are unavailable (a = 1.05 at ISO 400)
-STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_FALLBACK, STEP_NONE = 1, 2, 3, 4, 5
-STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_FALLBACK: 'fallback', STEP_NONE: 'none'}
+STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_NONE = 1, 2, 3, 4  # stored as raw_step: a number keeps its meaning
+STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_NONE: 'none'}
 SYM = 'sharp_raw_noise_frame'
 STRUCT_ID = 34  # SHARP_STRUCT_NOISE_FRAME of include/sharp/core.h
 
@@ -292,32 +291,7 @@ def resolve(recs):
                 a_used[i], step[i] = slope_med[(r.get('model'), r.get('nbits'))] * float(r['iso']), STEP_SLOPE
             except (TypeError, ValueError):
                 pass
-        if not (math.isfinite(a_used[i]) and a_used[i] > 0):
-            try:
-                iso = float(r.get('iso') or 1600.0)
-                if not (math.isfinite(iso) and iso > 0):
-                    iso = 1600.0
-            except (TypeError, ValueError):
-                iso = 1600.0
-            a_used[i], step[i] = iso * DEFAULT_SLOPE_FACTOR, STEP_FALLBACK
     return a_used, step
-
-
-def fallback_read_variance(iso, a=None):
-    """Physically grounded fallback for read noise variance b_g (DN^2) when optical black strip is missing.
-    Canon R5 Mark II input-referred read noise is ~2.65 e- across all high ISOs.
-    Read variance in DN^2 scales as b ~ (2.65 * a)^2, with ADC floor 2.0 DN^2 at base ISO.
-    If a is not supplied, a is estimated from ISO via DEFAULT_SLOPE_FACTOR."""
-    try:
-        v = float(iso)
-        if not (math.isfinite(v) and v > 0):
-            v = 1600.0
-    except (TypeError, ValueError):
-        v = 1600.0
-    if a is None or not (isinstance(a, (int, float)) and math.isfinite(a) and a > 0):
-        a = v * DEFAULT_SLOPE_FACTOR
-    # b ~= (2.65 * a)^2 with floor at 2.0 DN^2 (ISO 100)
-    return max(2.0, float((2.65 * a) ** 2))
 
 
 _file_cache = {}  # path -> estimate dict, for measure_file
@@ -357,4 +331,45 @@ def measure_file(path, inf=None):
         if len(_file_cache) > 64:
             _file_cache.clear()
         _file_cache[key] = res
+    return res
+
+
+_line_cache = {}  # path key -> (a, b_g, why), for file_line
+
+
+def file_line(path):
+    """(a, b_g, why) of a frame measured from its own file (measure_file), for a caller whose row has no noise columns (a frame
+    that never went through the analysis pass, or whose RAW step failed). b_g is the Dark Strip variance of the green plane
+    G1 of the frame itself; a is the estimate's slope when it passes own_ok, else NaN (the caller then has no noise line of
+    its own: it takes a from other frames of the folder or goes without a RAW reading). Both are NaN with the reason in why
+    when the library, the frame or its strip cannot be read; why is None otherwise. Never a constant of a camera body. The
+    result, a failure too, is kept per file (size and modification time in the key), so a table that is applied again does
+    not decode the frame again."""
+    import os
+
+    from field import rawcrop
+
+    try:
+        st = os.stat(path)
+        key = (str(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        key = None
+    if key is not None and key in _line_cache:
+        return _line_cache[key]
+    try:
+        est = measure_file(path)
+        try:
+            b = float(est['b_g'])
+        except (KeyError, TypeError, ValueError):
+            b = math.nan
+        if math.isfinite(b) and b > 0:
+            res = (float(est['a']) if own_ok(est) else math.nan), b, None
+        else:
+            res = math.nan, math.nan, 'the frame has no usable Dark Strip reading'
+    except (RuntimeError, rawcrop.Unavailable, OSError, ValueError) as e:
+        res = math.nan, math.nan, str(e)
+    if key is not None:
+        if len(_line_cache) > 4096:
+            _line_cache.clear()
+        _line_cache[key] = res
     return res

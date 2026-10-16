@@ -73,9 +73,7 @@ import numpy as np
 
 from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, resfilm, rgdlib
 
-RGD_V = (
-    'rgd5'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json)
-)
+RGD_V = 'rgd6'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json); rgd6: a frame with no noise line is measured from its own file, no body constants
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
@@ -433,6 +431,21 @@ def frame_task(plan, spec):
         rawcrop.THREADS = old
 
 
+def own_line(path, a, b):
+    """(a, b) of one frame's noise line, floats: the row's values, and where one is missing the frame's own measurement
+    (framenoise.file_line: b from its Dark Strip, a when its own estimate passes own_ok). NaN stays NaN when the frame
+    cannot be measured: the frame then has no noise line, and no constant of a camera body stands in for it"""
+    a, b = float(a), float(b)
+    if (math.isfinite(a) and a > 0) and (math.isfinite(b) and b > 0):
+        return a, b
+    la, lb, _ = framenoise.file_line(path)
+    if not (math.isfinite(b) and b > 0):
+        b = lb
+    if not (math.isfinite(a) and a > 0):
+        a = la
+    return a, b
+
+
 def pass_jobs(fr, cache, sigs):
     """the bursts of the scored table fr that need work, as jobs for run_pass. fr: columns dir, file, path, burst, af_mode,
     mg_p, box_cx, box_cy, raw_a_used, raw_bg (after rawgate.score_frames); sigs: file_sig of every row; cache: Cache.
@@ -471,13 +484,7 @@ def pass_jobs(fr, cache, sigs):
         have = cache.get(ss[ref])['frames'] if ref is not None else {}
         specs, todo, done = [], [], {}
         for k, i in enumerate(idx):
-            ai = (
-                a[i]
-                if np.isfinite(a[i]) and a[i] > 0
-                else (iso_arr[i] if np.isfinite(iso_arr[i]) and iso_arr[i] > 0 else 1600.0)
-                * framenoise.DEFAULT_SLOPE_FACTOR
-            )
-            bi = b[i] if (np.isfinite(b[i]) and b[i] > 0) else framenoise.fallback_read_variance(iso_arr[i], a=ai)
+            ai, bi = own_line(path[i], a[i], b[i])
             ok_ab = bool(np.isfinite(ai) and np.isfinite(bi) and ai >= 0 and ai * 1000 + bi > 0)
             rel = (float(cx[i]), float(cy[i])) if np.isfinite(cx[i]) and np.isfinite(cy[i]) else None
             specs.append((str(path[i]), (float(ai), float(bi)), rel, float(p[i]), ok_ab))
@@ -880,35 +887,19 @@ def apply_bl(fr, ent, ok, pending):
     registered or have no stored features are NaN"""
     n = len(fr)
     bx, br = np.full(n, np.nan), np.full(n, np.nan)
-    if 'raw_a_used' in fr and 'raw_bg' in fr:
-        a, b = fr['raw_a_used'].to_numpy(float), fr['raw_bg'].to_numpy(float)
+    if 'path' in fr:
+        nan = np.full(n, np.nan)  # a folder with no single-box frame has no noise columns (add_to_row never ran)
+        a = fr['raw_a_used'].to_numpy(float) if 'raw_a_used' in fr else nan
+        b = fr['raw_bg'].to_numpy(float) if 'raw_bg' in fr else nan
+        path = fr['path'].to_numpy()
         bursts = fr['burst'].to_numpy()
         for bid in np.unique(bursts):
             idx = np.flatnonzero(bursts == bid)
             if pending[idx].any():
                 continue
             has = [i for i in idx if ok[i] and ent[i] and ent[i].get('bl_e') and ent[i].get('bl_m') is not None]
-            b_pool = b[idx].copy()
-            bad_b = ~np.isfinite(b_pool) | (b_pool <= 0)
-            if bad_b.any():
-                iso_arr = fr['iso'].to_numpy(float) if 'iso' in fr else np.full(n, 1600.0)
-                for j, i_idx in enumerate(idx):
-                    if bad_b[j]:
-                        b_pool[j] = framenoise.fallback_read_variance(iso_arr[i_idx], a=a[i_idx])
-            ab = bandladder.pool_noise(a[idx], b_pool)
-            if (ab is None or not (math.isfinite(ab[1]) and ab[1] > 0)) and len(has) >= bandladder.MIN_BURST:
-                iso_burst = (
-                    float(np.nanmedian(fr['iso'].iloc[idx]))
-                    if 'iso' in fr and np.isfinite(fr['iso'].iloc[idx]).any()
-                    else 1600.0
-                )
-                a_med = (
-                    float(np.nanmedian(a[idx]))
-                    if np.isfinite(a[idx]).any()
-                    else iso_burst * framenoise.DEFAULT_SLOPE_FACTOR
-                )
-                b_med = framenoise.fallback_read_variance(iso_burst, a=a_med)
-                ab = (ab[0] if ab is not None else a_med, b_med)
+            lines = [own_line(path[i], a[i], b[i]) for i in idx]  # a row with no noise line is measured from its file
+            ab = bandladder.pool_noise(np.array([v[0] for v in lines]), np.array([v[1] for v in lines]))
             if ab is None or len(has) < bandladder.MIN_BURST:
                 continue
             E = np.array([ent[i]['bl_e'] for i in has], float)
