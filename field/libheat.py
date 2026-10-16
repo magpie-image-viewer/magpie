@@ -15,6 +15,7 @@ areas; the crop origin is taken off the sensor px):
   rawnoise     kind 'flat'    the 16 px blocks that enter the noise sigma: [x, y] with size
   greendetail  kind 'delta'   the signed gain / loss tiles against the burst reference: x, y, step, nx, ny, v (None = not counted), vmax
   bandladder   kind 'outline' no heat, the outline only
+  resfilm      kind 'outline' no heat, the outline only
 Each reply also carries info (one sentence of numbers) and ms."""
 
 import collections
@@ -26,7 +27,15 @@ import numpy as np
 
 from field import heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
 
-ROWS = ('afbox', 'rawdetail', 'edgewidth', 'rawnoise', 'greendetail', 'bandladder')  # the rows that have a heat
+ROWS = (
+    'afbox',
+    'rawdetail',
+    'edgewidth',
+    'rawnoise',
+    'greendetail',
+    'bandladder',
+    'resfilm',
+)  # the rows that have a heat
 MAX_HEAT = 24  # entries of the heat cache (one per frame and row)
 MAX_READ = 2  # frames whose RAW read is kept for the next row of the same frame
 DETAIL_TILE_PX = 32  # sensor px of a RAW Detail tile
@@ -315,6 +324,11 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
             if reg and reg.get('bl_e'):
                 eb = reg['bl_e']
                 inf = 'Octaves E0..E4: ' + ' · '.join(f'{float(v):.2e}' for v in eb)
+            out = dict(kind='outline', info=inf, ms=0.0)
+        elif rid == 'resfilm':
+            inf = 'outline only, no heat'
+            if reg and reg.get('rf_score') is not None:
+                inf = f"ResFiLM-Nano: score {reg['rf_score']:.3f} · delta {reg['rf_delta']:+.3f} · rank #{reg['rf_rank'] + 1}"
             out = dict(kind='outline', info=inf, ms=0.0)
         elif rid == 'greendetail':
             if not (reg and reg.get('ok') and reg.get('x0') is not None):

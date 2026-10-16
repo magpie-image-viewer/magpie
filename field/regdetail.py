@@ -71,9 +71,11 @@ from collections import deque
 
 import numpy as np
 
-from field import bandladder, pairs, rawcrop, rawfeat_cpp, rgdlib
+from field import bandladder, pairs, rawcrop, rawfeat_cpp, resfilm, rgdlib
 
-RGD_V = 'rgd3'  # version of the Green Detail reading, Burst Registration and the stored Band Ladder features (regdetail.json)
+RGD_V = (
+    'rgd4'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json)
+)
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
@@ -123,6 +125,13 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
             bl = bandladder.window_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
         if bl is not None:
             g = dict(g or {}, bl=bl)
+    if side == CROP and resfilm.enabled():
+        offs = rawfeat_cpp.plane_offsets(inf['ph'], org)
+        r1, c1 = offs[1]
+        r2, c2 = offs[2]
+        g1_270 = sub[r1 + 2 : r1 + 2 + 540 : 2, c1 + 2 : c1 + 2 + 540 : 2].astype(np.float32) - float(inf['black'][1])
+        g2_270 = sub[r2 + 2 : r2 + 2 + 540 : 2, c2 + 2 : c2 + 2 + 540 : 2].astype(np.float32) - float(inf['black'][2])
+        g = dict(g or {}, rf_crops=(g1_270, g2_270))
     return g
 
 
@@ -322,6 +331,9 @@ class Cache:
                     bl_e=e.get('bl_e'),
                     bl_mloc=e.get('bl_mloc'),
                     bl_m=e.get('bl_m'),
+                    rf_score=e.get('rf_score'),
+                    rf_delta=e.get('rf_delta'),
+                    rf_rank=e.get('rf_rank'),
                     ref=int(sig == ref),
                     why=e.get('why', ''),
                     x0=e.get('x0'),
@@ -359,7 +371,7 @@ def frame_dict(spec, measure=True):
 def entry_of(res, ab):
     """the cache entry of a frame (spec 3.5) from a register_frame result and the frame's noise line (a, b)"""
     g = res.get('gd') or {}
-    return dict(
+    ent = dict(
         ok=int(res['ok']),
         x0=res.get('x0'),
         y0=res.get('y0'),
@@ -377,6 +389,9 @@ def entry_of(res, ab):
         a=ab[0],
         b=ab[1],
     )
+    if 'rf_crops' in g:
+        ent['rf_crops'] = g['rf_crops']
+    return ent
 
 
 def _one_thread():
@@ -438,6 +453,8 @@ def pass_jobs(fr, cache, sigs):
     b = fr['raw_bg'].to_numpy(float) if 'raw_bg' in fr else nan
     cx, cy = fr['box_cx'].to_numpy(float), fr['box_cy'].to_numpy(float)
     jobs = []
+    iso_arr = fr['iso'].to_numpy(float) if 'iso' in fr else nan
+    sn_arr = fr['rb_noise_sigma'].to_numpy(float) if 'rb_noise_sigma' in fr else nan
     for bid in np.unique(bursts):
         idx = [i for i in np.flatnonzero(bursts == bid) if single[i]]
         if not idx:
@@ -459,7 +476,22 @@ def pass_jobs(fr, cache, sigs):
         if ref is None and not any(sp[2] is not None and sp[4] for sp in specs):
             continue  # no frame can be a reference (no AF box): the burst stays without a term
         if ref is None or todo or done:
-            jobs.append(dict(burst=int(bid), specs=specs, sigs=ss, ref=ref, todo=todo, done=done, plan=None))
+            iso_burst = int(np.nanmedian(iso_arr[idx])) if np.isfinite(iso_arr[idx]).any() else 100
+            lns = [bandladder.noise_level(s) for s in sn_arr[idx]]
+            max_ln = max([l for l in lns if math.isfinite(l)], default=-float('inf'))
+            jobs.append(
+                dict(
+                    burst=int(bid),
+                    specs=specs,
+                    sigs=ss,
+                    ref=ref,
+                    todo=todo,
+                    done=done,
+                    plan=None,
+                    iso=iso_burst,
+                    max_ln=max_ln,
+                )
+            )
     return jobs
 
 
@@ -499,6 +531,78 @@ def settle(fr, keys, reg, jobs):
     return out
 
 
+def _eval_resfilm(job, burst_entry):
+    """Evaluates ResFiLM neural ranking on complete bursts that meet the high-noise gate.
+    Deletes raw crop arrays immediately after inference to keep memory low."""
+    frames_dict = burst_entry.get('frames', {})
+    sigs = job.get('sigs', [])
+    iso = job.get('iso', 100)
+    max_ln = job.get('max_ln', -float('inf'))
+
+    # Candidate frames in this burst that are registered and have raw crops
+    reg_sigs = [
+        s for s in sigs if s in frames_dict and frames_dict[s].get('ok') and frames_dict[s].get('rf_crops') is not None
+    ]
+
+    # Gate check: ISO >= 6400 or max(Ln) >= GATE_LN0 (0.60)
+    gate_ok = iso >= 6400 or max_ln >= resfilm.GATE_LN0
+
+    if gate_ok and resfilm.enabled() and len(reg_sigs) >= 2:
+        try:
+            reg_entries = [frames_dict[s] for s in reg_sigs]
+            g1_crops = [e['rf_crops'][0] for e in reg_entries]
+            g2_crops = [e['rf_crops'][1] for e in reg_entries]
+            noise_params = [(e['a'], e['b']) for e in reg_entries]
+
+            # Pool noise for Band Ladder scores
+            ab_pool = bandladder.pool_noise([np[0] for np in noise_params], [np[1] for np in noise_params])
+            has_bl = all(e.get('bl_e') and e.get('bl_m') is not None for e in reg_entries)
+
+            if ab_pool is not None and has_bl:
+                E = np.array([e['bl_e'] for e in reg_entries], float)
+                mloc = np.array([e['bl_mloc'] for e in reg_entries], float)
+                m = np.array([e['bl_m'] for e in reg_entries], float)
+                bx, br = bandladder.burst_scores(E, mloc, m, ab_pool[0], ab_pool[1])
+                bl_scores = np.where(np.isfinite(bx), bx, 0.0)
+            else:
+                bl_scores = [0.0] * len(reg_sigs)
+
+            ranker = resfilm.get_ranker()
+            scores, ranks = ranker.rank_burst(g1_crops, g2_crops, noise_params, iso, bl_scores)
+
+            bl_arr = np.array(bl_scores, dtype=np.float32)
+            mu, sig = float(np.mean(bl_arr)), float(np.std(bl_arr))
+            bl_norm = (bl_arr - mu) / max(sig, 1e-6)
+            delta_rf = scores - bl_norm
+
+            for k, s in enumerate(reg_sigs):
+                e = frames_dict[s]
+                e['rf_score'] = float(scores[k])
+                e['rf_delta'] = float(delta_rf[k])
+                e['rf_rank'] = int(ranks[k])
+        except Exception:
+            for s in reg_sigs:
+                e = frames_dict[s]
+                e['rf_score'] = None
+                e['rf_delta'] = None
+                e['rf_rank'] = None
+    else:
+        for s in reg_sigs:
+            e = frames_dict[s]
+            e['rf_score'] = None
+            e['rf_delta'] = None
+            e['rf_rank'] = None
+
+    # Always immediately delete raw crops from all frames to minimize RAM
+    for e in frames_dict.values():
+        e.pop('rf_crops', None)
+    for e in job.get('done', {}).values():
+        e.pop('rf_crops', None)
+    plan = job.get('plan')
+    if isinstance(plan, dict) and 'entry' in plan:
+        plan['entry'].pop('rf_crops', None)
+
+
 def finish_job(job, cache):
     """store a finished job in the cache: the reference's burst entry with the frames it held and the new ones. A job whose
     plan failed or found no candidate stores nothing. Returns True when stored"""
@@ -515,7 +619,9 @@ def finish_job(job, cache):
         job['done'][ss[ref]] = plan['entry']
     else:
         ref = job['ref']
-    cache.get(ss[ref])['frames'].update(job['done'])
+    burst_entry = cache.get(ss[ref])
+    burst_entry['frames'].update(job['done'])
+    _eval_resfilm(job, burst_entry)
     cache.dirty = True
     return True
 
@@ -712,7 +818,11 @@ def apply(fr, reg):
     # below it keeps the bits of Green Detail's shift alone); a row without a noise reading gets 0.0
     sn = fr['rb_noise_sigma'].to_numpy(float) if 'rb_noise_sigma' in fr else np.full(n, np.nan)
     blw = bandladder.weight_at([bandladder.noise_level(v) for v in sn])
-    shift = W_TERM * rel + blw * blt  # the logit both terms add
+    delta_rf = np.array([float(e['rf_delta']) if e and e.get('rf_delta') is not None else np.nan for e in ent])
+    rfw = resfilm.weight_at([bandladder.noise_level(v) for v in sn]) if resfilm.enabled() else np.zeros(n)
+    rft = np.zeros(n) if not resfilm.enabled() else resfilm.burst_term(delta_rf)
+    rf_shift = rfw * rft
+    shift = W_TERM * rel + blw * blt + rf_shift  # the logit all terms add
     mv = shift != 0
     p, r = pb.copy(), rb.copy()
     p[mv] = apply_term(pb[mv], shift[mv], 1.0)
@@ -725,6 +835,12 @@ def apply(fr, reg):
     fr['rgd_why'] = ['' if e is None else e.get('why', '') for e in ent]
     if bx is not None:
         fr['bl_x'], fr['bl_rel'], fr['bl_term'] = bx, br, blt
+    fr['rf_score'] = [float(e['rf_score']) if e and e.get('rf_score') is not None else np.nan for e in ent]
+    fr['rf_delta'] = delta_rf
+    fr['rf_term'] = rft
+    fr['rf_w'] = rfw
+    fr['rf_shift'] = rf_shift
+    fr['rf_rank'] = [int(e['rf_rank']) if e and e.get('rf_rank') is not None else np.nan for e in ent]
     return fr
 
 
@@ -771,6 +887,9 @@ def describe(f):
         return v if math.isfinite(v) else None
 
     ln = bandladder.noise_level(f.get('rb_noise_sigma'))
+    rf_rank_val = f.get('rf_rank')
+    rf_rank_int = int(rf_rank_val) if rf_rank_val is not None and math.isfinite(float(rf_rank_val)) else None
+    rfw = resfilm.weight_at(ln)
     out = dict(
         state='pending',
         why='',
@@ -785,6 +904,12 @@ def describe(f):
         bl_w=bandladder.weight_at(ln),
         bl_ln=ln if math.isfinite(ln) else None,
         bl_shift=0.0,
+        rf_score=num('rf_score'),
+        rf_delta=num('rf_delta'),
+        rf_term=0.0,
+        rf_w=rfw,
+        rf_shift=0.0,
+        rf_rank=rf_rank_int,
     )
     if not enabled():
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
@@ -802,6 +927,7 @@ def describe(f):
         return dict(out, state='unregistered', why=str(f.get('rgd_why') or 'not registered'))
     rel = num('gd_rel') or 0.0
     blt = num('bl_term') or 0.0
+    rft = num('rf_term') or 0.0
     return dict(
         out,
         state='registered',
@@ -810,6 +936,8 @@ def describe(f):
         shift=W_TERM * rel,
         bl_term=blt,
         bl_shift=bandladder.weight_at(ln) * blt,
+        rf_term=rft,
+        rf_shift=rfw * rft,
     )
 
 

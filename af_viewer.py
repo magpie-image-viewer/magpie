@@ -364,6 +364,12 @@ FRAME_COLS += [
         'bl_x',
         'bl_rel',
         'bl_term',
+        'rf_score',
+        'rf_delta',
+        'rf_term',
+        'rf_w',
+        'rf_shift',
+        'rf_rank',
     )
     if c not in FRAME_COLS
 ]
@@ -5167,6 +5173,14 @@ class H(BaseHTTPRequestHandler):
                     bl_x=num(r.get('bl_x')),
                     bl_rel=num(r.get('bl_rel')),
                     bl_term=num(r.get('bl_term')),
+                    rf_score=num(r.get('rf_score')),
+                    rf_delta=num(r.get('rf_delta')),
+                    rf_term=num(r.get('rf_term')),
+                    rf_w=num(r.get('rf_w')),
+                    rf_shift=num(r.get('rf_shift')),
+                    rf_rank=int(r['rf_rank'])
+                    if r.get('rf_rank') is not None and math.isfinite(float(r.get('rf_rank')))
+                    else None,
                     x_rel=ds['x_rel'],
                     shift=ds['shift'],
                     orient=r.get('Orientation') or '',
