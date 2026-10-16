@@ -544,8 +544,8 @@ def _eval_resfilm(job, burst_entry):
         s for s in sigs if s in frames_dict and frames_dict[s].get('ok') and frames_dict[s].get('rf_crops') is not None
     ]
 
-    # Gate check: ISO >= 6400 or max(Ln) >= GATE_LN0 (0.60)
-    gate_ok = iso >= 6400 or max_ln >= resfilm.GATE_LN0
+    # Camera-independent noise gate check: burst max(Ln) >= GATE_LN0 (0.60)
+    gate_ok = max_ln >= resfilm.GATE_LN0
 
     if gate_ok and resfilm.enabled() and len(reg_sigs) >= 2:
         try:

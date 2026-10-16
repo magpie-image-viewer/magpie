@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """ResFiLM: Deep Neural Sharpness Ranker for Canon EOS R5 Mark II RAW Bursts.
-Pure NumPy and ONNX Runtime CPU inference for extreme high-ISO bursts (ISO 6400 to 51200) with heteroscedastic
-noise gating. Conditions on sensor noise parameters (a, b) via FiLM layers and pools spatial features via
-heteroscedastic precision pooling, predicting a residual refinement over Band Ladder."""
+Pure NumPy and ONNX Runtime CPU inference for high-noise bursts with camera-independent measured RAW noise
+gating (Ln >= 0.60, GATE_LN0 = 0.60). Conditions on sensor noise parameters (a, b) via FiLM layers and pools
+spatial features via heteroscedastic precision pooling, predicting a residual refinement over Band Ladder."""
 
 import math
 import os
