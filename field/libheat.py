@@ -322,8 +322,8 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
         if rid == 'bandladder':
             inf = 'outline only, no heat'
             if reg and reg.get('bl_e'):
-                eb = reg['bl_e']
-                inf = 'Octaves E0..E4: ' + ' · '.join(f'{float(v):.2e}' for v in eb)
+                eb = np.asarray(reg['bl_e'], float).reshape(-1, 5).mean(axis=0)  # the tiles' octave energies, averaged
+                inf = 'Octaves E0..E4 (mean of the tiles): ' + ' · '.join(f'{float(v):.2e}' for v in eb)
             out = dict(kind='outline', info=inf, ms=0.0)
         elif rid == 'resfilm':
             inf = 'outline only, no heat'

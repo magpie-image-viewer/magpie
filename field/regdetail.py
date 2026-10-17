@@ -47,7 +47,7 @@ from mg_p (cppmodel.classify_row reads mg_p and the cuts in force, merged.cuts_o
 the term off: apply returns at once and mg_p is what score_frames wrote, bit for bit.
 
 Band Ladder (field/bandladder.py) rides the same decoded window: the middle 288 sensor px of each registered crop give five
-octave features per frame, stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the display columns
+octave features per frame (since RGD_V rgd7 per tile of the 2 x 2 tiles of the Region-Balanced reading), stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the display columns
 bl_x, bl_rel and bl_term (apply_bl, bandladder.burst_term) for complete bursts, and adds bandladder.W_TERM x bl_term to the
 same logit shift as Green Detail's term (W_TERM 0.0 since the joint fit on set P did not support more: no change of mg_p).
 MAGPIE_BL=0 stores and shows nothing of it and removes its term; frames registered while it was off keep no features until
@@ -75,7 +75,7 @@ from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, resfilm, 
 
 RGD_V = (
     (
-        'rgd6'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json); rgd6: a frame with no noise line is measured from its own file, no body constants
+        'rgd7'  # version of the Green Detail reading, Burst Registration, Band Ladder and ResFiLM features (regdetail.json); rgd7: Band Ladder stores per-tile features (Region-Balanced, bandladder.BL_V rb1; a bl1 entry never mixes in); rgd6: a frame with no noise line is measured from its own file, no body constants
     )
     + ('-' + resfilm.RF_V if resfilm.enabled() else '')
 )  # a cache made with ResFiLM on carries its version (resfilm.RF_V); the default (off) key is the plain one
@@ -112,7 +112,7 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
     """Green Detail (sharp_raw_mosaic_green_detail) of the crop of side px (plus MARGIN px each side) that starts at the
     sensor px k = (ky, kx), both even, inside the mosaic window win, whose top-left is at the sensor (x, y) origin. inf:
     rawcrop.info(path) with the Dark Strip measured; ab: the frame's noise line (a, b). Returns dict(gd_z, E_S, var_hp, ok_share,
-    tiles, and bl = bandladder.window_features' dict when Band Ladder is on) or None (no noise model, fewer than 4 tiles, no bl);
+    tiles, and bl = bandladder.window_tile_features' dict when Band Ladder is on) or None (no noise model, fewer than 4 tiles, no bl);
     with bl and no Green Detail the dict holds bl only"""
     n = side + 2 * MARGIN
     sub = win[k[0] : k[0] + n, k[1] : k[1] + n]
@@ -121,11 +121,8 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
     if (
         side == CROP and bandladder.enabled()
     ):  # Band Ladder rides the same decoded window: its zone is the crop's middle 288 px
-        bl = None
-        if rgdlib.band_ladder_ok():  # sharplib's export; the numpy window_features is the fallback and the reference
-            bl = rgdlib.band_ladder(sub, inf['ph'], org, inf['black'])
-        else:
-            bl = bandladder.window_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
+        # RB needs per-tile features; sharplib's band-ladder export returns zone means only, so the numpy path is the one in use
+        bl = bandladder.window_tile_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
         if bl is not None:
             g = dict(g or {}, bl=bl)
     if side == CROP and resfilm.enabled():
@@ -386,9 +383,11 @@ def entry_of(res, ab):
         gd_var=g.get('var_hp'),
         gd_ok=g.get('ok_share'),
         gd_tiles=g.get('tiles'),
-        bl_e=[float(v) for v in g['bl']['E']] if g.get('bl') else None,
-        bl_mloc=g['bl']['mloc'] if g.get('bl') else None,
-        bl_m=g['bl']['m'] if g.get('bl') else None,
+        bl_e=np.asarray(g['bl']['E'], float).tolist()
+        if g.get('bl')
+        else None,  # per tile: NT * NT lists of 5 octave energies
+        bl_mloc=np.asarray(g['bl']['mloc'], float).tolist() if g.get('bl') else None,
+        bl_m=np.asarray(g['bl']['m'], float).tolist() if g.get('bl') else None,
         a=ab[0],
         b=ab[1],
     )

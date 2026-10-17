@@ -126,7 +126,9 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
     n = len(paths)
     out = [dict.fromkeys(KEYS) for _ in range(n)]
     afb = [None] * n
-    bl = [None] * n  # per frame the Band Ladder octave features (E, mloc, m) and the frame's noise line
+    bl = [
+        None
+    ] * n  # per frame the Band Ladder tile octave features (E per tile, mloc, m per tile) and the frame's noise line
     if noise is None:  # as pairs.prepare: the frame's own line, the burst's median one where a frame has none
         say('noise lines')
         own = []
@@ -179,7 +181,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 r['gd_z'] = _num(g.get('gd_z'))
                 if g.get('bl'):
                     b = g['bl']
-                    bl[k] = (np.asarray(b['E'], float), float(b['mloc']), float(b['m']), ab)
+                    bl[k] = (np.asarray(b['E'], float), np.asarray(b['mloc'], float), np.asarray(b['m'], float), ab)
         except Exception:
             pass
     have = [k for k in range(n) if bl[k] is not None]

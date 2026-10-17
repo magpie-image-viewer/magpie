@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ResFiLM: Deep Neural Sharpness Ranker for Canon EOS R5 Mark II RAW Bursts (proposed; off unless MAGPIE_RESFILM=1).
+"""ResFiLM: Deep Neural Sharpness Ranker for Canon EOS R5 Mark II RAW Bursts (proposed; retired and always off since the Region-Balanced Band Ladder replaced it, 2026-10-17).
 Pure NumPy and ONNX Runtime CPU inference for high-noise bursts with camera-independent measured RAW noise
 gating (Ln >= 0.60, GATE_LN0 = 0.60). Conditions on sensor noise parameters (a, b) via FiLM layers and pools
 spatial features via heteroscedastic precision pooling, predicting a residual refinement over Band Ladder.
@@ -59,15 +59,14 @@ def available():
 
 
 def enabled():
-    """True only when MAGPIE_RESFILM is set to something other than 0 (default 0: off) and onnxruntime and the model exist."""
-    return os.environ.get('MAGPIE_RESFILM', '0') != '0' and available()[0]
+    """Always False since the Region-Balanced Band Ladder (bandladder.BL_V rb1) replaced ResFiLM (owner decision 2026-10-17): the
+    module stays as a record, but its Band Ladder input and its z-score floor are the old zone reading, so it must not run."""
+    return False
 
 
 def why_off():
     """Explains why ResFiLM is disabled."""
-    if os.environ.get('MAGPIE_RESFILM', '0') == '0':
-        return 'off by default (set MAGPIE_RESFILM=1 to try it)'
-    return available()[1]
+    return 'replaced by the Region-Balanced Band Ladder (MAGPIE_RESFILM no longer turns it on)'
 
 
 def get_ranker():

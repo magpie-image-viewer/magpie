@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Band Ladder (`band_ladder`, columns `bl_*`): a burst-relative blur reading from the five spatial-frequency octaves of the
+"""Band Ladder (`band_ladder`, columns `bl_*`), Region-Balanced since BL_V rb1 (RB: the octave-log sum of each of 2 x 2 tiles of
+TILE_PL plane px that exactly tile the zone, averaged; notes/eagle/2026-10-17-bl-rb-port-spec.md, docs/viewer/ALGORITHMS.md). The
+text below describes the zone reading it is built from; tile_features and rb_x are the RB version. A burst-relative blur reading from the five spatial-frequency octaves of the
 two green planes, for the extreme-noise regime where the single in-band Green Detail loses the signal. Design: notes/eagle/
 2026-10-14-extreme-noise-readings.md (4.3, 4.5); spike and results: analysis-scripts/bandladder/, notes/2026-10-14-extreme-
 iso-dpraw-bandladder.md. It is a display reading: it never moves mg_p, the levels or the ranks.
@@ -21,9 +23,9 @@ The noise line (a, b) is pooled per burst: the median of the frames' a and of th
 G_CAL and RELSD_CAL below were made once offline (not at startup) with analysis-scripts/bandladder/bl_lib.calibrate(
 draws=300, seed=1) for the 288 px zone: white noise of unit variance on every green sample through zone_features; G_CAL =
 mean(E_k) / 2, RELSD_CAL = sd(E_k) / mean(E_k). A change of the filter, the zone or the margin needs a new calibration and a
-BL_V bump. The runtime reads the zone features through sharplib (sharp_raw_mosaic_band_ladder, field/rgdlib.py band_ladder) when the
-library has the export; the numpy zone_features / window_features here are the fallback and the reference (parity <= 3e-13 relative). The
-reading itself (octave_x, burst_scores) is numpy.
+BL_V bump. Since rb1 the runtime uses the numpy tile_features / window_tile_features only: sharplib's sharp_raw_mosaic_band_ladder (field/rgdlib.py
+band_ladder) returns zone means, not per-tile values, so it is not called (follow-up: a per-tile export). zone_features and octave_x stay as the bl1
+reference. The tiles: ZONE_PL / TILE_PL per side, TILE_PL = 72 gives 2 x 2; the noise floor of a tile uses RELSD_CAL x (ZONE_PL / TILE_PL).
 """
 
 import math
@@ -31,13 +33,17 @@ import os
 
 import numpy as np
 
-BL_V = 'bl1'  # version of the Band Ladder reading (E_k, mloc, m, the calibration and the formulas); bumps with RGD_V in the cache
+BL_V = 'rb1'  # version of the Band Ladder reading (per-tile E_jk, mloc_j, m_j, the calibration and the formulas); bumps with RGD_V in the cache (bl1: one zone mean per frame)
 SIGMAS = (0.5, 1.0, 2.0, 4.0, 8.0, 16.0)  # plane px; octave k = G(SIGMAS[k]) - G(SIGMAS[k + 1]), k = 0..4
 NOCT = 5  # octaves
 MARGIN_PL = 64  # plane px of window margin around the zone (4 x the coarsest sigma)
 ZONE_PL = 144  # plane px of the zone side (288 sensor px)
 WIN_PL = ZONE_PL + 2 * MARGIN_PL  # plane px of the window side (272)
 MLOC = 5  # side of the local-mean box for the signal level, plane px
+TILE_PL = 72  # side of one RB tile, plane px; the NT x NT tiles cover the zone exactly (no offset, gap, overlap or leftover strip)
+assert ZONE_PL % TILE_PL == 0, 'TILE_PL must divide ZONE_PL exactly'
+NT = ZONE_PL // TILE_PL  # tiles per zone side (2)
+M_MIN = 1.0  # DN: a tile whose mean level m_j is not above this is left out of the RB mean (a black tile)
 MIN_BURST = 2  # frames with a reading a burst needs for a burst-relative value (as regdetail.MIN_REG)
 W_TERM = 5.27  # logit per unit of bl_term at full gate. Offset-logistic pair fit on the user's Pair Rating picks (set P: 1219 pairs, 39 bursts, ISO 400..12800; high-ISO series S00-S06: 340 picks, 7 series, ISO 6400..51200; S07's picks left out, they were made on another part), Green Detail kept at 2.19, ramp gate fitted by log likelihood on the same rows: W 5.27, ramp 0.60 .. 0.85 (notes/2026-10-15-bl-weight-fit.md; analysis-scripts/hiiso_rank/04_fit_bl_weight.py)
 GATE_LN0 = 0.60  # Ln at which the weight starts: Ln = log2(rb_sn / s0), the Fusion Score's noise level (merged.noise_term, without its clip); rb_sn 3.18
@@ -150,6 +156,67 @@ def window_features(sub, offs, black):
     return zone_features(g1, g2, ((r2 - r1) / 2.0, (c2 - c1) / 2.0))
 
 
+def tile_features(g1, g2, delta, tile_pl=TILE_PL):
+    """RB tile features of the zone in the middle of the windows g1, g2 (black-subtracted float64 green planes, WIN_PL x WIN_PL;
+    delta as _s_plane): the zone is cut into (ZONE_PL / tile_pl)^2 tiles of tile_pl x tile_pl plane px, row-major. Per tile the
+    octave mean squares E_jk, mloc_j (mean of max(5 x 5 box mean of S / 2, 0), the box centred on each pixel and reaching into the
+    window pixels outside the tile) and m_j (mean of S / 2). Returns dict(E (nt * nt, 5) DN^2, mloc (nt * nt,), m (nt * nt,) DN)"""
+    assert ZONE_PL % tile_pl == 0, 'tile_pl must divide ZONE_PL exactly'
+    nt = ZONE_PL // tile_pl
+    s = _s_plane(g1, g2, delta)
+    n0, n1 = s.shape
+    r0, r1 = _resp(n0), _resp(n1)
+    sh = np.fft.rfft2(s)
+    cut = slice(MARGIN_PL, MARGIN_PL + ZONE_PL)
+    lv = [
+        np.fft.irfft2(sh * (r0[i][:, None] * r1[i][None, : n1 // 2 + 1]), s=s.shape)[cut, cut]
+        for i in range(len(SIGMAS))
+    ]
+
+    def tile_mean(a):  # (ZONE_PL, ZONE_PL) -> (nt * nt,), row-major tiles
+        return a.reshape(nt, tile_pl, nt, tile_pl).mean(axis=(1, 3)).reshape(-1)
+
+    E = np.stack([tile_mean((lv[k] - lv[k + 1]) ** 2) for k in range(NOCT)], axis=1)
+    h = MLOC // 2  # the 5 x 5 box map covers window pixels h .. n - h - 1
+    lo, hi = MARGIN_PL - h, MARGIN_PL + ZONE_PL - h
+    ml = np.maximum(_box_mean(s / 2.0, MLOC), 0.0)[lo:hi, lo:hi]
+    return dict(E=E, mloc=tile_mean(ml), m=tile_mean(s[cut, cut] / 2.0))
+
+
+def window_tile_features(sub, offs, black):
+    """tile_features of a decoded mosaic window (window_features' inputs); None when the window is too small"""
+    n = WIN_PL
+    if sub.shape[0] < 2 * n or sub.shape[1] < 2 * n:
+        return None
+    (r1, c1), (r2, c2) = offs[1], offs[2]
+    g1 = sub[r1 : r1 + 2 * n : 2, c1 : c1 + 2 * n : 2].astype(np.float64) - float(black[1])
+    g2 = sub[r2 : r2 + 2 * n : 2, c2 : c2 + 2 * n : 2].astype(np.float64) - float(black[2])
+    if g1.shape != (n, n) or g2.shape != (n, n):
+        return None
+    return tile_features(g1, g2, ((r2 - r1) / 2.0, (c2 - c1) / 2.0))
+
+
+def rb_x(E, mloc, m, a, b, tile_pl=TILE_PL):
+    """Region-Balanced reading of frames from their tile features. E: (n, nt * nt, 5); mloc, m: (n, nt * nt); a, b: scalars or (n,)
+    noise line. Per tile and octave v = 2 (a mloc + b), P = (E - G_CAL v) / m^2, sd = RELSD_CAL (ZONE_PL / tile_pl) G_CAL v / m^2,
+    x = ln(max(P, 2 sd, 1e-12)); RB = mean over the tiles with m > M_MIN of the sum over the octaves of x; NaN for a frame with no
+    such tile -> (n,)"""
+    E = np.asarray(E, float)
+    mloc, m = np.asarray(mloc, float), np.asarray(m, float)
+    g = np.asarray(G_CAL, float)
+    relsd = np.asarray(RELSD_CAL, float) * (ZONE_PL / tile_pl)
+    v = 2.0 * (np.asarray(a, float).reshape(-1, 1) * mloc + np.asarray(b, float).reshape(-1, 1))  # (n, nt * nt)
+    noise = g[None, None, :] * v[:, :, None]
+    m2 = (np.maximum(m, 1e-6) ** 2)[:, :, None]
+    P = (E - noise) / m2
+    sd = noise * relsd[None, None, :] / m2
+    x = np.log(np.maximum(np.maximum(P, 2.0 * sd), 1e-12)).sum(axis=2)
+    use = m > M_MIN
+    cnt = use.sum(axis=1)
+    out = np.where(use, x, 0.0).sum(axis=1) / np.maximum(cnt, 1)
+    return np.where(cnt > 0, out, np.nan)
+
+
 def octave_x(E, mloc, m, a, b, g=G_CAL, relsd=RELSD_CAL):
     """per-octave log reading x_k = ln(max(P_k, 2 sd_k)) in relative-contrast units. E: (n, 5) stored mean squares; mloc, m:
     (n,) zone signal levels (DN above black); a, b: scalars or (n,) noise line (DN, DN^2); g, relsd: the calibration (5,)
@@ -205,16 +272,18 @@ def pool_noise(a, b):
 
 
 def burst_scores(E, mloc, m, a, b):
-    """Band Ladder of one burst. E: (n, 5) octave mean squares of the frames with a reading; mloc, m: (n,); a, b: the burst's
-    pooled noise line (scalars, pool_noise). Returns (bl_x (n,), bl_rel (n,) = bl_x minus its median over the n frames). A
-    frame whose m is not above 0 or whose features are not finite gets NaN; the median is over the finite ones"""
-    E, mloc, m = np.asarray(E, float).reshape(-1, NOCT), np.asarray(mloc, float), np.asarray(m, float)
-    x = np.full(len(m), np.nan)
-    use = np.isfinite(E).all(axis=1) & np.isfinite(mloc) & np.isfinite(m) & (m > 0)
+    """Band Ladder (RB) of one burst. E: (n, NT * NT, 5) tile octave mean squares of the frames with a reading; mloc, m: (n, NT * NT); a, b:
+    the burst's pooled noise line (scalars, pool_noise). Returns (bl_x (n,) = rb_x, bl_rel (n,) = bl_x minus its median over the frames
+    with a reading). A frame whose features are not finite, or with no tile above M_MIN, gets NaN; the median is over the finite ones"""
+    nt2 = NT * NT
+    E, mloc, m = np.asarray(E, float).reshape(-1, nt2, NOCT), np.asarray(mloc, float), np.asarray(m, float)
+    mloc, m = mloc.reshape(-1, nt2), m.reshape(-1, nt2)
+    x = np.full(len(E), np.nan)
+    use = np.isfinite(E).all(axis=(1, 2)) & np.isfinite(mloc).all(axis=1) & np.isfinite(m).all(axis=1)
     if use.any():
-        x[use] = octave_x(E[use], mloc[use], m[use], a, b).sum(axis=1)
+        x[use] = rb_x(E[use], mloc[use], m[use], a, b)
     fin = np.isfinite(x)
-    rel = np.full(len(m), np.nan)
+    rel = np.full(len(E), np.nan)
     if fin.sum() >= MIN_BURST:
         rel[fin] = x[fin] - np.median(x[fin])
     return x, rel
