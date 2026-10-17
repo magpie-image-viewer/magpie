@@ -4281,21 +4281,34 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
 
     # The frames are independent: measured on a few threads. A frame's measurement needs only its box and the
     # subject's class, so while the tracker runs each frame is measured as soon as the tracker places it
-    # (track.track's on_frame), with the seed's class; a frame whose final box or class differs (Seed Merge
-    # replaced it, or the seed has no class) is measured again below. The results are the same as measuring after
-    # the track: only the measurements overlap the tracker's work.
+    # (track.track's on_frame), with the class the final result is expected to have: the seed row's class, else
+    # (the seed matched no detection) the first class any row shows, the rows before it waiting for it. A frame
+    # whose final box or class differs (Seed Merge replaced it, or the guess was wrong) is measured again below.
+    # The results are the same as measuring after the track: only the measurements overlap the tracker's work.
+    # The measurements slow the tracker (it takes about 4 s longer) but the whole request is faster, and fewer
+    # speculative threads gave less overlap and a slower request.
     ex = ThreadPoolExecutor(TRACK_MEASURE_JOBS, thread_name_prefix='track-measure')
     spec = {}  # frame -> (FRAME_MEAS key, future) of the measurements started during the track
-    seed_cls = []
+    guess = []  # [the expected final class]; empty until known
+    waiting = []  # (frame, box) of rows placed before the class is known
+
+    def speculate(i, bx):
+        _, fk = frame_key(i, bx, guess[0])
+        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (AutoSubject measured the seed frame)
+            spec[i] = (fk, ex.submit(meas_bg, i, bx, guess[0]))
 
     def on_frame(i, r):
-        if i == seed_i:
-            seed_cls.append(r.get('cls'))
-        if r.get('box') is None or not seed_cls or (nn and seed_cls[0] is None):
+        if not guess and (r.get('cls') is not None or (not nn and i == seed_i)):
+            guess.append(r.get('cls'))
+        if r.get('box') is None:
             return
-        _, fk = frame_key(i, r['box'], seed_cls[0])
-        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (AutoSubject measured the seed frame)
-            spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0]))
+        if not guess:
+            waiting.append((i, r['box']))
+            return
+        for j, bx in waiting:
+            speculate(j, bx)
+        waiting.clear()
+        speculate(i, r['box'])
 
     def run():
         r = res
