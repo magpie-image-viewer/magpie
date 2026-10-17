@@ -26,3 +26,13 @@ we'll correct it when I'm back."
 - Speed work is bit-identical only. Lossy options are listed for the owner, not taken.
 - The pair viewers on ports 8060 and 8061 are switched to the SSD pair sets only after the burst keys are shown to be
   identical, so the existing picks replay.
+
+## Results
+
+- **Loading spinners**: merged (3a738e7). Woodpecker passed all ten flows with zero console errors. Open, minor:
+  - W1: the spinners blink off for about 176 ms between the tracker's seed and track jobs (job hand-over gap); a short
+    hold before clearing would hide it.
+  - W2: after T the image ring clears once the candidates are ready, while the "Select the subject" banner stays. This is
+    intended: the wait is over, the banner asks for input.
+  - W3: one unreproduced empty library view at +2.8 s.
+  - O1: "TARGET MASK · 2.3 % wide" stays visible in blind mode; it is a mask size, not a score.
