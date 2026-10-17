@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 BANDS = ('<1600', '1600-5000', '>=6400')
 BOOT = 2000
 SEED = 7
+ALIAS = dict(ref2='ref', erode='ref', dilate='ref', hybrid='fast')  # variants that share the detections of another
 WARM = 6  # frames dropped from the time statistics
 
 
@@ -172,8 +173,8 @@ def main():
         for r in frames:
             ref, var = (
                 r['dets']['ref'],
-                r['dets'].get('ref' if v == 'ref2' else v),
-            )  # ref2: second reference run of the viewer (noise floor)
+                r['dets'].get(ALIAS.get(v, v)),
+            )  # ref2: second reference run of the viewer (noise floor); hybrid: the same full-frame detect as fast
             if var is None:
                 continue
             row = dict(chunk=r['chunk'], file=r['file'], band=r['band'], af=r['af'] is not None)
