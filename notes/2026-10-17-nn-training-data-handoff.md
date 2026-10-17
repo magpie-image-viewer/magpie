@@ -36,6 +36,11 @@ folders `100EOSR5` and `101EOSR5`). Marks: **human** (the owner's own judgement)
   an antenna against the sky, ISO 2000 / 25600) and b223 (rook in a tree).
 - **Skipped:** b373 and b374 (items 25-26) failed to open ("no detail at any part"); a fix is in progress, and they will
   be redone in the new 6-answer gap mode (section 4).
+- **Update, later on 2026-10-17:** the owner restarted the 37 early gap bursts in the 6-answer mode. One `rerate` row per
+  burst was appended, so their old rows are superseded; the file before the reset is `picks.csv.bak-before-bulk-rerate`.
+- **Excluded by the owner:** items 36-40 (b557, b558, b560, b576, b586) were skipped because "two subjects in focus at
+  different distances", so the frames have no single sharpness order. Their few partial rows (9, 6, 0, 3 and 4 judgements,
+  with no review row) were made before the skip. Drop these bursts from training and evaluation.
 - ISO of the 45 items: 100 x6, 125, 160 x2, 200 x2, 400 x2, 500, 640 x2, 800 x3, 1250, 1600 x3, 2000 x9, 2500 x2,
   4000 x4, 8000, 10000, 25600 x5.
 
