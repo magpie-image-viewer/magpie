@@ -1,6 +1,10 @@
 # Blur Scale and the levels (`LIMITS_PX`, `LEVELS`)
 
-[Index](README.md) · code: `field/blurscale.py` (`LIMITS_PX`), `field/merged.py` (`LEVELS`, `level`) · version constant `MODEL_V` = `merged11z`
+[Index](README.md) · code: `field/blurscale.py` (`LIMITS_PX`), `field/merged.py` (`LEVELS`, `level`) · version constant `MODEL_V` = `merged12`
+
+## Current levels: `merged12` (2026-10-18)
+
+Four levels, *sharp*, *likely*, *soft*, *very soft* (`merged.LEVELS`), from the blur width $\hat u$ rather than from cuts on p. A frame takes the worse of two rules: the relative rule ($\hat u$ minus the burst's smallest $\hat u$, in log2 px) and the absolute rule ($2^{\hat u}$ against the caps hypot($L_k$, Airy), where $L_k$ = 1.5 / 3 / 6 px is the Blur Scale below and the Airy width is 0.958 µm · N / sensor pitch, both from EXIF). The scale therefore follows camera, lens, aperture and noise: a 20 MP body has a larger pitch and so a smaller Airy width in sensor px. Set B (default): relative cuts 0.25 / 0.75 / 1.5; set A (`MAGPIE_LEVELS=A`): 0 / 0.15 / 0.70 with caps 3 / 6 / 12 px. *Unsure* is only an errored frame. `J5` levels: sharp at p 0.82, likely at 0.45, else soft (`J5_CUTS`). The text below is the `merged11z` description (cuts on p, three levels) kept as history.
 
 ## What it measures
 

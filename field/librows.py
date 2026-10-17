@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
 its weight at the frame's noise, its contribution to the Fusion Score's logit, its state and the image area it evaluates
-(display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Detail, RAW
-Edge Width, RAW Noise, Green Detail, Band Ladder), the rules that withhold a score (Noise Ceiling, No-Edge Rule) and the
+(display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Edge Width, Edge
+Steepness, RAW Noise, Green Detail, Band Ladder; RAW Detail is listed as off, it has no weight since merged12), the rules that
+cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored and ranked) and the
 display maps (Band Detail, Texture Map, Alias Map, Defocus Map, Noise Map: the area and the Library View layer id only, no pixels).
 
-Contract: the contributions of the term rows plus the reply's bias are the reply's logit to rounding (a Fusion Score with the
-Registered Green Detail and Band Ladder shifts included), so the page can draw the sum. The reply's p is the same logistic as
-the scored row's mg_p. Areas are rectangles {x, y, w, h} in the frame's embedded-JPEG pixels, unrotated: the frame of the AF
+Contract: the contributions of the term rows (RAW Noise included) plus the reply's bias are the reply's logit to rounding (the
+burst-centred share of every term included), so the page can draw the sum; bias is the model's intercept. The reply's p is the
+scored row's mg_p when the caller passes the frame's burst explain dict (ex). The reply's blur dict (u_hat, px, airy, du, c, level,
+capped) is the blur estimate behind the level: u_hat in log2 sensor px, px = 2^u_hat. Areas are rectangles {x, y, w, h} in the frame's embedded-JPEG pixels, unrotated: the frame of the AF
 boxes (af_boxes) and of the Library View's region / box / img; sensor px = image px + (crop_left, crop_top) of the reply.
 
 Everything here is pure (the caller in af_viewer.py gathers the frame's rows, the RAW features, the registration and the image
@@ -123,81 +125,87 @@ def green_areas(reg, geom):
 
 
 def inputs(fr, row, rawf):
-    """the merged model's inputs of a frame (as libview.merged_view reads them) -> (features dict, raw_box bool); the features
-    carry fa_p, fa_tile75, rb_sn and, with rawf, the RAW pair and x_E. rawf: rawgate.stored() / libview.raw_for_view() or None"""
+    """the merged model's inputs of a frame (rawgate.merged_inputs reads them as the scoring does) -> (features dict, raw_box bool,
+    the merged row); the features carry fa_p, fa_tile75, rb_sn, es_n50, x_E, gd_z (Green Detail), bl_rel (Band Ladder) and airy.
+    fr: the scored frame row (its mg_gd and bl_rel are the registration's), row: the stored analysis row, rawf: rawgate.stored() /
+    libview.raw_for_view() or None (its RAW Box columns rb are read)"""
     r = {**fr, **row}
     if rawf and isinstance(rawf.get('rb'), dict):
         r.update(rawf['rb'])
-    lp, _, tile, sn = cppmodel.scoring_box(r)
-    raw_box = cppmodel.has_raw_box(r)
-    f = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
-    if rawf:
-        f.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
-    return f, raw_box, r
+    r['mg_gd'], r['bl_rel'] = fr.get('mg_gd'), fr.get('bl_rel')
+    f, _, _ = rawgate.merged_inputs(r, rawf)
+    return f, cppmodel.has_raw_box(r), r
 
 
 def zone_inputs(zone):
     """the merged model's inputs of a Subject Fusion zone -> (features dict, raw_box bool), as inputs() gives them for an AF box.
-    zone: the fa_sm_ columns of track.measure_zone (the overlay's per-frame fusion dict): fa_p, fa_tile75 and rb_sn of the zone's
-    scoring box and its RAW Detail and RAW Edge Width readings. raw_box: the zone had a RAW Box (it has a RAW noise reading)"""
+    zone: the fa_sm_ columns of track.measure_zone (the overlay's per-frame fusion dict): fa_p, fa_tile75, rb_sn, x_E, es_n50 and
+    airy of the zone's scoring box (no registration readings: the burst terms are not part of a zone). raw_box: the zone had a RAW
+    Box (it has a RAW noise reading)"""
     f = dict(
         fa_p=_num(zone.get('fa_sm_fa_p')),
         fa_tile75=_num(zone.get('fa_sm_fa_tile75')),
         rb_sn=_num(zone.get('fa_sm_rb_sn')),
-        lum_r2post=_num(zone.get('fa_sm_lum_r2post')),
-        lum_z2_log10=_num(zone.get('fa_sm_lum_z2_log10')),
         x_E=_num(zone.get('fa_sm_x_E')),
+        es_n50=_num(zone.get('fa_sm_es_n50')),
+        airy=_num(zone.get('fa_sm_airy')) or 0.0,
     )
     return f, f['rb_sn'] is not None
 
 
-def _w_why(k, ex, L):
-    """one sentence on the effective weight of input k of an explain() dict ex at Ln L: shipped base w, slope w' x Ln, user factor"""
-    if ex['model'] == 'J5':
-        return f'{k}: fixed weight {ex_term(ex, k)["w"]:.3f} (the JPEG-only fallback has no noise slope and no user weights)'
-    base = next(t for t in merged.MAIN['terms'] if t[0] == k)
-    t = ex_term(ex, k)
-    w, wl = base[1], base[2]
-    uf = t['w'] / t['w0'] if t['w0'] else 1.0
-    return (
-        f"{k}: base w {w:.3f} + slope w' {wl:+.3f} x Ln {L:.2f} = {t['w0']:.3f}, user factor x{uf:.2f} = {t['w']:.3f}"
-    )
-
-
 def ex_term(ex, k):
-    """the term dict named k of an explain() result"""
-    return next(t for t in ex['terms'] if t['name'] == k)
+    """the term dict named k of an explain() result, or None (the JPEG-only fallback has only fa_p and fa_tile75)"""
+    return next((t for t in ex['terms'] if t['name'] == k), None)
 
 
-# the term rows of the main model: id, name, the inputs it holds
+def _w_why(k, ex, L):
+    """one sentence on the effective weight of input k of an explain() dict ex at Ln L: the total linear weight (its own stage-B
+    term plus its share of the burst-centred term), and the user's factor"""
+    t = ex_term(ex, k)
+    if ex['model'] == 'J5':
+        return f'{k}: fixed weight {t["w"]:.3f} (the JPEG-only fallback has no noise slope and no user weights)'
+    uf = t['w'] / t['w0'] if t['w0'] else 1.0
+    return f"{k}: weight {t['w0']:.3f} at Ln {L:.2f} (own stage-B term plus its burst-centred share), user factor x{uf:.2f} = {t['w']:.3f}"
+
+
+# the term rows of the main model that read the box: id, name, the inputs it holds, the area key (A(): raw_box / edge / box)
 TERMS = (
     ('afbox', 'Box Edges', ('fa_p', 'fa_tile75'), 'raw_box'),
-    ('rawdetail', 'RAW Detail', ('lum_r2post', 'lum_z2_log10'), 'window'),
     ('edgewidth', 'RAW Edge Width', ('x_E',), 'edge'),
+    ('edgesteep', 'Edge Steepness', ('les',), 'raw_box'),
+)
+RAWDETAIL_WHY = (
+    'not in the score since merged12: the stored RAW Detail reading carries no weight'  # the off row of RAW Detail
 )
 
 
-def _term_row(rid, name, keys, ex, L, area, blind, off_why=None):
+def _off_row(rid, name, area, why):
+    """a term row that is off (no model term, no reading), with its reason"""
+    return dict(
+        id=rid,
+        name=name,
+        group='term',
+        weight=None,
+        weight_why=why,
+        contrib=None,
+        value=None,
+        value_txt='',
+        z=None,
+        state='off',
+        why=why,
+        area=area,
+        layer=None,
+    )
+
+
+def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
     """the row of a group of inputs of the explain() dict ex: weight = the sum of the inputs' effective weights, contrib = the sum
     of their contributions, z = contrib / weight (the weight-averaged z), value / value_txt the readings. off_why: the row is off
-    (no model term: the frame is scored by J5, or has no inputs), with that reason"""
-    if off_why or ex is None:
-        return dict(
-            id=rid,
-            name=name,
-            group='term',
-            weight=None,
-            weight_why=off_why,
-            contrib=None,
-            value=None,
-            value_txt='',
-            z=None,
-            state='off',
-            why=off_why,
-            area=area,
-            layer=None,
-        )
-    ts = [ex_term(ex, k) for k in keys]
+    (no model term: the frame is scored by J5, or has no inputs), with that reason. miss_off: with that text the row is off
+    when every one of its inputs has no reading (a burst-centred input then adds 0)"""
+    ts = [ex_term(ex, k) for k in keys] if ex is not None else []
+    if off_why or ex is None or not ts or None in ts or (miss_off and all(t['missing'] for t in ts)):
+        return _off_row(rid, name, area, off_why or miss_off)
     w = sum(t['w'] for t in ts)
     c = sum(t['term'] for t in ts)
     miss = [t['name'] for t in ts if t['missing']]
@@ -354,6 +362,7 @@ def build(
     burst_why=None,
     maps_why=None,
     map_box=None,
+    ex=None,
 ):
     """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
@@ -367,8 +376,10 @@ def build(
     fa_sm_ columns of a Subject Fusion zone (track.measure_zone) or None: the score rows then read the zone's inputs (zone_inputs)
     as those of a single AF box, and box is the zone. burst_why: the burst terms are off with that reason (they read the AF box's
     registration). maps_why: the display-map rows are off with that reason (their numbers read the AF box); map_box: the box their
-    areas are taken from (default box: a map row's layer is the one the page shows). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, status, rows,
-    img, crop_left, crop_top)"""
+    areas are taken from (default box: a map row's layer is the one the page shows). ex: the frame's merged.burst_explain dict from its
+    burst's scoring (the viewer keeps them, st['mgx']), the rows then show the in-burst terms; None: the frame is explained alone
+    (merged.explain: a burst of one, C = 0). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, blur, status,
+    rows, img, crop_left, crop_top)"""
     if box is None:
         try:
             box = libview.af_box(row)
@@ -383,51 +394,42 @@ def build(
 
     feats, raw_box = zone_inputs(zone) if zone is not None else inputs(fr, row, rawf)[:2]
     single = fr.get('af_mode') == 'single'
-    noedge = (
-        (single or zone is not None) and merged.no_edge(feats)
-        if _num(feats.get('fa_p')) is not None
-        else (single or zone is not None)
-    )
+    scoring = single or zone is not None
+    noedge = scoring and merged.no_edge(feats)
     over = merged.over_noise(feats)
-    ex, g = None, regdetail.describe(fr)
+    g = regdetail.describe(fr)
     off_why = None
     if not scored:
         off_why = scored_why
-    elif not single and zone is None:
+    elif not scoring:
         off_why = 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone'
-    elif _num(feats.get('fa_p')) is None:
-        off_why = 'no AF box probability'
-    if off_why is None:
+    elif _num(feats.get('fa_p')) is None and _num(feats.get('fa_tile75')) is None and _num(feats.get('es_n50')) is None:
+        off_why = 'no AF box reading'
+    if off_why is not None:
+        ex = None
+    elif zone is not None or ex is None:
         ex = merged.explain(feats, uw)
     L = ex['noise']['ln'] if ex and ex['noise'] else None
+    j5 = bool(ex and ex['model'] == 'J5')
+    j5_why = 'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading')
     rows = []
     # the score terms
     for rid, name, keys, ak in TERMS:
         area = A(ak) or A('box')
-        if ex and ex['model'] == 'J5' and ak != 'raw_box':
-            rows.append(
-                _term_row(
-                    rid,
-                    name,
-                    keys,
-                    None,
-                    L,
-                    area,
-                    blind,
-                    'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading'),
-                )
-            )
+        if j5 and rid != 'afbox':
+            rows.append(_off_row(rid, name, area, j5_why))
         else:
             rows.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
         if rid == 'afbox' and A('shrink') and raw_box:
             rows[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
-    # RAW noise: the noise weight x Ln, the main model's intercept term
+    rows.append(_off_row('rawdetail', 'RAW Detail', A('window') or A('box'), RAWDETAIL_WHY))
+    # RAW noise: the noise weight x Ln, part of the logit's bias
     nz = ex['noise'] if ex else None
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
     if nz:
         nrow.update(
             weight=nz['w'],
-            weight_why=f"noise weight w {merged.MAIN['w_noise']:.3f} x (1 + noise prior n {nz['w'] / merged.MAIN['w_noise'] - 1:+.2f}) = {nz['w']:.3f} on Ln {nz['ln']:.2f}",
+            weight_why=f"noise weight {nz['w0']:.3f} per Ln x user prior {nz['w'] / nz['w0']:.2f} = {nz['w']:.3f} on Ln {nz['ln']:.2f}",
             contrib=nz['term'],
             value=nz['value'],
             value_txt=f"σ {nz['value']:.2f}" if nz['value'] is not None else '',
@@ -447,100 +449,55 @@ def build(
             why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
         )
     rows.append(nrow)
-    # the burst terms: shifts of the logit, no model weight at the frame's noise
+    # the burst terms (Green Detail, Band Ladder): the frame's registration readings against its burst, centred in the score
     ga, ba = (None, None) if burst_why else green_areas(reg, geom)
-    shift_why = lambda w: (
-        f'burst-relative term: a fixed {w:.2f} logit per unit of the frame\'s value against its burst, not a model weight (no noise slope)'
-    )
-    # a burst term moved the frame's logit only when the frame has a Fusion Score (regdetail.apply leaves a NaN p alone), is
-    # registered, and its burst is complete with at least MIN_REG registered frames (else every x_rel of the burst is 0)
-    no_score = _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None
+    no_score = ex is None or (zone is None and _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None)
     base_why = None
     if burst_why:
         base_why = burst_why
     elif not scored:
         base_why = scored_why
+    elif j5:
+        base_why = j5_why
     elif no_score:
         base_why = 'no Fusion Score' + (f": {fr['mg_why']}" if fr.get('mg_why') else '') + ', so no burst term is added'
     elif g['state'] != 'registered':
         base_why = g['why'] or 'no registration'
     elif burst and burst.get('pending'):
         base_why = 'the burst is incomplete: the registration has not reached every frame of it, so no burst term yet'
-    base_off = base_why is not None
     gd_why = base_why
-    if not base_off and burst and burst.get('reg', 0) < regdetail.MIN_REG:
+    if base_why is None and burst and burst.get('reg', 0) < regdetail.MIN_REG:
         gd_why = (
             'a single frame, no burst: there is nothing to compare with'
             if burst.get('n', 0) <= 1
             else f"the burst has {burst.get('reg', 0)} registered frame(s) with a reading, fewer than {regdetail.MIN_REG}: no burst term"
         )
-    gd_off = gd_why is not None
-    gd = dict(id='greendetail', name='Green Detail', group='term', area=ga, layer=None)
-    if not gd_off:
-        gd.update(
-            weight=g['w'],
-            weight_why=shift_why(g['w']),
-            contrib=g['shift'] + 0.0,
-            value=g['x_rel'],
-            value_txt=f"x_rel {g['x_rel']:+.3f}" + (f" · z {g['gd_z']:.2f}" if g['gd_z'] is not None else ''),
-            z=g['gd_z'],
-            state='ok',
-            why='',
-        )
-    else:
-        gd.update(
-            weight=None,
-            weight_why=None,
-            contrib=None,
-            value=None,
-            value_txt='',
-            z=None,
-            state='off',
-            why=gd_why,
-        )
+    gd = _term_row(
+        'greendetail', 'Green Detail', ('xrel',), ex, L, ga, blind, gd_why, 'no Green Detail reading for this frame'
+    )
+    if gd['state'] == 'ok':
+        gd['value'] = g['x_rel']
+        gd['value_txt'] = f"x_rel {g['x_rel']:+.3f}" + (f" · z {g['gd_z']:.2f}" if g['gd_z'] is not None else '')
+        gd['z'] = g['gd_z']
+        gd['why'] = ''
     rows.append(gd)
-    bl = dict(id='bandladder', name='Band Ladder', group='term', area=ba, layer=None)
+    bl = _term_row(
+        'bandladder', 'Band Ladder', ('bl',), ex, L, ba, blind, base_why, 'no Band Ladder reading for this frame'
+    )
     if ga:
         bl['area_crop'] = ga
-    bl_off = base_off or g['bl_rel'] is None
-    if not bl_off:
-        bl.update(
-            weight=g['bl_w'],
-            weight_why=(
-                f"{g['bl_w']:.2f} at this frame's noise level Ln {g['bl_ln']:+.2f}"
-                f" (full {bandladder.W_TERM:.2f} from Ln {bandladder.GATE_LN0 + bandladder.GATE_LNW:.2f}, 0 below Ln {bandladder.GATE_LN0:.2f})"
-                if g['bl_ln'] is not None
-                else 'weight 0: no noise reading for this frame'
-            ),
-            contrib=g['bl_shift'] + 0.0,
-            value=g['bl_rel'],
-            value_txt=f"bl_rel {g['bl_rel']:+.3f} · term {g['bl_term']:+.3f}",
-            z=None,
-            state='ok' if g['bl_w'] else 'off',
-            why=''
-            if g['bl_w']
-            else 'below its noise gate (Ln %s < %.2f) or no noise reading: shown, not scored'
-            % ('?' if g['bl_ln'] is None else f"{g['bl_ln']:+.2f}", bandladder.GATE_LN0),
+    if bl['state'] == 'ok':
+        bl['value_txt'] = (
+            f"bl_rel {g['bl_rel']:+.3f} · term {g['bl_term']:+.3f}" if g['bl_rel'] is not None else bl['value_txt']
         )
-    else:
-        bl.update(
-            weight=None,
-            weight_why=None,
-            contrib=None,
-            value=None,
-            value_txt='',
-            z=None,
-            state='off',
-            why=base_why if base_off else 'no Band Ladder reading for this frame',
-        )
+        bl['why'] = ''
     rows.append(bl)
-    # sorted by weight at the frame's noise, the off rows (no weight) last
+    # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
     if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
-        rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
+        rows.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))
     sn = _num(feats.get('rb_sn'))
     ceil = merged.noise_max()
-    noceil_state = 'fired' if (over and noedge) else 'warn' if over else 'pass' if single else 'off'
-    noceil_badge = 'peak noise' if (over and noedge) else 'above ceiling' if over else 'within range'
+    noceil_state = 'warn' if over else 'pass' if scoring else 'off'
     rows.append(
         dict(
             id='noceil',
@@ -553,27 +510,14 @@ def build(
             value_txt=f'σ {sn:.2f} of {ceil:.2f}' if sn is not None else '',
             z=None,
             state=noceil_state,
-            why=merged.OVERNOISE_WHY
-            if (over and noedge)
-            else (
-                'above the ceiling, but an edge tile is measurable: scored' if over else 'noise within the fitted range'
-            ),
-            badge=noceil_badge if single else None,
+            why=merged.OVERNOISE_WHY if over else 'noise within the fitted range',
+            badge=('above ceiling: capped at likely' if over else 'within range') if scoring else None,
             area=None,
             layer=None,
         )
     )
     tile = _num(feats.get('fa_tile75'))
-    noedge_state = (
-        'fired'
-        if noedge
-        else 'warn'
-        if (tile is not None and tile <= WEAK_EDGE_TILE)
-        else 'pass'
-        if (single or zone is not None)
-        else 'off'
-    )
-    noedge_badge = 'no edge' if noedge else 'weak edge' if (tile is not None and tile <= WEAK_EDGE_TILE) else 'edges ok'
+    weak = tile is not None and tile <= WEAK_EDGE_TILE
     rows.append(
         dict(
             id='noedge',
@@ -585,17 +529,13 @@ def build(
             value=tile,
             value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
             z=None,
-            state=noedge_state,
+            state='warn' if (noedge or weak) else 'pass' if scoring else 'off',
             why=merged.NOEDGE_WHY
             if noedge
-            else (
-                f'weak edge tile steepness {tile:.3f}'
-                if (tile is not None and tile <= WEAK_EDGE_TILE)
-                else 'a measurable edge tile'
-            )
-            if (single or zone is not None)
+            else (f'weak edge tile steepness {tile:.3f}' if weak else 'a measurable edge tile')
+            if scoring
             else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
-            badge=noedge_badge if (single or zone is not None) else None,
+            badge=('no edge: capped at likely' if noedge else 'weak edge' if weak else 'edges ok') if scoring else None,
             area=None,
             layer=None,
         )
@@ -647,20 +587,19 @@ def build(
         )
     if blind:
         rows = [_blind(r) for r in rows]
-    p = lg = bias = None
+    p = lg = bias = blur = None
     if ex:
-        sh = sum(
-            r['contrib']
-            for r in rows
-            if r['group'] == 'term' and r['id'] in ('greendetail', 'bandladder') and r['contrib'] is not None
-        )
-        lg = ex['logit'] + sh
-        pb = (
-            min(1 - 1e-6, max(1e-6, ex['p'])) if sh else ex['p']
-        )  # regdetail.apply_term clips the model's p before the logit
-        z = math.log(pb / (1 - pb)) + sh if sh else None
-        p = 1.0 / (1.0 + math.exp(-z)) if sh else ex['p']
-        bias = ex['intercept']
+        p, lg, bias = ex['p'], ex['logit'], ex['intercept']
+        if ex['model'] == 'main':
+            blur = dict(
+                uhat=ex['uhat'],
+                px=ex['px'],
+                airy=ex['airy'],
+                du=ex['du'],
+                c=ex['c'],
+                level=ex['level'],
+                capped=ex['capped'],
+            )
     out = dict(
         model=merged.MODEL_V,
         p=p,
@@ -669,6 +608,7 @@ def build(
         bias=bias,
         noise=dict(ln=L, rb_sn=sn),
         scorer=ex['model'] if ex else None,
+        blur=blur,
         status=status_of(fr, bm),
         rows=rows,
         img=list(geom['img']) if geom.get('img') else None,
@@ -677,7 +617,7 @@ def build(
         coords='image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)',
     )
     if blind:
-        out.update(p=None, level=None, logit=None, bias=None, blind=True)
+        out.update(p=None, level=None, logit=None, bias=None, blur=None, blind=True)
         out['noise'] = dict(ln=None, rb_sn=None)
         out['status']['model'] = dict(
             short='model hidden', detail=BLIND_WHY

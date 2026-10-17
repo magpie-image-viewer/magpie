@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The user's fusion weights: a runtime overlay on the merged model's weights (field/merged.py), kept per viewer state.
 
-The shipped model (merged.MAIN, merged10, scored from the RAW alone) weighs five inputs in two groups. Edges: the box
-inputs fa_p and fa_tile75 (the library's features of the RAW Box) and the RAW Edge Width x_E. Detail: RAW Detail
-(lum_r2post, lum_z2_log10). The user steers the balance between the two groups per noise band with one slider each. A
+The shipped model (merged12, field/merged.py) weighs six inputs in two groups. Edges: the box inputs fa_p and fa_tile75 (the
+library's features of the RAW Box), the RAW Edge Width x_E and the edge steepness es_n50 (ln). Detail: Green Detail and the Band
+Ladder, the burst-registration readings. RAW Detail has no weight in merged12. The user steers the balance between the two groups per noise band with one slider each. A
 band is a range of the model's own noise input Ln = clip(log2(rb_sn / s0), lo, hi) (the RAW noise sigma of the scored
 box), four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise sigma range and
 only the typical ISO of the frames of the open folder that fall into it. Slider b in [-1, +1] scales the band's Edges
-inputs by 2^-b and its Detail inputs by 2^+b; b between the band centres is interpolated linearly in Ln
+inputs by 2^-b and its Detail inputs by 2^+b (each input's whole linear weight, the burst-centred share included); b between the band centres is interpolated linearly in Ln
 (merged.balance_at), so levels do not jump at a band edge. The intercept and the noise term are unchanged, and the
 JPEG-only fallback J5 (frames without a RAW reading) has no bands and is not touched.
 
@@ -18,14 +18,13 @@ a frame was rated, empty when the user's weights were off). The file also holds 
 folder build (levels, ranking, filters) scores with the latest set, from the stored features: nothing is analysed again.
 
 Model Weights page. A set may also carry hand-tuned extras (merged.WSet): name, w (a log2 multiplier per input on its
-effective weight), c (intercept shift), n (noise prior: the noise weight times 1 + n), h (box weight at high noise: the noise slope of fa_tile75 times 1 + h) and cuts (the three p level cuts of the AF-box
-levels, the page's strictness control). The page (viewer/weights.html) previews them live and saves them as a named
+effective weight), c (intercept shift), n (noise prior: the weight of Ln in u_hat times 1 + n), h (box weight at high noise: the Ln x fa_tile75 weight times 1 + h) and cuts (kept in a stored set, no effect since merged12: its levels are not p cuts). The page (viewer/weights.html) previews them live and saves them as a named
 set; the file's sel is the set in force (the latest set for a file without one), and select / delete / the Apply flag
 (off = the fitted model) switch between them. A set without extras is the plain balance set above, scored bit for bit as
 before.
 
 Old sets. Every set carries the weight-set model it was made for (key model, GROUPS_V). Sets of an older model
-(the merged9n JPEG / RAW balance, which has no model key) are for a different grouping and a different noise scale: they
+(the merged9n JPEG / RAW balance, which has no model key, and the merged10 / merged11 Edges / Detail sets whose Detail was RAW Detail) are for a different grouping: they
 are kept in the file, counted as `old` for the card's note, never applied, and the Apply flag of such a file starts off.
 """
 
@@ -38,17 +37,16 @@ import time
 from field import merged
 
 FILE = 'fusion_user.json'  # in the viewer state folder
-GROUPS_V = (
-    'edges-detail-1'  # the weight-set model: Edges / Detail on the RAW noise bands of merged10 (older files have none)
-)
+GROUPS_V = 'edges-detail-3'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Band Ladder) on the RAW noise bands of merged12; edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
 EXT_V = 'edges-detail-2'  # per-set stamp of a set with extras (name, w, c, n, h, cuts); sets without extras carry none
 KEEP = 400  # sets kept in the file; the oldest drop out first (the ids in the ratings file stay valid text)
 LABELS = dict(
     fa_p=('Edge tiles', 'edges'),
     fa_tile75=('Edge tiles', 'edges'),
     x_E=('Edge width', 'edges'),
-    lum_r2post=('Fine detail', 'detail'),
-    lum_z2_log10=('Fine detail', 'detail'),
+    les=('Edge steepness', 'edges'),
+    xrel=('Green detail', 'detail'),
+    bl=('Band ladder', 'detail'),
 )  # input -> (row label of the card, group); the card merges the rows of a label
 
 
@@ -111,9 +109,9 @@ def clean_ext(d):
             return None
         c = [round(float(v), 4) for v in cuts[:2]]
         if not (1 > c[0] > c[1] > 0):
-            return None
-        if tuple(c) != tuple(merged.LEVELS):
-            out['cuts'] = c
+            return (
+                None  # valid but not kept: merged12's four levels are not p cuts, a set's cuts have no effect any more
+            )
     return out
 
 
@@ -130,18 +128,19 @@ def set_id(b, t, ext=None):
 
 def table():
     """the effective weight of each row of the card at each band centre: list of dict(name (the row's first input),
-    label, group, inputs, shipped [N_BANDS]); a row sums w + w' Ln(centre) of merged.MAIN over its inputs (the user's balance
-    multiplies it by 2^-b for the Edges group and 2^+b for the Detail group)"""
+    label, group, inputs, shipped [N_BANDS]); a row sums merged.weight_at (the input's total linear weight at Ln of the band centre,
+    logit units per unit of z) over its inputs (the user's balance multiplies it by 2^-b for the Edges group and 2^+b for the
+    Detail group)"""
     ln = merged.band_centres()
     rows = {}
-    for k, w, wl, _med, _mu, _sd in merged.MAIN['terms']:
+    for k in merged.GROUP:
         lab, grp = LABELS[k]
         r = rows.setdefault(lab, dict(name=k, label=lab, group=grp, inputs=[], shipped=[0.0] * merged.N_BANDS))
         r['inputs'].append(k)
-        r['shipped'] = [r['shipped'][i] + w + wl * x for i, x in enumerate(ln)]
+        r['shipped'] = [r['shipped'][i] + merged.weight_at(k, x) for i, x in enumerate(ln)]
     for r in rows.values():
         r['shipped'] = [round(v, 4) for v in r['shipped']]
-    order = ('Edge tiles', 'Edge width', 'Fine detail')  # the card's row order
+    order = ('Edge tiles', 'Edge width', 'Edge steepness', 'Green detail', 'Band ladder')  # the card's row order
     return sorted(rows.values(), key=lambda r: order.index(r['label']) if r['label'] in order else len(order))
 
 

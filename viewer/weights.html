@@ -863,6 +863,14 @@
           return;
         }
         await loadView();
+        // merged12 replaced the per-frame model this page re-implements in JavaScript (the burst-centred term needs the whole burst):
+        // the sliders are not ported yet, the Fusion weights card of the viewer's Library View edits the weights
+        if (!state.data.consts.main || !state.data.consts.main.terms) {
+          $('fitted').style.display = 'none';
+          $('wrap').innerHTML = '<div id="blind" class="card" style="flex:1">This page still edits the earlier per-frame model (merged11). The Fusion Score is merged12 now (burst-centred, four levels); the sliders are not ported to it yet. Use the Fusion weights card in the viewer\'s Library View to set the Edges / Detail balance per noise band.</div>';
+          act('Not available for the merged12 model.', 'err');
+          return;
+        }
         state.T = freshT();
         if (state.data.sel && state.data.apply) { /* the set in force starts on the sliders */ }
         const rates = rt.on ? await api('/api/ratings?d=' + encodeURIComponent(DIR)).catch(() => ({})) : {};

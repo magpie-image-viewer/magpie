@@ -638,82 +638,57 @@ def raw_box_why(r):
 
 
 def merged_inputs(r, rawf=None):
-    """(features, RAW features or None, why): the merged model's inputs of one cpp row. With a RAW Box (cppmodel.has_raw_box)
-    fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the sharpest tiles
-    (es_q75), rb_sn its RAW noise sigma and the stored RAW Detail and Edge Width are added: the main model. Without one
-    (a file that is not a CR3, a failed decode, a box under 32 px, or a row analysed before the RAW step) the inputs are
-    the JPEG box's (J5, no noise term) and why says why. A frame with no box p or no measurable edge tile (the No-Edge
-    Rule, decided on the tiles of the RAW Box; or beyond the Noise Ceiling) still gets its features, with the missing
-    ones at the training medians (merged._z): the p is an indicative number and the burst ranking's input, never a level
-    (level_withheld says so; why holds the rule's reason)"""
+    """(features, RAW features or None, why): the merged model's inputs of one cpp row, read from the row's columns. With a RAW Box
+    (cppmodel.has_raw_box) fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the
+    sharpest tiles (es_q75), rb_sn its RAW noise sigma: the main model. Without one (a file that is not a CR3, a failed decode, a box
+    under 32 px, or a row analysed before the RAW step) rb_sn is None, the model is the JPEG fallback J5, and why says why. The other
+    inputs: x_E (RAW Edge Width, raw_ew_x), es_n50 (rb_es_n50 of the RAW Box, else lib_es_n50; no diffraction correction), gd_z (the
+    column mg_gd: Green Detail of a registered frame of a complete burst, regdetail.apply) and bl_rel (Band Ladder), the last two
+    missing until the registration pass has run, and airy, the frame's diffraction disc in sensor px from its f-number and sensor
+    (EXIF: fnum, sensor_diag, img_w, img_h). A frame with no box p or no measurable edge tile (the No-Edge Rule) or beyond the Noise
+    Ceiling is still scored and ranked: the missing inputs stand at the training medians (merged._z), why holds the cap reason and
+    the level is at most likely (merged.cap_why). rawf is returned as passed (RAW Detail has no weight in merged12, so the stored
+    RAW features are not read)"""
     from field import cppmodel, merged
 
     lp, _, tile, sn = cppmodel.scoring_box(r)
     raw_box = cppmodel.has_raw_box(r)
     feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
-    why = None
-    if rawf is None:
-        rawf, why = stored(r)
-    if not raw_box:
-        why = raw_box_why(r)
-    elif rawf is None and why is None:
-        why = 'the row has no RAW Detail reading'
-    if rawf:
-        feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE if k in rawf})
-    if level_withheld(feats):
-        why = (
-            merged.OVERNOISE_WHY
-            if merged.over_noise(feats)
-            else merged.NOEDGE_WHY
-            if math.isfinite(_f(lp))
-            else 'no box p (no crisp edge in the AF box)'
-        )
+    es = _f(r.get('rb_es_n50')) if raw_box else math.nan
+    if not math.isfinite(es):
+        es = _f(r.get('lib_es_n50'))
+    feats['es_n50'] = es if math.isfinite(es) else None
+    feats['x_E'] = _f(r.get('raw_ew_x'))
+    feats['gd_z'] = _f(r.get('mg_gd'))
+    feats['bl_rel'] = _f(r.get('bl_rel'))
+    feats['airy'] = merged.airy_px(r.get('fnum'), r.get('sensor_diag'), r.get('img_w'), r.get('img_h'))
+    why = None if raw_box else raw_box_why(r)
     return feats, rawf, why
 
 
-def level_withheld(feats):
-    """True when the frame gets no merged level from these inputs (merged_inputs): no box p, or no measurable edge
-    tile (No-Edge Rule, which the Noise Ceiling refines to overnoise). Its p is then indicative and used for the
-    burst ranking only"""
-    from field import merged
-
-    return not math.isfinite(_f(feats.get('fa_p'))) or merged.no_edge(feats)
-
-
-def rank_inputs(r):
-    """the main model's inputs of a frame whose level is withheld (no measurable edge tile, or beyond the calibrated noise):
-    the same inputs as merged_inputs, with the missing ones (fa_p, fa_tile75) at their medians, so that merged.score still
-    gives the frame a place within its burst; None when the row has no RAW Box reading or no RAW noise (no RAW reading at
-    all: the frame stays unranked)"""
-    from field import cppmodel, merged
-
-    lp, _, tile, sn = cppmodel.scoring_box(r)
-    if not (cppmodel.has_raw_box(r) and math.isfinite(sn)):
-        return None
-    feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn)
-    rawf, _ = stored(r)
-    if rawf:
-        feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
-    return feats if merged.which(feats) == 'main' else None
-
-
 def score_frames(df, uw=None):
-    """the merged model's P(sharp) for the frames of a scored table (after burst.analyse: es is known), as
-    columns mg_p, mg_model ('main' / 'J5' / ''), mg_why (why J5, or why no merged p) and mg_rank (the P(sharp) the burst
-    ranking uses: mg_p). A frame whose level is withheld (noedge / overnoise / nodata, level_withheld) still gets mg_p
-    from its inputs with the missing ones at their medians: an indicative number and the burst ranking's input, never a
-    level (cppmodel.box_level), and mg_why holds the rule's reason. Only cpp rows of
-    single-box frames get one (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with a Subject Fusion
-    zone counts as a single-box frame: af_viewer.zone_rows gives its row the zone's measurements and af_mode 'single'. The other rows keep the
-    backend's own model (mg_p NaN, with mg_why saying why). uw: the user's fusion balance per RAW-noise band (field/fusion_user.py)
-    or None; it enters mg_p, mg_rank and the levels, not J5. A set with its own level cuts (two: sharp, likely) also writes them in mg_cuts (None: LEVELS), which
-    cppmodel.box_level reads."""
+    """the merged12 Fusion Score of the frames of a scored table (after burst.analyse: the burst ids are known), as the columns
+    mg_p (P(sharp), the score), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
+    mg_rank (the burst ranking's input: mg_p), mg_uhat (the blur estimate in log2 sensor px, NaN for J5 and unscored frames),
+    mg_level ('sharp' / 'likely' / 'soft' / 'verysoft' from merged.burst_explain, 'unsure' for a frame that errored, '' for a
+    frame that is not scored here), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
+    fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
+    Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame depends on its burst (the
+    burst-centred term and the level against the burst's best frame), so the frames are scored per burst (df['burst']; one burst
+    when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
+    Only cpp rows of single-box frames get a score (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with
+    a Subject Fusion zone counts as a single-box frame: af_viewer.zone_rows gives its row the zone's measurements and af_mode 'single'.
+    The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
+    gave no steepness) is errored: no score, level 'unsure'. uw: the user's fusion balance per RAW-noise band or a WSet
+    (field/fusion_user.py) or None; it enters mg_p, mg_rank and the levels, not J5. The columns mg_gd (Green Detail the model reads)
+    and bl_rel (Band Ladder) are read when present (regdetail.apply writes them and calls this again)"""
     import numpy as np
     from field import cppmodel, diffraction, merged
 
     n = len(df)
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
-    RK = np.full(n, np.nan)
+    UH, LV, CAP, AIRY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
+    EX = np.full(n, None, object)
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [
@@ -723,7 +698,7 @@ def score_frames(df, uw=None):
         or c in merged.JPEG
         or c in RAW_COLS
         or c in diffraction.INPUTS
-        or c in ('iso', 'Model', 'ShutterMode', 'Quality')
+        or c in ('iso', 'Model', 'ShutterMode', 'Quality', 'mg_gd', 'bl_rel')
     ]
     recs = df[cols].to_dict('records')
     # Frame Noise: one a per RAW frame from the chain over the whole folder (frame, pool of its settings and f-number, slope)
@@ -753,6 +728,8 @@ def score_frames(df, uw=None):
         A[i], STEP[i] = a_used[k], (step[k] if math.isfinite(a_used[k]) else 0)
         recs[i]['raw_a_used'], recs[i]['raw_step'] = A[i], STEP[i]
     df['raw_a_used'], df['raw_step'] = A, STEP
+    burst = df['burst'].to_numpy() if 'burst' in df else np.zeros(n, int)
+    groups = {}  # burst id -> [(row index, features, why)]
     for i in range(n):
         if not single[i]:
             zw = (
@@ -764,17 +741,23 @@ def score_frames(df, uw=None):
             WHY[i] = 'the merged model needs the C++ library\'s box features (cpp box backend)'
             continue
         r = recs[i]
+        if cppmodel.scoring_box(r)[1] == 'nodata':  # the library gave no steepness for the box: errored, no score
+            WHY[i], LV[i] = 'no box data (the library read nothing in the box)', 'unsure'
+            continue
         feats, rawf, why = merged_inputs(r)
-        m = merged.explain(feats, uw)
-        P[i], MOD[i], RK[i] = m['p'], m['model'], m['p']
-        if level_withheld(feats):
-            WHY[i] = why  # the level is noedge / overnoise / nodata (cppmodel.box_level); P is indicative
-        elif m['model'] == 'J5':
-            WHY[i] = merged.why_j5(feats, rawf, why)
-    df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, RK
-    cuts = merged.cuts_of(uw)  # the user set's own level cuts (Model Weights page), else None: LEVELS
-    CUT = np.full(n, None, object)
-    if cuts != merged.LEVELS:
-        CUT[:] = [cuts] * n
-    df['mg_cuts'] = CUT
+        groups.setdefault(burst[i], []).append((i, feats, why))
+    for g in groups.values():
+        res = merged.burst_explain([f for _, f, _ in g], uw)
+        for (i, feats, why), m in zip(g, res):
+            P[i], MOD[i], LV[i], EX[i] = m['p'], m['model'], m['level'], m
+            if m['uhat'] is not None:
+                UH[i], AIRY[i] = m['uhat'], m['airy']
+            CAP[i] = m['capped']
+            if m['model'] == 'J5':
+                WHY[i] = merged.why_j5(feats, None, why)
+            elif m['capped']:
+                WHY[i] = m['capped']
+    df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, P.copy()
+    df['mg_uhat'], df['mg_level'], df['mg_cap'], df['mg_airy'] = UH, LV, CAP, AIRY
+    df['mg_ex'] = EX
     return df

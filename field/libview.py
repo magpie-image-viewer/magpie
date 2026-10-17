@@ -785,30 +785,27 @@ def raw_for_view(path, row):
         return None, f'no RAW features: {e}'
 
 
-def merged_view(fr, row, rawf, why_raw=None, uw=None):
-    """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
-    the same whichever decode the view measures. fr: the frame's scored row (iso; af_mode); row: its stored row (the
-    lib_* features of the JPEG box and the rb_* features of the RAW Box, cppmodel.scoring_box says which box the
-    score reads); rawf: raw_features() or rawgate.stored() or None, with why_raw saying why not; a rawf computed
-    now carries the RAW Box under 'rb', which stands in for the row's rb_* columns; uw: the user's fusion balance per noise
-    band (merged.score) or None.
-    -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, rb_sn, fa_sn (the
-    JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None), version, mine (the user's
-    fusion weights were applied)); None when the
-    frame has no single AF box, no box p or no measurable edge tile (merged.no_edge)"""
+def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
+    """the library view's headline score: the merged12 model's P(sharp) of the frame's AF box (field/merged.py), the same
+    whichever decode the view measures. fr: the frame's scored row (iso; af_mode; mg_gd and bl_rel of the registration); row: its
+    stored row (the lib_* features of the JPEG box and the rb_* features of the RAW Box, cppmodel.scoring_box says which box the
+    score reads); rawf: raw_features() or rawgate.stored() or None, with why_raw saying why not; a rawf computed now carries the
+    RAW Box under 'rb', which stands in for the row's rb_* columns; uw: the user's fusion balance per noise band (merged.explain)
+    or None; ex: the frame's merged.burst_explain dict from its burst's scoring (None: the frame is explained alone, a burst of one).
+    -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), uhat, px, c, du, level, capped,
+    airy, iso, rb_sn, fa_sn (the JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None),
+    version, mine (the user's fusion weights were applied)); None when the frame has no single AF box or no box reading at all"""
     if not fr or (fr.get('af_mode') != 'single' and not fr.get('zone_box')):
         return None
     r = {**fr, **row}
     if rawf and isinstance(rawf.get('rb'), dict):
         r.update(rawf['rb'])
-    lp, _, tile, sn = cppmodel.scoring_box(r)
+    r['mg_gd'], r['bl_rel'] = fr.get('mg_gd'), fr.get('bl_rel')
+    feats, _, _ = rawgate.merged_inputs(r, rawf)
     raw_box = cppmodel.has_raw_box(r)
-    feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
-    if _f(feats['fa_p']) is None or merged.no_edge(feats):
+    if _f(feats['fa_p']) is None and _f(feats['fa_tile75']) is None and _f(feats['es_n50']) is None:
         return None
-    if rawf:
-        feats.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
-    out = merged.explain(feats, uw)
+    out = dict(ex) if ex else merged.explain(feats, uw)
     out.update(
         iso=_f(fr.get('iso')),
         rb_sn=_f(feats.get('rb_sn')),

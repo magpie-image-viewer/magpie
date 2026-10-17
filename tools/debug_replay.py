@@ -720,20 +720,24 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
             no_edge_inputs_at_medians='fa_p, fa_tile75 missing -> training medians (indicative p)',
         ),
         notes=[
-            'burst terms (x_rel Green Detail, Band Ladder) are absent on a single frame: the folder score adds them to the logit'
+            'a single frame: the burst-centred terms (Green Detail, Band Ladder, centring) are 0, the folder score adds them in the burst'
         ],
     )
     rd_['fusion_p'] = p
 
     # --- 09 the level: the runtime's (gated) and the ungated
     row['mg_p'] = p if p is not None else math.nan
+    row['mg_level'] = ex['level']
     gp, glevel = cppmodel.box_level(row)
-    withheld = rawgate.level_withheld(feats)
-    ungated = merged.level(p)
+    # merged12: the frame alone (a burst of one, C = 0); a no-edge or over-noise frame is capped at likely, never withheld
+    withheld = False
+    ungated = (
+        merged.LEVELS[int(merged.level_index([ex['uhat']], [ex['airy']], [False])[0])]
+        if ex['uhat'] is not None
+        else ex['level']
+    )
     over = merged.over_noise(dict(rb_sn=sn))
-    why_rule = None
-    if withheld:
-        why_rule = merged.OVERNOISE_WHY if over else merged.NOEDGE_WHY
+    why_rule = ex['capped'] or None
     R['levels'] = dict(gated=glevel, ungated=ungated, withheld=withheld, why=why_rule, p=p, runtime_p=num(gp))
     rd_['level'] = glevel
     st.write(
@@ -744,13 +748,13 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
             level_runtime_gated=glevel,
             level_gates_off=ungated,
             runtime_withheld=withheld,
-            rule=('noedge' if withheld and not over else 'overnoise' if withheld else None),
+            rule=('overnoise' if over and ex['capped'] else 'noedge' if ex['capped'] else None),
             rule_reason=why_rule,
             subject=sub,
         ),
         thresholds=dict(sharp_ge=merged.LEVELS[0], likely_ge=merged.LEVELS[1], noise_ceiling=nmax),
         notes=[
-            'level_gates_off is merged.level of the indicative p (inputs missing at their medians): agent measurement, not human ground truth'
+            'level_gates_off is the level without the likely cap (inputs missing at their medians): agent measurement, not human ground truth'
         ],
     )
     return R
@@ -850,8 +854,8 @@ def summarise(out, R, pkg_vals, warnings, sha_line, target, path):
     lines += ['', '## level, gated vs gates off', '']
     lines += [
         f'- runtime level (No-Edge Rule and Noise Ceiling on): {lv.get("gated")}',
-        f'- level with both rules ignored (merged.level of the indicative p {fmt(lv.get("p"))}): {lv.get("ungated")}',
-        f'- runtime withheld the level: {lv.get("withheld")}' + (f'; reason: {lv.get("why")}' if lv.get('why') else ''),
+        f'- level with both rules ignored (no likely cap, p {fmt(lv.get("p"))}): {lv.get("ungated")}',
+        f'- capped at likely: {bool(lv.get("why"))}' + (f'; reason: {lv.get("why")}' if lv.get('why') else ''),
     ]
     lines += ['', '## not replayable on one frame', ''] + [f'- {b}' for b in BURST_ONLY]
     lines += ['', '## stages', ''] + [

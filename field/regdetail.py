@@ -37,19 +37,19 @@ as raw_a_used and raw_bg. The decode asks crxfast for the two green planes only 
 full decode on G1 and G2); when crxfast is not available or fails, rawcrop falls back to rawpy, which decodes the full
 mosaic and ignores the mask (same values, slower), so no code path here depends on crxfast.
 
-Burst term (step S3, burst_term and apply): x = ln(max(gd_z, 0) + FLOOR), x_rel = x minus its median over the burst's
-registered frames with a reading, clipped to [XREL_MIN, XREL_MAX]; logit(mg_p) and logit(mg_rank) each gain W_TERM x_rel.
-No intercept: the burst's median frame keeps its p. A frame that is not registered, or a burst with fewer than MIN_REG
-registered frames with a reading, or a burst that has a single-box frame with no registration entry yet (incomplete: the
-term applies to complete bursts only, so p does not flicker while a burst is half done), keeps the Fusion Score alone.
-apply runs after rawgate.score_frames (which already holds the user's fusion weights) and before the levels are derived
-from mg_p (cppmodel.classify_row reads mg_p and the cuts in force, merged.cuts_of through mg_cuts). MAGPIE_RGD=0 turns
-the term off: apply returns at once and mg_p is what score_frames wrote, bit for bit.
+Burst term (step S3, apply): since merged12 the reading is an input of the Fusion Score, not a logit shift. x = ln(max(gd_z, 0) + FLOOR)
+(xrel of field/merged.py) enters the burst-centred term C of the model unclipped, centred on its median over the frames of the burst
+that have a reading; there is no weight W_TERM, no clip and no minimum count here (a missing reading contributes 0, a single one is its
+own median). A frame that is not registered keeps no reading, and a burst that has a single-box frame with no registration entry yet
+(incomplete: the reading applies to complete bursts only, so p does not flicker while a burst is half done) keeps the score without it.
+apply writes the readings (column mg_gd) and scores the table again (rawgate.score_frames, with the user's weights); the levels then come
+from that score (cppmodel.box_level reads mg_level). The columns gd_rel (x minus its burst median, clipped to [XREL_MIN, XREL_MAX]) and
+bl_term are display values only. MAGPIE_RGD=0 turns the readings off: apply returns at once and mg_p is what score_frames wrote.
 
 Band Ladder (field/bandladder.py) rides the same decoded window: the middle 288 sensor px of each registered crop give five
-octave features per frame (since RGD_V rgd7 per tile of the 2 x 2 tiles of the Region-Balanced reading), stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the display columns
-bl_x, bl_rel and bl_term (apply_bl, bandladder.burst_term) for complete bursts, and adds bandladder.W_TERM x bl_term to the
-same logit shift as Green Detail's term (W_TERM 5.27, ramped in above a noise level by bandladder.weight_at, since merged11v: the joint fit on the pair picks of 2026-10-15 supported it).
+octave features per frame (since RGD_V rgd7 per tile of the 2 x 2 tiles of the Region-Balanced reading), stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the
+columns bl_x and bl_rel (apply_bl: the Region-Balanced reading minus its burst median) for complete bursts; the model reads bl = bl_rel / 5, ungated (no noise ramp, no clip), as the
+burst-centred term C's Band Ladder terms (merged12; before it was bl_term x W_TERM 5.27 ramped in above a noise level).
 MAGPIE_BL=0 stores and shows nothing of it and removes its term; frames registered while it was off keep no features until
 their cache entry is rebuilt.
 
@@ -715,15 +715,21 @@ def apply_term(p_base, x_rel, w=W_TERM):
     return np.where(np.isfinite(pb), 1 / (1 + np.exp(-z)), np.nan)
 
 
-def apply(fr, reg):
-    """Burst Registration's term on a scored frame table: moves mg_p and mg_rank of the frames of complete bursts and adds
-    the columns mg_p_base, mg_rank_base (the values before), gd_z, gd_rel (x_rel), rgd_ok (1 registered, 0 not, '' no entry
-    yet), rgd_ref (1 on the burst's reference) and rgd_why. Call after rawgate.score_frames and before the levels. fr: the
-    table (columns path, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict key_of(path) -> dict(ok, gd_z,
-    ref, why) of the registered frames (a missing key means pending). A burst is complete when every single-box frame of
-    it has an entry. Does nothing (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
+def apply(fr, reg, uw=None):
+    """Burst Registration's readings on a scored frame table: Green Detail and the Band Ladder enter the Fusion Score as burst-centred terms of
+    merged12 (field/merged.py: xrel = ln(max(gd_z, 0) + FLOOR) unclipped, bl = bl_rel / 5 ungated; no logit shift, no clip, no ramp), so this
+    writes the readings as columns and scores the table again (rawgate.score_frames). Adds the columns mg_p_base, mg_rank_base (the
+    values before the readings), mg_gd (the Green Detail the model reads: registered frames of complete bursts only), gd_z, gd_rel (the
+    frame's xrel minus its burst median, display), rgd_ok (1 registered, 0 not, '' no entry yet), rgd_ref (1 on the burst's reference)
+    and rgd_why; with the Band Ladder bl_x, bl_rel and bl_term (display). Call after rawgate.score_frames and before the levels. fr:
+    the table (columns path, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict key_of(path) -> dict(ok, gd_z, ref, why)
+    of the registered frames (a missing key means pending); uw: the user's weights the re-scoring uses (as score_frames). A burst is
+    complete when every single-box frame of it has an entry: an incomplete one keeps the score without the readings. Does nothing
+    (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
     if not enabled() or not reg or 'mg_p' not in fr:
         return fr
+    from field import rawgate
+
     n = len(fr)
     keys = [key_of(p) for p in fr['path']]
     has_zone = (fr['zone_box'] != '').to_numpy() if 'zone_box' in fr else np.zeros(len(fr), bool)
@@ -741,6 +747,7 @@ def apply(fr, reg):
     gd = np.array([float(e['gd_z']) if e and e.get('gd_z') is not None else np.nan for e in ent])
     pb, rb = fr['mg_p'].to_numpy(float), fr['mg_rank'].to_numpy(float)
     rel = np.zeros(n)
+    use = np.full(n, np.nan)  # the Green Detail the model reads
     bursts = fr['burst'].to_numpy()
     pending = np.array([e is None for e in ent]) & target_ok
     for b in np.unique(bursts):
@@ -748,19 +755,14 @@ def apply(fr, reg):
         if pending[idx].any():
             continue  # incomplete burst: the Fusion Score alone
         rel[idx] = burst_term(gd[idx], ok[idx])
+        use[idx] = np.where(ok[idx], gd[idx], np.nan)
     bx, br = apply_bl(fr, ent, ok, pending) if bandladder.enabled() else (None, None)
     blt = np.zeros(n) if br is None else bandladder.burst_term(br)
-    # Band Ladder's weight follows the frame's noise level (bandladder.weight_at: exactly 0.0 below the gate, so a frame
-    # below it keeps the bits of Green Detail's shift alone); a row without a noise reading gets 0.0
-    sn = fr['rb_noise_sigma'].to_numpy(float) if 'rb_noise_sigma' in fr else np.full(n, np.nan)
-    blw = bandladder.weight_at([bandladder.noise_level(v) for v in sn])
-    shift = W_TERM * rel + blw * blt  # the logit all terms add
-    mv = shift != 0
-    p, r = pb.copy(), rb.copy()
-    p[mv] = apply_term(pb[mv], shift[mv], 1.0)
-    r[mv] = apply_term(rb[mv], shift[mv], 1.0)
+    fr['mg_gd'] = use
+    if br is not None:
+        fr['bl_rel'] = br
+    rawgate.score_frames(fr, uw)  # the readings enter as burst-centred terms
     fr['mg_p_base'], fr['mg_rank_base'] = pb, rb
-    fr['mg_p'], fr['mg_rank'] = p, r
     fr['gd_z'], fr['gd_rel'] = gd, rel
     fr['rgd_ok'] = ['' if e is None else int(bool(e.get('ok'))) for e in ent]
     fr['rgd_ref'] = [int(bool(e and e.get('ref'))) for e in ent]
@@ -801,13 +803,14 @@ def apply_bl(fr, ent, ok, pending):
 
 
 def describe(f):
-    """what the Registered Green Detail step did to one scored frame, for the Library View headline and the Weights page. f:
-    the frame's scored row as a dict (the columns apply() adds: rgd_ok, rgd_ref, rgd_why, gd_z, gd_rel; absent when the pass
-    has not run for the folder; bl_x, bl_rel and bl_term, the Band Ladder columns, may be there too). -> dict(state, why, ref, gd_z,
-    x_rel, shift, w, bl_x, bl_rel (None when none), bl_term, bl_w, bl_shift (Band Ladder's logit, bl_w x bl_term), bl_ln (the frame's noise level Ln, None without a reading); bl_w is bandladder.weight_at(Ln), 0.0 below the gate): state is 'registered' (x_rel and shift =
-    W_TERM x x_rel, the logit added to mg_p and mg_rank; gd_z None when the frame has no reading), 'unregistered' (why says
-    why not, shift 0; also a frame that is not single-box AF, which the pass never takes), 'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no
-    library; why says which)"""
+    """what Burst Registration did for one scored frame, for the Library View headline and the Weights page. f: the frame's scored row as a
+    dict (the columns apply() adds: rgd_ok, rgd_ref, rgd_why, gd_z, gd_rel, mg_gd; absent when the pass has not run for the folder; bl_x, bl_rel
+    and bl_term, the Band Ladder columns, may be there too). -> dict(state, why, ref, gd_z, x_rel, bl_x, bl_rel (None when none), bl_term,
+    bl_ln (the frame's noise level Ln, None without a reading)): state is 'registered' (gd_z None when the frame has no reading; x_rel is
+    the frame's Green Detail term minus its burst median, display only: the model's terms and their weights are in the frame's explain
+    dict, merged.burst_explain), 'unregistered' (why says why not; also a frame that is not single-box AF, which the pass never takes),
+    'pending' (the pass has not reached the frame or the folder) or 'off' (MAGPIE_RGD=0 or no library; why says which). Neither reading
+    is a logit shift any more: both are terms of the merged12 burst-centred sum"""
 
     def num(k):
         try:
@@ -823,14 +826,10 @@ def describe(f):
         ref=False,
         gd_z=None,
         x_rel=0.0,
-        shift=0.0,
-        w=W_TERM,
         bl_x=num('bl_x'),
         bl_rel=num('bl_rel'),
         bl_term=0.0,
-        bl_w=bandladder.weight_at(ln),
         bl_ln=ln if math.isfinite(ln) else None,
-        bl_shift=0.0,
     )
     if not enabled():
         return dict(out, state='off', why=why_off() or 'switched off (MAGPIE_RGD=0)')
@@ -846,17 +845,7 @@ def describe(f):
     out['ref'] = bool(f.get('rgd_ref'))
     if not int(ok):
         return dict(out, state='unregistered', why=str(f.get('rgd_why') or 'not registered'))
-    rel = num('gd_rel') or 0.0
-    blt = num('bl_term') or 0.0
-    return dict(
-        out,
-        state='registered',
-        gd_z=num('gd_z'),
-        x_rel=rel,
-        shift=W_TERM * rel,
-        bl_term=blt,
-        bl_shift=bandladder.weight_at(ln) * blt,
-    )
+    return dict(out, state='registered', gd_z=num('gd_z'), x_rel=num('gd_rel') or 0.0, bl_term=num('bl_term') or 0.0)
 
 
 _trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy 2 renamed trapz
