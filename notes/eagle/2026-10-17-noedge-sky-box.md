@@ -8,6 +8,13 @@ so that content-poor parts of the box do not vote? What evaluation would prove a
 Label sources: the user's statement on this burst ("No-edge - bad", "only one image is rated") is **human**. Every
 statement below about what a crop shows is eagle's or magpie's visual reading (**agent** judgement), not the user's rating.
 
+**Superseded in part (2026-10-17, later the same day): read section 8 first.** The user's own labels for this burst
+(`notes/2026-10-17-burst-r52-0012-user-labels.md`, **human**) say 0022 is "quite sharp" on its AF box and 15-24 are near
+or at sharp, below 16. The premise of sections 1 and 4 ("0022 / 0023 are false sharp; withhold them") is wrong: the
+fault is under-rating of 15-21 and 24. The mechanism of section 3 (the RAW Detail ratio on a sky-dominated box is noise)
+still holds; on 0022 it happens to land on the right side. The coverage rule of section 4.3 is withdrawn (it withholds
+graded-sharp frames: 0022 here, 5 graded-sharp 854 frames in the Content Map spike).
+
 ## 1. Answer
 
 - R52_0022 reads sharp (p 0.857) because of one input: the RAW Detail ratio `lum_r2post` = +0.100, z = +2.14, logit
@@ -274,6 +281,123 @@ stacks of the 2026-10-14 high-ISO set, 642 L / 532 R / 64 ties / 22 undo) and th
 Cases it should win: subject in a corner of a mostly empty box (this burst); a thin sharp structure on flat sky (the
 area-dilution failure of v1). Cases it may lose: boxes where the "flat" part carries real fine texture below the
 content threshold (fine grass, distant foliage at high ISO), where the whole-box sum had more samples.
+
+## 8. Under-rating of the sharp frames (2026-10-17, supersedes the false-sharp premise)
+
+Truth (**human**, the user's labels): 12, 13, 14 soft; 15 close to sharp; 16 sharp (best); 17 slightly less; 18-24 roughly
+equal, below 16 (leaves in front from 18); 23's AF box almost misses the subject; on the AF box 22 is "quite sharp".
+Ordinal code used below: 12-14 = 0; 15, 18-24 = 1; 17 = 2; 16 = 3 (15 tied with 18-24: the words do not order them).
+Pair order = fraction of the 47 label-ordered frame pairs that the reading orders the same way (ties 0.5). Soft-vs-rest
+AUC = 12-14 against 15-24.
+
+### 8.1 Which inputs follow the user (runtime values, camera AF box, `<scratch>/eagle-noedge/burst_order.py`)
+
+| input | pair order | Spearman | soft-vs-rest AUC |
+|---|---|---|---|
+| Fusion p (runtime) | 0.447 | -0.14 | 0.30 |
+| Fusion p, KAPPA-corrected posterior | 0.489 | -0.04 | 0.37 |
+| fa_p | 0.957 | +0.83 | 1.00 |
+| fa_tile75 | 0.915 | +0.77 | 1.00 |
+| x_E (RAW Edge Width) | 0.919 (12 frames) | +0.72 | 1.00 |
+| lum_r2post | **0.189** (12 frames) | **-0.56** | **0.00** |
+| lum_z2_log10 | 0.676 | +0.37 | 0.50 |
+
+The edge readings order the burst; lum_r2post orders it backwards, and it carries the largest weight (1.16 + 0.08 Ln per
+z, sd 0.397), so the Fusion p is at chance. RAW Edge Width s (sensor px): 13 8.0, 14 7.7, 15 2.23, 16 **1.29**, 17 1.47,
+18 1.82, 19 1.35, 20 2.47, 21 2.12, 22 2.11, 23 1.94, 24 0.4 (se 2.7, no reading).
+
+### 8.2 Cause 1: the two "fine versus coarse" inputs read the subject type, not only the blur
+
+Both lum_r2post and fa_p compare fine-scale signal with coarse-scale signal of the same box:
+
+- lum_r2post = log10(S_B2 / S_REF), cross-spectral power 0.15-0.25 over 0.05-0.10 cycles per sensor px.
+- fa_p = logistic(-0.766 + 122.1 es_c50 - 127.6 es_n50 - 0.819 ob_q25) (`field/cppmodel.py:56-66`): steepness of the
+  edges coherent at the fine scale against the outlines'. With es_c50 = es_n50 the two big terms leave -5.5 es_c50.
+
+For a scene with power per cell A f^-beta behind a Gaussian blur s, lum r2 depends on beta as much as on s. Derived, flat
+MTF: beta 2 (texture) r2 = log10(ln(0.25/0.15) / ln(0.10/0.05)) = -0.13; beta 3 (outline-dominated: a silhouette on
+sky) r2 = log10((1/0.15 - 1/0.25) / (1/0.05 - 1/0.10)) = -0.57. Checked numerically through `rawfeat.lum_features`
+(`notes/eagle/proto/2026-10-17-spectral-slope-blur.py`, synthetic 1024 px, a 3, b 250): at s 1.3 px, r2 -0.99 for beta 2
+and -1.55 for beta 3; beta 3 at s 0.8 reads -0.89, the same as beta 2 at s 1.3. A 0.56 log10 shift is 1.4 sd of
+lum_r2post, about -1.6 on the logit.
+
+This burst's subject is outline-dominated (dark bird with smooth plumage against bright sky, leaves): the per-bin fit of
+the cross spectrum gives beta 3.35-4.0 on 15, 16, 19, 20, 21, 24 (16: 3.55; 17: 1.95). Its box-level fine-vs-outline
+steepness difference es_c50 - es_n50 is +0.003 to +0.010 on 15-24 (16 +0.0031), which puts fa_p at 0.03-0.12, the 854
+set's soft median (0.078; sharp 0.413). So the best frame (16) gets lum_r2post -1.05 (854 medians: sharp -0.53, slight
+-0.79, soft -1.25) and fa_p 0.091: both read "soft-like" for a reason that is the scene, not the focus.
+
+### 8.3 Cause 2: on the absolute (sensor) scale the burst sits between sharp and slight
+
+Scene-invariant edge readings against the 854 set's grade medians (**human** grades, 835 rows): x_E sharp -0.17
+(s 1.13 px), slight -0.50 (1.42 px), soft -0.90 (1.87 px); fa_tile75 sharp 0.226, slight 0.187, soft 0.144. Burst: 16 s
+1.29 px, fa_tile75 0.177; 17 1.47 px, 0.195; 18-23 s 1.8-2.5 px, fa_tile75 0.15-0.21. On the 854 scale 16 and 17 sit
+between sharp and slight, 18-24 between slight and soft. Physics (derived, not measured here): RF70-200 F2.8 with the
+RF 2x extender at 400 mm f/5.6; the extender magnifies the master lens's aberration blur 2x in sensor px; diffraction is
+small (Airy sigma 0.42 x 0.55 um x 5.6 = 1.29 um = 0.29 px at the 4.39 um pitch). The user's labels are within-burst
+("lower than 16"), and the standing rule is a strict sensor-anchored scale (memory: sensor-limited sharpness). Under that
+rule 18-24 at Not sure is defensible; 16 and 17 at p 0.14 / 0.09 are not (their edges say likely). That is a decision for
+the user, not a measurement.
+
+### 8.4 Candidates that do not explain it
+
+- KAPPA (z 1.94x too large, section 3.2): on 15-21 and 24 z_REF is 114-4304, so the posterior already trusts r2; the
+  correction moves none of them (16 -1.05 to -1.05). It only lowers 13, 22, 23. Burst pair order 0.447 to 0.489; 854
+  pooled AUC -0.001 [-0.002, -0.000], pair accuracy +0.000. Not the cause.
+- Slope source (chain vs own a): 13-24 use their own a (step frame), with z values in the hundreds; the posterior and
+  the z2 term barely depend on a there. The picks replay differences (6 of 229 frames) are slope effects at ISO 6400+,
+  not this burst.
+- ISO 1000-1250 is below the fit rows (ISO >= 1600), but the model's noise input is rb_sn 1.4-3.5, Ln -0.6 to +0.7
+  against lo -0.21 / hi 2.09: 12-14 and 17 are clipped at lo, a noise term of -0.09. Not the cause.
+- fa_tile75 on tiles mixing feather and sky: fa_tile75 orders the burst (0.915) and its absolute level matches the edge
+  width; it is not the pull-down that matters (-0.72 on 16 against -0.88 from lum_r2post and -0.39 from fa_p, while
+  fa_p's low value is the scene effect of 8.2).
+
+### 8.5 Tests of fixes (`notes/eagle/proto/2026-10-17-underrate-eval.py`; 854 set 835 rows, **human** grades, LOBO,
+runtime RAW Box shrink inputs, burst bootstrap 1000, paired against M5 = the shipped form refitted, which reproduces the
+runtime p of the burst exactly; picks: `<scratch>/eagle-noedge/underrate/picks_gate.py`, **human** Pair Rating picks,
+1,108 decided pairs, 21 series, stack bootstrap 2000)
+
+| model | 854 AUC (d vs M5) | 854 pair acc (d) | ISO >= 6400 pair acc (d) | burst pair order | burst p 15..24 |
+|---|---|---|---|---|---|
+| M5 (shipped form) | 0.919 | 0.901 | 0.887 | 0.447 | 0.02 0.14 0.09 0.03 0.13 0.04 0.02 0.86 0.81 0.02 |
+| KAPPA lum | -0.001 [-0.002, -0.000] | +0.000 | -0.002 | 0.489 | 0.02 0.14 0.09 0.03 0.13 0.04 0.02 0.39 0.67 0.02 |
+| lum_r2post missing when z_REF / KAPPA < 5 | +0.000 (0 rows gated) | +0.000 | +0.000 | 0.787 | 0.02 0.14 0.09 0.03 0.13 0.04 0.02 0.39 0.46 0.02 |
+| no lum_r2post | -0.011 [-0.023, -0.001] | -0.005 [-0.038, +0.019] | **-0.046 [-0.066, -0.009]** | 0.979 | 0.04 0.19 0.28 0.06 0.09 0.03 0.03 0.11 0.15 0.05 |
+| edges only (fa_p, fa_tile75, x_E) | -0.021 [-0.037, -0.007] | -0.021 | -0.063 | 0.957 | 0.05 0.31 0.43 0.12 0.16 0.06 0.11 0.29 0.40 0.17 |
+
+- The z_REF gate is free on the 854 set (no row there has z_REF / KAPPA < 5) and fixes the burst's soft frames (13, 14
+  to 0.01), but on the picks it gates 323 of 575 frames and loses 0.045 [-0.089, +0.003] pair accuracy (0.500 to 0.455);
+  limited to Ln <= 1 it still gates 49 frames, -0.010 [-0.023, -0.001]. At ISO 6400+ a low z_REF is noise-limited
+  content, not an empty box. KILLED as a rule on z alone.
+- Dropping lum_r2post orders the burst (0.979) but loses the high-ISO within-burst ranking (-0.046). KILLED.
+- No tested change raises 15-24 above 0.45: the absolute level is held down by fa_p and lum_r2post together (8.2), and
+  by edge widths that are genuinely wider than the 854 sharp median (8.3).
+
+### 8.6 Proposed fix and expected effect
+
+Make the two ratio inputs scene-normalised instead of removing them:
+
+1. RAW Detail: fit the scene slope beta from the bins where blur barely acts (0.025-0.10 cycles per px) and read the blur
+   from the deficit of the fine bins against that extrapolation (prototype `2026-10-17-spectral-slope-blur.py`: per-bin
+   cross power, fit P = A f^-beta exp(-4 pi^2 s^2 f^2)). The runtime already computes all ten bins (`rawfeat.py:189`)
+   and keeps two; storing the other bins is free. Status: the joint (beta, s) fit is weakly identified on synthetic
+   beta 3 data (true s 1.3 reads 0.80) and noisy on real frames (17: beta 1.95, s 1.95 against x_E's 1.47). It needs a
+   constrained form (beta from the two lowest bins only, s from the rest), then a test. Not ready.
+2. Box p: the library's fa_p model weighs es_c50 and es_n50 almost oppositely, so it reads texture-beyond-outline. A
+   reading of outline steepness alone (es_n50, or fa_tile75 already) is scene-invariant; give it the weight. This is a
+   refit of the Fusion with fa_p's role reduced, kill criterion as below.
+3. Expected effect on this burst (derived from 8.1-8.3, not run): 16 and 17 to likely (their edges read like the 854 set's
+   sharp-slight boundary), 15 and 18-24 unsure-to-likely, 12-14 unsure; ranking from 0.45 to about 0.95 (the edge
+   readings' order). It will not make 18-24 "sharp" on the sensor-anchored scale; if the user wants within-burst
+   "sharp", that is the Registered Green Detail / burst term's job (which this replay could not include; note its zone
+   is the AF box of the highest-p frame, here 0022, a sky-dominated box).
+4. Test: same harness (854 LOBO, paired AUC and pair accuracy per ISO band, burst bootstrap) plus the picks (stack
+   bootstrap) plus this burst's pair order. Kill: 854 pooled AUC CI upper < 0, or ISO >= 6400 pair accuracy point
+   < -0.01, or picks CI upper < 0.
+
+Side note on the picks: the single-frame Fusion p is at chance there (0.500), and dropping lum_r2post or gating it makes
+it worse; the high-ISO stacks' ranking rests on lum_r2post more than on the edges.
 
 ## 7. Files
 

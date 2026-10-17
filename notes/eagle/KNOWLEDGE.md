@@ -1209,15 +1209,32 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   small. Pure noise: runtime posterior > -0.30 in 5 %, > -0.75 in 9-10 %.
 - Fine-band G x RB cross on sky weakly positive (whole-box z_B2 +2.5..+4.1 on 4/4 sky boxes, r2 0.69-0.78 near the
   white-cross value log10 5.33 = 0.73); neighbour-photosite noise correlation |rho| <= 0.006 (unresolved). Cause open.
-- Proposal: Content Map (DoG 1.5/6 half px on G1 x G2, tile SNR >= 1, 64 px tiles) + RAW Detail summed over 128 px
-  content tiles; coverage rule notarget when share < 0.15 or content < 4 map tiles. This burst: 0022 0.857 to 0.356
-  (restriction alone), 0023 0.811 to 0.095; rule withholds 0012, 0022, 0023, keeps 0016 (share 0.444). Untested on
-  human sets; evaluation plan in the note (picks non-regression, 854 paired AUC, round-3 low-ISO zones).
+- CORRECTION (same day, **human** labels `notes/2026-10-17-burst-r52-0012-user-labels.md`): 12-14 soft, 15 close to
+  sharp, 16 sharpest, 17 slightly less, 18-24 roughly equal below 16, 22 "quite sharp" on its AF box. The false-sharp
+  premise was wrong; the fault is under-rating. The Content Map coverage rule is withdrawn (withholds 0022 and 5
+  graded-sharp 854 frames; Content Map spike: tiling V1 -0.037 AUC, masked window V4 neutral on 854). On 0022 the RAW
+  Detail is still noise (no fine bin detected); its sharp p is right by chance.
+- Burst ordering vs the user's labels (47 ordered pairs): Fusion p 0.447; fa_p 0.957; fa_tile75 0.915; x_E 0.919;
+  lum_r2post 0.189 (Spearman -0.56, soft-vs-rest AUC 0.00). RAW Edge Width s: 16 1.29, 17 1.47, 18-23 1.8-2.5, 13/14 8 px.
+- Cause 1 (derived, checked numerically): lum_r2post and fa_p are fine-vs-coarse ratios that read the subject's spectrum.
+  Same blur s 1.3 px: lum r2 -0.99 for a beta 2 (texture) scene, -1.55 for beta 3 (outline-dominated); beta 3 at s 0.8
+  reads like beta 2 at s 1.3. This burst: fitted beta 3.35-4.0 (dark smooth bird on sky); es_c50 - es_n50 +0.003..+0.010,
+  so fa_p 0.03-0.12 (854 soft median 0.078, sharp 0.413; fa_p = logistic(-0.766 + 122.1 c50 - 127.6 n50 - 0.819 ob)).
+- Cause 2: on the 854 absolute scale (x_E medians sharp 1.13 px, slight 1.42, soft 1.87; fa_tile75 0.226 / 0.187 /
+  0.144) 16-17 sit between sharp and slight, 18-24 between slight and soft (RF 2x extender at f/5.6, inferred). User
+  labels are within-burst; the standing rule is sensor-anchored: a user decision.
+- Not causes: KAPPA (z_REF 114-4304 on 15-24; 854 -0.001), slope source, ISO below the fit rows (Ln clipped, -0.09).
+- Fix tests (854 LOBO, **human**, paired vs the shipped form refit): no lum_r2post: AUC -0.011 [-0.023, -0.001], ISO >=
+  6400 pair acc -0.046 [-0.066, -0.009], burst order 0.979: KILLED. z_REF/KAPPA < 5 gate: 0 of 835 rows gated (free on
+  854), burst order 0.787, but picks (**human**, 1,108 pairs) 0.500 to 0.455 (-0.045 [-0.089, +0.003]; Ln <= 1 variant
+  -0.010 [-0.023, -0.001]): KILLED. Open: scene-normalised RAW Detail (fit beta on low bins, blur from the fine-bin
+  deficit; prototype `notes/eagle/proto/2026-10-17-spectral-slope-blur.py`, joint fit weakly identified) and a Fusion
+  refit with fa_p's role reduced.
 
 ## 6. Open questions
 
-- Is the round-3 low-ISO false sharp of v1 (section 3) partly flat-area noise ratio (5ac)? Recompute the content-
-  restricted RAW Detail on those 14 zones.
+- Is the round-3 low-ISO false sharp of v1 (section 3) partly flat-area noise ratio or scene slope (5ac)? Textured soft
+  zones (beta near 2) read sharper than outline-dominated sharp ones (beta 3-4) at equal blur: check beta on those 14 zones.
 
 - R5 Mark II sensor physics (sections 4, 5u-5aa): PARKED by the user on 2026-10-15. One-file summary:
   `notes/eagle/R5M2-SENSOR.md`.
