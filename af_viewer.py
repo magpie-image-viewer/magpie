@@ -7194,7 +7194,7 @@ class H(BaseHTTPRequestHandler):
 
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
-        status?k=ID, next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
+        status?k=ID (with gap: the state of the Gap Pairs scores and counts), gapresults (the agreement of the Gap Pairs picks with the model), next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
         lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID (the frame's crop as a 160 px PNG), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
         the rating page holds a file name"""
@@ -7232,6 +7232,12 @@ class H(BaseHTTPRequestHandler):
             )
         if what == 'status':
             return self.json(PAIRS.status(q.get('k', '')))
+        if (
+            what == 'gapresults'
+        ):  # Gap Pairs: the agreement of the user's picks with the model, per burst, overall, by gap band
+            lab = {pair_key(b['files']): b['id'] for b in pair_set()}
+            lab.update({b['key']: b['id'] for b in pair_local()})
+            return self.json(PAIRS.gap_results(lab))
         if what == 'next':
             r = PAIRS.next(q.get('k', ''))
             return self.json(r, 404 if 'error' in r else 200)
@@ -7295,7 +7301,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
         not ratable, or rate it anyway)"""
         n = self.clen(4096)
         if n is None:
@@ -7313,6 +7319,9 @@ class H(BaseHTTPRequestHandler):
                 str(q.get('side')),
                 q.get('ms') if isinstance(q.get('ms'), (int, float)) else 0,
             )
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'gap':  # Gap Pairs on or off for the burst: {k, on}
+            r = PAIRS.set_gap(str(q.get('k')), bool(q.get('on')))
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'undo':
             r = PAIRS.undo(str(q.get('k')))
