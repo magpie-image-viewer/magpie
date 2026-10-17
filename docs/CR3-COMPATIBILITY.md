@@ -143,7 +143,7 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
   - It can loop forever on a box of size 0.
   - `core/lens_fd.focus_mm` still takes the midpoint of an open bracket.
   - Porting the checks from `field/cr3.py` and `field/meta.py` would fix these.
-- Only two bodies with HDR PQ files were available (R5 Mark II and R8). One JPEG-mode (CRAW) R8 file, from the user (2026-09-26, `IMG_1498.CR3`, checked in place in `~/Downloads` through a scratch symlink), passes every check: full-size JPEG, fastmeta identical to exiftool, single AF box on the subject's eye, 0x4058 focus distance, library analysis.
+- Only two bodies with HDR PQ files were available (R5 Mark II and R8). One JPEG-mode (CRAW) R8 sample, from the user (2026-09-26, checked in place through a scratch symlink), passes every check: full-size JPEG, fastmeta identical to exiftool, single AF box on the subject's eye, 0x4058 focus distance, library analysis.
 
 ## R5 Mark II maker-note tags
 

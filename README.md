@@ -128,7 +128,7 @@ Nothing is tied to one machine. Data folders come from environment variables, wh
 | `MAGPIE_DATA` | bulk working data: caches, model files, virtual environments | none |
 | `MAGPIE_BATCHES` | folder of new CR3 batches (read only) | none |
 | `MAGPIE_MODELS` | detector model folder | `$MAGPIE_DATA/_models`, else `<repo>/models` |
-| `MAGPIE_SHARPLIB` | sharplib checkout, library file or build folder; `0` turns it off | `../sharplib` next to this repository |
+| `MAGPIE_SHARPLIB` | sharplib checkout, library file or build folder; `0` is an error (the library is required) | `../sharplib` next to this repository |
 | `MAGPIE_CANON_CRXFAST` | crxfast checkout, library file or build folder (required: CR3 metadata reader and fast decoder of the *RAW* switch); `0` is an error | `../crxfast/build` next to this repository |
 | `MAGPIE_SCRATCH` | scratch folder for temporary output | the system temp folder |
 | `MAGPIE_REPO` | repository root | found from `field/paths.py` |

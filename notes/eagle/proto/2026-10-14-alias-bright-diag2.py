@@ -8,7 +8,7 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, '/home/yaro/personal-repos/r52-viewer/magpie')
+sys.path.insert(0, '<repo>')  # the repository root
 from field import aliasmap, fastframe, rawcrop, rawedge, rawgate  # noqa: E402
 
 path = sys.argv[1]

@@ -35,7 +35,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, REPO)
-DATA = os.environ.get('MAGPIE_DATA', '/home/yaro/personal-repos/r52-viewer/magpie-data')
+from field import paths  # noqa: E402
+
+DATA = str(paths.data(required=True))  # MAGPIE_DATA, no default
 SCR = os.path.join(DATA, '_scratch')
 LOCAL = os.path.join(SCR, 'pairs-hiiso-local4')  # the local export the user rated from
 LINK = os.path.join(SCR, 'hiiso-rank-test', 'cr3link')  # symlinks to the CR3 of the read-only SSD

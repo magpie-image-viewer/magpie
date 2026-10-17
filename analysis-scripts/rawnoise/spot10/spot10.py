@@ -323,7 +323,9 @@ def stage_build(a):
 
     cfg = config.load(os.path.join(HERE, 'round.toml'))
     P = list(csv.DictReader(open(os.path.join(WORK, 'picks.csv'), newline='')))
-    raws = os.environ.get('MAGPIE_NOEDGE_CARD', '/run/media/yaro/EOS_DIGITAL/DCIM/100EOSR5')
+    raws = os.environ.get('MAGPIE_NOEDGE_CARD')  # the card folder of the frames in picks.csv (read only), no default
+    if not raws:
+        sys.exit('set MAGPIE_NOEDGE_CARD to the card folder that holds the frames of picks.csv')
     jobs = []
     for r in P:
         link = os.path.join(LINKS, r['file'])
