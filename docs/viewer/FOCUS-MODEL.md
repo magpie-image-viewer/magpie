@@ -517,7 +517,7 @@ Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width
 
 **Superseded 2026-10-17 (user decision).** The "every single-box value is unchanged bit for bit" rule above gave way to the Target ROI decision: every algorithm works on a box or on a mask, whatever the user provides, not "on AF boxes" or "on subject boxes". A frame with a target (the user's box or mask) is scored on it, and the camera AF box stays beside it as a thin outline. A frame with no target (several AF boxes or scattered AF points, manual focus or no AF data, and no selection) is unrated, and the page asks the user to run subject detection (T); the clustered multi-point AF zone a later session added is removed. `GATE_V` `g15`, `CACHE_V` `c15`.
 
-### Merged model `merged11z`: Region-Balanced Band Ladder *(proposed)*
+### Merged model `merged11z`: Region-Balanced Band Ladder
 
 `MODEL_V` `merged11z` (with `RGD_V` `rgd7` and `BL_V` `rb1`, 2026-10-17, owner decision: replace the lone Band Ladder and ResFiLM by the Region-Balanced reading) makes `bl_x` the mean over the 2 x 2 tiles of 72 plane px of the zone of each tile's octave-log sum (`field/bandladder.py`). The term keeps `W_TERM` 5.27, `TERM_SCALE` 5.0, the clip and the gate unchanged: the burst-relative `bl_rel` cancels the offset of the new scale and the term is about 8 % weaker (spread ratio 0.925). Below the gate (weight 0) `mg_p` is unchanged bit for bit. ResFiLM is retired and removed. Evidence, caveats, the 72 px blind spot and the revert gate are in [ALGORITHMS.md](ALGORITHMS.md), Band Ladder row.
 

@@ -70,7 +70,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 - Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Edge Gated Cross (`MAGPIE_RAW_GATED_CROSS=1`), Occluder Rejection, Part Stage, Blur Meter, AutoSubject, Defocus Cue.
 - Experimental pages: Model Weights and Pair Rating (Settings, Experimental).
-- Some algorithms carry a *(proposed)* label in the algorithm map although they are on; the labels are still to be settled.
+- Names approved 2026-10-18: Burst Registration, Band Ladder (the Region-Balanced reading since rb1), Green Detail, Target ROI. Noise Ceiling stays *(proposed)*: it is under review in the refit.
 
 ## Open and parked
 
