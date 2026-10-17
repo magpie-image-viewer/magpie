@@ -89,27 +89,31 @@ def review_checks(m, d, logits):
     """the end-of-burst review: Manager.review, review_done (ok, skip, flag), the extra pairs, the replay"""
     order = sorted(range(12), key=lambda k: -logits[k])
     b = finish(m, 'rv_ok', logits)
-    r = m.review(b.sid)
+    r = m.review(b.sid, 'bl')
     check(
         'error' not in r
-        and [f['rank'] for f in r['frames']] == list(range(1, 13))
+        and [f['bl'] for f in r['frames']] == list(range(1, 13))
         and [b.fid.index(f['id']) for f in r['frames']] == order
         and r['n'] == 12
         and not r['reviewed'],
         'review: 12 frames, ranks 1 to 12, Band Ladder order',
     )
     check(
-        all(set(f) == {'id', 'rank', 'compared'} for f in r['frames'])
-        and sum(f['compared'] for f in r['frames']) == len({k for c in b.comps for k in c[:2]}),
-        'review: no score in a frame, compared flags the judged frames',
+        all(
+            set(f) == {'id', 'name', 'you', 'bl', 'fu', 'bls', 'fus', 'px', 'lo', 'hi', 'n', 'compared'}
+            for f in r['frames']
+        )
+        and sum(f['compared'] for f in r['frames']) == len({k for c in b.comps for k in c[:2]})
+        and [f['name'] for f in r['frames']] == [b.names[k] for k in order],
+        'review: names, ranks, scores and blur per frame, compared flags the judged frames',
     )
     check('error' in m.review_done(b.sid, 'maybe', []), 'review_done: a bad answer is an error')
     check('error' in m.review_done(b.sid, 'flag', []), 'review_done: flag with no frame is an error')
-    r = m.review_done(b.sid, 'ok', [])
+    r = m.review_done(b.sid, 'ok', [], 'bl')
     row = [x for x in m._read() if x['burst'] == 'rv_ok'][-1]
     check(
         row['pick'] == row['mode'] == pairs.REVIEW
-        and row['note'] == 'ok=1'
+        and row['note'] == 'ok=1;by=bl'
         and row['a'] == names_of(b, order)
         and row['b'] == ''
         and r.get('extra') == 0
@@ -122,16 +126,16 @@ def review_checks(m, d, logits):
     check(m.judged('rv_ok') == 6 and b.gap_stats()[0] == 6, 'the review row is no judgement')
     check(len(m.gap_results({'rv_ok': 'X'})['bursts'][0]['picks']) == 6, 'gap_results ignores the review row')
     b = finish(m, 'rv_skip', logits)
-    m.review_done(b.sid, 'skip', [])
+    m.review_done(b.sid, 'skip', [], 'bl')
     row = [x for x in m._read() if x['burst'] == 'rv_skip'][-1]
-    check(row['pick'] == pairs.REVIEW and row['note'] == 'ok=' and b.reviewed, 'review skip: a row with ok blank')
+    check(row['pick'] == pairs.REVIEW and row['note'] == 'ok=;by=bl' and b.reviewed, 'review skip: a row with ok blank')
     # flag: rank 3 and rank 6 out of place; the neighbours' pairs, the settled ones skipped
     b = finish(m, 'rv_flag', logits)
     ids = [b.fid[k] for k in order]
-    r = m.review_done(b.sid, 'flag', [ids[2], ids[5]])
+    r = m.review_done(b.sid, 'flag', [ids[2], ids[5]], 'bl')
     row = [x for x in m._read() if x['burst'] == 'rv_flag'][-1]
     check(
-        row['note'] == 'ok=0'
+        row['note'] == 'ok=0;by=bl'
         and row['a'] == names_of(b, order)
         and row['b'] == names_of(b, [order[2], order[5]])
         and not b.reviewed,
@@ -156,11 +160,11 @@ def review_checks(m, d, logits):
     )
     check(not b.reviewed and b.gap_view()['extra'] is True, 'after the extra pairs the review is open again')
     check(b.gap_stop() == 'cap', 'the burst stays finished')
-    m.review_done(b.sid, 'ok', [])
+    m.review_done(b.sid, 'ok', [], 'bl')
     check(b.reviewed and b.rev_rows == 2, 'the second review is stored')
     # undo of an answer clears the reviewed state and asks the sixth pair again
     b = finish(m, 'rv_undo', logits)
-    m.review_done(b.sid, 'ok', [])
+    m.review_done(b.sid, 'ok', [], 'bl')
     m.undo(b.sid)
     check(
         not b.reviewed and b.gap_stats()[0] == 5 and b.pending is not None, 'undo after a review: the sixth pair again'
@@ -184,7 +188,7 @@ def review_checks(m, d, logits):
         answer(m, b, 'agree')
     check(b.gap_stats()[0] == 6 and b.gap_stop() == 'cap', 'after undoing past the review state the 6 are asked again')
     b = finish(m, 'rv_xrole', logits)
-    m.review_done(b.sid, 'flag', [b.fid[order[5]]])
+    m.review_done(b.sid, 'flag', [b.fid[order[5]]], 'bl')
     while b.pending is not None:
         answer(m, b, 'agree')
     m.undo(b.sid)
@@ -192,7 +196,7 @@ def review_checks(m, d, logits):
     answer(m, b, 'agree')
     # undo among the extra pairs keeps the queued ones: both extras of two marks are asked, the verdict stays hidden
     b = finish(m, 'rv_two', logits)
-    r = m.review_done(b.sid, 'flag', [b.fid[order[2]], b.fid[order[8]]])
+    r = m.review_done(b.sid, 'flag', [b.fid[order[2]], b.fid[order[8]]], 'bl')
     n_x = r['extra']
     check(n_x >= 2, f'two marks: {n_x} extra pairs queued')
     live = m.status(b.sid)['gap']
@@ -245,6 +249,79 @@ def review_checks(m, d, logits):
         got = [e['role'] for _c, e in c.gaplog]
         check(got[: len(want)] == want, f'replay {key}: the roles come back from the note column ({got})')
     check(m2.judged('rv_flag') == 9, 'replay: judged counts the 9 gap rows, not the review rows')
+
+
+def review_basis_checks(m, d, logits):
+    """the review's sort bases and ranks, the by= note, a classic burst's extra pairs, an old row without by"""
+    b = finish(m, 'rv_by', logits)
+    cnt = b.counts()
+    r = m.review(b.sid)  # your fit: the default basis
+    fr = r['frames']
+    placed = [f for f in fr if f['you'] is not None]
+    check(
+        r['by'] == 'you'
+        and r['nyou'] == len(placed)
+        and [f['you'] for f in placed] == list(range(1, len(placed) + 1))
+        and [f['you'] for f in fr[: len(placed)]] == [f['you'] for f in placed]
+        and all(cnt[b.fid.index(f['id'])] > 0 for f in placed)
+        and all(f['you'] is None for f in fr if cnt[b.fid.index(f['id'])] == 0),
+        f'review by you: placed frames first, ranked 1 to {len(placed)}; unjudged frames not placed',
+    )
+    check(
+        all(f['px'] is None and f['lo'] is None and f['hi'] is None for f in fr) and not r['scale'],
+        'review: no blur in px while the anchors do not fix the scale',
+    )
+    rb, rf = m.review(b.sid, 'bl'), m.review(b.sid, 'fu')
+    ranks = lambda x: {f['id']: (f['you'], f['bl'], f['fu']) for f in x['frames']}  # noqa: E731
+    check(
+        [f['bl'] for f in rb['frames']] == list(range(1, 13))
+        and [f['fu'] for f in rf['frames']] == list(range(1, 13))
+        and [f['id'] for f in rf['frames']] == [f['id'] for f in rb['frames']][::-1]
+        and ranks(r) == ranks(rb) == ranks(rf),
+        'review: the sort basis reorders the grid, the ranks stay the same (Fusion is the reverse of Band Ladder here)',
+    )
+    check('error' in m.review(b.sid, 'zz'), 'review: a bad sort basis is an error')
+    m.review_done(b.sid, 'ok', [], 'fu')
+    row = [x for x in m._read() if x['burst'] == 'rv_by'][-1]
+    check(
+        row['note'] == 'ok=1;by=fu' and row['a'] == names_of(b, b.review_shown('fu')),
+        f'review row: ok=1;by=fu, the order shown in column a ({row["note"]})',
+    )
+    check(
+        m.judged('rv_by') == 6 and len(m.gap_results({'rv_by': 'X'})['bursts'][0]['picks']) == 6,
+        'by= rows are no judgement',
+    )
+    # an old row (no by) is read: ok=0 leaves the burst open
+    m._append(
+        dict(burst='rv_old', a='f00.CR3', pick=pairs.REVIEW, mode=pairs.REVIEW, note='ok=0', pipeline=pairs.VERSION)
+    )
+    c = pairs.Burst('rv_old', 'rv_old', [f'f{i:02d}.CR3' for i in range(12)])
+    c.items = list(c.names) + [f'anchor:{x:g}' for x in c.ladder]
+    m._replay(c)
+    check(c.rev_rows == 1 and not c.reviewed, 'replay: an old review row (ok=0, no by) is read')
+    # a long burst: an even sample of your order, the first and the last frame included
+    b = make(m, 'rv_long', list(np.linspace(-6, 6, 20)), 20)
+    m.set_gap(b.sid, True)
+    while b.pending is not None:
+        answer(m, b, 'agree')
+    sh = b.review_shown('bl')
+    check(len(sh) == pairs.REVIEW_MAX and sh[0] == 19 and sh[-1] == 0, f'review: 20 frames show {len(sh)}')
+    # a classic burst (Gap Pairs off): the marked frames still get their neighbours' pairs, rows noted review, no gap columns
+    b = finish(m, 'rv_cls', logits)
+    b.gap_on = False
+    order = b.review_shown('bl')
+    r = m.review_done(b.sid, 'flag', [b.fid[order[5]]], 'bl')
+    check(r['extra'] >= 1 and b.pending is not None, f'classic review flag: {r["extra"]} extra pairs asked')
+    for _ in range(
+        r['extra']
+    ):  # this synthetic burst has no calibration: the classic pairs that follow are not checked
+        m.pick(b.sid, b.pending['token'], 'L')
+    rows = [x for x in m._read() if x['burst'] == 'rv_cls' and x['pick'] in ('L', 'R', 'T')][6 : 6 + r['extra']]
+    check(
+        len(rows) == r['extra'] and all(x['note'] == 'review' and x['mode'] == '' for x in rows),
+        'classic review pairs: note review, no gap columns',
+    )
+    check(b.rev_extra is None, 'classic review pairs: the extra list is used up')
 
 
 def main():
@@ -398,6 +475,7 @@ def main():
         check(sum(b['decided'] for b in res['bands']) == o['decided'], 'bands cover the decided answers')
         check(res['bursts'][0]['label'] == 'A', 'burst labels')
         review_checks(m, d, logits)
+        review_basis_checks(m, d, logits)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
     return 1 if FAIL else 0
 
