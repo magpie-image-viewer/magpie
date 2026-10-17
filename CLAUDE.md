@@ -25,7 +25,7 @@ The tools work for any subject, not only birds.
 | `core/` | Research toolchain. Standalone: it imports nothing from `field/` or the viewer, and the runtime imports nothing from it. |
 | `analysis-scripts/` | Research scripts. Shared modules in `analysis-scripts/fieldlib/`. |
 | `analysis-scripts/testsets/` | Shared noise-band frames (`noise_bands.json`, loader `fieldlib/testsets.py`) and `rawview/compare_crops.py`, a side-by-side crop tool. Benchmark on these frames; see its `README.md`. |
-| `docs/` | User-facing documentation only. Start with `docs/getting-started/` and `docs/viewer/README.md`. |
+| `docs/` | User-facing documentation only. Start with `docs/getting-started/` and `docs/viewer/README.md`. `docs/RULES.md` is the rule set, `docs/STATUS.md` the current state. |
 | `notes/` | Working notes: research reports, validations, handoffs, design plans and ideas to explore later. New agent or session notes go here, not in `docs/`. |
 | `field/_viewer/` | The viewer's state: caches, settings, the ratings file, the log. Local to each user and ignored by git. |
 
@@ -52,19 +52,12 @@ Build the optional kernels with `cmake -S field/native -B field/native/build -DC
 
 ## Rules
 
-These are hard rules. Do not break them to make a task easier.
+The rules are in [docs/RULES.md](docs/RULES.md); read them before you change anything. Where things stand today is in [docs/STATUS.md](docs/STATUS.md). The most critical ones:
 
-1. **CR3 files are read only.** No code, test or script may write, rename, move, touch, copy or delete a raw file, or anything else under a browsed root. If a test needs a changed file, work on a copy in scratch storage outside the repository.
-2. **No bulk output in the repository.** `af_field.py --out`, large caches, model files and virtual environments go to `$MAGPIE_DATA` or `<scratch>`, not into the tree.
-3. **No absolute paths in tracked files.** Use `field/paths.py` and its environment variables (`MAGPIE_RAWS`, `MAGPIE_DATA`, `MAGPIE_BATCHES`, `MAGPIE_SHARPLIB`, `MAGPIE_SCRATCH`, `MAGPIE_MODELS`), paths relative to the repository, or placeholders such as `<repo>` and `<scratch>` in documentation. Never commit personal data: camera or lens serial numbers, owner names, GPS positions, e-mail addresses.
-4. **The ratings file stays local.** `field/_viewer/ratings_user.csv` holds one person's ratings. Do not commit it, and do not read or rewrite someone's ratings file in a test. Tests use `--ratings` with a scratch file, or `--state-dir`.
-5. **Agent ratings are not human ground truth.** Some research data sets were rated by Claude agents acting as blind raters. Label them as agent ratings. Never present them as human ratings.
-6. **Cross-platform.** The runtime must work on Linux and Windows (and should work on macOS). C code must build with GCC, Clang and MSVC. Use `pathlib` or `os.path`, not hard-coded separators. Nothing may require one GPU vendor: every GPU path has a CPU fallback.
-7. **No scipy, no scikit-learn.** Use numpy. New dependencies need a good reason and a license compatible with GPL-3.0-or-later.
-8. **Keep runtime and research apart.** `af_viewer.py`, `af_field.py`, `field/` and `viewer/` never import from `core/`, `analysis-scripts/` or `tools/`. `python tools/check_imports.py` must print `OK`.
-9. **Numeric changes are deliberate.** A change that alters focus values, levels or detector output must bump `CACHE_V` or `MODEL_V` as described in `docs/viewer/DEVELOPMENT.md`, and say so in the commit message. The C kernels must stay bit-identical to numpy: keep `-ffp-contract=off` (GCC, Clang) and `/fp:precise` (MSVC).
-10. **Do not disturb a running viewer.** Test on another port with `--host 127.0.0.1` and a scratch `--state-dir`. Start test viewers with `--owner agent` (or `agent:<session>`); stop them with `python tools/viewers.py stop --owner agent` or by their PID. Never use `pkill -f`.
-11. **Keep the algorithm map current.** A change that adds, removes, renames, rewires, enables or disables an algorithm updates `docs/viewer/ALGORITHMS.md` in the same change: its glossary row, the diagrams and the switches table. New algorithms get a two-word name there, marked *(proposed)* until approved.
+- CR3 files, cards and every browsed root are read only.
+- Never read or write the viewer state (`field/_viewer/`) or a ratings file; tests use a scratch `--state-dir` and `--ratings`.
+- No absolute paths and no personal data in tracked files.
+- `python tools/check_imports.py` must print `OK`.
 
 ## Testing
 
@@ -85,7 +78,7 @@ The full list is in `docs/getting-started/CONFIGURATION.md`. The most common:
 | `MAGPIE_RAWS` | Root folder of the CR3 raws (read only). Layout: `shoots/<shoot>/` (park1, park30sep, cam0929-card1, stack0929), `testsets/`, `body-samples/`; `park1-work/`, `park1-blindkey/` and `checkpoints/` stay at the root. |
 | `MAGPIE_DATA` | Bulk data: models, caches, virtual environments. |
 | `MAGPIE_MODELS` | Detector model folder (default `$MAGPIE_DATA/_models`, else `<repo>/models`). |
-| `MAGPIE_SHARPLIB` | sharplib checkout, build folder or library file; `0` turns it off. |
+| `MAGPIE_SHARPLIB` | sharplib checkout, build folder or library file; `0` is an error (the library is required). |
 | `MAGPIE_SCRATCH` | Scratch folder (default: the system temp folder). |
 | `MAGPIE_DETECTOR`, `MAGPIE_DET_MODE` | Detector on or off; `fast` or `exact`. |
 | `MAGPIE_BOX_BACKEND` | `auto` or `cpp` (both mean the C++ library; `python` and `numpy` are removed and give a warning and `cpp`). |
