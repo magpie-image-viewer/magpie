@@ -66,16 +66,18 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr6-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr7-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
 SAME_CROPS = (
     'pr5-png',
     'pr6-png',
-)  # versions with the same crops and anchors (pr6 changes the fit and the stop only): their anchor picks are the burst's own anchors
+    'pr7-png',
+)  # versions with the same crops and anchors (pr6 changes the fit and the stop only; pr7 registers drifted frames too, so a burst with such frames may take another base frame and anchors): their anchor picks are the burst's own anchors
 TRUSTED = (
     'pr3-png',
     'pr4-png',
     'pr5-png',
     'pr6-png',
+    'pr7-png',
 )  # the versions whose picks the fit uses; pr2-png (per-crop stretch) is not trusted. The picks of the older ones join the fit through their own anchor items (see Manager._replay)
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
 PAD_R = 24  # margin around the crop of a frame's decoded window, sensor px (the anchors' blur and the machine reading need it)
@@ -140,6 +142,13 @@ REFIT_EVERY = 5
 SHRINK_J, SHRINK_K = 2, 0.5  # a trous levels and strength of the shared Wiener shrink
 SHRINK_MIN_R = 0.02  # no shrink below this relative noise
 CHROMA_MIN_R = 0.06  # the View Pass chroma step on the crops from this relative noise (about ISO 8000 at mid grey)
+WIDE = 1280  # side of the coarse search window of a frame the fine search does not take, sensor px (the template plus 460 px each way)
+WIDE_SIGMA = 4.0  # low-pass of the coarse search, plane px
+WIDE_DEC = (
+    4  # decimation of the coarse planes after the low-pass, plane px (the coarse hit is good to about 4 sensor px)
+)
+WIDE_NCC = 0.75  # the coarse match is taken at this correlation (blurred frames: the fine score needs detail), when not on the search border
+REFINE = 488  # side of the window the coarse hit is refined in, sensor px (the template plus 64 px each way: the low-passed peak of a blurred frame is flat, the coarse hit is off by up to 30 px)
 SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling its noise allows (see match_part)
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
@@ -376,6 +385,20 @@ def match_part(T, B, nT, nB, sigma=2.0):
     ncc = float(M[iy, ix])
     edge = iy in (0, M.shape[0] - 1) or ix in (0, M.shape[1] - 1)
     return dict(iy=int(iy), ix=int(ix), ncc=ncc, ceil=ceil, score=ncc / ceil if ceil > 0 else 0.0, edge=bool(edge))
+
+
+def wide_match(T, B, sigma=WIDE_SIGMA, dec=WIDE_DEC):
+    """the coarse form of match_part, for a frame that moved far. T, B: G1 planes (template and search plane, DN). Both are
+    low-passed (sigma plane px), decimated by dec and matched by zero-mean normalised correlation, so a wide search plane
+    costs about what a narrow one does at full resolution. Registration needs the location only, so a blurred frame is judged
+    by the correlation alone (no noise ceiling).
+    -> dict(iy, ix, ncc, edge): (iy, ix) the top-left of the match in B (plane px, multiples of dec), edge: the best match is at
+    the border of the search"""
+    A, Bl = _lp0(T, sigma)[::dec, ::dec], _lp0(B, sigma)[::dec, ::dec]
+    M = ncc_map(A, Bl)
+    iy, ix = np.unravel_index(np.argmax(M), M.shape)
+    edge = iy in (0, M.shape[0] - 1) or ix in (0, M.shape[1] - 1)
+    return dict(iy=int(iy) * dec, ix=int(ix) * dec, ncc=float(M[iy, ix]), edge=bool(edge))
 
 
 def _lp0(P, sigma=2.0):
@@ -1324,7 +1347,38 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=F
                 best = m
             if good and m['score'] >= 0.9:
                 break
-        why[k] = f"ncc {best['ncc']:.2f} score {best['score']:.2f}" + (' edge' if best['edge'] else '')
+        if not best['good']:
+            # the frame drifted beyond the fine window (an AF pulse moves the framing by hundreds of px) or is too blurred for
+            # the noise-ceiling score: the coarse search over a WIDE window, then the fine match around its hit
+            wide = None
+            for hc in centres:
+                wx, wy = _origin(hc[0], hc[1], inf['crop'], WIDE)
+                _win, pl, g1 = decode(k, wx, wy, WIDE)
+                w = wide_match(T, pl['G1'])
+                w['pos'] = (wy + g1[0] + 2 * w['iy'], wx + g1[1] + 2 * w['ix'])
+                if wide is None or (not w['edge'], w['ncc']) > (not wide['edge'], wide['ncc']):
+                    wide = w
+            if wide['edge'] or wide['ncc'] < WIDE_NCC:
+                why[k] = f"wide ncc {wide['ncc']:.2f}" + (' edge' if wide['edge'] else '') + '; '
+            else:
+                ty, tx = wide['pos']  # the template's top-left in this frame, sensor px
+                wx, wy = _origin(tx + TMPL / 2, ty + TMPL / 2, inf['crop'], REFINE)
+                win, pl, g1 = decode(k, wx, wy, REFINE)
+                m = match_part(T, pl['G1'], noise[ref], noise[k], sigma=WIDE_SIGMA)
+                m['pos'] = (wy + g1[0] + 2 * m['iy'], wx + g1[1] + 2 * m['ix'])
+                m['win'] = (win, pl, wx, wy)
+                m['good'] = not m['edge']
+                m['wide'] = wide['ncc']
+                if m['good']:
+                    best = m
+                else:
+                    why[k] = f"wide ncc {wide['ncc']:.2f}, refine on the border; "
+        why[k] = (
+            why[k]
+            + f"ncc {best['ncc']:.2f} score {best['score']:.2f}"
+            + (' edge' if best['edge'] else '')
+            + (f" wide {best['wide']:.2f}" if 'wide' in best else '')
+        )
         if not best['good']:
             continue
         dy, dx = best['pos'][0] - tref[0], best['pos'][1] - tref[1]
@@ -1759,7 +1813,7 @@ class Manager:
     def _replay(self, b):
         """the burst's judgements from picks.csv, then the streak of the burst stop is rebuilt. Which rows count:
         - the same crop and the same part as the burst now has (the content gate may have moved the part: then none count);
-        - the pipeline version in TRUSTED. pr2-png is out (a per-crop stretch). pr5-png and pr6-png rows join as they are.
+        - the pipeline version in TRUSTED. pr2-png is out (a per-crop stretch). pr5-png, pr6-png and pr7-png rows join as they are.
         - pr3-png and pr4-png rows (same crops, anchors built on another base frame, no exposure gain, white top-up noise)
           keep their frame-against-frame picks as they are (a frame is one strength in the fit, whichever version judged
           it), and their anchors become legacy anchor items 'anchor:<D>@legacy' of their own: known D, their own strengths,
