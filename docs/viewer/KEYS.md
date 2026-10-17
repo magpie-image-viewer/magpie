@@ -129,7 +129,8 @@ Opened from Settings, Experimental, *Pair Rating · page*.
 | M, then 1 or 2 (or the arrows) | Mark the left or right frame of the pair as motion blur; the same again takes the mark off. No judgement is stored; M or Esc cancels. |
 | + , - | Zoom both crops in or out (1x to 3x, steps of 0.25; the *Zoom* slider in the top bar does the same). |
 | S | Show or hide the strip of the burst's frames (sharpest in the middle, with the fit and algorithm bars). |
-| G | Gap pairs on or off (default on): rate a burst with only the 3 to 6 pairs Band Ladder separates most. The *Rate fully* button (no hotkey) leaves it for the open burst. |
+| G | Gap pairs on or off (default on): rate a burst with exactly 6 judgements, ordered by Band Ladder: 3 range pairs that check the whole order (sharpest against softest, sharpest against the middle, the middle against the softest) and 3 close pairs among the sharpest frames that decide the keeper (1 against 2, 2 against 3, 1 against 3). The burst is then not fully rated: the answers are human pairs plus a check of Band Ladder's coarse order. The *Rate fully* button (no hotkey) leaves it for the open burst; once a burst has classic judgements, G cannot turn Gap pairs on again for it (*Rerate* starts the burst afresh). |
+| V | Review of a finished gap burst: its crops in Band Ladder order, sharpest first. In the review: click a crop = out of place, Space = enlarge the crop under the mouse (again: shrink), Enter = order looks right (marked crops: ask the pairs next to them first), Esc = skip (on a review you opened yourself with V, Esc only closes it and stores no row). It opens by itself when the 6 judgements end. |
 | R | Show or hide the fit table (with Gap pairs, the agreement with Band Ladder and the Fusion Score). |
 | N | Show or hide the file names in the fit table. |
 | E | Download the fit as CSV. |

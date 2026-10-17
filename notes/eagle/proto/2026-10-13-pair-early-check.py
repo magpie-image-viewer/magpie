@@ -33,6 +33,8 @@ def load_picks(path):
     kept = defaultdict(list)
     excluded = Counter()
     for r in rows:
+        if r['pick'] == 'review':  # the Gap Pairs review row is no judgement
+            continue
         if r['pipeline'] == 'pr2-png':  # the per-crop stretch bug: excluded, counted
             excluded['pr2-png'] += 1
             continue

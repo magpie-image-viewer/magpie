@@ -29,7 +29,7 @@ def pick_rows(path):
     live = {}  # burst -> list of row dicts, in order
     with open(path, newline='', encoding='utf-8') as f:
         for r in csv.DictReader(f):
-            if r['pick'] in ('unratable', 'ratable', 'motion'):
+            if r['pick'] in ('unratable', 'ratable', 'motion', 'review'):
                 continue
             seq = live.setdefault(r['burst'], [])
             if r['pick'] == 'undo':

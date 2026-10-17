@@ -144,6 +144,8 @@ SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling 
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
+REVIEW = 'review'  # a row of picks.csv (pick and mode column) that records the end-of-burst review of a Gap Pairs burst: column a the frames' file names in Band Ladder order, sharpest first, column b the frames marked out of place, note 'ok=1' (order looks right), 'ok=' (review skipped) or 'ok=0' (frames marked: extra pairs follow). The row is no judgement
+REVIEW_MAX = 12  # frames the review shows at most (a longer burst shows an even sample of its Band Ladder order)
 RERATE = 'rerate'  # a row of picks.csv that restarts a burst: every judgement row of the burst before it is superseded (kept in the file, ignored by replay and by judged()); motion marks stay
 MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
 TOP_FILE = 'top_round.json'  # in a local export's burst folder: {"frames": [k, ...]}, frame indices; a round of direct frame against frame pairs
@@ -173,8 +175,22 @@ PICK_COLS = (
     'fu_agree',
 )  # the last eleven are Gap Pairs' (Manager.pick): mode 'gapbl'; then per model (bl_ Band Ladder, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
 GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Band Ladder gap of the two frames (Gap Pairs)
-GAP_CAP = 6  # most decisions Gap Pairs asks of a burst before it offers the classic flow
-GAP_RUN = 3  # agreements in a row, with no disagreement so far, that end the Gap Pairs of a burst
+GAP_RANGE = 3  # of the GAP_CAP judgements the first ones are the range pairs (best against worst, best against median, median against worst); the rest are sharp-end pairs
+GAP_ROLES = (
+    'range',
+    'sharp',
+    'review',
+)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames)
+SHARP_PAIRS = (
+    (0, 1),
+    (1, 2),
+    (0, 2),
+    (0, 3),
+    (1, 3),
+    (2, 3),
+    (0, 4),
+)  # the sharp-end pairs by Band Ladder rank (0 the sharpest), asked in this order; one the answers already imply is replaced by the next
+GAP_CAP = 6  # judgements Gap Pairs asks of every burst: GAP_RANGE range pairs that check the whole Band Ladder order, then close pairs among the sharpest frames that decide the keeper (note column of the row: 'range' or 'sharp'); a cannot-tell counts as one; no early stop
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
 
@@ -655,6 +671,9 @@ class Burst:
             False  # the burst is rated by Gap Pairs (the pairs of the largest model gap, the model's side hidden)
         )
         self.gaplog = []  # per Gap Pairs judgement still in force: (index into comps, dict(i, j, pick, gap, choice, agree))
+        self.rev_rows = 0  # review rows in force (after the last rerate)
+        self.rev_extra = None  # the pairs still to ask next to the frames marked out of place in the review ((i, j) list), None outside that phase
+        self.reviewed = False  # the review was answered (Enter or Esc) and no judgement came after it
 
     def set_ladder(self, ladder):
         """the anchors of the burst: items nf .. nf + len(ladder) - 1 with these disc diameters"""
@@ -694,11 +713,12 @@ class Burst:
         fr = self.scores['frames']
         return [fr[k].get(col) if k < len(fr) and self.ok[k] else None for k in range(self.nf)]
 
-    def gap_info(self, i, j):
+    def gap_info(self, i, j, role=''):
         """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Band Ladder score of the left and of the
-        right frame and the lead of the sharper one, fa, fb the Fusion logits (None for a missing one) -> dict"""
+        right frame and the lead of the sharper one, fa, fb the Fusion logits (None for a missing one), role the pair's role ('range', 'sharp'
+        or 'review', stored in the note column) -> dict"""
         bl, fu = self.gap_scores(), self.gap_scores('logit_crop')
-        return dict(la=bl[i], lb=bl[j], gap=abs(bl[i] - bl[j]), fa=fu[i], fb=fu[j])
+        return dict(la=bl[i], lb=bl[j], gap=abs(bl[i] - bl[j]), fa=fu[i], fb=fu[j], role=role)
 
     def gap_ready(self):
         """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score, and no judgement but Gap
@@ -720,12 +740,11 @@ class Burst:
         return len(ag), ag.count(1), ag.count(0), ag.count(None), run
 
     def gap_stop(self):
-        """why Gap Pairs of this burst ends: 'agree' (GAP_RUN agreements in a row and no disagreement), 'cap' (GAP_CAP
-        judgements), else '' -> str"""
-        n, _a, dis, _t, run = self.gap_stats()
-        if dis == 0 and run >= GAP_RUN:
-            return 'agree'
-        return 'cap' if n >= GAP_CAP else ''
+        """why Gap Pairs of this burst ends: 'cap' (GAP_CAP judgements), 'out' (fewer than GAP_CAP, and no pair is left that no
+        answer settles), else '' -> str"""
+        if self.gap_stats()[0] >= GAP_CAP:
+            return 'cap'
+        return 'out' if self.gap_next() is None else ''
 
     def gap_known(self):
         """matrix [w, l]: frame w is known sharper than frame l, by a judgement or by transitivity (the closure of the
@@ -741,26 +760,68 @@ class Burst:
         return r
 
     def gap_next(self):
-        """the next pair of Gap Pairs (i, j, gap), i the frame the model scores sharper, gap its score lead; None when no
-        pair is left. The frames are ordered by the Band Ladder score (gap_scores). First best against worst, best against median, median
-        against worst; then the pairs by descending gap. A pair is skipped when it has a judgement or the judgements
-        imply it (gap_known)"""
+        """the next pair of Gap Pairs (i, j, gap, role), i the frame the model scores sharper, gap its score lead, role
+        'range' or 'sharp'; None when no pair is left. The frames are ordered by the Band Ladder score (gap_scores). The
+        first GAP_RANGE judgements are the range pairs, which check the whole order: best against worst, best against the
+        median, median against worst, each replaced by the pair of the next largest gap when it is settled. The rest are the
+        sharp-end pairs, which decide the keeper, taken from SHARP_PAIRS (rank pairs, rank 1 the sharpest). A pair is
+        skipped when it has a judgement or the judgements imply it (gap_known); with the list used up, the pair of the
+        largest gap left is asked"""
         lg = self.gap_scores()
         ids = sorted((k for k in range(self.nf) if lg[k] is not None), key=lambda k: -lg[k])
-        if len(ids) < 2:
+        m = len(ids)
+        if m < 2:
             return None
         known = self.gap_known()
-        m = len(ids)
-        seeds = [(ids[0], ids[-1]), (ids[0], ids[m // 2]), (ids[m // 2], ids[-1])]
+
+        def free(i, j):
+            return i != j and not known[i, j] and not known[j, i] and not self.pair_n.get((min(i, j), max(i, j)), 0)
+
         rest = sorted(((i, j) for a, i in enumerate(ids) for j in ids[a + 1 :]), key=lambda p: lg[p[1]] - lg[p[0]])
-        for i, j in seeds + rest:
-            if i != j and not known[i, j] and not known[j, i] and not self.pair_n.get((min(i, j), max(i, j)), 0):
-                return i, j, lg[i] - lg[j]
+        rest = [(i, j) for i, j in rest if free(i, j)]
+        if len(self.gaplog) < GAP_RANGE:
+            seeds = [(ids[0], ids[-1]), (ids[0], ids[m // 2]), (ids[m // 2], ids[-1])]
+            for i, j in seeds + rest:
+                if free(i, j):
+                    return i, j, lg[i] - lg[j], 'range'
+            return None
+        for a, b in SHARP_PAIRS:
+            if b < m and free(ids[a], ids[b]):
+                i, j = ids[a], ids[b]
+                return i, j, lg[i] - lg[j], 'sharp'
+        if rest:
+            i, j = rest[0]
+            return i, j, lg[i] - lg[j], 'sharp'
         return None
+
+    def review_order(self):
+        """the frames (indices) with a Band Ladder score, sharpest first: the order the end-of-burst review shows -> list"""
+        lg = self.gap_scores()
+        return sorted((k for k in range(self.nf) if lg[k] is not None), key=lambda k: -lg[k])
+
+    def review_pairs(self, flagged):
+        """the extra Gap Pairs for the frames marked out of place in the review: each marked frame against the frame one
+        rank above and the frame one rank below it in the Band Ladder order (the marked frames in rank order), a pair
+        skipped when it has a judgement or the judgements imply it (gap_known) -> list of (neighbour, marked frame)"""
+        order = self.review_order()
+        pos = {k: r for r, k in enumerate(order)}
+        known = self.gap_known()
+        out, seen = [], set()
+        for f in sorted((k for k in flagged if k in pos), key=pos.get):
+            for r in (pos[f] - 1, pos[f] + 1):
+                if not 0 <= r < len(order):
+                    continue
+                g = order[r]
+                key = (min(f, g), max(f, g))
+                if key in seen or known[f, g] or known[g, f] or self.pair_n.get(key, 0):
+                    continue
+                seen.add(key)
+                out.append((g, f))
+        return out
 
     def gap_view(self):
         """the Gap Pairs part of the status: state and progress of the scores, available, on, the counts, the stop reason,
-        the estimated number of judgements (GAP_RUN while no disagreement, else GAP_CAP) -> dict"""
+        the number of judgements the burst gets (est, GAP_CAP) -> dict"""
         n, ag, dis, tie, run = self.gap_stats()
         out = dict(
             state=self.score_state,
@@ -775,7 +836,12 @@ class Burst:
             rated=len(self.comps) > len(self.gaplog),
         )
         if self.gap_on:
-            out.update(stop=self.gap_stop(), est=max(GAP_RUN if dis == 0 else GAP_CAP, n + 1))
+            out.update(
+                stop=self.gap_stop(),
+                est=GAP_CAP,
+                extra=self.rev_extra is not None and not self.reviewed,
+                reviewed=self.reviewed,
+            )
         return out
 
     @property
@@ -1493,7 +1559,7 @@ class Manager:
         n = 0
         with self.lock:
             for r in self.rows:
-                if r.get('burst') != key or r.get('pick') in MARKS or r.get('pick') == MOTION:
+                if r.get('burst') != key or r.get('pick') in MARKS or r.get('pick') in (MOTION, REVIEW):
                     continue
                 if r.get('pick') == RERATE:  # the judgements before a restart are superseded
                     n = 0
@@ -1518,7 +1584,7 @@ class Manager:
             rows = list(self.rows)
         for r in rows:
             k = r.get('burst')
-            if r.get('pick') in MARKS or r.get('pick') == MOTION or not k:
+            if r.get('pick') in MARKS or r.get('pick') in (MOTION, REVIEW) or not k:
                 continue
             seq = per.setdefault(k, [])
             if r['pick'] == RERATE:
@@ -1709,6 +1775,13 @@ class Manager:
             if r.get('burst') != b.key or r.get('pick') in MARKS or r.get('pick') == RERATE:
                 continue
             if (
+                r['pick'] == REVIEW
+            ):  # the review of the burst: no judgement; its rows after the last rerate stop the burst's own pairs
+                if n > last_re:
+                    b.rev_rows += 1
+                    b.reviewed = r.get('note') != 'ok=0'
+                continue
+            if (
                 r['pick'] == MOTION
             ):  # a frame's motion mark, kept whatever the pipeline version: the last row of a frame wins
                 if r.get('a') in b.names:
@@ -1727,6 +1800,7 @@ class Manager:
                 ia, ib = (self._item(b, idx, r[c], ver) for c in ('a', 'b'))
                 ok = ia is not None and ib is not None
             seq.append(ok)
+            b.reviewed = False
             if ok:
                 self._add(b, ia, ib, r["pick"], r.get("note") == TOP_NOTE, self._gap_of(r))
 
@@ -1768,6 +1842,7 @@ class Manager:
             out[name + 'gap'] = num(r.get(pre + 'gap'))
             out[name + 'choice'] = r.get(pre + 'choice', '')
             out[name + 'agree'] = int(ag) if ag in ('0', '1') else None
+        out['role'] = r.get('note', '') if r.get('note', '') in GAP_ROLES else ''
         return out
 
     def _add(self, b, i, j, pick, top=False, gap=None):
@@ -1828,16 +1903,31 @@ class Manager:
 
     def _fill_gap(self, b):
         """Gap Pairs: queue the next pair (Burst.gap_next) when the queue is empty and the burst's stop rule has not fired;
-        the sides are drawn at random, so the model's choice shows neither in the order nor in the side"""
-        if b.queue or b.gap_stop():
+        the sides are drawn at random, so the model's choice shows neither in the order nor in the side. In the extra phase
+        of the review (Burst.rev_extra) the next pair is the next one of that list that no answer settles since, whatever
+        the stop rule says, and nothing else is asked"""
+        if b.queue:
+            return
+        if b.rev_extra is not None:
+            known = b.gap_known()
+            while b.rev_extra:
+                i, j = b.rev_extra.pop(0)
+                if known[i, j] or known[j, i] or b.pair_n.get((min(i, j), max(i, j)), 0):
+                    continue
+                if b.rng.random() < 0.5:
+                    i, j = j, i
+                self._queue(b, i, j, 0, b.gap_info(i, j, 'review'))
+                return
+            return
+        if b.gap_stop():
             return
         nxt = b.gap_next()
         if nxt is None:
             return
-        i, j, _gap = nxt
+        i, j, _gap, role = nxt
         if b.rng.random() < 0.5:
             i, j = j, i
-        self._queue(b, i, j, 0, b.gap_info(i, j))
+        self._queue(b, i, j, 0, b.gap_info(i, j, role))
 
     def _score(self, b):
         """start the scores of the burst's frames on the pair crop in the background (pairscore.score_burst; the stored result
@@ -1879,6 +1969,7 @@ class Manager:
                 return dict(error='Gap Pairs is not available for this burst')
             if bool(on) != b.gap_on:
                 b.gap_on = bool(on)
+                b.rev_extra = None
                 for p in b.queue:
                     self.tokens.pop(p['token'], None)
                 b.queue = []
@@ -1994,7 +2085,7 @@ class Manager:
                 part=b.part,
                 reg=f'{b.reg[i][0]},{b.reg[i][1]}/{b.reg[j][0]},{b.reg[j][1]}',
                 ms=int(ms),
-                note=TOP_NOTE if p['top'] else '',
+                note=TOP_NOTE if p['top'] else (p.get('gap') or {}).get('role', ''),
                 pipeline=VERSION,
             )
             g = p.get('gap')
@@ -2031,8 +2122,10 @@ class Manager:
                     fgap=None if fgap is None else float('%.4f' % fgap),
                     fchoice=fch,
                     fagree=fag,
+                    role=g.get('role', ''),
                 )
             self._append(row)
+            b.reviewed = False
             self._add(b, i, j, side, p["top"], rec)
             self.tokens.pop(token, None)
             b.queue.pop(0)
@@ -2080,6 +2173,7 @@ class Manager:
             if not b.done_stack:
                 return dict(error='nothing to undo')
             ci = b.done_stack.pop()
+            b.reviewed = False
             i, j, _o, _l = b.comps[ci]
             self._append(
                 dict(
@@ -2091,11 +2185,14 @@ class Manager:
                     pipeline=VERSION,
                 )
             )
+            role = next((e.get('role', '') for c, e in b.gaplog if c == ci), '')  # the undone pair keeps its role
             self._drop(b, ci)
             for p in b.queue:
                 self.tokens.pop(p['token'], None)
             b.queue = []
-            g = b.gap_info(i, j) if b.gap_on else None
+            if role != REVIEW:  # an undo past the extra pairs: the stop rule asks again
+                b.rev_extra = None
+            g = b.gap_info(i, j, role) if b.gap_on else None
             self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0), g)
             self._fill(b)
         return self.next(sid)
@@ -2122,6 +2219,7 @@ class Manager:
             b.comps, b.done_stack, b.hist, b.pair_n = [], [], [], {}
             b.n_picks, b.streak, b.last_grade = 0, 0, None
             b.override = b.skipped = False
+            b.rev_rows, b.rev_extra, b.reviewed, b.gaplog = 0, None, False, []
             self._fill(b)
         return self.next(sid)
 
@@ -2139,7 +2237,75 @@ class Manager:
             if names:
                 e['name'] = r['name']
             out.append(e)
-        return dict(frames=out)
+        return dict(frames=out, gap=b.gap_on)
+
+    def review(self, sid):
+        """the end-of-burst review of a Gap Pairs burst: the burst's frames in Band Ladder order, sharpest first (at most
+        REVIEW_MAX: a longer burst gives an even sample of that order, the first and the last frame included), per frame its
+        opaque id, its rank in the whole order and whether a judgement compared it, no score. Returns dict(frames, n (the
+        frames in the order), reviewed) or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            if not b.gap_on:
+                return dict(error='Gap Pairs is not on for this burst')
+            order = b.review_order()
+            if len(order) < 2:
+                return dict(error='fewer than 2 frames have a Band Ladder score')
+            cmp_ = {k for i, j, _o, _l in b.comps for k in (i, j) if k < b.nf}
+            pick = sorted(set(np.linspace(0, len(order) - 1, min(len(order), REVIEW_MAX)).round().astype(int).tolist()))
+            return dict(
+                frames=[dict(id=b.fid[order[r]], rank=r + 1, compared=order[r] in cmp_) for r in pick],
+                n=len(order),
+                reviewed=b.reviewed,
+            )
+
+    def review_done(self, sid, how, flagged=()):
+        """close the review of a Gap Pairs burst. how: 'ok' (the order looks right: a review row with note 'ok=1'), 'skip' (a row
+        with note 'ok='), 'flag' (the frames with the ids in flagged are out of place: a row with note 'ok=0' and the file
+        names of the marked frames in column b, then the pairs of Burst.review_pairs are asked, in the normal pair view). Every
+        row carries the Band Ladder order in column a. Returns the next pair or the finished status (as next), with extra, the
+        number of pairs queued for a 'flag', or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        if how not in ('ok', 'skip', 'flag'):
+            return dict(error='bad review answer')
+        with b.lock:
+            if not b.gap_on or b.queue:
+                return dict(error='the burst is not finished')
+            order = b.review_order()
+            ids = {b.fid[k]: k for k in order}
+            fl = [ids[f] for f in flagged if f in ids] if how == 'flag' else []
+            if how == 'flag' and not fl:
+                return dict(error='no frame marked')
+            self._append(
+                dict(
+                    time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
+                    burst=b.key,
+                    a=' '.join(b.names[k] for k in order),
+                    b=' '.join(b.names[k] for k in sorted(fl, key=order.index)),
+                    pick=REVIEW,
+                    crop=b.crop,
+                    part=b.part,
+                    pipeline=VERSION,
+                    note={'ok': 'ok=1', 'skip': 'ok=', 'flag': 'ok=0'}[how],
+                    mode=REVIEW,
+                )
+            )
+            b.rev_rows += 1
+            b.reviewed = how != 'flag'
+            extra = 0
+            if how == 'flag':
+                b.rev_extra = b.review_pairs(fl)
+                extra = len(b.rev_extra)
+                self._fill(b)
+                if not b.queue:  # no pair left to ask: the marks are saved, nothing follows
+                    b.reviewed, extra = True, 0
+            else:
+                b.rev_extra = None
+        return dict(self.next(sid), extra=extra)
 
     def thumb(self, sid, fid, w=160):
         """(png, real) for the frame with the opaque id fid, scaled to w px wide: real is True for the cached crop, False

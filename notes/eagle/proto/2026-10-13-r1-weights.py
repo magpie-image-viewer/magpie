@@ -203,7 +203,7 @@ def replay(rows, key, names):
     comps, seq, motion, rowsk = [], [], set(), []
     for r in rs:
         p = r['pick']
-        if p in pairs.MARKS:
+        if p in pairs.MARKS or p == 'review':
             continue
         if p == pairs.MOTION:
             if r['a'] in names:

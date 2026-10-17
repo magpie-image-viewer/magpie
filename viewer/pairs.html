@@ -268,7 +268,8 @@
       color: var(--dim);
     }
 
-    #stb.on {
+    #stb.on,
+    #gapb.on {
       border-color: var(--acc);
       color: var(--acc);
     }
@@ -352,6 +353,110 @@
       text-decoration: none;
     }
 
+    /* the end-of-burst review: every crop of the burst in a grid, sized by sizeRev() so the page never scrolls */
+    html.reviewing,
+    body.reviewing {
+      overflow: hidden;
+      height: 100%;
+    }
+
+    body.reviewing #stage {
+      padding: 6px 10px;
+      gap: 6px;
+    }
+
+    #rev {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #revh {
+      font-size: 15px;
+      white-space: nowrap;
+    }
+
+    #revg {
+      display: grid;
+      gap: 6px;
+      justify-content: center;
+    }
+
+    .rc {
+      position: relative;
+      border: 3px solid transparent;
+      background: #000;
+      line-height: 0;
+      cursor: pointer;
+      user-select: none;
+      box-sizing: border-box;
+    }
+
+    .rc.cmp {
+      border-color: var(--acc);
+    }
+
+    .rc.out {
+      border-color: #ff4a3d;
+    }
+
+    .rc img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .rc b,
+    #revbig b {
+      position: absolute;
+      left: 0;
+      top: 0;
+      min-width: 2ch;
+      text-align: center;
+      background: rgba(0, 0, 0, .75);
+      color: #fff;
+      padding: 0 6px;
+      font-size: 16px;
+      line-height: 1.4;
+    }
+
+    #revbig {
+      position: fixed;
+      z-index: 5;
+      border: 3px solid var(--line);
+      background: #000;
+      line-height: 0;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+
+    #revbig.cmp {
+      border-color: var(--acc);
+    }
+
+    #revbig.out {
+      border-color: #ff4a3d;
+    }
+
+    #revbig img {
+      display: block;
+    }
+
+    #revf {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      color: var(--dim);
+    }
+
+    #revf button {
+      padding: 6px 18px;
+      font-size: 15px;
+    }
+
     #slg {
       width: min(1400px, 98vw);
       display: flex;
@@ -386,13 +491,15 @@
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="gapb" aria-pressed="false"
-      title="Gap pairs (G): rate a burst with only the 3 to 6 pairs Band Ladder separates most, its choice hidden while you rate (it shows in Results, with the Fusion Score's). Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
+      title="Gap pairs (G): rate a burst with 6 judgements: 3 range pairs that check the whole order, then 3 close pairs among the sharpest frames that decide the keeper. Band Ladder's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
       pairs</button>
     <button id="fullb" hidden
       title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
       fully</button>
     <button id="rer" disabled
       title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it). No hotkey">Rerate</button>
+    <button id="revb" hidden
+      title="Review the burst's crops in Band Ladder order, sharpest first: click a crop to mark it out of place, Enter when the order looks right (V)">Review</button>
     <button id="stb" disabled aria-pressed="false"
       title="Show or hide the strip of the burst's frames, sharpest in the middle, with the bars of the human fit and the viewer's scores (S). Showing it while you rate can bias later picks; it shows by itself when the burst is finished">Strip</button>
     <button id="resb"
@@ -430,10 +537,26 @@
         title="Rate this burst anyway: the calibration pairs showed no difference you could see between the base crop and a 4 to 6 px blur">Rate
         anyway</button>
     </div>
+    <div id="rev" hidden>
+      <div id="revh"></div>
+      <div id="revg"></div>
+      <div id="revf">
+        <div>click a crop = out of place &middot; Space = enlarge the crop under the mouse &middot; Enter = OK &middot;
+          Esc = skip</div>
+        <div>
+          <button id="revok"
+            title="The order looks right: store the review and go to the next burst. With crops marked, the pairs next to them are asked first (Enter)">Order
+            looks right <kbd>Enter</kbd></button>
+          <button id="revskip" title="Skip the review: no judgement of the order (Esc)">Skip review
+            <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </div>
     <div id="sstrip" hidden></div>
     <div id="slg" hidden></div>
     <div id="res" hidden></div>
   </div>
+  <div id="revbig" hidden></div>
   <script>
     const $ = id => document.getElementById(id);
     const S = { gap: null, rerA: false, rerT: null, set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
@@ -490,12 +613,13 @@
       const cur = $('src').value;
       await loadSets();
       const set = S.set || [];
-      if (!set.length) return;
+      if (!set.length) return false;
       const at = Math.max(0, set.findIndex(b => 'set|' + b.id === cur));
       const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks && b.ratable !== false);
-      if (!pick) { act('Every ratable burst of the set has a judgement.'); return; }
+      if (!pick) { act('Every ratable burst of the set has a judgement.'); return false; }
       $('src').value = 'set|' + pick.id;
       open();
+      return true;
     }
 
     async function open() {
@@ -503,6 +627,7 @@
       if (!v[0]) return;
       const body = v[0] === 'set' ? { src: 'set', id: v[1] } : { src: 'folder', d: v[1], burst: v[2] };
       stopRating();
+      S.label = v[0] === 'set' ? v[1] : 'burst ' + v[2];
       act('Opening the burst...');
       const r = await post('/api/pair/open', body);
       if (r.error) { act(r.error); return; }
@@ -511,7 +636,7 @@
     }
 
     function stopRating() {
-      S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
+      S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll); closeReview(); $('revb').hidden = true;
       $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; S.gap = null; syncGap(); syncStrip(); disarmRerate(); $('prog').textContent = '';
     }
 
@@ -539,7 +664,7 @@
       syncGap();
       if (s.gap && s.gap.on) {
         const g = s.gap;
-        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} answered` : `gap pairs: ${g.n + 1} of ~${g.est}`) + ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)} answered` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
         $('undo').disabled = !s.can_undo;
         return;
       }
@@ -552,7 +677,7 @@
       show(r);
     }
 
-    function show(r) {
+    async function show(r) {
       if (r.error) { act(r.error); return; }
       showProg(r);
       if (r.done) {
@@ -572,8 +697,9 @@
         }
         if (r.gap && r.gap.on) {
           const g = r.gap;
-          $('msg').textContent = g.stop === 'agree' ? `Gap pairs finished: ${g.agree} of ${g.agree + g.disagree} answers agree with Band Ladder, the last ${g.agree} in a row. Results shows both models' choices. "Rate fully" rates the whole burst the classic way.`
-            : `Gap pairs ended at ${g.n} answers: ${g.agree} of ${g.agree + g.disagree} agree with Band Ladder. "Rate fully" rates the whole burst the classic way, Results shows both models' choices.`;
+          $('revb').hidden = !g.stop;
+          if (g.stop && !g.reviewed && !S.noAuto && await openReview(true)) return;
+          $('msg').textContent = `Gap pairs finished: ${g.n} judgements, ${g.agree} of ${g.agree + g.disagree} decided answers agree with Band Ladder. Results shows both models' choices; V (Review) shows the crops in Band Ladder order.` + (g.disagree ? ' Band Ladder was wrong at least once: "Rate fully" rates the whole burst the classic way, keeping your answers.' : '');
           showRes(true);
           return;
         }
@@ -583,10 +709,11 @@
         showStrip(true);
         return;
       }
-      S.token = r.token; S.busy = true;
+      S.token = r.token; S.busy = true; $('revb').hidden = true;
       const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
-      else if (r.gap && r.gap.on) $('msg').textContent = base + ' Gap pairs: only the pairs Band Ladder separates most; its choice shows in Results.';
+      else if (r.gap && r.gap.on && r.gap.extra) $('msg').textContent = base + ' Review: a pair next to a frame you marked out of place.';
+      else if (r.gap && r.gap.on) $('msg').textContent = base + ' Gap pairs: 6 judgements, 3 range pairs over the whole order then 3 close pairs among the sharpest frames; Band Ladder\'s choice shows in Results.';
       else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
       act('Rendering the pair...');
       const im = $('pair');
@@ -636,6 +763,7 @@
       act('Undoing...');
       const r = await post('/api/pair/undo', { k: S.k });
       if (r.error) { S.busy = false; act(r.error); return; }
+      if (S.rev) closeReview();  // undone from the review: the 6th pair is asked again, the keys go back to the pair view
       show(r);
       if (!$('res').hidden) showRes(true);
       if (!$('sstrip').hidden) showStrip(true);
@@ -682,10 +810,10 @@
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
       if (f.error) { act(f.error); return; }
       const gj = await (await fetch('/api/pair/gapresults')).json();
-      const gh = gapHTML(gj);
+      const gh = ($('revb').hidden ? '' : '<p><button id="revb2" title="Review the burst\'s crops in Band Ladder order, sharpest first (V)">Review the crops <kbd>V</kbd></button></p>') + gapHTML(gj);
       if (gh && !f.scale.ok) {  // Gap pairs asks too few pairs for the anchors to fix the scale: no fit table yet
         box.innerHTML = gh + '<p class="dim">The fit table (the blur of every frame in px) needs the anchors: "Rate fully" rates the burst the classic way.</p>';
-        box.hidden = false; fitRes();
+        box.hidden = false; fitRes(); revBtn2();
         return;
       }
       const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
@@ -699,8 +827,9 @@
       h += '</table>';
       box.innerHTML = h;
       box.hidden = false;
-      fitRes();
+      fitRes(); revBtn2();
     }
+    function revBtn2() { const b = $('revb2'); if (b) b.onclick = manualReview; }
 
 
     // Rerate: the first click arms the button for 4 s (the label changes), the second click restarts the burst: the server
@@ -771,7 +900,7 @@
       if (j.error) { act(j.error); return; }
       const fr = j.frames;
       const fit = fr.filter(f => f.sharp !== null).length;
-      if (fit < 2) { box.hidden = lg.hidden = true; syncStrip(); act('The strip needs a fit: rate a few more pairs.'); return; }
+      if (fit < 2) { box.hidden = lg.hidden = true; syncStrip(); act(S.gap && S.gap.on ? 'The strip needs the full rating (Rate fully): the px fit has too few judgements.' : 'The strip needs a fit: rate a few more pairs.'); return; }
       const rk = Object.fromEntries(ALGOS.map(a => [a.key, ranks(fr, a.key)]));
       const norm = Object.fromEntries(ALGOS.map(a => {
         const v = fr.map(f => f[a.key]).filter(x => x !== null && x !== undefined);
@@ -824,6 +953,11 @@
       localStorage.setItem('pair.gap', gapPref ? '1' : '0');
       syncGap();
       if (!S.ready || S.busy) return;
+      // no request when the burst cannot change: on needs its scores and no classic judgement, off needs it on
+      if (gapPref ? !(S.gap && S.gap.available) : !(S.gap && S.gap.on)) {
+        if (gapPref) act('Gap pairs needs the frame scores of the burst and no classic judgement yet.');
+        return;
+      }
       S.busy = true;
       const r = await post('/api/pair/gap', { k: S.k, on: gapPref });
       S.busy = false;
@@ -840,6 +974,112 @@
       S.done = false;
       show(r);
     }
+    // The end-of-burst review: the crops of the burst (up to 12) in Band Ladder order, sharpest first, each with its rank; a
+    // frame a judgement compared has a blue outline, a click marks a frame out of place (red). Enter stores the review (with
+    // marks: the pairs next to the marked frames are asked first), Esc skips it, Space enlarges the crop under the mouse.
+    const CSIDE = 480;  // the crop side the server cuts, px
+    async function openReview(auto) {
+      const j = await (await fetch('/api/pair/review?k=' + encodeURIComponent(S.k))).json();
+      if (j.error) { act(j.error); return false; }
+      S.rev = { fr: j.frames, n: j.n, out: new Set(), auto, big: -1, hover: -1, saved: null };
+      for (const id of ['msg', 'imgwrap', 'picks', 'mot', 'cal', 'res', 'sstrip', 'slg']) $(id).hidden = true;
+      document.documentElement.classList.add('reviewing'); document.body.classList.add('reviewing');
+      $('rev').hidden = false;
+      $('revh').textContent = `Review · ${S.label || ''} · sorted by Band Ladder (sharpest first) · Enter = order looks right` + (j.frames.length < j.n ? ` · ${j.frames.length} of ${j.n} frames` : '');
+      const k = encodeURIComponent(S.k);
+      $('revg').innerHTML = j.frames.map((f, i) => `<div class="rc${f.compared ? ' cmp' : ''}" data-i="${i}" title="Rank ${f.rank} of ${j.n}${f.compared ? ', compared in a pair' : ''}. Click: out of place. Space: enlarge"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt=""><b>${f.rank}</b></div>`).join('');
+      $('revg').querySelectorAll('.rc').forEach(c => {
+        const i = +c.dataset.i;
+        c.onclick = () => revMark(i);
+        c.onmouseenter = () => { if (S.rev) S.rev.hover = i; };
+        c.onmouseleave = () => { if (S.rev && S.rev.hover === i) S.rev.hover = -1; };
+      });
+      if (document.activeElement) document.activeElement.blur();
+      sizeRev(); revSync();
+      act(`Review: ${j.frames.length} crops, sharpest first by Band Ladder. Click a crop that looks out of place.`);
+      return true;
+    }
+    function closeReview() {
+      S.rev = null;
+      $('rev').hidden = true; $('revbig').hidden = true;
+      document.documentElement.classList.remove('reviewing'); document.body.classList.remove('reviewing');
+      $('msg').hidden = false;
+    }
+    // the grid fills what the window leaves under the header and above the buttons: two rows for more than 6 crops
+    function sizeRev() {
+      if (!S.rev) return;
+      const n = S.rev.fr.length, cols = n > 6 ? Math.ceil(n / 2) : n, rows = Math.ceil(n / cols), gap = 6;
+      const g = $('revg');
+      const top = g.getBoundingClientRect().top;
+      const W = document.documentElement.clientWidth - 24, H = window.innerHeight - top - $('revf').offsetHeight - 22;
+      const c = Math.max(60, Math.floor(Math.min((W - gap * (cols - 1)) / cols, (H - gap * (rows - 1)) / rows)));
+      g.style.gridTemplateColumns = `repeat(${cols}, ${c}px)`; g.style.gridAutoRows = c + 'px';
+      if (S.rev.big >= 0) showBig();
+    }
+    window.addEventListener('resize', sizeRev);
+    function revSync() {
+      if (!S.rev) return;
+      $('revg').querySelectorAll('.rc').forEach(c => c.classList.toggle('out', S.rev.out.has(+c.dataset.i)));
+      if (S.rev.big >= 0) $('revbig').classList.toggle('out', S.rev.out.has(S.rev.big));
+      const m = S.rev.out.size;
+      $('revok').innerHTML = (S.rev.saved ? 'Marks saved, no pair to ask: continue' : m ? `Ask pairs for ${m} marked` : 'Order looks right') + ' <kbd>Enter</kbd>';
+    }
+    function revMark(i) {
+      if (!S.rev) return;
+      if (!S.rev.out.delete(i)) S.rev.out.add(i);
+      revSync();
+    }
+    // the crop under the mouse at its full size (one image px per device px), centred on the grid and clipped to it
+    function showBig() {
+      const i = S.rev.big, f = S.rev.fr[i], g = $('revg').getBoundingClientRect(), b = $('revbig');
+      const side = Math.floor(Math.min(CSIDE / (window.devicePixelRatio || 1), g.width, g.height));
+      b.style.width = b.style.height = side + 'px';
+      b.style.left = Math.round(g.left + (g.width - side) / 2) + 'px'; b.style.top = Math.round(g.top + (g.height - side) / 2) + 'px';
+      b.className = (f.compared ? 'cmp ' : '') + (S.rev.out.has(i) ? 'out' : '');
+      b.innerHTML = `<img src="/api/pair/thumb?k=${encodeURIComponent(S.k)}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" width="${side - 6}" height="${side - 6}" alt=""><b>${f.rank}</b>`;
+      b.hidden = false;
+      b.onclick = () => revMark(i);
+    }
+    function revBig() {
+      if (!S.rev) return;
+      if (S.rev.big >= 0) { S.rev.big = -1; $('revbig').hidden = true; return; }
+      if (S.rev.hover < 0) { act('Space enlarges the crop under the mouse: point at a crop first.'); return; }
+      S.rev.big = S.rev.hover; showBig(); act('');
+    }
+    // how: 'ok' (Enter; with marks it becomes 'flag': the pairs next to the marked frames are asked), 'skip' (Esc)
+    async function revAnswer(how) {
+      if (!S.rev || S.busy) return;
+      const auto = S.rev.auto, flagged = S.rev.fr.filter((f, i) => S.rev.out.has(i)).map(f => f.id);
+      if (S.rev.saved) {  // the marks are stored and no pair is left to ask: continue as after an Enter
+        const r0 = S.rev.saved; closeReview();
+        if (auto && await nextBurst()) return;
+        S.noAuto = true; S.done = false; await show(r0); S.noAuto = false; return;
+      }
+      if (how === 'skip' && !auto) {  // opened later by V or from Results: Esc only closes it
+        closeReview(); S.noAuto = true; await next(); S.noAuto = false; return;
+      }
+      const h = how === 'ok' && flagged.length ? 'flag' : how;
+      S.busy = true; act('Saving the review...');
+      const r = await post('/api/pair/review', { k: S.k, how: h, flagged });
+      S.busy = false;
+      if (r.error) { act(r.error); return; }
+      if (h === 'flag' && r.extra === 0) {  // nothing to ask: stay in the review, the marks stay visible
+        S.rev.saved = r; revSync(); act('No pair left to ask for the marked frames; the marks are saved.');
+        return;
+      }
+      closeReview();
+      if (h === 'flag') { S.done = false; await show(r); return; }
+      if (auto && await nextBurst()) return;
+      S.noAuto = true; S.done = false; await show(r); S.noAuto = false;
+    }
+    function manualReview() {
+      if (S.rev || !S.done || !S.gap || !S.gap.on || !S.gap.stop) return;
+      openReview(false);
+    }
+    $('revok').onclick = () => revAnswer('ok');
+    $('revskip').onclick = () => revAnswer('skip');
+    $('revb').onclick = manualReview;
+    addEventListener('keyup', e => { if (S.rev && e.key === ' ') e.preventDefault(); });
     $('gapb').onclick = toggleGap;
     $('fullb').onclick = rateFully;
     $('skipb').onclick = () => calAct('skip');
@@ -862,6 +1102,15 @@
     addEventListener('keydown', e => {
       if (e.target.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return;
       const k = e.key;
+      if (S.rev) {  // the review owns the keys
+        if (k === 'Enter') revAnswer('ok');
+        else if (k === 'Escape') revAnswer('skip');
+        else if (k === ' ') revBig();
+        else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
+        else return;
+        e.preventDefault();
+        return;
+      }
       if (S.arm && (k === 'ArrowLeft' || k === '1')) motion('L');
       else if (S.arm && (k === 'ArrowRight' || k === '2')) motion('R');
       else if (S.arm && (k === 'Escape' || k === 'm' || k === 'M')) armMotion(false);
@@ -879,6 +1128,7 @@
       else if (k === 'e' || k === 'E') $('csv').click();
       else if (k === 'g' || k === 'G') toggleGap();
       else if (k === 'b' || k === 'B') nextBurst();
+      else if (k === 'v' || k === 'V') manualReview();
       else return;
       e.preventDefault();
     });
