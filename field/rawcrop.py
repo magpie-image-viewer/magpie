@@ -739,9 +739,21 @@ def tone_m(y):
     """uint8 grey of linear luma y without any JPEG: a gain that puts the median of y at TONE_MID, then the sRGB
     gamma, rounded to 0..255 (the Scoring Tone, variant M of the raw-first spike). The gain is per window, so the
     grey scale of a frame does not depend on its exposure"""
-    v = np.clip(y * (TONE_MID / max(float(np.median(y)), 1e-6)), 0.0, 1.0)
-    v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1 / 2.4) - 0.055)
-    return np.clip(np.rint(255 * v), 0, 255).astype(np.uint8)
+    # in place, one float32 buffer per branch: the same values as clip / where / power / rint / clip in float32
+    v = y * (TONE_MID / max(float(np.median(y)), 1e-6))
+    np.maximum(v, 0.0, out=v)
+    np.minimum(v, 1.0, out=v)
+    lin = v <= 0.0031308
+    g = np.power(v, 1 / 2.4)
+    g *= 1.055
+    g -= 0.055
+    v *= 12.92
+    np.copyto(g, v, where=lin)
+    g *= 255
+    np.rint(g, out=g)
+    np.maximum(g, 0, out=g)
+    np.minimum(g, 255, out=g)
+    return g.astype(np.uint8)
 
 
 def box_grey(path, R, black=None, shrink=None):
