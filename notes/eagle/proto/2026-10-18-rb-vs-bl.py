@@ -8,7 +8,9 @@ a two-weight BL + RB pairwise logistic, leave one scene out, paired against RB a
 import os, sys
 import numpy as np
 
-sys.path.insert(0, '/home/yaro/personal-repos/r52-viewer/resfilm/notes/eagle')
+sys.path.insert(
+    0, os.environ.get('MAGPIE_RESFILM_EAGLE', '<resfilm>/notes/eagle')
+)  # the resfilm checkout's eagle prototypes
 import beatbl_common as bc  # noqa: E402
 
 D = bc.Data(sets=('H', 'C2'))
