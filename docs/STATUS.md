@@ -1,6 +1,8 @@
 # Where things stand
 
-As of `fe1198d` (code unchanged since `71f3871`), 2026-10-18.
+As of `fa754e3`, 2026-10-18.
+
+**The scoring model `merged12b` is provisional.** It was merged before the owner's held-out validation ratings (set `validation-2026-10-18`) were done. It is kept on main by the owner's decision; if the validation pairs fail it (kill rule: a paired 95 % CI entirely below 0 against `merged11z` in any set or ISO band), it is reverted. Its evidence so far is leave-one-scene-out on the earlier pair sets H, C, P and R.
 
 This page says what the runtime does today, which versions it is on, what is off, and what is open. It is a snapshot, not a history: the algorithm map is [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md), the rules are [RULES.md](RULES.md), the story of each change is in `git log` and [../notes/](../notes/).
 
