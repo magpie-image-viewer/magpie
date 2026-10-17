@@ -20,7 +20,7 @@ import base64, ctypes, math, os, warnings, zlib
 
 import numpy as np
 
-from field import imgapi
+from field import imgapi, submeasure
 
 LONG_MIN = 512  # the search region is decoded at the largest DCT scale keeping >= this long side
 MASK_CELLS = 256  # packed masks: at most this many cells on the long side ...
@@ -291,9 +291,11 @@ def pack_mask(mask, x0, y0):
     c = max(MASK_CELL_MIN, -(-max(w, h) // MASK_CELLS))
     gw, gh = -(-w // c), -(-h // c)
     cx, cy = _cells(w, gw), _cells(h, gh)
-    s = np.add.reduceat(np.add.reduceat(m.astype(np.int32), cy, axis=0), cx, axis=1)
-    n = np.diff(np.append(cy, h))[:, None] * np.diff(np.append(cx, w))[None, :]
-    g = 2 * s >= n
+    g = submeasure.mask_cells(m, gw, gh)  # the library's cell count: the same grid, without the GIL
+    if g is None:
+        s = np.add.reduceat(np.add.reduceat(m.astype(np.int32), cy, axis=0), cx, axis=1)
+        n = np.diff(np.append(cy, h))[:, None] * np.diff(np.append(cx, w))[None, :]
+        g = 2 * s >= n
     b = base64.b64encode(zlib.compress(np.packbits(g.ravel()).tobytes(), 9)).decode('ascii')
     return f'{int(x0)},{int(y0)},{int(x0) + w},{int(y0) + h},{gw},{gh},{b}'
 
