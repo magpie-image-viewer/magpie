@@ -184,14 +184,30 @@ PICK_COLS = (
     'fu_gap',
     'fu_choice',
     'fu_agree',
-)  # the last eleven are Gap Pairs' (Manager.pick): mode 'gapbl'; then per model (bl_ Band Ladder, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
+    'gd_a',
+    'gd_b',
+    'gd_gap',
+    'gd_choice',
+    'gd_agree',
+)  # the last sixteen are Gap Pairs' (Manager.pick): mode 'gapbl' (or 'gapval' of a validation set: the gd_ columns, the Green Detail score gd_z in the same layout, are filled only then); then per model (bl_ Band Ladder, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
 GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Band Ladder gap of the two frames (Gap Pairs)
+GAP_VAL = 'gapval'  # the mode column of a pick of a validation set: the pair is chosen from the order of three scorers (Fusion Score on the crop, Band Ladder, Green Detail) by the mean of their ranks, so no scorer orders the pairs (Burst.gap_next_val)
+GAP_MODES = (GAP_MODE, GAP_VAL)  # the modes Gap Pairs writes and replays
+GAP_TOP = 3  # frames of the sharp end whose pairs are asked (the best three by the ordering score); a set file's "gap": {"top": N} changes it (gap_config)
+GAP_RANGE_VAL = 2  # range pairs of a validation burst (best against worst, best against the median by the mean rank)
+GAP_DEC_TOP = 3  # a validation burst's decision pairs are drawn from the union of each scorer's best this many frames
+VAL_COLS = (
+    'logit_crop',
+    'bl_rel',
+    'gd_z',
+)  # the three scorers of a validation burst (pairscore columns): Fusion logit on the crop, Band Ladder, Green Detail; their prefixes in picks.csv are fu_, bl_, gd_
 GAP_RANGE = 3  # of the GAP_CAP judgements the first ones are the range pairs (best against worst, best against median, median against worst); the rest are sharp-end pairs
 GAP_ROLES = (
     'range',
     'sharp',
     'review',
-)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames)
+    'decision',
+)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames; 'decision' for the pairs of a validation burst drawn from the scorers' top frames)
 SHARP_PAIRS = (
     (0, 1),
     (1, 2),
@@ -201,9 +217,26 @@ SHARP_PAIRS = (
     (2, 3),
     (0, 4),
 )  # the sharp-end pairs by Band Ladder rank (0 the sharpest), asked in this order; one the answers already imply is replaced by the next
-GAP_CAP = 6  # judgements Gap Pairs asks of every burst: GAP_RANGE range pairs that check the whole Band Ladder order, then close pairs among the sharpest frames that decide the keeper (note column of the row: 'range' or 'sharp'); a cannot-tell counts as one; no early stop
+GAP_CAP = 6  # judgements Gap Pairs asks of every burst (a set file's "gap": {"cap": N} changes it; reviewed pairs do not count): GAP_RANGE range pairs that check the whole Band Ladder order, then close pairs among the sharpest frames that decide the keeper (note column of the row: 'range' or 'sharp'); a cannot-tell counts as one; no early stop
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
+
+
+def gap_config(d):
+    """the Gap Pairs settings of a pair set, from the set file's "gap" key (any value that is not a dict gives the defaults):
+    {"top": frames of the sharp end (default GAP_TOP, 2 to 8), "cap": judgements per burst (default GAP_CAP; GAP_RANGE or
+    more, at most 40), "mode": GAP_MODE or GAP_VAL}. A set without the key behaves as before. -> dict(mode, top, cap)"""
+    d = d if isinstance(d, dict) else {}
+
+    def num(k, dflt, lo, hi):
+        try:
+            return min(hi, max(lo, int(d.get(k, dflt))))
+        except (TypeError, ValueError):
+            return dflt
+
+    mode = d.get('mode') if d.get('mode') in GAP_MODES else GAP_MODE
+    return dict(mode=mode, top=num('top', GAP_TOP, 2, 8), cap=num('cap', GAP_CAP, GAP_RANGE, 40))
+
 
 B3 = np.array([1, 4, 6, 4, 1], float) / 16.0
 
@@ -695,6 +728,11 @@ class Burst:
         self.gap_on = (
             False  # the burst is rated by Gap Pairs (the pairs of the largest model gap, the model's side hidden)
         )
+        self.gap_mode, self.gap_top, self.gap_cap = (
+            GAP_MODE,
+            GAP_TOP,
+            GAP_CAP,
+        )  # the set's Gap Pairs settings (gap_config)
         self.gaplog = []  # per Gap Pairs judgement still in force: (index into comps, dict(i, j, pick, gap, choice, agree))
         self.rev_rows = 0  # review rows in force (after the last rerate)
         self.rev_extra = None  # the pairs still to ask next to the frames marked out of place in the review ((i, j) list), None outside that phase
@@ -740,19 +778,22 @@ class Burst:
 
     def gap_info(self, i, j, role=''):
         """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Band Ladder score of the left and of the
-        right frame and the lead of the sharper one, fa, fb the Fusion logits (None for a missing one), role the pair's role ('range', 'sharp'
-        or 'review', stored in the note column) -> dict"""
-        bl, fu = self.gap_scores(), self.gap_scores('logit_crop')
-        return dict(la=bl[i], lb=bl[j], gap=abs(bl[i] - bl[j]), fa=fu[i], fb=fu[j], role=role)
+        right frame and the lead of the sharper one (None when a frame has no Band Ladder score, as in a validation burst), fa,
+        fb the Fusion logits, ga, gb the Green Detail scores (None for a missing one; recorded only in a validation set), role
+        the pair's role ('range', 'sharp', 'decision' or 'review', stored in the note column) -> dict"""
+        bl, fu, gd = self.gap_scores(), self.gap_scores('logit_crop'), self.gap_scores('gd_z')
+        gap = None if bl[i] is None or bl[j] is None else abs(bl[i] - bl[j])
+        return dict(la=bl[i], lb=bl[j], gap=gap, fa=fu[i], fb=fu[j], ga=gd[i], gb=gd[j], role=role)
 
     def gap_ready(self):
-        """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score, and no judgement but Gap
-        Pairs' is in force (a burst rated the classic way goes on that way)"""
-        return (
-            self.score_state == 'ready'
-            and sum(v is not None for v in self.gap_scores()) >= 3
-            and len(self.comps) == len(self.gaplog)
-        )
+        """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score (a validation
+        burst: at least 3 frames have two of its three scorers' readings), and no judgement but Gap Pairs' is in force (a burst
+        rated the classic way goes on that way)"""
+        if self.score_state != 'ready' or len(self.comps) != len(self.gaplog):
+            return False
+        if self.gap_mode == GAP_VAL:
+            return sum(v is not None for v in self.val_ranks()[0]) >= 3
+        return sum(v is not None for v in self.gap_scores()) >= 3
 
     def gap_stats(self):
         """(judgements, agreements, disagreements, cannot-tell, agreements in a row at the end) of Gap Pairs so far"""
@@ -764,10 +805,14 @@ class Burst:
             run += 1
         return len(ag), ag.count(1), ag.count(0), ag.count(None), run
 
+    def gap_asked(self):
+        """the Gap Pairs judgements in force that count against the cap: every one but the extra pairs of the review -> int"""
+        return sum(1 for _c, e in self.gaplog if e.get('role') != REVIEW)
+
     def gap_stop(self):
-        """why Gap Pairs of this burst ends: 'cap' (GAP_CAP judgements), 'out' (fewer than GAP_CAP, and no pair is left that no
-        answer settles), else '' -> str"""
-        if self.gap_stats()[0] >= GAP_CAP:
+        """why Gap Pairs of this burst ends: 'cap' (the set's cap, GAP_CAP by default, judgements; the review's extra pairs do
+        not count), 'out' (fewer than the cap, and no pair is left that no answer settles), else '' -> str"""
+        if self.gap_asked() >= self.gap_cap:
             return 'cap'
         return 'out' if self.gap_next() is None else ''
 
@@ -784,14 +829,91 @@ class Burst:
             r |= np.outer(r[:, k], r[k, :])
         return r
 
+    def gap_sharp(self):
+        """the sharp-end pairs by ordering rank (0 the sharpest), in the order they are asked: the pairs among the best
+        gap_top frames (SHARP_PAIRS order: 1v2, 2v3, 1v3, 1v4, 2v4, 3v4, ...). With the default top (GAP_TOP) the rest of
+        SHARP_PAIRS follows as the replacements of a pair the answers imply; a set with its own top asks only the pairs among
+        its top frames -> list of (rank, rank)"""
+        top = self.gap_top
+        out = [p for p in SHARP_PAIRS if p[1] < top] + [
+            (a, b) for b in range(1, top) for a in range(b) if (a, b) not in SHARP_PAIRS
+        ]
+        if top == GAP_TOP:
+            out += [p for p in SHARP_PAIRS if p[1] >= top]
+        return out
+
+    def val_ranks(self):
+        """the order of a validation burst (mode GAP_VAL): per frame the mean of its ranks under the three scorers (VAL_COLS:
+        Fusion logit on the crop, Band Ladder, Green Detail), each rank a share of its scorer's frames (0 the sharpest, 1 the
+        least sharp; frames a scorer has no reading for are not ranked by it), None for a frame read by fewer than two
+        scorers. Ties of a score go by frame index. -> (mean list, per-scorer list of dict(frame -> rank share))"""
+        per = []
+        for col in VAL_COLS:
+            sc = self.gap_scores(col)
+            ids = sorted((k for k in range(self.nf) if sc[k] is not None), key=lambda k: (-sc[k], k))
+            m = len(ids)
+            per.append({k: (r / (m - 1) if m > 1 else 0.0) for r, k in enumerate(ids)})
+        mean = []
+        for k in range(self.nf):
+            v = [d[k] for d in per if k in d]
+            mean.append(sum(v) / len(v) if len(v) >= 2 else None)
+        return mean, per
+
+    def gap_next_val(self):
+        """the next pair of a validation burst (i, j, lead, role), i the frame with the better mean rank, lead the gap of the
+        mean ranks; None when no pair is left. No scorer orders the pairs. The first GAP_RANGE_VAL judgements are range
+        pairs: the best frame against the worst and against the median frame by the mean rank (val_ranks). The rest are
+        decision pairs drawn from the union of each scorer's best GAP_DEC_TOP frames: the pairs the scorers disagree about
+        most first (the fewer scorers on the minority side of the pair, the later: a 2 to 1 split before a unanimous pair),
+        then the closest mean ranks. A pair is skipped when it has a judgement or the judgements imply it (gap_known); a
+        range pair is then replaced by the pair of the next largest mean-rank gap, and with the union used up the decision
+        pairs go on over all frames in the same order"""
+        mean, per = self.val_ranks()
+        ids = sorted((k for k in range(self.nf) if mean[k] is not None), key=lambda k: (mean[k], k))
+        m = len(ids)
+        if m < 2:
+            return None
+        known = self.gap_known()
+
+        def free(i, j):
+            return i != j and not known[i, j] and not known[j, i] and not self.pair_n.get((min(i, j), max(i, j)), 0)
+
+        def ordered(i, j):
+            return (i, j) if (mean[i], i) <= (mean[j], j) else (j, i)
+
+        pairs = [ordered(i, j) for a, i in enumerate(ids) for j in ids[a + 1 :] if free(i, j)]
+        if len(self.gaplog) < GAP_RANGE_VAL:
+            seeds = [ordered(ids[0], ids[-1]), ordered(ids[0], ids[m // 2])]
+            rest = sorted(pairs, key=lambda p: mean[p[0]] - mean[p[1]])
+            for i, j in seeds + rest:
+                if free(i, j):
+                    return i, j, mean[j] - mean[i], 'range'
+            return None
+        sc = [self.gap_scores(c) for c in VAL_COLS]
+
+        def split(i, j):  # scorers on the minority side of the pair, 0 when unanimous
+            pro = sum(1 for s in sc if s[i] is not None and s[j] is not None and s[i] > s[j])
+            con = sum(1 for s in sc if s[i] is not None and s[j] is not None and s[i] < s[j])
+            return min(pro, con)
+
+        pool = {k for d in per for k in sorted(d, key=d.get)[:GAP_DEC_TOP] if mean[k] is not None}
+        for cand in ([p for p in pairs if p[0] in pool and p[1] in pool], pairs):
+            if cand:
+                i, j = min(cand, key=lambda p: (-split(*p), mean[p[1]] - mean[p[0]], p))
+                return i, j, mean[j] - mean[i], 'decision'
+        return None
+
     def gap_next(self):
         """the next pair of Gap Pairs (i, j, gap, role), i the frame the model scores sharper, gap its score lead, role
-        'range' or 'sharp'; None when no pair is left. The frames are ordered by the Band Ladder score (gap_scores). The
-        first GAP_RANGE judgements are the range pairs, which check the whole order: best against worst, best against the
-        median, median against worst, each replaced by the pair of the next largest gap when it is settled. The rest are the
-        sharp-end pairs, which decide the keeper, taken from SHARP_PAIRS (rank pairs, rank 1 the sharpest). A pair is
-        skipped when it has a judgement or the judgements imply it (gap_known); with the list used up, the pair of the
-        largest gap left is asked"""
+        'range' or 'sharp'; None when no pair is left. A validation burst (mode GAP_VAL) takes gap_next_val instead. The frames
+        are ordered by the Band Ladder score (gap_scores). The first GAP_RANGE judgements are the range pairs, which check the
+        whole order: best against worst, best against the median, median against worst, each replaced by the pair of the next
+        largest gap when it is settled. The rest are the sharp-end pairs, which decide the keeper, taken from gap_sharp (rank
+        pairs, rank 1 the sharpest; the pairs among the best gap_top frames). A pair is skipped when it has a judgement or the
+        judgements imply it (gap_known); with the list used up, the pair of the largest gap left is asked (not in a set with its
+        own top)"""
+        if self.gap_mode == GAP_VAL:
+            return self.gap_next_val()
         lg = self.gap_scores()
         ids = sorted((k for k in range(self.nf) if lg[k] is not None), key=lambda k: -lg[k])
         m = len(ids)
@@ -810,11 +932,11 @@ class Burst:
                 if free(i, j):
                     return i, j, lg[i] - lg[j], 'range'
             return None
-        for a, b in SHARP_PAIRS:
+        for a, b in self.gap_sharp():
             if b < m and free(ids[a], ids[b]):
                 i, j = ids[a], ids[b]
                 return i, j, lg[i] - lg[j], 'sharp'
-        if rest:
+        if rest and self.gap_top == GAP_TOP:
             i, j = rest[0]
             return i, j, lg[i] - lg[j], 'sharp'
         return None
@@ -933,7 +1055,7 @@ class Burst:
 
     def gap_view(self):
         """the Gap Pairs part of the status: state and progress of the scores, available, on, the counts (agree, disagree, tie: left out while a Gap Pairs burst has a pair to answer), the stop reason,
-        the number of judgements the burst gets (est, GAP_CAP) -> dict"""
+        the number of judgements the burst gets (est, the set's cap) -> dict"""
         n, ag, dis, tie, run = self.gap_stats()
         out = dict(
             state=self.score_state,
@@ -941,7 +1063,7 @@ class Burst:
             available=self.gap_ready(),
             on=self.gap_on,
             n=n,
-            cap=GAP_CAP,
+            cap=self.gap_cap,
             rated=len(self.comps) > len(self.gaplog),
         )
         if not (
@@ -951,7 +1073,7 @@ class Burst:
         if self.gap_on:
             out.update(
                 stop=self.gap_stop(),
-                est=GAP_CAP,
+                est=self.gap_cap,
                 extra=self.rev_extra is not None and not self.reviewed,
                 reviewed=self.reviewed,
             )
@@ -1740,7 +1862,7 @@ class Manager:
                 seq.append(r)
         out, gaps = [], []
         for k, seq in per.items():
-            gr = [r for r in seq if r.get('mode') == GAP_MODE]
+            gr = [r for r in seq if r.get('mode') in GAP_MODES]
             if not gr:
                 continue
             picks = []
@@ -1828,14 +1950,16 @@ class Manager:
         return self.by_sid.get(sid)
 
     # -- bursts ------------------------------------------------------------------------------------------------------
-    def open(self, key, label, paths, ref, part_fn):
-        """start (or return) the preparation of a burst in the background; the picks of the file are replayed. Returns the
-        Burst; its sid is the id the page uses from then on"""
+    def open(self, key, label, paths, ref, part_fn, gap=None):
+        """start (or return) the preparation of a burst in the background; the picks of the file are replayed. gap: the
+        pair set's Gap Pairs settings (gap_config: mode, top, cap), the defaults when None. Returns the Burst; its sid is the id
+        the page uses from then on"""
         with self.lock:
             b = self.bursts.get(key)
             if b is not None and b.state != 'failed':
                 return b
             b = Burst(key, label, paths)
+            b.gap_mode, b.gap_top, b.gap_cap = (gap_config(gap)[k] for k in ('mode', 'top', 'cap'))
             self.bursts[key] = b
             self.by_sid[b.sid] = b
 
@@ -1969,9 +2093,10 @@ class Manager:
 
     @staticmethod
     def _gap_of(r):
-        """the Gap Pairs record of a picks row (mode GAP_MODE): dict(gap, choice, agree) of Band Ladder (the ordering model,
-        agree is what the stop rule counts) and fgap, fchoice, fagree of the Fusion Score, or None for any other row"""
-        if r.get('mode') != GAP_MODE:
+        """the Gap Pairs record of a picks row (mode GAP_MODE or GAP_VAL): dict(gap, choice, agree) of Band Ladder (the ordering
+        model, agree is what the stop rule counts) and fgap, fchoice, fagree of the Fusion Score (and ggap, gchoice, gagree of
+        Green Detail, blank in a gapbl row), or None for any other row"""
+        if r.get('mode') not in GAP_MODES:
             return None
 
         def num(v):
@@ -1981,7 +2106,7 @@ class Manager:
                 return None
 
         out = {}
-        for pre, name in (('bl_', ''), ('fu_', 'f')):
+        for pre, name in (('bl_', ''), ('fu_', 'f'), ('gd_', 'g')):
             ag = r.get(pre + 'agree', '')
             out[name + 'gap'] = num(r.get(pre + 'gap'))
             out[name + 'choice'] = r.get(pre + 'choice', '')
@@ -2275,8 +2400,11 @@ class Manager:
                 ag = None if side == 'T' or not ch else int(side == ch)
                 fag = None if side == 'T' or not fch else int(side == fch)
                 fgap = None if g['fa'] is None or g['fb'] is None else abs(g['fa'] - g['fb'])
+                gch = side_of(g.get('ga'), g.get('gb'))
+                gag = None if side == 'T' or not gch else int(side == gch)
+                ggap = None if g.get('ga') is None or g.get('gb') is None else abs(g['ga'] - g['gb'])
                 row.update(
-                    mode=GAP_MODE,
+                    mode=b.gap_mode,
                     bl_a=fmt(g['la']),
                     bl_b=fmt(g['lb']),
                     bl_gap=fmt(g['gap']),
@@ -2288,13 +2416,24 @@ class Manager:
                     fu_choice=fch,
                     fu_agree='' if fag is None else fag,
                 )
+                if b.gap_mode == GAP_VAL:  # the third scorer of a validation set
+                    row.update(
+                        gd_a=fmt(g.get('ga')),
+                        gd_b=fmt(g.get('gb')),
+                        gd_gap=fmt(ggap),
+                        gd_choice=gch,
+                        gd_agree='' if gag is None else gag,
+                    )
                 rec = dict(
-                    gap=float('%.4f' % g['gap']),
+                    gap=None if g['gap'] is None else float('%.4f' % g['gap']),
                     choice=ch,
                     agree=ag,
                     fgap=None if fgap is None else float('%.4f' % fgap),
                     fchoice=fch,
                     fagree=fag,
+                    ggap=None if ggap is None else float('%.4f' % ggap),
+                    gchoice=gch,
+                    gagree=gag,
                     role=g.get('role', ''),
                 )
             self._append(row)

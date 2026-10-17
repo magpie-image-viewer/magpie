@@ -662,7 +662,7 @@
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="gapb" aria-pressed="false"
-      title="Gap pairs (G): rate a burst with 6 judgements: 3 range pairs that check the whole order, then 3 close pairs among the sharpest frames that decide the keeper. Band Ladder's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
+      title="Gap pairs (G): rate a burst with a fixed number of judgements (6 by default; the pair set can ask more): range pairs that check the whole order, then close pairs among the sharpest frames that decide the keeper (a validation set draws them from the top frames of three scorers). Band Ladder's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
       pairs</button>
     <button id="fullb" hidden
       title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
@@ -897,7 +897,7 @@
       const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
       else if (r.gap && r.gap.on && r.gap.extra) $('msg').textContent = base + ' Review: a pair next to a frame you marked out of place.';
-      else if (r.gap && r.gap.on) $('msg').textContent = base + ' Gap pairs: 6 judgements, 3 range pairs over the whole order then 3 close pairs among the sharpest frames; Band Ladder\'s choice shows in Results.';
+      else if (r.gap && r.gap.on) $('msg').textContent = base + ` Gap pairs: ${r.gap.est} judgements, range pairs over the whole order then close pairs among the sharpest frames; the models' choice shows in Results.`;
       else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
       act('Rendering the pair...');
       const im = $('pair');

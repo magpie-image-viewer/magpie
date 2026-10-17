@@ -4539,7 +4539,8 @@ def pair_set():
     """the burst list Pair Rating offers besides the loaded folders: the file named by MAGPIE_PAIR_SET (default
     <repo>/analysis-scripts/testsets/noise_bands.json when it exists), read as data (never imported): either
     {"near_miss": {"bursts": [...]}} or {"bursts": [...]}; each burst is {id, iso?, frames: [{path, es_rel?}]} with
-    paths relative to MAGPIE_RAWS or absolute. -> list of dict(id, files, ref, iso)"""
+    paths relative to MAGPIE_RAWS or absolute. The file may carry a top-level "gap": {"top", "cap", "mode"} (pairs.gap_config:
+    the Gap Pairs settings of the whole set). -> list of dict(id, files, ref, iso, gap)"""
     p = os.environ.get(PAIR_SET_ENV, '').strip()
     if not p and os.environ.get(PAIR_LOCAL_ENV, '').strip():
         return []  # a local export is rated alone: no probing of the default set's (possibly unmounted) paths
@@ -4553,13 +4554,20 @@ def pair_set():
     from field import paths as fpaths
 
     root = str(fpaths.raws() or '')
+    gap = pairs.gap_config(j.get('gap') if isinstance(j, dict) else None)
     out = []
     for b in bl or []:
         try:
             fs = [x['path'] if os.path.isabs(x['path']) else os.path.join(root, x['path']) for x in b['frames']]
             es = [x.get('es_rel') or 0 for x in b['frames']]
             out.append(
-                dict(id=str(b['id']), files=fs, ref=int(max(range(len(fs)), key=lambda i: es[i])), iso=b.get('iso'))
+                dict(
+                    id=str(b['id']),
+                    files=fs,
+                    ref=int(max(range(len(fs)), key=lambda i: es[i])),
+                    iso=b.get('iso'),
+                    gap=gap,
+                )
             )
         except (KeyError, TypeError, ValueError):
             continue
@@ -7485,8 +7493,9 @@ class H(BaseHTTPRequestHandler):
             b = next((x for x in pair_set() if x['id'] == q.get('id')), None)
             if b is None:
                 return self.json(dict(error='unknown burst'), 404)
-            files, ref, label = b['files'], b['ref'], b['id']
+            files, ref, label, gap = b['files'], b['ref'], b['id'], b['gap']
         else:
+            gap = None
             d = STORE.allowed(q.get('d'), want_dir=True)
             st = STORE.folders.get(d) if d else None
             if not st or not st.get('fmap'):
@@ -7504,7 +7513,7 @@ class H(BaseHTTPRequestHandler):
         if len(files) < 2:
             return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
         key = pair_key(files)
-        b = PAIRS.open(key, label, files, ref, pair_cands)
+        b = PAIRS.open(key, label, files, ref, pair_cands, gap)
         return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
 
     def get_weightsview(self, q):
