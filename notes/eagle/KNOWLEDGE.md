@@ -1266,7 +1266,94 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   (blur reaches bins 1-2); near focus bins 1-2 3.5-4.2 (sky outline) / 2.5-2.7 (tree); bins 0-1 pinned at 5 on b119.
   Set holds 11 scenes, one lens (400 mm).
 
+## 5ae. Where Band Ladder loses to the owner, and what beats it (eagle 2026-10-17; prototypes in `resfilm/notes/eagle/`)
+
+All labels **human** (the owner's pair picks); detector masks are an agent tool, not labels. Data: set H export (22 series),
+set C v1 export, and export v2 `nn-train-export-c2` (C rerated in the 6-answer mode + P, 50 series). Decided frame pairs.
+- Data faults in the pooled ResFiLM run of 2026-10-17 (`resfilm/train/pool.py`):
+  - H scene rule n // 4 is wrong. Contact sheet of the crops: s00-02 flowers, s03-06 fabric, s07-10 plant, s11-14 white
+    toy, s15-18 "Perfor" text, s19-22 "HOGY VA" text; the right rule is (n + 1) // 4. n // 4 puts s03, s07, s11, s15, s19 in
+    the previous scene's fold (leak for any trained model; BL itself is unaffected).
+  - The owner-excluded two-subject bursts b557, b558, b560, b576, b586 were kept. They hold 16 of the 16 BL errors in
+    "C-gap ISO 1600-5000" (b557 5/6, b558 5/6, b586 6/6). Without them BL is 1.000 there (27 rows) and 0.980 on all v1 gap
+    rows (99). The "BL weak at ISO 1600-5000 gap rows, 0.667" result is an artefact.
+  - bl_x of features.csv differs from bl_calc on H series 1, 2, 6 (up to 6.07; 163 of 672 frames > 0.01); bl_calc on the
+    rated crop is the consistent reading.
+- BL on H + C2 (1,447 rows, 24 pair scenes): 0.922 [0.906, 0.935]. H 0.921 (1,108), C-classic 0.917 (96, 2 scenes),
+  C/P range pairs 1.000 (123), C/P sharp pairs 0.857 [0.807, 0.911] (119 rows, 16 scenes). On H, accuracy by BL gap: |dBL|
+  < 0.5 0.562 (89 rows), < 1 0.694 (193), all 0.921. Owner repeat conflicts on H: 15 of 112 repeated pairs.
+- Single octaves on H: octave 4 (sigma 4-8 px) alone 0.931, octave 3 0.916, BL 0.921; on the sharp pairs octave 2 (1-2 px)
+  alone 0.874 vs 0.857, octave 5 0.622.
+- Visual cause tally (agent look at 18 BL error pairs, the largest BL gaps: 12 H, 6 C2): focal plane moving across a deep
+  subject (toy top vs bottom, plant dots vs background; the owner picks one part) 4; bird vs a twig or branch at another
+  depth (BL picks the frame with the sharp twig on sky) 3; decisive thin detail outside BL's central 144 px zone (leaf in a
+  corner, hairs at the crop edge) 3; hard-disc defocus rim (bokeh-ring texture on one side of focus, H15/H16 text; the
+  owner picks the smooth-blur frame) 3, all in the top 6 H errors; pure noise at ISO 51200 or near-identical frames 5.
+- Region-Balanced BL (RB: mean over tiles of the per-tile BL sum, tile noise floor from a white-noise simulation; prototype
+  `2026-10-17-region-balanced-bl.py`): synthetic twig-plus-subject scene, BL picks the twig frame 6/6, RB 48 px the subject
+  frame 6/6, RB 80 / 112 px 1/6 / 3/6. Real, no fit: H +0.011..+0.014 (CI > 0), sharp pairs -0.034 [-0.059, 0.000], ISO <
+  1600 -0.024..-0.032. BL + RB, two weights, nested LOSO (112 px tiles chosen in all folds, RB share 0.65): pooled +0.011
+  [+0.000, +0.025], H +0.014 [+0.004, +0.032], C-classic +0.010, sharp -0.008 [-0.035, +0.037], ISO < 1600 -0.016
+  [-0.038, +0.016], ISO >= 6400 +0.015 [+0.005, +0.032]; shuffled labels -0.15..-0.22. Gains on H scenes H2, H3 (toy,
+  +0.032), H5; none on the text scene H4.
+  - Caveat found later: those RB numbers tiled the 240 px rated square with a 16 px margin (coarse octaves wrap round the
+    circular FFT near the edge) on a 16 px cell grid (112 px tiles left a strip). Superseded by the exact tilings below.
+- RB alone vs the BL + RB mixture on the old 240 px tilings (1,447 rows): RB alone at 48 / 64 / 80 / 112 px, pooled +0.003
+  / +0.011 / +0.001 / +0.008, all CIs touching 0. Every size loses on the sharp pairs (-0.034..-0.042). Mixture minus RB112:
+  sharp +0.025 [+0.000, +0.061], H +0.001. On that zone the BL term carried the sharp end.
+- RB on exact tilings (2026-10-17; `beatbl_tiles.py`, `beatbl_tiles_eval.py`). The tiles divide the zone: Band Ladder zone
+  Z144 (64 px margin, the runtime window) at 16-144 px, rated square Z240 at 30-240 px. Per-tile floor: sd = RELSD_CAL x
+  144 / t (BL constants). Simulation (200 draws): gain = G_CAL within 0.5 %; relsd within 3 % for octaves 0-2; for octave 4
+  the formula is high, simulated/formula 0.91 at 72 px and 0.65 at 16 px (a conservative floor).
+  - **Z144, 72 px tiles (2 x 2), RB alone, no fit.** Nested tile choice picks 72 in 27/27 folds. Results:
+    - pooled 0.937 vs 0.922, +0.015 [+0.007, +0.027];
+    - H +0.014 [+0.004, +0.029];
+    - C-classic +0.042 [+0.029, +0.071];
+    - sharp pairs +0.017 [+0.000, +0.061] (119 rows), range pairs 1.000 (123 rows);
+    - every ISO band +0.015..+0.016, CI lower ends >= 0.
+  - All-data mixture at 72 px: w_BL -0.032, w_RB 2.023 (no ridge). RB share at lam 1 is 0.921, scene bootstrap [0.715,
+    1.302]. So RB alone; no BL term is needed.
+  - Smaller Z144 tiles (16-48 px): pooled +0.008..+0.010 (CI touches 0). C-classic -0.031..-0.042 at 16, 18, 24 and 48 px;
+    at 16 px the CI is entirely below 0 (fails the kill rule). Range -0.024..-0.041.
+  - Z240 tiles do worse than Z144 at every size (best: mixture at 30 px, +0.008 [+0.000, +0.016]). The wrap of the coarse
+    octaves is the suspected cause, not verified.
+  - Synthetic twig scene on Z144: tiles 18-48 pick the subject 6/6, 16 px 5/6, 72 px 0/6 (its top tiles hold twig and
+    subject together).
+  - Floor share at 72 px (octaves 0..4): ISO 100 0.17 / 0 / 0 / 0 / 0; ISO 25600 0.48 / 0.23 / 0.04 / 0 / 0; ISO 51200
+    0.63 / 0.27 / 0.09 / 0 / 0.
+  - Scale vs BL: offset -1.87 (ISO < 1600), -0.77 (1600-5000), +0.20 (>= 6400). Within-series sd ratio 0.925 (IQR
+    0.83-1.00, 71 series), slope 0.95-0.97. bl_rel cancels the offset; the Fusion term is about 8 % weaker unless refitted.
+  - Port spec: `resfilm/notes/eagle/2026-10-17-bl-rb-port-spec.md`. Reference and test vectors:
+    `2026-10-17-bl-rb-reference.py`, parity with the evaluation 1.8e-15.
+- Learned BL octave weights (pairwise logistic, ridge to BL direction, nested LOSO; `2026-10-17-learned-ladder.py`): pooled
+  +0.000 [-0.008, +0.007], C-classic -0.031, sharp -0.008; all-data weights 1.23 / 0.46 / 0.02 / 2.55 / 0.73. KILLED.
+- Subject-masked BL (YOLO11m-seg body mask per crop, 281 of 540 C2 frames; `2026-10-17-subject-masked-bl.py`): pooled
+  -0.029 [-0.068, +0.004], sharp -0.059 [-0.154, 0.000], ISO < 1600 -0.088 [-0.168, -0.019]. The body interior is not what
+  the owner judges. REFUTED in this form.
+- Head-box / eye-zone BL (2026-10-17, `resfilm/notes/eagle/2026-10-17-headbox-bl.py`; boxes by subject.py + parts.py
+  eye-pose-v0 run on the 480 px crops, an agent tool; HUMAN pair picks, H + C2, 1,447 rows, 24 pair scenes). BL terms
+  at pixel resolution on the box, box noise gain and clamp from 32 white-noise draws (zone box reproduces bl_x to 0.02-0.05).
+  - Coverage: own head box on 128 / 540 C2 frames and 1 / 672 H frames (false, pose model on a flower); series median box
+    176 / 540 C2 frames, 0 H. On crops the detector often calls a cut-off dark crow "person" (no head), so coverage is a
+    lower bound for a full-frame runtime.
+  - Birds: agent tally of the C2 contact sheet: 30 of 50 series hold a bird (10 of 21 C2 scenes, 9 of 18 pair scenes); bird
+    with twigs at another depth 15 series in only 2 scenes (b223-b228, b460-b468); H: no bird (0 of 6 scenes).
+  - Standalone, fallback BL: own head box sharp C+P -0.067 [-0.109, -0.033], ISO < 1600 -0.072; series head box sharp
+    -0.025 [-0.050, -0.006] (fixes 3, breaks 6 sharp rows; breaks mostly |dHB| < 0.2, i.e. noise in a smaller dark box);
+    eye zone -0.034 [-0.085, +0.031]; head box 1.5x -0.034 [-0.082, 0.000]. KILLED (sharp CI upper end below 0).
+  - Bird-vs-twig BL errors (agent visual tally of the 26 C2 BL error rows: 6 clear, 3 marginal; others: bird only 10,
+    non-bird 7): series head box right on 3 / 6 and 3 / 3; BL, BL + RB and the mixtures 0 / 6.
+  - Mixture BL + RB112 + (HB_series - BL), nested LOSO (head term chosen in 20 of 27 folds; weights / w_BL 1 : 1.68 : 1.27):
+    pooled +0.011 [+0.000, +0.025], sharp C+P -0.008 [-0.035, +0.037] (same as BL + RB); paired against BL + RB the head
+    term adds +0.008 [0.000, +0.021] on sharp rows, +0.001 pooled. Shuffled labels -0.19..-0.48. Passes the kill rule, no
+    gain over BL + RB worth a runtime part model.
+- Noise gains of the five BL octaves from a white-noise simulation match G_CAL to 0.3 % (checked).
+
 ## 6. Open questions
+
+- Beat-BL (5ae): head / eye box answered (killed standalone, null in the mixture). Does a head box with more area (head plus
+  its outline on the sky, noise-weighted) or a full-frame detection change it? Needs more bird-plus-twig scenes (2 now). Does a
+  defocus-side-invariant blur-extent reading fix the hard-disc rim errors (H4)? Does BL + RB hold on new scenes outside H?
 
 - Is the round-3 low-ISO false sharp of v1 (section 3) partly flat-area noise ratio or scene slope (5ac)? Textured soft
   zones (beta near 2) read sharper than outline-dominated sharp ones (beta 3-4) at equal blur: check beta on those 14 zones.
