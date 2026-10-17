@@ -72,7 +72,7 @@ Without the detector, a bird or a mask the level is the box-only level above.
 """
 
 import numpy as np
-from . import native, sharp
+from . import native, sharp, submeasure
 from .cppmodel import WRONGPART
 
 TILE, COH, FLOOR, MIN_EDGE_PX = 160, 0.7, 40, 40
@@ -252,6 +252,9 @@ def _window(y, box, sel=None):
 def tile_values(y, box, sel=None):
     """per-tile coherent-edge steepness in the box: list of (tile x0, tile y0, value) in y's pixels;
     sel: optional bool array (y's shape), only those pixels count (e.g. the bird's mask)"""
+    r = submeasure.tile_values(y, box, sel, _gkernel(1.5), (TILE, FLOOR, MIN_EDGE_PX, COH, sharp.K_RANGE, WIN_MARGIN))
+    if r is not None:  # the library's kernel: the same list bit for bit, without the GIL
+        return r
     yw, bw, sw, (ox, oy) = _window(y, box, sel)
     return [(tx + ox, ty + oy, v) for tx, ty, v in _tile_values(yw, bw, sw)]
 
@@ -294,6 +297,11 @@ def tile75(y, box, tv=None):
 
 def outline_points(y, box, sn):
     """outline_points on y cut to the box + WIN_MARGIN (same result, less work); see _outline_points"""
+    if type(sn) is float:  # (a numpy scalar of another precision would change the reference's arithmetic)
+        taps = (_gkernel(OB_SF), _gkernel(OB_SC), _gkernel(3))
+        done, P = submeasure.outline_points(y, box, sn, taps, (OB_SF, OB_SC, OB_AMIN, OB_RSTEP, OB_MIN_N, WIN_MARGIN))
+        if done:  # the library's kernel: the same points bit for bit, without the GIL
+            return P
     yw, bw, _, (ox, oy) = _window(y, box)
     P = _outline_points(yw, bw, sn)
     if P is not None and (ox or oy):
