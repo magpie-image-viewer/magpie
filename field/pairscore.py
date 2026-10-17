@@ -8,8 +8,10 @@ the burst terms of Green Detail and Band Ladder as regdetail.apply does, so it i
 track.measure on the frame's AF box (the Fusion Score the viewer shows by default), regdetail.region_gd on the crop (Green
 Detail and the Band Ladder octave features; the Band Ladder is burst-relative, bandladder.burst_scores). The Fusion logit of
 a frame with no level (no edge tile) is the burst ranking's indicative one (track.measure's 'logit'), so a soft frame is
-not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of the crop's Fusion logit; the validator
-(analysis-scripts/pairval/validate.py) reads every column against the user's picks.
+not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Band Ladder score, and records
+the crop's Fusion logit beside it. bl_rel is burst-relative: bandladder.burst_scores over every registered frame of the burst
+with a reading (not only the frames the user answers), against the median of those frames and their pooled noise line, as the
+runtime's burst ranking does. The validator (analysis-scripts/pairval/validate.py) reads every column against the user's picks.
 
 Store keeps the scores in <state>/pair_scores.json, keyed by the burst key, its crop and registration, and VERSION (the
 versions of every algorithm read here), so a version bump or another crop recomputes them. Display and data only: nothing
@@ -41,7 +43,7 @@ KEYS = (
     'rb_sn',
     'gd_z',
     'bl_rel',
-)  # the per-frame columns: the Fusion logit and p on the pair crop (logit_crop is the gap), on the AF box, then the Fusion
+)  # the per-frame columns: the Fusion logit and p on the pair crop, on the AF box, then the Fusion
 # inputs and the other algorithms' readings on the pair crop: fa_p (Detail Contrast, the library's box p), fa_tile75, es_n50
 # (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), lum_r2post and lum_z2_log10 (RAW
 # Detail), x_E (RAW Edge Width), rb_sn (RAW noise), gd_z (Green Detail), bl_rel (Band Ladder, burst-relative)

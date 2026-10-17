@@ -386,7 +386,7 @@
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="gapb" aria-pressed="false"
-      title="Gap pairs (G): rate a burst with only the 4 to 6 pairs the model separates most, its choice hidden while you rate (it shows in Results). Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
+      title="Gap pairs (G): rate a burst with only the 3 to 6 pairs Band Ladder separates most, its choice hidden while you rate (it shows in Results, with the Fusion Score's). Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
       pairs</button>
     <button id="fullb" hidden
       title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
@@ -539,7 +539,7 @@
       syncGap();
       if (s.gap && s.gap.on) {
         const g = s.gap;
-        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} answered` : `gap pairs: ${g.n + 1} of ~${g.est}`) + ` · agree so far ${g.agree}/${g.agree + g.disagree}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} answered` : `gap pairs: ${g.n + 1} of ~${g.est}`) + ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
         $('undo').disabled = !s.can_undo;
         return;
       }
@@ -572,8 +572,8 @@
         }
         if (r.gap && r.gap.on) {
           const g = r.gap;
-          $('msg').textContent = g.stop === 'agree' ? `Gap pairs finished: ${g.agree} of ${g.agree + g.disagree} answers agree with the model, the last ${g.agree} in a row. Results shows the model's choices. "Rate fully" rates the whole burst the classic way.`
-            : `Gap pairs ended at ${g.n} answers: ${g.agree} of ${g.agree + g.disagree} agree with the model. "Rate fully" rates the whole burst the classic way, Results shows the model's choices.`;
+          $('msg').textContent = g.stop === 'agree' ? `Gap pairs finished: ${g.agree} of ${g.agree + g.disagree} answers agree with Band Ladder, the last ${g.agree} in a row. Results shows both models' choices. "Rate fully" rates the whole burst the classic way.`
+            : `Gap pairs ended at ${g.n} answers: ${g.agree} of ${g.agree + g.disagree} agree with Band Ladder. "Rate fully" rates the whole burst the classic way, Results shows both models' choices.`;
           showRes(true);
           return;
         }
@@ -586,7 +586,7 @@
       S.token = r.token; S.busy = true;
       const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
-      else if (r.gap && r.gap.on) $('msg').textContent = base + ' Gap pairs: only the pairs the model separates most; its choice shows in Results.';
+      else if (r.gap && r.gap.on) $('msg').textContent = base + ' Gap pairs: only the pairs Band Ladder separates most; its choice shows in Results.';
       else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
       act('Rendering the pair...');
       const im = $('pair');
@@ -649,24 +649,27 @@
       return `<div class="band">${mk}<i style="left:${x(r.lo)}px;width:${Math.max(2, x(r.hi) - x(r.lo))}px"></i><em style="left:${x(r.px)}px"></em></div>`;
     }
 
-    // Gap pairs results: the user's agreement with the model, overall, per burst, by |gap| band, and the model's choice of
-    // every answered pair (revealed here; it is hidden while rating)
+    // Gap pairs results: the user's agreement with the two models (Band Ladder orders the pairs, the Fusion Score is recorded
+    // beside it), overall, per burst, by Band Ladder |gap| band, and each model's choice of every answered pair (revealed
+    // here; hidden while rating)
     function gapHTML(g) {
       const o = g.overall;
       if (!o || !o.answers) return '';
       const pc = (a, d) => d ? Math.round(100 * a / d) + ' %' : '';
       const side = c => c === 'L' ? 'left' : c === 'R' ? 'right' : '';
-      let h = `<h3 style="margin:4px 0">Gap pairs: agreement with the model</h3>`;
-      h += `<p>Overall <b>${o.agree} of ${o.decided}</b> decided answers agree (${pc(o.agree, o.decided)}) over ${o.bursts} burst${o.bursts === 1 ? '' : 's'}; ${o.tie} cannot-tell. A cannot-tell is no agreement and no disagreement.</p>`;
+      const mark = a => a === 1 ? ' &#10003;' : a === 0 ? ' &#10007;' : '';
+      let h = `<h3 style="margin:4px 0">Gap pairs: agreement with the models</h3>`;
+      h += `<p>Over ${o.bursts} burst${o.bursts === 1 ? '' : 's'}, ${o.tie} cannot-tell (no agreement, no disagreement). <b>Band Ladder</b> (orders the pairs, ends the burst): <b>${o.agree} of ${o.decided}</b> decided answers agree (${pc(o.agree, o.decided)}). <b>Fusion Score</b> (recorded only): <b>${o.fagree} of ${o.fdecided}</b> (${pc(o.fagree, o.fdecided)}).</p>`;
       if (g.bands.length) {
-        h += '<table><tr><th title="The model\'s Fusion logit lead of the sharper frame over the other one, in four bands of equal answer count">|gap| band (logit)</th><th>Agree / decided</th><th></th></tr>';
-        for (const b of g.bands) h += `<tr><td>${b.lo.toFixed(2)} to ${b.hi.toFixed(2)}</td><td>${b.agree} / ${b.decided}</td><td>${pc(b.agree, b.decided)}</td></tr>`;
+        h += '<table><tr><th title="The Band Ladder score lead of the sharper frame over the other one, in four bands of equal answer count">Band Ladder |gap| band</th><th>Band Ladder agree / decided</th><th></th><th>Fusion agree / decided</th><th></th></tr>';
+        for (const b of g.bands) h += `<tr><td>${b.lo.toFixed(2)} to ${b.hi.toFixed(2)}</td><td>${b.agree} / ${b.decided}</td><td>${pc(b.agree, b.decided)}</td><td>${b.fagree} / ${b.fdecided}</td><td>${pc(b.fagree, b.fdecided)}</td></tr>`;
         h += '</table>';
       }
-      h += '<table style="margin-top:8px"><tr><th>Burst</th><th>Answers</th><th>Agree / decided</th><th>Cannot tell</th><th>Per pair: you / model (|gap|)</th></tr>';
+      h += '<table style="margin-top:8px"><tr><th>Burst</th><th>Answers</th><th>Band Ladder agree / decided</th><th>Fusion agree / decided</th><th>Cannot tell</th><th>Per pair: you / Band Ladder (|gap|) / Fusion (|gap|)</th></tr>';
       for (const b of g.bursts) {
-        const ps = b.picks.map(e => `${side(e.pick) || 'cannot tell'} / ${side(e.choice) || '-'} (${e.gap === null ? '-' : e.gap.toFixed(2)})${e.agree === 1 ? ' &#10003;' : e.agree === 0 ? ' &#10007;' : ''}`).join(', ');
-        h += `<tr><td>${esc(b.label)}</td><td>${b.answers}</td><td>${b.agree} / ${b.decided}</td><td>${b.tie}</td><td>${ps}</td></tr>`;
+        const num = v => v === null ? '-' : v.toFixed(2);
+        const ps = b.picks.map(e => `${side(e.pick) || 'cannot tell'} / ${side(e.choice) || '-'} (${num(e.gap)})${mark(e.agree)} / ${side(e.fchoice) || '-'} (${num(e.fgap)})${mark(e.fagree)}`).join('; ');
+        h += `<tr><td>${esc(b.label)}</td><td>${b.answers}</td><td>${b.agree} / ${b.decided}</td><td>${b.fagree} / ${b.fdecided}</td><td>${b.tie}</td><td>${ps}</td></tr>`;
       }
       return h + '</table><hr style="border:0;border-top:1px solid var(--line)">';
     }

@@ -160,13 +160,18 @@ PICK_COLS = (
     'pipeline',
     'note',
     'mode',
-    'logit_a',
-    'logit_b',
-    'gap',
-    'model_choice',
-    'agree',
-)  # the last six are Gap Pairs' (pick_gap): mode 'gap', the model's Fusion logit of each frame, |gap|, the model's side, 1 / 0 agreement (blank: cannot tell); empty on classic rows
-GAP_MODE = 'gap'  # the mode column of a pick chosen by the gap of the model's scores (Gap Pairs)
+    'bl_a',
+    'bl_b',
+    'bl_gap',
+    'bl_choice',
+    'bl_agree',
+    'fu_a',
+    'fu_b',
+    'fu_gap',
+    'fu_choice',
+    'fu_agree',
+)  # the last eleven are Gap Pairs' (Manager.pick): mode 'gapbl'; then per model (bl_ Band Ladder, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
+GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Band Ladder gap of the two frames (Gap Pairs)
 GAP_CAP = 6  # most decisions Gap Pairs asks of a burst before it offers the classic flow
 GAP_RUN = 3  # agreements in a row, with no disagreement so far, that end the Gap Pairs of a burst
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
@@ -678,16 +683,24 @@ class Burst:
         return len(self.top_pairs()), m
 
     # -- Gap Pairs --------------------------------------------------------------------------------------------------
-    def gap_scores(self):
-        """per frame the model's Fusion logit on the pair crop (the crop's logit_crop), None for a frame that is not
-        registered or has no reading -> list"""
+    def gap_scores(self, col='bl_rel'):
+        """per frame the model's score on the pair crop, None for a frame that is not registered or has no reading -> list.
+        col 'bl_rel' (default): Band Ladder, the ordering model of Gap Pairs; 'logit_crop': the Fusion Score on the crop. The
+        Band Ladder score is burst-relative (bandladder.burst_scores in pairscore.score_burst): its median and its pooled noise
+        line come from every registered frame of the burst that has a reading, not from the answered frames"""
         if not self.scores:
             return [None] * self.nf
         fr = self.scores['frames']
-        return [fr[k].get('logit_crop') if k < len(fr) and self.ok[k] else None for k in range(self.nf)]
+        return [fr[k].get(col) if k < len(fr) and self.ok[k] else None for k in range(self.nf)]
+
+    def gap_info(self, i, j):
+        """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Band Ladder score of the left and of the
+        right frame and the lead of the sharper one, fa, fb the Fusion logits (None for a missing one) -> dict"""
+        bl, fu = self.gap_scores(), self.gap_scores('logit_crop')
+        return dict(la=bl[i], lb=bl[j], gap=abs(bl[i] - bl[j]), fa=fu[i], fb=fu[j])
 
     def gap_ready(self):
-        """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a logit, and no judgement but Gap
+        """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score, and no judgement but Gap
         Pairs' is in force (a burst rated the classic way goes on that way)"""
         return (
             self.score_state == 'ready'
@@ -727,8 +740,8 @@ class Burst:
         return r
 
     def gap_next(self):
-        """the next pair of Gap Pairs (i, j, gap), i the frame the model scores sharper, gap its logit lead; None when no
-        pair is left. The frames are ordered by the crop's Fusion logit. First best against worst, best against median, median
+        """the next pair of Gap Pairs (i, j, gap), i the frame the model scores sharper, gap its score lead; None when no
+        pair is left. The frames are ordered by the Band Ladder score (gap_scores). First best against worst, best against median, median
         against worst; then the pairs by descending gap. A pair is skipped when it has a judgement or the judgements
         imply it (gap_known)"""
         lg = self.gap_scores()
@@ -1474,12 +1487,15 @@ class Manager:
 
     def gap_results(self, labels=None):
         """the Gap Pairs agreement of every burst in picks.csv (the rows in force: an undo takes the last judgement row away, a
-        rerate row starts the burst again), so the Results view can reveal what the model chose. labels: burst key -> the
-        name the page shows (a key without one is shown as 'burst N'). -> dict(
-        overall=dict(bursts, answers, decided, agree, tie), bands=[dict(lo, hi, decided, agree)] (|gap| in four bands of equal
-        answer count, a band has none while there are fewer than 4 decided answers), bursts=[dict(label, answers, decided,
-        agree, tie, picks=[dict(pick, choice, gap, agree)])]). agree: the user's pick equals the model's side; decided: an L or
-        an R pick; a T pick is a cannot-tell and counts in answers and tie only"""
+        rerate row starts the burst again), so the Results view can reveal what the models chose. Band Ladder orders the pairs
+        and runs the stop rule (fields without a prefix); the Fusion Score on the crop is recorded beside it (fields with the
+        prefix f). labels: burst key -> the name the page shows (a key without one is shown as 'burst N'). -> dict(
+        overall=dict(bursts, answers, decided, agree, tie, fdecided, fagree), bands=[dict(lo, hi, decided, agree, fdecided,
+        fagree)] (the Band Ladder |gap| in four bands of equal answer count, a band has none while there are fewer than 4
+        decided answers; fdecided and fagree count the same answers by the Fusion side), bursts=[dict(label, answers, decided,
+        agree, tie, fdecided, fagree, picks=[dict(pick, choice, gap, agree, fchoice, fgap, fagree)])]). agree: the user's pick
+        equals the model's side; decided: an L or an R pick (fdecided: and the model has a side); a T pick is a cannot-tell
+        and counts in answers and tie only"""
         labels = labels or {}
         per = {}
         with self.lock:
@@ -1496,7 +1512,7 @@ class Manager:
                     seq.pop()
             else:
                 seq.append(r)
-        out, gaps, n_b = [], [], 0
+        out, gaps = [], []
         for k, seq in per.items():
             gr = [r for r in seq if r.get('mode') == GAP_MODE]
             if not gr:
@@ -1504,25 +1520,38 @@ class Manager:
             picks = []
             for r in gr:
                 g = self._gap_of(r)
-                picks.append(dict(pick=r['pick'], choice=g['choice'], gap=g['gap'], agree=g['agree']))
+                picks.append(
+                    dict(
+                        pick=r['pick'],
+                        choice=g['choice'],
+                        gap=g['gap'],
+                        agree=g['agree'],
+                        fchoice=g['fchoice'],
+                        fgap=g['fgap'],
+                        fagree=g['fagree'],
+                    )
+                )
             dec = [e for e in picks if e['pick'] in ('L', 'R')]
-            ag = sum(1 for e in dec if e['agree'] == 1)
             out.append(
                 dict(
                     label=labels.get(k) or f'burst {len(out) + 1}',
                     answers=len(picks),
                     decided=len(dec),
-                    agree=ag,
+                    agree=sum(1 for e in dec if e['agree'] == 1),
                     tie=len(picks) - len(dec),
+                    fdecided=sum(1 for e in dec if e['fagree'] is not None),
+                    fagree=sum(1 for e in dec if e['fagree'] == 1),
                     picks=picks,
                 )
             )
-            gaps += [(e['gap'], e['agree']) for e in dec if e['gap'] is not None and e['agree'] is not None]
-        n_b = len(out)
+            gaps += [
+                (e['gap'], e['agree'], e['fagree']) for e in dec if e['gap'] is not None and e['agree'] is not None
+            ]
         bands = []
         if len(gaps) >= 4:
             g = np.array([x[0] for x in gaps])
             a = np.array([x[1] for x in gaps])
+            fa = np.array([-1 if x[2] is None else x[2] for x in gaps])
             edges = np.quantile(g, [0.25, 0.5, 0.75])
             idx = np.searchsorted(edges, g, side='right')
             for q in range(4):
@@ -1534,14 +1563,18 @@ class Manager:
                             hi=float(g[m].max()),
                             decided=int(m.sum()),
                             agree=int(a[m].sum()),
+                            fdecided=int((fa[m] >= 0).sum()),
+                            fagree=int((fa[m] == 1).sum()),
                         )
                     )
         overall = dict(
-            bursts=n_b,
+            bursts=len(out),
             answers=sum(b['answers'] for b in out),
             decided=sum(b['decided'] for b in out),
             agree=sum(b['agree'] for b in out),
             tie=sum(b['tie'] for b in out),
+            fdecided=sum(b['fdecided'] for b in out),
+            fagree=sum(b['fagree'] for b in out),
         )
         return dict(overall=overall, bands=bands, bursts=out)
 
@@ -1702,15 +1735,24 @@ class Manager:
 
     @staticmethod
     def _gap_of(r):
-        """the Gap Pairs record of a picks row (mode 'gap'): dict(gap, choice, agree), or None for any other row"""
+        """the Gap Pairs record of a picks row (mode GAP_MODE): dict(gap, choice, agree) of Band Ladder (the ordering model,
+        agree is what the stop rule counts) and fgap, fchoice, fagree of the Fusion Score, or None for any other row"""
         if r.get('mode') != GAP_MODE:
             return None
-        try:
-            gap = float(r.get('gap'))
-        except (TypeError, ValueError):
-            gap = None
-        ag = r.get('agree', '')
-        return dict(gap=gap, choice=r.get('model_choice', ''), agree=int(ag) if ag in ('0', '1') else None)
+
+        def num(v):
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+
+        out = {}
+        for pre, name in (('bl_', ''), ('fu_', 'f')):
+            ag = r.get(pre + 'agree', '')
+            out[name + 'gap'] = num(r.get(pre + 'gap'))
+            out[name + 'choice'] = r.get(pre + 'choice', '')
+            out[name + 'agree'] = int(ag) if ag in ('0', '1') else None
+        return out
 
     def _add(self, b, i, j, pick, top=False, gap=None):
         o = {'L': 1.0, 'R': 0.0, 'T': 0.5}[pick]
@@ -1733,7 +1775,8 @@ class Manager:
 
     def _queue(self, b, i, j, rep, gap=None):
         """put the pair (i left, j right) at the end of the queue and start its render. gap: a Gap Pairs pair's record, dict(la,
-        lb, gap): the model's logit of the left and of the right frame and the lead of the sharper one"""
+        lb, gap, fa, fb): Burst.gap_info, the Band Ladder score of the left and of the right frame, the lead of the sharper
+        one, and the two Fusion logits"""
         tok = os.urandom(8).hex()
         fut = self.pool.submit(self._timed_render, b, i, j, rep)
         b.queue.append(
@@ -1775,11 +1818,10 @@ class Manager:
         nxt = b.gap_next()
         if nxt is None:
             return
-        i, j, gap = nxt
-        lg = b.gap_scores()
+        i, j, _gap = nxt
         if b.rng.random() < 0.5:
             i, j = j, i
-        self._queue(b, i, j, 0, dict(la=lg[i], lb=lg[j], gap=float(gap)))
+        self._queue(b, i, j, 0, b.gap_info(i, j))
 
     def _score(self, b):
         """start the scores of the burst's frames on the pair crop in the background (pairscore.score_burst; the stored result
@@ -1941,20 +1983,39 @@ class Manager:
             )
             g = p.get('gap')
             rec = None
-            if (
-                g
-            ):  # Gap Pairs: the model's logits, the lead, its side and whether the answer agrees (blank: cannot tell)
-                ch = 'L' if g['la'] > g['lb'] else 'R' if g['lb'] > g['la'] else ''
+            if g:  # Gap Pairs: both models' scores, the lead, their sides and whether the answer agrees (blank: cannot tell)
+
+                def side_of(x, y):
+                    return '' if x is None or y is None or x == y else 'L' if x > y else 'R'
+
+                def fmt(v):
+                    return '' if v is None else '%.4f' % v
+
+                ch, fch = side_of(g['la'], g['lb']), side_of(g['fa'], g['fb'])
                 ag = None if side == 'T' or not ch else int(side == ch)
+                fag = None if side == 'T' or not fch else int(side == fch)
+                fgap = None if g['fa'] is None or g['fb'] is None else abs(g['fa'] - g['fb'])
                 row.update(
                     mode=GAP_MODE,
-                    logit_a='%.4f' % g['la'],
-                    logit_b='%.4f' % g['lb'],
-                    gap='%.4f' % g['gap'],
-                    model_choice=ch,
-                    agree='' if ag is None else ag,
+                    bl_a=fmt(g['la']),
+                    bl_b=fmt(g['lb']),
+                    bl_gap=fmt(g['gap']),
+                    bl_choice=ch,
+                    bl_agree='' if ag is None else ag,
+                    fu_a=fmt(g['fa']),
+                    fu_b=fmt(g['fb']),
+                    fu_gap=fmt(fgap),
+                    fu_choice=fch,
+                    fu_agree='' if fag is None else fag,
                 )
-                rec = dict(gap=float('%.4f' % g['gap']), choice=ch, agree=ag)
+                rec = dict(
+                    gap=float('%.4f' % g['gap']),
+                    choice=ch,
+                    agree=ag,
+                    fgap=None if fgap is None else float('%.4f' % fgap),
+                    fchoice=fch,
+                    fagree=fag,
+                )
             self._append(row)
             self._add(b, i, j, side, p["top"], rec)
             self.tokens.pop(token, None)
@@ -2018,10 +2079,7 @@ class Manager:
             for p in b.queue:
                 self.tokens.pop(p['token'], None)
             b.queue = []
-            g = None
-            if b.gap_on:
-                lg = b.gap_scores()
-                g = dict(la=lg[i], lb=lg[j], gap=abs(lg[i] - lg[j]))
+            g = b.gap_info(i, j) if b.gap_on else None
             self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0), g)
             self._fill(b)
         return self.next(sid)
