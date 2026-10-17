@@ -69,7 +69,7 @@ export MAGPIE_RAWS=/path/to/cr3s
 
 ## 4. Optional: compiled kernels (`field/native`)
 
-C versions of the slowest numpy steps. The results are the same as numpy's; the focus measurement runs about 3 to 5 times faster. `boxkern` speeds up the preview pass; the box features themselves come from sharplib.
+C versions of the slowest numpy steps (including the raw luma of `rawcrop.luma`). The results are the same as numpy's; the focus measurement runs about 3 to 5 times faster. `boxkern` speeds up the preview pass; the box features themselves come from sharplib.
 
 ```sh
 cmake -S field/native -B field/native/build -DCMAKE_BUILD_TYPE=Release

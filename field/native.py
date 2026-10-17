@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Optional compiled kernels (field/native/focuskern.c) for focus_abs.py and sharp.py, via ctypes.
+"""Optional compiled kernels (field/native/focuskern.c) for focus_abs.py, sharp.py and rawcrop.luma, via ctypes.
 
 The library is looked up as field/native/libfocuskern.so (Linux), libfocuskern.dylib (macOS) or
 focuskern.dll (Windows), also under field/native/build/ (CMake), or at the path in MAGPIE_NATIVE.
@@ -16,6 +16,7 @@ import numpy as np
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _lib = None
+_luma_ok = False  # the loaded library exports fk_luma_mhc_u16 (an older build does not: rawcrop.luma uses numpy)
 reason = ''
 
 
@@ -38,11 +39,13 @@ def _candidates():
 _D = ctypes.POINTER(ctypes.c_double)
 _F = ctypes.POINTER(ctypes.c_float)
 _U = ctypes.POINTER(ctypes.c_ubyte)
+_US = ctypes.POINTER(ctypes.c_ushort)
+_IP = ctypes.POINTER(ctypes.c_int)
 _I = ctypes.c_int
 
 
 def _load():
-    global _lib, reason
+    global _lib, reason, _luma_ok
     for p in _candidates():
         if not os.path.isfile(p):
             continue
@@ -55,6 +58,10 @@ def _load():
             lib.fk_run_u8.argtypes = [_U, _I, _I, _I, _I, _I, _U]
             for f in ('fk_gblur_f64', 'fk_gblur_f32', 'fk_local_range_f32', 'fk_run_u8'):
                 getattr(lib, f).restype = _I
+            _luma_ok = hasattr(lib, 'fk_luma_mhc_u16')
+            if _luma_ok:
+                lib.fk_luma_mhc_u16.restype = _I
+                lib.fk_luma_mhc_u16.argtypes = [_US, ctypes.c_long, _I, _I, _IP, _F, _F, _F, _F]
             _lib = lib
             reason = p
             return
@@ -102,10 +109,43 @@ def run_u8(a, k, axis, mx):
     return out if rc == 0 else None
 
 
+def luma(win, cw, bk, gain, wy):
+    """rawcrop._luma_np(win, cw, bk, gain, wy) for a uint16 window; None when not applicable. win: the mosaic
+    (h + 4, w + 4) of the region and its 2-sample pad; cw: 2 x 2 colour index by window parity; bk, gain, wy: float32
+    triples"""
+    if (
+        not (_lib is not None and _luma_ok)
+        or win.dtype != np.uint16
+        or win.ndim != 2
+        or win.shape[0] < 5
+        or win.shape[1] < 5
+        or win.strides[1] != 2
+        or win.strides[0] % 2
+        or win.strides[0] < 0
+    ):
+        return None
+    cwa = np.ascontiguousarray(cw, np.int32).reshape(4)
+    bka, ga, wya = (np.ascontiguousarray(v, np.float32).reshape(3) for v in (bk, gain, wy))
+    h, w = win.shape[0] - 4, win.shape[1] - 4
+    out = np.empty((h, w), np.float32)
+    rc = _lib.fk_luma_mhc_u16(
+        win.ctypes.data_as(_US),
+        win.strides[0] // 2,
+        h,
+        w,
+        _ptr(cwa, _IP),
+        _ptr(bka, _F),
+        _ptr(ga, _F),
+        _ptr(wya, _F),
+        _ptr(out, _F),
+    )
+    return out if rc == 0 else None
+
+
 def _selftest():
     """compare each kernel with the numpy reference on random data; disable the library on a mismatch"""
     global _lib, reason
-    from . import focus_abs, sharp
+    from . import focus_abs, rawcrop, sharp
 
     rng = np.random.default_rng(12345)
     try:
@@ -126,6 +166,20 @@ def _selftest():
                     for mx, op in ((1, np.maximum), (0, np.minimum)):
                         if not np.array_equal(run_u8(u, k, ax, mx), sharp._run(u, k, ax, op)):
                             raise ValueError(f'run_u8 k={k} axis={ax}')
+        if _luma_ok:
+            cws = ((0, 1, 1, 2), (1, 0, 2, 1), (1, 2, 0, 1), (2, 1, 1, 0))  # RGGB, GRBG, GBRG, BGGR
+            for cw in cws:
+                for h, w in ((1, 1), (1, 6), (7, 1), (6, 9), (13, 14), (20, 21)):
+                    win = rng.integers(0, 16384, (h + 4, w + 4), dtype=np.uint16)
+                    if rng.random() < 0.5:
+                        win = np.ascontiguousarray(rng.integers(0, 16384, (h + 4, w + 9), dtype=np.uint16)[:, 2:-3])
+                    bk = np.float32([512, 513.5, 511.25])
+                    gain = (rng.random(3) + 0.5).astype(np.float32) / np.float32(15000)
+                    wy = (rng.random(3) * 2 - 0.3).astype(np.float32)
+                    ref = rawcrop._luma_np(win, np.reshape(cw, (2, 2)), bk, gain, wy)
+                    got = luma(win, cw, bk, gain, wy)
+                    if got is None or not np.array_equal(got.view(np.uint32), ref.view(np.uint32)):
+                        raise ValueError(f'luma cfa={cw} {h}x{w}')
     except Exception as e:  # mismatch or crash: numpy only
         _lib = None
         reason = f'self-test failed ({e}); using numpy'
