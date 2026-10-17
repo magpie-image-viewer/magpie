@@ -14,8 +14,9 @@ Crop pipeline (one burst, prepare())
      near the plane Nyquist, so the sign does not count). No part passes: the same windows are read again against their own
      noise (content_reading: the cross power chi above 0.06, compared with the chi of the window with G2 rolled by 12 plane
      shifts, a null that keeps the window's noise; the first part with chi GATE_T sd above that null passes; at high ISO the
-     plain bin count above is inflated by the noise, so a real but faint window needs this reading). Still none: the burst is
-     "not ratable" (NotRatable). A burst the plain count passes keeps its part, so stored picks keep their meaning. Then one
+     plain bin count above is inflated by the noise, so a real but faint window needs this reading). Still none: the other
+     frames become the reference in turn, nearest first (a focus pull's preview-sharpest frame can be sharp in the foreground
+     only), the first that passes being kept; none passes: the burst is "not ratable" (NotRatable). A burst the plain count passes keeps its part, so stored picks keep their meaning. Then one
      common window of the sensor around the part, decoded for every frame (rawcrop.sensor, full decode).
   2  registration of every frame to the reference frame (phase correlation of the low-passed G1 plane, whole window,
      then the centre when the content check fails; integer half px, so the Bayer phase is kept) and the content check.
@@ -1084,7 +1085,7 @@ def part_centre(cands, kind, crop):
     return None, None
 
 
-def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=False):
+def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=False, _alt=False):
     """fill the Burst b: part, window decode, noise model, registration, machine reading and anchors. ref: index of the
     reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> dict(head, eye, zone, af) of
     (x0, y0, x1, y1) boxes in the RAW crop's JPEG px or None (af_viewer.pair_cands; it raises when the networks are
@@ -1101,6 +1102,11 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=F
     reference itself, not the frame with the smallest machine reading (for a caller that chose the reference as the sharpest
     frame by an independent reading: the Registered Spectral Ratio of a frame far blurrier than the reference can fit as
     negative, and that frame would be taken for a sharper base).
+    A reference frame the content gate refuses is replaced (not with window or keep_ref): the other frames follow in order of
+    their distance from it, each read by the same gate, and the first that passes becomes the reference (b.ref). The set's
+    reference is the frame of the most preview detail, and in a focus pull that can be the frame whose foreground is sharp
+    while the subject is not; a frame the pull has brought to the subject has detail where the AF box is. _alt marks such a
+    call (no further search; it keeps the first reference's gate readings on the Burst when every frame fails).
     Raises on a failure; b.state is set by the caller. progress(text) reports"""
     from field import framenoise, rawcrop, rawedge, rawfeat_cpp
 
@@ -1157,6 +1163,16 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=F
         offc = rawedge.offsets_from_plane_offsets(rawfeat_cpp.plane_offsets(ph, (x0c, y0c)))
         nbc, tc = content_reading(plc['G1'], plc['G2'], (offc['G2'][0], offc['G2'][1]))
         b.gate.append(('centre', nbc, round(tc, 1)))
+    # the reference frame has no detail at its parts: try the others as the reference
+    if got is None and not (window or keep_ref or _alt):
+        first = list(b.gate)
+        for alt in sorted((k for k in range(n) if k != ref), key=lambda k: (abs(k - ref), k)):
+            try:
+                prepare(b, alt, part_fn, progress, window, False, keep_ref, _alt=True)
+                return
+            except NotRatable:
+                continue
+        b.ref, b.gate, b.gate_how = ref, first, ''
     if got is None and force and tries:
         got, b.gate_how = tries[0][:8], 'forced'
     if got is None:
