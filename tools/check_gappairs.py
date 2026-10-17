@@ -15,7 +15,7 @@ Pairs columns; an undo takes the last answer back and shows that pair again; rep
 gap_results counts agreement per burst and by gap band; the end-of-burst review (Manager.review, review_done): the
 frames in Band Ladder order with ranks, the review row for ok / skip / flag (order in column a, marked frames in column
 b), no judgement counted for it, the extra pairs for the marked frames asked after the cap (neighbours at rank -1 and
-+1, settled pairs skipped), the replay restoring the review. Exit status 1 on a failure.
++1, settled pairs skipped), the replay restoring the review; a set's gap key (top 4: 1v4, 2v4, 3v4 after the first pairs, cap 9; mode gapval: 2 range and 4 decision pairs, gd_ columns). Exit status 1 on a failure.
 """
 
 import os
@@ -324,6 +324,66 @@ def review_basis_checks(m, d, logits):
     check(b.rev_extra is None, 'classic review pairs: the extra list is used up')
 
 
+def top4_val_checks(m, logits):
+    """a set's gap key: top 4 (1v4, 2v4, 3v4 follow 1v2, 2v3 and 1v3; cap 9) and the validation mode gapval (6 judgements,
+    2 range pairs and 4 decision pairs from three scorers, the gd_ columns, no repeated pair)"""
+    order = sorted(range(12), key=lambda k: -logits[k])
+    b = make(m, 't4', logits)
+    b.gap_top, b.gap_cap = 4, 9
+    m.set_gap(b.sid, True)
+    asked = []
+    while b.pending is not None:
+        i, j = answer(m, b, 'agree')
+        asked.append((min(i, j), max(i, j)))
+    sharp = [tuple(sorted((order[x], order[y]))) for x, y in ((0, 1), (1, 2), (0, 3), (1, 3), (2, 3))]
+    check(
+        asked[3:] == sharp and len(asked) == 8 and b.gap_view()['stop'] == 'out',
+        f'top 4: 1-2, 2-3, then 1-4, 2-4, 3-4 (1-3 implied), all 6 pairs of the 4 settled ({asked[3:]})',
+    )
+    # validation mode: scorers that disagree, each frame read by all three
+    rng = np.random.default_rng(5)
+    bl = list(rng.permutation(np.linspace(-6, 6, 12)))
+    fu = list(rng.permutation(np.linspace(-6, 6, 12)))
+    gd = list(rng.permutation(np.linspace(-6, 6, 12)))
+    v = make(m, 'val', bl)
+    v.gap_mode, v.gap_top, v.gap_cap = pairs.GAP_VAL, 3, 6
+    v.scores['frames'] = [dict(bl_rel=a, logit_crop=f, gd_z=g) for a, f, g in zip(bl, fu, gd)]
+    m.set_gap(v.sid, True)
+    seen = []
+    while v.pending is not None:
+        i, j = v.pending['i'], v.pending['j']
+        r = m.pick(v.sid, v.pending['token'], 'L')
+        assert 'error' not in r, r
+        seen.append((min(i, j), max(i, j)))
+    rows = [x for x in m._read() if x['burst'] == 'val']
+    check(
+        len(rows) == 6 and len(set(seen)) == 6 and all(x['mode'] == pairs.GAP_VAL for x in rows),
+        f'gapval: 6 distinct judgements, mode gapval ({len(rows)})',
+    )
+    check(
+        [x['note'] for x in rows[:2]] == ['range', 'range'] and all(x['note'] == 'decision' for x in rows[2:]),
+        'gapval: 2 range pairs, then 4 decision pairs ' + str([x['note'] for x in rows]),
+    )
+    check(
+        all(x['bl_a'] != '' and x['fu_a'] != '' and x['gd_a'] != '' and x['gd_b'] != '' for x in rows),
+        'gapval: bl_, fu_ and gd_ columns carry the scores',
+    )
+    mean = v.val_ranks()[0]
+    by = sorted(range(12), key=lambda k: (mean[k], k))
+    want = [{by[0], by[-1]}, {by[0], by[6]}]
+    got = [{seen_i, seen_j} for seen_i, seen_j in seen[:2]]
+    check(got == want, 'gapval: range pairs are best against worst and best against the median by the mean rank')
+    # a validation burst with a missing scorer: no gd_ values, still 6 judgements
+    w = make(m, 'val2', bl)
+    w.gap_mode, w.gap_top, w.gap_cap = pairs.GAP_VAL, 3, 6
+    w.scores['frames'] = [dict(bl_rel=a, logit_crop=f, gd_z=None) for a, f in zip(bl, fu)]
+    m.set_gap(w.sid, True)
+    while w.pending is not None:
+        m.pick(w.sid, w.pending['token'], 'L')
+    rows = [x for x in m._read() if x['burst'] == 'val2']
+    check(len(rows) == 6 and all(x['gd_a'] == '' for x in rows), 'gapval: a missing scorer gives blank gd_ columns')
+
+
 def main():
     rng = np.random.default_rng(3)
     logits = list(rng.permutation(np.linspace(-6, 6, 12)))
@@ -476,6 +536,7 @@ def main():
         check(res['bursts'][0]['label'] == 'A', 'burst labels')
         review_checks(m, d, logits)
         review_basis_checks(m, d, logits)
+        top4_val_checks(m, logits)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
     return 1 if FAIL else 0
 
