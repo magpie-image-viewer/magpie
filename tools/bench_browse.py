@@ -455,8 +455,8 @@ def _post_timed(args, path, body):
 
 # ---- page hook ----------------------------------------------------------------------------------------------------
 def page_hook(_args):
-    """Reserved for the headless Chrome key-to-paint job (page-side timing of a frame switch). Not built."""
-    print('page: not built; headless Chrome timing is a separate job', file=sys.stderr)
+    """Page-side timing (key press to paint in headless Chrome) lives in tools/bench_browse_page.py."""
+    print('page-side timing: run tools/bench_browse_page.py (see its --help)', file=sys.stderr)
     return 2
 
 
@@ -493,7 +493,7 @@ def main(argv=None):
     ap.add_argument('--py', default=sys.executable, help="the viewer's python (default: this interpreter)")
     ap.add_argument('--label', default='run', help='name of this run in the report (default %(default)s)')
     ap.add_argument('--json', help='report path (default <scratch>/bench-<label>.json)')
-    ap.add_argument('--page', action='store_true', help='reserved: page-side timing, not built')
+    ap.add_argument('--page', action='store_true', help='point to tools/bench_browse_page.py, the page-side timing')
     args = ap.parse_args(argv)
     if args.page:
         return page_hook(args)
