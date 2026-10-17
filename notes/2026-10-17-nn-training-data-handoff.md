@@ -49,8 +49,9 @@ folders `100EOSR5` and `101EOSR5`). Marks: **human** (the owner's own judgement)
 - Rated in the 6-answer gap mode (range + sharp pairs, then the review grid).
 - **Excluded by the owner (do not feed to the model: "muddy/no-data"):** b61, b145, b435, b436, b36, b495, b3049. Any
   rows these bursts have in `picks.csv` were made before the skip; drop them from training and evaluation.
-- Usable: the other 12 bursts (b531, b208, b429, b613, b507, b6408, b6407, b6409, b3048, b6527, b434, b508). Some have
-  fewer than 6 judgements because pairs implied by earlier answers are not asked.
+- Usable: the other 12 bursts (b531, b208, b429, b613, b507, b6408, b6407, b6409, b3048, b6527, b434, b508). The number of
+  judgements per burst varies (3 to 20; some reached the review after 3 answers, a few have no review row); replay the
+  rows with the read rules of section 3.1 rather than assuming 6 per burst.
 
 ### 2.2 Bias in the gap rows (read before you train on them)
 
