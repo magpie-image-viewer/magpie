@@ -1383,6 +1383,22 @@ fitted on R, so logit_crop is in-sample there). Scene-cluster bootstrap, 2000 dr
     es and the box terms are in.
   - RB72 vs BL (bl1 zone), H + C2, 1447 pairs: RB +1.5 [+0.7, +2.7]; RB >= BL in every group, ISO band, tag and scene (largest:
     flat low-contrast H3 +5.2 [+1.9, +11.4]); BL + RB mixture (LOSO) vs RB -0.3 [-0.7, -0.1]. No field-burst (R) BL numbers.
+- Round 3 (2026-10-18; `notes/eagle/2026-10-18-merged12-spec.md`, protos `lum-variants`, `merged12-fit`, `levels4`):
+  - Lum keep-in-check variants (human pairs, LOSO): burst-relative -0.2 vs removed, Detail group clip k 0.5-1.5 -0.1..-0.2
+    (unsure share at ISO >= 6400 still 27.5-33.8 %: the clip never binds), group with GD R -3.2 (CI < 0), r2post x tile75 0.0.
+    z2 gate (z2 < 3 sigma): the owner's cannot-tell share on flagged pairs 10.0 % vs 10.8 %, refit 90.3 % / BL 91.6 % on them:
+    the gate is wrong. RAW Detail removed.
+  - merged12 stage B (u ~ Ln, C, abs z_fa_p, z_tile75, z_x_E, les; 283 R frames, LOBO): Spearman 0.672 vs shipped 0.701,
+    paired -0.029 [-0.131, +0.055], s 0.752 log2; N AUC 0.778 vs 0.772 (48 frames). Pairs with a no-edge frame (795): merged12
+    93.5 %, shipped 68.2 %.
+  - Owner target shares 5/15/35/45 need relative bands 0 / 0.15 / 0.70 log2 over the burst best: below field ranking resolution
+    (vs assumption labels from pair-fit u on R: exact 45 %, within one 86 %, sharp recall 18 %). Caps hypot(1.5/3/6, airy) with
+    bands 0.25 / 0.75 / 1.5: validation 15.5 / 32.6 / 39.7 / 12.2 %. Body samples (R1 6.0 um, R5 4.4 um, 17 frames): no body
+    pushed to soft. Running scoring from a worktree gave AF-box logits up to 6.8 off (library / decoder path).
+  - Unsure candidates (proto `2026-10-18-unsure-rules.py`, human pairs): Edges-vs-Detail disagreement > 1 log2 px flags 2-9 %,
+    flagged pairs ordered 95.0 % (cannot-tell 4.3 % vs 10.0 %); flat (noedge and gd_z <= 0) 92.9 %; noedge 93.5 % (795 pairs);
+    overnoise 79.2 [53.1, 92.4] (101 pairs). All but overnoise over-flag (flagged frames are far-defocused, easy pairs).
+    Unsure = errored only; the owner's cannot-tell answers (10 % of pairs) are the target for any future confusing rule.
 - Data for later: `MAGPIE_RAWS/validation/` (40 bursts, ISO-stratified, held-out by its README); scene-matched ISO 100-1600
   ladders of the H scenes in `_scratch/pairs-hiiso-cands.csv`.
 
