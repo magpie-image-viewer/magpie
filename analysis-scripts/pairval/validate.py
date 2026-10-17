@@ -61,22 +61,31 @@ def parse_reg(s):
 
 def read_picks(path):
     """picks.csv -> {(burst key, crop): {names: [...], reg: {name: (dy, dx)}, rows: [(a, b, pick)]}}; the last answer of a
-    pair is the one kept, anchor rows are left out"""
+    pair is the one kept, anchor rows are left out. A frame whose last `skip` / `unskip` row (a = the frame name) is `skip`
+    was marked not comparable by the owner: every pair involving it is dropped and it is not scored"""
     out = {}
+    gone = {}
     with open(path, newline='', encoding='utf-8') as f:
-        for r in csv.DictReader(f):
-            a, b, pick = r['a'], r['b'], r['pick']
-            if a.startswith('anchor:') or b.startswith('anchor:') or pick not in ('L', 'R', 'T'):
-                continue
-            reg = parse_reg(r['reg'])
-            if reg is None:
-                continue
-            g = out.setdefault((r['burst'], r['crop']), dict(names=[], reg={}, rows={}))
-            for n, rg in zip((a, b), reg):
-                if n not in g['reg']:
-                    g['names'].append(n)
-                g['reg'][n] = rg
-            g['rows'][frozenset((a, b))] = (a, b, pick)
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r['pick'] in ('skip', 'unskip'):
+            gone.setdefault(r['burst'], {})[r['a']] = r['pick'] == 'skip'
+    for r in rows:
+        a, b, pick = r['a'], r['b'], r['pick']
+        if a.startswith('anchor:') or b.startswith('anchor:') or pick not in ('L', 'R', 'T'):
+            continue
+        sk = gone.get(r['burst'], {})
+        if sk.get(a) or sk.get(b):
+            continue
+        reg = parse_reg(r['reg'])
+        if reg is None:
+            continue
+        g = out.setdefault((r['burst'], r['crop']), dict(names=[], reg={}, rows={}))
+        for n, rg in zip((a, b), reg):
+            if n not in g['reg']:
+                g['names'].append(n)
+            g['reg'][n] = rg
+        g['rows'][frozenset((a, b))] = (a, b, pick)
     return out
 
 

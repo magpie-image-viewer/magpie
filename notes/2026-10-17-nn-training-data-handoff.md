@@ -90,7 +90,11 @@ marked *disagree*, note `ok=1` (order accepted), `ok=` (skipped) or `ok=0` (mark
 Gap columns (set C only, blank on classic rows): `mode` (`gapbl`), `bl_a`, `bl_b`, `bl_gap`, `bl_choice`, `bl_agree`
 (Band Ladder), `fu_a`, `fu_b`, `fu_gap`, `fu_choice`, `fu_agree` (Fusion Score on the judged crop). A blank agree is a
 cannot-tell.
-Read rules: apply `undo` rows in order; the last judgement of a pair wins; drop `anchor:` rows for frame-vs-frame
+`pick` = `skip` / `unskip` (from 2026-10-18; `a` = one frame name, `note=review`): the owner marked that frame's crop
+*not comparable* (different content, for example another part of the bird) or took the mark back. The last skip row per
+frame wins.
+Read rules: drop every judgement (and every review row pair) that involves a frame whose last skip row is `skip`, and
+drop that frame from the burst's frame list; apply `undo` rows in order; the last judgement of a pair wins; drop `anchor:` rows for frame-vs-frame
 training but keep them for the px scale.
 
 ### 3.2 Per-frame defocus from the picks

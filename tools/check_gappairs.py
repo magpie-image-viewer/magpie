@@ -384,6 +384,86 @@ def top4_val_checks(m, logits):
     check(len(rows) == 6 and all(x['gd_a'] == '' for x in rows), 'gapval: a missing scorer gives blank gd_ columns')
 
 
+def skip_checks(m, d, logits):
+    """skipping frames in the review: a skipped frame leaves the fit, the gap pairs, the cap count and the order, an unskip
+    restores them, Re-review asks the replacement pairs, the replay and in_force read the same rows"""
+    order = sorted(range(12), key=lambda k: -logits[k])
+    b = finish(m, 'sk', logits)
+    base_n = len(b.comps)
+    best, worst = order[0], order[-1]
+    check(base_n == pairs.GAP_CAP and not b.gone, f'skip: burst finished with {base_n} judgements')
+    check('error' in m.rereview(b.sid), 'rereview refused before any skip')
+    r = m.skip_frame(b.sid, b.fid[best], True)
+    check('error' not in r and best in b.gone and b.regone, 'skip: the best frame is marked')
+    live = b.live_comps()
+    check(
+        len(live) < base_n and all(best not in (c[0], c[1]) for c in live),
+        f'skip: judgements of the frame are left out of the fit ({len(live)} of {base_n})',
+    )
+    check(b.gap_stats()[0] == len(b.live_gaplog()) < base_n, 'skip: the cap counts only live judgements')
+    check(not b.usable(best) and b.usable(order[1]), 'skip: usable() drops the frame')
+    rows = [x for x in m._read() if x['burst'] == 'sk' and x['pick'] in pairs.SKIPS]
+    check(
+        len(rows) == 1
+        and rows[0]['a'] == b.names[best]
+        and rows[0]['pick'] == pairs.SKIP
+        and rows[0]['note'] == pairs.REVIEW,
+        'skip: one append-only row, a = the frame, pick skip, note review',
+    )
+    check(m.fit(b.sid)['frames'][best]['skipped'] is True, 'skip: the fit table marks the frame')
+    r2 = m.skip_frame(b.sid, b.fid[worst], True)
+    check('error' not in r2 and len(b.gone) == 2, 'skip: a second frame')
+    # Re-review asks pairs among the frames left, never one with a skipped frame
+    r3 = m.rereview(b.sid)
+    check('error' not in r3 and b.pending is not None, 'rereview: a pair is asked')
+    asked = []
+    while b.pending is not None:
+        i, j = answer(m, b, 'agree')
+        asked.append((i, j))
+    check(
+        asked and all(best not in x and worst not in x for x in asked),
+        f'rereview: no pair involves a skipped frame ({asked})',
+    )
+    check(
+        len(b.live_gaplog()) == pairs.GAP_CAP and b.gap_stop() == 'cap',
+        f'rereview: the cap counts live judgements only ({len(b.live_gaplog())})',
+    )
+    check('error' in m.rereview(b.sid), 'rereview refused again until the next skip')
+    # undo ignores the hidden judgements: it drops the last live one
+    n_all = len(b.comps)
+    u = m.undo(b.sid)
+    check('error' not in u and len(b.comps) == n_all - 1, 'undo drops the last judgement without a skipped frame')
+    answer(m, b, 'agree')
+    # replay and in_force agree with the live state
+    m2 = pairs.Manager(d)
+    c = pairs.Burst('sk', 'sk', [f'f{i:02d}.CR3' for i in range(12)])
+    c.items = list(c.names) + [f'anchor:{x:g}' for x in c.ladder]
+    c.crop, c.part = '0,0,480', 'head'
+    m2._replay(c)
+    check(c.gone == b.gone and len(c.live_comps()) == len(b.live_comps()), 'skip: replay restores the skipped set')
+    rows = [x for x in m._read() if x['burst'] == 'sk']
+    inf = pairs.in_force(rows)
+    check(
+        len(inf) == len(b.live_comps()) and all(b.names[best] not in (x['a'], x['b']) for x in inf),
+        f'skip: in_force keeps the live judgements ({len(inf)})',
+    )
+    # unskip restores the judgements and the frames
+    m.skip_frame(b.sid, b.fid[best], False)
+    m.skip_frame(b.sid, b.fid[worst], False)
+    check(not b.gone and len(b.live_comps()) == len(b.comps), 'unskip: every judgement counts again')
+    check(b.regone, 'unskip: Re-review is offered')
+    inf = pairs.in_force([x for x in m._read() if x['burst'] == 'sk'])
+    check(len(inf) == len(b.comps), 'unskip: in_force keeps every judgement again')
+    # at least two frames stay
+    t = make(m, 'sk2', logits)
+    r = {}
+    for k in range(11):
+        r = m.skip_frame(t.sid, t.fid[k], True)
+        if 'error' in r:
+            break
+    check(sum(t.usable(i) for i in range(12)) == 2 and 'error' in r, 'skip: at least two frames stay')
+
+
 def main():
     rng = np.random.default_rng(3)
     logits = list(rng.permutation(np.linspace(-6, 6, 12)))
@@ -537,6 +617,7 @@ def main():
         review_checks(m, d, logits)
         review_basis_checks(m, d, logits)
         top4_val_checks(m, logits)
+        skip_checks(m, d, logits)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
     return 1 if FAIL else 0
 
