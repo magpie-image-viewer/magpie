@@ -1257,6 +1257,14 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
 - Stacks needed: about 10+ independent scenes per noise region for the intercept (SE omega / sqrt n <= 0.14 log2); H
   covers only ISO >= 6400. Ask: 12 minimum, 20 target new scenes, half <= ISO 1250, half 1600-5000, a third
   outline-dominated.
+- Near-miss grades of 2026-10-12 (**human**) allowed by the user 2026-10-17 for limits/checks.
+- Interim (card-2026-10-17 set, **human** picks, 6 stacks, 2 scenes, 136 decided frame pairs, single-frame scores, C arms =
+  854-fit spike weights): judged crop V0 0.684 [0.598, 0.735], C3 0.875, C3 - V0 +0.191 [+0.116, +0.247] (burst
+  bootstrap); AF box V0 0.684, C3 0.838, +0.154 [+0.067, +0.257]. V0 called far-defocused ISO 25600 f/16 frames Sharp
+  (D 23-53 px, p 0.84-0.95; 3 on crop, 1 on AF box); C3 none. Pair fit: all 6 cross focus; D0 1.2-1.8 px even at f/16
+  (Airy 4.9 px). Sharp end coarse (1-2 frames < 3 px per stack). beta rises with defocus to the clip from about D 10 px
+  (blur reaches bins 1-2); near focus bins 1-2 3.5-4.2 (sky outline) / 2.5-2.7 (tree); bins 0-1 pinned at 5 on b119.
+  Set holds 11 scenes, one lens (400 mm).
 
 ## 6. Open questions
 

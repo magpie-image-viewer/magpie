@@ -326,3 +326,136 @@ The cut px shown are 2.44 and 3.08 px.
   - the spike numbers (`sparrow-scratch/underrate/results.md`).
 - Inferred: H is about 6 scenes (from the ISO cycle in the file order).
 - Guessed: omega for real data.
+
+## 9. Interim look: first 6 new stacks (2026-10-17; rules unchanged, no ship decision)
+
+### 9.1 Data
+
+- Picks: the user's own picks (**human**), Pair Rating set `pair-sets/card-2026-10-17.json` (45 bursts, card of the
+  2026-10-16 shoot). Scratch copy: `sparrow-scratch/underrate-interim/picks.csv`. 371 rows: 177 L, 162 R, 28 T, 4 undo,
+  all pr6-png.
+- Rated bursts: b118, b119 (ISO 2000), b120, b121, b122 (ISO 25600) and b223 (ISO 2500). All are 400 mm (RF70-200 with the
+  RF 2x extender). b118 is f/5.6, b119 f/6.3, b120-b122 f/16, b223 f/5.6.
+- Scenes, from the thumbnails (agent judgement):
+  - b118-b122 are one scene: crow on an antenna against the sky, outline-dominated.
+  - b223 is a rook in a tree in front of a building.
+  - So the 6 bursts cover **2 scenes**.
+- Decided frame-frame judgements: 136 (21 ties, not scored).
+- The near-miss grades of 2026-10-12 are allowed by the user ("Yes, you can use the ratings from 10-12"). L1 from them
+  stays 3.23 px [2.79, 3.69] (section 1.4).
+- Script: `notes/eagle/proto/2026-10-17-c3-interim.py` (fit, extract, eval). Outputs: `sparrow-scratch/underrate-interim/`
+  (`fit.txt`, `frames_u.csv`, `extract.pkl`, `results.md`).
+
+### 9.2 Runtime pair fit per burst
+
+| burst | ISO | comps (frame-frame) | c1 | D0 px (sd log2) | base |
+|---|---|---|---|---|---|
+| b118 | 2000 | 81 (37) | 4.39 | 1.59 (1.11) | R52_9656 |
+| b119 | 2000 | 40 (22) | 2.52 | 1.68 (1.13) | R52_9698 |
+| b120 | 25600 | 42 (11) | 2.36 | 1.53 (1.12) | R52_9707 |
+| b121 | 25600 | 62 (27) | 3.37 | 1.68 (1.06) | R52_9749 |
+| b122 | 25600 | 64 (28) | 3.60 | 1.17 (0.94) | R52_9771 |
+| b223 | 2500 | 74 (32) | 5.39 | 1.77 (1.06) | R52_0501 |
+
+What the fit shows:
+- Every stack crosses focus: the minimum of u lies inside the window, with 5-6 frames on each side. All six qualify as
+  floor-anchored for stage B.
+- The sharp end is coarse. Only 11 frames of 72 are under 3 px (1-2 per stack). The step next to the best frame jumps
+  from 1-2 px to 3.7-6 px.
+- Most of the far frames read 10-97 px. That is beyond the 8.5 px anchor, so those values are extrapolations; this is
+  fine for the order, and they are censored in stage B.
+- b119 is weak: 40 comps, c1 2.52, se 2-5 log2.
+- At f/16 the Airy disc diameter is 4.9 px, yet D0 is still 1.2-1.7 px. D0 again does not track the Airy disc (R1).
+
+### 9.3 Pair accuracy, single-frame scores
+
+Setup:
+- V0 is the shipped merged11y main logit on the region, measured by the runtime path (`track.measure`) with the burst's
+  Frame Noise chain.
+- No burst terms are included (no RGD or Band Ladder): this is the spike's single-frame protocol, not the full runtime
+  score.
+- The C arms are the under-rating spike's all-row fits. Those are fits on the 854 set, now retired, so these numbers
+  only rank the feature sets; they are not the pair-only C3 fit.
+- All arms score the same 136 decided pairs.
+
+| region | V0 | C1a | C2b | C3 | C3 - V0 [95 % burst bootstrap] |
+|---|---|---|---|---|---|
+| judged crop | 0.684 [0.598, 0.735] | 0.743 | 0.853 | 0.875 [0.772, 0.932] | +0.191 [+0.116, +0.247] |
+| camera AF box | 0.684 [0.580, 0.779] | 0.706 | 0.853 | 0.838 [0.752, 0.908] | +0.154 [+0.067, +0.257] |
+
+- C3i equals C3 to three decimals here.
+- The scene bootstrap has 2 units, so it is not informative. Crop C3 - V0 over scenes: [+0.179, +0.194].
+- Per burst, judged crop, accuracy for V0 then C3 (C2b where noted):
+  - b118 (36 pairs): 0.722 then 0.972.
+  - b119 (17): 0.647 then 0.941.
+  - b120 (9): 0.667 then 0.556. This is the only loss, on 9 pairs.
+  - b121 (20): 0.500 then 0.750.
+  - b122 (26): 0.769 then 0.885.
+  - b223 (28): 0.714 then 0.893.
+- The direction agrees with the H spike (C3 +0.060 there), and here it is larger, because scene A is the
+  outline-dominated case C2 was built for. Yet 5 of the 6 bursts are one scene, so the gain is not general evidence.
+
+### 9.4 Levels against the pair scale D
+
+These are the shipped cuts on single-frame p, out of 72 frames. 11 frames have D < 3 px, but the se near the base is
+1-3 log2, so the D < 3 class is noisy.
+
+| arm | Sharp (p >= 0.82): count | of which D < 3 | of which D >= 6 | reach | Probably sharp or better (p >= 0.45): count | of which D >= 6 |
+|---|---|---|---|---|---|---|
+| V0, judged crop | 11 | 7 | 3 | 7 / 11 | 19 | 5 |
+| V0, AF box | 6 | 4 | 1 | 4 / 11 | 18 | 4 |
+| C3, judged crop | 4 | 3 | 0 | 3 / 11 | 13 | 0 |
+
+- V0 calls far-defocused ISO 25600 frames Sharp: b121 R52_9744 (D 23 px, p 0.945), R52_9753 (26 px, 0.843) and R52_9754
+  (53 px, 0.865) on the crop, and b120 R52_9712 (45 px, 0.900) on the AF box. That is a high-ISO false sharp at f/16.
+  C3 puts all four below 0.13.
+- C3's Sharp level is strict, with a reach of 3 / 11. Under the sensor-anchored rule that is the right direction; stage B
+  sets the real calibration.
+
+### 9.5 C2 slope bins on these stacks (crop)
+
+- The slope beta is not constant along a stack, so blur reaches the slope bins. Both bin choices climb to the clip of 5
+  from about D 10 px.
+- Near focus (D < 4 px), bins 1-2 read:
+  - 3.5-4.2 on scene A;
+  - 2.5-2.7 on scene B.
+- Bins 0-1 near focus read 4.1-4.7 on scene A and sit at 5.0 on every frame of b119. That is the bin-0 leakage again.
+- Interim rule input: bins 1-2 lead. The within-stack spread must be measured only on D <= 4 px frames (Step 2.4 as
+  written). The blur-on-beta leak at D > 6 px argues for the one-step OTF correction of bins 1-2, which is optional in
+  the design.
+
+### 9.6 Scenes in the set, and what to rate next
+
+- The 45 bursts hold 11 scenes. All of them are 400 mm f/5.6 (one f/11 and three f/16), on one lens and extender:
+  - A: antenna crow (b118-b122, rated).
+  - B: rook in tree (b223 rated; b224-b228).
+  - C: street lamp with birds (b329).
+  - D: street lamp (b330-b333).
+  - E: green leaves (b352-b355).
+  - F: yellow leaves (b356-b357).
+  - G: pigeons on a branch against the sky (b371-b374).
+  - H: crow in a tree against a grey sky (b460-b468).
+  - I: sparrow in a bush (b557-b587).
+  - J: crow on a roof (b595).
+  - K: crow in a willow (b618-b620).
+- Next to rate, first one burst per new scene at ISO <= 2000. Motion caveats (b354, b356, b557, b558, b576, b586) are
+  avoided:
+  1. b595 (1600), crow on roof, sky outline (J)
+  2. b372 (800), pigeons on branch, sky (G)
+  3. b460 (800), crow in tree, grey sky (H)
+  4. b560 (125), sparrow in bush, textured (I)
+  5. b618 (160), crow in willow (K)
+  6. b357 (400), yellow leaves, textured (F)
+  7. b355 (1250), green leaves (E)
+  8. b329 (400), lamp with birds (C)
+  9. b330 (100), street lamp, far target on grey (D)
+- Then the same scenes at ISO 1600-5000, for the noise term:
+  - b373 (2500, G), b461 (2000, H), b587 (4000, I), b620 (4000, K), b333 (1600, D);
+  - plus b224 (500) and b228 (4000) for B.
+- Later and optional: the high-ISO repeats b352 (10000), b353 (25600), b465 (8000), b466 (25600). The H stacks already
+  cover ISO >= 6400.
+- After the 9 + 7 above: 11 distinct scenes, about 22 stacks. That is still short of 20 distinct scenes, and only one
+  lens.
+- For the next capture:
+  - new scenes and subjects, and another lens or focal length;
+  - finer focus steps near the best frame. Today 1-2 frames per stack are under 3 px; at least 4 are wanted.
