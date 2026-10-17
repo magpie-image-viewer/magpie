@@ -8641,10 +8641,9 @@
       // scaled old zoom stays while the frame has no target box) and 100 % stays 1; only a zoom of the user's own goes
       // back to the saved zoom (V.zpct) on a new frame
       const f = fit.dw / (v.dw || fit.dw), st = zoomState(v);
-      const isRegFit = (st === 'tfit' || (V.ft === 'reg' && V.zs?.s === 'tfit'));
-      const o = { ...v, z: st === 'one' && recentre ? 1 : recentre && V.zpct && !st && !isRegFit ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
+      const o = { ...v, z: st === 'one' && recentre ? 1 : recentre && V.zpct && !st ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
       if (recentre) { V.sw = null; followTarget(fr, o); }
-      if (recentre && (st === 'tfit' || isRegFit)) {   // the new frame's target fills the view again, not the old frame's zoom
+      if (recentre && st === 'tfit') {   // the new frame's target fills the view again, not the old frame's zoom
         const tz = targetFitZoom(fr, bmp);
         if (tz) o.z = tz;
       }
@@ -8736,7 +8735,7 @@
           if (tok !== V.tok) return;
         }
       }
-      const src = req ? req.view : V.view, tfit = zoomState(src) === 'tfit' || (V.ft === 'reg' && V.zs?.s === 'tfit');
+      const src = req ? req.view : V.view, tfit = zoomState(src) === 'tfit';
       const view = adaptView(src, fr, !manual && V.bmpKey !== key);
       if (tfit) V.zs = { ...V.zs, s: 'tfit', z: view.z, t: ftEff(fr).hold ? (V.zs?.t || 'reg') : ftEff(fr).t };      // target fit keeps its step at the new frame's own target fit
       V.req = { view, manual };
@@ -8875,7 +8874,7 @@
     function defaultZoom(fr) {
       const cv = $('#vcanvas'), fit = fitView(cv, fr, V.bmp);
       if (V.zpct) return Math.max(fit.z, V.zpct);
-      const q = zoomBox(fr), bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
+      const q = fitSizeBox(fr), bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
       if (!(bw > 0 && bh > 0)) return 1;
       return Math.min(ZOOM_TARGET_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
     }
@@ -8891,7 +8890,7 @@
       // user's choice (V.zpct)
       const cv = $('#vcanvas'), v = baseView(), fr = viewFrame();
       if (!v || !fr) return;
-      V.sw = null;
+      V.sw = null; V.zs = null;      // a zoom of your own leaves the Z cycle (and the fit label)
       const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
       const fit = fitView(cv, fr, V.bmp);
       if (z <= fit.z * 1.001) return setView(fit);
@@ -8914,12 +8913,21 @@
       const c = V.zs;
       if (!c) return '';
       if (Math.abs(v.z - c.z) <= 1e-3 * c.z) return c.s;
-      if (c.s === 'tfit' && V.ft === 'reg' && c.t === 'reg') return 'tfit';
       return '';
+    }
+    // the box whose size sets the target fit zoom: the target box, except Registered, which fits the frame's AF box size
+    // (the 480 px crop would zoom in far more) around the registered point; the crop's own size when the frame has no single AF box
+    function fitSizeBox(fr) {
+      const e = ftEff(fr);
+      if (e.t === 'reg' && !e.hold && !lrZoomBox(fr)) {
+        const b = boxesOf(fr).box;
+        if (b) return rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr));
+      }
+      return zoomBox(fr);
     }
     // the zoom at which the target box fills ZOOM_FILL of the view (at most ZOOM_TARGET_MAX), or 0 when there is no target box or it would not zoom in
     function targetFitZoom(fr, bmp) {
-      const cv = $('#vcanvas'), fit = fitView(cv, fr, bmp || V.bmp), q = zoomBox(fr);
+      const cv = $('#vcanvas'), fit = fitView(cv, fr, bmp || V.bmp), q = fitSizeBox(fr);
       const bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
       if (!(bw > 0 && bh > 0)) return 0;
       const z = Math.min(ZOOM_TARGET_MAX, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh));
@@ -9693,7 +9701,9 @@
         else if (!baseView().fit) refollow();
         toast(`Follow: Registered (${d.anchor === 'subj' ? 'anchor: subject' : d.prog ? 'anchor: AF box, registering on the subject' : 'anchor: AF box'})`);
       } else {
-        if (V.zs?.s === 'tfit') {
+        // an answer for a new frame: a view in the fit state refits on the crop; a zoom of your own keeps its zoom level and
+        // only follows the crop (refollow below)
+        if (zoomState(baseView()) === 'tfit') {
           const tz = targetFitZoom(fr), c = zoomTarget(fr);
           if (tz && c) {
             V.zs = { ...V.zs, s: 'tfit', z: tz, t: 'reg' };
