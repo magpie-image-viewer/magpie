@@ -176,6 +176,11 @@ PICK_COLS = (
 )  # the last eleven are Gap Pairs' (Manager.pick): mode 'gapbl'; then per model (bl_ Band Ladder, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
 GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Band Ladder gap of the two frames (Gap Pairs)
 GAP_RANGE = 3  # of the GAP_CAP judgements the first ones are the range pairs (best against worst, best against median, median against worst); the rest are sharp-end pairs
+GAP_ROLES = (
+    'range',
+    'sharp',
+    'review',
+)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames)
 SHARP_PAIRS = (
     (0, 1),
     (1, 2),
@@ -1837,6 +1842,7 @@ class Manager:
             out[name + 'gap'] = num(r.get(pre + 'gap'))
             out[name + 'choice'] = r.get(pre + 'choice', '')
             out[name + 'agree'] = int(ag) if ag in ('0', '1') else None
+        out['role'] = r.get('note', '') if r.get('note', '') in GAP_ROLES else ''
         return out
 
     def _add(self, b, i, j, pick, top=False, gap=None):
@@ -2116,6 +2122,7 @@ class Manager:
                     fgap=None if fgap is None else float('%.4f' % fgap),
                     fchoice=fch,
                     fagree=fag,
+                    role=g.get('role', ''),
                 )
             self._append(row)
             b.reviewed = False
@@ -2178,11 +2185,14 @@ class Manager:
                     pipeline=VERSION,
                 )
             )
+            role = next((e.get('role', '') for c, e in b.gaplog if c == ci), '')  # the undone pair keeps its role
             self._drop(b, ci)
             for p in b.queue:
                 self.tokens.pop(p['token'], None)
             b.queue = []
-            g = b.gap_info(i, j) if b.gap_on else None
+            if role != REVIEW:  # an undo past the extra pairs: the stop rule asks again
+                b.rev_extra = None
+            g = b.gap_info(i, j, role) if b.gap_on else None
             self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0), g)
             self._fill(b)
         return self.next(sid)
@@ -2291,6 +2301,8 @@ class Manager:
                 b.rev_extra = b.review_pairs(fl)
                 extra = len(b.rev_extra)
                 self._fill(b)
+                if not b.queue:  # no pair left to ask: the marks are saved, nothing follows
+                    b.reviewed, extra = True, 0
             else:
                 b.rev_extra = None
         return dict(self.next(sid), extra=extra)

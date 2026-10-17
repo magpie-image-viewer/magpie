@@ -664,7 +664,7 @@
       syncGap();
       if (s.gap && s.gap.on) {
         const g = s.gap;
-        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)} answered` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)} answered` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
         $('undo').disabled = !s.can_undo;
         return;
       }
@@ -763,6 +763,7 @@
       act('Undoing...');
       const r = await post('/api/pair/undo', { k: S.k });
       if (r.error) { S.busy = false; act(r.error); return; }
+      if (S.rev) closeReview();  // undone from the review: the 6th pair is asked again, the keys go back to the pair view
       show(r);
       if (!$('res').hidden) showRes(true);
       if (!$('sstrip').hidden) showStrip(true);
@@ -899,7 +900,7 @@
       if (j.error) { act(j.error); return; }
       const fr = j.frames;
       const fit = fr.filter(f => f.sharp !== null).length;
-      if (fit < 2) { box.hidden = lg.hidden = true; syncStrip(); act('The strip needs a fit: rate a few more pairs.'); return; }
+      if (fit < 2) { box.hidden = lg.hidden = true; syncStrip(); act(S.gap && S.gap.on ? 'The strip needs the full rating (Rate fully): the px fit has too few judgements.' : 'The strip needs a fit: rate a few more pairs.'); return; }
       const rk = Object.fromEntries(ALGOS.map(a => [a.key, ranks(fr, a.key)]));
       const norm = Object.fromEntries(ALGOS.map(a => {
         const v = fr.map(f => f[a.key]).filter(x => x !== null && x !== undefined);
@@ -980,7 +981,7 @@
     async function openReview(auto) {
       const j = await (await fetch('/api/pair/review?k=' + encodeURIComponent(S.k))).json();
       if (j.error) { act(j.error); return false; }
-      S.rev = { fr: j.frames, n: j.n, out: new Set(), auto, big: -1, hover: -1 };
+      S.rev = { fr: j.frames, n: j.n, out: new Set(), auto, big: -1, hover: -1, saved: null };
       for (const id of ['msg', 'imgwrap', 'picks', 'mot', 'cal', 'res', 'sstrip', 'slg']) $(id).hidden = true;
       document.documentElement.classList.add('reviewing'); document.body.classList.add('reviewing');
       $('rev').hidden = false;
@@ -1021,7 +1022,7 @@
       $('revg').querySelectorAll('.rc').forEach(c => c.classList.toggle('out', S.rev.out.has(+c.dataset.i)));
       if (S.rev.big >= 0) $('revbig').classList.toggle('out', S.rev.out.has(S.rev.big));
       const m = S.rev.out.size;
-      $('revok').innerHTML = (m ? `Ask pairs for ${m} marked` : 'Order looks right') + ' <kbd>Enter</kbd>';
+      $('revok').innerHTML = (S.rev.saved ? 'Marks saved, no pair to ask: continue' : m ? `Ask pairs for ${m} marked` : 'Order looks right') + ' <kbd>Enter</kbd>';
     }
     function revMark(i) {
       if (!S.rev) return;
@@ -1043,12 +1044,17 @@
       if (!S.rev) return;
       if (S.rev.big >= 0) { S.rev.big = -1; $('revbig').hidden = true; return; }
       if (S.rev.hover < 0) { act('Space enlarges the crop under the mouse: point at a crop first.'); return; }
-      S.rev.big = S.rev.hover; showBig();
+      S.rev.big = S.rev.hover; showBig(); act('');
     }
     // how: 'ok' (Enter; with marks it becomes 'flag': the pairs next to the marked frames are asked), 'skip' (Esc)
     async function revAnswer(how) {
       if (!S.rev || S.busy) return;
       const auto = S.rev.auto, flagged = S.rev.fr.filter((f, i) => S.rev.out.has(i)).map(f => f.id);
+      if (S.rev.saved) {  // the marks are stored and no pair is left to ask: continue as after an Enter
+        const r0 = S.rev.saved; closeReview();
+        if (auto && await nextBurst()) return;
+        S.noAuto = true; S.done = false; await show(r0); S.noAuto = false; return;
+      }
       if (how === 'skip' && !auto) {  // opened later by V or from Results: Esc only closes it
         closeReview(); S.noAuto = true; await next(); S.noAuto = false; return;
       }
@@ -1057,13 +1063,12 @@
       const r = await post('/api/pair/review', { k: S.k, how: h, flagged });
       S.busy = false;
       if (r.error) { act(r.error); return; }
-      closeReview();
-      if (h === 'flag') {
-        S.done = false;
-        await show(r);
-        if (r.extra === 0) act('The pairs next to the marked frames are already answered or implied.');
+      if (h === 'flag' && r.extra === 0) {  // nothing to ask: stay in the review, the marks stay visible
+        S.rev.saved = r; revSync(); act('No pair left to ask for the marked frames; the marks are saved.');
         return;
       }
+      closeReview();
+      if (h === 'flag') { S.done = false; await show(r); return; }
       if (auto && await nextBurst()) return;
       S.noAuto = true; S.done = false; await show(r); S.noAuto = false;
     }
@@ -1101,6 +1106,7 @@
         if (k === 'Enter') revAnswer('ok');
         else if (k === 'Escape') revAnswer('skip');
         else if (k === ' ') revBig();
+        else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
         else return;
         e.preventDefault();
         return;

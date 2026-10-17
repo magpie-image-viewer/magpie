@@ -58,6 +58,8 @@ def load_picks(path):
     marks = defaultdict(list)
     for r in csv.DictReader(open(path)):
         k = r['burst']
+        if r['pick'] == 'review':  # the Gap Pairs review row is no judgement
+            continue
         if r['pick'] in pairs.MARKS:
             marks[k].append(r['pick'])
             continue

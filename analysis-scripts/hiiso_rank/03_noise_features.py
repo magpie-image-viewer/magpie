@@ -126,7 +126,7 @@ def snapshot_series(picks):
         if (
             r['a'].startswith('anchor:')
             or r['b'].startswith('anchor:')
-            or r['pick'] in ('undo', 'unratable', 'ratable', 'motion')
+            or r['pick'] in ('undo', 'unratable', 'ratable', 'motion', 'review')
         ):
             continue
         first = int(r['burst'].split('R52_')[1].split('.')[0])

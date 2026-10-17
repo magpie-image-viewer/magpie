@@ -33,7 +33,7 @@ def load(path):
     kept = defaultdict(list)
     excl = Counter()
     for r in csv.DictReader(open(path)):
-        if r['pick'] in pairs.MARKS:
+        if r['pick'] in pairs.MARKS or r['pick'] == 'review':  # review rows are no judgement
             excl['marks'] += 1
             continue
         if r['pipeline'] == 'pr2-png':

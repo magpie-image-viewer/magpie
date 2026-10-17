@@ -107,7 +107,7 @@ def replay():
     kept = defaultdict(list)
     ex = Counter()
     for r in csv.DictReader(open(PICKS)):
-        if r["pick"] in pairs.MARKS:
+        if r["pick"] in pairs.MARKS or r["pick"] == "review":  # the Gap Pairs review rows are no judgement
             ex["marks"] += 1
         elif r["pick"] == "undo":
             ex["undo rows"] += 1

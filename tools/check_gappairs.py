@@ -165,6 +165,31 @@ def review_checks(m, d, logits):
     check(
         not b.reviewed and b.gap_stats()[0] == 5 and b.pending is not None, 'undo after a review: the sixth pair again'
     )
+    # an undo keeps the pair's role (range, sharp, review) in the re-asked pair and in its row, and the replay gives it back
+    b = finish(m, 'rv_role', logits)
+    want = ['range'] * 3 + ['sharp'] * 3
+    check([e['role'] for _c, e in b.gaplog] == want, 'roles of the 6: 3 range, then 3 sharp')
+    m.undo(b.sid)
+    check(b.pending['gap']['role'] == 'sharp', 'undo of the 6th: the re-asked pair is sharp')
+    answer(m, b, 'agree')
+    check(
+        [x['note'] for x in m._read() if x['burst'] == 'rv_role' and x['pick'] not in ('undo', pairs.REVIEW)][-1]
+        == 'sharp',
+        'undo: the re-asked pair is written with the note sharp',
+    )
+    for _ in range(4):
+        m.undo(b.sid)
+    check(b.pending['gap']['role'] == 'range' and b.gap_stats()[0] == 2, 'undo back to the 3rd: the pair is range')
+    while b.pending is not None:
+        answer(m, b, 'agree')
+    check(b.gap_stats()[0] == 6 and b.gap_stop() == 'cap', 'after undoing past the review state the 6 are asked again')
+    b = finish(m, 'rv_xrole', logits)
+    m.review_done(b.sid, 'flag', [b.fid[order[5]]])
+    while b.pending is not None:
+        answer(m, b, 'agree')
+    m.undo(b.sid)
+    check(b.pending['gap']['role'] == 'review', 'undo of an extra pair: the pair keeps the role review')
+    answer(m, b, 'agree')
     # replay of the stored rows
     m2 = pairs.Manager(d)
     for key, want_rows in (('rv_ok', 1), ('rv_flag', 2), ('rv_skip', 1)):
@@ -173,6 +198,16 @@ def review_checks(m, d, logits):
         c.crop, c.part = '0,0,480', 'head'
         m2._replay(c)
         check(c.rev_rows == want_rows and c.reviewed, f'replay {key}: {c.rev_rows} review rows, reviewed {c.reviewed}')
+    for key, want in (
+        ('rv_role', ['range'] * 3 + ['sharp'] * 3),
+        ('rv_xrole', ['range'] * 3 + ['sharp'] * 3 + ['review']),
+    ):
+        c = pairs.Burst(key, key, [f'f{i:02d}.CR3' for i in range(12)])
+        c.items = list(c.names) + [f'anchor:{x:g}' for x in c.ladder]
+        c.crop, c.part = '0,0,480', 'head'
+        m2._replay(c)
+        got = [e['role'] for _c, e in c.gaplog]
+        check(got[: len(want)] == want, f'replay {key}: the roles come back from the note column ({got})')
     check(m2.judged('rv_flag') == 9, 'replay: judged counts the 9 gap rows, not the review rows')
 
 

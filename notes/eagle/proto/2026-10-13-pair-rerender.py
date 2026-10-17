@@ -56,7 +56,9 @@ def main():
     from PIL import Image
 
     for key, refname in BURSTS.items():
-        rs = [r for r in rows if r['burst'] == key and r['pick'] != 'undo' and r['pipeline'] != 'pr2-png']
+        rs = [
+            r for r in rows if r['burst'] == key and r['pick'] not in ('undo', 'review') and r['pipeline'] != 'pr2-png'
+        ]
         folder, rest = key.split('/')
         first, n = rest.split('+')
         num = int(first[4:8])

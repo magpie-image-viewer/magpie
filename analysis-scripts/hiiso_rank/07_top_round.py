@@ -78,7 +78,7 @@ def judged(picks, series):
     seq = []
     with open(picks, newline='', encoding='utf-8') as f:
         for r in csv.DictReader(f):
-            if r['burst'] != key or r['pick'] in ('unratable', 'ratable', 'motion'):
+            if r['burst'] != key or r['pick'] in ('unratable', 'ratable', 'motion', 'review'):
                 continue
             if r['pick'] == 'undo':
                 if seq:
