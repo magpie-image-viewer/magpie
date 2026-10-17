@@ -25,7 +25,7 @@ folders `100EOSR5` and `101EOSR5`). Marks: **human** (the owner's own judgement)
 | H: high-ISO stacks (2026-10-14) | `<magpie-data>/pairs-hiiso-state4/picks.csv`; also **agent** physical labels `<magpie-data>/pair-sets/hiiso-2026-10-14-labels.csv` (`c_px_signed`: the blur disc from the focus geometry, not the owner's) | SSD `6AF8-F29F/2026-October-13-14` (paths in `pair-sets/hiiso-2026-10-14.json`) | 22 | 1855 (595 anchor rows, 159 `top` rows, 37 undo) | **human** pairs | All ISO >= 6400; about **6 distinct scenes**, the series cycle ISO 12800 / 25600 / 51200 / 6400 (inferred by eagle) |
 | C: card focus stacks (2026-10-16 shoot, rated 2026-10-17) | `<magpie-data>/pairs-card1017-state/picks.csv` | `<card>`, paths in `<magpie-data>/pair-sets/card-2026-10-17.json` (45 items, 12-frame windows) | 45 (43 rated, 2 skipped) | 507 (222 anchor rows, 8 undo, 2 `unratable`) | **human** pairs | 11 scenes, one lens (RF 70-200 + 2x, 400 mm, mostly f/5.6), ISO 100-25600 (see 2.2) |
 | N: near-miss grades (2026-10-12) | `<magpie-data>/_scratch/nn-design/tables/N.csv`; source `ratings_rate.csv` of the rate-viewer session (see `notes/2026-10-12-raw-signal-for-algos.md` section 9) | `$MAGPIE_RAWS/shoots/...` (paths in `pair-sets/rate-2026-10.json`) | 13 main + 1 sensitivity | 200 graded frames (sharp 137, slight 59, soft 4) | **human** absolute grades | Exclusions per the note (bursts 03, 11; motion / nosubject frames) |
-| P: AF-pulse bursts | `<magpie-data>/pair-sets/afpulse-2026-10-17.json` (19 items, 227 frames) | `<card>` and the 6AF8 SSD | 19 | **0: not rated yet** | — | Field bursts where the AF pulsed by >= 3 px of blur; for ranking only, never for the absolute level |
+| P: AF-pulse bursts | `<magpie-data>/pair-sets/afpulse-2026-10-17.json` (19 items, 227 frames) ; picks in `<magpie-data>/pairs-afpulse-state/picks.csv` | `<card>` and the 6AF8 SSD | 19 (12 usable) | 6-answer gap mode, rated 2026-10-17 | **human** pairs | Field bursts where the AF pulsed by >= 3 px of blur; for ranking only, never for the absolute level |
 
 ### 2.1 Set C in detail
 
@@ -43,6 +43,14 @@ folders `100EOSR5` and `101EOSR5`). Marks: **human** (the owner's own judgement)
   with no review row) were made before the skip. Drop these bursts from training and evaluation.
 - ISO of the 45 items: 100 x6, 125, 160 x2, 200 x2, 400 x2, 500, 640 x2, 800 x3, 1250, 1600 x3, 2000 x9, 2500 x2,
   4000 x4, 8000, 10000, 25600 x5.
+
+### 2.1b Set P in detail
+
+- Rated in the 6-answer gap mode (range + sharp pairs, then the review grid).
+- **Excluded by the owner (do not feed to the model: "muddy/no-data"):** b61, b145, b435, b436, b36, b495, b3049. Any
+  rows these bursts have in `picks.csv` were made before the skip; drop them from training and evaluation.
+- Usable: the other 12 bursts (b531, b208, b429, b613, b507, b6408, b6407, b6409, b3048, b6527, b434, b508). Some have
+  fewer than 6 judgements because pairs implied by earlier answers are not asked.
 
 ### 2.2 Bias in the gap rows (read before you train on them)
 
