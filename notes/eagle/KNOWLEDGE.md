@@ -34,8 +34,13 @@ file (G1 x G2 cross spectrum), and `field/rawfeat.py` / `field/rawedge.py` for t
 
 - Goal: rate the focus of the subject inside the AF zone of a Canon CR3 frame (sharp vs soft), from the RAW and/or the
   embedded JPEG; the reading feeds the Fusion Score and the focus levels.
-- Main test set ("854 set"): 854 frames graded by the user (**human**), 839 usable; target `a` = sharp (515) vs soft
-  (324). Bodies mostly R5 Mark II; ISO up to 12800+.
+- RETIRED 2026-10-17 (user decision: "skip the old 854 image set, drop its ratings entirely. Rely on the sharpness data
+  that we got from the pair ratings"): the 854 set is no longer ground truth. No new fit, limit, prior or acceptance rule
+  may use its grades (or its frames); merged11 (an 854 fit) stays only as the comparison arm. Ground truth now: the
+  user's pair picks (field set P, high-ISO stacks H, new stacks), plus checks on the R52_0012..0024 labels. Numbers
+  below that rest on the 854 set are history. C3 fit design on pairs: section 5ad.
+- Main test set until 2026-10-17 ("854 set"): 854 frames graded by the user (**human**), 839 usable; target `a` = sharp
+  (515) vs soft (324). Bodies mostly R5 Mark II; ISO up to 12800+.
 - Metric: univariate AUC, burst-bootstrap 95 % CI (resample bursts, not frames, because frames in a burst are
   correlated). New readings are reported as the paired AUC difference against v1 on the same rows, with its
   burst-bootstrap CI.
@@ -1230,6 +1235,28 @@ per main cell. C-RAW except ISO 51200 lossless. Peripheral illumination correcti
   -0.010 [-0.023, -0.001]): KILLED. Open: scene-normalised RAW Detail (fit beta on low bins, blur from the fine-bin
   deficit; prototype `notes/eagle/proto/2026-10-17-spectral-slope-blur.py`, joint fit weakly identified) and a Fusion
   refit with fa_p's role reduced.
+
+## 5ad. C3 fit from pair data only (eagle 2026-10-17, design; `notes/eagle/2026-10-17-c3-pairfit-design.md`)
+
+- Within-burst pairs identify only within-burst-varying weights (up to scale): not the bias, not w_N Ln, not any
+  scene-constant offset. C2's scene normalisation is a scene-constant correction, so pair accuracy cannot see it; test it
+  by the between-burst offset sd omega of a calibration stage (synthetic, proto `2026-10-17-c3-pairfit.py`: raw vs
+  normalised detail got within-burst weights +1.01 / +0.89, omega 0.40 / 0.00 log2).
+- Absolute anchor = sharpest frame of a through-focus stack (lens/sensor floor at that aperture). Field bursts with soft
+  bases bias the intercept lenient (synthetic: -0.20 log2; stacks +0.09). Airy not used (D0 does not track it, 5n).
+- Plan: stage A pairwise Davidson logistic on feature differences (RGD + Band Ladder terms as fixed offsets, ridge centred
+  at 0, leave one group out; group = P burst or stack scene); stage B on floor-anchored stacks u = mu + b eta + g Ln +
+  delta + eps; p = sigmoid(k (log2 L1 - u_hat)), k = pi / (sqrt 3 sigma_pred). Cuts 0.82 / 0.45 kept; L1 default 3.0 px.
+- L1 without the 854 grades (**human** near-miss grades only, R1 limit model, probit s 0): 3.23 px [2.79, 3.69], 60
+  frames, 7 bursts (all 90 R1 rows: 3.03; 854 rows alone 2.81 [2.38, 5.03]). L2 not refittable (3 soft grades left).
+- High-ISO pick series (state4, 23 x 30 frames) cycle ISO 12800 / 25600 / 51200 / 6400 in file order: about 6 scenes
+  (inferred); scene, not series, is the bootstrap unit.
+- C2 v needs the Hann factor 1.94^2 = 3.76 (5ac); C2 prior from the unlabelled field pool (EB: MAD spread minus median
+  v); beta bins chosen label-free on stacks (pinned share < 5 %, smallest within-stack sd). Derived: at D 4 px bin 2 loses
+  0.044 log10 power against bin 1, beta +0.2.
+- Stacks needed: about 10+ independent scenes per noise region for the intercept (SE omega / sqrt n <= 0.14 log2); H
+  covers only ISO >= 6400. Ask: 12 minimum, 20 target new scenes, half <= ISO 1250, half 1600-5000, a third
+  outline-dominated.
 
 ## 6. Open questions
 
