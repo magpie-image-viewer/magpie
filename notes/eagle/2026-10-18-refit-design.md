@@ -175,3 +175,17 @@ questions; history (versions).
 Measured (human picks): every agreement, paired difference, repeat-consistency and absolute-pilot number above. Derived:
 the identifiability argument (only within-burst weights from pairs, 5ad), the two-part calibration plan. Agent: content
 tags, the scene grouping of C. Guess: that a registration / motion gate can recover BL on field bursts (idea 5).
+
+## 9. Follow-up 2026-10-18: RAW Detail, RB vs BL, shot list
+
+Protos `proto/2026-10-18-rawdetail-levels.py`, `proto/2026-10-18-rb-vs-bl.py`, `proto/2026-10-18-valset-afbox.py`
+(the validation set scored read-only on the AF box, base logit, no labels used). Outputs `rawdetail.txt`, `rb-vs-bl.txt`,
+`valset/afbox.json` in the scratch folder. Shot list: `notes/eagle/2026-10-18-shot-list.md`.
+
+- RAW Detail: removal from the ranking costs nothing (F4 without both +11.4 [+4.5, +16.2]; vs F4 without r2post +0.3 [-0.1,
+  +0.6]). Level shares on the validation set: unsure 24.1 % shipped, 8.3 % with both terms neutral (ISO >= 6400: 34.1 -> 1.0 %),
+  sharp 50.2 -> 35.0 %; the cut raise alone explains 39 of 168 unsure frames. Recommendation: remove both, then recalibrate the
+  intercept, the noise prior and the cuts on the near-miss grades N and the anchored pair px (stage B), with the strict
+  purity target. No rework: a burst-relative fine-band reading is what Green Detail and the Band Ladder already are.
+- RB vs BL: RB is at least as good everywhere measured (H + C2), +1.5 [+0.7, +2.7] pooled; a mixture loses -0.3 [-0.7, -0.1].
+  Keep RB alone. Untested on field bursts (R).

@@ -1370,6 +1370,19 @@ fitted on R, so logit_crop is in-sample there). Scene-cluster bootstrap, 2000 dr
 - Absolute level: pairwise strengths do not place frames across bursts (R LOBO Spearman with pair-fit px: shipped 0.693
   [0.563, 0.800], pure F4 strength 0.361, two-part burst-median base + centred F4 0.652). Stacks: per-frame px too uncertain
   (H se median 3.7 log2; 31 H+C frames with se < 1). Shipped cut 0.82 on R: purity (D < 3 px) 0.870, reach 0.667 (275 frames).
+- Follow-up 2026-10-18 (protos `2026-10-18-rawdetail-levels.py`, `2026-10-18-rb-vs-bl.py`, `2026-10-18-valset-afbox.py`):
+  - RAW Detail terms: r2post = noise-shrunk log10 ratio of cross-spectral power 0.15-0.25 vs 0.05-0.10 cyc/sensor px
+    (posterior to -1.5, sd 0.5); z2 = log10 detection SNR of the fine band against the noise model. z2 falls with noise for any
+    frame, so at ISO >= 6400 it is a noise proxy that double-counts Ln. Level shares, validation set (697 frames, AF box, base
+    logit, no labels): shipped sharp / likely / unsure 50.2 / 22.2 / 24.1 %; both RAW Detail terms neutral (z = 0) 35.0 / 53.2 /
+    8.3; ISO >= 6400 unsure 34.1 % -> 1.0 % (z2 the most negative term of 58 of 104 unsure frames). Old cuts 0.67 / 0.34 alone:
+    unsure 18.5 %; 39 of 168 unsure frames are unsure only by the cut raise. The RAW Detail terms widen p both ways (sharp
+    share also falls without them): removing them needs a new intercept / cut calibration.
+  - Pairs (human): no-fit drop both +10.0 [+3.4, +14.7] (R -1.6 [-3.5, +0.7]); F4 refit without both +11.4 [+4.5, +16.2],
+    paired vs F4 without r2post +0.3 [-0.1, +0.6], R +0.0 [-0.6, +0.6]. RAW Detail adds nothing to the ranking once BL, GD,
+    es and the box terms are in.
+  - RB72 vs BL (bl1 zone), H + C2, 1447 pairs: RB +1.5 [+0.7, +2.7]; RB >= BL in every group, ISO band, tag and scene (largest:
+    flat low-contrast H3 +5.2 [+1.9, +11.4]); BL + RB mixture (LOSO) vs RB -0.3 [-0.7, -0.1]. No field-burst (R) BL numbers.
 - Data for later: `MAGPIE_RAWS/validation/` (40 bursts, ISO-stratified, held-out by its README); scene-matched ISO 100-1600
   ladders of the H scenes in `_scratch/pairs-hiiso-cands.csv`.
 
