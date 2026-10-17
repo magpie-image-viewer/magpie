@@ -8,7 +8,9 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, '<repo>')  # the repository root
+sys.path.insert(
+    0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+)  # the repository root
 from field import aliasmap, fastframe, rawcrop, rawedge, rawgate  # noqa: E402
 
 path = sys.argv[1]

@@ -1349,7 +1349,34 @@ set C v1 export, and export v2 `nn-train-export-c2` (C rerated in the 6-answer m
     gain over BL + RB worth a runtime part model.
 - Noise gains of the five BL octaves from a white-noise simulation match G_CAL to 0.3 % (checked).
 
+## 5af. Weight refit on all pair sets (eagle 2026-10-18; `notes/eagle/2026-10-18-refit-design.md`, protos `2026-10-18-refit-pilot*.py`)
+
+All **human** pair picks; content tags **agent**. Judged-crop scores by pairval/validate.py (`ps2|t21|merged11z|g15|rgd7`).
+Sets: H 1108 decided pairs (6 scenes), C-full 128, C range 99 / sharp 96 (9 scenes), P 47, R = rate-2026-10 field pairs
+(picks-5) 903 (43 bursts; frames on the offload SSD master `r52/r52-raws-offload/shoots/{park1,park30sep}`; GD W and BL W were
+fitted on R, so logit_crop is in-sample there). Scene-cluster bootstrap, 2000 draws.
+- Agreement (single readings): shipped logit_crop H 69.0, C-full 79.7, C+P sharp 86.3, R 74.8, all 74.1; BL (RB) H 93.7, C-full
+  94.5, R **64.2** [59.6, 69.0], ISO < 1600 79.4; lum_r2post C-full **40.6**, outline-on-sky 45.5 (anti-informative on stacks);
+  lum_z2_log10 best on R (77.2); es_n50 / x_E chance at ISO >= 6400 (51 / 55), es_n50 33.8 on noisy texture.
+- Owner repeat agreement: H 41/42, C 117/120, P 10/11, R 47/61 (77 %): R is near the owner's own ceiling.
+- R by pair difficulty (|du| from the R1 fit): every reading 53-60 % at |du| < 0.25 log2; BL 63-70 % at every |du|: BL's field
+  loss is not a near-tie effect.
+- No-fit fixes vs shipped: drop r2post all +9.2 [+2.8, +13.9] (H +20.0, C-full +14.8, R -2.3 [-4.2, -0.3]); unclip bl_term /
+  x_rel and BL gate off +5.7 [+1.7, +8.4] (R -1.3 [-2.8, +0.1]). The bl_term clip alone costs H about 11 points.
+- Pairwise refit, LOSO over all sets: F4 (5 z + Ln x z + x_rel + bl + Ln x bl + ln es_n50 + Ln x es, + base logit) +11.2
+  [+4.3, +15.9]; H +22.7, C-full +13.3, held-out C+P +5.4 [-0.3, +10.8], R -0.6 [-3.0, +2.1], ISO < 1600 +0.8, C+P sharp -0.9
+  [-6.6, +4.5]. Base-logit weight inside bursts 0.04. Per-ISO-band weights (F3) KILLED (R -2.4 [-4.7, -0.1], ISO < 1600 -3.1).
+  Shuffled control 50.3. Centred-on-shipped ridge diverged (Newton without step control): no result.
+- Absolute level: pairwise strengths do not place frames across bursts (R LOBO Spearman with pair-fit px: shipped 0.693
+  [0.563, 0.800], pure F4 strength 0.361, two-part burst-median base + centred F4 0.652). Stacks: per-frame px too uncertain
+  (H se median 3.7 log2; 31 H+C frames with se < 1). Shipped cut 0.82 on R: purity (D < 3 px) 0.870, reach 0.667 (275 frames).
+- Data for later: `MAGPIE_RAWS/validation/` (40 bursts, ISO-stratified, held-out by its README); scene-matched ISO 100-1600
+  ladders of the H scenes in `_scratch/pairs-hiiso-cands.csv`.
+
 ## 6. Open questions
+
+- Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
+  stability gate recover it? Does the F4 refit hold on the validation set? Absolute stage needs anchored sharp-end frames.
 
 - Beat-BL (5ae): head / eye box answered (killed standalone, null in the mixture). Does a head box with more area (head plus
   its outline on the sky, noise-weighted) or a full-frame detection change it? Needs more bird-plus-twig scenes (2 now). Does a
