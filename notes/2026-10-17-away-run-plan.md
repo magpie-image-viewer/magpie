@@ -40,3 +40,8 @@ we'll correct it when I'm back."
   themes, Results shows a pressed state, V explains when no review is possible). The owner's pair viewers 8060 and 8061
   were restarted on main with the SSD pair sets; picks load. Not tested by QA: replay of the card set's old review rows
   (the QA viewer pointed at the unmounted card).
+- **Fast detector validation**: merged (notes/2026-10-17-detector-fast-validation.md). Reference is exact mode (a model,
+  not human labels). fast (ncnn fp16) keeps the chosen subject on 99.5 % of frames [98.9, 100] but changes the Subject
+  level on 8.6 % [5.2, 12.2], so it fails the downstream rule (<= 1 %); int8, yolo11s and yolo11n fail both rules. The
+  default is left unchanged for now. Follow-up spike running: a 1-px mask-perturbation control on exact (is the level
+  itself fragile?) and a hybrid (fast detect, fp32 crop re-segmentation).
