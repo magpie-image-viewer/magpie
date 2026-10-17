@@ -1411,6 +1411,31 @@ fitted on R, so logit_crop is in-sample there). Scene-cluster bootstrap, 2000 dr
 - Data for later: `MAGPIE_RAWS/validation/` (40 bursts, ISO-stratified, held-out by its README); scene-matched ISO 100-1600
   ladders of the H scenes in `_scratch/pairs-hiiso-cands.csv`.
 
+## 5ag. Disagreement review (eagle 2026-10-18; `notes/eagle/2026-10-18-disagreement-review.md`)
+
+Picks are **human** (the owner's pair picks). Verdicts are **agent** (eagle, by eye on the 960x480 pair renders). The run is
+`disagreements.py`, scores `ps2|t21|merged11z|g15|rgd7`, 244 cases. Reviewed: 201 cases (all 116 all-against, all of H, C, P and V,
+and 31 R others).
+- Verdicts: slip 9, close 119, blindspot 49, content 24.
+  - All-against cases: close 89 of 116. 82 of the 116 have no algorithm confident: these are near-ties, not blind spots.
+  - Slips are all at ISO >= 6400. Content cases are all R.
+  - Band Ladder's confident misses are R only (9 blindspot, 13 close, 13 content).
+  - Fusion's H misses: 25 blindspot, 18 close.
+- Blind-spot patterns, with the merged12 stage-A agreement on them (in-sample):
+  - RAW Detail drags Fusion at ISO >= 6400 (H, 19 cases): the lum terms push against the owner in 19 of 19, and dropping them
+    alone flips 9. merged12 agrees in 17 of 19.
+  - Moving clutter in the crop (R trunk burst 9045, straws and feathers): BL reads the frame-varying content. merged12 agrees in
+    0 of 7.
+  - Another depth layer or an occluder in the crop (twigs beside a head, web threads in front of letters, a corner leaf, an
+    out-of-focus leaf): merged12 agrees in 3 of 11.
+  - Axial CA near focus (H screen letters): GD prefers the green-sharp, yellow-fringed side, the owner the crisp blue-fringed side.
+    merged12 agrees in 2 of 6. The mechanism is inferred.
+  - Display pixel grid surviving defocus (a GD line spectrum): merged12 agrees in 4 of 4.
+- Data: burst `101EOSR5/R52_0337+12` "head" crop shows no subject in any frame (misplaced box). The owner's picks on
+  `101EOSR5/R52_1652+12` (5 pairs, always the later frame) look wrong to the eye and to every reading: re-ask.
+- Proposed, untested: a Content Stability tile mask for the burst terms; mask-weighted tiles; per-plane (R, B) detail; a
+  lapse-rate pair likelihood (eps from test-retest: about 0.02 for H and C, 0.2 for R).
+
 ## 6. Open questions
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
