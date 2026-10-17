@@ -1,0 +1,44 @@
+# Pair ratings: the evidence behind every table
+
+[Index](README.md) · code: `field/pairs.py` (Pair Rating), `viewer/pairs.html`, `analysis-scripts/pairval/validate.py`
+
+## What a pair is
+
+The Pair Rating page shows two frames of a burst (or stack) at the same crop and the owner picks the sharper one, in the classic flow or in a 6-answer gap mode (range pairs across the burst and sharp pairs near its peak). Ground truth since 2026-10-17 is these picks and nothing else; the 854-frame graded set is retired. Agent labels (physical blur from the lens focus distance, content tags) are never mixed in without the label "agent".
+
+## Sets
+
+| Set | Content | Decided pairs / bursts / clusters | ISO | Notes |
+|---|---|---|---|---|
+| H | high-ISO focus stacks (2026-10-14) | 1108 / 21 / 6 scenes | 6400 to 51200 | the Band Ladder weight and tile size were chosen partly on H |
+| C-full | card stacks, classic flow | 128 / 6 / 2 | 2000, 2500, 25600 | never used in a fit |
+| C-range, C-sharp | card stacks, 6-answer gap mode | 99, 96 / 38 / 9 scenes | 100 to 25600 | pairs chosen by Band Ladder: biased toward it |
+| P | AF-pulse field bursts, gap mode | 24 range, 21 sharp, and 2 more / 9 / 7 | 400 to 6400 | owner exclusions applied |
+| R | field pairs from the 2026-10 picks | 903 / 43 / 43 | 400 to 12800 | Green Detail and Band Ladder weights fitted on these picks; two items out, two as a sensitivity run with no change |
+| N | near-miss absolute grades (not pairs) | 200 frames / 13 bursts | | human grades, not pairs |
+
+The pilot read 2633 pairs and decided 2382 (set C is 324 pairs: 128, 1, 99 and 96).
+
+## Read rules
+
+- Undo is replayed.
+- A `rerate` row supersedes the earlier gap rows of its burst.
+- The last answer of a pair wins.
+- T, anchor and review rows are dropped.
+- Set C: items 36 to 40 are excluded by the owner; set P has owner exclusions as well. The full list is in [../../notes/2026-10-17-nn-training-data-handoff.md](../../notes/2026-10-17-nn-training-data-handoff.md).
+- On set R, items 23 and 26 are out; items 27 and 2 were kept in a sensitivity run (no material change in the results).
+
+## Scoring and statistics
+
+Every frame is scored on the 480 px crop the owner judged, with the runtime functions (`ps2|t21|merged11z|g15|rgd7`). Burst-relative terms are computed over the judged frames only. Agreement is the share of decided pairs where the higher score is the picked frame. Intervals: cluster bootstrap with 2000 draws, the cluster being the scene (the burst when a group has fewer than 6 scenes). With only 6 scenes in set H, an interval there can be narrow although the scene count is small; read set H with that in mind. Paired differences use the pairs both readings score. A shuffled-label control of the refit gives 50.3 [48.2, 52.0]. The owner's own repeat agreement: H 41 of 42, C 117 of 120, P 10 of 11, R 47 of 61 (77 %).
+
+## What pairs cannot test
+
+- **The absolute level.** Pairs fix only differences within a burst: the intercept and the noise weight are not identified, so [Blur Scale and levels](blur-scale-and-levels.md) rest on anchored ratings.
+- **Algorithms that produce a level or a rating rather than a ranking score**: the subject stage ([absolute-focus-subject.md](absolute-focus-subject.md)), [Diffraction Correction](diffraction-correction.md) as a stand-alone reading, and the [Blur Meter](blur-meter.md).
+- **Motion**: 24 motion-marked rows only.
+- **Frames with no target**: unrated by rule.
+
+## Where the files are
+
+Per-frame scores and the pilot outputs are in the scratch area of the refit run (not in the repository). The README lists the sources: [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
