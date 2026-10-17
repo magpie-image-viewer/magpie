@@ -367,12 +367,6 @@ FRAME_COLS += [
         'bl_x',
         'bl_rel',
         'bl_term',
-        'rf_score',
-        'rf_delta',
-        'rf_term',
-        'rf_w',
-        'rf_shift',
-        'rf_rank',
     )
     if c not in FRAME_COLS
 ]
@@ -5325,14 +5319,6 @@ class H(BaseHTTPRequestHandler):
                     bl_x=num(r.get('bl_x')),
                     bl_rel=num(r.get('bl_rel')),
                     bl_term=num(r.get('bl_term')),
-                    rf_score=num(r.get('rf_score')),
-                    rf_delta=num(r.get('rf_delta')),
-                    rf_term=num(r.get('rf_term')),
-                    rf_w=num(r.get('rf_w')),
-                    rf_shift=num(r.get('rf_shift')),
-                    rf_rank=int(r['rf_rank'])
-                    if r.get('rf_rank') is not None and math.isfinite(float(r.get('rf_rank')))
-                    else None,
                     x_rel=ds['x_rel'],
                     shift=ds['shift'],
                     orient=r.get('Orientation') or '',
@@ -6714,7 +6700,7 @@ class H(BaseHTTPRequestHandler):
     def get_libview_heat(self, q):
         """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
         panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
-        (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder, resfilm). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
+        (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
         blind mode, or the reading's reason). p= is accepted as path=. With a selected subject (mode=subject|afsub) the maps read the
@@ -6743,7 +6729,7 @@ class H(BaseHTTPRequestHandler):
         ab = regdetail.own_line(
             p, a_used if a_used is not None else math.nan, row.get('raw_bg') or fr.get('raw_bg') or math.nan
         )  # the frame's noise line, as the registration pass read it; a missing value is measured from the file
-        if rid in ('greendetail', 'bandladder', 'resfilm'):
+        if rid in ('greendetail', 'bandladder'):
             rgd = dict(STORE.rgd)
             reg = rgd.get(regdetail.key_of(p))
             if rid == 'greendetail':
@@ -6995,9 +6981,7 @@ class H(BaseHTTPRequestHandler):
             # the Registered Green Detail step the stored mg_p carries: p_base is the model's, p the headline
             g = regdetail.describe(fr)
             m['rgd'], m['p_base'] = g, m['p']
-            tot = (
-                g['shift'] + g['bl_shift'] + g.get('rf_shift', 0.0)
-            )  # Green Detail's logit plus Band Ladder's plus ResFiLM's
+            tot = g['shift'] + g['bl_shift']  # Green Detail's logit plus Band Ladder's
             if tot:
                 m['logit'] += tot
                 m['p'] = float(regdetail.apply_term(m['p_base'], tot, 1.0))

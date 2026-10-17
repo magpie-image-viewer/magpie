@@ -242,7 +242,7 @@ def _opts_det_backend(ctx):
 
 
 def _opts_det_model(ctx):
-    names = set(_files('*.onnx', drop=('pose', 'rtmpose', 'ap10k', 'resfilm', 'yunet')))
+    names = set(_files('*.onnx', drop=('pose', 'rtmpose', 'ap10k', 'yunet')))
     opts = [_o(AUTO, 'Automatic (yolo11m-seg)', bool(names), 'no model file in ' + str(_models_dir()))]
     standard = [
         ('yolo11m-seg.onnx', 'yolo11m-seg (segments & boxes, default)'),
