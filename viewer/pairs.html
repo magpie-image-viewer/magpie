@@ -29,6 +29,7 @@
       --ctl2: #2e2e2e;
       --strong: #fff;
       --warn: #ff6a4a;
+      --on-warn: #111;
     }
 
     html[data-theme="oled"] {
@@ -44,6 +45,7 @@
       --wedge: #1f1f22;
       --ctl2: #0e0e0f;
       --warn: #ff7a5c;
+      --on-warn: #111;
     }
 
     html[data-theme="light"] {
@@ -62,6 +64,7 @@
       --ctl2: #eef0f3;
       --strong: #111418;
       --warn: #c0391f;
+      --on-warn: #fff;
     }
 
     html[data-theme="cobalt"] {
@@ -79,6 +82,7 @@
       --wedge: #0d3a58;
       --ctl2: #1f4662;
       --warn: #ff8a6a;
+      --on-warn: #111;
     }
 
     * {
@@ -322,6 +326,7 @@
     }
 
     #stb.on,
+    #resb.on,
     #gapb.on {
       border-color: var(--acc);
       color: var(--acc);
@@ -559,12 +564,12 @@
     .rd[aria-pressed="true"] {
       border-color: var(--warn);
       background: var(--warn);
-      color: #fff;
+      color: var(--on-warn);
     }
 
     .rd[aria-pressed="true"] kbd {
-      border-color: #fff;
-      color: #fff;
+      border-color: var(--on-warn);
+      color: var(--on-warn);
     }
 
     #revx {
@@ -668,7 +673,7 @@
       title="Review the burst's crops with your rank, Band Ladder's and the Fusion Score's on each: click a crop to zoom it, D marks a frame out of place, Enter when the order looks right (V)">Review</button>
     <button id="stb" disabled aria-pressed="false"
       title="Show or hide the strip of the burst's frames, sharpest in the middle, with the bars of the human fit and the viewer's scores (S). Showing it while you rate can bias later picks; it shows by itself when the burst is finished">Strip</button>
-    <button id="resb"
+    <button id="resb" aria-pressed="false"
       title="Show or hide the fit table (R). Showing it while you rate can bias later picks">Results</button>
     <button id="nmb"
       title="Show or hide the file names in the fit table (N). They show by themselves when the burst is finished; showing them while you rate can bias later picks">Names</button>
@@ -1366,7 +1371,8 @@
       S.noAuto = true; S.done = false; await show(r); S.noAuto = false;
     }
     function manualReview() {
-      if (S.rev || !S.done || !S.canRev) return;
+      if (S.rev) return;
+      if (!S.done || !S.canRev) { act('Review needs a finished burst with a fit.'); return; }
       openReview(false);
     }
     $('revok').onclick = () => revAnswer('ok');
@@ -1381,6 +1387,8 @@
     $('open').onclick = open;
     $('nextb').onclick = nextBurst;
     $('undo').onclick = undo;
+    // the Results button shows its state like Strip; one observer covers every path that shows or hides the panel
+    new MutationObserver(() => { const on = !$('res').hidden; $('resb').classList.toggle('on', on); $('resb').setAttribute('aria-pressed', on ? 'true' : 'false'); }).observe($('res'), { attributes: true, attributeFilter: ['hidden'] });
     $('resb').onclick = () => { if (S.rev) closeReview(); showRes(false); };
     $('stb').onclick = () => { if (S.rev) closeReview(); showStrip(false); };
     $('rer').onclick = rerate;
