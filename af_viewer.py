@@ -2085,6 +2085,7 @@ class Store:
             dbk.stop_serving()
         if sub is not None:
             sub._sess = sub._sess1 = None
+            sub.drop_parallel()
             sub._failed = False
             sub._info.clear()
         import gc
@@ -4210,6 +4211,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
     a stored selection measured again), in place of the track. merge: Seed Merge (track.track; AutoSubject's picks only)."""
     t0 = time.perf_counter()
+    if nn and len(paths) > 1:
+        subject.prepare_parallel()  # a second GPU session for the measuring threads (GPU backend only)
 
     def read(i):  # read on use: a burst's JPEGs are not all held in memory
         j = full_bytes(paths[i])
