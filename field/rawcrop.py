@@ -565,18 +565,38 @@ _C_AT_G_COL = [(dx, dy, w) for dy, dx, w in _C_AT_G_ROW]
 _C_AT_C = [(0, 0, 6 / 8)] + [(dy, dx, 2 / 8) for dy, dx in _P4D] + [(2 * dy, 2 * dx, -1.5 / 8) for dy, dx in _P4]
 
 
+def _conv_ph(a, taps, py, px, h, w):
+    """_conv on the sites (py + 2 i, px + 2 j) of the interior only: same float32 operations in the same tap order"""
+    na, nb = len(range(py, h, 2)), len(range(px, w, 2))
+    out = np.zeros((na, nb), np.float32)
+    for dy, dx, wt in taps:
+        y, x = PAD + dy + py, PAD + dx + px
+        out += wt * a[y : y + 2 * na - 1 : 2, x : x + 2 * nb - 1 : 2]
+    return out
+
+
 def _demosaic(m, cfa):
     """Malvar-He-Cutler demosaic of the white-balanced mosaic m (h + 2 PAD, w + 2 PAD) with colour index cfa
-    (0 R, 1 G, 2 B, same shape) -> (R, G, B) float32 arrays of the interior"""
+    (0 R, 1 G, 2 B, same shape) -> (R, G, B) float32 arrays of the interior. Each filter runs only on the sites
+    of the 2 x 2 phases that use it"""
     c = cfa[PAD:-PAD, PAD:-PAD]
+    h, w = c.shape
     ri = np.any(cfa == 0, axis=1)[PAD:-PAD]  # rows that hold red
-    rrow = ri[:, None] & (c == 1)  # green pixels in a red row
-    brow = ~ri[:, None] & (c == 1)  # green pixels in a blue row
-    ctr = m[PAD:-PAD, PAD:-PAD]
-    g_rb, c_g_row, c_g_col, c_c = (_conv(m, t) for t in (_G_AT_RB, _C_AT_G_ROW, _C_AT_G_COL, _C_AT_C))
-    G = np.where(c == 1, ctr, g_rb)
-    R = np.select([c == 0, rrow, brow], [ctr, c_g_row, c_g_col], c_c)
-    B = np.select([c == 2, brow, rrow], [ctr, c_g_row, c_g_col], c_c)
+    R, G, B = (np.empty((h, w), np.float32) for _ in range(3))
+    for py in range(min(2, h)):
+        for px in range(min(2, w)):
+            k = c[py, px]
+            sl = (slice(py, None, 2), slice(px, None, 2))
+            ctr = m[PAD:-PAD, PAD:-PAD][sl]
+            if k == 1:
+                G[sl] = ctr
+                row = _conv_ph(m, _C_AT_G_ROW, py, px, h, w)
+                col = _conv_ph(m, _C_AT_G_COL, py, px, h, w)
+                R[sl], B[sl] = (row, col) if ri[py] else (col, row)
+            else:
+                G[sl] = _conv_ph(m, _G_AT_RB, py, px, h, w)
+                cc = _conv_ph(m, _C_AT_C, py, px, h, w)
+                R[sl], B[sl] = (ctr, cc) if k == 0 else (cc, ctr)
     return R, G, B
 
 
