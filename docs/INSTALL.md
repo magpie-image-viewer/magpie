@@ -275,7 +275,7 @@ $MAGPIE_DATA/_venv_det/bin/python -c "from field import subject; print(subject.a
 
 ## 6a. Optional: compiled focus kernels (`field/native`)
 
-`field/native/focuskern.c` holds C versions of the three slowest numpy steps of the focus measurement: the Gaussian blur of `focus_abs._gblur`, `sharp.local_range`, and the uint8 running min/max of `focus_abs._morph`. `field/native.py` loads the library through ctypes. It is optional:
+`field/native/focuskern.c` holds C versions of the slowest numpy steps of the focus measurement: the Gaussian blur of `focus_abs._gblur`, `sharp.local_range`, and the uint8 running min/max of `focus_abs._morph`. It also holds `fk_luma_mhc_u16`, which does the float work of `rawcrop.luma` (black subtraction, clamp and gain, the Malvar-He-Cutler demosaic and the luma weights) in one pass from the uint16 window; an older build without that export keeps the numpy code for `rawcrop.luma`. `field/native.py` loads the library through ctypes. It is optional:
 - Without the library, the pure-numpy code runs, with the same results.
 - With it, `focus_abs.measure` and `measure_subject` run about 3 to 5 times faster.
 

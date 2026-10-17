@@ -52,7 +52,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from field import cpus, imgapi, paths
+from field import cpus, imgapi, native, paths
 
 log = logging.getLogger(__name__)
 
@@ -678,15 +678,27 @@ def luma(path, R, plane_mask=15, black=None, mosaic=None):
         f, win = _window(path, sx0, sy0, sx1, sy1, plane_mask=plane_mask)
     meta = f.meta if black is not None else _measure(f)  # the backend that decoded the window
     bl = meta['black'] if black is None else np.array([black[0], black[1], black[3], black[2]], np.float32)
-    ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
-    cfa = meta['ph'][ys[:, None], xs[None, :]]
+    cw = np.asarray(meta['ph'])[
+        np.arange(sy0, sy0 + 2)[:, None] % 2, np.arange(sx0, sx0 + 2)[None, :] % 2
+    ]  # colour index by window parity
+    bk = bl[:3]  # per-colour black (the two greens share one here)
+    gain = (meta['wb'] / (meta['white'] - bl.mean())).astype(np.float32)
+    wy = np.array([0.299, 0.587, 0.114], np.float32) @ meta['rgb_cam']  # luma weights of camera RGB via sRGB
+    if native.check():
+        y = native.luma(win, cw, bk, gain, wy)
+        if y is not None:
+            return y
+    return _luma_np(win, cw, bk, gain, wy)
+
+
+def _luma_np(win, cw, bk, gain, wy):
+    """the numpy luma of the uint16 window win (h + 2 PAD, w + 2 PAD): black subtract, clamp and gain per colour,
+    demosaic, luma weights. cw: 2 x 2 colour index by window parity; bk, gain: float32 per colour; wy: luma weights"""
+    ys, xs = np.arange(win.shape[0]) % 2, np.arange(win.shape[1]) % 2
+    cfa = cw[ys[:, None], xs[None, :]]
     m = win.astype(np.float32)
-    bk = bl[:3][cfa]  # per-colour black (the two greens share one here)
-    gain = meta['wb'][cfa] / (meta['white'] - bl.mean())
-    m = np.maximum(m - bk, 0) * gain
+    m = np.maximum(m - bk[cfa], 0) * gain[cfa]
     r, g, b = _demosaic(m, cfa)
-    M = meta['rgb_cam']
-    wy = np.array([0.299, 0.587, 0.114], np.float32) @ M  # luma weights of camera RGB via sRGB
     return wy[0] * r + wy[1] * g + wy[2] * b
 
 
