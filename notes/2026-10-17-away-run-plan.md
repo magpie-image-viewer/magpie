@@ -1,0 +1,28 @@
+# Away run, 2026-10-17 evening: plan and decisions
+
+The owner is away and asked (verbatim): "Copy all of the needed bursts off the CF Express card. I'll be gone for some
+time, run performance metrics, find ways to optimize the browsing experience Faster image processing, faster image
+switching, stuff like that. Provide proper loading spinners where necessary (for example when subject detect is running
+on a burst), validate accuracy of simplified subject detect model. Do not ask me questions for now, decide for yourself,
+we'll correct it when I'm back."
+
+## Jobs (one branch each, reviewed and merged by the lead)
+
+| Job | Branch | Ports | Output |
+|---|---|---|---|
+| Copy the card bursts | `card1016-copy` | none | Whole bursts of the pair sets and of the R52_0012 burst, copied to the second SSD under `2026-October-16-card/` (DCIM folder names kept so burst keys stay the same); new pair-set files `*-ssd.json` |
+| Pair review page (layout A, user-picked) | `pairs-review2` | 8101 | Unified review page for Gap pairs and Rate fully |
+| Loading spinners | `viewer-spinners` | 8102 | Spinner in the activity area plus in-place spinners (image, cards, burst strip) |
+| Fast detector validation | `detval-fast` | 8103 | `notes/2026-10-17-detector-fast-validation.md`; reference is exact-mode yolo11m-seg (a reference model, not human labels) |
+| Browsing speed | `hawk-browse` (code-hawk) | 8104-8109 | Benchmark tool, bit-identical speed-ups, ledger |
+| QA | woodpecker | 8110-8119 | Runs after each UI merge |
+
+## Decisions taken without the owner (to confirm when back)
+
+- Card copy destination: the second external SSD, next to the other dated shoot folders; the card stays untouched.
+- Spinners follow the standing rule: all loading text stays in the top-bar activity area; in-place spinners only on the
+  thing being waited for, shown after a short delay so fast switches do not flash; no layout shift; reduced motion
+  respected.
+- Speed work is bit-identical only. Lossy options are listed for the owner, not taken.
+- The pair viewers on ports 8060 and 8061 are switched to the SSD pair sets only after the burst keys are shown to be
+  identical, so the existing picks replay.
