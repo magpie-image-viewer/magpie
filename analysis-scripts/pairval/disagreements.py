@@ -85,9 +85,15 @@ def replay(path, drop_prefixes):
     row, answers the pair's effective answers (not undone) over the whole file, oriented to (a, b), oldest first, as a string
     of L R T; skipped: the pair has a skipped frame (it is dropped before this returns, so always False here). info: counts
     of the rows dropped by each rule"""
-    rows = []
     with open(path, newline='', encoding='utf-8') as f:
-        rows = list(csv.DictReader(f))
+        return replay_rows(list(csv.DictReader(f)), drop_prefixes)
+
+
+def replay_rows(rows, drop_prefixes):
+    """replay() on the rows of a picks.csv already read (dicts). The skip rule mirrors field/pairs.py in_force (branch
+    pairs-skip, mirrored here because main's validate.py does not have it yet): a row pick skip / unskip names the frame in
+    column a, the last row of a frame wins, an undo drops the last judgement that no skipped frame is in, and every
+    judgement of a pair with a skipped frame is left out"""
     info = dict(rows=len(rows), anchor=0, cannot=0, excluded=0, skipped=0, unratable=0, undone=0)
     state = {}  # burst -> dict(seq, cur, hist, skip, unr)
     for r in rows:
@@ -99,16 +105,19 @@ def replay(path, drop_prefixes):
         if pick in ('unratable', 'ratable'):
             s['unr'] = pick == 'unratable'
             continue
-        if pick in ('skip', 'unskip'):  # a frame the owner skipped (column a, and b when it names a frame)
-            for n in (r['a'], r['b']):
-                if n and n.endswith(('.CR3', '.ORF', '.CR2')):
-                    s['skip'][n] = pick == 'skip'
+        if pick in ('skip', 'unskip'):  # a frame the owner skipped: column a is its name, the last row wins
+            s['skip'][r['a']] = pick == 'skip'
             continue
         if pick in NOT_JUDGEMENT or pick not in ('L', 'R', 'T', 'undo'):
             continue
         if pick == 'undo':
-            if s['seq']:
-                pk, prev = s['seq'].pop()
+            gone = {n for n, v in s['skip'].items() if v}
+            at = next(
+                (q for q in range(len(s['seq']) - 1, -1, -1) if not gone & {s['seq'][q][2]['a'], s['seq'][q][2]['b']}),
+                None,
+            )
+            if at is not None:
+                pk, prev, _ = s['seq'].pop(at)
                 if prev is None:
                     s['cur'].pop(pk, None)
                 else:
@@ -121,7 +130,7 @@ def replay(path, drop_prefixes):
         prev = s['cur'].get(pk)
         rec = dict(a=r['a'], b=r['b'], pick=pick, ms=r.get('ms', ''), part=r['part'], reg=reg)
         s['cur'][pk] = rec
-        s['seq'].append((pk, prev))
+        s['seq'].append((pk, prev, rec))
         s['hist'].setdefault(pk, []).append(rec)
     judged = {}
     for key, s in state.items():
@@ -150,6 +159,26 @@ def replay(path, drop_prefixes):
                 ans += p
             judged.setdefault((key, crop), {})[fs] = dict(rec, answers=ans)
     return judged, info
+
+
+def selftest():
+    """a synthetic picks.csv: a skipped frame's pairs are dropped, an unskip brings them back, an undo passes over a pair
+    with a skipped frame; raises AssertionError on a failure"""
+    base = dict(burst='f/x+3', crop='0,0,480', part='', reg='0,0/0,0', ms='')
+
+    def row(pick, a, b=''):
+        return dict(base, pick=pick, a=a, b=b)
+
+    j = [row('L', 'A'), row('R', 'B')]
+    j[0]['b'], j[1]['b'] = 'B', 'C'
+    n = lambda rows: len(replay_rows(rows, set())[0].get(('f/x+3', '0,0,480'), {}))
+    assert n(j) == 2
+    assert n(j + [row('skip', 'B')]) == 0  # both pairs have B
+    assert n(j + [row('skip', 'C')]) == 1
+    assert n(j + [row('skip', 'B'), row('unskip', 'B')]) == 2
+    assert n(j + [row('skip', 'C'), row('undo', '')]) == 0  # the undo takes the A-B pair, C's pair stays out
+    assert n(j + [row('skip', 'C'), row('unskip', 'C'), row('undo', '')]) == 1
+    print('selftest OK')
 
 
 def retest(ans):
@@ -436,12 +465,21 @@ def write_html(path, cases, files, algos, summ):
         '.aa{color:#f84;font-weight:bold}table{border-collapse:collapse}td,th{padding:2px 8px;border:1px solid #444}'
         '.ag{color:#f66}.ok{color:#8c8}</style>',
         '<h2>Disagreement list (research tool 2026-10-18)</h2><pre>' + html.escape('\n'.join(summ)) + '</pre>',
-        f'<p>{len(cases)} cases, all-against first, then by the confidence of the gap. Left crop is a, right crop is b, as the owner saw '
+        '<p id="flt">Set: <a href="#" data-set="">all</a> '
+        + ' '.join(
+            f'<a href="#" data-set="{html.escape(s)}">{html.escape(s)}</a>' for s in sorted({r['set'] for r in cases})
+        )
+        + '</p><script>document.getElementById("flt").onclick=function(e){var s=e.target.getAttribute("data-set");'
+        'if(s===null)return;e.preventDefault();document.querySelectorAll(".case").forEach(function(c){'
+        'c.style.display=(!s||c.dataset.set===s)?"":"none"})}</script>',
+        f'<p>{len(cases)} cases, all-against first, then those with a picture, then by the confidence of the gap. Left crop is a, right crop is b, as the owner saw '
         f'them; the green outline is the owner\'s pick. Verdicts for the reviewer: {VERDICTS}.</p>',
     ]
     for i, r in enumerate(cases):
         win = 'a' if r['pick'] > 0 else 'b'
-        h.append(f'<div class="case"><div><b>#{i + 1}</b> {html.escape(r["set"])} {html.escape(r["key"])} ')
+        h.append(
+            f'<div class="case" data-set="{html.escape(r["set"])}"><div><b>#{i + 1}</b> {html.escape(r["set"])} {html.escape(r["key"])} '
+        )
         h.append(
             f'ISO {r["iso"]} part {html.escape(r["part"])} crop {html.escape(r["crop"])} answer {html.escape(str(r["ms"]))} ms '
         )
@@ -483,7 +521,8 @@ def write_html(path, cases, files, algos, summ):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--set', action='append', required=True, help='NAME=picks.csv (a copy)')
+    ap.add_argument('--selftest', action='store_true', help='run the synthetic skip / undo check and exit')
+    ap.add_argument('--set', action='append', default=[], help='NAME=picks.csv (a copy)')
     ap.add_argument('--root', action='append', default=[])
     ap.add_argument('--pairset', action='append', default=[], help='NAME=pair-set.json (resolves --exclude ids)')
     ap.add_argument('--exclude', action='append', default=[], help='NAME=b61,b145: bursts the owner excluded')
@@ -491,8 +530,13 @@ def main():
     ap.add_argument('--top', type=float, default=0.25)
     ap.add_argument('--seed-cache', action='append', default=[])
     ap.add_argument('--no-images', action='store_true')
-    ap.add_argument('--out', required=True)
+    ap.add_argument('--out')
     a = ap.parse_args()
+    if a.selftest:
+        selftest()
+        return
+    if not a.out or not a.set:
+        ap.error('--set and --out are required')
     names = [x.split('=', 1)[0] for x in a.set]
     roots = {
         n: [] for n in names
@@ -542,12 +586,17 @@ def main():
         r['reg_by_name'] = frame_groups[r['set']][(r['key'], r['crop'])]['reg']
     cases = sort_cases(recs)
     summ = summary(recs, sets_list, algos, a.top, info, skipped_algos)
+    files = {} if a.no_images else make_images(cases, roots, a.out, cache, algos)
+    order = sorted(
+        range(len(cases)), key=lambda i: (not cases[i]['all_against'], not files.get(i))
+    )  # stable: pictures first per tier
+    files = {n: files[i] for n, i in enumerate(order) if files.get(i)}
+    cases = [cases[i] for i in order]
     head, rows = csv_rows(cases, algos)
     with open(os.path.join(a.out, 'disagreements.csv'), 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         w.writerow(head)
         w.writerows(rows)
-    files = {} if a.no_images else make_images(cases, roots, a.out, cache, algos)
     write_html(os.path.join(a.out, 'disagreements.html'), cases, files, algos, summ)
     with open(os.path.join(a.out, 'summary.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(summ) + '\n')
