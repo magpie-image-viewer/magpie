@@ -99,7 +99,10 @@ def review_checks(m, d, logits):
         'review: 12 frames, ranks 1 to 12, Band Ladder order',
     )
     check(
-        all(set(f) == {'id', 'name', 'you', 'bl', 'fu', 'bls', 'fus', 'px', 'pm', 'n', 'compared'} for f in r['frames'])
+        all(
+            set(f) == {'id', 'name', 'you', 'bl', 'fu', 'bls', 'fus', 'px', 'lo', 'hi', 'n', 'compared'}
+            for f in r['frames']
+        )
         and sum(f['compared'] for f in r['frames']) == len({k for c in b.comps for k in c[:2]})
         and [f['name'] for f in r['frames']] == [b.names[k] for k in order],
         'review: names, ranks, scores and blur per frame, compared flags the judged frames',
@@ -265,7 +268,7 @@ def review_basis_checks(m, d, logits):
         f'review by you: placed frames first, ranked 1 to {len(placed)}; unjudged frames not placed',
     )
     check(
-        all(f['px'] is None and f['pm'] is None for f in fr) and not r['scale'],
+        all(f['px'] is None and f['lo'] is None and f['hi'] is None for f in fr) and not r['scale'],
         'review: no blur in px while the anchors do not fix the scale',
     )
     rb, rf = m.review(b.sid, 'bl'), m.review(b.sid, 'fu')

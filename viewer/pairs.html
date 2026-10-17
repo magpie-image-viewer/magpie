@@ -1176,12 +1176,19 @@
       return s === 'scoring' ? 'the frames are still being scored' : s === 'failed' ? 'the scoring failed' : s === 'ready' ? 'this frame has no score' : 'this burst has no RAW files to score';
     }
     function revBlur(f) {
-      if (f.px != null) return `blur ${f.px.toFixed(1)} ± ${f.pm.toFixed(1)} px`;
-      return 'blur —';
+      return `blur ${blurTxt(f)}`;
+    }
+    // px of a frame with its multiplicative 95 % range (the fit is in log2 px): 1 decimal under 10 px, integers above;
+    // an upper end over 4x the value reads as a lower bound only
+    function blurTxt(f) {
+      if (f.px == null) return '—';
+      const r = v => (v < 10 ? v.toFixed(1) : Math.round(v).toString());
+      if (f.hi > 4 * f.px) return `≥ ${r(f.lo)} px (uncertain)`;
+      return `${r(f.px)} px (${r(f.lo)}–${r(f.hi)})`;
     }
     function revBlurWhy(f) {
-      if (f.px != null) return `Blur ${f.px.toFixed(1)} px, 95 % band ± ${f.pm.toFixed(1)} px, from your fit`;
-      return f.you == null ? 'No blur: your picks have not placed this frame' : 'No blur in px yet: the anchors do not fix the scale. "Rate fully" rates the burst the classic way and gives it';
+      if (f.px != null) return `Blur ${blurTxt(f)}: the 95 % range of your fit, in log2 px`;
+      return f.you == null ? 'No blur: your picks have not placed this frame' : 'No px scale: gap pairs ask no anchor pairs. "Rate fully" rates the burst the classic way and gives it';
     }
     // the sentence for card i: what you and the algorithms said about the crop
     function revSay(i) {
@@ -1189,7 +1196,7 @@
       let t;
       if (f.you == null) t = `Your picks have not placed ${f.name}: no judgement of it decides its place.`;
       else {
-        t = `You rated ${f.name} ${ord(f.you)} of ${R.nyou}${R.nyou < R.n ? ' placed' : ''} for sharpness` + (f.px != null ? ` (blur ${f.px.toFixed(1)} ± ${f.pm.toFixed(1)} px).` : ' (the blur in px needs the anchors: Rate fully).');
+        t = `You rated ${f.name} ${ord(f.you)} of ${R.nyou}${R.nyou < R.n ? ' placed' : ''} for sharpness` + (f.px != null ? ` (blur ${blurTxt(f)}).` : ' (the blur in px needs the anchors: Rate fully).');
       }
       const bl = f.bl == null ? `Band Ladder gave it no score (${noScore()})` : `Band Ladder rated it ${ord(f.bl)}${f.bls != null ? ` (score ${f.bls.toFixed(1)})` : ''}`;
       const fu = f.fu == null ? 'the Fusion Score gave it none' : `the Fusion Score ${ord(f.fu)}${f.fus != null ? ` (logit ${f.fus.toFixed(1)})` : ''}`;

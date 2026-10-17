@@ -833,7 +833,7 @@ class Burst:
         sd = np.sqrt(np.diag(sol['cov'])[:nf])
         scale = bool(sol['ok_scale'])
         bls, fus = self.gap_scores(), self.gap_scores('logit_crop')
-        key, px, pm = [None] * nf, [None] * nf, [None] * nf
+        key, px, lo, hi = [None] * nf, [None] * nf, [None] * nf, [None] * nf
 
         def lim(v):
             return 2.0 ** max(-60.0, min(60.0, v))
@@ -844,7 +844,11 @@ class Burst:
             if scale:
                 u, se = float(sol['u'][k]), float(sol['se'][k])
                 key[k] = -u
-                px[k], pm[k] = lim(u), (lim(u + 1.96 * se) - lim(u - 1.96 * se)) / 2
+                px[k], lo[k], hi[k] = (
+                    lim(u),
+                    lim(u - 1.96 * se),
+                    lim(u + 1.96 * se),
+                )  # a 95 % range, multiplicative: the fit is in log2 px
             else:
                 key[k] = float(t[k])
 
@@ -863,7 +867,8 @@ class Burst:
             bls=bls,
             fus=fus,
             px=px,
-            pm=pm,
+            lo=lo,
+            hi=hi,
             n=[int(cnt[k]) for k in range(nf)],
             scale=scale,
         )
@@ -2444,7 +2449,8 @@ class Manager:
                     bls=tab['bls'][k],
                     fus=tab['fus'][k],
                     px=tab['px'][k],
-                    pm=tab['pm'][k],
+                    lo=tab['lo'][k],
+                    hi=tab['hi'][k],
                     n=tab['n'][k],
                     compared=k in cmp_,
                 )
