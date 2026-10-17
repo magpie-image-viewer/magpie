@@ -1399,6 +1399,15 @@ fitted on R, so logit_crop is in-sample there). Scene-cluster bootstrap, 2000 dr
     flagged pairs ordered 95.0 % (cannot-tell 4.3 % vs 10.0 %); flat (noedge and gd_z <= 0) 92.9 %; noedge 93.5 % (795 pairs);
     overnoise 79.2 [53.1, 92.4] (101 pairs). All but overnoise over-flag (flagged frames are far-defocused, easy pairs).
     Unsure = errored only; the owner's cannot-tell answers (10 % of pairs) are the target for any future confusing rule.
+- merged12 v2 (2026-10-18; spec section 9, proto `2026-10-18-merged12-v2.py`; human pairs and pair-fit u): v1 û with
+  per-frame direct terms scrambles the burst order (full-fit H 69.5, R 70.0 vs C alone 93.2 / 74.1). Direct terms at their
+  burst median (frames with a RAW reading): u = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_tile75 - 0.3878 med z_x_E,
+  s 0.738, k 2.458 (four-median fit puts +1.02 on med les and moves b0 to 3.29: collinear on 37 bursts, dropped). LOBO
+  Spearman 0.661 [0.546, 0.756] (v1 0.672, shipped 0.701), within-burst 0.75 (v1 0.65), between-burst 0.42 (v1 0.53); N AUC
+  0.824 (48 frames). LOSO pairs (stage A and B refit per scene) equal C alone: all 85.5, H 92.0, C 92.9, P 97.9, R 74.3,
+  vs shipped +11.5 [+4.4, +16.1]. Option B bands unchanged: R 25.9 / 42.8 / 19.2 / 12.1 %, sharp purity at D < 3 px 0.952
+  [0.860, 1.000]; validation AF box (no GD / BL) very soft drops 12.2 -> 3.3 % because v2's within-burst û spread is the
+  calibrated one (slope u on û within bursts 0.93).
 - Data for later: `MAGPIE_RAWS/validation/` (40 bursts, ISO-stratified, held-out by its README); scene-matched ISO 100-1600
   ladders of the H scenes in `_scratch/pairs-hiiso-cands.csv`.
 
