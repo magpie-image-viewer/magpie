@@ -73,9 +73,9 @@ smear_px is reported but not used) / bg (bg_rel >= BG and ring_rel >= 1: the
 ring kept its sharpness while the box went soft; bursts only) / soft.
 Thresholds were set on the screen raws with ground truth (AF-FIELD-TOOLS.md).
 
-level per frame: the absolute focus rating of focus_abs.py (sharp / likely / unsure /
-noedge / nodata; a cached 'soft' reads unsure, the soft level was dropped 2026-10-15), fitted on the user's own ratings of park1 frames and
-needing no burst reference; 'lost' for multi-point frames, 'nodata' for rows
+level per frame: the focus rating of the scoring model (sharp / likely / soft / verysoft / unsure,
+merged12 of field/merged.py; unsure = errored; the box level of the older rows, nodata, reads as before),
+relative to the burst's best frame and to the diffraction floor; 'lost' for multi-point frames, 'nodata' for rows
 without fa_* features (older caches). The viewer shows the level; the es_rel
 verdict above is kept for the screen analyses.
 """
@@ -429,7 +429,7 @@ def verdicts(df):
     v[lost] = 'lost'
     df['verdict'] = v
     b = df['fa_level'].fillna('nodata').astype(str) if 'fa_level' in df else pd.Series('nodata', index=df.index)
-    df['level'] = np.where(lost, 'lost', b.replace({'': 'nodata', 'soft': 'unsure'}))
+    df['level'] = np.where(lost, 'lost', b.replace({'': 'nodata'}))
 
 
 def _numeric_box_cols(df):
@@ -514,15 +514,15 @@ def summarise(df):
                 ref_scope=r0.ref_scope,
                 single=float((g.af_mode == 'single').mean()),
                 head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
-                # the shares count the frame level (sharp, likely, unsure, noedge, overnoise, wrongpart), as each frame
+                # the shares count the frame level (sharp, likely, soft, verysoft, unsure, wrongpart), as each frame
                 # shows it; the old es_rel verdict stays a per-frame column only
                 sharp=float((g.level == 'sharp').mean()),
                 sharp_of_tracked=float((s.level == 'sharp').mean()) if len(s) else np.nan,
                 level_sharp=int((s.level == 'sharp').sum()),
                 level_likely=int((s.level == 'likely').sum()),
                 level_unsure=int((s.level == 'unsure').sum()),
-                level_noedge=int((s.level == 'noedge').sum()),
-                level_overnoise=int((s.level == 'overnoise').sum()),
+                level_soft=int((s.level == 'soft').sum()),
+                level_verysoft=int((s.level == 'verysoft').sum()),
                 level_wrong=int((s.level == 'wrongpart').sum()),
                 lost=int((g.af_mode != 'single').sum()),
                 first_lost_ms=_first(g, g.af_mode != 'single'),

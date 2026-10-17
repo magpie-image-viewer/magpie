@@ -99,6 +99,12 @@ WRONGPART = os.environ.get('MAGPIE_WRONGPART', '0').strip().lower() in ('1', 'on
 TEX_FALLBACK = os.environ.get('SHARP_TEX', '1')[:1] != '0'  # the library's SHARP_TEX switch
 
 PASS = ('sharp', 'likely')
+LEVELS12 = (
+    'sharp',
+    'likely',
+    'soft',
+    'verysoft',
+)  # the levels of a merged12 score (field/merged.py LEVELS; kept here so importing this module stays light)
 
 
 def _f(v):
@@ -249,30 +255,22 @@ def _wrongpart(r, m=None):
 
 
 def box_level(r):
-    """(p, level) of the AF box alone for a cpp row: the merged model's P(sharp) and its level (field/merged.py
-    LEVELS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the box-only contrast
-    level of the box the Fusion Score reads (scoring_box: the RAW Box, else the JPEG box). noedge / nodata of that box
-    stand (no box p, no level from mg_p: the row's mg_p of such a frame is an indicative number and the burst ranking's
-    input); a noedge box whose RAW noise rb_noise_sigma is above the range the Fusion Score was
-    fitted on gets overnoise instead (Noise Ceiling, merged.noedge_level); the wrong-part rule applies to a passing merged
-    level as to the library's"""
-    from field import merged
-
+    """(p, level) of the AF box alone for a cpp row: the merged12 Fusion Score's P(sharp) and its level (field/merged.py LEVELS: sharp,
+    likely, soft, verysoft) from the scored row (mg_p and mg_level, field/rawgate.py score_frames). A frame that errored (the box has
+    no data, mg_level 'unsure') gets no p and the level unsure. A frame without a merged score (a row of a removed backend, not yet
+    scored) keeps the box-only contrast level of the box the Fusion Score reads (scoring_box: the RAW box, else the JPEG box), where
+    noedge and nodata read as unsure (no merged12 level is withheld any more: a no-edge or over-noise frame is ranked and capped at
+    likely inside the score). The wrong-part rule applies to a passing merged level as to the library's"""
     p, b, tile, sn = scoring_box(r)
     mp = _f(r.get('mg_p'))
-    if b == 'nodata':
-        return p, b
-    if b == 'noedge' or not math.isfinite(tile):
-        # No-Edge Rule / Noise Ceiling: the level stands withheld and so does the box p; the row's mg_p (missing inputs
-        # at their medians) stays an indicative number and the burst ranking's input (mg_rank), never a level
-        return p, merged.noedge_level(dict(rb_sn=sn))
-    if not math.isfinite(mp):
-        return p, b
-    cuts = r.get('mg_cuts')  # the user weight set's own cuts (field/rawgate.py score_frames), else LEVELS
-    nb = merged.level(mp, cuts if isinstance(cuts, (tuple, list)) else None)
-    if WRONGPART and nb in PASS and _wrongpart(r):
-        nb = 'wrongpart'
-    return mp, nb
+    lv = r.get('mg_level')
+    if lv == 'unsure':
+        return mp, 'unsure'
+    if lv in LEVELS12:
+        if WRONGPART and lv in PASS and _wrongpart(r):
+            lv = 'wrongpart'
+        return mp, lv
+    return p, 'unsure' if b in ('noedge', 'nodata') else b
 
 
 def _num(r, k, default=math.nan):
@@ -417,12 +415,17 @@ _LEVEL_P = {
     'sharp': (T_SHARP, 1.0),
     'likely': (T_LIKELY, T_SHARP),
     'unsure': (0.0, T_LIKELY),
+    'soft': (0.0, T_LIKELY),
+    'verysoft': (0.0, T_LIKELY),
 }
 
 
-def _state(b):
-    """pass / fail / None (the measurement cannot tell) of a level"""
-    return 'pass' if b in PASS else 'fail' if b in ('unsure', 'wrongpart') else None
+def _state(b, p=1.0):
+    """pass / fail / None (the measurement cannot tell) of a level. p: the level's p; an unsure level with no p is a frame that errored
+    (the box had no data), which cannot tell; soft and verysoft are fails"""
+    if b == 'unsure' and not math.isfinite(p):
+        return None
+    return 'pass' if b in PASS else 'fail' if b in ('unsure', 'wrongpart', 'soft', 'verysoft') else None
 
 
 def _in_level(p, b):
@@ -459,7 +462,7 @@ def combine(r, box, sub, src, full=None):
       nobox   no box level (no crisp edge in the box, no box features): the subject level
       none    neither: the box level"""
     (pb, bb), (ps, bs) = box, sub
-    xb, xs = _state(bb), _state(bs)
+    xb, xs = _state(bb, pb), _state(bs, ps)
     if xs is None:
         return (pb, bb, 'nosub') if xb is not None else (pb, bb, 'none')
     if xb is None:
@@ -470,7 +473,7 @@ def combine(r, box, sub, src, full=None):
         if xb == 'pass':
             b = 'sharp' if bb == 'sharp' and bs == 'sharp' else 'likely'
         else:
-            b = 'unsure'
+            b = bb if bb in ('soft', 'verysoft') else 'unsure'
         return _in_level(pm, b), b, 'agree'
     on = box_on_subject(r, src)
     if on is False:
@@ -481,5 +484,5 @@ def combine(r, box, sub, src, full=None):
         return ps, 'wrongpart', 'offsub'
     if full is not None and _state(full[1]) is not None:
         return full[0], full[1], 'onsub'
-    b = 'unsure' if xb == 'fail' else 'likely'
+    b = (bb if bb in ('soft', 'verysoft') else 'unsure') if xb == 'fail' else 'likely'
     return _in_level(pm, b), b, 'onsub'

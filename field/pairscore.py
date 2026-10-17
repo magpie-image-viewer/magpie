@@ -3,12 +3,13 @@
 
 Pair Rating shows a registered 480 px crop of every frame of a burst (field/pairs.py: the burst's crop and each frame's
 registration shift). score_burst reads each frame of the burst there with the runtime's own functions, no
-reimplementation: track.measure on the pair crop as a user box (the Fusion Score's base logit, its inputs and the library box p; logit_crop adds
-the burst terms of Green Detail and Band Ladder as regdetail.apply does, so it is the Fusion Score the viewer shows),
-track.measure on the frame's AF box (the Fusion Score the viewer shows by default), regdetail.region_gd on the crop (Green
-Detail and the Band Ladder octave features; the Band Ladder is burst-relative, bandladder.burst_scores). The Fusion logit of
-a frame with no level (no edge tile) is the burst ranking's indicative one (track.measure's 'logit'), so a soft frame is
-not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Band Ladder score, and records
+reimplementation: track.measure on the pair crop as a user box (the Fusion Score's inputs and the library box p), track.measure on the frame's AF
+box (the Fusion Score of the box alone), regdetail.region_gd on the crop (Green Detail and the Band Ladder octave features; the
+Band Ladder is burst-relative, bandladder.burst_scores). The merged12 Fusion Score depends on the burst (its burst-centred term), so
+logit_crop is merged.burst_explain over the crops of the registered frames of the burst with their Green Detail and Band Ladder
+readings, the Fusion Score the viewer shows for a frame in its burst; logit_base is the same crop scored alone (a burst of one:
+C = 0); logit_af is the AF box scored alone. A frame with no edge tile or high noise is still scored (merged12 caps its level, it
+does not withhold it), so a soft frame is not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Band Ladder score, and records
 the crop's Fusion logit beside it. bl_rel is burst-relative: bandladder.burst_scores over every registered frame of the burst
 with a reading (not only the frames the user answers), against the median of those frames and their pooled noise line, as the
 runtime's burst ranking does. The validator (analysis-scripts/pairval/validate.py) reads every column against the user's picks.
@@ -26,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps2'  # version of the layout of the stored scores: bump when a column is added, removed or read differently
+SCORE_V = 'ps3'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
@@ -126,6 +127,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
     n = len(paths)
     out = [dict.fromkeys(KEYS) for _ in range(n)]
     afb = [None] * n
+    feats = [None] * n  # per frame the merged12 inputs measured on the crop (None: no reading there)
     bl = [
         None
     ] * n  # per frame the Band Ladder tile octave features (E per tile, mloc, m per tile) and the frame's noise line
@@ -160,6 +162,14 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
         m = _read(p, jpg, row, (sx - cl, sy - ct, sx - cl + side, sy - ct + side), ro)
         if m is not None:
             es = _num(ro.get('rb_es_n50'))
+            feats[k] = dict(
+                fa_p=_num(m.get('lib_p')),
+                fa_tile75=_num(m.get('fa_tile75')),
+                rb_sn=_num(m.get('rb_sn')),
+                es_n50=_num(m.get('es_n50')),
+                x_E=_num(m.get('x_E')),
+                airy=_num(m.get('airy')) or 0.0,
+            )
             r.update(
                 logit_crop=_num(m.get('logit')),
                 p_crop=_num(m.get('p')),
@@ -199,30 +209,29 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             )
             for k, v in zip(have, rel):
                 out[k]['bl_rel'] = _num(v)
-    _fusion_terms(out, ok)
+    _fusion_terms(out, ok, feats)
     return dict(frames=out, af_box=afb, ms=round(1e3 * (time.perf_counter() - t0)))
 
 
-def _fusion_terms(out, ok):
-    """the Fusion Score the viewer shows is its base logit plus the burst terms (regdetail.apply: Green Detail's
-    W_TERM x x_rel and Band Ladder's gated weight x bl_term). measure() returns the base logit (logit_base); this adds the
-    terms from the burst's own gd_z and bl_rel with the runtime's functions, into logit_crop (a frame with no base logit
-    stays None). out: the per-frame dicts, changed in place; ok: registered flags"""
-    from field import bandladder, regdetail
+def _fusion_terms(out, ok, feats):
+    """the Fusion Score of the crops as the viewer scores a burst (merged.burst_explain): the burst's registered frames with a
+    reading on the crop, each with its Green Detail (gd_z) and Band Ladder (bl_rel) reading, one burst, so the burst-centred term and
+    the level see the whole burst. logit_crop and p_crop are the in-burst score, logit_base the crop alone (merged.explain: C = 0). A
+    frame with no reading on the crop stays None. out: the per-frame dicts, changed in place; ok: registered flags; feats: the
+    per-frame merged inputs measured on the crop or None"""
+    from field import bandladder, merged
 
-    nan = float('nan')
-    gd = np.array([nan if r['gd_z'] is None else r['gd_z'] for r in out], float)
-    bl = np.array([nan if r['bl_rel'] is None else r['bl_rel'] for r in out], float)
-    sn = [nan if r['rb_sn'] is None else r['rb_sn'] for r in out]
-    if not bandladder.enabled():
-        bl[:] = nan
-    shift = regdetail.W_TERM * regdetail.burst_term(gd, ok) + bandladder.weight_at(
-        [bandladder.noise_level(v) for v in sn]
-    ) * bandladder.burst_term(bl)
-    for r, d in zip(out, shift):
-        r['logit_base'] = r['logit_crop']
-        if r['logit_crop'] is not None:
-            r['logit_crop'] = _num(r['logit_crop'] + d)
+    idx = [k for k in range(len(out)) if ok[k] and feats[k] is not None]
+    if not idx:
+        return
+    f = []
+    for k in idx:
+        d = dict(feats[k], gd_z=out[k]['gd_z'])
+        d['bl_rel'] = out[k]['bl_rel'] if bandladder.enabled() else None
+        f.append(d)
+    for k, e, a in zip(idx, merged.burst_explain(f), (merged.explain(x) for x in f)):
+        out[k]['logit_crop'], out[k]['p_crop'] = _num(e['logit']), _num(e['p'])
+        out[k]['logit_base'] = _num(a['logit'])
 
 
 def burst_stamp(key, crop, reg, ok):

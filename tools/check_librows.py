@@ -4,7 +4,7 @@
     python tools/check_librows.py --url http://127.0.0.1:8102 --dir <folder of CR3s the viewer has analysed> [--save <folder>]
 
 For every frame of the folder: the term rows' contrib plus the bias equals the logit to 1e-9; p is the scored row's mg_p (the
-frame table of /api/folder) to 1e-6; every area lies inside the image; the term rows are sorted by weight; the blind reply has no
+frame table of /api/folder) to 1e-6; every area lies inside the image; the term rows are sorted by the size of the weight; the blind reply has no
 p, level, logit and no value, value_txt, contrib or weight in any row, and keeps ids, names and areas (no state, why or badge on a term or rule row). Exit 1 on a
 failure. --save writes each reply (and its blind one) as JSON into that folder."""
 
@@ -53,7 +53,7 @@ def main():
             W is None or (x['x'] >= 0 and x['y'] >= 0 and x['x'] + x['w'] <= W and x['y'] + x['h'] <= H) for x in areas
         )
         ws = [r['weight'] for r in out['rows'] if r['group'] == 'term' and r['weight'] is not None]
-        srt = ws == sorted(ws, reverse=True)
+        srt = ws == sorted(ws, key=abs, reverse=True)
         bl = get(f'{a.url}/api/libview/rows?p={q(p)}&blind=1')
         leak = [
             r['id']

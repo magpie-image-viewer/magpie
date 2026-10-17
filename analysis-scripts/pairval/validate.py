@@ -17,7 +17,8 @@ and for the Fusion logit on the crop the agreement against the size of its gap (
 
 usage: python analysis-scripts/pairval/validate.py --set NAME=picks.csv [--set ...] --root DIR [--root DIR ...] --out DIR
   --root: the folders the frame names are found under (the burst key of a picks row is <folder>/<first frame>+<n>, the frame
-          is <root>/<folder>/<name>; the card's DCIM folder, the SSD, the raws folder); MAGPIE_RAWS is added when set
+          is <root>/<folder>/<name>; the card's DCIM folder, the SSD, the raws folder); MAGPIE_RAWS is added when set.
+          SET=DIR scopes a root to one set and is tried first for it (file numbers repeat across cards)
   --out:  scratch folder: scores.json (the per-frame scores, a cache between runs), validate.md (the tables)
   --draws, --seed: bootstrap draws (default 2000) and seed
 
@@ -35,9 +36,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 BANDS = (('<1600', 0, 1600), ('1600-5000', 1600, 6400), ('>=6400', 6400, 10**9))  # name, lo, hi (ISO, hi exclusive)
 COLS = (
-    ('logit_crop', 'Fusion logit on the crop (with the burst terms, as the viewer)'),
-    ('logit_base', 'Fusion base logit on the crop (no burst terms)'),
-    ('logit_af', 'Fusion logit on the AF box'),
+    ('logit_crop', 'Fusion logit on the crop (merged12, in its burst, as the viewer)'),
+    ('logit_base', 'Fusion logit on the crop alone (a burst of one: no burst centring)'),
+    ('logit_af', 'Fusion logit on the AF box alone'),
     ('fa_p', 'Detail Contrast p (input)'),
     ('fa_tile75', 'fa_tile75 (input)'),
     ('es_n50', 'edge steepness es_n50 (input)'),
@@ -59,40 +60,94 @@ def parse_reg(s):
         return None
 
 
-def read_picks(path):
-    """picks.csv -> {(burst key, crop): {names: [...], reg: {name: (dy, dx)}, rows: [(a, b, pick)]}}; the last answer of a
-    pair is the one kept, anchor rows are left out. A frame whose last `skip` / `unskip` row (a = the frame name) is `skip`
+EXCLUDE = {
+    'C': {
+        'R52_3965',
+        'R52_4058',
+        'R52_4112',
+        'R52_4307',
+        'R52_4407',
+    },  # first frames of b557 b558 b560 b576 b586 (two subjects)
+    'P': {
+        'R52_9405',
+        'R52_9894',
+        'R52_2071',
+        'R52_2084',
+        'R52_9222',
+        'R52_3257',
+        'R5M21288',
+    },  # b61 b145 b435 b436 b36 b495 b3049 (muddy)
+    'R': {'park30sep/R52_1818', '100EOSR5/R52_8954'},  # items 26 (unreliable) and 23 (occluded); folder/first frame
+}  # the owner's exclusions per set (notes/2026-10-17-nn-training-data-handoff.md, the set READMEs)
+
+
+def excluded(sname, key):
+    """True when the burst `key` (<folder>/<first>+<n>) of set `sname` is one the owner excluded"""
+    first = key.split('+')[0].replace('.CR3', '')
+    if sname == 'R':
+        return first in EXCLUDE['R']
+    return first.split('/')[-1] in EXCLUDE.get(sname, ())
+
+
+def read_picks(path, sname=''):
+    """picks.csv -> {(burst key, crop): {names: [...], reg: {name: (dy, dx)}, rows: {pair: (a, b, pick, kind)}, kind gap (a gap-mode row) or full}}. Read rules
+    (notes/2026-10-17-nn-training-data-handoff.md, 3.1): rows are replayed in file order per burst; an 'undo' row cancels the
+    previous judgement of that burst; a 'rerate' row supersedes the earlier gap-mode rows (mode gapbl) of that burst; the last
+    judgement of a pair wins; anchor rows (a synthetic blur) are left out of the pairs but count for 'undo'; the owner's
+    exclusions of the set `sname` (EXCLUDE) are dropped. A frame whose last `skip` / `unskip` row (a = the frame name) is `skip`
     was marked not comparable by the owner: every pair involving it is dropped and it is not scored"""
-    out = {}
-    gone = {}
     with open(path, newline='', encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
+    gone = {}
     for r in rows:
         if r['pick'] in ('skip', 'unskip'):
             gone.setdefault(r['burst'], {})[r['a']] = r['pick'] == 'skip'
-    for r in rows:
-        a, b, pick = r['a'], r['b'], r['pick']
-        if a.startswith('anchor:') or b.startswith('anchor:') or pick not in ('L', 'R', 'T'):
+    last_rerate = {}
+    for i, r in enumerate(rows):
+        if r['pick'] == 'rerate':
+            last_rerate[r['burst']] = i
+    stack = {}
+    for i, r in enumerate(rows):
+        k, p = r['burst'], r['pick']
+        if p == 'undo':
+            if stack.get(k):
+                stack[k].pop()
             continue
-        sk = gone.get(r['burst'], {})
-        if sk.get(a) or sk.get(b):
+        if p not in ('L', 'R', 'T'):
             continue
-        reg = parse_reg(r['reg'])
-        if reg is None:
+        a, b = r['a'], r['b']
+        anchor = a.startswith('anchor:') or b.startswith('anchor:')
+        sup = (r.get('mode') or '') == 'gapbl' and i < last_rerate.get(k, -1)
+        stack.setdefault(k, []).append((r, anchor, sup))
+    out = {}
+    for k, st in stack.items():
+        if excluded(sname, k):
             continue
-        g = out.setdefault((r['burst'], r['crop']), dict(names=[], reg={}, rows={}))
-        for n, rg in zip((a, b), reg):
-            if n not in g['reg']:
-                g['names'].append(n)
-            g['reg'][n] = rg
-        g['rows'][frozenset((a, b))] = (a, b, pick)
+        for r, anchor, sup in st:
+            if anchor or sup:
+                continue
+            reg = parse_reg(r['reg'])
+            if reg is None:
+                continue
+            a, b, pick = r['a'], r['b'], r['pick']
+            if gone.get(k, {}).get(a) or gone.get(k, {}).get(b):
+                continue
+            g = out.setdefault((k, r['crop']), dict(names=[], reg={}, rows={}))
+            for n, rg in zip((a, b), reg):
+                if n not in g['reg']:
+                    g['names'].append(n)
+                g['reg'][n] = rg
+            g['rows'][frozenset((a, b))] = (a, b, pick, 'gap' if (r.get('mode') or '') == 'gapbl' else 'full')
     return out
 
 
-def find(roots, key, name):
-    """the file of frame `name` of the burst `key` (<folder>/<first>+<n>) under the roots, or None"""
+def find(roots, key, name, sname=''):
+    """the file of frame `name` of the burst `key` (<folder>/<first>+<n>) of set `sname` under the roots, or None. A root is
+    DIR (any set) or SET=DIR (only that set); the scoped roots of the set are tried first, since the camera numbers its files
+    again on every card and a plain shared root can hand back another card's frame of the same name"""
     d = os.path.dirname(key)
-    for root in roots:
+    scoped = [r.split('=', 1)[1] for r in roots if '=' in r and r.split('=', 1)[0] == sname]
+    for root in scoped + [r for r in roots if '=' not in r]:
         for p in (os.path.join(root, d, name), os.path.join(root, os.path.basename(d), name), os.path.join(root, name)):
             if os.path.isfile(p):
                 return p
@@ -113,7 +168,7 @@ def score_all(sets, roots, cache_path):
             if ck in cache and cache[ck].get('v') == pairscore.version():
                 continue
             names = g['names']
-            paths = [find(roots, key, n) for n in names]
+            paths = [find(roots, key, n, sname) for n in names]
             if any(p is None for p in paths):
                 print('missing frames, burst left out:', sname, key, [n for n, p in zip(names, paths) if p is None][:3])
                 continue
@@ -141,13 +196,14 @@ def pair_table(sets, cache):
             if not e:
                 continue
             idx = {n: i for i, n in enumerate(e['names'])}
-            for a, b, pick in g['rows'].values():
+            for a, b, pick, kind in g['rows'].values():
                 if pick == 'T':
                     continue
                 fa, fb = e['frames'][idx[a]], e['frames'][idx[b]]
                 recs.append(
                     dict(
                         set=sname,
+                        kind=kind,
                         burst=f'{sname}|{key}|{crop}',
                         iso=e['iso'],
                         pick=1 if pick == 'L' else -1,
@@ -262,7 +318,7 @@ def main():
     sets = {}
     for s in a.set:
         name, path = s.split('=', 1)
-        sets[name] = read_picks(path)
+        sets[name] = read_picks(path, name)
         print(f'{name}: {len(sets[name])} bursts, {sum(len(g["rows"]) for g in sets[name].values())} frame pairs')
     cache = score_all(sets, roots, os.path.join(a.out, 'scores.json'))
     recs = pair_table(sets, cache)

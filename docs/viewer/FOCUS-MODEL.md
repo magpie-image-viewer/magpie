@@ -2,9 +2,11 @@
 
 The [Algorithm map](ALGORITHMS.md) lists every algorithm on this page under a two-word name (for example Absolute Focus for `focus_abs`, Detail Contrast for the `cpp` contrast model, Fusion Score for the merged model), with what feeds into what and the switches that turn each one off.
 
-Absolute Focus, the viewer's first focus rating, is an absolute, noise-robust estimate of whether the bird in the AF box is sharp (history: the level shown today is the Fusion Score's, see [Current model](#current-model-as-of-merged11z)). It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). The bird model `fa4` (`CACHE_V = 'f7'`) once decided the level from the detector's subject features; the analysis pass no longer runs the detector, so it no longer applies to new rows; see [Bird model (fa4)](#bird-model-fa4). Rows of the `cpp` box backend (the C++ sharpness library) have their own features and model, in `field/cppmodel.py`; see [cpp box backend](#cpp-box-backend). A second rating mode, *Subject*, rates all of the subject wherever the AF box is, without the tiles that something else in focus crosses, on the subject you select with T; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
+Absolute Focus, the viewer's first focus rating, is an absolute, noise-robust estimate of whether the bird in the AF box is sharp (history: the level shown today is the Fusion Score's, see [Current model](#current-model-as-of-merged12)). It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). The bird model `fa4` (`CACHE_V = 'f7'`) once decided the level from the detector's subject features; the analysis pass no longer runs the detector, so it no longer applies to new rows; see [Bird model (fa4)](#bird-model-fa4). Rows of the `cpp` box backend (the C++ sharpness library) have their own features and model, in `field/cppmodel.py`; see [cpp box backend](#cpp-box-backend). A second rating mode, *Subject*, rates all of the subject wherever the AF box is, without the tiles that something else in focus crosses, on the subject you select with T; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
 
-## Current model (as of `merged11z`)
+## Current model (as of `merged12`)
+
+See [Merged model `merged12`](#merged-model-merged12) for the current model; the text of this section from here on describes `merged11z` and is kept as history.
 
 This page records how the focus model grew, so most of it is history. Where things stand now (the shipped constants are in [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v), the algorithm names in [ALGORITHMS.md](ALGORITHMS.md)):
 
@@ -15,7 +17,7 @@ This page records how the focus model grew, so most of it is history. Where thin
 
 ## Contents
 
-- [Current model](#current-model-as-of-merged11z)
+- [Current model](#current-model-as-of-merged12)
 - [Why an absolute model](#why-an-absolute-model)
 - [Where the pixels come from](#where-the-pixels-come-from)
 - [Features](#features)
@@ -185,7 +187,7 @@ The model was fitted on the user's own blind ratings of park1 frames, in two anc
 
 `analysis-scripts/park1-work/anchor/fit_focus_abs.py` recomputes the features with `focus_abs.measure`, so the fit matches the code that runs in the viewer. It fits the three-feature logistic on 250 rated frames, with sharp against slightly soft, soft or motion ("no bird" and "can't tell" are left out). It writes `focus_abs_rated.csv` with the features and the out-of-fold `p`.
 
-The user's ratings are the only human ground truth; since 2026-10-17 the owner's pair ratings are the ground truth for fits and evaluation, and the 854-frame graded set is retired (see [Current model](#current-model-as-of-merged11z)). The research documents also report ratings from blind raters (stages R, S, Q and T in `notes/FIELD-SHARPNESS-GT.md` and related files). Those raters are Claude agents: their ratings are agent ratings, not human ones, and they were not used to fit this model.
+The user's ratings are the only human ground truth; since 2026-10-17 the owner's pair ratings are the ground truth for fits and evaluation, and the 854-frame graded set is retired (see [Current model](#current-model-as-of-merged12)). The research documents also report ratings from blind raters (stages R, S, Q and T in `notes/FIELD-SHARPNESS-GT.md` and related files). Those raters are Claude agents: their ratings are agent ratings, not human ones, and they were not used to fit this model.
 
 The level thresholds and the outline-blur constants were chosen by hand from the out-of-fold results. The fit estimates only the four coefficients.
 
@@ -516,6 +518,18 @@ Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width
 `MODEL_V` `merged11x` (with `GATE_V` `g13`, 2026-10-15, user decision) scores a multi-point AF frame that has an applied subject selection on its Subject Fusion zone as the box. The weights, cuts and every single-box value are unchanged bit for bit. The zone rectangle stands in for the AF box in the RAW Box, RAW Detail and RAW Edge Width readings, and so in the Fusion Score, Green Detail and the Band Ladder (the Burst Registration crop is centred on it). The model was fitted on AF boxes, not on zones; the shift of `mg_p` between the two boxes on the graded single-box frames is in `notes/2026-10-15-multi-af-score.md`. A multi frame without a zone has no score, and the page says why (`zone_why`).
 
 **Superseded 2026-10-17 (user decision).** The "every single-box value is unchanged bit for bit" rule above gave way to the Target ROI decision: every algorithm works on a box or on a mask, whatever the user provides, not "on AF boxes" or "on subject boxes". A frame with a target (the user's box or mask) is scored on it, and the camera AF box stays beside it as a thin outline. A frame with no target (several AF boxes or scattered AF points, manual focus or no AF data, and no selection) is unrated, and the page asks the user to run subject detection (T); the clustered multi-point AF zone a later session added is removed. `GATE_V` `g15`, `CACHE_V` `c15`.
+
+### Merged model `merged12`
+
+`MODEL_V` `merged12b` (the burst-median direct terms of spec section 9, v2; `merged12` was the first draft and never shipped) (2026-10-18, owner decision: "New model replaces the old one", no switch back) replaces the five-input logistic of `merged11z`. Spec and fit: `notes/eagle/2026-10-18-merged12-spec.md`; parity tool `tools/check_merged12_parity.py`.
+
+**Stage A**, the burst-centred term: $C = \sum_j w_j(\phi_j - \mathrm{median}_{burst}\,\phi_j)$ over eleven terms: `z_fa_p` (-0.1335), `z_fa_tile75` (+0.8363), `z_x_E` (-0.4461), their $L_n$ interactions (+0.0546, -0.0533, +0.3212), `xrel` = ln(max(`gd_z`, 0) + 0.1) (+2.9018), `bl` = `bl_rel` / 5 (+3.9406), $L_n \cdot$ `bl` (+0.4205), `les` = ln(`es_n50`) (+1.3779) and $L_n \cdot$ `les` (-0.7969). A missing relative reading contributes 0; a single frame has $C = 0$.
+
+**Stage B** (v2): $\hat u = 1.4712 + 0.3353 L_n - 0.2599 C - 0.2674\,\mathrm{med}\,z_{fa\_tile75} - 0.3878\,\mathrm{med}\,z_{x\_E}$, where $\mathrm{med}$ is the median over the burst's frames that have a RAW reading (a frame scored alone takes its own values and has $C = 0$) (log2 sensor px), $\mathrm{logit} = 2.458 (\log_2 3 - \hat u)$, $p = P(D < 3\,\mathrm{px})$. The medians of `z_fa_p` and `les` were left out (collinear with the others on 37 burst-level points; the fit gave them opposite-signed weights). The first draft (v1) used each frame's own direct terms; inside a burst that put a per-frame term beside C and the pair agreement fell to 69.5 % on set H and 70.0 % on set R, where C alone gives 93.2 % and 74.1 %. RAW Detail has no weight; the RAW step still stores it.
+
+**Levels.** The worse of the relative rule ($\hat u$ minus the burst minimum) and the absolute rule ($2^{\hat u}$ against hypot($L_k$, Airy), Airy = 0.958 µm · N / pitch from EXIF). Set B (default): 0.25 / 0.75 / 1.5 and 1.5 / 3 / 6 px; set A (`MAGPIE_LEVELS=A`): 0 / 0.15 / 0.70 and 3 / 6 / 12 px. No edge tile or RAW noise above 23.23: ranked, capped at *likely*. *Unsure* only for an errored frame. `J5` stays for a frame with no RAW noise; its level cuts are 0.82 / 0.45 (sharp / likely / soft).
+
+**Evidence** (owner pair ratings, leave one scene out): pair agreement 85.5 % [80.8, 88.8], +11.4 [+4.5, +16.2] against `merged11z`; absolute Spearman 0.661 [0.546, 0.756] against 0.701; N-grade AUC 0.824 against 0.772; unsure share 24.1 % to 8.3 % on the 697-frame validation set once RAW Detail is out. Pair agreement of the shipped ordering, full fit, 2382 decided pairs (`analysis-scripts/pairval/validate.py`): all 86.3 %, H 93.2, C 92.9, P 97.9, R 74.8, ISO below 1600 88.5, ISO 6400 and above 87.3; stage A (C alone) 86.0, H 93.2, R 74.1. Level shares (sharp / likely / soft / very soft, set B), 697-frame validation set at runtime (AF box, burst registration on, Green Detail and Band Ladder where the pass ran): 14.5 / 37.7 / 29.1 / 18.7 %; the 321 frames with a registered Green Detail: 22.7 / 35.8 / 24.6 / 16.8 %; the prototype without Green Detail and Band Ladder gave 21.7 / 49.2 / 25.8 / 3.3 %, and set R's judged crop 25.9 / 42.8 / 19.2 / 12.1 % (the runtime validation shares are not near R's). Caveats: the Subject zone overlay and tracked boxes score a frame alone (C = 0); the weights page is not ported.
 
 ### Merged model `merged11z`: Region-Balanced Band Ladder
 

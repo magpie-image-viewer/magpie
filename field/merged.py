@@ -1,5 +1,52 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Merged sharpness model (Fusion Score): P(sharp) of a frame from the RAW alone (box tiles of the RAW, RAW Detail, RAW Edge
+"""Merged sharpness model (Fusion Score), merged12 (2026-10-18, owner decision: "New model replaces the old one"): the blur of
+a frame in sensor px of its own camera, its P(sharp) and its focus level (sharp / likely / soft / very soft), from the RAW
+alone. Source: notes/eagle/2026-10-18-merged12-spec.md (the fit and its prototypes are in notes/eagle/proto/2026-10-18-*.py).
+
+Inputs of the measured region (the AF box, the zone or the user's box or mask; every algorithm runs on the target the user gives):
+  z_fa_p, z_fa_tile75, z_x_E   the box p, the steepness of the sharpest tiles and the RAW Edge Width, standardised with the
+                               MAIN constants (clip +-6, a missing value at its median); these three come from the one box
+  Ln                           clip(log2(rb_sn / s0), lo, hi): the RAW noise of the box
+  xrel                         ln(max(gd_z, 0) + 0.1): Registered Green Detail (burst registration, field/regdetail.py), unclipped
+  bl                           bl_rel / 5: the Band Ladder score of the burst (field/bandladder.py, Region-Balanced), unclipped, ungated
+  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50)
+RAW Detail (lum_r2post, lum_z2_log10) has no weight in the score any more (2026-10-18 lum study: no variant earns a place); the
+readings are still stored by the RAW step.
+
+Stage A, burst-centred term: C = sum_j w_j (phi_j(f) - median over the burst of phi_j) over the 11 terms PHI (the three z, the
+three z x Ln, xrel, bl, bl x Ln, les, les x Ln). A missing xrel, bl or les (no registration, no Band Ladder, no es) gives that
+term 0; the median is over the frames with a reading; a burst of one frame has C = 0. The Edges terms always give a C, so a
+frame whose burst is not registered still has one: it is the Fusion Score's own burst-centred part.
+Stage B, blur: u_hat = [1, Ln, C, med z_fa_p, med z_fa_tile75, med z_x_E, med les] . STAGE_B, log2 of the blur disc in sensor px,
+one scale for every camera (the model reads the frame's own sensor px); the four absolute terms enter at their BURST MEDIAN
+(v2, spec section 9; the weights of z_fa_p and les are 0 in the shipped fit), so inside a burst u_hat differs only through Ln and
+C and the rank within a burst follows C and Ln (a frame's own z in u_hat, as in the first merged12 fit, scrambled the order: H 69.5
+%, R 70.0 % pair agreement against 93.2 % and 74.1 % for C); k = pi / (sqrt 3 s) with the residual sd s of the fit;
+logit = k (log2 3 - u_hat), p = P(D < 3 px) = 1 / (1 + exp(-logit)). The median is over the frames of the burst with a RAW
+reading (the frames burst_explain scores with the main model); a frame alone or in an unregistered burst is its own median
+(explain: C = 0, the frame's own z).
+
+Levels (two rules, the frame takes the worse; LEVEL_SET, env MAGPIE_LEVELS: 'B' default, 'A'):
+  relative  du = u_hat - min u_hat over the burst; sharp du <= d1, likely <= d2, soft <= d3, else very soft
+  absolute  D = 2^u_hat against hypot(L_k, airy) for k = 1..3: the level of the first cap D fits under; airy = 0.958 um x N /
+            pitch (the diffraction disc of the frame's own aperture on its own pixel pitch, from EXIF; 0 when N or the pitch is unknown)
+  caps      a frame with no measurable edge tile (fa_tile75 missing) or a noise above SN_MAX is ranked and its level is at most
+            likely (it is no longer withheld; the Noise Ceiling marks it "extrapolated")
+  option A  d 0 / 0.15 / 0.70 log2 px, caps 3 / 6 / 12 px (the prototype's shares 5 / 15 / 35 / 45 % on the validation set)
+  option B  d 0.25 / 0.75 / 1.5 log2 px, caps 1.5 / 3 / 6 px
+A frame with no RAW reading (not a CR3, a failed decode, a box under 32 px) is scored by the JPEG-only model J5 (p only, its level
+from J5_CUTS: sharp, likely, else soft); a frame with no score at all is unsure (errored), done by the callers.
+
+User overlay. The user's Edges / Detail balance b (uw, field/fusion_user.py) multiplies the weight of every Edges input (fa_p,
+fa_tile75, x_E, les) by 2^-b and of every Detail input (xrel, bl) by 2^+b, on both the C terms and the absolute terms, at the
+frame's own Ln (balance_at). A WSet also carries w (log2 multiplier per input), c (a shift of the logit), n (the Ln weight of
+u_hat scaled by 1 + n), h (the Ln x z_fa_tile75 weight scaled by 1 + h) and cuts, which merged12 ignores (levels are not p cuts).
+uw=None is the shipped model.
+
+History. The text below is the merged11z documentation, kept as history: the five-input p model, its p cuts and the withheld levels
+(noedge, overnoise, nodata) no longer exist. s0, lo, hi and the standardisation of fa_p, fa_tile75 and x_E are still those of merged11.
+
+Merged sharpness model (Fusion Score): P(sharp) of a frame from the RAW alone (box tiles of the RAW, RAW Detail, RAW Edge
 Width, with the RAW noise). Since merged10 no JPEG pixel enters the score.
 
 merged10 (2026-10-11, user decision: "Scoring: let's go for the RAW ... Let's go with RAW only ... okay with the JPEGs being
@@ -124,74 +171,91 @@ level; the viewer marks it "extrapolated".
 
 import math
 
-MODEL_V = 'merged11z'  # merged11z: the Band Ladder term reads the Region-Balanced score (bandladder.BL_V rb1; bl_x has another scale, W_TERM and the clip unchanged); merged11y: a frame with a RAW Box noise but no RAW Detail reading is scored by the main model with the RAW Detail medians (which() no longer falls back to J5 for it; the user asked that JPEG fallbacks be only for a failed RAW decode or a non-CR3 file), the p of every other frame is unchanged; merged11x: a multi-point AF frame is scored on its Subject Fusion zone as the box (af_viewer.zone_rows), the p of a single-box frame is unchanged bit for bit; merged11v: merged11u plus the Band Ladder term above a noise gate (field/bandladder.py W_TERM, GATE_LN0, GATE_LNW: 0.0 below Ln 0.60, 5.27 from Ln 0.85, the logit it adds is W x bl_term beside Green Detail's), the p and mg_rank of every frame below the gate are the same bit for bit; merged11u: merged11t (three levels) plus the Registered Green Detail term: Burst Registration adds 2.19 x_rel to the logit of mg_p and mg_rank (field/regdetail.py), weights and cuts unchanged; merged11r (the term on the four-level merged11s) and merged11t both came from merged11s and were never shipped together; merged11t: three levels, sharp / likely / unsure (the soft level and its cut 0.10 are dropped, 2026-10-15: a frame that was soft reads unsure), the p and the other cuts unchanged; merged11s: LEVELS 0.82 / 0.45 / 0.10 (were 0.67 / 0.34 / 0.10), the p and the weights unchanged; merged11: the RAW Box grey is the RAW Box shrink (finest wavelet level shrunk by the noise model, not pruned): weights, s0 / lo / hi and the Noise Ceiling (8.94) refitted on it, LEVELS kept; merged10b: LEVELS refitted on the merged10 p (0.67 / 0.34 / 0.10, the p and the ranking unchanged); merged10: the RAW box features and the RAW noise sigma replace the JPEG's, no Noise Gate, weights, s0 / lo / hi and the Noise Ceiling refitted, the user fusion weights regrouped as Edges / Detail on the RAW noise bands; merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
-LEVELS = (0.82, 0.45)  # sharp, likely; below the likely cut is unsure (the soft level was dropped 2026-10-15)
+import logging
+import os
+
+import numpy as np
+
+log = logging.getLogger(__name__)
+
+MODEL_V = 'merged12b'  # merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+LEVELS = (
+    'sharp',
+    'likely',
+    'soft',
+    'verysoft',
+)  # the focus levels of a frame with a merged12 score, best first (unsure: errored, no score)
+LEVEL_SETS = dict(
+    A=dict(d=(0.0, 0.15, 0.70), caps=(3.0, 6.0, 12.0)),
+    B=dict(d=(0.25, 0.75, 1.5), caps=(1.5, 3.0, 6.0)),
+)  # the two level options: relative margins d1..d3 (log2 px over the burst's best frame), absolute caps L1..L3 (px, before the diffraction floor)
+LEVEL_SET = os.environ.get('MAGPIE_LEVELS', 'B').strip().upper()  # switch MAGPIE_LEVELS: 'B' (default) or 'A'
+if LEVEL_SET not in LEVEL_SETS:
+    log.warning('MAGPIE_LEVELS=%r is not A or B: using B', LEVEL_SET)
+    LEVEL_SET = 'B'
+AIRY_UM = 0.958  # equal-disc diameter of the diffraction blur in um per unit of f-number (2.18 px at f/10 on 4.39 um)
+SN_MAX = 23.23  # rb_sn above which the stage-B fit has no frames (p98 of the fit rows): a frame above it is capped at likely and marked extrapolated
+P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
+J5_CUTS = (0.82, 0.45)  # level cuts of the JPEG-only fallback p: sharp, likely, else soft
 
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
-RAW = ('lum_r2post', 'lum_z2_log10')
-EDGE = (
-    'x_E',
-)  # RAW Edge Width (field/rawedge.py): the fifth input of the main model; missing = median, not a J5 trigger
+RAW = ()  # RAW Detail readings have no weight in merged12; the stored readings stay
+EDGE = ('x_E',)  # RAW Edge Width (field/rawedge.py): an input of the main model; missing = median, not a J5 trigger
 NOISE = ('rb_sn',)  # the noise input of the main model: the noise sigma of the RAW grey image of the measured region
 
-# (feature, w_main, w_x_noise, median, mu, sd) of the main model (merged11): the merged10 form and procedure
-# (analysis-scripts/rawnoise/rawscore/p1_fit.py: lambda 5, ISO >= 1600 rows) refitted on the 835 usable frames of the 854 study
-# table (785 fit rows) with the RAW Box of the RAW Box shrink (rawcrop.BOX_SHRINK 1: box inputs fa_p, fa_tile75 with the
-# Diffraction Correction, and the noise sigma of the shrunk grey), as rawgate.features computes them, RAW Detail from each
-# frame's own noise slope (Frame Noise) and x_E (empirical-Bayes prior of the 854 readings); s0 = median RAW noise sigma of the
-# ISO 1600 fit rows, lo / hi = p2 / p98 of Ln (notes/eagle/proto/2026-10-12-shrink-refit-fit.py; the same script refits the
-# merged10 constants exactly from the merged10 box rows)
+# Standardisation of the three box inputs and the noise range (merged11 constants, unchanged)
 MAIN = dict(
-    bias=0.280361234435105,
-    w_noise=0.4315447226984305,
     s0=2.10038161277771,
     lo=-0.21091073250140494,
     hi=2.0894913287535988,
-    terms=(
-        (
-            'fa_p',
-            0.4184687132827833,
-            0.15739110735995954,
-            0.26153600215911865,
-            0.3264816293254336,
-            0.2524057026376239,
-        ),
-        (
-            'fa_tile75',
-            1.3290674741742186,
-            -0.6721761208710235,
-            0.2067818591407675,
-            0.20440839658844565,
-            0.047903152468782566,
-        ),
-        (
-            'lum_r2post',
-            1.164174929364091,
-            0.08361183704153898,
-            -0.6454466891261804,
-            -0.7494936282615469,
-            0.39654984588990677,
-        ),
-        (
-            'lum_z2_log10',
-            0.13967527812236474,
-            0.28191598104295695,
-            2.208591603272738,
-            2.0479700696703556,
-            0.7762012702932456,
-        ),
-        (
-            'x_E',
-            0.06546330419216849,
-            0.02723690270888739,
-            -0.39304790446015525,
-            -0.3620851469786237,
-            0.5552438301734667,
-        ),
+    # (feature, median, mu, sd)
+    z=(
+        ('fa_p', 0.26153600215911865, 0.3264816293254336, 0.2524057026376239),
+        ('fa_tile75', 0.2067818591407675, 0.20440839658844565, 0.047903152468782566),
+        ('x_E', -0.39304790446015525, -0.3620851469786237, 0.5552438301734667),
     ),
 )
 
-# (feature, w, median, mu, sd) of the JPEG-only fallback J5
+PHI = (
+    'z_fa_p',
+    'z_fa_tile75',
+    'z_x_E',
+    'Lx_z_fa_p',
+    'Lx_z_fa_tile75',
+    'Lx_z_x_E',
+    'xrel',
+    'bl',
+    'Lx_bl',
+    'les',
+    'Lx_les',
+)  # the 11 stage-A terms in the fit's order ("Lx_" = times Ln)
+STAGE_A = np.array(
+    [
+        -0.13351172838285755,
+        0.8363280109914796,
+        -0.4461372981268206,
+        0.0546087156955873,
+        -0.05331399337925225,
+        0.3211603484825715,
+        2.901825934151587,
+        3.940592390059606,
+        0.4205359027843744,
+        1.3779107415416054,
+        -0.7969411853804411,
+    ]
+)  # stage-A weights, raw units (pair fit on the owner's picks, ridge lambda 1; merged12_coef.json)
+STAGE_B = (
+    1.4711932393661125,
+    0.33525507636352125,
+    -0.25987159895067846,
+    0.0,
+    -0.26735002578574574,
+    -0.3878314415998592,
+    0.0,
+)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp med z_fa_p + b_zt med z_fa_tile75 + b_zx med z_x_E + b_les med les (log2 sensor px; med = the burst median; merged12_coef_v2.json, z_fa_p and les dropped)
+K_SLOPE = 2.45796949678164  # k = pi / (sqrt 3 s), s = 0.7379259045 the stage-B residual sd (leave one burst out): logit = K_SLOPE (log2 P_PX - u_hat)
+
+# J5, the JPEG-only fallback (feature, w, median, mu, sd): p only
 J5 = dict(
     bias=0.6373714004698584,
     terms=(
@@ -200,10 +264,14 @@ J5 = dict(
     ),
 )
 
-
-# the user's fusion weights (field/fusion_user.py), a runtime overlay on MAIN: one balance b in [-1, +1] per RAW-noise band,
+# the user's fusion weights (field/fusion_user.py), a runtime overlay on the model: one balance b in [-1, +1] per RAW-noise band,
 # the band's Edges group scaled by 2^-b and its Detail group by 2^+b. The shipped model is not changed
-GROUP = dict(fa_p='edges', fa_tile75='edges', x_E='edges', lum_r2post='detail', lum_z2_log10='detail')  # input -> group
+GROUP = dict(
+    fa_p='edges', fa_tile75='edges', x_E='edges', les='edges', xrel='detail', bl='detail'
+)  # input -> group (Edges: the box steepness readings; Detail: Green Detail and the Band Ladder)
+INPUT_OF = tuple(
+    n[2:] if n.startswith('z_') else n for n in (m[3:] if m.startswith('Lx_') else m for m in PHI)
+)  # the GROUP input of each stage-A term
 N_BANDS = 4  # noise bands of the fusion weights: equal widths in Ln over [lo, hi]
 B_MAX = 1.0  # the balance range: |b| <= 1 is a factor of 2 either way
 
@@ -249,10 +317,10 @@ def user_factor(uw, ln, name):
 
 class WSet(tuple):
     """a user weight set: the four Edges / Detail balances b (the tuple itself, so balance_at and every caller that passes uw
-    on keep working) plus the Model Weights page's extras as attributes: w {input: log2 multiplier of its effective weight},
-    c (intercept shift, logit units), n (the noise prior: its weight is scaled by 1 + n, n in [-1, 0]), h (box weight at high noise: the
-    noise slope w' of fa_tile75 is scaled by 1 + h, h in [-1, 0]), cuts (two p cuts, sharp > likely,
-    or None for LEVELS; a third value given is ignored). The defaults change nothing"""
+    on keep working) plus the Model Weights page's extras as attributes: w {input: log2 multiplier of its weight} (inputs of
+    GROUP), c (shift of the logit, logit units), n (the weight of Ln in u_hat is scaled by 1 + n, n in [-1, 0]), h (the weight of
+    Ln x z_fa_tile75 in the burst-centred term is scaled by 1 + h, h in [-1, 0]) and cuts, kept for a stored set of the p model and
+    ignored by merged12 (its levels are not p cuts). The defaults change nothing"""
 
     w = {}
     c = 0.0
@@ -268,9 +336,9 @@ class WSet(tuple):
 
 
 W_MAX = 2.0  # the page's per-input weight range: |log2 multiplier| <= 2 is a factor of 4 either way
-C_MAX = 2.0  # intercept shift range, logit units
-N_MAX = 1.0  # noise prior range: the noise weight is scaled by 1 + n
-H_MAX = 1.0  # box weight at high noise range: w' of fa_tile75 is scaled by 1 + h
+C_MAX = 2.0  # logit shift range
+N_MAX = 1.0  # noise prior range: the Ln weight of u_hat is scaled by 1 + n
+H_MAX = 1.0  # box weight at high noise range: the Ln x z_fa_tile75 weight is scaled by 1 + h
 
 
 def _extras(uw):
@@ -281,11 +349,6 @@ def _extras(uw):
         getattr(uw, 'n', 0.0) or 0.0,
         getattr(uw, 'h', 0.0) or 0.0,
     )
-
-
-def cuts_of(uw=None):
-    """the two p level cuts (sharp, likely) in force for a user set: its own, else LEVELS"""
-    return getattr(uw, 'cuts', None) or LEVELS
 
 
 def _num(v):
@@ -303,43 +366,55 @@ def _z(v, med, mu, sd):
     return min(6.0, max(-6.0, (x - mu) / sd))
 
 
-NOEDGE_WHY = 'no measurable edge tile in the box'  # why a no-edge frame has no p
+NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely'  # why a no-edge frame is capped
+OVERNOISE_WHY = (
+    'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
+)
 
 
 def no_edge(features):
-    """True when the box has no measurable edge tile (No-Edge Rule): fa_tile75, the steepness of its sharpest
-    tiles, is missing. The median that _z() would put in its place is the typical frame's, so such a frame scored
-    near 0.45 and passed for unsure; it gets no p and the noedge level instead. Only this case: another missing
-    feature (the RAW pair) keeps the median or the J5 fallback"""
+    """True when the box has no measurable edge tile (fa_tile75, the steepness of its sharpest tiles, is missing). Since merged12
+    such a frame is ranked (the median stands in for the tile) and its level is at most likely; before it was withheld"""
     return _num(features.get('fa_tile75')) is None
 
 
-OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitted on, and no edge tile is measurable'
-
-
 def noise_max():
-    """the largest RAW noise sigma (rb_sn, 8-bit units of the Scoring Tone) the main model was fitted on: s0 * 2^hi, the sigma at which Ln
-    reaches its upper clip (about 8.9 since merged11). A frame above it is scored at the edge of the fitted set (Ln clipped), which
-    is an extrapolation: the 854 labelled frames have only a handful above it"""
-    return MAIN['s0'] * 2.0 ** MAIN['hi']
+    """the largest RAW noise sigma (rb_sn, 8-bit units of the Scoring Tone) the stage-B fit has frames at: SN_MAX. A frame above
+    it is scored at the edge of the fitted noise range (Ln clipped), an extrapolation; its level is at most likely and the
+    viewer marks it extrapolated"""
+    return SN_MAX
 
 
 def over_noise(features):
-    """True when the measured rb_sn of these inputs is above noise_max() (the Noise Ceiling); False when it is
-    missing or not above"""
+    """True when the measured rb_sn of these inputs is above noise_max() (the Noise Ceiling); False when it is missing or not above"""
     sn = _num(features.get('rb_sn'))
-    return sn is not None and sn > noise_max()
+    return sn is not None and sn > SN_MAX
 
 
-def noedge_level(features):
-    """the level of a frame that has no measurable edge: 'overnoise' above the Noise Ceiling (beyond the calibrated
-    noise: the missing edge may be the noise's doing), else 'noedge'"""
-    return 'overnoise' if over_noise(features) else 'noedge'
+def cap_why(features):
+    """why the level of a frame is capped at likely: the no-edge or the over-noise reason (the over-noise one first when both hold),
+    '' when it is not capped"""
+    if over_noise(features):
+        return OVERNOISE_WHY
+    return NOEDGE_WHY if no_edge(features) else ''
+
+
+def pitch_um(diag, w, h):
+    """pixel pitch in um from the sensor diagonal (mm, the focal-plane resolution tags) over the image size; None when unknown"""
+    diag, w, h = _num(diag), _num(w), _num(h)
+    if diag is None or w is None or h is None or diag <= 0 or w <= 0 or h <= 0:
+        return None
+    return diag * 1000.0 / math.hypot(w, h)
+
+
+def airy_px(fnum, diag, w, h):
+    """the diffraction blur disc of the frame's own aperture in sensor px: AIRY_UM x N / pitch; 0.0 when N or the pitch is unknown"""
+    n, p = _num(fnum), pitch_um(diag, w, h)
+    return AIRY_UM * n / p if n and n > 0 and p else 0.0
 
 
 def noise_term(features):
-    """Ln = clip(log2(rb_sn / s0), lo, hi) of the main model for these inputs; None when rb_sn is missing or not
-    positive"""
+    """Ln = clip(log2(rb_sn / s0), lo, hi) of the main model for these inputs; None when rb_sn is missing or not positive"""
     sn = _num(features.get('rb_sn'))
     if sn is None or sn <= 0:
         return None
@@ -347,87 +422,210 @@ def noise_term(features):
 
 
 def which(features):
-    """'main' or 'J5': the model score() uses for these inputs: J5 only when the RAW noise rb_sn is missing (no RAW Box:
-    a failed RAW decode, a file that is not a CR3, a box under 32 px). A missing RAW Detail reading keeps the main model,
-    with the RAW Detail medians (merged11y)"""
-    if noise_term(features) is None:
-        return 'J5'
-    return 'main'
+    """'main' or 'J5': the model these inputs get: J5 only when the RAW noise rb_sn is missing (no RAW Box: a failed RAW
+    decode, a file that is not a CR3, a box under 32 px)"""
+    return 'J5' if noise_term(features) is None else 'main'
 
 
-def logit(features, uw=None):
-    """decision value of score(); features: mapping with the box and RAW feature names (missing = median) and
-    rb_sn (the RAW box noise sigma); uw: the user's balance per noise band (N_BANDS values) or None for the shipped
-    weights. J5 ignores uw"""
-    if which(features) == 'J5':
-        return J5['bias'] + sum(w * _z(features.get(k), med, mu, sd) for k, w, med, mu, sd in J5['terms'])
-    L = noise_term(features)
+def _inputs(features):
+    """the model inputs of one main-model frame: (Ln, z (the three standardised box inputs), xrel, bl, les); the last three are
+    NaN where the frame has no reading"""
+    z = [_z(features.get(k), med, mu, sd) for k, med, mu, sd in MAIN['z']]
+    g, b, e = _num(features.get('gd_z')), _num(features.get('bl_rel')), _num(features.get('es_n50'))
+    xrel = math.nan if g is None else math.log(max(g, 0.0) + 0.1)
+    bl = math.nan if b is None else b / 5.0
+    les = math.nan if e is None or e <= 0 else math.log(e)
+    return noise_term(features), z, xrel, bl, les
+
+
+def phi_matrix(feats):
+    """the (n, 11) stage-A term matrix PHI of the main-model frames (a list of feature dicts), NaN where a burst-relative reading
+    (xrel, bl, les) is missing, with Ln and the (n,) Ln and (n,) les-or-NaN arrays used by the stage B"""
+    ins = [_inputs(f) for f in feats]
+    L = np.array([i[0] for i in ins], float)
+    Z = np.array([i[1] for i in ins], float).reshape(-1, 3)
+    xr, bl, les = (np.array([i[k] for i in ins], float) for k in (2, 3, 4))
+    P = np.column_stack(
+        [Z[:, 0], Z[:, 1], Z[:, 2], L * Z[:, 0], L * Z[:, 1], L * Z[:, 2], xr, bl, L * bl, les, L * les]
+    )
+    return P, L, Z, les
+
+
+def centre(P):
+    """the burst-centred differences of the term matrix P (n, 11): P minus the median of each column over the frames with a
+    reading, 0 where the reading is missing (and for a column with no reading at all)"""
+    ok = np.isfinite(P)
+    med = np.zeros(P.shape[1])
+    for j in range(P.shape[1]):
+        if ok[:, j].any():
+            med[j] = np.median(P[ok[:, j], j])
+    return np.where(ok, P - med, 0.0), med
+
+
+def level_index(uhat, airy, capped, level_set=None):
+    """the level index 0..3 (sharp .. very soft) of each frame of one burst: the worse of the relative rule (du over the burst's
+    best u_hat against d1..d3) and the absolute caps (2^u_hat against hypot(L_k, airy)); a capped frame (no edge tile, noise above
+    SN_MAX) is at least 1 (likely). uhat, airy: (n,) arrays; capped: (n,) bool; level_set: 'A' or 'B', else LEVEL_SET"""
+    s = LEVEL_SETS[level_set or LEVEL_SET]
+    uhat, airy = np.asarray(uhat, float), np.asarray(airy, float)
+    du = uhat - uhat.min()
+    rel = sum((du > d).astype(int) for d in s['d'])
+    D = 2.0**uhat
+    ab = sum((D > np.hypot(c, airy)).astype(int) for c in s['caps'])
+    return np.where(np.asarray(capped, bool), np.maximum(np.maximum(rel, ab), 1), np.maximum(rel, ab))
+
+
+def weight_at(name, ln):
+    """the shipped total linear weight of the input `name` (a GROUP key: fa_p, fa_tile75, x_E, les, xrel, bl) at noise level ln, in
+    logit units per unit of its standardised value: its own absolute stage-B weight plus its share of the burst-centred term (the
+    terms times Ln weigh Ln of their input). It is what a frame's explain term w0 reports; the Model Weights card shows it per band"""
+    cols = [j for j, m in enumerate(INPUT_OF) if m == name]
+    d = {'fa_p': STAGE_B[3], 'fa_tile75': STAGE_B[4], 'x_E': STAGE_B[5], 'les': STAGE_B[6]}.get(name, 0.0)
+    c = sum(STAGE_A[j] * (ln if PHI[j].startswith('Lx_') else 1.0) for j in cols)
+    return -K_SLOPE * (d + STAGE_B[2] * c)
+
+
+def _factors(uw, L):
+    """the per-frame multipliers of the user set on each GROUP input -> {input: (n,) array}; None for no set (the shipped model)"""
+    if uw is None:
+        return None
+    ew, _c, _n, _h = _extras(uw)
+    fac = {}
+    for k, g in GROUP.items():
+        s = np.array([2.0 ** ((-1.0 if g == 'edges' else 1.0) * balance_at(uw, float(x))) for x in L])
+        fac[k] = s * (2.0 ** ew[k] if ew.get(k) else 1.0)
+    return fac
+
+
+def burst_explain(feats, uw=None):
+    """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
+    region), in order. feats: dicts with fa_p, fa_tile75, x_E, rb_sn (the RAW box noise), es_n50 (the edge steepness), gd_z (Green
+    Detail), bl_rel (Band Ladder) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
+    NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p, logit, bias (the logit without the
+    box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
+    xrel / bl / les), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
+    logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
+    clipped, w, w0, term) or None), uhat (log2 sensor px, None for J5), px (2^uhat), c (the burst-centred term C), du (u_hat over
+    the burst's best), level ('sharp'..'verysoft'), capped (the cap reason or ''), airy. The level needs the whole burst (the best
+    frame); frames of J5 take no part in it. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
+    (fa_p, fa_tile75, x_E, les) enter through the median over the burst's frames (v2): a direct term's term is its weight times its
+    `centre` (the burst median of its z), not times the frame's own z, so the frame's z is shown for reference and ranks nothing"""
+    n = len(feats)
+    out = [None] * n
+    mi = [i for i in range(n) if which(feats[i]) == 'main']
+    for i in range(n):
+        if i not in mi:
+            out[i] = _j5(feats[i])
+    if not mi:
+        return out
+    mf = [feats[i] for i in mi]
+    P, L, Z, les = phi_matrix(mf)
+    D, med = centre(P)
+    fac = _factors(uw, L)
     ew, ec, en, eh = _extras(uw)
-    s = MAIN['bias'] + ec + MAIN['w_noise'] * (1.0 + en) * L
-    for k, w, wl, med, mu, sd in MAIN['terms']:
-        z = _z(features.get(k), med, mu, sd)
-        s += (
-            (w + wl * L * (1.0 + eh if eh and k == 'fa_tile75' else 1.0))
-            * user_factor(uw, L, k)
-            * (2.0 ** ew[k] if ew.get(k) else 1.0)
-            * z
-        )
-    return s
-
-
-def score(features, uw=None):
-    """P(sharp) in [0, 1] of a frame: features = dict of fa_p, fa_tile75 (the frame row),
-    lum_r2post, lum_z2_log10 (field/rawfeat.py), x_E (field/rawedge.py) and rb_sn (the RAW box noise sigma of the same region);
-    uw: the user's balance per noise band, or None"""
-    s = logit(features, uw)
-    return 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
-
-
-def explain(features, uw=None):
-    """score() with its terms, for a display (uw as in logit): dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
-    the noise term of the main model), intercept (the intercept alone, with the user's shift), terms [dict(name, value (None:
-    missing, the median used), missing, z (the clipped standardised value), clip (+-1 when z hit the +-6 clip, else 0), w (the
-    effective weight with the user's factors), w0 (the shipped effective weight), mu, sd, median, term (w z, the logit
-    contribution))], noise (main model: dict(value rb_sn, ln the clipped Ln, clipped None / 'low' / 'high', w the noise weight
-    with the user's multiplier, w0 shipped, term its logit contribution); J5: None))"""
-    m = which(features)
-    noise = None
-    if m == 'J5':
-        intercept, bias = J5['bias'], J5['bias']
-        terms = [(k, w, w, med, mu, sd) for k, w, med, mu, sd in J5['terms']]
-    else:
-        L = noise_term(features)
-        ew, ec, en, eh = _extras(uw)
-        raw = math.log2(float(features['rb_sn']) / MAIN['s0'])
-        wn = MAIN['w_noise'] * (1.0 + en)
+    wA = np.tile(STAGE_A, (len(mi), 1))
+    wz, wles = np.array(STAGE_B[3:6]), STAGE_B[6]
+    bN = STAGE_B[1] * (1.0 + en)
+    if fac is not None:
+        if eh:
+            wA[:, PHI.index('Lx_z_fa_tile75')] *= 1.0 + eh
+        wA = wA * np.column_stack([fac[k] for k in INPUT_OF])
+    contrib = D * wA  # (n, 11): the frame's share of C per term
+    C = contrib.sum(axis=1) if fac is not None else D @ STAGE_A
+    names = ('fa_p', 'fa_tile75', 'x_E')
+    zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mi), 3))
+    lf = fac['les'] if fac is not None else np.ones(len(mi))
+    Zb = np.tile(med[:3], (len(mi), 1))  # the burst median of each z (the MAIN fill makes every frame's z finite)
+    les0 = np.full(len(mi), med[PHI.index('les')])  # the burst median of les (0 when no frame has an es reading)
+    uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Zb * zf) @ wz + wles * lf * les0
+    logit = K_SLOPE * (math.log2(P_PX) - uhat) + ec
+    p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))
+    airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
+    capped = np.array([bool(cap_why(f)) for f in mf])
+    lv = level_index(uhat, airy, capped)
+    du = uhat - uhat.min()
+    for k, i in enumerate(mi):
+        f = feats[i]
+        raw_ln = math.log2(float(f['rb_sn']) / MAIN['s0'])
+        wn = -K_SLOPE * bN
         noise = dict(
-            value=_num(features.get('rb_sn')),
-            ln=L,
-            clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None,
+            value=_num(f.get('rb_sn')),
+            ln=float(L[k]),
+            clipped='low' if raw_ln < MAIN['lo'] else 'high' if raw_ln > MAIN['hi'] else None,
             w=wn,
-            w0=MAIN['w_noise'],
-            term=wn * L,
+            w0=-K_SLOPE * STAGE_B[1],
+            term=wn * float(L[k]),
         )
-        intercept = MAIN['bias'] + ec
-        bias = intercept + wn * L
-        terms = [
-            (
-                k,
-                (w + wl * L * (1.0 + eh if eh and k == 'fa_tile75' else 1.0))
-                * user_factor(uw, L, k)
-                * (2.0 ** ew[k] if ew.get(k) else 1.0),
-                w + wl * L,
-                med,
-                mu,
-                sd,
+        intercept = K_SLOPE * (math.log2(P_PX) - STAGE_B[0]) + ec
+        bias = intercept + noise['term']
+        terms = []
+        for name in ('fa_p', 'fa_tile75', 'x_E', 'xrel', 'bl', 'les'):
+            cols = [j for j, m in enumerate(INPUT_OF) if m == name]
+            zi = names.index(name) if name in names else None
+            direct = 0.0
+            if zi is not None:
+                direct = wz[zi] * zf[k, zi] * Zb[k, zi]
+            elif name == 'les':
+                direct = wles * lf[k] * les0[k]
+            term = -K_SLOPE * (direct + STAGE_B[2] * float(contrib[k, cols].sum()))
+            lnf = [
+                float(L[k]) if PHI[j].startswith('Lx_') else 1.0 for j in cols
+            ]  # a term times Ln weighs Ln of its input
+            d0 = -K_SLOPE * (STAGE_B[3 + zi] if zi is not None else wles if name == 'les' else 0.0)
+            w0 = d0 - K_SLOPE * STAGE_B[2] * sum(STAGE_A[j] * x for j, x in zip(cols, lnf))
+            w = d0 * (zf[k, zi] if zi is not None else lf[k] if name == 'les' else 1.0)
+            w -= K_SLOPE * STAGE_B[2] * sum(float(wA[k, j]) * x for j, x in zip(cols, lnf))
+            if zi is not None:
+                z, (_nm, mdn, mu, sd) = float(Z[k, zi]), MAIN['z'][zi]
+                v = _num(f.get(name))
+            else:
+                z = {'xrel': P[k, 6], 'bl': P[k, 7], 'les': P[k, 9]}[name]
+                z, mdn, mu, sd = (None if not math.isfinite(z) else float(z)), None, None, None
+                v = _num(f.get({'xrel': 'gd_z', 'bl': 'bl_rel', 'les': 'es_n50'}[name]))
+            terms.append(
+                dict(
+                    name=name,
+                    value=v,
+                    missing=v is None,
+                    z=z,
+                    clip=(1 if z >= 6.0 else -1 if z <= -6.0 else 0) if (z is not None and zi is not None) else 0,
+                    w=w,
+                    w0=w0,
+                    mu=mu,
+                    sd=sd,
+                    median=mdn,
+                    term=float(term),
+                    centre=float(med[cols[0]]),
+                )
             )
-            for k, w, wl, med, mu, sd in MAIN['terms']
-        ]
-    out = []
-    for k, w, w0, med, mu, sd in terms:
+        out[i] = dict(
+            model='main',
+            p=float(p[k]),
+            logit=float(logit[k]),
+            bias=float(bias),
+            intercept=float(intercept),
+            terms=terms,
+            noise=noise,
+            uhat=float(uhat[k]),
+            px=float(2.0 ** uhat[k]),
+            c=float(C[k]),
+            du=float(du[k]),
+            level=LEVELS[int(lv[k])],
+            capped=cap_why(f),
+            airy=float(airy[k]),
+        )
+    return out
+
+
+def _j5(features):
+    """the explain() dict of a frame the JPEG-only fallback J5 scores (no RAW noise): p and a level from J5_CUTS, no u_hat"""
+    terms = []
+    s = J5['bias']
+    for k, w, med, mu, sd in J5['terms']:
         v = _num(features.get(k))
         z = _z(features.get(k), med, mu, sd)
-        out.append(
+        s += w * z
+        terms.append(
             dict(
                 name=k,
                 value=v,
@@ -435,39 +633,51 @@ def explain(features, uw=None):
                 z=z,
                 clip=1 if z >= 6.0 else -1 if z <= -6.0 else 0,
                 w=w,
-                w0=w0,
+                w0=w,
                 mu=mu,
                 sd=sd,
                 median=med,
                 term=w * z,
             )
         )
-    s = bias + sum(t['term'] for t in out)
+    p = 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
     return dict(
-        model=m,
-        p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0,
+        model='J5',
+        p=p,
         logit=s,
-        bias=bias,
-        intercept=intercept,
-        terms=out,
-        noise=noise,
+        bias=J5['bias'],
+        intercept=J5['bias'],
+        terms=terms,
+        noise=None,
+        uhat=None,
+        px=None,
+        c=0.0,
+        du=0.0,
+        level='sharp' if p >= J5_CUTS[0] else 'likely' if p >= J5_CUTS[1] else 'soft',
+        capped='',
+        airy=0.0,
     )
 
 
-def level(p, cuts=None):
-    """level of a merged p (LEVELS, or the two cuts given): sharp, likely, else unsure; nodata when p is missing"""
-    p = _num(p)
-    if p is None:
-        return 'nodata'
-    c = cuts or LEVELS
-    return 'sharp' if p >= c[0] else 'likely' if p >= c[1] else 'unsure'
+def explain(features, uw=None):
+    """burst_explain() of a frame alone (a burst of one: C = 0, so its level is the absolute caps and the likely cap only); the
+    dict of burst_explain, for a display or a frame measured on its own"""
+    return burst_explain([features], uw)[0]
+
+
+def logit(features, uw=None):
+    """decision value of score(): K (log2 3 - u_hat) of the frame alone (explain), the J5 logit without a RAW noise"""
+    return explain(features, uw)['logit']
+
+
+def score(features, uw=None):
+    """P(sharp) = P(D < 3 sensor px) in [0, 1] of a frame alone (explain): features as burst_explain; uw the user's balance per noise band or None"""
+    return explain(features, uw)['p']
 
 
 def why_j5(features, rawf, why_raw=None):
     """why a frame is scored with J5: it has no RAW box reading (why_raw: not a CR3, the decode failed, the box is under 32 px,
-    or the row predates the RAW step), or no RAW Detail, or the RAW noise is unknown"""
+    or the row predates the RAW step), or the RAW noise is unknown"""
     if why_raw:
         return why_raw
-    if noise_term(features) is None:
-        return 'the RAW noise of the box is unknown'
-    return 'no RAW Detail reading'
+    return 'the RAW noise of the box is unknown'
