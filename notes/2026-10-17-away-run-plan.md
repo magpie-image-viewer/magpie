@@ -48,3 +48,10 @@ we'll correct it when I'm back."
 - **Detector follow-up**: a 1-px change of the exact mask alone changes the level on 4.2-4.7 % of frames, and the hybrid
   (fp32 crop re-segmentation) only drops fast's 8.6 % to 7.3 %. Decision: keep `fast` as default; the instability is in
   the zone choice of the Subject level, parked in `notes/2026-10-17-parked-subject-level-stability.md`.
+- **Speed (burst tracking, the owner's main pain point)**: merged hawk-browse (bit-identical), the sharplib track-peaks SIMD
+  kernel and the C++ subject measurement (sharplib `subject-measure-cpp`, magpie `field/submeasure.py`); sharplib and
+  `field/native` rebuilt; pair viewers restarted. Track wall of bird burst R52_0591 (50 frames, fresh viewer, settled
+  folder, POST /api/track, shared host): 33.95 s median before (hawk baseline) -> 20.15 s with the C++ measurement off ->
+  16.5 s with it on (4 ABAB pairs, ratios 1.13-1.22; A/A ratios 0.98-0.99). Burst R52_0540 (AF-box seed, no subject
+  class): 10.5 s before -> about 12.6 s on both settings in this run (host load drifted; the C++ path neither helps nor
+  hurts there). Track replies identical across all runs and both settings.
