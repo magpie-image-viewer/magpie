@@ -45,3 +45,6 @@ we'll correct it when I'm back."
   level on 8.6 % [5.2, 12.2], so it fails the downstream rule (<= 1 %); int8, yolo11s and yolo11n fail both rules. The
   default is left unchanged for now. Follow-up spike running: a 1-px mask-perturbation control on exact (is the level
   itself fragile?) and a hybrid (fast detect, fp32 crop re-segmentation).
+- **Detector follow-up**: a 1-px change of the exact mask alone changes the level on 4.2-4.7 % of frames, and the hybrid
+  (fp32 crop re-segmentation) only drops fast's 8.6 % to 7.3 %. Decision: keep `fast` as default; the instability is in
+  the zone choice of the Subject level, parked in `notes/2026-10-17-parked-subject-level-stability.md`.
