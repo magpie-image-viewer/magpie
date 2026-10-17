@@ -53,6 +53,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 - **Set P**: AF-pulse field bursts, 12 usable of 19; for ranking only, never for the absolute level.
 - **Set N**: near-miss absolute grades, 200 frames in 13 bursts, human grades.
 - Evaluation is pair agreement per set and ISO band with a scene-level bootstrap, through `analysis-scripts/pairval/validate.py`. Details and baselines: [../notes/2026-10-17-nn-training-data-handoff.md](../notes/2026-10-17-nn-training-data-handoff.md).
+- **Per-algorithm pages** (what each reading measures, where it is strong or weak by ISO band and content type): [sharpness_algorithms/README.md](sharpness_algorithms/README.md).
 
 ## Subjects and tracking
 
