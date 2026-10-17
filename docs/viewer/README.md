@@ -49,6 +49,11 @@ Then open `http://127.0.0.1:8052/`. Without a Python that has the detector (onnx
 | `field/frame.py` | Per-frame analysis: metadata, AF boxes, sharpness measures in the box. |
 | `field/burst.py` | Burst grouping, box behaviour, focus distance, per-frame level. |
 | `field/focus_abs.py` | The absolute focus model (`p_sharp`, levels, wrong-part rule). |
+| `field/debugpack.py` | The Debug package of one frame (`GET /api/debug/package`): a zip with the readings, the target and the CR3, to replay the frame offline. |
+| `field/submeasure.py` | ctypes binding to the C++ Subject Measure kernels of sharplib (tile values, outline points, mask packing); `MAGPIE_SUBMEASURE=0` runs the numpy path. |
+| `field/cpus.py`, `field/fitutil.py` | Usable CPU count for worker pools; least-squares helpers that cannot kill the process. |
+| `field/viewer_registry.py` | Registry of running viewers (one JSON file per process), read by `tools/viewers.py`. |
+| `field/report.py` | The outputs of `af_field.py`: summary text, timeline plots, contact sheets. |
 | `field/sharp.py`, `field/meta.py`, `field/tjdec.py` | Edge steepness, exiftool metadata, libjpeg-turbo decoding. |
 | `analysis-scripts/focus_abs/refit.py` | Checks and refits the model on the viewer ratings. |
 | `field/_viewer/` | Files the viewer writes: cache, detector journal, ratings, cull log, config. |

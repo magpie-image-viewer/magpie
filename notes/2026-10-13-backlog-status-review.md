@@ -34,7 +34,7 @@ Plain meaning: in 2026-10-07 to 10-09 Gemini sessions made about 20 commits (Edg
 
 Status words: fixed, open, obsolete.
 
-- D-1, hard-coded /home paths in tracked files (CLAUDE.md rule 3): partly fixed. 0ddcee1 removed them from `analysis-scripts/track/*`. Still open: `tools/visualize_raw_algos.py:699` default output dir an absolute home-directory path, and several notes and `notes/eagle/proto/*.py` (grep "/home/yaro" finds 8 notes or scripts). Open, size S.
+- D-1, hard-coded /home paths in tracked files (CLAUDE.md rule 3): partly fixed. 0ddcee1 removed them from `analysis-scripts/track/*`. Still open: `tools/visualize_raw_algos.py:699` default output dir an absolute home-directory path, and several notes and `notes/eagle/proto/*.py` (grep for the home folder finds 8 notes or scripts). Open, size S.
 - D-2, the `RawGatedCross` struct (Edge Gated Cross) has no size check against the library, unlike every other struct: open. `field/rawfeat_cpp.py:115` checks only `RawFeat`. Switch is off by default, so harmless today.
 - D-3, a size mismatch of the eye-tracker structs took the whole box backend (and the viewer) down at load: fixed in 0ddcee1 (`field/cppbox.py`: checked on first call; the load only catches OSError/AttributeError/ImgError per feature).
 - D-4, `field/target.py` (parked Unified Target Tracker) lived in field/: fixed in 0ddcee1, file now `parked/target.py`.

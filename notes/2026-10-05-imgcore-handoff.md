@@ -128,7 +128,7 @@ All read only. Never write, rename or touch anything in these folders.
 - Pan bursts (`<burst-copies>` in the plan): `~/r52-burst-copies/101EOSR5`, 338 CR3 files, local copies of the
   memory card's `101EOSR5` folder. The bursts used in earlier work start at R52_0142 (two pigeons), R52_0340,
   R52_0687 and R52_0730.
-- Other raws that may be mounted (`/run/media/...`, `~/r52-raws`) are read only and not needed by the plan.
+- Other raws that may be mounted (`<removable media>`, `<raws>`) are read only and not needed by the plan.
 - Parity references and agent builds go to `$MAGPIE_DATA/parity/` and `$MAGPIE_DATA/build/` (plan, "Shared
   definitions"), never into a repository.
 

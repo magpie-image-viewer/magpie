@@ -692,7 +692,7 @@ Starts a non-blocking background copy task.
       "<raws>/20261007/R52_0142.CR3",
       "<raws>/20261007/R52_0143.CR3"
     ],
-    "dest_dir": "/run/media/yaro/fast-ssd/culls/picks"
+    "dest_dir": "<card-or-ssd>/culls/picks"
   }
   ```
 - **Response** (`202 Accepted`, latency < 2 ms):

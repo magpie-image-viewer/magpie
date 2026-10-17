@@ -45,7 +45,7 @@ assert ZONE_PL % TILE_PL == 0, 'TILE_PL must divide ZONE_PL exactly'
 NT = ZONE_PL // TILE_PL  # tiles per zone side (2)
 M_MIN = 1.0  # DN: a tile whose mean level m_j is not above this is left out of the RB mean (a black tile)
 MIN_BURST = 2  # frames with a reading a burst needs for a burst-relative value (as regdetail.MIN_REG)
-W_TERM = 5.27  # logit per unit of bl_term at full gate. Offset-logistic pair fit on the user's Pair Rating picks (set P: 1219 pairs, 39 bursts, ISO 400..12800; high-ISO series S00-S06: 340 picks, 7 series, ISO 6400..51200; S07's picks left out, they were made on another part), Green Detail kept at 2.19, ramp gate fitted by log likelihood on the same rows: W 5.27, ramp 0.60 .. 0.85 (notes/2026-10-15-bl-weight-fit.md; analysis-scripts/hiiso_rank/04_fit_bl_weight.py)
+W_TERM = 5.27  # logit per unit of bl_term at full gate. Offset-logistic pair fit on the user's Pair Rating picks (the pair set of 2026-10-15, not the handoff set P: 1219 pairs, 39 bursts, ISO 400..12800; high-ISO series S00-S06: 340 picks, 7 series, ISO 6400..51200; S07's picks left out, they were made on another part), Green Detail kept at 2.19, ramp gate fitted by log likelihood on the same rows: W 5.27, ramp 0.60 .. 0.85 (notes/2026-10-15-bl-weight-fit.md; analysis-scripts/hiiso_rank/04_fit_bl_weight.py)
 GATE_LN0 = 0.60  # Ln at which the weight starts: Ln = log2(rb_sn / s0), the Fusion Score's noise level (merged.noise_term, without its clip); rb_sn 3.18
 GATE_LNW = 0.25  # Ln width of the ramp: the weight is W_TERM from Ln 0.85 (rb_sn 3.78) up; below Ln 0.60 it is exactly 0.0, so the score is the one without the term
 TERM_SCALE = 5.0  # bl_term = clip(bl_rel / TERM_SCALE, TERM_MIN, TERM_MAX): bl_rel sums five octave logs, so / 5 is the mean octave log

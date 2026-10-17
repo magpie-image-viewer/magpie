@@ -1,4 +1,4 @@
-# THROWAWAY: wall time of rawgate.calibrate (stage 1 headers + stage 2 RAW reads) on the 854 park1 paths, time.perf_counter.
+# THROWAWAY, retired with the Noise Anchor (rawgate.calibrate and MAGPIE_GATE_CALIB are gone): wall time of rawgate.calibrate (stage 1 headers + stage 2 RAW reads) on the 854 park1 paths, time.perf_counter.
 # Usage: caltime.py <merged.csv> <scratch calib.json> <jobs>  -- read only on the raws; writes the scratch calibration file only
 import csv, os, sys, time
 from multiprocessing import Pool

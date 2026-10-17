@@ -49,7 +49,7 @@ the term off: apply returns at once and mg_p is what score_frames wrote, bit for
 Band Ladder (field/bandladder.py) rides the same decoded window: the middle 288 sensor px of each registered crop give five
 octave features per frame (since RGD_V rgd7 per tile of the 2 x 2 tiles of the Region-Balanced reading), stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the display columns
 bl_x, bl_rel and bl_term (apply_bl, bandladder.burst_term) for complete bursts, and adds bandladder.W_TERM x bl_term to the
-same logit shift as Green Detail's term (W_TERM 0.0 since the joint fit on set P did not support more: no change of mg_p).
+same logit shift as Green Detail's term (W_TERM 5.27, ramped in above a noise level by bandladder.weight_at, since merged11v: the joint fit on the pair picks of 2026-10-15 supported it).
 MAGPIE_BL=0 stores and shows nothing of it and removes its term; frames registered while it was off keep no features until
 their cache entry is rebuilt.
 
@@ -84,8 +84,8 @@ SCORE_MIN = 0.7  # registration accepts a match with this correlation over its n
 NCC_MIN = 0.5  # and this correlation (copy of pairs.NCC_MIN); a Pair Rating change must not move the scores silently
 FLOOR = 0.1  # floor of the log term: keeps ln finite when the detail is below the noise
 MIN_REG = 2  # registered frames with a reading a burst needs for a burst-relative term
-W_TERM = 2.19  # logit per unit x_rel (offset logistic fit on set P, human Pair Rating picks; 2.188 fitted)
-XREL_MIN, XREL_MAX = -2.0, 1.0  # clip of x_rel (the tested range on set P is -1.88..+0.89)
+W_TERM = 2.19  # logit per unit x_rel (offset logistic fit on the pair set of 2026-10-15, human Pair Rating picks; 2.188 fitted)
+XREL_MIN, XREL_MAX = -2.0, 1.0  # clip of x_rel (the tested range on the pair set of 2026-10-15 is -1.88..+0.89)
 GREEN_MASK = 6  # crxfast plane_mask of the two green planes (G1 and G2)
 
 
