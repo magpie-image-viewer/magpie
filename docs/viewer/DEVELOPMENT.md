@@ -9,6 +9,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 - [Adding a frame column](#adding-a-frame-column)
 - [Testing](#testing)
 - [Headless Chrome](#headless-chrome)
+- [Browsing benchmarks](#browsing-benchmarks)
 
 ## Ground rules
 
@@ -263,3 +264,36 @@ Tips:
 - `onKey` matches `e.key`, so send the key name exactly as the browser reports it (`Enter`, `Escape`, `ArrowRight`, `PageDown`, `b`, `B`).
 - Screenshots for the docs go in `docs/viewer/img/`. Keep them small (quantised PNG) and the folder under about 2 MB.
 - When done, kill the browser by the PID you noted and delete the profile directory.
+
+## Browsing benchmarks
+
+Two tools measure how fast browsing is. Both start their own scratch viewer (`--host 127.0.0.1`, `--owner agent`, a scratch state folder and ratings file), wait with timeouts, stop the viewer by PID and write a JSON report. Give them a folder of CR3 files (a folder of symbolic links in scratch storage is fine) and a test port; ports 8052-8054 are refused.
+
+**Server side: `tools/bench_browse.py`.**
+
+```sh
+python tools/bench_browse.py <scratch>/w2 --scratch <scratch>/bench --port 8104 --stages first,requests,burst
+```
+
+- `first`: the first pass on a fresh state folder (cold) and again on the kept cache (warm): time to the first rows, time to done, frames per second. `-j` sets the analysis workers; `--repeats` runs more cold and warm pairs.
+- `requests` (alias `frames`): the requests the page makes when it switches to a frame (`/api/prvw`, `/api/thumb`, `/api/full`, `/api/exif`, `/api/subject`, the Library View endpoints), each timed on the first hit and on a repeat, with the reply size, for `--samples` frames; plus the size of `/api/folder` and `/api/status`.
+- `burst`: subject selection on a burst: `/api/trackcands` and `POST /api/track`, the first call and a repeat.
+- `--src` runs another source tree (a candidate worktree) with `--py` as its Python, so a baseline and a candidate can be timed in turn.
+
+**Page side: `tools/bench_browse_page.py`.** It drives the page in headless Chrome over the DevTools protocol and times each key press.
+
+```sh
+python tools/bench_browse_page.py <scratch>/w2 --scratch <scratch>/page --port 8105 \
+    --modes grid,view,viewz --cadences slow,held --n 40 --warm 6
+```
+
+- Modes: `grid` (browse mode, left preview), `view` (the viewer at fit) and `viewz` (the viewer zoomed to full resolution).
+- Cadences: `slow` (one press every `--slow-ms`, default 1500 ms, so prefetches finish) and `held` (one press every `--held-ms`, default 80 ms, like a held arrow key).
+- Each mode and cadence runs one cold traversal (fresh browser profile and fresh viewer) and `--warm` warm ones over the same frames.
+- Per press it records the time to the new frame's preview on the canvas, to the overlays and readings, and (zoomed) to the full-resolution image; previews that came late or never; the requests and bytes by endpoint; long tasks; and the main-thread cost of the page functions on the switch path (`createImageBitmap`, `drawStrip`, `afPanel`, `render`, `renderInfo`). The report gives p50, p90 and maximum per traversal.
+
+Reading the numbers:
+
+- The machine is often shared. Wall-clock numbers can move by 40 % or more between two runs of the same code. Run baseline and candidate interleaved (A, B, A, B), several times, and compare medians; report the spread of a baseline-against-itself run (the A/A noise) next to any gain.
+- For the analysis pass, `perf stat -e instructions:u,cycles:u` on one process pinned to one core (`taskset -c N`) is much steadier than wall time: `instructions:u` does not depend on load at all, so a code change that removes work shows there even when the cycles are noisy.
+- A change that should not alter any value is checked by comparing the analysis rows (`cache.json`), `/api/folder`, `/api/track` and the image bytes with a frozen copy from the baseline. Ask for `/api/track` only after the folder has settled (`/api/status` done and no background pass running); a track requested earlier measures rows that are still changing and can differ from run to run.

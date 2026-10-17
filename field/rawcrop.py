@@ -52,7 +52,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from field import cpus, imgapi, paths
+from field import cpus, imgapi, native, paths
 
 log = logging.getLogger(__name__)
 
@@ -565,18 +565,38 @@ _C_AT_G_COL = [(dx, dy, w) for dy, dx, w in _C_AT_G_ROW]
 _C_AT_C = [(0, 0, 6 / 8)] + [(dy, dx, 2 / 8) for dy, dx in _P4D] + [(2 * dy, 2 * dx, -1.5 / 8) for dy, dx in _P4]
 
 
+def _conv_ph(a, taps, py, px, h, w):
+    """_conv on the sites (py + 2 i, px + 2 j) of the interior only: same float32 operations in the same tap order"""
+    na, nb = len(range(py, h, 2)), len(range(px, w, 2))
+    out = np.zeros((na, nb), np.float32)
+    for dy, dx, wt in taps:
+        y, x = PAD + dy + py, PAD + dx + px
+        out += wt * a[y : y + 2 * na - 1 : 2, x : x + 2 * nb - 1 : 2]
+    return out
+
+
 def _demosaic(m, cfa):
     """Malvar-He-Cutler demosaic of the white-balanced mosaic m (h + 2 PAD, w + 2 PAD) with colour index cfa
-    (0 R, 1 G, 2 B, same shape) -> (R, G, B) float32 arrays of the interior"""
+    (0 R, 1 G, 2 B, same shape) -> (R, G, B) float32 arrays of the interior. Each filter runs only on the sites
+    of the 2 x 2 phases that use it"""
     c = cfa[PAD:-PAD, PAD:-PAD]
+    h, w = c.shape
     ri = np.any(cfa == 0, axis=1)[PAD:-PAD]  # rows that hold red
-    rrow = ri[:, None] & (c == 1)  # green pixels in a red row
-    brow = ~ri[:, None] & (c == 1)  # green pixels in a blue row
-    ctr = m[PAD:-PAD, PAD:-PAD]
-    g_rb, c_g_row, c_g_col, c_c = (_conv(m, t) for t in (_G_AT_RB, _C_AT_G_ROW, _C_AT_G_COL, _C_AT_C))
-    G = np.where(c == 1, ctr, g_rb)
-    R = np.select([c == 0, rrow, brow], [ctr, c_g_row, c_g_col], c_c)
-    B = np.select([c == 2, brow, rrow], [ctr, c_g_row, c_g_col], c_c)
+    R, G, B = (np.empty((h, w), np.float32) for _ in range(3))
+    for py in range(min(2, h)):
+        for px in range(min(2, w)):
+            k = c[py, px]
+            sl = (slice(py, None, 2), slice(px, None, 2))
+            ctr = m[PAD:-PAD, PAD:-PAD][sl]
+            if k == 1:
+                G[sl] = ctr
+                row = _conv_ph(m, _C_AT_G_ROW, py, px, h, w)
+                col = _conv_ph(m, _C_AT_G_COL, py, px, h, w)
+                R[sl], B[sl] = (row, col) if ri[py] else (col, row)
+            else:
+                G[sl] = _conv_ph(m, _G_AT_RB, py, px, h, w)
+                cc = _conv_ph(m, _C_AT_C, py, px, h, w)
+                R[sl], B[sl] = (ctr, cc) if k == 0 else (cc, ctr)
     return R, G, B
 
 
@@ -658,15 +678,27 @@ def luma(path, R, plane_mask=15, black=None, mosaic=None):
         f, win = _window(path, sx0, sy0, sx1, sy1, plane_mask=plane_mask)
     meta = f.meta if black is not None else _measure(f)  # the backend that decoded the window
     bl = meta['black'] if black is None else np.array([black[0], black[1], black[3], black[2]], np.float32)
-    ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
-    cfa = meta['ph'][ys[:, None], xs[None, :]]
+    cw = np.asarray(meta['ph'])[
+        np.arange(sy0, sy0 + 2)[:, None] % 2, np.arange(sx0, sx0 + 2)[None, :] % 2
+    ]  # colour index by window parity
+    bk = bl[:3]  # per-colour black (the two greens share one here)
+    gain = (meta['wb'] / (meta['white'] - bl.mean())).astype(np.float32)
+    wy = np.array([0.299, 0.587, 0.114], np.float32) @ meta['rgb_cam']  # luma weights of camera RGB via sRGB
+    if native.check():
+        y = native.luma(win, cw, bk, gain, wy)
+        if y is not None:
+            return y
+    return _luma_np(win, cw, bk, gain, wy)
+
+
+def _luma_np(win, cw, bk, gain, wy):
+    """the numpy luma of the uint16 window win (h + 2 PAD, w + 2 PAD): black subtract, clamp and gain per colour,
+    demosaic, luma weights. cw: 2 x 2 colour index by window parity; bk, gain: float32 per colour; wy: luma weights"""
+    ys, xs = np.arange(win.shape[0]) % 2, np.arange(win.shape[1]) % 2
+    cfa = cw[ys[:, None], xs[None, :]]
     m = win.astype(np.float32)
-    bk = bl[:3][cfa]  # per-colour black (the two greens share one here)
-    gain = meta['wb'][cfa] / (meta['white'] - bl.mean())
-    m = np.maximum(m - bk, 0) * gain
+    m = np.maximum(m - bk[cfa], 0) * gain[cfa]
     r, g, b = _demosaic(m, cfa)
-    M = meta['rgb_cam']
-    wy = np.array([0.299, 0.587, 0.114], np.float32) @ M  # luma weights of camera RGB via sRGB
     return wy[0] * r + wy[1] * g + wy[2] * b
 
 
@@ -707,9 +739,21 @@ def tone_m(y):
     """uint8 grey of linear luma y without any JPEG: a gain that puts the median of y at TONE_MID, then the sRGB
     gamma, rounded to 0..255 (the Scoring Tone, variant M of the raw-first spike). The gain is per window, so the
     grey scale of a frame does not depend on its exposure"""
-    v = np.clip(y * (TONE_MID / max(float(np.median(y)), 1e-6)), 0.0, 1.0)
-    v = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1 / 2.4) - 0.055)
-    return np.clip(np.rint(255 * v), 0, 255).astype(np.uint8)
+    # in place, one float32 buffer per branch: the same values as clip / where / power / rint / clip in float32
+    v = y * (TONE_MID / max(float(np.median(y)), 1e-6))
+    np.maximum(v, 0.0, out=v)
+    np.minimum(v, 1.0, out=v)
+    lin = v <= 0.0031308
+    g = np.power(v, 1 / 2.4)
+    g *= 1.055
+    g -= 0.055
+    v *= 12.92
+    np.copyto(g, v, where=lin)
+    g *= 255
+    np.rint(g, out=g)
+    np.maximum(g, 0, out=g)
+    np.minimum(g, 255, out=g)
+    return g.astype(np.uint8)
 
 
 def box_grey(path, R, black=None, shrink=None):

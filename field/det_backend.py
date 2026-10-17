@@ -293,7 +293,7 @@ def _serve(sess, lst, served=None):
     threading.Thread(target=accept, daemon=True).start()
 
 
-def serve_in_process(timeout=120):
+def serve_in_process(timeout=120, publish=True):
     """like serve_in_thread, but the GPU session lives in a child process that opens it itself
     (subject.session() with this process's environment). The ncnn Python binding holds the GIL
     during inference, so a server thread starves the other Python threads of its process
@@ -302,7 +302,8 @@ def serve_in_process(timeout=120):
     a child instead. Sets MAGPIE_DET_SERVER / MAGPIE_DET_AUTHKEY; call it before the first process pool.
     Returns the child's providers list, or None when nothing is served (no ncnn GPU session,
     MAGPIE_DET_SHARE=0, Windows). The child is a daemon: it ends with this process, and it also
-    exits on its own when this process is killed."""
+    exits on its own when this process is killed. publish=False leaves the environment alone and returns
+    (providers, address, key) instead: the caller connects to that one child by itself (open_extra_gpu)"""
     import multiprocessing as mp, secrets
 
     if os.environ.get('MAGPIE_DET_SHARE', '1') == '0' or sys.platform == 'win32':
@@ -323,6 +324,8 @@ def serve_in_process(timeout=120):
             proc.terminate()
         return None
     _SERVED.append((proc, None))
+    if not publish:
+        return prov, addr, key
     os.environ['MAGPIE_DET_SERVER'] = addr
     os.environ['MAGPIE_DET_AUTHKEY'] = key.hex()
     return prov
@@ -375,6 +378,29 @@ def _serve_main(addr, key, ready, ppid):
 # binding holds the GIL for the whole inference, which would stop those threads. A child process starts with the
 # default (False), so the server it runs opens its own session in-process.
 serve_child = False
+
+
+def extra_sessions():
+    """how many detector sessions of one process may run at the same time: MAGPIE_DET_SESSIONS, 1 or 2 (default 2;
+    1 keeps the single shared session). The second one is for the viewer's measuring threads during a burst track
+    (subject._infer)"""
+    v = (os.environ.get('MAGPIE_DET_SESSIONS') or '').strip()
+    return 1 if v == '1' else 2
+
+
+def open_extra_gpu():
+    """a second client session on the same model, mode and precision, served by its own child process (the ncnn
+    binding holds the GIL during inference, so a second connection to the first child would not run in parallel), or
+    None: no ncnn GPU session (Windows, MAGPIE_DET_SHARE=0, no Vulkan GPU, spawn failed). The child is registered in
+    _SERVED, so stop_serving() ends it with the first. It does not change MAGPIE_DET_SERVER"""
+    try:
+        r = serve_in_process(publish=False)
+        if r is None:
+            return None
+        _, addr, key = r
+        return RemoteSession(addr, key)
+    except Exception:
+        return None
 
 
 def open_gpu(onnx_path):

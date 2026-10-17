@@ -11,6 +11,10 @@
  *   - fk_local_range_f32: sharp.local_range on a float32 image (2x2 binning, running
  *     max / min over kb samples per axis with edge clamping, expansion back to full size).
  *   - fk_run_u8: sharp._run on uint8 with np.maximum / np.minimum (used by focus_abs._morph).
+ *   - fk_luma_mhc_u16: rawcrop.luma, from the uint16 mosaic window to the float32 luma in one pass: black
+ *     subtraction, clamp and gain in float32, the Malvar-He-Cutler demosaic of rawcrop._demosaic (each filter
+ *     only on the sites that use it; the taps are added to 0.0f in the order of rawcrop's tap lists, every
+ *     product rounded to float32 first) and the luma weights.
  *
  * Build (see docs/INSTALL.md):
  *   Linux / macOS:  cc -O3 -shared -fPIC -ffp-contract=off -o field/native/libfocuskern.so field/native/focuskern.c
@@ -274,5 +278,159 @@ KERN_API int fk_run_u8(const unsigned char *a, int H, int W, int k, int axis, in
         }
     }
     free(pad);
+    return 0;
+}
+
+
+/* ---- rawcrop.luma ----------------------------------------------------------------------------
+ * Malvar-He-Cutler filters on the float32 white-balanced mosaic. p points at the centre site, s is the row
+ * stride. Each function adds weight * sample to o = 0.0f tap by tap in the order of the tap lists in
+ * field/rawcrop.py (_G_AT_RB, _C_AT_G_ROW, _C_AT_G_COL, _C_AT_C); the weights are exact in float32. */
+#define TAP(w, q) o += (w) * (q)
+
+static inline float g_at_rb(const float *p, int s)
+{
+    float o = 0.0f;
+    TAP(0.5f, p[0]);
+    TAP(0.25f, p[-s]);
+    TAP(0.25f, p[s]);
+    TAP(0.25f, p[-1]);
+    TAP(0.25f, p[1]);
+    TAP(-0.125f, p[-2 * s]);
+    TAP(-0.125f, p[2 * s]);
+    TAP(-0.125f, p[-2]);
+    TAP(-0.125f, p[2]);
+    return o;
+}
+
+static inline float c_at_g_row(const float *p, int s)
+{
+    float o = 0.0f;
+    TAP(0.625f, p[0]);
+    TAP(0.5f, p[-1]);
+    TAP(0.5f, p[1]);
+    TAP(-0.125f, p[-2]);
+    TAP(-0.125f, p[2]);
+    TAP(0.0625f, p[-2 * s]);
+    TAP(0.0625f, p[2 * s]);
+    TAP(-0.125f, p[-s - 1]);
+    TAP(-0.125f, p[-s + 1]);
+    TAP(-0.125f, p[s - 1]);
+    TAP(-0.125f, p[s + 1]);
+    return o;
+}
+
+static inline float c_at_g_col(const float *p, int s)
+{
+    float o = 0.0f;
+    TAP(0.625f, p[0]);
+    TAP(0.5f, p[-s]);
+    TAP(0.5f, p[s]);
+    TAP(-0.125f, p[-2 * s]);
+    TAP(-0.125f, p[2 * s]);
+    TAP(0.0625f, p[-2]);
+    TAP(0.0625f, p[2]);
+    TAP(-0.125f, p[-s - 1]);
+    TAP(-0.125f, p[s - 1]);
+    TAP(-0.125f, p[-s + 1]);
+    TAP(-0.125f, p[s + 1]);
+    return o;
+}
+
+static inline float c_at_c(const float *p, int s)
+{
+    float o = 0.0f;
+    TAP(0.75f, p[0]);
+    TAP(0.25f, p[-s - 1]);
+    TAP(0.25f, p[-s + 1]);
+    TAP(0.25f, p[s - 1]);
+    TAP(0.25f, p[s + 1]);
+    TAP(-0.1875f, p[-2 * s]);
+    TAP(-0.1875f, p[2 * s]);
+    TAP(-0.1875f, p[-2]);
+    TAP(-0.1875f, p[2]);
+    return o;
+}
+
+/* one row of output sites x = px, px + 2, ... of one phase. mode 0: G site in a row that holds red (R = row filter,
+ * B = column filter); 1: G site in a row without red (R = column filter, B = row filter); 2: R site; 3: B site.
+ * m: float mosaic with the 2-sample pad, already at the row's centre site (p = m + x); out: luma row. */
+#define LUMA_ROW(MODE)                                                                                                 \
+    for (int x = px; x < w; x += 2) {                                                                                  \
+        const float *p = m + x;                                                                                        \
+        float r, g, b;                                                                                                 \
+        if (MODE == 0 || MODE == 1) {                                                                                  \
+            float rw = c_at_g_row(p, s), cl = c_at_g_col(p, s);                                                        \
+            g = p[0];                                                                                                  \
+            r = MODE == 0 ? rw : cl;                                                                                   \
+            b = MODE == 0 ? cl : rw;                                                                                   \
+        } else {                                                                                                       \
+            float cc = c_at_c(p, s);                                                                                   \
+            g = g_at_rb(p, s);                                                                                         \
+            r = MODE == 2 ? p[0] : cc;                                                                                 \
+            b = MODE == 2 ? cc : p[0];                                                                                 \
+        }                                                                                                              \
+        out[x] = wy[0] * r + wy[1] * g + wy[2] * b;                                                                    \
+    }
+
+static void luma_row(int mode, const float *m, int s, int w, int px, const float *wy, float *out)
+{
+    switch (mode) {
+    case 0:
+        LUMA_ROW(0)
+        break;
+    case 1:
+        LUMA_ROW(1)
+        break;
+    case 2:
+        LUMA_ROW(2)
+        break;
+    default:
+        LUMA_ROW(3)
+        break;
+    }
+}
+
+/* win: uint16 mosaic (h + 4) x (w + 4), row stride ws samples; cw[4]: colour index (0 R, 1 G, 2 B) of the window pixel
+ * (y, x) at cw[2 * (y & 1) + (x & 1)]; bk / gain / wy: float32 black level and gain per colour, luma weights.
+ * Writes the h x w float32 luma. Returns 0, or -1 on bad arguments, -2 when out of memory. */
+KERN_API int fk_luma_mhc_u16(const unsigned short *win, long ws, int h, int w, const int *cw, const float *bk,
+                             const float *gain, const float *wy, float *out)
+{
+    const int pad = 2;
+    if (!win || !cw || !bk || !gain || !wy || !out || h < 1 || w < 1)
+        return -1;
+    for (int i = 0; i < 4; i++)
+        if (cw[i] < 0 || cw[i] > 2)
+            return -1;
+    int H = h + 2 * pad, W = w + 2 * pad;
+    float *m = (float *)malloc((size_t)H * W * sizeof(float));
+    if (!m)
+        return -2;
+    for (int y = 0; y < H; y++) {
+        const unsigned short *src = win + (size_t)y * ws;
+        float *dst = m + (size_t)y * W;
+        for (int px = 0; px < 2; px++) {
+            int c = cw[2 * (y & 1) + px];
+            float b = bk[c], g = gain[c];
+            for (int x = px; x < W; x += 2) {
+                float v = (float)src[x] - b;
+                v = v > 0.0f ? v : 0.0f;
+                dst[x] = v * g;
+            }
+        }
+    }
+    for (int y = 0; y < h; y++) {
+        int py = y & 1;
+        const float *row = m + (size_t)(y + pad) * W + pad;
+        /* red in this row: any window column of window row y + pad (same parity as y, since pad is even) */
+        int has_red = cw[2 * py] == 0 || cw[2 * py + 1] == 0;
+        for (int px = 0; px < 2 && px < w; px++) {
+            int k = cw[2 * py + px];
+            int mode = k == 1 ? (has_red ? 0 : 1) : (k == 0 ? 2 : 3);
+            luma_row(mode, row, W, w, px, wy, out + (size_t)y * w);
+        }
+    }
+    free(m);
     return 0;
 }

@@ -223,33 +223,49 @@ _open_lock = threading.Lock()  # session(): one opening at a time (threads of on
 
 
 class _Gate:
-    """_infer()'s turn at the model: one call at a time; the decode, letterbox and masks run in parallel. A caller
-    inside background() waits while a foreground caller waits, so a burst's tracker (each frame's detection needs
-    the frame before) is not queued behind the measurements of frames it has already placed"""
+    """_infer()'s turn at the model: one call at a time per session (one session, or two while a burst track runs:
+    slot 0 is the process's session, slot 1 the second one of _bg_session); the decode, letterbox and masks run in
+    parallel. A caller inside background() waits while a foreground caller waits, so a burst's tracker (each frame's
+    detection needs the frame before) is not queued behind the measurements of frames it has already placed"""
 
     def __init__(self):
         self._c = threading.Condition()
-        self._busy = False
+        self._busy = [False, False]
+        self._slots = 1  # sessions open for use
         self._fore = 0  # foreground callers waiting
 
-    def __enter__(self):
+    def add_slot(self):
+        with self._c:
+            self._slots = 2
+            self._c.notify_all()
+
+    def drop_slots(self):
+        with self._c:
+            self._slots = 1
+
+    def take(self, wide):
+        """wait for a free session; -> its slot. wide: the caller may use the second session (it runs the process's
+        model, not the pass-1 model of another file)"""
         bg = getattr(_local, 'background', 0) > 0
         with self._c:
-            if bg:
-                while self._busy or self._fore:
-                    self._c.wait()
-            else:
+            n = self._slots if wide else 1
+            if not bg:
                 self._fore += 1
-                try:
-                    while self._busy:
-                        self._c.wait()
-                finally:
+            try:
+                while True:
+                    free = [i for i in range(min(n, self._slots)) if not self._busy[i]]
+                    if free and not (bg and self._fore):
+                        break
+                    self._c.wait()
+            finally:
+                if not bg:
                     self._fore -= 1
-            self._busy = True
+            self._busy[free[0]] = True
+            return free[0]
 
-    def __exit__(self, *exc):
+    def give(self, slot):
         with self._c:
-            self._busy = False
+            self._busy[slot] = False
             self._c.notify_all()
 
 
@@ -445,12 +461,78 @@ def _letterbox(rgb, long_=None, fixed=None):
     return np.ascontiguousarray(canvas.transpose(2, 0, 1)[None], np.float32) / 255.0, k, (nw, nh)
 
 
+_bg_sess = None  # the second detector session (slot 1 of _run_lock), or None
+_bg_state = 0  # 0 not tried, 1 opening in a thread, 2 open, -1 not available (CPU backend, one session wanted, failed)
+_bg_lock = threading.Lock()  # guards _bg_state
+
+
+def _bg_open(main):
+    global _bg_sess, _bg_state
+    s = None
+    try:
+        s = det_backend.open_extra_gpu()
+    except Exception:
+        pass
+    with _bg_lock:
+        if main is _sess and s is not None:
+            _bg_sess, _bg_state = s, 2
+            _run_lock.add_slot()
+        else:
+            _bg_state = -1
+
+
+def prepare_parallel():
+    """a burst track is starting: open the second detector session, so the measuring threads' model calls run next to
+    the tracker's and to each other (_infer takes whichever session is free). Only a GPU session served by a child
+    process (RemoteSession) gets one: its child runs the network without the viewer's GIL, so a second child runs in
+    parallel on the GPU, while a second CPU session would only share the same cores. It opens in a thread and
+    callers use the first session until it is there; MAGPIE_DET_SESSIONS=1 keeps one session. The model, mode and
+    precision are those of the first, so the outputs are the same"""
+    global _bg_state
+    with _bg_lock:
+        if _bg_state != 0 or _sess is None:
+            return
+        if not isinstance(_sess, det_backend.RemoteSession) or det_backend.extra_sessions() < 2:
+            _bg_state = -1
+            return
+        _bg_state = 1
+    threading.Thread(target=_bg_open, args=(_sess,), daemon=True, name='det-session-2').start()
+
+
+def warm():
+    """open the process's detector session and run one throwaway inference on a blank frame, so that the first real
+    call does not pay the start (the child process of a GPU session, the model load, the Vulkan pipeline build).
+    The input goes to the session directly, not through detect() or _run_region(), so the output is dropped and
+    nothing enters _region_memo. -> True when a session is open afterwards"""
+    if session() is None:
+        return False
+    for sess in (_sess,) if _sess1 is _sess else (_sess, _sess1):
+        x, _, _ = _letterbox(
+            np.zeros((1024, 1536, 3), np.uint8), DET_LONG, _fixed(sess)
+        )  # a 3:2 frame, as the camera's
+        _infer(sess, x)
+    return True
+
+
+def drop_parallel():
+    """forget the second session (the sessions were freed: det_backend.stop_serving ended its child)"""
+    global _bg_sess, _bg_state
+    with _bg_lock:
+        _bg_sess, _bg_state = None, 0
+        _run_lock.drop_slots()
+
+
 def _infer(sess, x):
     """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos]). One call at a
-    time per process (_run_lock): the GPU, or onnxruntime's thread pool on the CPU, is busy with one input, and
-    callers on other threads do their decode and postprocessing meanwhile; callers in background() go last"""
-    with _run_lock:
-        return sess.run(None, {sess.get_inputs()[0].name: x})
+    time per session (_run_lock): the GPU, or onnxruntime's thread pool on the CPU, is busy with one input, and
+    callers on other threads do their decode and postprocessing meanwhile; callers in background() go last.
+    While a burst track has a second session open (prepare_parallel), a caller takes whichever one is free"""
+    slot = _run_lock.take(sess is _sess)
+    try:
+        s = _bg_sess if slot == 1 else sess
+        return s.run(None, {s.get_inputs()[0].name: x})
+    finally:
+        _run_lock.give(slot)
 
 
 def detect(rgb, long_=None, first=False):
