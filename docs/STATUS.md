@@ -1,0 +1,99 @@
+# Where things stand
+
+As of `fe1198d` (code unchanged since `71f3871`), 2026-10-18.
+
+This page says what the runtime does today, which versions it is on, what is off, and what is open. It is a snapshot, not a history: the algorithm map is [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md), the rules are [RULES.md](RULES.md), the story of each change is in `git log` and [../notes/](../notes/).
+
+## The scoring chain for a CR3 frame
+
+```mermaid
+flowchart LR
+    T["Target<br/>one AF box, or the user's box / mask"] --> A["Analysis pass<br/>RAW grey, Detail Contrast,<br/>RAW Detail, RAW Edge Width, noise"]
+    A --> F["Fusion Score<br/>(logistic, merged11z)"]
+    B["Burst terms<br/>Registered Green Detail,<br/>Band Ladder"] -.-> F
+    F --> L["Level<br/>sharp / likely / unsure"]
+```
+
+1. **Target.** A frame is scored on its target: its single camera AF box, or the box or mask the user selected (T or AutoSubject), whose rectangle is scored as if it were a single AF box. A frame with several AF points, manual focus or no AF data and no selection stays unrated and the page asks for a subject (`NO_TARGET_WHY` in `field/rawgate.py`).
+2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. The C++ library (sharplib, ABI 4, required) measures the box on a grey image made from the RAW (full crxfast decode with Box Shrink): Detail Contrast p and its 75th-percentile tile, and the RAW noise sigma. RAW Detail comes from the Bayer mosaic against the frame's own noise model (Frame Noise; no camera tables). RAW Edge Width is the fifth input.
+3. **Fusion Score.** A logistic model on those five inputs with a measured-noise interaction. No JPEG pixel enters it. A two-feature JPEG model (J5) runs only when there is no RAW Box noise at all: not a CR3, a failed decode, or a box under 32 px.
+4. **Burst terms** (Burst Registration, on by default). For complete bursts the logit gains the Registered Green Detail term and the Band Ladder term, the latter ramped in above a noise level. `MAGPIE_RGD=0` and `MAGPIE_BL=0` turn them off.
+5. **Level.** Fusion Score at least 0.82 is *sharp*, at least 0.45 *likely*, else *unsure*. Withheld levels: *noedge* (no measurable edge tile), *overnoise* (no edge and RAW noise above the fitted range, the Noise Ceiling), *nodata*.
+
+In Subject mode (M) with a selected subject, the headline is the Fusion Score on the Subject Fusion zone (the sharpest 3x3-tile zone overlapping the anchor box, Anchor Zone), same model and cuts. The Subject Score (cuts 0.80 / 0.50) is the fallback.
+
+The main weights were fitted on the retired 854-frame graded set; the two burst-term weights were fitted on the owner's pair picks.
+
+## Version constants
+
+Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers and models").
+
+| Constant | Value | Module |
+|---|---|---|
+| `CACHE_V` | `c15` | `af_field.py` |
+| `GATE_V` | `g15` | `field/rawgate.py` |
+| merged `MODEL_V` | `merged11z` | `field/merged.py` |
+| `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
+| `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |
+| `subject.MODEL_V` | `s4` (plus the model and `+fast` tag) | `field/subject.py` |
+| `SM_V` | `m6` | `field/subject_cpu.py` |
+| track `VERSION` | `t21` | `field/track.py` |
+| `RGD_V` | `rgd7` | `field/regdetail.py` |
+| `BL_V` | `rb1` | `field/bandladder.py` |
+| `CAL_V` | `lf2` | `field/lensfloor.py` |
+| pairs `VERSION` | `pr7-png` | `field/pairs.py` |
+
+`CACHE_V` and `GATE_V` carry a suffix with `MAGPIE_RAW_GATED_CROSS=1` and a tag for a non-default `MAGPIE_RAW_BOX_SHRINK`. ABI numbers: sharplib 4, crxfast 2.
+
+## Ground truth and data sets
+
+- **Pair ratings are the only ground truth** (owner decision, 2026-10-17). The 854-frame graded set is retired: no training, tuning or reporting on it. Agent labels are always labelled as agent labels.
+- **Set H**: high-ISO focus stacks, 22 bursts, all ISO 6400 and above, human pairs.
+- **Set C**: card focus stacks, 11 scenes, one lens, ISO 100 to 25600, human pairs; never used in a fit.
+- **Set P**: AF-pulse field bursts, 12 usable of 19; for ranking only, never for the absolute level.
+- **Set N**: near-miss absolute grades, 200 frames in 13 bursts, human grades.
+- Evaluation is pair agreement per set and ISO band with a scene-level bootstrap, through `analysis-scripts/pairval/validate.py`. Details and baselines: [../notes/2026-10-17-nn-training-data-handoff.md](../notes/2026-10-17-nn-training-data-handoff.md).
+
+## Subjects and tracking
+
+- Detector: YOLO11m-seg. It runs only on demand (T, AutoSubject), never in the default pass. The viewer default mode is `fast` (ncnn fp16 on a GPU, else the INT8 model on the CPU); `af_field.py` and the module default to `exact` when unset.
+- Fast against exact (exact is a model, not human labels): fast keeps the subject on 99.5 % of frames but changes the Subject level on 8.6 %, and a 1 px mask change alone moves 4.2 to 4.7 %. Decision: keep fast. Parked: [../notes/2026-10-17-parked-subject-level-stability.md](../notes/2026-10-17-parked-subject-level-stability.md).
+- Trackers: Detector Tracker (`combined`) with the networks on, else Template Tracker (`classic`). Landmark and Pan Diff are experimental; Crawl is deprecated and hidden. Nearest Subject picks the instance, Anchor Zone picks the zone.
+
+## Speed
+
+- Merged, bit-identical: second detector session, detector warm-up when idle, burst measurements in the analysis pool, one-pass C luma kernel, C++ subject measurement kernels, SIMD track-peaks kernel, demosaic only where used, in-place tone mapping. A 50-frame bird burst tracks in 16.5 s against 33.95 s (median wall). Switches: `MAGPIE_DET_SESSIONS`, `MAGPIE_DET_WARM`, `MAGPIE_TRACK_POOL`, `MAGPIE_SUBMEASURE`. Source: [../notes/2026-10-17-away-run-plan.md](../notes/2026-10-17-away-run-plan.md), [../notes/2026-10-17-hawk-browse-handoff.md](../notes/2026-10-17-hawk-browse-handoff.md).
+- Not merged, owner decision needed: zoomed-view prefetch (faster held-key paints, up to 900 MB of bitmaps); lossy track options (reusing the tracker's detection lost subject masks; a smaller detector input diverged).
+- Open findings: the `libboxkern` Laplacian differs from numpy by up to 9.6e-9 although the kernels should be bit-identical; `/api/track` before a folder settles can differ run to run.
+
+## Off by default and experimental
+
+- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Edge Gated Cross (`MAGPIE_RAW_GATED_CROSS=1`), Occluder Rejection, Part Stage, Blur Meter, AutoSubject, Defocus Cue.
+- Experimental pages: Model Weights and Pair Rating (Settings, Experimental).
+- Some algorithms carry a *(proposed)* label in the algorithm map although they are on; the labels are still to be settled.
+
+## Open and parked
+
+- NN sharpness scorer: training data handed off ([../notes/2026-10-17-nn-training-data-handoff.md](../notes/2026-10-17-nn-training-data-handoff.md)); not in the runtime.
+- Parked: Subject level stability under small mask shifts (2026-10-17); high-ISO noise research ([../notes/2026-10-15-parked-noise-research.md](../notes/2026-10-15-parked-noise-research.md)); full RAW pipeline for viewing, detection and tracking ([../notes/2026-10-11-raw-pipeline-parked.md](../notes/2026-10-11-raw-pipeline-parked.md)); Defocus Map ([../notes/2026-10-08-defocus-parked.md](../notes/2026-10-08-defocus-parked.md)), JPEG-guided masks ([../notes/2026-10-07-jpeg-guided-masks-parked.md](../notes/2026-10-07-jpeg-guided-masks-parked.md)), blind rater ([../notes/2026-10-07-blind-rater-parked.md](../notes/2026-10-07-blind-rater-parked.md)); TAPIR point tracker ([../notes/2026-10-06-tapir-parked.md](../notes/2026-10-06-tapir-parked.md)); motion tracker without a seed ([../notes/2026-10-03-motion-tracker-parked.md](../notes/2026-10-03-motion-tracker-parked.md)).
+- Open for the owner: restart the live viewer for the speed-ups; rerate three AF-pulse bursts so set P can reach the trainer; two minor loading-spinner items (a 176 ms blink between seed and track; the target-mask size label is visible in blind mode).
+- Staleness of the older docs: [../notes/2026-10-18-checkpoint-staleness.md](../notes/2026-10-18-checkpoint-staleness.md).
+
+## Recently removed
+
+| What | When | Commit |
+|---|---|---|
+| ResFiLM neural ranker (module, Library View row, `rf_*` fields) | 2026-10-17 | `216f766`, merged in `fdef109` |
+| Clustered multi-point AF zone mode; no-target frames unrated | 2026-10-17 | `0d61da7` (`CACHE_V` c15, `GATE_V` g15) |
+| Body-constant noise fallbacks (per-frame noise only) | 2026-10-17 | `18cb712` (`GATE_V` g14) |
+| 854 graded set as ground truth | 2026-10-17 | owner decision, see Ground truth |
+| The *soft* level (three levels) | 2026-10-13 | `c0d36ca`, merged in `8ee8074` |
+| Noise Gate, Noise Anchor; JPEG features out of the CR3 score | 2026-10-11 | `971db56`, merged in `5ba7c78` |
+| Automatic *wrong part sharp* level (now opt-in) | 2026-10-10 | `cc9394a`, merged in `f8846a9` |
+| Point, Target and Eye trackers; Mask Check and Box Ellipse | early October | comment above `VERSION` in `field/track.py` |
+| python and numpy box backends (sharplib required) | 2026-10-03 | `e515d53`, merged in `29206fa` |
+| Camera and Hybrid subject sources; AF+Subject page mode | 2026-09-27 / 28 | [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md) |
+
+---
+
+Rule: update this page in the same change that ships, retires or re-weights an algorithm.
