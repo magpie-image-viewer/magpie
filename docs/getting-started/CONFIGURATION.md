@@ -103,6 +103,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `MAGPIE_DET_MODE` | `fast` or `exact`. Overrides the viewer's saved setting (the *Detector mode* dropdown is then disabled). Scripts that use `field/subject.py` outside the viewer run `exact` unless it is `fast`. | `fast` (viewer) |
 | `MAGPIE_DET_BACKEND` | `auto`, `ncnn` or `ort` (onnxruntime). | `auto`: ncnn on a Vulkan GPU when the ncnn package, a GPU and the ncnn model files are there, else onnxruntime |
 | `MAGPIE_DET_SHARE` | `0` gives every worker its own detector session instead of one shared session. | `1` |
+| `MAGPIE_DET_SESSIONS` | `1` keeps one detector session. With the default `2`, a burst track opens a second ncnn GPU session in its own child process for the measuring threads, so their model calls run in parallel with the tracker's (about 450 MiB more GPU memory). Used only with the shared Vulkan session; CPU backends always run one. | `2` |
 | `MAGPIE_SUBJECT_MODEL` | ONNX model file names or paths, comma-separated; the first that exists is used. | `yolo11m-seg.onnx`, `yolo11m_dyn640.onnx`, `yolo11m.onnx` in `MAGPIE_MODELS` |
 | `MAGPIE_SUBJECT_MODEL1` | A different model for the first (whole-frame) pass. | the same model |
 | `MAGPIE_SUBJECT_CLASSES` | COCO class ids or names to look for, comma-separated. `bird` gives a bird-only detector. | people, vehicles and animals (COCO ids 0 to 8 and 14 to 23) |
