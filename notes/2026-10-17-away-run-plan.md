@@ -36,3 +36,7 @@ we'll correct it when I'm back."
     intended: the wait is over, the banner asks for input.
   - W3: one unreproduced empty library view at +2.8 s.
   - O1: "TARGET MASK · 2.3 % wide" stays visible in blind mode; it is a mask size, not a score.
+- **Pair review page**: merged (pairs-review2, with the QA fixes f033964: pressed-disagree contrast now 5.5-8.2:1 in all
+  themes, Results shows a pressed state, V explains when no review is possible). The owner's pair viewers 8060 and 8061
+  were restarted on main with the SSD pair sets; picks load. Not tested by QA: replay of the card set's old review rows
+  (the QA viewer pointed at the unmounted card).
