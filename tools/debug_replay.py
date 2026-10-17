@@ -339,9 +339,10 @@ def tiles_png(grey, tiles, box, qmin, scale):
     return np.asarray(Image.alpha_composite(base, lay).convert('RGB'))
 
 
-def replay(path, out, target, iso_arg, warnings):
+def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
     """run the stages on the CR3 path with the target (kind, box, mask, source); write stages/, images/. Returns dict(readings
-    (name -> value), levels (dict), notes (list), errors (list))"""
+    (name -> value), levels (dict), notes (list), errors (list)). pkg_noise is the package's framenoise line (a, b, step): when
+    the frame's own noise line fails here (step none, or a NaN), the replay uses it, as the runtime did, and says so"""
     from field import boxbackend, cppbox, cppmodel, diffraction, framenoise, heatlib_box, merged, rawcrop, rawgate
     from field import librows
 
@@ -475,8 +476,21 @@ def replay(path, out, target, iso_arg, warnings):
     rawf = None
     if row.get('raw_gate') == 'on':
         a, stp = rawgate.noise_of(row)
+        pa, pst = num((pkg_noise or {}).get('a')), num((pkg_noise or {}).get('step'))
+        if not np.isfinite(a) and pa is not None and pa > 0 and pst in (framenoise.STEP_POOL, framenoise.STEP_SLOPE):
+            # the runtime filled this frame from the folder (pool or slope); one frame cannot, so take the package's line
+            a, stp = pa, pst
+            R['noise_fallback'] = (
+                "the frame's own noise line failed here (no usable own slope); using the package's framenoise "
+                'a=%.6g, b=%s, step=%d (%s)'
+                % (pa, fmt((pkg_noise or {}).get('b')), int(pst), framenoise.STEP_NAMES.get(int(pst)))
+            )
         row['raw_a_used'], row['raw_step'] = float(a), int(stp)
         rawf, _ = rawgate.stored(row)
+        if (
+            R.get('noise_fallback') and rawf
+        ):  # add_to_row leaves lum_* NaN without a usable own slope; stored() computed them
+            row.update(lum_r2post=rawf['lum_r2post'], lum_z2_log10=rawf['lum_z2_log10'])
     rd_['noise_step'], rd_['noise_a_used'] = row.get('raw_step'), row.get('raw_a_used')
     if row.get('raw_gate') != 'on':
         R['errors'].append('RAW step: ' + str(row.get('raw_why')))
@@ -799,6 +813,7 @@ def summarise(out, R, pkg_vals, warnings, sha_line, target, path):
     lines += [f'- {sha_line}'] if sha_line else []
     lines += [f'- WARNING {w}' for w in warnings] or ['- versions: no mismatch found (or no manifest)']
     lines += [f'- error: {e}' for e in R['errors']]
+    lines += [f'- NOISE FALLBACK {R["noise_fallback"]}'] if R.get('noise_fallback') else []
     lines += [
         '',
         '## readings (replay vs package)',
@@ -914,7 +929,7 @@ def main(argv=None):
     boxrow = boxbackend.analyse(path, raw=False, blur=False)
     target = read_target(args, pk, boxrow)
     print('target:', target[0], target[1], '-', target[3])
-    R = replay(path, out, target, None, warnings)
+    R = replay(path, out, target, None, warnings, (pk['frame'] or {}).get('framenoise') if pk else None)
     st_dir = os.path.join(out, 'stages')
     R['stage_log'] = (
         sorted(

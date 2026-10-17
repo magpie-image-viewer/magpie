@@ -20,7 +20,7 @@
       --panel2: #313237;
       --edge: #3c3d42;
       --text: #d7d8dc;
-      --dim: #8d8f96;
+      --dim: #9899a0;
       --sel: #2f6fd6;
       --sel2: #264f8f;
       --hover: #393a40;
@@ -28,8 +28,8 @@
       --soft: #e5534b;
       --motion: #e0a030;
       --bg-v: #b07cf7;
-      --lost: #8d8f96;
-      --nodata: #6b6d73;
+      --lost: #9899a0;
+      --nodata: #989a9f;
       --mid: #e3c341;
       --tool: #292a2e;
       --sepc: #34353a;
@@ -70,18 +70,18 @@
       --goldbg: rgba(201, 162, 39, .18);
       --target: #ffd54a;
       --targetbg: rgba(255, 213, 74, .2);
-      --hint: #889;
+      --hint: #9999aa;
       --errtxt: #f88;
       --warntxt: #fb8;
       --warnt: #e3b341;
-      --firet: #f85149;
+      --firet: #f96d66;
       --teal: #5fd3c9;
       --t2a: #cfd9ea;
       --t2b: #d6dae0;
       --t2c: #cfd3d8;
       --t2e: #e6e6ea;
       --cvtxt: #b8b8b8;
-      --cvdim: #8a8a8a;
+      --cvdim: #9b9b9b;
     }
 
     html[data-theme="oled"] {
@@ -92,7 +92,7 @@
       --dim: #85878e;
       --hover: #17181a;
       --tool: #000000;
-      --nodata: #5b5d63;
+      --nodata: #787b83;
       --sepc: #17181a;
       --hband: #050505;
       --segoff: #3a3b40;
@@ -119,7 +119,7 @@
       --panel2: #eef0f3;
       --edge: #d3d6db;
       --text: #1f2328;
-      --dim: #626a74;
+      --dim: #606771;
       --sel: #0b66d6;
       --sel2: #cfe0f7;
       --hover: #e6e9ee;
@@ -127,8 +127,8 @@
       --soft: #cf222e;
       --motion: #b35900;
       --bg-v: #7c3aed;
-      --lost: #626a74;
-      --nodata: #8c959f;
+      --lost: #606771;
+      --nodata: #5e6771;
       --mid: #8a6100;
       --tool: #f7f7f8;
       --sepc: #e1e4e8;
@@ -155,24 +155,24 @@
       --tint35: rgba(0, 0, 0, .35);
       --hatch1: #c8cbd1;
       --hatch2: #eceef1;
-      --gold: #8a6d00;
-      --gold2: #8a6d00;
+      --gold: #7d6300;
+      --gold2: #7d6300;
       --gold3: #8a6100;
       --goldbg: rgba(138, 109, 0, .15);
       --target: #d48a00;
       --targetbg: rgba(212, 138, 0, .2);
-      --hint: #6b7280;
-      --errtxt: #cf222e;
-      --warntxt: #b35900;
-      --warnt: #8a6100;
-      --firet: #cf222e;
+      --hint: #616773;
+      --errtxt: #c6212c;
+      --warntxt: #a15000;
+      --warnt: #875f00;
+      --firet: #c6212c;
       --teal: #0f766e;
       --t2a: #3a424c;
       --t2b: #3a424c;
       --t2c: #3a424c;
       --t2e: #1f2328;
       --cvtxt: #3a424c;
-      --cvdim: #626a74;
+      --cvdim: #606771;
     }
 
     html[data-theme="cobalt"] {
@@ -180,7 +180,7 @@
       --panel: #15232d;
       --panel2: #1f4662;
       --edge: #0d3a58;
-      --dim: #8eabc6;
+      --dim: #98b3cb;
       --hover: #234e6e;
       --sel: #0088ff;
       --sel2: #0050a4;
@@ -188,7 +188,8 @@
       --soft: #ff628c;
       --motion: #ff9d00;
       --mid: #ffc600;
-      --nodata: #6b8aa3;
+      --nodata: #9db2c2;
+      --lost: #aeb0b5;
       --tool: #122738;
       --sepc: #0d3a58;
       --hband: #15232d;
@@ -214,15 +215,15 @@
       --goldbg: rgba(255, 198, 0, .18);
       --target: #ffc600;
       --targetbg: rgba(255, 198, 0, .2);
-      --hint: #8eabc6;
-      --errtxt: #ff628c;
+      --hint: #98b3cb;
+      --errtxt: #ff8baa;
       --warnt: #ffc600;
-      --firet: #ff628c;
+      --firet: #ff8baa;
       --t2a: #cfe3f7;
       --t2b: #cfe3f7;
       --t2c: #cfe3f7;
       --cvtxt: #b8cfe3;
-      --cvdim: #8eabc6;
+      --cvdim: #98b3cb;
     }
 
     * {
@@ -1201,6 +1202,15 @@
       color: var(--panel);
     }
 
+    /* the verdict pill stays on one line (a flex row of the panel never wraps it); in a column narrower than the pill the level word is cut */
+    .chip.vpill {
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: top;
+    }
+
     /* the verdict pill: the percentage first in a fixed-width slot, then the level word */
     .chip.vpill .pc {
       display: inline-block;
@@ -2030,10 +2040,10 @@
 
     .sfd text {
       font-size: 9px;
-      fill: #8fc0ff;
+      fill: var(--seledge);
       paint-order: stroke;
-      stroke: #000;
-      stroke-width: 3px;
+      stroke: var(--strip);
+      stroke-width: 2px;
       stroke-linejoin: round;
     }
 
@@ -4239,7 +4249,8 @@
 
     #afpanel .rkv {
       display: grid;
-      grid-template-columns: var(--lblw) minmax(0, 1fr);
+      grid-template-columns: fit-content(min(var(--lblw), 30%)) minmax(0, 1fr);
+      /* the label column gives way (its text wraps) so the verdict pill fits on one line */
       gap: 3px 8px;
       align-items: center;
     }
@@ -5483,7 +5494,7 @@
           <use href="#ic-tools-hidden" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp); motion blur too when switched on in the settings) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
+        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, score; motion blur too when switched on in the settings) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info-hidden" />
         </svg>Info</button>
@@ -5730,12 +5741,12 @@
           title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
-        <div><b>Focus level</b>: the Fusion Score's P(sharp) cut at sharp ≥ <span class="h-lv0">0.82</span>, likely ≥
+        <div><b>Focus level</b>: the Fusion Score cut at sharp ≥ <span class="h-lv0">0.82</span>, likely ≥
           <span class="h-lv1">0.45</span>, else unsure. <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
         <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your
           own
-          grades. The level is the Fusion Score's P(sharp) cut at:
+          grades. The level is the Fusion Score cut at:
           sharp (p ≥ <span class="h-lv0">0.82</span>), likely (≥ <span class="h-lv1">0.45</span>), else unsure;
           the three levels follow your grades (sharp, slight, and soft as unsure); "no edge" =
           nothing in
@@ -7690,7 +7701,9 @@
     const EV_MAX = 40, EV_PIC = 64;   // frames kept; picture size in px
     const EV = { mode: store.get('evmode', 'cards'), c: new Map() };
     const evKey = fr => S.dir + '/' + fr.file + (S.rmode === 'sub' ? '|sub|' + S.src : '');
-    const evRedraw = () => { if (S.mode === 'view') afPanel(vFrame()); else renderInfo(curFrame()); };
+    // repaint both panels that hold the cards: in the image view the viewer's panel (afPanel) and the info card (renderInfo, #pinfo) each
+    // build an evidence block of their own from the same cache entry, so both repaint when the data arrives
+    const evRedraw = () => { if (S.mode === 'view') afPanel(vFrame()); renderInfo(curFrame()); };
     // the entry of frame fr: { d: rows reply, pics: {card id: data URL}, heat: heat reply of Box Edges }, or null while it loads
     function evEnsure(fr, tries) {
       const k = evKey(fr);
@@ -7699,7 +7712,7 @@
       EV.c.set(k, e = { d: null, pics: {}, heat: null });
       while (EV.c.size > EV_MAX) EV.c.delete(EV.c.keys().next().value);
       const p = S.dir + '/' + fr.file, ms = S.rmode === 'sub' ? `&mode=subject&src=${S.src}` : '';
-      const same = () => curFrame()?.file === fr.file;
+      const same = () => curFrame()?.file === fr.file || (S.mode === 'view' && vFrame()?.file === fr.file);   // the frame is still the selected or the shown one
       act.set('evid', 'Evidence cards', null, 4);
       (async () => {
         let d;
@@ -7811,7 +7824,7 @@
       const how = fr._afb ? on('AF box (no subject)', 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst')
         : ta ? on('Subject', "The selected subject sets this burst's levels in Subject mode (Shift+T clears)", TK_COL)
           : on(sub ? 'Subject' : 'AF box', 'Rating (M)');
-      const lines = [`<div>${verdictPill(v, lvPct(v, fr), `Focus level and its score (P(sharp) ${fin(fr.fa_p) ? fmt(fr.fa_p, 3) : '–'})`)}${extrapNote(fr)} ${how}</div>`];
+      const lines = [`<div>${verdictPill(v, lvPct(v, fr), `Focus level and its score (score ${fin(fr.fa_p) ? fmt(fr.fa_p, 3) : '–'})`)}${extrapNote(fr)} ${how}</div>`];
       const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
@@ -7861,7 +7874,7 @@
       const m = methodOf(fr);
       const lv = (l, pp) => l && VNAME[l] ? verdictPill(l, scoresOn() && fin(pp) ? Math.round(100 * Math.max(0, Math.min(1, pp))) + '%' : '') : '';
       const off = fr.fa_s_off, offTip = fin(off) ? ` title="${esc(`the AF box is ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre`)}"` : '';
-      const sharp = [[src, verdictPill(v, lvPct(v, fr), `${tip}. P(sharp) ${fmt(fr.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + extrapNote(fr)]];
+      const sharp = [[src, verdictPill(v, lvPct(v, fr), `${tip}. score ${fmt(fr.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + extrapNote(fr)]];
       const trk = [];
       if (ta) {   // the headline is the Subject: the AF box level comes from the selection's own AF-box entry
         const e = taShownOf(fr);
@@ -8003,12 +8016,12 @@
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, with a fixed tone curve; no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
-        ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for P(sharp), the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
+        ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for score, the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (h).'],
         ['h', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
       ['Subject', '', [
-        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, P(sharp), ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Subject when the track is done (M, Esc or a failed track cancels that).'],
+        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, score, ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Subject when the track is done (M, Esc or a failed track cancels that).'],
         ['K', 'Burst tracker for the next T', '', 'Automatic (the first tracker left on), then Detector Tracker, Template Tracker. Only the trackers on under Burst tracker in Settings take part.'],
         ['M', 'Rating mode: AF box ⇄ Subject', '', 'Overrides the AutoSubject button until it is toggled again, and cancels a switch that waits for a subject pass (T, AutoSubject): those switch to Subject by themselves when the pass is done. In Subject mode the tiles something else crosses are hatched red; zoom and follow go to the mode\'s target.'],
       ]],
@@ -9802,7 +9815,7 @@
     // AF-box registration
     function rgTip(f, d) {
       const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
-      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nP(sharp) ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${lv === 'lost' || lv === 'nodata' ? 'no score' : VSHORT[lv] || lv || 'no level'}`;
+      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nscore ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${lv === 'lost' || lv === 'nodata' ? 'no score' : VSHORT[lv] || lv || 'no level'}`;
       const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box, registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
       if (f.state === 'pending') return `${head}\nRegistration pending: ${f.why || 'the registration pass has not reached this frame yet'}\n${anchor}`;
       if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
@@ -10527,8 +10540,8 @@
       const hint = t && !t.box ? 'lost' : t && t.how === 'seed' ? 'seed' : ap || t ? 'selected' : 'none';
       const n = v => fmt(v, 3);
       const fusRows = [
-        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${esc(VNAME[av[1]] || av[1])} · P(sharp) ${n(av[0])} on the zone (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
-        sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · P(sharp) ${n(av[8].sp)}`] : null,
+        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${esc(VNAME[av[1]] || av[1])} · score ${n(av[0])} on the zone (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
+        sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · score ${n(av[8].sp)}`] : null,
         sc && av && av[8] && av[8].parts ? ['Part Stage', ['eye', 'head', 'body'].map(k => { const v = av[8].parts[k]; return v ? `${k} ${fin(v.conf) ? (+v.conf).toFixed(2) : ''}${av[8].part === k ? ' (measured)' : ''}` : `${k} –`; }).join(' · ') + ` · ${esc(av[8].parts.src || '')}${fin(av[8].parts.ms) ? ', ' + av[8].parts.ms + ' ms' : ''}${av[8].parts.why ? ' · ' + esc(av[8].parts.why) : ''}`] : null
       ];
       if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
@@ -10537,7 +10550,7 @@
         ...fusRows,
         ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
         ['Subject box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
-        sc ? ['Subject box level', t.level ? `${esc(VNAME[t.level] || t.level)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
+        sc ? ['Subject box level', t.level ? `${esc(VNAME[t.level] || t.level)} · score ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
         sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_level ? ' · ' + esc(VSHORT[t.lib_level] || t.lib_level) : ''}`] : null,
         ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
       ]), hint);
@@ -11028,7 +11041,7 @@
 <p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the level limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as picked in Features), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
 <p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit (none: the library applies no grain cap, so the column shows a dash) and the energy actually subtracted, which is the measured one. A box with no flat block reads its texture as grain. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
-<p><b>Words next to the numbers</b> (display only): a plain reading of each number. For a sharpness number the word says how often frames with that value were rated sharp on the labelled park1 frames: <i>sharp</i> at least 9 in 10, <i>fairly sharp</i> 7 in 10, <i>slightly soft</i> 4 in 10, <i>soft</i> fewer; the level limits of the scores and the library's own rules (no edge tile, 22 outline points, 3 px wrong-part blur) set the rest. One number alone is a weak verdict, above all at ISO 6400 and higher; the P(sharp) at the top is the one to trust. The limits are listed in the user guide.</p>
+<p><b>Words next to the numbers</b> (display only): a plain reading of each number. For a sharpness number the word says how often frames with that value were rated sharp on the labelled park1 frames: <i>sharp</i> at least 9 in 10, <i>fairly sharp</i> 7 in 10, <i>slightly soft</i> 4 in 10, <i>soft</i> fewer; the level limits of the scores and the library's own rules (no edge tile, 22 outline points, 3 px wrong-part blur) set the rest. One number alone is a weak verdict, above all at ISO 6400 and higher; the verdict at the top is the one to trust. The limits are listed in the user guide.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
     function lvHelp() {
       const h = $('#libview .lvhelp');
@@ -11123,7 +11136,7 @@
     function lvPill(p, t) {
       if (!fin(p)) return '';
       const b = p >= t[0] ? 'sharp' : p >= t[1] ? 'likely' : 'unsure';
-      return verdictPill(b, scoresOn() ? Math.round(100 * Math.max(0, Math.min(1, p))) + '%' : '', 'Level and its score (P(sharp) ' + p.toFixed(3) + ')');
+      return verdictPill(b, scoresOn() ? Math.round(100 * Math.max(0, Math.min(1, p))) + '%' : '', 'Level and its score (score ' + p.toFixed(3) + ')');
     }
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
     function lvTiles(n) {
@@ -11346,8 +11359,8 @@
     }
     function lvSelTitle(sel) {
       const f = sel.fusion, sc = fin(sel.sp) ? `; Subject Score ${(+sel.sp).toFixed(2)} (secondary)` : '';
-      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the P(sharp) that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not refitted on the zone.`;
-      return `Subject Score of the selected subject (T), the P(sharp) that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the zone: ' + f.fa_sm_mg_why : ''}`;
+      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not refitted on the zone.`;
+      return `Subject Score of the selected subject (T), the score that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the zone: ' + f.fa_sm_mg_why : ''}`;
     }
     function lvVerdict(d) {
       const mg = d.merged, sel = d.selected, sc = d.score;
@@ -11359,7 +11372,7 @@
       const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'unsure';
       const stops = [['unsure', 0, th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
         .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
-      return `<div class="lvv">${verdictPill(b, Math.round(100 * Math.max(0, Math.min(1, p))) + '%', 'Level and its score (P(sharp) ' + lvF(p, 3) + ')')}</div>` +
+      return `<div class="lvv">${verdictPill(b, Math.round(100 * Math.max(0, Math.min(1, p))) + '%', 'Level and its score (score ' + lvF(p, 3) + ')')}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
         `<div class="lvsub"><span>${esc(VNAME.unsure)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
@@ -11654,10 +11667,10 @@
     function mergedTag(fr) {
       if (!fin(fr.mg_p) || levelKey(fr).startsWith('sub.')) return '';
       const t = fr.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)';
-      return ` <span class="note" title="${esc('Fusion Score P(sharp) of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
+      return ` <span class="note" title="${esc('Fusion Score of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
-      return `Fusion Score P(sharp) of the AF box: ${m.model === 'main' ? 'RAW Box and RAW Detail features (the merged model with the RAW noise term)' : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
+      return `Fusion Score of the AF box: ${m.model === 'main' ? 'RAW Box and RAW Detail features (the merged model with the RAW noise term)' : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
     }
     function lvMerged(d) {
       const m = d.merged;
@@ -12543,7 +12556,7 @@
         b.setAttribute('title', tip);
       };
       set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
-      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp)${bmOn() ? ', motion blur' : ''}; in Split Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
+      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, score${bmOn() ? ', motion blur' : ''}; in Split Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
     }
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
@@ -12968,7 +12981,7 @@
       let b = '<h4>Viewer layout</h4>';
       const thT = 'Colour theme of the viewer: Dark (the original), OLED black, Light or Cobalt. The page reloads to apply it. No hotkey';
       b += row('Theme', '', `<span class="seg">${[['dark', 'Dark'], ['oled', 'OLED black'], ['light', 'Light'], ['cobalt', 'Cobalt']].map(([t, n]) => `<button data-theme="${t}"${on(THEME === t)}>${n}</button>`).join('')}</span>`, thT);
-      b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
+      b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, score, motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it (without moving) to centre the view, drag to pan, wheel to zoom.'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj', 'reg'].map(t => {
@@ -12981,7 +12994,7 @@
         return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
       }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating mode uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. Registered (Shift+G): the burst-registered crop of each frame, so the subject stays put while you flip the burst; for this session only. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
-      b += row('Show levels', 'h', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
+      b += row('Show levels', 'h', sw('data-set="scores"', S.showScores, 'Show the focus levels and score; hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, AutoSubject has not reached it, AutoSubject or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by AutoSubject replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
@@ -13027,7 +13040,7 @@
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
         if (!S.blind) { // the two pages show scores and frame names: not offered in a blind folder
-          const wt = 'Model Weights page: every term of the AF box score of the open frame, the burst as P(sharp) bars with the edge blur against the Blur Scale limits, and sliders that preview a changed weight set on the burst. A saved set can score the viewer. Opens in this tab; the back button returns to this frame';
+          const wt = 'Model Weights page: every term of the AF box score of the open frame, the burst as score bars with the edge blur against the Blur Scale limits, and sliders that preview a changed weight set on the burst. A saved set can score the viewer. Opens in this tab; the back button returns to this frame';
           b += row('Model Weights · page<span class="xp">experimental</span>', '', `<button data-wpage="1"${curFrame() ? '' : ' disabled'} title="${esc(wt)}">Open page</button>`, wt);
           const pt = 'Pair Rating page: you judge which of two registered 100 % crops of the same part is sharper, blind; the picks are fitted to defocus in px against the Blur Scale limits. Opens with the burst of the open frame; the page also lists the near-miss set';
           b += row('Pair Rating · page<span class="xp">experimental</span>', '', `<button data-ppage="1"${curFrame() && curFrame().burst != null ? '' : ' disabled'} title="${esc(pt)}">Open page</button>`, pt);
