@@ -17,9 +17,14 @@ Stage A, burst-centred term: C = sum_j w_j (phi_j(f) - median over the burst of 
 three z x Ln, xrel, bl, bl x Ln, les, les x Ln). A missing xrel, bl or les (no registration, no Band Ladder, no es) gives that
 term 0; the median is over the frames with a reading; a burst of one frame has C = 0. The Edges terms always give a C, so a
 frame whose burst is not registered still has one: it is the Fusion Score's own burst-centred part.
-Stage B, blur: u_hat = [1, Ln, C, z_fa_p, z_fa_tile75, z_x_E, les] . STAGE_B, log2 of the blur disc in sensor px, one scale
-for every camera (the model reads the frame's own sensor px); k = pi / (sqrt 3 s) with the residual sd s of the fit;
-logit = k (log2 3 - u_hat), p = P(D < 3 px) = 1 / (1 + exp(-logit)); the rank within a burst follows u_hat.
+Stage B, blur: u_hat = [1, Ln, C, med z_fa_p, med z_fa_tile75, med z_x_E, med les] . STAGE_B, log2 of the blur disc in sensor px,
+one scale for every camera (the model reads the frame's own sensor px); the four absolute terms enter at their BURST MEDIAN
+(v2, spec section 9; the weights of z_fa_p and les are 0 in the shipped fit), so inside a burst u_hat differs only through Ln and
+C and the rank within a burst follows C and Ln (a frame's own z in u_hat, as in the first merged12 fit, scrambled the order: H 69.5
+%, R 70.0 % pair agreement against 93.2 % and 74.1 % for C); k = pi / (sqrt 3 s) with the residual sd s of the fit;
+logit = k (log2 3 - u_hat), p = P(D < 3 px) = 1 / (1 + exp(-logit)). The median is over the frames of the burst with a RAW
+reading (the frames burst_explain scores with the main model); a frame alone or in an unregistered burst is its own median
+(explain: C = 0, the frame's own z).
 
 Levels (two rules, the frame takes the worse; LEVEL_SET, env MAGPIE_LEVELS: 'B' default, 'A'):
   relative  du = u_hat - min u_hat over the burst; sharp du <= d1, likely <= d2, soft <= d3, else very soft
@@ -173,7 +178,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged12'  # merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged12b'  # merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -240,15 +245,15 @@ STAGE_A = np.array(
     ]
 )  # stage-A weights, raw units (pair fit on the owner's picks, ridge lambda 1; merged12_coef.json)
 STAGE_B = (
-    1.2976742670282704,
-    0.30913111922231395,
-    -0.09853954867220474,
-    -0.0017803593922220296,
-    -0.2564866978464618,
-    -0.37085725344818005,
-    -0.0943424618111024,
-)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp z_fa_p + b_zt z_fa_tile75 + b_zx z_x_E + b_les les (log2 sensor px)
-K_SLOPE = 2.411662556252181  # k = pi / (sqrt 3 s), s = 0.7520950058 the stage-B residual sd: logit = K_SLOPE (log2 P_PX - u_hat)
+    1.4711932393661125,
+    0.33525507636352125,
+    -0.25987159895067846,
+    0.0,
+    -0.26735002578574574,
+    -0.3878314415998592,
+    0.0,
+)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp med z_fa_p + b_zt med z_fa_tile75 + b_zx med z_x_E + b_les med les (log2 sensor px; med = the burst median; merged12_coef_v2.json, z_fa_p and les dropped)
+K_SLOPE = 2.45796949678164  # k = pi / (sqrt 3 s), s = 0.7379259045 the stage-B residual sd (leave one burst out): logit = K_SLOPE (log2 P_PX - u_hat)
 
 # J5, the JPEG-only fallback (feature, w, median, mu, sd): p only
 J5 = dict(
@@ -502,7 +507,9 @@ def burst_explain(feats, uw=None):
     logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
     clipped, w, w0, term) or None), uhat (log2 sensor px, None for J5), px (2^uhat), c (the burst-centred term C), du (u_hat over
     the burst's best), level ('sharp'..'verysoft'), capped (the cap reason or ''), airy. The level needs the whole burst (the best
-    frame); frames of J5 take no part in it. A burst of one frame has C = 0"""
+    frame); frames of J5 take no part in it. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
+    (fa_p, fa_tile75, x_E, les) enter through the median over the burst's frames (v2): a direct term's term is its weight times its
+    `centre` (the burst median of its z), not times the frame's own z, so the frame's z is shown for reference and ranks nothing"""
     n = len(feats)
     out = [None] * n
     mi = [i for i in range(n) if which(feats[i]) == 'main']
@@ -528,8 +535,9 @@ def burst_explain(feats, uw=None):
     names = ('fa_p', 'fa_tile75', 'x_E')
     zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mi), 3))
     lf = fac['les'] if fac is not None else np.ones(len(mi))
-    les0 = np.nan_to_num(les, nan=0.0)
-    uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Z * zf) @ wz + wles * lf * les0
+    Zb = np.tile(med[:3], (len(mi), 1))  # the burst median of each z (the MAIN fill makes every frame's z finite)
+    les0 = np.full(len(mi), med[PHI.index('les')])  # the burst median of les (0 when no frame has an es reading)
+    uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Zb * zf) @ wz + wles * lf * les0
     logit = K_SLOPE * (math.log2(P_PX) - uhat) + ec
     p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
@@ -556,7 +564,7 @@ def burst_explain(feats, uw=None):
             zi = names.index(name) if name in names else None
             direct = 0.0
             if zi is not None:
-                direct = wz[zi] * zf[k, zi] * Z[k, zi]
+                direct = wz[zi] * zf[k, zi] * Zb[k, zi]
             elif name == 'les':
                 direct = wles * lf[k] * les0[k]
             term = -K_SLOPE * (direct + STAGE_B[2] * float(contrib[k, cols].sum()))
