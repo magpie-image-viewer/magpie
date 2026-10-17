@@ -117,7 +117,7 @@ def check_pacing():
         and pairs.SE_STOP == 0.4
         and pairs.NU == 1.0
         and pairs.PRIOR_SD == 5.0
-        and pairs.VERSION == 'pr6-png'
+        and pairs.VERSION == 'pr7-png'
         and pairs.STOP_P == 0.9
         and pairs.BUDGET == 10
         and pairs.STREAK_STOP == 10
