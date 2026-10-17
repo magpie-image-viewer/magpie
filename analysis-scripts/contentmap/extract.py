@@ -69,6 +69,7 @@ def _extract_from(rd, box_img, keep_win=False):
     ex['box_in_win'] = bw
     ex['est_a'] = float(rd['est']['a'])
     ex['black'] = tuple(inf['black'])
+    ex['obv'] = [float(v) for v in rd['obv']]
     if keep_win:
         ex['win'] = np.array(rd['win'])
         ex['ph'] = np.array(inf['ph'])
@@ -84,7 +85,7 @@ def work(job):
         if job['kind'] == 'tiles':
             _cap.clear()
             rd = rawgate._noise_read(job['path'], {}, box_read=False, window=job['box'])
-            out['ex'] = _extract_from(rd, job['box'])
+            out['ex'] = _extract_from(rd, job['box'], keep_win=bool(job.get('keep_win')))
         else:
             from field import boxbackend, track
 
@@ -141,6 +142,37 @@ def jobs_of(name):
             )
             for p in S['path']
         ]
+    if name in ('setwin', 'pickswin'):  # round 2: the same frames again, with their windows kept (variant V4)
+        jobs = jobs_of('set' if name == 'setwin' else 'picks')
+        if name == 'pickswin':
+            prev = {r['key']: r for r in pickle.load(open(os.path.join(SCR, 'extract_picks.pkl'), 'rb'))}
+            jobs = [
+                dict(j, kind='tiles', box=prev[j['key']]['box'])
+                for j in jobs
+                if j['key'] in prev and prev[j['key']].get('box')
+            ]
+        return [dict(j, keep_win=True) for j in jobs]
+    if (
+        name == 'subj'
+    ):  # round 2: the subject boxes of POST /api/track (run_track.py): tracked box and Subject-mode zone
+        import json
+
+        out = []
+        for f in json.load(open(os.path.join(SCR, 'track_16.json')))['frames']:
+            k = int(f['file'][4:8])
+            sm = (f.get('fusion') or {}).get('fa_sm_zone')
+            for tag, bx in (('sbox', f.get('box')), ('zone', [int(v) for v in sm.split(',')] if sm else None)):
+                if bx:
+                    out.append(
+                        dict(
+                            kind='measure',
+                            key=(tag, k),
+                            path=os.path.join(BURST_DIR, f['file']),
+                            box=tuple(bx),
+                            keep_win=True,
+                        )
+                    )
+        return out
     if name == 'burst':
         return [
             dict(kind='measure', key='R52_%04d' % k, path=os.path.join(BURST_DIR, 'R52_%04d.CR3' % k), keep_win=True)
