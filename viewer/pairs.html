@@ -385,6 +385,12 @@
       <input id="zoom" type="range" min="1" max="3" step="0.25" value="1" style="width:90px;vertical-align:middle">
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
+    <button id="gapb" aria-pressed="false"
+      title="Gap pairs (G): rate a burst with only the 4 to 6 pairs the model separates most, its choice hidden while you rate (it shows in Results). Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
+      pairs</button>
+    <button id="fullb" hidden
+      title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
+      fully</button>
     <button id="rer" disabled
       title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it). No hotkey">Rerate</button>
     <button id="stb" disabled aria-pressed="false"
@@ -430,7 +436,7 @@
   </div>
   <script>
     const $ = id => document.getElementById(id);
-    const S = { rerA: false, rerT: null, set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
+    const S = { gap: null, rerA: false, rerT: null, set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
     // the zoom of both crops (1x to 3x), kept in localStorage
     const ZMIN = 1, ZMAX = 3, ZSTEP = 0.25;
     let zoom = parseFloat(localStorage.getItem('pair.zoom'));
@@ -450,6 +456,12 @@
       zoom = Math.min(ZMAX, Math.max(ZMIN, Math.round(z / ZSTEP) * ZSTEP));
       localStorage.setItem('pair.zoom', String(zoom));
       applyZoom();
+    }
+    // Gap pairs (the toggle): on unless the user turned it off; kept in localStorage
+    let gapPref = localStorage.getItem('pair.gap') !== '0';
+    function syncGap() {
+      $('gapb').classList.toggle('on', gapPref); $('gapb').setAttribute('aria-pressed', gapPref ? 'true' : 'false');
+      $('fullb').hidden = !(S.ready && S.gap && S.gap.on);
     }
     const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre', scene: 'the scene window' };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -500,22 +512,37 @@
 
     function stopRating() {
       S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll);
-      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; syncStrip(); disarmRerate(); $('prog').textContent = '';
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; S.gap = null; syncGap(); syncStrip(); disarmRerate(); $('prog').textContent = '';
     }
 
     async function pollStatus() {
       const s = await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json();
       if (s.state === 'failed') { act('Failed: ' + s.why); return; }
       if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
+      S.gap = s.gap || null;
+      // Gap pairs wait for the frame scores of the burst (a few seconds); a burst without scores is rated the classic way
+      if (gapPref && S.gap && S.gap.state === 'scoring') { act('Scoring the frames: ' + (S.gap.progress || 'queued')); S.poll = setTimeout(pollStatus, 500); return; }
       S.ready = true; S.part = s.part || '';
       $('rer').disabled = false; $('stb').disabled = false;
       act('');
-      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
       showProg(s);
+      if (gapPref && S.gap && S.gap.available && !S.gap.on) {
+        const r = await post('/api/pair/gap', { k: S.k, on: true });
+        if (!r.error) { show(r); return; }
+        act(r.error);
+      }
       next();
     }
 
     function showProg(s) {
+      if (s.gap) S.gap = s.gap;
+      syncGap();
+      if (s.gap && s.gap.on) {
+        const g = s.gap;
+        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} answered` : `gap pairs: ${g.n + 1} of ~${g.est}`) + ` · agree so far ${g.agree}/${g.agree + g.disagree}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+        $('undo').disabled = !s.can_undo;
+        return;
+      }
       $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames - (s.unregistered || 0)}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.gain && s.gain !== 1 ? ` · gain ×${s.gain}` : '') + (s.gate_how === 'forced' ? ' · no detail measured here: forced' : '');
       $('undo').disabled = !s.can_undo;
     }
@@ -543,6 +570,13 @@
           $('cal').hidden = false; $('skipb').hidden = false; $('gob').hidden = false;
           return;
         }
+        if (r.gap && r.gap.on) {
+          const g = r.gap;
+          $('msg').textContent = g.stop === 'agree' ? `Gap pairs finished: ${g.agree} of ${g.agree + g.disagree} answers agree with the model, the last ${g.agree} in a row. Results shows the model's choices. "Rate fully" rates the whole burst the classic way.`
+            : `Gap pairs ended at ${g.n} answers: ${g.agree} of ${g.agree + g.disagree} agree with the model. "Rate fully" rates the whole burst the classic way, Results shows the model's choices.`;
+          showRes(true);
+          return;
+        }
         S.names = true;
         $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence or its judgement budget, or 10 judgements in a row changed no grade.';
         showRes(true);
@@ -550,8 +584,10 @@
         return;
       }
       S.token = r.token; S.busy = true;
-      if (r.top_left > 0) { S.topMsg = true; $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.`; }
-      else if (S.topMsg) { S.topMsg = false; $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.'; }
+      const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
+      if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
+      else if (r.gap && r.gap.on) $('msg').textContent = base + ' Gap pairs: only the pairs the model separates most; its choice shows in Results.';
+      else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
       act('Rendering the pair...');
       const im = $('pair');
       im.onload = () => {
@@ -613,6 +649,28 @@
       return `<div class="band">${mk}<i style="left:${x(r.lo)}px;width:${Math.max(2, x(r.hi) - x(r.lo))}px"></i><em style="left:${x(r.px)}px"></em></div>`;
     }
 
+    // Gap pairs results: the user's agreement with the model, overall, per burst, by |gap| band, and the model's choice of
+    // every answered pair (revealed here; it is hidden while rating)
+    function gapHTML(g) {
+      const o = g.overall;
+      if (!o || !o.answers) return '';
+      const pc = (a, d) => d ? Math.round(100 * a / d) + ' %' : '';
+      const side = c => c === 'L' ? 'left' : c === 'R' ? 'right' : '';
+      let h = `<h3 style="margin:4px 0">Gap pairs: agreement with the model</h3>`;
+      h += `<p>Overall <b>${o.agree} of ${o.decided}</b> decided answers agree (${pc(o.agree, o.decided)}) over ${o.bursts} burst${o.bursts === 1 ? '' : 's'}; ${o.tie} cannot-tell. A cannot-tell is no agreement and no disagreement.</p>`;
+      if (g.bands.length) {
+        h += '<table><tr><th title="The model\'s Fusion logit lead of the sharper frame over the other one, in four bands of equal answer count">|gap| band (logit)</th><th>Agree / decided</th><th></th></tr>';
+        for (const b of g.bands) h += `<tr><td>${b.lo.toFixed(2)} to ${b.hi.toFixed(2)}</td><td>${b.agree} / ${b.decided}</td><td>${pc(b.agree, b.decided)}</td></tr>`;
+        h += '</table>';
+      }
+      h += '<table style="margin-top:8px"><tr><th>Burst</th><th>Answers</th><th>Agree / decided</th><th>Cannot tell</th><th>Per pair: you / model (|gap|)</th></tr>';
+      for (const b of g.bursts) {
+        const ps = b.picks.map(e => `${side(e.pick) || 'cannot tell'} / ${side(e.choice) || '-'} (${e.gap === null ? '-' : e.gap.toFixed(2)})${e.agree === 1 ? ' &#10003;' : e.agree === 0 ? ' &#10007;' : ''}`).join(', ');
+        h += `<tr><td>${esc(b.label)}</td><td>${b.answers}</td><td>${b.agree} / ${b.decided}</td><td>${b.tie}</td><td>${ps}</td></tr>`;
+      }
+      return h + '</table><hr style="border:0;border-top:1px solid var(--line)">';
+    }
+
     async function showRes(force) {
       const box = $('res');
       if (!S.k) return;
@@ -620,8 +678,15 @@
       const names = S.names;  // the file names come only after the burst (S.names is set then) or on request
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
       if (f.error) { act(f.error); return; }
+      const gj = await (await fetch('/api/pair/gapresults')).json();
+      const gh = gapHTML(gj);
+      if (gh && !f.scale.ok) {  // Gap pairs asks too few pairs for the anchors to fix the scale: no fit table yet
+        box.innerHTML = gh + '<p class="dim">The fit table (the blur of every frame in px) needs the anchors: "Rate fully" rates the burst the classic way.</p>';
+        box.hidden = false; fitRes();
+        return;
+      }
       const fx = v => v === null || v === undefined ? '' : v.toFixed(2);
-      let h = `<p class="dim">Total blur diameter of the crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
+      let h = gh + `<p class="dim">Total blur diameter of the crop, sensor px (95 % band; red lines at ${f.limits.join(' / ')} px). Crop: ${esc(PARTS[f.part] || f.part)}. Pipeline ${esc(f.pipeline)}. ${f.scale.ok ? '' : '<b>The anchors do not fix the scale yet: rate more pairs.</b>'}</p>`;
       h += `<p class="dim">The px are the frame's whole blur diameter, read from the anchors: the base crop (the frame the machine reads sharpest) has a blur of its own, fitted for this burst, and each anchor adds a known disc to it. The machine reading is relative to the base crop and negative for a frame sharper than the base.</p>`;
       h += '<table><tr><th>Frame</th><th>Judgements</th><th>px</th><th>95 % band</th><th>Grade probabilities</th><th title="The machine Registered Spectral Ratio reading against the reference crop; negative: sharper than the reference">Machine px</th><th title="Frames you marked as motion blur stay in the fit but are left out of a focus ground truth">Motion</th></tr>';
       for (const r of f.frames) {
@@ -655,7 +720,6 @@
       $('cal').hidden = true;
       const r = await post('/api/pair/rerate', { k: S.k });
       if (r.error) { S.busy = false; act(r.error); return; }
-      $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes. M then 1 or 2 marks a frame as motion blur.';
       show(r);
     }
 
@@ -751,6 +815,30 @@
       if (what === 'go') $('msg').textContent = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       show(r);
     }
+    // the Gap pairs toggle (G): turns Gap pairs on or off for the open burst and for the bursts opened later
+    async function toggleGap() {
+      gapPref = !gapPref;
+      localStorage.setItem('pair.gap', gapPref ? '1' : '0');
+      syncGap();
+      if (!S.ready || S.busy) return;
+      S.busy = true;
+      const r = await post('/api/pair/gap', { k: S.k, on: gapPref });
+      S.busy = false;
+      if (r.error) { act(gapPref ? 'Gap pairs needs the frame scores of the burst and no classic judgement yet.' : r.error); return; }
+      S.done = false;
+      show(r);
+    }
+    async function rateFully() {
+      if (!S.ready || S.busy) return;
+      S.busy = true;
+      const r = await post('/api/pair/gap', { k: S.k, on: false });
+      S.busy = false;
+      if (r.error) { act(r.error); return; }
+      S.done = false;
+      show(r);
+    }
+    $('gapb').onclick = toggleGap;
+    $('fullb').onclick = rateFully;
     $('skipb').onclick = () => calAct('skip');
     $('gob').onclick = () => calAct('go');
     $('open').onclick = open;
@@ -762,7 +850,7 @@
     $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
     $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
     $('zoom').oninput = () => setZoom(parseFloat($('zoom').value));
-    applyZoom();
+    applyZoom(); syncGap();
     $('ml').onclick = () => motion('L');
     $('mr').onclick = () => motion('R');
     $('bl').onclick = () => pick('L');
@@ -786,6 +874,7 @@
       else if (k === 's' || k === 'S') showStrip(false);
       else if (k === 'n' || k === 'N') $('nmb').click();
       else if (k === 'e' || k === 'E') $('csv').click();
+      else if (k === 'g' || k === 'G') toggleGap();
       else if (k === 'b' || k === 'B') nextBurst();
       else return;
       e.preventDefault();

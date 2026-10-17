@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Check of Gap Pairs (field/pairs.py: Burst.gap_next, gap_stop, gap_known, Manager.set_gap, pick, undo, gap_results),
+numpy only, no raw file needed.
+
+usage: python3 tools/check_gappairs.py
+
+A synthetic 12-frame burst with given model logits and a scripted rater, a Manager on a scratch folder, the renders
+replaced by empty PNGs. Checked: the first three pairs are best-worst, best-median, median-worst by the model's order; a
+rater who agrees with the model every time stops after 3 answers (GAP_RUN) with the stop 'agree'; a rater who disagrees
+goes on to GAP_CAP and stops with 'cap'; no pair that an earlier strict answer implies is asked again, and a
+cannot-tell breaks the chain; every answer is a normal row of picks.csv with the Gap Pairs columns; an undo takes the
+last answer back and shows that pair again; replaying picks.csv restores the answers; gap_results counts agreement per
+burst and by gap band. Exit status 1 on a failure.
+"""
+
+import os
+import sys
+import tempfile
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from field import pairs  # noqa: E402
+
+FAIL = []
+
+
+def check(ok, what):
+    print(('ok   ' if ok else 'FAIL ') + what)
+    if not ok:
+        FAIL.append(what)
+
+
+pairs.Manager._timed_render = staticmethod(lambda b, i, j, rep: (b'', 0.0))  # no picture is needed
+
+
+def make(m, key, logits, n_frames=12):
+    """a ready burst of n_frames with the model's logits (None: no reading), registered in the manager"""
+    b = pairs.Burst(key, key, [f'f{i:02d}.CR3' for i in range(n_frames)])
+    b.ok = [True] * n_frames
+    b.mach = [None] * n_frames
+    b.reg = [(0, 0)] * (n_frames + len(b.ladder))
+    b.items = list(b.names) + [f'anchor:{d:g}' for d in b.ladder]
+    b.crop, b.part = '0,0,480', 'head'
+    b.scores = dict(frames=[dict(logit_crop=v) for v in logits], af_box=[None] * n_frames, ms=1)
+    b.score_state = 'ready'
+    b.state = 'ready'
+    m.bursts[key] = b
+    m.by_sid[b.sid] = b
+    return b
+
+
+def answer(m, b, how):
+    """pick on the pending pair: how 'agree' (the model's side), 'dis' (the other side), 'tie' -> (i, j) asked"""
+    p = b.pending
+    i, j = p['i'], p['j']
+    g = p['gap']
+    ms = 'L' if g['la'] > g['lb'] else 'R'
+    side = {'agree': ms, 'dis': 'R' if ms == 'L' else 'L', 'tie': 'T'}[how]
+    r = m.pick(b.sid, p['token'], side)
+    assert 'error' not in r, r
+    return i, j
+
+
+def main():
+    rng = np.random.default_rng(3)
+    logits = list(rng.permutation(np.linspace(-6, 6, 12)))
+    with tempfile.TemporaryDirectory() as d:
+        m = pairs.Manager(d)
+        # an agreeing rater
+        b = make(m, 'agree', logits)
+        r = m.set_gap(b.sid, True)
+        check('error' not in r and b.gap_on, 'set_gap on with scores ready')
+        order = sorted(range(12), key=lambda k: -logits[k])
+        asked = []
+        while b.pending is not None:
+            i, j = answer(m, b, 'agree')
+            asked.append((min(i, j), max(i, j)))
+        want = [(order[0], order[-1]), (order[0], order[6]), (order[6], order[-1])]
+        want = [(min(x), max(x)) for x in want]
+        check(asked == want, f'agreeing rater: best-worst, best-median, median-worst ({asked})')
+        check(b.gap_stop() == 'agree' and b.gap_stats()[:3] == (3, 3, 0), 'agreeing rater stops after 3, stop agree')
+        rows = [r for r in m._read() if r['burst'] == 'agree']
+        check(
+            len(rows) == 3
+            and all(r['mode'] == 'gap' and r['agree'] == '1' and r['pipeline'] == pairs.VERSION for r in rows),
+            'three rows with mode gap and agree 1',
+        )
+        r0 = rows[0]
+        check(
+            float(r0['gap']) > 0 and r0['logit_a'] != '' and r0['logit_b'] != '' and r0['model_choice'] in ('L', 'R'),
+            'row has logit_a, logit_b, gap, model_choice',
+        )
+        check(m.status(b.sid)['done'] is True, 'status done after the stop')
+        # undo, then the same pair again and the burst not finished
+        u = m.undo(b.sid)
+        check('error' not in u and b.pending is not None and b.gap_stats()[0] == 2, 'undo shows the last pair again')
+        again = (min(b.pending['i'], b.pending['j']), max(b.pending['i'], b.pending['j']))
+        check(again == asked[-1], 'the undone pair is the one asked')
+        answer(m, b, 'agree')
+        check(b.pending is None, 'answered again: done')
+        # a disagreeing rater
+        b2 = make(m, 'dis', logits)
+        m.set_gap(b2.sid, True)
+        asked2 = []
+        while b2.pending is not None:
+            i, j = answer(m, b2, 'dis')
+            asked2.append((min(i, j), max(i, j)))
+        check(
+            b2.gap_stop() == 'cap' and len(asked2) == pairs.GAP_CAP,
+            f'disagreeing rater goes to the cap ({len(asked2)})',
+        )
+        clean = True
+        tmp = make(m, 'tmp', logits)
+        for n, (i, j) in enumerate(asked2):
+            tmp.comps = b2.comps[:n]  # the answers before the pair n
+            k = tmp.gap_known()
+            clean &= not k[i, j] and not k[j, i]
+        check(clean, 'no pair asked that an earlier strict answer implied')
+        # cannot-tell breaks the chain: three ties, no pair is implied, every pair asked is new
+        b3 = make(m, 'tie', logits)
+        m.set_gap(b3.sid, True)
+        asked3 = []
+        while b3.pending is not None:
+            i, j = answer(m, b3, 'tie')
+            asked3.append((min(i, j), max(i, j)))
+        check(
+            len(set(asked3)) == len(asked3) == pairs.GAP_CAP, f'cannot-tell: {len(asked3)} different pairs to the cap'
+        )
+        check(not b3.gap_known().any(), 'cannot-tell gives no implied pair')
+        check(b3.gap_stats()[3] == pairs.GAP_CAP, 'cannot-tell counted as ties')
+        # transitivity unit: A>B, B>C implies A>C
+        b4 = make(m, 'trans', logits)
+        b4.comps = [(0, 1, 1.0, 0), (1, 2, 1.0, 1)]
+        k = b4.gap_known()
+        check(k[0, 2] and not k[2, 0], 'transitive closure A>B, B>C gives A>C')
+        b4.comps = [(0, 1, 1.0, 0), (1, 2, 0.5, 1)]
+        check(not b4.gap_known()[0, 2], 'a tie breaks the chain')
+        # gap off: classic flow resumes, the answers stay as comps
+        r = m.set_gap(b2.sid, False)
+        check(
+            not b2.gap_on and len(b2.comps) == pairs.GAP_CAP and b2.pending is not None,
+            'rate fully: classic pairs follow, answers kept',
+        )
+        m.pick(b2.sid, b2.pending['token'], 'L')
+        check(not b2.gap_ready(), 'after a classic pick gap is not offered again')
+        # replay
+        m2 = pairs.Manager(d)
+        c = pairs.Burst('agree', 'agree', [f'f{i:02d}.CR3' for i in range(12)])
+        c.items = list(c.names) + [f'anchor:{d:g}' for d in c.ladder]
+        c.crop, c.part = '0,0,480', 'head'
+        m2._replay(c)
+        check(c.gaplog and len(c.gaplog) == 3 and c.gap_stats()[:3] == (3, 3, 0), 'replay restores the gap answers')
+        # results
+        res = m2.gap_results({'agree': 'A', 'dis': 'D', 'tie': 'T'})
+        o = res['overall']
+        check(
+            o['bursts'] == 3 and o['answers'] == 3 + 6 + 6 and o['agree'] == 3 and o['tie'] == 6, f'results overall {o}'
+        )
+        check(sum(b['decided'] for b in res['bands']) == o['decided'], 'bands cover the decided answers')
+        check(res['bursts'][0]['label'] == 'A', 'burst labels')
+    print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
+    return 1 if FAIL else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1959,7 +1959,7 @@ def measure(path, jpg, row, box, row_out=None):
     Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Detail, RAW Edge Width), the box-only p
     of the box the score reads (cppmodel.scoring_box) and the merged P(sharp) with its level (field/merged.py). row: the
     frame's stored row (iso, Model). Display only: nothing is stored.
-    -> dict(box, lib_p, lib_level, p, level, model, fa_sn (JPEG noise), rb_sn (RAW noise), raw_gate, raw_why, blur, ms) or dict(box, error). blur: the Blur
+    -> dict(box, lib_p, lib_level, p, level, model, logit (the Fusion logit, None when the frame has no RAW reading; a frame with no level gets the burst ranking's indicative one), fa_sn (JPEG noise), rb_sn (RAW noise), raw_gate, raw_why, blur, ms) or dict(box, error). blur: the Blur
     Meter of the box (blurmeter.row_cols: blur_px, blur_dir, blur_lvl, ..., rated on the crop the sharpness decodes; None
     when it failed), so the page's motion-blur row reads the zone the focus measure rates. row_out: a dict, or None; a dict is
     filled with the measured row's own columns (the library's box features, the RAW readings and the frame's noise line: what
@@ -2059,17 +2059,29 @@ def measure(path, jpg, row, box, row_out=None):
         x_E=num(r.get('raw_ew_x')),
         blur=blur,
     )
+    out['logit'] = (
+        None  # the Fusion logit; the indicative one (rank_inputs, the burst ranking's input) for a frame with no level
+    )
     if num(lp) is None:
         out.update(p=None, level='nodata', model=None, why=why)
     elif merged.no_edge(feats):  # no edge tile: no p, the noedge / overnoise level (No-Edge Rule, Noise Ceiling)
         out.update(p=None, level=merged.noedge_level(dict(rb_sn=sn)), model=None, why=why)
     else:
         ex = merged.explain(feats)
-        out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'])
+        out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'], logit=num(ex['logit']))
         if ex['model'] == 'J5':
             out['why'] = merged.why_j5(feats, rawf, why)
         elif why:
             out['why'] = why
+    if (
+        out['logit'] is None
+    ):  # no level: the burst ranking's inputs (missing ones at the medians), when the frame has a RAW noise reading
+        try:
+            rk = rawgate.rank_inputs(r)
+            if rk:
+                out['logit'] = num(merged.explain(rk)['logit'])
+        except Exception:  # an indicative number only
+            pass
     out['ms'] = dict(decode=1e3 * (t1 - t0), blur=1e3 * (t1b - t1), measure=1e3 * (t2 - t1b), raw=1e3 * (t3 - t2))
     return out
 

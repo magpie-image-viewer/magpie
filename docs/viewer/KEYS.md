@@ -129,7 +129,8 @@ Opened from Settings, Experimental, *Pair Rating · page*.
 | M, then 1 or 2 (or the arrows) | Mark the left or right frame of the pair as motion blur; the same again takes the mark off. No judgement is stored; M or Esc cancels. |
 | + , - | Zoom both crops in or out (1x to 3x, steps of 0.25; the *Zoom* slider in the top bar does the same). |
 | S | Show or hide the strip of the burst's frames (sharpest in the middle, with the fit and algorithm bars). |
-| R | Show or hide the fit table. |
+| G | Gap pairs on or off (default on): rate a burst with only the 4 to 6 pairs the model separates most. The *Rate fully* button (no hotkey) leaves it for the open burst. |
+| R | Show or hide the fit table (with Gap pairs, the agreement with the model). |
 | N | Show or hide the file names in the fit table. |
 | E | Download the fit as CSV. |
 | B | Open the next burst of the set that has no judgement yet and is not marked not ratable. |
