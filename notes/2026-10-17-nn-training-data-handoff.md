@@ -38,6 +38,11 @@ folders `100EOSR5` and `101EOSR5`). Marks: **human** (the owner's own judgement)
   be redone in the new 6-answer gap mode (section 4).
 - **Update, later on 2026-10-17:** the owner restarted the 37 early gap bursts in the 6-answer mode. One `rerate` row per
   burst was appended, so their old rows are superseded; the file before the reset is `picks.csv.bak-before-bulk-rerate`.
+- **Quality of the 6-answer rerate (measured on the rows after the rerate, gap-mode judgements, undo applied):** 212
+  rows over 38 bursts (34 with all 6 answers), 3 cannot-tell; 32 review rows (30 accepted). Band Ladder agrees with
+  the owner on 187/209 decided rows: range pairs 102/108, sharp pairs 84/100. The sharp pairs (close frames near the
+  keeper) are the informative rows for fine ranking; the early 3-answer mode had none. Test-retest: where the rerate asked
+  a pair the owner had already judged before the reset, the answer was the same 108 times of 110.
 - **Excluded by the owner:** items 36-40 (b557, b558, b560, b576, b586) were skipped because "two subjects in focus at
   different distances", so the frames have no single sharpness order. Their few partial rows (9, 6, 0, 3 and 4 judgements,
   with no review row) were made before the skip. Drop these bursts from training and evaluation.
