@@ -59,7 +59,7 @@ page) it binds to 127.0.0.1 unless --host says otherwise.
 
 import argparse, base64, copy, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
-from concurrent.futures import CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import BrokenExecutor, CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import re, shutil, subprocess, zlib
@@ -109,6 +109,7 @@ from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
 from field import fusion_user, merged, regdetail  # noqa: E402
 from field import debugpack  # noqa: E402
+from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import pairs  # noqa: E402
@@ -3203,6 +3204,35 @@ MARKS_LOCK = threading.Lock()  # marks.json: the user's picks, rejects and heroe
 SUBJ_LEVELS = ('sharp', 'likely', 'unsure')  # the Subject Score levels that replace the box level
 # threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
 TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
+# frames measured at once when the analysis pool does the CPU work (the threads then mostly wait for the workers): of 4, 8 and 12
+# on a 16-thread host, 8 gave the shortest track with a fast tracker (4 gave no gain over the threads: too few jobs in flight)
+TRACK_POOL_FRAMES = max(TRACK_MEASURE_JOBS, min(8, cpus.usable()))
+TRACK_POOL_OFF_S = 60.0  # s the burst tracker leaves the analysis pool alone after a pool failure
+_track_pool_off = [0.0]  # time.monotonic() until which track_pool() gives None
+
+
+def track_pool():
+    """the analysis pool (the Store's worker processes) for the burst tracker's CPU work (trackjob), or None: threads then
+    do it. None while a failure of the pool is recent (track_pool_failed), when the viewer is shutting down, and
+    with MAGPIE_TRACK_POOL=0"""
+    st = STORE
+    if st is None or st.closing or time.monotonic() < _track_pool_off[0]:
+        return None
+    if os.environ.get('MAGPIE_TRACK_POOL', '1').strip().lower() in ('0', 'off', 'no', 'false'):
+        return None
+    try:
+        return st._box_pool()
+    except Exception:
+        return None
+
+
+def track_pool_failed(e):
+    """a worker job failed with e: when the pool itself is the cause (a worker died, the pool was shut down), leave the pool
+    alone for TRACK_POOL_OFF_S seconds; the viewer makes a new pool by itself when it next needs one"""
+    if isinstance(e, (BrokenExecutor, CancelledError)) or 'shutdown' in str(e):
+        _track_pool_off[0] = time.monotonic() + TRACK_POOL_OFF_S
+
+
 MOTION_DECODE_JOBS = max(1, min(4, cpus.usable() // 2))  # threads decoding a Pan Diff window's frames
 TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
 RAWFEAT = libview.Cache(64)  # the merged score's RAW features of the last frames (dict, or dict(error=why))
@@ -4207,6 +4237,25 @@ def anchor_of(fr, box):
     return tuple(box), af is not None
 
 
+def track_detect(jpg, W, H, box, cls=None, anchor=None):
+    """the detector half of track_subject: the network's mask on a tight crop around box (subject.segment_box) and the Part Stage
+    on it. -> (seg, pinfo): seg None when no mask is found; pinfo None without the Part Stage (parts.ENABLED and a class), else
+    dict(brief, part) as trackjob.subject_cpu reads it. Everything that needs the detector session runs here, in the
+    viewer process"""
+    seg = None
+    if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
+        seg = subject.segment_box(jpg, box, W, H, cls, anchor=anchor[0] if anchor else None)
+    if seg is None or seg.get('mask') is None:
+        return None, None
+    pinfo = None
+    if parts.ENABLED and seg.get('cls') is not None:
+        # Part Stage: the Fusion zone is the eye, else the head, else the upper body when found; else the zone above
+        pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor and anchor[1] else None)
+        zs = parts.zones(pr)
+        pinfo = dict(brief=parts.brief(pr), part=zs[0] if zs else None)
+    return seg, pinfo
+
+
 def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
@@ -4217,34 +4266,15 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
     anchor: (anchor box, single) of anchor_of, or None; Anchor Zone: with single True the zone (the reply's zone)
     is the sharpest one that overlaps the anchor box (subject_cpu.anchor_zone), else the sharpest of all.
     frame_row: the frame's row, whose aperture and sensor columns (diffraction.INPUTS) give the Subject Score
-    its Diffraction Correction (None: not corrected)"""
-    seg = None
-    if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
-        seg = subject.segment_box(jpg, box, W, H, cls, anchor=anchor[0] if anchor else None)
-    if seg is None or seg.get('mask') is None:
+    its Diffraction Correction (None: not corrected). The detector half is track_detect, the rest is
+    trackjob.subject_cpu (which a pool worker can run)"""
+    seg, pinfo = track_detect(jpg, W, H, box, cls, anchor)
+    if seg is None:
         return dict(src='box')
-    src = 'mask'
-    cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
     ins = {k: frame_row.get(k) for k in diffraction.INPUTS} if frame_row else {}
-    p, level = cppmodel.classify_subject(dict(cols, **ins), 'yolo')
-    keep = dict(
-        mask=cols['masks']['yolo'],
-        sbox=list(seg['box']),
-        conf=seg['conf'],
-        cls=seg.get('cls'),
-        zone=cols.get('fa_sm_zone') or '',
+    return trackjob.subject_cpu(
+        jpg, box, seg, W, H, iso, anchor[0] if anchor and anchor[1] else None, ins, pinfo, SUBJ_LEVELS
     )
-    if parts.ENABLED and seg.get('cls') is not None:
-        # Part Stage: the Fusion zone is the eye, else the head, else the upper body when found; else the zone above
-        pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor and anchor[1] else None)
-        zs = parts.zones(pr)
-        keep['parts'] = parts.brief(pr)
-        if zs:
-            keep['part'], z = zs[0]
-            keep['zone'] = ','.join(str(v) for v in z)
-    if level not in SUBJ_LEVELS:
-        return dict(src='box', why=level, **keep)
-    return dict(src=src, p=p, level=level, **keep)
 
 
 def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
@@ -4284,8 +4314,53 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         except Exception as e:
             return dict(src='box', why=f'{type(e).__name__}: {e}')
 
+    def meas_pool(pool, i, box_i, cls_):
+        """meas on the analysis pool's worker processes: the viewer's thread reads the JPEG and runs the detector (the
+        mask and the Part Stage, one session in this process); the box measurement and the subject's CPU half (Subject
+        mode features, Subject Score, Subject Fusion) run in workers, off the GIL. -> the frame's measurement. Any
+        failure of the pool (a worker died, the pool was shut down) raises: the caller measures the frame in threads"""
+        fr = fmap.get(names[i]) or {}
+        jpg, W, H = read(i)
+        flags = trackjob.job_flags()
+        fm = pool.submit(trackjob.measure_box, paths[i], jpg, fr, box_i, flags)  # next to the detector
+        fs = None
+        if nn:
+            iso = float(fr.get('iso') or math.nan)
+            anchor = anchor_of(fr, box_i)
+            seg, pinfo = track_detect(jpg, W, H, box_i, cls_, anchor)
+            if seg is not None:
+                ins = {k: fr.get(k) for k in diffraction.INPUTS}
+                fs = pool.submit(
+                    trackjob.subject_job,
+                    paths[i],
+                    jpg,
+                    fr,
+                    box_i,
+                    seg,
+                    W,
+                    H,
+                    iso,
+                    anchor[0] if anchor and anchor[1] else None,
+                    ins,
+                    pinfo,
+                    SUBJ_LEVELS,
+                    flags,
+                )
+        m, br = fm.result()
+        if nn and 'error' not in m:
+            m['subj'] = fs.result() if fs is not None else dict(src='box')
+        if br and 'error' not in m:
+            m['box_row'] = track.json_row(br)
+        return m
+
     def meas(i, box_i, cls_):  # frame i's measurement on box_i; errors become the frame's error
         fr = fmap.get(names[i]) or {}
+        pool = track_pool()
+        if pool is not None:
+            try:
+                return meas_pool(pool, i, box_i, cls_)
+            except Exception as e:  # not the frame's own error: the same frame is measured in threads below
+                track_pool_failed(e)
         try:
             jpg, W, H = read(i)
             br = {}  # Target ROI: every tracked frame preserves its measured box_row
@@ -4302,19 +4377,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             if nn and 'error' not in m:
                 m['subj'] = sj
                 if sj.get('src') == 'mask':
-                    # Subject Fusion: the Fusion Score on the Subject-mode zone is the frame's P(sharp); the
-                    # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
-                    try:
-                        sj['fusion'] = track.measure_zone(paths[i], jpg, fr, sj.get('zone'))
-                        if sj.get('part'):
-                            sj['fusion']['part'] = sj['part']
-                    except Exception as e:
-                        sj['fusion'] = dict(
-                            fa_sm_zone=sj.get('zone') or '',
-                            fa_sm_mg_p=None,
-                            fa_sm_mg_model=None,
-                            fa_sm_mg_why=f'{type(e).__name__}: {e}',
-                        )
+                    trackjob.subject_fusion(
+                        paths[i], jpg, fr, sj
+                    )  # Subject Fusion (the Subject Score stands where the zone gives no p)
             if br and 'error' not in m:
                 m['box_row'] = track.json_row(br)
             return m
@@ -4333,7 +4398,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     # The results are the same as measuring after the track: only the measurements overlap the tracker's work.
     # The measurements slow the tracker (it takes about 4 s longer) but the whole request is faster, and fewer
     # speculative threads gave less overlap and a slower request.
-    ex = ThreadPoolExecutor(TRACK_MEASURE_JOBS, thread_name_prefix='track-measure')
+    ex = ThreadPoolExecutor(
+        TRACK_POOL_FRAMES if track_pool() is not None else TRACK_MEASURE_JOBS, thread_name_prefix='track-measure'
+    )
     spec = {}  # frame -> (FRAME_MEAS key, future) of the measurements started during the track
     guess = []  # [the expected final class]; empty until known
     waiting = []  # (frame, box) of rows placed before the class is known
