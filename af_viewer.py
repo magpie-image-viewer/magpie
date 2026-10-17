@@ -3158,6 +3158,9 @@ MARKS_LOCK = threading.Lock()  # marks.json: the user's picks, rejects and heroe
 SUBJ_LEVELS = ('sharp', 'likely', 'unsure')  # the Subject Score levels that replace the box level
 # threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
 TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
+# frames measured at once when the analysis pool does the CPU work (the threads then mostly wait for the workers): of 4, 8 and 12
+# on a 16-thread host, 8 gave the shortest track with a fast tracker (4 gave no gain over the threads: too few jobs in flight)
+TRACK_POOL_FRAMES = max(TRACK_MEASURE_JOBS, min(8, cpus.usable()))
 TRACK_POOL_OFF_S = 60.0  # s the burst tracker leaves the analysis pool alone after a pool failure
 _track_pool_off = [0.0]  # time.monotonic() until which track_pool() gives None
 
@@ -4349,7 +4352,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     # The results are the same as measuring after the track: only the measurements overlap the tracker's work.
     # The measurements slow the tracker (it takes about 4 s longer) but the whole request is faster, and fewer
     # speculative threads gave less overlap and a slower request.
-    ex = ThreadPoolExecutor(TRACK_MEASURE_JOBS, thread_name_prefix='track-measure')
+    ex = ThreadPoolExecutor(
+        TRACK_POOL_FRAMES if track_pool() is not None else TRACK_MEASURE_JOBS, thread_name_prefix='track-measure'
+    )
     spec = {}  # frame -> (FRAME_MEAS key, future) of the measurements started during the track
     guess = []  # [the expected final class]; empty until known
     waiting = []  # (frame, box) of rows placed before the class is known
