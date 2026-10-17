@@ -591,6 +591,129 @@
       }
     }
 
+    /* in-place waiting marks, from the same jobs as the activity area (act.draw -> spinUpdate): a spinner over the image while
+       the shown frame waits for something, a spinner and a progress line on the burst strip, a small spinner in a panel
+       whose reading is computing. All are absolute or inline-sized, so none moves the layout; none takes the pointer. */
+    .ispin {
+      display: inline-block;
+      flex: none;
+      width: 12px;
+      height: 12px;
+      vertical-align: -2px;
+      border-radius: 50%;
+      border: 2px solid var(--edge);
+      border-top-color: var(--sel);
+      animation: tkspin .8s linear infinite;
+    }
+
+    #vspin {
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      margin-left: -15px;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: var(--panel);
+      border: 1px solid var(--dim);
+      opacity: 0;
+      transition: opacity .15s;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    #vspin.on {
+      opacity: .92;
+    }
+
+    #vspin .ispin,
+    #sspin .ispin {
+      border-color: var(--dim);
+      border-top-color: var(--sel);
+    }
+
+    #vspin .ispin {
+      width: 16px;
+      height: 16px;
+    }
+
+    #sspin {
+      position: absolute;
+      left: 10px;
+      top: 8px;
+      width: 26px;
+      height: 26px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    #sspin.on {
+      display: flex;
+    }
+
+    #sbar {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 3px;
+      width: 0;
+      background: var(--sel);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: width .3s, opacity .15s;
+    }
+
+    #sbar.on {
+      opacity: 1;
+    }
+
+    #sbar.ind {
+      width: 30%;
+      animation: sbarind 1.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes sbarind {
+      from {
+        left: 0;
+      }
+
+      to {
+        left: 70%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      .ispin,
+      #vspin .ispin,
+      #sspin .ispin {
+        animation: none;
+        border-top-color: var(--dim);
+        border-left-color: var(--sel);
+      }
+
+      #sbar.ind {
+        animation: none;
+        left: 0;
+        width: 100%;
+        opacity: .5;
+      }
+
+      #vspin {
+        transition: none;
+      }
+    }
+
     html:not(.inview) .vonly {
       display: none !important;
     }
@@ -5539,6 +5662,7 @@
         <div id="rawbadge" class="exif"></div>
       </div>
       <div id="rgov"></div>
+      <div id="vspin" aria-hidden="true"><span class="ispin"></span></div>
       <canvas id="ccanvas"></canvas>
       <div id="cmpbar" title="Drag to move the divider"></div>
       <div id="cmpact"></div>
@@ -5669,6 +5793,8 @@
     <div id="afpanel"></div>
     <div id="strip">
       <div id="strack"></div>
+      <div id="sbar" aria-hidden="true"></div>
+      <div id="sspin" aria-hidden="true"><span class="ispin"></span></div>
     </div>
     <div id="ticks"></div>
     <div id="dock"></div>
@@ -6528,8 +6654,34 @@
         const tip = js.length ? js.map(txt).join('\n') + (this.idle.tip ? '\n\n' + this.idle.tip : '') : (this.idle.tip || 'Nothing is running.');
         el.dataset.tip = tip;
         if (tip !== this.lastTip) { this.lastTip = tip; if (TIP.tgt === el) tipShow(el); }
+        spinUpdate(js, now);
       },
     };
+    // The in-place marks follow the same jobs. The image spinner waits for a job that has run SPIN_MS (a fast frame switch
+    // never flashes it; the 'view' job is itself set only after that delay); the strip mark and its progress line show for the
+    // burst-wide jobs; both only in the image view.
+    const SPIN_MS = 150;
+    const SPIN_VIEW = new Set(['view', 'cmp', 'tk-cand', 'tk-seed', 'tk-track', 'fmap', 'defocus', 'subject', 'libview', 'lvmaps', 'bscale']);   // the waits of the shown frame
+    const SPIN_STRIP = new Set(['autoseed', 'tk-track', 'tk-seed', 'rgd', 'regfollow', 'motion', 'motion-anchor', 'pass1', 'rebox']);   // the burst-wide waits
+    let spinT = 0;
+    function spinUpdate(js, now) {
+      const inView = typeof S !== 'undefined' && S.mode === 'view';
+      const old = j => j.id === 'view' || now - j.t0 >= SPIN_MS;
+      const v = inView && js.some(j => SPIN_VIEW.has(j.id) && old(j));
+      const sj = inView ? js.filter(j => SPIN_STRIP.has(j.id)) : [], st = sj.some(old);
+      const q = (id, on) => { const e = document.getElementById(id); if (e) e.classList.toggle('on', on); return e; };
+      q('vspin', v); q('sspin', st);
+      const bar = q('sbar', st);
+      if (bar) {
+        const d = sj.find(j => j.frac != null);
+        bar.classList.toggle('ind', st && !d);
+        bar.style.width = st && d ? (100 * Math.max(0, Math.min(1, d.frac))) + '%' : '';
+      }
+      // a job younger than SPIN_MS: draw again when it comes of age
+      const young = js.filter(j => (SPIN_VIEW.has(j.id) || SPIN_STRIP.has(j.id)) && !old(j));
+      clearTimeout(spinT);
+      if (inView && young.length) spinT = setTimeout(() => act.draw(), SPIN_MS - Math.min(...young.map(j => now - j.t0)) + 5);
+    }
     // Burst Registration (pass 2): waiting (the box passes still run) or running, once the folder is done
     const rgdBusy = st => st.state === 'done' && !!st.rgd && (st.rgd.state === 'waiting' || st.rgd.state === 'running');
     const busy = st => st.state === 'running' || reboxing(st) || rgdBusy(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
@@ -7791,7 +7943,7 @@
       if (!['sharp', 'likely', 'unsure', 'wrongpart'].includes(v)) return '';
       const e = evEnsure(fr);
       const sw = '<div class="evsw">' + ['cards', 'rows'].map(m => `<button type="button" data-evm="${m}" class="${EV.mode === m ? 'on' : ''}" title="Show the evidence behind the level as ${m}. No hotkey">${m === 'cards' ? 'Cards' : 'Rows'}</button>`).join('') + '</div>';
-      if (!e) return `<div class="ev">${sw}<div class="note">loading the evidence…</div></div>`;
+      if (!e) return `<div class="ev">${sw}<div class="note"><span class="ispin" role="img" aria-label="loading"></span></div></div>`;
       if (e.d.error || e.d.unavailable) return `<div class="ev">${sw}<div class="note">${esc(e.d.error || 'Evidence: ' + e.d.unavailable)}</div></div>`;
       if (EV.mode === 'rows') {
         const rows = (e.d.rows || []).filter(r => r.group === 'term' || r.group === 'rule');
@@ -11434,7 +11586,7 @@
     }
     function fwBody() {
       const d = FW.d;
-      if (!d) return '<div class="dim">loading…</div>';
+      if (!d) return '<div class="dim"><span class="ispin" role="img" aria-label="loading"></span></div>';
       const fr = curFrame(), cur = fwBand(fr);
       FW.cur = fr?.mg_model === 'main' ? cur : -1;
       const rows = d.inputs.map(r => `<tr title="${esc(r.inputs.join(' + '))}: weight at the band's noise = w + w' × Ln, in the units of the fitted model (${r.group === 'edges' ? 'Edges' : 'Detail'} group)"><td>${esc(r.label)}</td>` +
@@ -11953,7 +12105,7 @@
     const lrSelRow = () => lvShown() ? lrRows().find(r => r.id === LR.sel) || null : null;
     function lrPanel() {
       const d = LR.d;
-      if (!d || LR.path !== bsPath()) return '<div class="alr"><div class="dim">loading the algorithms…</div></div>';
+      if (!d || LR.path !== bsPath()) return '<div class="alr"><div class="dim"><span class="ispin" role="img" aria-label="loading"></span></div></div>';
       if (d.error || d.unavailable) return `<div class="alr"><div class="dim">${esc(d.error || 'Algorithms: ' + d.unavailable)}</div></div>`;
       const blind = !scoresOn(), rows = d.rows || [];
       const terms = rows.filter(r => r.group === 'term'), rules = rows.filter(r => r.group === 'rule'), maps = rows.filter(r => r.group === 'map');
