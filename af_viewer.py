@@ -476,6 +476,7 @@ MARKS_PATH = os.path.join(CACHE_DIR, 'marks.json')  # the user's picks, rejects 
 SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change (at most)
 SCORE_FIRST = 0.3  # s: the least gap between two re-scorings; while a folder loads the gap is 3 x the last scoring time
 SAVE_EVERY = 60.0  # s between cache saves during a long box-only pass
+DET_WARM_WAIT = 600.0  # s the detector warm-up waits for the analysis to end before it gives up (_det_warm)
 
 # rating scale v2: what the blur-scale panel showed with each rating (field/blurscale.py snapshot), appended
 # after the older columns so an existing ratings file only gets a longer header line
@@ -2040,6 +2041,7 @@ class Store:
         self.box = box or boxbackend.require()  # the box backend (boxbackend.resolve's dict)
         self.refreshing = set()  # sigs being re-analysed with the active box backend
         self.closing = False  # set at exit
+        self.det_warmed = False  # the detector warm-up has started (_det_warm), at most once
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
@@ -2608,6 +2610,50 @@ class Store:
         except Exception:
             traceback.print_exc()
             st['rgd']['state'] = 'error'  # the page stops waiting for it
+        self._det_warm()
+
+    def _analysis_idle(self):
+        """no folder is in its first pass, a box pass or the Burst Registration pass"""
+        with self.lock:
+            sts = list(self.folders.values())
+        return all(
+            st['state'] != 'running'
+            and (st.get('box') or {}).get('state') != 'running'
+            and (st.get('rgd') or {}).get('state') not in ('waiting', 'running')
+            for st in sts
+        )
+
+    def _det_warm(self):
+        """once per process, after a folder's analysis is done: open the subject detector in a background thread (the
+        child process, the model, the first inference), so that the first subject selection does not wait for it. Not
+        when the networks are off or missing, or MAGPIE_DET_WARM=0. It waits until no analysis runs; it never blocks
+        a request, and its output is dropped (subject.warm)"""
+        if os.environ.get('MAGPIE_DET_WARM', '1') == '0' or self.closing or self.nn_hide or self.nn_loaded():
+            return
+        with self.lock:
+            if self.det_warmed:
+                return
+            self.det_warmed = True
+
+        def run():
+            t_end = time.time() + DET_WARM_WAIT
+            while not self._analysis_idle():
+                if self.closing or time.time() > t_end:
+                    self.det_warmed = False  # the next finished folder tries again
+                    return
+                time.sleep(0.5)
+            if self.closing or self.nn_hide or self.nn_loaded():
+                return
+            t0 = time.time()
+            try:
+                ok = subject.warm()
+            except Exception as e:
+                print(f'subject networks: warm-up failed ({type(e).__name__}: {e})', file=sys.stderr)
+                return
+            if ok:
+                print(f'subject networks: warmed up ({time.time() - t0:.1f} s)', file=sys.stderr)
+
+        threading.Thread(target=run, daemon=True, name='det-warm').start()
 
     # ---- pass 2: Burst Registration (field/regdetail.py), after the first pass and the box passes ----
     def _rgd_cache(self, d):

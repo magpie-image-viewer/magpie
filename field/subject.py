@@ -499,6 +499,21 @@ def prepare_parallel():
     threading.Thread(target=_bg_open, args=(_sess,), daemon=True, name='det-session-2').start()
 
 
+def warm():
+    """open the process's detector session and run one throwaway inference on a blank frame, so that the first real
+    call does not pay the start (the child process of a GPU session, the model load, the Vulkan pipeline build).
+    The input goes to the session directly, not through detect() or _run_region(), so the output is dropped and
+    nothing enters _region_memo. -> True when a session is open afterwards"""
+    if session() is None:
+        return False
+    for sess in (_sess,) if _sess1 is _sess else (_sess, _sess1):
+        x, _, _ = _letterbox(
+            np.zeros((1024, 1536, 3), np.uint8), DET_LONG, _fixed(sess)
+        )  # a 3:2 frame, as the camera's
+        _infer(sess, x)
+    return True
+
+
 def drop_parallel():
     """forget the second session (the sessions were freed: det_backend.stop_serving ended its child)"""
     global _bg_sess, _bg_state
