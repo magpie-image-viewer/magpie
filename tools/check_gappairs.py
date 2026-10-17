@@ -6,12 +6,16 @@ numpy only, no raw file needed.
 usage: python3 tools/check_gappairs.py
 
 A synthetic 12-frame burst with given model logits and a scripted rater, a Manager on a scratch folder, the renders
-replaced by empty PNGs. Checked: the first three pairs are best-worst, best-median, median-worst by the model's order; a
-rater who agrees with the model every time stops after 3 answers (GAP_RUN) with the stop 'agree'; a rater who disagrees
-goes on to GAP_CAP and stops with 'cap'; no pair that an earlier strict answer implies is asked again, and a
-cannot-tell breaks the chain; every answer is a normal row of picks.csv with the Gap Pairs columns; an undo takes the
-last answer back and shows that pair again; replaying picks.csv restores the answers; gap_results counts agreement per
-burst and by gap band. Exit status 1 on a failure.
+replaced by empty PNGs. Checked: every burst gets exactly GAP_CAP (6) judgements, agreeing or not, stop 'cap'; the first
+three pairs are the range pairs best-worst, best-median, median-worst by the model's order, the next three the sharp-end
+pairs (rank 1 against 2, 2 against 3, 1 against 3, or the next pair of SHARP_PAIRS when the answers imply one), each row
+carrying its role ('range' / 'sharp') in the note column; no pair that an earlier strict answer implies is asked again,
+and a cannot-tell breaks the chain and counts as one of the 6; every answer is a normal row of picks.csv with the Gap
+Pairs columns; an undo takes the last answer back and shows that pair again; replaying picks.csv restores the answers;
+gap_results counts agreement per burst and by gap band; the end-of-burst review (Manager.review, review_done): the
+frames in Band Ladder order with ranks, the review row for ok / skip / flag (order in column a, marked frames in column
+b), no judgement counted for it, the extra pairs for the marked frames asked after the cap (neighbours at rank -1 and
++1, settled pairs skipped), the replay restoring the review. Exit status 1 on a failure.
 """
 
 import os
@@ -68,6 +72,110 @@ def answer(m, b, how):
     return i, j
 
 
+def finish(m, key, logits, how='agree'):
+    """a gap burst answered to its end -> burst"""
+    b = make(m, key, logits)
+    m.set_gap(b.sid, True)
+    while b.pending is not None:
+        answer(m, b, how)
+    return b
+
+
+def names_of(b, ks):
+    return ' '.join(b.names[k] for k in ks)
+
+
+def review_checks(m, d, logits):
+    """the end-of-burst review: Manager.review, review_done (ok, skip, flag), the extra pairs, the replay"""
+    order = sorted(range(12), key=lambda k: -logits[k])
+    b = finish(m, 'rv_ok', logits)
+    r = m.review(b.sid)
+    check(
+        'error' not in r
+        and [f['rank'] for f in r['frames']] == list(range(1, 13))
+        and [b.fid.index(f['id']) for f in r['frames']] == order
+        and r['n'] == 12
+        and not r['reviewed'],
+        'review: 12 frames, ranks 1 to 12, Band Ladder order',
+    )
+    check(
+        all(set(f) == {'id', 'rank', 'compared'} for f in r['frames'])
+        and sum(f['compared'] for f in r['frames']) == len({k for c in b.comps for k in c[:2]}),
+        'review: no score in a frame, compared flags the judged frames',
+    )
+    check('error' in m.review_done(b.sid, 'maybe', []), 'review_done: a bad answer is an error')
+    check('error' in m.review_done(b.sid, 'flag', []), 'review_done: flag with no frame is an error')
+    r = m.review_done(b.sid, 'ok', [])
+    row = [x for x in m._read() if x['burst'] == 'rv_ok'][-1]
+    check(
+        row['pick'] == row['mode'] == pairs.REVIEW
+        and row['note'] == 'ok=1'
+        and row['a'] == names_of(b, order)
+        and row['b'] == ''
+        and r.get('extra') == 0
+        and r['done']
+        and b.reviewed
+        and b.gap_view()['reviewed']
+        and not b.gap_view()['extra'],
+        f'review ok: one row, order in column a, ok=1 ({row["note"]})',
+    )
+    check(m.judged('rv_ok') == 6 and b.gap_stats()[0] == 6, 'the review row is no judgement')
+    check(len(m.gap_results({'rv_ok': 'X'})['bursts'][0]['picks']) == 6, 'gap_results ignores the review row')
+    b = finish(m, 'rv_skip', logits)
+    m.review_done(b.sid, 'skip', [])
+    row = [x for x in m._read() if x['burst'] == 'rv_skip'][-1]
+    check(row['pick'] == pairs.REVIEW and row['note'] == 'ok=' and b.reviewed, 'review skip: a row with ok blank')
+    # flag: rank 3 and rank 6 out of place; the neighbours' pairs, the settled ones skipped
+    b = finish(m, 'rv_flag', logits)
+    ids = [b.fid[k] for k in order]
+    r = m.review_done(b.sid, 'flag', [ids[2], ids[5]])
+    row = [x for x in m._read() if x['burst'] == 'rv_flag'][-1]
+    check(
+        row['note'] == 'ok=0'
+        and row['a'] == names_of(b, order)
+        and row['b'] == names_of(b, [order[2], order[5]])
+        and not b.reviewed,
+        'review flag: ok=0, the marked frames in column b',
+    )
+    # ranks 2-3 are answered, so rank 3 gets only rank 4; rank 6 gets rank 5 and rank 7
+    want = [(order[3], order[2]), (order[4], order[5]), (order[6], order[5])]
+    check(
+        r['extra'] == 3 and not r.get('done'), f'review flag: 3 extra pairs, the first asked at once ({r.get("extra")})'
+    )
+    got = []
+    while b.pending is not None:
+        got.append(answer(m, b, 'agree'))
+    check(
+        [(min(x), max(x)) for x in got] == [(min(x), max(x)) for x in want],
+        f'extra pairs: neighbours of the marked frames ({got})',
+    )
+    rows = [x for x in m._read() if x['burst'] == 'rv_flag' and x['pick'] != pairs.REVIEW]
+    check(
+        len(rows) == 9 and [x['note'] for x in rows[6:]] == ['review'] * 3,
+        'extra pairs: gap rows with the note review, after the 6',
+    )
+    check(not b.reviewed and b.gap_view()['extra'] is True, 'after the extra pairs the review is open again')
+    check(b.gap_stop() == 'cap', 'the burst stays finished')
+    m.review_done(b.sid, 'ok', [])
+    check(b.reviewed and b.rev_rows == 2, 'the second review is stored')
+    # undo of an answer clears the reviewed state and asks the sixth pair again
+    b = finish(m, 'rv_undo', logits)
+    m.review_done(b.sid, 'ok', [])
+    m.undo(b.sid)
+    check(
+        not b.reviewed and b.gap_stats()[0] == 5 and b.pending is not None, 'undo after a review: the sixth pair again'
+    )
+    # replay of the stored rows
+    m2 = pairs.Manager(d)
+    for key, want_rows in (('rv_ok', 1), ('rv_flag', 2), ('rv_skip', 1)):
+        c = pairs.Burst(key, key, [f'f{i:02d}.CR3' for i in range(12)])
+        c.items = list(c.names) + [f'anchor:{x:g}' for x in c.ladder]
+        c.crop, c.part = '0,0,480', 'head'
+        m2._replay(c)
+        check(c.rev_rows == want_rows and c.reviewed, f'replay {key}: {c.rev_rows} review rows, reviewed {c.reviewed}')
+    check(m2.judged('rv_flag') == 9, 'replay: judged counts the 9 gap rows, not the review rows')
+
+
 def main():
     rng = np.random.default_rng(3)
     logits = list(rng.permutation(np.linspace(-6, 6, 12)))
@@ -82,13 +190,21 @@ def main():
         while b.pending is not None:
             i, j = answer(m, b, 'agree')
             asked.append((min(i, j), max(i, j)))
-        want = [(order[0], order[-1]), (order[0], order[6]), (order[6], order[-1])]
+        want = [
+            (order[0], order[-1]),
+            (order[0], order[6]),
+            (order[6], order[-1]),
+            (order[0], order[1]),
+            (order[1], order[2]),
+            (order[0], order[3]),  # rank 1 against 3 is implied by 1 > 2 > 3: the next sharp pair
+        ]
         want = [(min(x), max(x)) for x in want]
-        check(asked == want, f'agreeing rater: best-worst, best-median, median-worst ({asked})')
-        check(b.gap_stop() == 'agree' and b.gap_stats()[:3] == (3, 3, 0), 'agreeing rater stops after 3, stop agree')
+        check(asked == want, f'agreeing rater: 3 range pairs, then 1-2, 2-3 and 1-4 (1-3 implied) ({asked})')
+        check(b.gap_stop() == 'cap' and b.gap_stats()[:3] == (6, 6, 0), 'agreeing rater: 6 judgements, stop cap')
         rows = [r for r in m._read() if r['burst'] == 'agree']
+        check([r['note'] for r in rows] == ['range'] * 3 + ['sharp'] * 3, 'note column: 3 range then 3 sharp')
         check(
-            len(rows) == 3
+            len(rows) == 6
             and all(
                 r['mode'] == pairs.GAP_MODE
                 and r['bl_agree'] == '1'
@@ -96,7 +212,7 @@ def main():
                 and r['pipeline'] == pairs.VERSION
                 for r in rows
             ),
-            'three rows with mode gapbl, bl_agree 1 and fu_agree 0 (Fusion is reversed)',
+            'six rows with mode gapbl, bl_agree 1 and fu_agree 0 (Fusion is reversed)',
         )
         r0 = rows[0]
         check(
@@ -113,7 +229,7 @@ def main():
         check(m.status(b.sid)['done'] is True, 'status done after the stop')
         # undo, then the same pair again and the burst not finished
         u = m.undo(b.sid)
-        check('error' not in u and b.pending is not None and b.gap_stats()[0] == 2, 'undo shows the last pair again')
+        check('error' not in u and b.pending is not None and b.gap_stats()[0] == 5, 'undo shows the last pair again')
         again = (min(b.pending['i'], b.pending['j']), max(b.pending['i'], b.pending['j']))
         check(again == asked[-1], 'the undone pair is the one asked')
         answer(m, b, 'agree')
@@ -164,6 +280,10 @@ def main():
         check(
             len(set(asked3)) == len(asked3) == pairs.GAP_CAP, f'cannot-tell: {len(asked3)} different pairs to the cap'
         )
+        w3 = [(order[0], order[-1]), (order[0], order[6]), (order[6], order[-1])] + [
+            (order[a], order[c]) for a, c in ((0, 1), (1, 2), (0, 2))
+        ]
+        check(asked3 == [(min(x), max(x)) for x in w3], 'cannot-tell: range pairs then 1-2, 2-3, 1-3 (nothing implied)')
         check(not b3.gap_known().any(), 'cannot-tell gives no implied pair')
         check(b3.gap_stats()[3] == pairs.GAP_CAP, 'cannot-tell counted as ties')
         # transitivity unit: A>B, B>C implies A>C
@@ -187,15 +307,15 @@ def main():
         c.items = list(c.names) + [f'anchor:{d:g}' for d in c.ladder]
         c.crop, c.part = '0,0,480', 'head'
         m2._replay(c)
-        check(c.gaplog and len(c.gaplog) == 3 and c.gap_stats()[:3] == (3, 3, 0), 'replay restores the gap answers')
+        check(c.gaplog and len(c.gaplog) == 6 and c.gap_stats()[:3] == (6, 6, 0), 'replay restores the gap answers')
         # results
         res = m2.gap_results({'agree': 'A', 'dis': 'D', 'tie': 'T'})
         o = res['overall']
         check(
-            o['bursts'] == 5 and o['answers'] == 3 + 6 + 6 + 6 + 3 and o['agree'] == 3 + 3 and o['tie'] == 6,
+            o['bursts'] == 5 and o['answers'] == 30 and o['agree'] == 12 and o['tie'] == 6,
             f'results overall {o}',
         )
-        check(o['fdecided'] == 3 + 6 + 6 + 3 and o['fagree'] == 6, f'Fusion agreement counted beside it {o}')
+        check(o['fdecided'] == 24 and o['fagree'] == 6, f'Fusion agreement counted beside it {o}')
         check(
             [b['fagree'] for b in res['bursts']] == [0, 6, 0, 0, 0],
             'Fusion agreement per burst',
@@ -206,6 +326,7 @@ def main():
         )
         check(sum(b['decided'] for b in res['bands']) == o['decided'], 'bands cover the decided answers')
         check(res['bursts'][0]['label'] == 'A', 'burst labels')
+        review_checks(m, d, logits)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
     return 1 if FAIL else 0
 

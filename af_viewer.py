@@ -7195,7 +7195,7 @@ class H(BaseHTTPRequestHandler):
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
         status?k=ID (with gap: the state of the Gap Pairs scores and counts), gapresults (the agreement of the Gap Pairs picks with the model), next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
-        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID (the frame's crop as a 160 px PNG), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
+        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID (a finished Gap Pairs burst: the frames in Band Ladder order, id and rank, no score), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
         the rating page holds a file name"""
         if what == 'sets':
@@ -7250,10 +7250,16 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, b'stale', 'text/plain')
             png, ms = got
             return self.send(200, png, 'image/png', 'no-store', headers={'X-Render-Ms': '%.0f' % ms})
+        if (
+            what == 'review'
+        ):  # the end-of-burst review of a Gap Pairs burst: the frames in Band Ladder order, ids and ranks only
+            r = PAIRS.review(q.get('k', ''))
+            return self.json(r, 404 if 'error' in r else 200)
         if what == 'strip':  # the frames with the fit and the viewer's own scores (display only)
             r = PAIRS.strip(q.get('k', ''), q.get('names') == '1')
             if 'error' in r:
                 return self.json(r, 404)
+            gap_on = r.pop('gap', False)
             rows = {}
             for f in r['frames']:  # the scores of a frame come from the folder data when its folder is loaded
                 d = os.path.dirname(f['path'])
@@ -7266,7 +7272,9 @@ class H(BaseHTTPRequestHandler):
                         v = float(row.get(c))
                     except (TypeError, ValueError):
                         v = None
-                    f[c] = v if v is not None and math.isfinite(v) else None
+                    v = v if v is not None and math.isfinite(v) else None
+                    if v is not None or not gap_on:  # during gap rating a missing score has no key
+                        f[c] = v
                 # gd_rel is 0.0 for a frame Green Detail did not measure (regdetail.apply): a placeholder, not a reading.
                 # A reading needs rgd_ok 1 (registered) and a finite gd_z; otherwise null
                 try:
@@ -7274,10 +7282,17 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     gz = None
                 if str(row.get('rgd_ok')) not in ('1', '1.0') or gz is None or not math.isfinite(gz):
-                    f['gd_rel'] = None
+                    if gap_on:
+                        f.pop('gd_rel', None)
+                    else:
+                        f['gd_rel'] = None
             return self.json(r)
         if what == 'thumb':
-            got = PAIRS.thumb(q.get('k', ''), q.get('f', ''))
+            try:
+                w = min(pairs.CS, max(32, int(q.get('w', 160))))
+            except ValueError:
+                w = 160
+            got = PAIRS.thumb(q.get('k', ''), q.get('f', ''), w)
             if got is None:
                 return self.send(404, b'none', 'text/plain')
             png, real = got
@@ -7301,7 +7316,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
         not ratable, or rate it anyway)"""
         n = self.clen(4096)
         if n is None:
@@ -7322,6 +7337,12 @@ class H(BaseHTTPRequestHandler):
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'gap':  # Gap Pairs on or off for the burst: {k, on}
             r = PAIRS.set_gap(str(q.get('k')), bool(q.get('on')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'review':  # close the review of a Gap Pairs burst: {k, how: ok|skip|flag, flagged: [frame ids]}
+            fl = q.get('flagged')
+            r = PAIRS.review_done(
+                str(q.get('k')), str(q.get('how')), [str(x) for x in fl] if isinstance(fl, list) else []
+            )
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'undo':
             r = PAIRS.undo(str(q.get('k')))
