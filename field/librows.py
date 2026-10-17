@@ -15,7 +15,7 @@ geometry), so field/ stays free of the server's state."""
 
 import math
 
-from field import bandladder, cppmodel, defocusview, libview, merged, rawcrop, rawfeat, rawgate, regdetail, resfilm
+from field import bandladder, cppmodel, defocusview, libview, merged, rawcrop, rawfeat, rawgate, regdetail
 
 EDGE_ZONE_MARGIN = (
     16  # sensor px the RAW Edge Width zone lies inside the RAW Detail window (rawedge.ZONE_MARGIN half px)
@@ -534,50 +534,6 @@ def build(
             why=base_why if base_off else 'no Band Ladder reading for this frame',
         )
     rows.append(bl)
-    rf = dict(id='resfilm', name='ResFiLM Neural', group='term', area=ga, layer=None)
-    if ga:
-        rf['area_crop'] = ga
-    rf_off = base_off or not resfilm.enabled() or g['rf_delta'] is None
-    if base_off:
-        rf_why = base_why
-    elif not resfilm.enabled():
-        rf_why = resfilm.why_off()  # off by default (MAGPIE_RESFILM=1 to try)
-    else:
-        rf_why = 'no ResFiLM reading for this frame'
-    if not rf_off:
-        burst_len = burst.get('n', '?') if burst else '?'
-        rf.update(
-            weight=g['rf_w'],
-            weight_why=(
-                f"{g['rf_w']:.2f} at this frame's noise level Ln {g['bl_ln']:+.2f}"
-                f" (full {resfilm.W_TERM:.2f} from Ln {resfilm.GATE_LN0 + resfilm.GATE_LNW:.2f}, 0 below Ln {resfilm.GATE_LN0:.2f})"
-                if g['bl_ln'] is not None
-                else 'weight 0: no noise reading for this frame'
-            ),
-            contrib=g['rf_shift'] + 0.0,
-            value=g['rf_delta'],
-            value_txt=f"delta {g['rf_delta']:+.3f} · rank #{g['rf_rank'] + 1} of {burst_len}"
-            if g['rf_rank'] is not None
-            else f"delta {g['rf_delta']:+.3f}",
-            z=None,
-            state='ok' if g['rf_w'] > 0 else 'off',
-            why=''
-            if g['rf_w'] > 0
-            else 'below its noise gate (Ln %s < %.2f) or no noise reading: shown, not scored'
-            % ('?' if g['bl_ln'] is None else f"{g['bl_ln']:+.2f}", resfilm.GATE_LN0),
-        )
-    else:
-        rf.update(
-            weight=None,
-            weight_why=None,
-            contrib=None,
-            value=None,
-            value_txt='',
-            z=None,
-            state='off',
-            why=rf_why,
-        )
-    rows.append(rf)
     # sorted by weight at the frame's noise, the off rows (no weight) last
     if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
         rows.sort(key=lambda r: (r['weight'] is None, -(r['weight'] or 0.0)))
@@ -696,7 +652,7 @@ def build(
         sh = sum(
             r['contrib']
             for r in rows
-            if r['group'] == 'term' and r['id'] in ('greendetail', 'bandladder', 'resfilm') and r['contrib'] is not None
+            if r['group'] == 'term' and r['id'] in ('greendetail', 'bandladder') and r['contrib'] is not None
         )
         lg = ex['logit'] + sh
         pb = (

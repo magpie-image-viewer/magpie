@@ -67,9 +67,6 @@ RELSD_CAL = (
     0.07707653035132517,
     0.15688028255195618,
 )  # noise-only relative sd of E_k on the 288 px zone
-NOISE_SD = math.sqrt(
-    sum(s * s for s in RELSD_CAL)
-)  # 0.180: delta-method sd of bl_x (log units) from noise alone, the octaves taken as independent; the floor of ResFiLM's burst z-score
 
 
 def enabled():

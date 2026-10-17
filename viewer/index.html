@@ -9983,7 +9983,6 @@
       if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
       return `${head}\ncrop shift ${f.dx}, ${f.dy} px (${Math.hypot(f.dx, f.dy).toFixed(0)} px) · x_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nlogit shift ${f.shift >= 0 ? '+' : ''}${n(f.shift, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
         (f.bl_rel != null ? `\nBand Ladder ${n(f.bl_rel, 2)} (bl_x ${n(f.bl_x, 2)}; term ${n(f.bl_term, 2)} x its weight)` : '') +
-        (f.rf_rank != null ? `\nResFiLM Neural: #${f.rf_rank + 1} (${f.rf_rank === 0 ? 'top' : 'score ' + n(f.rf_score, 2)}) · delta ${n(f.rf_delta, 2)}` : '') +
         `\n${anchor}` + (d.anchor === 'subj' ? '; the scores are those of the AF-box registration' : '') + '\nClick: select this frame';
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
@@ -11957,7 +11956,7 @@
         ctx.translate(-d.region.x0, -d.region.y0);
         lhDraw(ctx, z);
         ctx.restore();
-      } else if (hr && (hr.id === 'bandladder' || hr.id === 'resfilm')) {
+      } else if (hr && hr.id === 'bandladder') {
         const ba = hr.area, cr = hr.area_crop || lrRows().find(x => x.id === 'greendetail')?.area;
         ctx.save();
         ctx.translate(-d.region.x0, -d.region.y0);
@@ -11967,7 +11966,7 @@
           ctx.setLineDash([]);
         }
         if (ba) {
-          ctx.strokeStyle = hr.id === 'resfilm' ? '#00e5ff' : cssv('--target'); ctx.lineWidth = 2 * px;
+          ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px;
           ctx.strokeRect(ba.x, ba.y, ba.w, ba.h);
         }
         ctx.restore();
@@ -12050,7 +12049,6 @@
       rawnoise: 'Measures the noise of the RAW Box, the grey the library reads in the AF box. The noise weight times the log2 of its noise sigma (against a reference, clipped to the fitted range) is the part of the score\'s intercept that follows the noise. The same noise level also changes the weights of the other rows. It is a correction for the noise, not an edge reading.',
       greendetail: 'Measures the fine-detail power of the two green planes above their noise, on a 480 px crop registered across the burst. The second green plane is moved onto the first by a half-pixel shift, the two are added, and a Gaussian high-pass keeps the fine detail. The frame\'s expected noise power is subtracted from the detail power and the rest is divided by that noise power, over pixels free of clipping. The reading is near zero on noise and falls with blur. It is compared across the frames of the burst and enters the Fusion Score as a shift of its logit.',
       bandladder: 'A burst-relative blur reading for very noisy frames, where Green Detail falls to the noise. On the middle of the registered crop, cut into 2 x 2 equal tiles, it splits the green signal into five difference-of-Gaussian octaves. In each tile it subtracts the noise power of each octave, taken from the burst\'s pooled noise line, divides by the signal level and sums the logs, then averages the tiles. Higher is sharper within a burst, and the reading is given relative to the burst\'s median.',
-      resfilm: 'A deep neural sharpness ranker (ResFiLM-Nano, ~0.29M params) for extreme high-ISO bursts (ISO 6400 to 51200). Operating directly on black-subtracted Bayer Green1 and Green2 crops, it conditions on sensor noise parameters (a, b) via FiLM layers and pools spatial features via heteroscedastic precision pooling (InvVarPool2d). It predicts a residual refinement over Band Ladder. Proposed and off by default: not validated against the user ratings.',
       noceil: 'A rule, not a score. The Fusion Score was fitted on frames inside a range of measured RAW noise, and the ceiling is the top of that range. Above it the model has no data, and a missing edge cannot be told from an edge the noise hides. A frame above the ceiling that the No-Edge Rule would mark as having no edge gets the level beyond calibrated noise and no probability. A frame above it with a measurable edge keeps its score, with an extrapolated note.',
       noedge: 'A rule, not a score. It checks the steepness of the sharpest tiles of the RAW Box. If the box has no measurable edge tile, the frame gets no probability and the level no edge. Above the Noise Ceiling that level reads beyond calibrated noise instead. A burst ranks such frames last.',
       tiles: 'A display map, not a score. The measured box is split into 160 px square tiles across 16 shifted grids. A tile\'s steepness is how abruptly brightness changes across its strongest 10 % of edge pixels, coloured from low/soft (blue) to sharp (red). By default it shows the mean over all grids.',
@@ -12253,7 +12251,7 @@
         }
         if (lhRow()) {
           ctx.save();
-          if (lhRow().id !== 'bandladder' && lhRow().id !== 'resfilm') {
+          if (lhRow().id !== 'bandladder') {
             ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
           }
           lhDraw(ctx, z);
@@ -12262,13 +12260,13 @@
       }
       const h = lhGet();
       const hasMap = (ly && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
-      const isOutlineOnly = r.id === 'bandladder' || r.id === 'resfilm';
+      const isOutlineOnly = r.id === 'bandladder';
       ctx.lineJoin = 'round';
       if (hasMap) {
         ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 4 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
         ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       } else if (isOutlineOnly) {
-        ctx.strokeStyle = r.id === 'resfilm' ? '#00e5ff' : cssv('--target'); ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       } else {
         ctx.setLineDash([6 * px, 4 * px]);
         ctx.strokeStyle = 'rgba(255,213,74,.6)'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -12279,7 +12277,7 @@
         ctx.setLineDash([6 * px, 5 * px]); ctx.strokeStyle = 'rgba(255,213,74,.8)'; ctx.lineWidth = 1.5 * px;
         ctx.strokeRect(sh.x, sh.y, sh.w, sh.h);
       }
-      const cr = r.area_crop || ((r.id === 'bandladder' || r.id === 'resfilm') ? lrRows().find(x => x.id === 'greendetail')?.area : null);
+      const cr = r.area_crop || (r.id === 'bandladder' ? lrRows().find(x => x.id === 'greendetail')?.area : null);
       if (cr && (!lhRow() || !lhGet()?.ok)) {
         ctx.setLineDash([6 * px, 5 * px]); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5 * px;
         ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
@@ -12293,7 +12291,7 @@
     // score, and never changes a score or a cache. Blind mode (scores hidden) never asks. A row without a map (Band Ladder),
     // an off row or a missing export keeps the outline alone and the footer says why. Replies are kept per frame and row
     // (at most LH_MAX); a failed reply is dropped when the rows are asked again.
-    const LH_ROWS = { afbox: 'tiles', rawdetail: 'smooth', edgewidth: 'dots', rawnoise: 'flat', greendetail: 'delta', bandladder: 'outline', resfilm: 'outline' };
+    const LH_ROWS = { afbox: 'tiles', rawdetail: 'smooth', edgewidth: 'dots', rawnoise: 'flat', greendetail: 'delta', bandladder: 'outline' };
     const LH_DIAG = { afbox: 1, rawdetail: 1, edgewidth: 1, greendetail: 1 };   // rows whose map is not the scored number
     const LH_MAX = 24;
     const LH = { on: !!store.get('lvheat', false), c: new Map(), tok: 0 };
@@ -12391,7 +12389,7 @@
           ctx.setLineDash([]);
         }
         if (ba) {
-          ctx.strokeStyle = r?.id === 'resfilm' ? '#00e5ff' : cssv('--target'); ctx.lineWidth = 2 * px;
+          ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px;
           ctx.strokeRect(ba.x, ba.y, ba.w, ba.h);
         }
       }
@@ -12416,8 +12414,6 @@
       else if (k === 'outline') {
         if (r.id === 'bandladder' && e && e.info && e.info.startsWith('Octaves')) {
           t = 'Band Ladder: 288 px zone (yellow) within 512 px registered crop (dashed).<div class="note">' + esc(e.info) + '</div>';
-        } else if (r.id === 'resfilm' && e && e.info) {
-          t = 'ResFiLM-Nano: evaluated Bayer crop.<div class="note">' + esc(e.info) + '</div>';
         } else {
           t = (r.name || 'Zone') + ': active measurement zone within registered crop.';
         }
