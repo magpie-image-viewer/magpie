@@ -4,7 +4,7 @@ TILE_PL plane px that exactly tile the zone, averaged; notes/eagle/2026-10-17-bl
 text below describes the zone reading it is built from; tile_features and rb_x are the RB version. A burst-relative blur reading from the five spatial-frequency octaves of the
 two green planes, for the extreme-noise regime where the single in-band Green Detail loses the signal. Design: notes/eagle/
 2026-10-14-extreme-noise-readings.md (4.3, 4.5); spike and results: analysis-scripts/bandladder/, notes/2026-10-14-extreme-
-iso-dpraw-bandladder.md. It is a display reading: it never moves mg_p, the levels or the ranks.
+iso-dpraw-bandladder.md. Since merged11v its bl_term enters the Fusion logit of registered bursts (W_TERM, ramped in above GATE_LN0), so it moves mg_p and mg_rank there.
 
 Zone features (zone_features, one frame): S = G1 + G2s (G2 moved onto the G1 positions by a half plane-px Fourier shift),
 the row and column means of S removed (pattern noise), six Gaussian levels of S (sigma 0.5, 1, 2, 4, 8, 16 plane px, by
