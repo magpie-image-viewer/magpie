@@ -159,6 +159,9 @@ REVIEW_BY = ('you', 'bl', 'fu')  # the sort bases of the review: your fit, Band 
 PLACE_SE = 0.9  # a frame is placed by your fit when it has a judgement and its strength's se is below this share of PRIOR_SD (a frame the judgements barely touch keeps the prior's spread)
 RERATE = 'rerate'  # a row of picks.csv that restarts a burst: every judgement row of the burst before it is superseded (kept in the file, ignored by replay and by judged()); motion marks stay
 MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
+SKIP = 'skip'  # a row of picks.csv (pick column; column a the frame's file name, note 'review') that takes a frame out of the burst: the pair fit, Gap Pairs, the review and the agreement counts ignore it and every judgement that involves it; the row 'unskip' brings it back. The last row of a frame wins. The row is no judgement
+UNSKIP = 'unskip'  # the row that takes a SKIP back
+SKIPS = (SKIP, UNSKIP)
 TOP_FILE = 'top_round.json'  # in a local export's burst folder: {"frames": [k, ...]}, frame indices; a round of direct frame against frame pairs
 TOP_NOTE = 'top'  # note column of a pick of that round
 PICK_COLS = (
@@ -721,6 +724,9 @@ class Burst:
             set()
         )  # frames (indices) the user marked as motion: they stay in the fit, flagged in the table and the CSV
         self.hist = []  # per comp: (streak, last_grade) before it, for undo
+        self.gone = set()  # frames (indices) skipped in the review (SKIP rows): out of the fit, Gap Pairs and the review; their judgements stay in comps but are ignored (live_comps)
+        self.scored_gone = frozenset()  # the skipped frames the scores were computed without (Manager._score)
+        self.regone = False  # a frame was skipped or unskipped since the last review (Re-review is offered)
         self.top = []  # frames (indices) of the top-frames round: every pair of them is judged directly, whatever the finishing rule says (set_top)
         self.scores = None  # the per-frame algorithm scores on the pair crop (pairscore.score_burst), or None
         self.score_state = 'none'  # 'none' (no RAW files to score, or not started), 'scoring', 'ready' or 'failed'
@@ -750,19 +756,42 @@ class Burst:
         """whether both items are frames of the top-frames round"""
         return i != j and i in self.top and j in self.top
 
+    def usable(self, k):
+        """whether frame k takes part: registered and not skipped in the review -> bool"""
+        return bool(self.ok[k]) and k not in self.gone
+
+    def live_comps(self):
+        """the judgements that count: comps without those that involve a skipped frame (the fit and the gap rules read this) -> list
+        of (i, j, outcome, left item)"""
+        g = self.gone
+        return [c for c in self.comps if c[0] not in g and c[1] not in g] if g else list(self.comps)
+
+    def live_gaplog(self):
+        """gaplog without the entries of a skipped frame -> list"""
+        g = self.gone
+        return [(c, e) for c, e in self.gaplog if e['i'] not in g and e['j'] not in g] if g else list(self.gaplog)
+
+    def range_done(self):
+        """the range pairs among the judgements that count (rows before the role column was kept count as range pairs up to
+        the GAP_RANGE of the mode) -> int"""
+        lg = self.live_gaplog()
+        if not any(e.get('role') for _c, e in lg):
+            return min(len(lg), GAP_RANGE_VAL if self.gap_mode == GAP_VAL else GAP_RANGE)
+        return sum(1 for _c, e in lg if e.get('role') == 'range')
+
     def top_pairs(self, held=()):
         """the pairs (i, j), i < j, of the top-frames round with no direct judgement yet (pair_n, an undo took its count back)
         and not in held (queued) -> list. Only registered frames count"""
         out = []
         for a, i in enumerate(self.top):
             for j in self.top[a + 1 :]:
-                if self.ok[i] and self.ok[j] and not self.pair_n.get((i, j), 0) and (i, j) not in held:
+                if self.usable(i) and self.usable(j) and not self.pair_n.get((i, j), 0) and (i, j) not in held:
                     out.append((i, j))
         return out
 
     def top_left(self):
         """(pairs of the round not yet judged, pairs of the round) -> (int, int)"""
-        m = sum(1 for a, i in enumerate(self.top) for j in self.top[a + 1 :] if self.ok[i] and self.ok[j])
+        m = sum(1 for a, i in enumerate(self.top) for j in self.top[a + 1 :] if self.usable(i) and self.usable(j))
         return len(self.top_pairs()), m
 
     # -- Gap Pairs --------------------------------------------------------------------------------------------------
@@ -774,7 +803,7 @@ class Burst:
         if not self.scores:
             return [None] * self.nf
         fr = self.scores['frames']
-        return [fr[k].get(col) if k < len(fr) and self.ok[k] else None for k in range(self.nf)]
+        return [fr[k].get(col) if k < len(fr) and self.usable(k) else None for k in range(self.nf)]
 
     def gap_info(self, i, j, role=''):
         """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Band Ladder score of the left and of the
@@ -789,7 +818,7 @@ class Burst:
         """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score (a validation
         burst: at least 3 frames have two of its three scorers' readings), and no judgement but Gap Pairs' is in force (a burst
         rated the classic way goes on that way)"""
-        if self.score_state != 'ready' or len(self.comps) != len(self.gaplog):
+        if self.score_state != 'ready' or len(self.live_comps()) != len(self.live_gaplog()):
             return False
         if self.gap_mode == GAP_VAL:
             return sum(v is not None for v in self.val_ranks()[0]) >= 3
@@ -797,7 +826,7 @@ class Burst:
 
     def gap_stats(self):
         """(judgements, agreements, disagreements, cannot-tell, agreements in a row at the end) of Gap Pairs so far"""
-        ag = [e['agree'] for _c, e in self.gaplog]
+        ag = [e['agree'] for _c, e in self.live_gaplog()]
         run = 0
         for v in reversed(ag):
             if v != 1:
@@ -807,7 +836,7 @@ class Burst:
 
     def gap_asked(self):
         """the Gap Pairs judgements in force that count against the cap: every one but the extra pairs of the review -> int"""
-        return sum(1 for _c, e in self.gaplog if e.get('role') != REVIEW)
+        return sum(1 for _c, e in self.live_gaplog() if e.get('role') != REVIEW)
 
     def gap_stop(self):
         """why Gap Pairs of this burst ends: 'cap' (the set's cap, GAP_CAP by default, judgements; the review's extra pairs do
@@ -821,7 +850,7 @@ class Burst:
         strict judgements; a tie and a cannot-tell give no edge, so they break a chain) -> bool array (nf, nf)"""
         n = self.nf
         r = np.zeros((n, n), bool)
-        for i, j, o, _l in self.comps:
+        for i, j, o, _l in self.live_comps():
             if i < n and j < n and o != 0.5:
                 r[i, j] = o == 1.0
                 r[j, i] = o == 0.0
@@ -882,7 +911,7 @@ class Burst:
             return (i, j) if (mean[i], i) <= (mean[j], j) else (j, i)
 
         pairs = [ordered(i, j) for a, i in enumerate(ids) for j in ids[a + 1 :] if free(i, j)]
-        if len(self.gaplog) < GAP_RANGE_VAL:
+        if self.range_done() < GAP_RANGE_VAL:
             seeds = [ordered(ids[0], ids[-1]), ordered(ids[0], ids[m // 2])]
             rest = sorted(pairs, key=lambda p: mean[p[0]] - mean[p[1]])
             for i, j in seeds + rest:
@@ -926,7 +955,7 @@ class Burst:
 
         rest = sorted(((i, j) for a, i in enumerate(ids) for j in ids[a + 1 :]), key=lambda p: lg[p[1]] - lg[p[0]])
         rest = [(i, j) for i, j in rest if free(i, j)]
-        if len(self.gaplog) < GAP_RANGE:
+        if self.range_done() < GAP_RANGE:
             seeds = [(ids[0], ids[-1]), (ids[0], ids[m // 2]), (ids[m // 2], ids[-1])]
             for i, j in seeds + rest:
                 if free(i, j):
@@ -961,7 +990,7 @@ class Burst:
             return 2.0 ** max(-60.0, min(60.0, v))
 
         for k in range(nf):
-            if not self.ok[k] or cnt[k] == 0 or sd[k] >= PLACE_SE * PRIOR_SD:
+            if not self.usable(k) or cnt[k] == 0 or sd[k] >= PLACE_SE * PRIOR_SD:
                 continue
             if scale:
                 u, se = float(sol['u'][k]), float(sol['se'][k])
@@ -980,7 +1009,8 @@ class Burst:
 
         ry, rb, rf = rank(key), rank(bls), rank(fus)
         return dict(
-            ok=list(self.ok[:nf]),
+            ok=[self.usable(k) for k in range(nf)],
+            gone=[k in self.gone for k in range(nf)],
             key=key,
             placed=[k in ry for k in range(nf)],
             you=[ry.get(k) for k in range(nf)],
@@ -1064,7 +1094,7 @@ class Burst:
             on=self.gap_on,
             n=n,
             cap=self.gap_cap,
-            rated=len(self.comps) > len(self.gaplog),
+            rated=len(self.live_comps()) > len(self.live_gaplog()),
         )
         if not (
             self.gap_on and self.pending is not None
@@ -1104,7 +1134,7 @@ class Burst:
 
     def counts(self):
         c = np.zeros(self.n, int)
-        for i, j, _o, _l in self.comps:
+        for i, j, _o, _l in self.live_comps():
             c[i] += 1
             c[j] += 1
         return c
@@ -1114,15 +1144,16 @@ class Burst:
         frame's own total blur diameter, with D0 fitted: a frame as sharp as the base reads D0) and its se, None when the
         anchors do not fix the scale (c1 <= 0.3 or too few anchor judgements)"""
         out = dict(t=np.zeros(self.n), cov=np.eye(self.n) * PRIOR_SD**2, ok_scale=False, u=None, se=None)
-        if not self.comps:
+        comps = self.live_comps()
+        if not comps:
             return out
-        t, cov = fit_bt(self.n, [(i, j, o) for i, j, o, _l in self.comps])
+        t, cov = fit_bt(self.n, [(i, j, o) for i, j, o, _l in comps])
         out.update(t=t, cov=cov)
         c = self.counts()
         pts = [(i, d, False) for i, d in self.anchors.items() if c[i] > 0]
         pts += [(i, d, True) for i, d in self.legacy.items() if c[i] > 0]
         if len(pts) >= 3:
-            fits = anchor_scale_d0(t, cov, pts, self.ref if self.ref < self.nf and self.ok[self.ref] else None)
+            fits = anchor_scale_d0(t, cov, pts, self.ref if self.ref < self.nf and self.usable(self.ref) else None)
             wt = np.array([f['w'] for f in fits])
             c0, c1 = (float(np.sum(wt * [f[k] for f in fits])) for k in ('c0', 'c1'))
             d0 = dict(
@@ -1155,7 +1186,7 @@ class Burst:
         if not sol['ok_scale']:
             return tuple([-1] * self.nf)
         return tuple(
-            int(np.argmax(grade_probs(sol['u'][i], sol['se'][i], STOP_LIMITS))) if self.ok[i] else -1
+            int(np.argmax(grade_probs(sol['u'][i], sol['se'][i], STOP_LIMITS))) if self.usable(i) else -1
             for i in range(self.nf)
         )
 
@@ -1230,13 +1261,13 @@ class Burst:
             return None
         sol = self.solve()
         cnt = self.counts()
-        live = [i for i in range(self.nf) if self.ok[i] and not self.frame_done(i, cnt, sol)]
+        live = [i for i in range(self.nf) if self.usable(i) and not self.frame_done(i, cnt, sol)]
         if not live:
             return None
         if self.comps and rng.random() < REPEAT_SHARE:
             cand = [
                 (i, j)
-                for i, j, _o, _l in self.comps
+                for i, j, _o, _l in self.live_comps()
                 if i < self.n_cur
                 and j < self.n_cur
                 and self.pair_n.get((min(i, j), max(i, j)), 0) + used.get((min(i, j), max(i, j)), 0) < REPEAT_MAX
@@ -1255,10 +1286,10 @@ class Burst:
         need = [i for i in live if cnt[i] < K_MIN]
         cand = []
         for i in range(self.n_cur):
-            if (i < self.nf and not self.ok[i]) or (i >= self.nf and i not in anchors):
+            if (i < self.nf and not self.usable(i)) or (i >= self.nf and i not in anchors):
                 continue
             for j in range(i + 1, self.n_cur):
-                if (j < self.nf and not self.ok[j]) or (i in anchors and j in anchors):
+                if (j < self.nf and not self.usable(j)) or (i in anchors and j in anchors):
                     continue
                 if i not in live and j not in live:
                     continue
@@ -1755,6 +1786,31 @@ def load_local(folder, key=None, label=None):
 # ---------------------------------------------------------------------------------------------------------------------
 # the manager: bursts, the pending pair with its prefetch render, the picks file
 # ---------------------------------------------------------------------------------------------------------------------
+def in_force(rows):
+    """the judgement rows of one burst that count, from its rows of picks.csv in file order: a rerate row drops the judgements
+    before it, an undo row drops the last judgement row that no skipped frame is in, and a judgement row of a frame whose last
+    skip row is 'skip' is left out (skip and unskip rows are read in order; a rerate leaves them). Marks, motion and review rows
+    are no judgements. The same rule as Manager._replay -> list of rows"""
+    seq, gone = [], set()
+    for r in rows:
+        p = r.get('pick')
+        if p in MARKS or p in (MOTION, REVIEW):
+            continue
+        if p == RERATE:
+            seq.clear()
+        elif p == SKIP:
+            gone.add(r.get('a'))
+        elif p == UNSKIP:
+            gone.discard(r.get('a'))
+        elif p == 'undo':
+            at = next((q for q in range(len(seq) - 1, -1, -1) if not gone & {seq[q].get('a'), seq[q].get('b')}), None)
+            if at is not None:
+                seq.pop(at)
+        else:
+            seq.append(r)
+    return [r for r in seq if not gone & {r.get('a'), r.get('b')}]
+
+
 class Manager:
     """the bursts under rating of one viewer and picks.csv. A pick is appended (flushed, fsync'd) before the reply;
     an undo is a row 'undo'. The pairs are held server side under random tokens, the bursts under random ids (sid): the
@@ -1820,22 +1876,15 @@ class Manager:
         self.rows.append({c: str(row.get(c, '')) for c in PICK_COLS})
 
     def judged(self, key):
-        """the judgements stored for the burst key in picks.csv: the L, R and T rows less the undo rows (never below 0), so
-        the burst list can show where the rating stands without opening the burst -> int"""
-        n = 0
+        """the judgements stored for the burst key in picks.csv that count (in_force: the L, R and T rows less the undone ones,
+        the rows before a rerate and the rows of skipped frames), so the burst list can show where the rating stands without
+        opening the burst -> int"""
         with self.lock:
-            for r in self.rows:
-                if r.get('burst') != key or r.get('pick') in MARKS or r.get('pick') in (MOTION, REVIEW):
-                    continue
-                if r.get('pick') == RERATE:  # the judgements before a restart are superseded
-                    n = 0
-                    continue
-                n = max(0, n - 1) if r.get('pick') == 'undo' else n + 1
-        return n
+            return len(in_force([r for r in self.rows if r.get('burst') == key]))
 
     def gap_results(self, labels=None):
-        """the Gap Pairs agreement of every burst in picks.csv (the rows in force: an undo takes the last judgement row away, a
-        rerate row starts the burst again), so the Results view can reveal what the models chose. Band Ladder orders the pairs
+        """the Gap Pairs agreement of every burst in picks.csv (the rows in force, in_force: an undo takes the last judgement row away, a
+        rerate row starts the burst again, the rows of a skipped frame are left out), so the Results view can reveal what the models chose. Band Ladder orders the pairs
         and runs the stop rule (fields without a prefix); the Fusion Score on the crop is recorded beside it (fields with the
         prefix f). labels: burst key -> the name the page shows (a key without one is shown as 'burst N'). -> dict(
         overall=dict(bursts, answers, decided, agree, tie, fdecided, fagree), bands=[dict(lo, hi, decided, agree, fdecided,
@@ -1849,19 +1898,10 @@ class Manager:
         with self.lock:
             rows = list(self.rows)
         for r in rows:
-            k = r.get('burst')
-            if r.get('pick') in MARKS or r.get('pick') in (MOTION, REVIEW) or not k:
-                continue
-            seq = per.setdefault(k, [])
-            if r['pick'] == RERATE:
-                seq.clear()
-            elif r['pick'] == 'undo':
-                if seq:
-                    seq.pop()
-            else:
-                seq.append(r)
+            if r.get('burst'):
+                per.setdefault(r['burst'], []).append(r)
         out, gaps = [], []
-        for k, seq in per.items():
+        for k, seq in ((k, in_force(v)) for k, v in per.items()):
             gr = [r for r in seq if r.get('mode') in GAP_MODES]
             if not gr:
                 continue
@@ -2035,12 +2075,16 @@ class Manager:
         - the rows before the burst's last 'rerate' row are superseded: their judgements and undos are skipped (their motion
           marks still count)"""
         idx = {nm: i for i, nm in enumerate(b.items)}
-        seq = []  # per pick row of the burst: whether it was replayed
+        seq = []  # per pick row of the burst: (its comps index or None when it was not replayed, the names of its two items)
         last_re = max(
             (n for n, r in enumerate(self.rows) if r.get('burst') == b.key and r.get('pick') == RERATE), default=-1
         )
         for n, r in enumerate(self.rows):
-            if r.get('burst') != b.key or r.get('pick') in MARKS or r.get('pick') == RERATE:
+            if r.get('burst') != b.key or r.get('pick') in MARKS:
+                continue
+            if r['pick'] == RERATE:
+                if n == last_re:  # the restart asks the frames left afresh
+                    b.regone = False
                 continue
             if (
                 r['pick'] == REVIEW
@@ -2050,6 +2094,14 @@ class Manager:
                     b.reviewed = not r.get('note', '').startswith('ok=0')
                 continue
             if (
+                r['pick'] in SKIPS
+            ):  # a frame skipped in the review: kept whatever the pipeline version, the last row of a frame wins
+                if r.get('a') in b.names:
+                    (b.gone.add if r['pick'] == SKIP else b.gone.discard)(b.names.index(r['a']))
+                    b.regone, b.reviewed = True, False
+                    b.streak, b.last_grade = 0, None
+                continue
+            if (
                 r['pick'] == MOTION
             ):  # a frame's motion mark, kept whatever the pipeline version: the last row of a frame wins
                 if r.get('a') in b.names:
@@ -2057,9 +2109,15 @@ class Manager:
                 continue
             if n < last_re:  # superseded by a restart
                 continue
-            if r['pick'] == 'undo':
-                if seq and seq.pop():
-                    self._drop(b, b.done_stack.pop())
+            if r['pick'] == 'undo':  # the last pick row that no skipped frame is in
+                out = {b.names[k] for k in b.gone}
+                at = next((q for q in range(len(seq) - 1, -1, -1) if not out & set(seq[q][1])), None)
+                if at is not None:
+                    ci = seq.pop(at)[0]
+                    if ci is not None:
+                        b.done_stack.remove(ci)
+                        self._drop(b, ci)
+                        seq = [((c - (c > ci)) if c is not None else None, nm) for c, nm in seq]
                 continue
             ver = r['pipeline']
             ok = ver in TRUSTED and r.get('crop', '') == b.crop and r.get('part', '') == b.part
@@ -2067,8 +2125,8 @@ class Manager:
             if ok:
                 ia, ib = (self._item(b, idx, r[c], ver) for c in ('a', 'b'))
                 ok = ia is not None and ib is not None
-            seq.append(ok)
-            b.reviewed = False
+            seq.append((len(b.comps) if ok else None, (r.get('a', ''), r.get('b', ''))))
+            b.reviewed = b.regone = False  # a pair asked after a skip is the answer to it
             if ok:
                 self._add(b, ia, ib, r["pick"], r.get("note") == TOP_NOTE, self._gap_of(r))
 
@@ -2126,12 +2184,20 @@ class Manager:
         b.note_grades(top)
 
     def _drop(self, b, ci):
+        """take the judgement comps[ci] out (the caller has taken ci off done_stack); the indices after it move up one. The
+        streak and last grades go back only when it was the last judgement (a skipped frame's judgements may come after the one
+        undone: their history entries stay)"""
+        last = ci == len(b.comps) - 1
         i, j, _o, _l = b.comps.pop(ci)
-        b.gaplog = [(c, e) for c, e in b.gaplog if c != ci]
+        b.gaplog = [(c - (c > ci), e) for c, e in b.gaplog if c != ci]
+        b.done_stack = [c - (c > ci) for c in b.done_stack]
         k = (min(i, j), max(i, j))
         b.pair_n[k] = max(0, b.pair_n.get(k, 1) - 1)
         b.n_picks -= 1
-        b.forget_grades()
+        if last:
+            b.forget_grades()
+        elif ci < len(b.hist):
+            del b.hist[ci]
 
     def _queue(self, b, i, j, rep, gap=None, role=''):
         """put the pair (i left, j right) at the end of the queue and start its render. gap: a Gap Pairs pair's record, dict(la,
@@ -2169,7 +2235,7 @@ class Manager:
             b.rev_extra = None
         if len(b.queue) > 1 and b.calib_state() != 'pending' and not b.top_pairs():
             sol, cnt = b.solve(), b.counts()
-            live = [i for i in range(b.nf) if b.ok[i] and not b.frame_done(i, cnt, sol)]
+            live = [i for i in range(b.nf) if b.usable(i) and not b.frame_done(i, cnt, sol)]
             keep = [b.queue[0]]
             for p in b.queue[1:]:
                 if p['top'] or (p['i'] in live or p['j'] in live) and not b.burst_done():
@@ -2214,10 +2280,12 @@ class Manager:
             i, j = j, i
         self._queue(b, i, j, 0, b.gap_info(i, j, role))
 
-    def _score(self, b):
+    def _score(self, b, after=None):
         """start the scores of the burst's frames on the pair crop in the background (pairscore.score_burst; the stored result
         of the same burst, crop, registration and algorithm versions is read instead). A burst with no RAW file (a local
-        export) has none: its score_state stays 'none' and it is rated the classic way"""
+        export) has none: its score_state stays 'none' and it is rated the classic way. The frames skipped in the review
+        (Burst.gone) are left out of the scoring like the unregistered ones (the Band Ladder median and noise line, the Green
+        Detail burst term run over the frames left). after: called, under the burst's lock, when the scoring ended"""
         from field import pairscore
 
         if not b.paths or not os.path.isfile(b.paths[0]):
@@ -2227,7 +2295,8 @@ class Manager:
         def work():
             try:
                 nf = b.nf
-                reg, ok = list(b.reg[:nf]), list(b.ok[:nf])
+                reg, ok = list(b.reg[:nf]), [b.usable(k) for k in range(nf)]
+                gone = frozenset(b.gone)
                 stamp = pairscore.burst_stamp(b.key, b.crop, reg, ok)
                 res = self.store.get(b.key, stamp)
                 if res is None:
@@ -2235,10 +2304,13 @@ class Manager:
                         b.paths, b.crop, reg, ok, b.noise[:nf], lambda s: setattr(b, 'score_progress', s)
                     )
                     self.store.put(b.key, stamp, res)
-                b.scores = res
+                b.scores, b.scored_gone = res, gone
                 b.score_state = 'ready'
             except Exception as e:  # the burst is rated the classic way
                 b.score_state, b.score_progress = 'failed', type(e).__name__
+            if after is not None:
+                with b.lock:
+                    after()
 
         self.score_pool.submit(work)
 
@@ -2270,12 +2342,15 @@ class Manager:
     @staticmethod
     def _can_review(b):
         """whether the end-of-burst review can open: the pairs are all answered, at least 2 frames are registered, the burst is
-        not marked unratable or failed on calibration, and a Gap-pairs burst reached its stop while a classic one has a judgement"""
-        if b.pending is not None or b.queue or b.skipped or sum(b.ok) < 2:
+        not marked unratable or failed on calibration, and a Gap-pairs burst reached its stop while a classic one has a judgement
+        (or a frame was skipped or unskipped since the last Re-review). The frames count that are registered and not skipped"""
+        if b.pending is not None or b.queue or b.skipped or sum(b.usable(k) for k in range(b.nf)) < 2:
             return False
         cs = b.calib_state()
         if cs == 'skipped' or (cs == 'fail' and not b.override):
             return False
+        if b.regone:  # a frame was skipped or unskipped: the review opens to go on (Re-review asks what is missing)
+            return True
         return bool(b.gap_stop()) if b.gap_on else b.n_picks > 0
 
     def status(self, sid):
@@ -2294,16 +2369,18 @@ class Manager:
         if b.state == 'ready':
             cnt = b.counts()
             sol = b.solve()
-            fin = sum(1 for i in range(b.nf) if b.ok[i] and b.frame_done(i, cnt, sol))
+            fin = sum(1 for i in range(b.nf) if b.usable(i) and b.frame_done(i, cnt, sol))
             out.update(
                 finished=fin,
                 unregistered=sum(1 for o in b.ok if not o),
+                skipped=len(b.gone),
+                rerev=b.regone,
                 done=b.pending is None,
                 reviewed=b.reviewed,
                 can_review=self._can_review(b),
                 top_left=b.top_left()[0],
                 top_total=b.top_left()[1],
-                can_undo=bool(b.done_stack),
+                can_undo=self._undo_ci(b) is not None,
                 gap=b.gap_view(),
                 calib=b.calib_state(),
                 override=b.override,
@@ -2444,6 +2521,74 @@ class Manager:
             self._fill(b)
         return self.next(sid)
 
+    def skip_frame(self, sid, fid, on):
+        """take the frame with the opaque id fid out of the burst (on true) or bring it back (on false): the end-of-burst
+        review calls it for a crop that shows other content than its neighbours, so the owner cannot rank it with them. A row
+        'skip' or 'unskip' (frame in column a, note 'review') is appended. The frame leaves the fit, Gap Pairs, the review order and
+        the agreement counts, and every judgement that involves it is ignored (Burst.live_comps); the judgements stay in
+        the file and come back with an unskip. It needs a burst with no pair pending, a registered frame, and at least two other
+        frames left. The streak of the classic stop rule starts again. Returns dict(on, ...status) or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            if b.queue:
+                return dict(error='the burst is not finished')
+            if fid not in b.fid:
+                return dict(error='unknown frame')
+            k = b.fid.index(fid)
+            on = bool(on)
+            if not b.ok[k]:
+                return dict(error='the frame is not registered')
+            if on == (k in b.gone):
+                return dict(self.status(sid), on=on)
+            if on and sum(b.usable(i) for i in range(b.nf)) <= 2:
+                return dict(error='at least two frames must stay in the burst')
+            self._append(
+                dict(
+                    time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
+                    burst=b.key,
+                    a=b.names[k],
+                    pick=SKIP if on else UNSKIP,
+                    crop=b.crop,
+                    part=b.part,
+                    pipeline=VERSION,
+                    note=REVIEW,
+                )
+            )
+            (b.gone.add if on else b.gone.discard)(k)
+            b.regone, b.reviewed, b.rev_extra = True, False, None
+            b.streak, b.last_grade = 0, None
+        return dict(self.status(sid), on=on)
+
+    def rereview(self, sid):
+        """ask what the gap rules still want among the frames left after skips and unskips: the range pairs whose best, worst
+        or median frame was skipped are chosen again among the others, the cap counts only the judgements of frames that
+        stay. A burst with Band Ladder scores is scored again over the frames left first (the median and the noise line of the
+        burst-relative scores), so the pairs follow the runtime scores of the set the frames form now; the reply then has
+        scoring true and the pairs follow when the scoring ended (the page polls the status). A burst scored the classic way
+        asks the pairs its finishing rule wants. Returns the next pair, or the finished status when nothing is needed (done
+        true), with rereview true, or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            if not b.regone:
+                return dict(error='no frame was skipped or unskipped since the last Re-review')
+            if b.queue:
+                return dict(error='the burst is not finished')
+            b.rev_extra, b.reviewed, b.regone = None, False, False
+            if (
+                b.score_state == 'ready'
+                and b.scored_gone != frozenset(b.gone)
+                and b.paths
+                and os.path.isfile(b.paths[0])
+            ):
+                self._score(b, after=lambda: self._fill(b))
+                return dict(self.status(sid), scoring=True, rereview=True)
+            self._fill(b)
+        return dict(self.next(sid), rereview=True)
+
     def motion(self, sid, token, side):
         """mark the frame on the side 'L' or 'R' of the pending pair as motion blur, or take the mark off when it is on (the
         same call twice undoes it): a row 'motion' with the frame in column a and the note 'motion' or 'clear'. The mark is
@@ -2475,6 +2620,14 @@ class Manager:
             (b.motion.add if on else b.motion.discard)(i)
         return dict(self.status(sid), marked=on)
 
+    @staticmethod
+    def _undo_ci(b):
+        """the comps index the next undo takes back: the last judgement that no skipped frame is in (a skipped frame's judgements
+        are ignored, so undo does not touch them), None when there is none -> int or None"""
+        return next(
+            (c for c in reversed(b.done_stack) if b.comps[c][0] not in b.gone and b.comps[c][1] not in b.gone), None
+        )
+
     def undo(self, sid):
         """drop the last judgement (a row 'undo' is appended; the file stays append only), show that pair again: the
         queue is thrown away and rebuilt behind it"""
@@ -2482,9 +2635,10 @@ class Manager:
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
-            if not b.done_stack:
+            ci = self._undo_ci(b)
+            if ci is None:
                 return dict(error='nothing to undo')
-            ci = b.done_stack.pop()
+            b.done_stack.remove(ci)
             b.reviewed = False
             i, j, _o, _l = b.comps[ci]
             self._append(
@@ -2519,7 +2673,7 @@ class Manager:
     def rerate(self, sid):
         """restart the burst: a row 'rerate' is appended (the earlier judgement rows stay in the file as superseded rows,
         replay and judged() ignore them), the judgements, the streak, the calibration state and the queue are thrown away,
-        the pairs start again from the calibration pairs. Motion marks stay. Returns the first pair (as next) or an error dict"""
+        the pairs start again from the calibration pairs. Motion marks and skipped frames stay. Returns the first pair (as next) or an error dict"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
@@ -2539,6 +2693,7 @@ class Manager:
             b.n_picks, b.streak, b.last_grade = 0, 0, None
             b.override = b.skipped = False
             b.rev_rows, b.rev_extra, b.reviewed, b.gaplog = 0, None, False, []
+            b.regone = False  # the skipped frames stay skipped (like the motion marks)
             self._fill(b)
         return self.next(sid)
 
@@ -2563,8 +2718,9 @@ class Manager:
         by ('you', 'bl', 'fu'; at most REVIEW_MAX: a longer burst gives an even sample of your order, the first and the last
         frame included). Per frame its opaque id, file name, ranks (you, bl, fu: 1 = sharpest, None when the basis has none),
         the two scores (bls, fus), the blur in px with half its 95 % band (px, pm; None while the anchors do not fix the scale or
-        your fit has not placed the frame), the judgements n and whether a judgement compared it. Returns dict(frames, n (the
-        registered frames), total (all frames), nyou, nbl, nfu (the frames with that rank), scale, by, reviewed, gap, scores (the
+        your fit has not placed the frame), the judgements n and whether a judgement compared it. Frames skipped in the review
+        are not in frames: they are listed in skipped (id, name), the tray of the page; rerev: a frame was skipped or unskipped
+        since the last Re-review. Returns dict(frames, n (the registered frames that are not skipped), total (all frames), nyou, nbl, nfu (the frames with that rank), scale, by, reviewed, gap, scores (the
         Band Ladder scoring state)) or an error dict"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
@@ -2577,7 +2733,7 @@ class Manager:
             tab = b.review_table()
             if sum(tab['ok']) < 2:
                 return dict(error='fewer than 2 frames are registered')
-            cmp_ = {k for i, j, _o, _l in b.comps for k in (i, j) if k < b.nf}
+            cmp_ = {k for i, j, _o, _l in b.live_comps() for k in (i, j) if k < b.nf}
             frames = [
                 dict(
                     id=b.fid[k],
@@ -2598,6 +2754,8 @@ class Manager:
             return dict(
                 frames=frames,
                 n=sum(tab['ok']),
+                skipped=[dict(id=b.fid[k], name=b.names[k]) for k in sorted(b.gone)],
+                rerev=b.regone,
                 nyou=sum(tab['placed']),
                 nbl=sum(v is not None for v in tab['bl']),
                 nfu=sum(v is not None for v in tab['fu']),
@@ -2689,11 +2847,16 @@ class Manager:
             rows = []
             for i in range(b.nf):
                 r = dict(
-                    id=b.fid[i], n=int(cnt[i]), registered=bool(b.ok[i]), machine_px=b.mach[i], motion=i in b.motion
+                    id=b.fid[i],
+                    n=int(cnt[i]),
+                    registered=bool(b.ok[i]),
+                    skipped=i in b.gone,
+                    machine_px=b.mach[i],
+                    motion=i in b.motion,
                 )
                 if names:
                     r['name'] = b.names[i]
-                if sol['ok_scale'] and b.ok[i] and cnt[i] > 0:
+                if sol['ok_scale'] and b.usable(i) and cnt[i] > 0:
                     u, se = float(sol['u'][i]), float(sol['se'][i])
                     r.update(
                         px=2.0 ** max(-60.0, min(60.0, u)),

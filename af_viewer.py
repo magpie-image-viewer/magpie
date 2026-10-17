@@ -7437,7 +7437,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), skipframe {k, f: frame id, on} (take a frame out of the burst in the review, or back), rereview {k} (ask the pairs the gap rules want among the frames left), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
         not ratable, or rate it anyway)"""
         n = self.clen(4096)
         if n is None:
@@ -7467,6 +7467,12 @@ class H(BaseHTTPRequestHandler):
                 [str(x) for x in fl] if isinstance(fl, list) else [],
                 str(q.get('by', 'you')),
             )
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'skipframe':  # take a frame out of the burst (or back in) in the review: {k, f: frame id, on}
+            r = PAIRS.skip_frame(str(q.get('k')), str(q.get('f')), bool(q.get('on')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'rereview':  # ask the pairs the gap rules want among the frames left after skips: {k}
+            r = PAIRS.rereview(str(q.get('k')))
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'undo':
             r = PAIRS.undo(str(q.get('k')))
