@@ -55,3 +55,19 @@ we'll correct it when I'm back."
   16.5 s with it on (4 ABAB pairs, ratios 1.13-1.22; A/A ratios 0.98-0.99). Burst R52_0540 (AF-box seed, no subject
   class): 10.5 s before -> about 12.6 s on both settings in this run (host load drifted; the C++ path neither helps nor
   hurts there). Track replies identical across all runs and both settings.
+- **Track regression in Chrome (woodpecker, main 7f4f8d2)**: PASS. Detector warmed up in 0.6 s after the folder settled;
+  first T to candidates 439 ms; bird burst track (T, click) done in 19.6 s with spinners and levels; AutoSubject over
+  7 bursts done in 75 s; zero console errors, no Traceback; all 18 child processes (pool workers, detector) exit with
+  the viewer. Minor, probably pre-existing: the `#lt-trk` tip stays "Select subject" while a subject is kept; on one
+  frame the tracker label overlaps the faint SUBJECT label.
+
+## Open for the owner
+
+- Restart the live viewer to pick up the speed-ups (sharplib and `field/native` are rebuilt).
+- Lossy track options (measured, not merged): reuse the tracker's detection instead of `segment_box` (bird burst about
+  25 s vs 31-45 s at that time, levels identical there, but burst R52_0744 lost its Subject mask on 10 frames); smaller
+  tracker detector input (diverged on R52_0744).
+- Zoomed prefetch (hammer-browse-6, not merged): held zoomed arrow paints 4x more full frames, up to 900 MB of bitmaps;
+  needs a QA pass first.
+- Subject level stability: `notes/2026-10-17-parked-subject-level-stability.md`.
+- Rerate b531, b208 and b507 in AF-pulse gap mode (8061), then set P can go to the trainer.
