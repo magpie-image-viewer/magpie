@@ -190,6 +190,42 @@ def review_checks(m, d, logits):
     m.undo(b.sid)
     check(b.pending['gap']['role'] == 'review', 'undo of an extra pair: the pair keeps the role review')
     answer(m, b, 'agree')
+    # undo among the extra pairs keeps the queued ones: both extras of two marks are asked, the verdict stays hidden
+    b = finish(m, 'rv_two', logits)
+    r = m.review_done(b.sid, 'flag', [b.fid[order[2]], b.fid[order[8]]])
+    n_x = r['extra']
+    check(n_x >= 2, f'two marks: {n_x} extra pairs queued')
+    live = m.status(b.sid)['gap']
+    check(
+        'agree' not in live and 'disagree' not in live and 'tie' not in live,
+        'status while pairs are asked: no agreement counts',
+    )
+    check(
+        'agree' not in m.pick(b.sid, b.pending['token'], 'L')['gap'],
+        'pick response while pairs are asked: no agreement counts',
+    )
+    m.undo(b.sid)
+    check(b.pending is not None and b.pending['gap']['role'] == 'review', 'undo of the first extra: it is asked again')
+    left = len(b.rev_extra)
+    check(left == n_x - 1, f'undo of the first extra: the other extras stay queued ({left} left)')
+    got = 0
+    while b.pending is not None:
+        answer(m, b, 'agree')
+        got += 1
+    check(got == n_x, f'after the undo all {n_x} extras are asked ({got})')
+    done = m.status(b.sid)['gap']
+    check(
+        'agree' in done and done['agree'] + done['disagree'] + done['tie'] == 6 + n_x,
+        'agreement counts back when no pair is left',
+    )
+    # redo (undo twice, then answer again) keeps them too
+    m.undo(b.sid)
+    m.undo(b.sid)
+    got = 0
+    while b.pending is not None:
+        answer(m, b, 'agree')
+        got += 1
+    check(got == 2, f'two undos among the extras: both pairs are asked again ({got})')
     # replay of the stored rows
     m2 = pairs.Manager(d)
     for key, want_rows in (('rv_ok', 1), ('rv_flag', 2), ('rv_skip', 1)):

@@ -559,7 +559,7 @@
   <div id="revbig" hidden></div>
   <script>
     const $ = id => document.getElementById(id);
-    const S = { gap: null, rerA: false, rerT: null, set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
+    const S = { fully: null, gap: null, rerA: false, rerT: null, set: [], k: null, token: null, shown: 0, busy: false, ready: false, arm: false, done: false, poll: null, names: false, part: '' };
     // the zoom of both crops (1x to 3x), kept in localStorage
     const ZMIN = 1, ZMAX = 3, ZSTEP = 0.25;
     let zoom = parseFloat(localStorage.getItem('pair.zoom'));
@@ -583,7 +583,8 @@
     // Gap pairs (the toggle): on unless the user turned it off; kept in localStorage
     let gapPref = localStorage.getItem('pair.gap') !== '0';
     function syncGap() {
-      $('gapb').classList.toggle('on', gapPref); $('gapb').setAttribute('aria-pressed', gapPref ? 'true' : 'false');
+      const on = gapPref && S.fully !== S.k;  // Rate fully turns Gap pairs off for the open burst
+      $('gapb').classList.toggle('on', on); $('gapb').setAttribute('aria-pressed', on ? 'true' : 'false');
       $('fullb').hidden = !(S.ready && S.gap && S.gap.on);
     }
     const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre', scene: 'the scene window' };
@@ -636,7 +637,7 @@
     }
 
     function stopRating() {
-      S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll); closeReview(); $('revb').hidden = true;
+      S.fully = null; S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll); closeReview(); $('revb').hidden = true;
       $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; S.gap = null; syncGap(); syncStrip(); disarmRerate(); $('prog').textContent = '';
     }
 
@@ -664,7 +665,7 @@
       syncGap();
       if (s.gap && s.gap.on) {
         const g = s.gap;
-        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)} answered` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
+        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)}` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '');
         $('undo').disabled = !s.can_undo;
         return;
       }
@@ -949,7 +950,7 @@
     }
     // the Gap pairs toggle (G): turns Gap pairs on or off for the open burst and for the bursts opened later
     async function toggleGap() {
-      gapPref = !gapPref;
+      if (S.fully === S.k) { S.fully = null; gapPref = true; } else gapPref = !gapPref;
       localStorage.setItem('pair.gap', gapPref ? '1' : '0');
       syncGap();
       if (!S.ready || S.busy) return;
@@ -971,6 +972,7 @@
       const r = await post('/api/pair/gap', { k: S.k, on: false });
       S.busy = false;
       if (r.error) { act(r.error); return; }
+      S.fully = S.k; syncGap();
       S.done = false;
       show(r);
     }
@@ -1044,7 +1046,7 @@
       if (!S.rev) return;
       if (S.rev.big >= 0) { S.rev.big = -1; $('revbig').hidden = true; return; }
       if (S.rev.hover < 0) { act('Space enlarges the crop under the mouse: point at a crop first.'); return; }
-      S.rev.big = S.rev.hover; showBig(); act('');
+      act(''); S.rev.big = S.rev.hover; showBig();  // the activity line first: it can change the top bar height, so the grid moves
     }
     // how: 'ok' (Enter; with marks it becomes 'flag': the pairs next to the marked frames are asked), 'skip' (Esc)
     async function revAnswer(how) {

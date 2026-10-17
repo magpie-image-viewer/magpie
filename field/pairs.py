@@ -820,7 +820,7 @@ class Burst:
         return out
 
     def gap_view(self):
-        """the Gap Pairs part of the status: state and progress of the scores, available, on, the counts, the stop reason,
+        """the Gap Pairs part of the status: state and progress of the scores, available, on, the counts (agree, disagree, tie: left out while a Gap Pairs burst has a pair to answer), the stop reason,
         the number of judgements the burst gets (est, GAP_CAP) -> dict"""
         n, ag, dis, tie, run = self.gap_stats()
         out = dict(
@@ -829,12 +829,13 @@ class Burst:
             available=self.gap_ready(),
             on=self.gap_on,
             n=n,
-            agree=ag,
-            disagree=dis,
-            tie=tie,
             cap=GAP_CAP,
             rated=len(self.comps) > len(self.gaplog),
         )
+        if not (
+            self.gap_on and self.pending is not None
+        ):  # while pairs are asked no agreement shows: it would give the verdict of the last answer
+            out.update(agree=ag, disagree=dis, tie=tie)
         if self.gap_on:
             out.update(
                 stop=self.gap_stop(),
@@ -2187,11 +2188,18 @@ class Manager:
             )
             role = next((e.get('role', '') for c, e in b.gaplog if c == ci), '')  # the undone pair keeps its role
             self._drop(b, ci)
+            held = [
+                (p['i'], p['j']) for p in b.queue if (p.get('gap') or {}).get('role') == REVIEW
+            ]  # an extra pair already queued
             for p in b.queue:
                 self.tokens.pop(p['token'], None)
             b.queue = []
             if role != REVIEW:  # an undo past the extra pairs: the stop rule asks again
                 b.rev_extra = None
+            elif (
+                b.rev_extra is not None
+            ):  # the queued extras go back to the head of the list: they follow the re-asked pair
+                b.rev_extra = held + b.rev_extra
             g = b.gap_info(i, j, role) if b.gap_on else None
             self._queue(b, i, j, b.pair_n.get((min(i, j), max(i, j)), 0), g)
             self._fill(b)
