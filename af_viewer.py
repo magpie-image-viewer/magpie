@@ -7195,7 +7195,7 @@ class H(BaseHTTPRequestHandler):
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
         status?k=ID (with gap: the state of the Gap Pairs scores and counts), gapresults (the agreement of the Gap Pairs picks with the model), next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
-        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID (a finished Gap Pairs burst: the frames in Band Ladder order, id and rank, no score), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
+        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID[&by=you|bl|fu] (a finished burst: the frames in the order of the sort basis, per frame the file name, the ranks under your fit, Band Ladder and the Fusion Score, the two scores and the blur in px), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
         the rating page holds a file name"""
         if what == 'sets':
@@ -7252,8 +7252,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, png, 'image/png', 'no-store', headers={'X-Render-Ms': '%.0f' % ms})
         if (
             what == 'review'
-        ):  # the end-of-burst review of a Gap Pairs burst: the frames in Band Ladder order, ids and ranks only
-            r = PAIRS.review(q.get('k', ''))
+        ):  # the end-of-burst review of a finished burst: the frames in the order of by (you, bl, fu) with ranks, scores and blur
+            r = PAIRS.review(q.get('k', ''), q.get('by', 'you'))
             return self.json(r, 404 if 'error' in r else 200)
         if what == 'strip':  # the frames with the fit and the viewer's own scores (display only)
             r = PAIRS.strip(q.get('k', ''), q.get('names') == '1')
@@ -7338,10 +7338,13 @@ class H(BaseHTTPRequestHandler):
         if what == 'gap':  # Gap Pairs on or off for the burst: {k, on}
             r = PAIRS.set_gap(str(q.get('k')), bool(q.get('on')))
             return self.json(r, 400 if 'error' in r else 200)
-        if what == 'review':  # close the review of a Gap Pairs burst: {k, how: ok|skip|flag, flagged: [frame ids]}
+        if what == 'review':  # close the review of a burst: {k, how: ok|skip|flag, flagged: [frame ids], by: you|bl|fu}
             fl = q.get('flagged')
             r = PAIRS.review_done(
-                str(q.get('k')), str(q.get('how')), [str(x) for x in fl] if isinstance(fl, list) else []
+                str(q.get('k')),
+                str(q.get('how')),
+                [str(x) for x in fl] if isinstance(fl, list) else [],
+                str(q.get('by', 'you')),
             )
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'undo':

@@ -77,6 +77,9 @@ tell, `undo` = cancels the previous judgement of that burst, `unratable` = the b
 (`x,y,size` of the judged crop in sensor px on the reference frame), `part` (the region: head, eye, scene, ...), `reg`
 (per-frame registration offsets), `ms` (answer time), `pipeline` (crop render version, `pr6-png`), `note` (`top` =
 top-round pair in set H; from the new gap mode: `range` / `sharp` / `review`).
+`note=review` rows (pick and mode `review`, no judgement): `a` = the crops in the order shown, `b` = the frames the owner
+marked *disagree*, note `ok=1` (order accepted), `ok=` (skipped) or `ok=0` (marks, extra pairs follow), then `;by=you|bl|fu`
+(the sort shown; older rows have no `by`, the order was Band Ladder's).
 Gap columns (set C only, blank on classic rows): `mode` (`gapbl`), `bl_a`, `bl_b`, `bl_gap`, `bl_choice`, `bl_agree`
 (Band Ladder), `fu_a`, `fu_b`, `fu_gap`, `fu_choice`, `fu_agree` (Fusion Score on the judged crop). A blank agree is a
 cannot-tell.
@@ -95,8 +98,9 @@ it holds **agent** physical labels for set H (|c|, the blur disc computed from t
 
 - **Gap mode is changing** (branch `pairs-review`, in QA): every burst gets exactly 6 answers, 3 **range** pairs (sharpest
   vs worst, sharpest vs median, median vs worst) and 3 **sharp** pairs among the sharpest frames (1v2, 2v3, 1v3), then a
-  review grid of all crops where the owner can flag frames out of place (`note=review` rows: `a` = the order, `b` = the
-  flagged frames, `ok=1` accepted). The `note` column tells the roles apart.
+  review page (gap and classic bursts alike: cards with the owner's, Band Ladder's and Fusion's rank, blur in px, a
+  *disagree* toggle per card; `note=review` rows: `a` = the order shown, `b` = the frames marked disagree, `ok=1` accepted,
+  `;by=you|bl|fu` the sort). The `note` column tells the roles apart.
 - The owner will redo b373 / b374 and may top up the 37 early gap bursts in the 6-answer mode, and may rate set P.
 - New shoots should add scenes, another lens or focal length, and finer focus steps near the best frame.
 

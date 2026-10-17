@@ -28,6 +28,7 @@
       --wedge: #2c2c30;
       --ctl2: #2e2e2e;
       --strong: #fff;
+      --warn: #ff6a4a;
     }
 
     html[data-theme="oled"] {
@@ -42,6 +43,7 @@
       --sel2: #17181a;
       --wedge: #1f1f22;
       --ctl2: #0e0e0f;
+      --warn: #ff7a5c;
     }
 
     html[data-theme="light"] {
@@ -59,6 +61,7 @@
       --wedge: #d3d6db;
       --ctl2: #eef0f3;
       --strong: #111418;
+      --warn: #c0391f;
     }
 
     html[data-theme="cobalt"] {
@@ -75,6 +78,7 @@
       --sel2: #234e6e;
       --wedge: #0d3a58;
       --ctl2: #1f4662;
+      --warn: #ff8a6a;
     }
 
     * {
@@ -105,10 +109,11 @@
       left: 0;
       width: var(--vw, 100vw);
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
-      gap: 6px 14px;
-      padding: 6px 16px;
+      gap: 6px 10px;
+      padding: 6px 12px;
+      white-space: nowrap;
       background: var(--panel);
       border-bottom: 1px solid var(--line);
       z-index: 3;
@@ -120,12 +125,60 @@
 
     #act {
       color: var(--act);
-      min-width: 22ch;
+      flex: 1 1 14ch;
+      min-width: 14ch;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     #prog {
       color: var(--dim);
       font-variant-numeric: tabular-nums;
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #bar>* {
+      flex-shrink: 0;
+    }
+
+    #bar>#act,
+    #bar>#prog {
+      flex-shrink: 1;
+    }
+
+    #src {
+      max-width: 22vw;
+      min-width: 10ch;
+      flex-shrink: 1;
+    }
+
+    #zoom {
+      width: 90px;
+      vertical-align: middle;
+    }
+
+    @media (max-width: 1500px) {
+      #bar {
+        gap: 4px 5px;
+        padding: 6px 8px;
+      }
+
+      #bar button,
+      #bar select {
+        padding: 4px 6px;
+      }
+
+      #zoom {
+        width: 56px;
+      }
+
+      #act {
+        flex-basis: 10ch;
+        min-width: 10ch;
+      }
     }
 
     button,
@@ -274,6 +327,14 @@
       color: var(--acc);
     }
 
+    #rer {
+      box-sizing: border-box;
+      width: 6em;
+      padding-left: 0;
+      padding-right: 0;
+      text-align: center;
+    }
+
     #rer.arm {
       border-color: var(--act);
       color: var(--act);
@@ -353,7 +414,8 @@
       text-decoration: none;
     }
 
-    /* the end-of-burst review: every crop of the burst in a grid, sized by sizeRev() so the page never scrolls */
+    /* the end-of-burst review: every crop of the burst in a grid of cards (crop, ranks, blur, disagree toggle), sized by
+       sizeRev() so the page never scrolls */
     html.reviewing,
     body.reviewing {
       overflow: hidden;
@@ -374,8 +436,28 @@
     }
 
     #revh {
+      display: flex;
+      align-items: center;
+      gap: 8px 14px;
       font-size: 15px;
       white-space: nowrap;
+    }
+
+    #revs {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+
+    #revs button {
+      padding: 2px 10px;
+    }
+
+    #revs button.on {
+      border-color: var(--acc);
+      color: var(--acc);
     }
 
     #revg {
@@ -385,41 +467,115 @@
     }
 
     .rc {
-      position: relative;
-      border: 3px solid transparent;
-      background: #000;
-      line-height: 0;
-      cursor: pointer;
-      user-select: none;
+      border: 2px solid transparent;
+      background: var(--panel);
       box-sizing: border-box;
+      overflow: hidden;
+      user-select: none;
+      font-size: 11px;
+      line-height: 14px;
     }
 
     .rc.cmp {
       border-color: var(--acc);
     }
 
-    .rc.out {
-      border-color: #ff4a3d;
+    .rc.sel {
+      background: var(--sel2);
     }
 
-    .rc img {
+    .rc.out {
+      border-color: var(--warn);
+    }
+
+    .rp {
+      position: relative;
+      margin: 0 auto;
+      background: #000;
+      line-height: 0;
+      cursor: zoom-in;
+    }
+
+    .rp img {
       width: 100%;
       height: 100%;
       display: block;
     }
 
-    .rc b,
+    .rp b,
     #revbig b {
       position: absolute;
       left: 0;
       top: 0;
-      min-width: 2ch;
-      text-align: center;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       background: rgba(0, 0, 0, .75);
       color: #fff;
-      padding: 0 6px;
-      font-size: 16px;
+      padding: 0 5px;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: normal;
+    }
+
+    .rt {
+      padding: 3px 4px 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rt div {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rt .ry {
+      font-weight: 600;
+      color: var(--strong);
+    }
+
+    .rt .rs {
+      color: var(--dim);
+      font-size: 10px;
+    }
+
+    .rt .w {
+      color: var(--warn);
+      font-weight: 600;
+    }
+
+    .rd {
+      display: block;
+      width: 100%;
+      margin-top: 2px;
+      padding: 2px 4px;
+      font-size: 11px;
+      line-height: 14px;
+    }
+
+    .rd[aria-pressed="true"] {
+      border-color: var(--warn);
+      background: var(--warn);
+      color: #fff;
+    }
+
+    .rd[aria-pressed="true"] kbd {
+      border-color: #fff;
+      color: #fff;
+    }
+
+    #revx {
+      width: min(1100px, 96vw);
+      text-align: center;
+      min-height: 2.8em;
       line-height: 1.4;
+    }
+
+    #revx.dim {
+      color: var(--dim);
     }
 
     #revbig {
@@ -428,28 +584,38 @@
       border: 3px solid var(--line);
       background: #000;
       line-height: 0;
-      cursor: pointer;
-      box-sizing: border-box;
-    }
-
-    #revbig.cmp {
-      border-color: var(--acc);
+      cursor: zoom-out;
     }
 
     #revbig.out {
-      border-color: #ff4a3d;
+      border-color: var(--warn);
     }
 
     #revbig img {
       display: block;
+      image-rendering: pixelated;
+    }
+
+    #revbig i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 3px 8px;
+      background: rgba(0, 0, 0, .78);
+      color: #fff;
+      font-style: normal;
+      font-size: 13px;
+      line-height: 1.35;
     }
 
     #revf {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       color: var(--dim);
+      font-size: 12px;
     }
 
     #revf button {
@@ -487,7 +653,7 @@
     <span id="prog"></span>
     <label id="zl"
       title="Zoom both crops together, 1x to 3x, without smoothing (+ and -). Wider than the window: scroll sideways. Remembered">Zoom
-      <input id="zoom" type="range" min="1" max="3" step="0.25" value="1" style="width:90px;vertical-align:middle">
+      <input id="zoom" type="range" min="1" max="3" step="0.25" value="1">
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="gapb" aria-pressed="false"
@@ -497,9 +663,9 @@
       title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
       fully</button>
     <button id="rer" disabled
-      title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it). No hotkey">Rerate</button>
+      title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it, the button then reads Confirm?). No hotkey">Rerate</button>
     <button id="revb" hidden
-      title="Review the burst's crops in Band Ladder order, sharpest first: click a crop to mark it out of place, Enter when the order looks right (V)">Review</button>
+      title="Review the burst's crops with your rank, Band Ladder's and the Fusion Score's on each: click a crop to zoom it, D marks a frame out of place, Enter when the order looks right (V)">Review</button>
     <button id="stb" disabled aria-pressed="false"
       title="Show or hide the strip of the burst's frames, sharpest in the middle, with the bars of the human fit and the viewer's scores (S). Showing it while you rate can bias later picks; it shows by itself when the burst is finished">Strip</button>
     <button id="resb"
@@ -538,14 +704,26 @@
         anyway</button>
     </div>
     <div id="rev" hidden>
-      <div id="revh"></div>
+      <div id="revh">
+        <span id="revt"></span>
+        <span id="revs">sorted by:
+          <button data-by="you"
+            title="Sort the crops by your fit, sharpest first: the frames your picks have not placed come last. No hotkey">You</button>
+          <button data-by="bl"
+            title="Sort the crops by Band Ladder's score, sharpest first. The ranks on the cards do not change. No hotkey">Band
+            Ladder</button>
+          <button data-by="fu"
+            title="Sort the crops by the Fusion Score, sharpest first. The ranks on the cards do not change. No hotkey">Fusion</button>
+        </span>
+      </div>
       <div id="revg"></div>
+      <div id="revx" class="dim"></div>
       <div id="revf">
-        <div>click a crop = out of place &middot; Space = enlarge the crop under the mouse &middot; Enter = OK &middot;
+        <div>click a crop = zoom (Space) &middot; D = disagree &middot; arrows = move &middot; Enter = OK &middot;
           Esc = skip</div>
         <div>
           <button id="revok"
-            title="The order looks right: store the review and go to the next burst. With crops marked, the pairs next to them are asked first (Enter)">Order
+            title="The order looks right: store the review and go to the next burst. With frames marked disagree, the pairs next to them are asked first (Enter)">Order
             looks right <kbd>Enter</kbd></button>
           <button id="revskip" title="Skip the review: no judgement of the order (Esc)">Skip review
             <kbd>Esc</kbd></button>
@@ -589,7 +767,7 @@
     }
     const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre', scene: 'the scene window' };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const act = t => { $('act').textContent = t || ''; };
+    const act = t => { $('act').textContent = t || ''; $('act').title = t || ''; };
     const post = (u, o) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.json());
     const qs = new URLSearchParams(location.search);
 
@@ -637,7 +815,7 @@
     }
 
     function stopRating() {
-      S.fully = null; S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll); closeReview(); $('revb').hidden = true;
+      S.fully = null; S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll); closeReview(); $('revb').hidden = true; S.canRev = false;
       $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; S.gap = null; syncGap(); syncStrip(); disarmRerate(); $('prog').textContent = '';
     }
 
@@ -696,16 +874,16 @@
           $('cal').hidden = false; $('skipb').hidden = false; $('gob').hidden = false;
           return;
         }
+        S.canRev = !!r.can_review; $('revb').hidden = !S.canRev;
+        if (S.canRev && !r.reviewed && !S.noAuto && await openReview(true)) return;
         if (r.gap && r.gap.on) {
           const g = r.gap;
-          $('revb').hidden = !g.stop;
-          if (g.stop && !g.reviewed && !S.noAuto && await openReview(true)) return;
-          $('msg').textContent = `Gap pairs finished: ${g.n} judgements, ${g.agree} of ${g.agree + g.disagree} decided answers agree with Band Ladder. Results shows both models' choices; V (Review) shows the crops in Band Ladder order.` + (g.disagree ? ' Band Ladder was wrong at least once: "Rate fully" rates the whole burst the classic way, keeping your answers.' : '');
+          $('msg').textContent = `Gap pairs finished: ${g.n} judgements, ${g.agree} of ${g.agree + g.disagree} decided answers agree with Band Ladder. Results shows both models' choices; V (Review) opens the review of the crops.` + (g.disagree ? ' Band Ladder was wrong at least once: "Rate fully" rates the whole burst the classic way, keeping your answers.' : '');
           showRes(true);
           return;
         }
         S.names = true;
-        $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence or its judgement budget, or 10 judgements in a row changed no grade.';
+        $('msg').textContent = 'This burst is finished: every frame has a grade with enough confidence or its judgement budget, or 10 judgements in a row changed no grade.' + (S.canRev ? ' V (Review) opens the review of the crops.' : '');
         showRes(true);
         showStrip(true);
         return;
@@ -811,7 +989,7 @@
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
       if (f.error) { act(f.error); return; }
       const gj = await (await fetch('/api/pair/gapresults')).json();
-      const gh = ($('revb').hidden ? '' : '<p><button id="revb2" title="Review the burst\'s crops in Band Ladder order, sharpest first (V)">Review the crops <kbd>V</kbd></button></p>') + gapHTML(gj);
+      const gh = ($('revb').hidden ? '' : '<p><button id="revb2" title="Review the burst\'s crops with the ranks of you, Band Ladder and the Fusion Score (V)">Review the crops <kbd>V</kbd></button></p>') + gapHTML(gj);
       if (gh && !f.scale.ok) {  // Gap pairs asks too few pairs for the anchors to fix the scale: no fit table yet
         box.innerHTML = gh + '<p class="dim">The fit table (the blur of every frame in px) needs the anchors: "Rate fully" rates the burst the classic way.</p>';
         box.hidden = false; fitRes(); revBtn2();
@@ -842,7 +1020,7 @@
     async function rerate() {
       if (!S.ready || S.busy) return;
       if (!S.rerA) {
-        S.rerA = true; $('rer').classList.add('arm'); $('rer').textContent = 'Click again to rerate';
+        S.rerA = true; $('rer').classList.add('arm'); $('rer').textContent = 'Confirm?';
         S.rerT = setTimeout(disarmRerate, 4000);
         return;
       }
@@ -976,84 +1154,190 @@
       S.done = false;
       show(r);
     }
-    // The end-of-burst review: the crops of the burst (up to 12) in Band Ladder order, sharpest first, each with its rank; a
-    // frame a judgement compared has a blue outline, a click marks a frame out of place (red). Enter stores the review (with
-    // marks: the pairs next to the marked frames are asked first), Esc skips it, Space enlarges the crop under the mouse.
+    // The end-of-burst review, the same for Gap Pairs and the classic rating: a grid of cards, one per crop (up to 12), each
+    // with the file name, your rank, Band Ladder's and the Fusion Score's rank, the blur in px, and a disagree toggle. The
+    // grid is sorted by one basis (You, Band Ladder, Fusion); the ranks on the cards never change with the sort. A click on
+    // a crop zooms it, D toggles disagree on the hovered or selected card, Enter stores the review (with marks, the pairs next
+    // to the marked frames are asked first), Esc skips it.
     const CSIDE = 480;  // the crop side the server cuts, px
-    async function openReview(auto) {
-      const j = await (await fetch('/api/pair/review?k=' + encodeURIComponent(S.k))).json();
+    const RWARN = 2;  // an algorithm rank this far from yours (or more) gets the warning mark
+    const RTXT = 104;  // the text and the toggle under a crop, px
+    const RMINW = 112;  // the narrowest card, px
+    function ord(n) { const v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+    const rv = () => S.rev;
+    // the warning of card f: how far the Band Ladder and Fusion ranks are from yours (0 when either is missing)
+    function revGap(f) {
+      if (f.you == null) return [0, 0];
+      return [f.bl == null ? 0 : Math.abs(f.bl - f.you), f.fu == null ? 0 : Math.abs(f.fu - f.you)];
+    }
+    // why a score is missing, for the tip
+    function noScore() {
+      const s = rv().scores;
+      return s === 'scoring' ? 'the frames are still being scored' : s === 'failed' ? 'the scoring failed' : s === 'ready' ? 'this frame has no score' : 'this burst has no RAW files to score';
+    }
+    function revBlur(f) {
+      if (f.px != null) return `blur ${f.px.toFixed(1)} ± ${f.pm.toFixed(1)} px`;
+      return 'blur —';
+    }
+    function revBlurWhy(f) {
+      if (f.px != null) return `Blur ${f.px.toFixed(1)} px, 95 % band ± ${f.pm.toFixed(1)} px, from your fit`;
+      return f.you == null ? 'No blur: your picks have not placed this frame' : 'No blur in px yet: the anchors do not fix the scale. "Rate fully" rates the burst the classic way and gives it';
+    }
+    // the sentence for card i: what you and the algorithms said about the crop
+    function revSay(i) {
+      const R = rv(), f = R.fr[i];
+      let t;
+      if (f.you == null) t = `Your picks have not placed ${f.name}: no judgement of it decides its place.`;
+      else {
+        t = `You rated ${f.name} ${ord(f.you)} of ${R.nyou}${R.nyou < R.n ? ' placed' : ''} for sharpness` + (f.px != null ? ` (blur ${f.px.toFixed(1)} ± ${f.pm.toFixed(1)} px).` : ' (the blur in px needs the anchors: Rate fully).');
+      }
+      const bl = f.bl == null ? `Band Ladder gave it no score (${noScore()})` : `Band Ladder rated it ${ord(f.bl)}${f.bls != null ? ` (score ${f.bls.toFixed(1)})` : ''}`;
+      const fu = f.fu == null ? 'the Fusion Score gave it none' : `the Fusion Score ${ord(f.fu)}${f.fus != null ? ` (logit ${f.fus.toFixed(1)})` : ''}`;
+      t += ` ${bl}, ${fu}.`;
+      const [a, b] = revGap(f);
+      if (a >= RWARN || b >= RWARN) t += ` ⚠ ${a >= RWARN && b >= RWARN ? 'Both differ' : a >= RWARN ? 'Band Ladder differs' : 'The Fusion Score differs'} from you by ${Math.max(a, b)} places or more.`;
+      return t;
+    }
+    function revCard(f, i, k) {
+      const [a, b] = revGap(f);
+      const warn = (x, who) => x >= RWARN ? ` <span class="w" role="img" aria-label="${who} rank differs from yours by ${x} places" title="${who} rank differs from yours by ${x} places">⚠</span>` : '';
+      const ns = noScore();
+      return `<div class="rc${f.compared ? ' cmp' : ''}" data-i="${i}" title="${esc(f.name)}${f.compared ? ' (compared in a pair)' : ''}">` +
+        `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
+        `<div class="rt"><div class="ry" title="${f.you == null ? 'Your picks have not placed this frame' : 'Your rank in the fit of your picks, sharpest = 1st'}">You: ${f.you == null ? 'not placed' : ord(f.you)}</div>` +
+        `<div title="${f.bl == null ? 'No Band Ladder rank: ' + ns : 'Band Ladder rank, sharpest = 1st'}">Band Ladder ${f.bl == null ? '—' : ord(f.bl)}${warn(a, 'Band Ladder')}</div>` +
+        `<div title="${f.fu == null ? 'No Fusion rank: ' + ns : 'Fusion Score rank, sharpest = 1st'}">Fusion ${f.fu == null ? '—' : ord(f.fu)}${warn(b, 'Fusion')}</div>` +
+        `<div title="${esc(revBlurWhy(f))}">${revBlur(f)}</div>` +
+        `<div class="rs">BL ${f.bls == null ? '—' : f.bls.toFixed(1)} · logit ${f.fus == null ? '—' : f.fus.toFixed(1)}</div></div>` +
+        `<button class="rd" aria-pressed="false" title="Mark this frame as out of place in the order: after Enter the pairs next to it are asked (D)">disagree <kbd>D</kbd></button></div>`;
+    }
+    // the review page of the burst, sorted by by; the marks (ids) and the card selection survive a re-sort
+    async function openReview(auto, by) {
+      const old = S.rev;
+      by = by || (old && old.by) || 'you';
+      const j = await (await fetch('/api/pair/review?k=' + encodeURIComponent(S.k) + '&by=' + by)).json();
       if (j.error) { act(j.error); return false; }
-      S.rev = { fr: j.frames, n: j.n, out: new Set(), auto, big: -1, hover: -1, saved: null };
+      const selId = old && old.sel >= 0 ? old.fr[old.sel].id : null;
+      S.rev = {
+        fr: j.frames, n: j.n, total: j.total, nyou: j.nyou, nbl: j.nbl, nfu: j.nfu, scale: j.scale, scores: j.scores, by,
+        out: old ? old.out : new Set(), auto: old ? old.auto : auto, big: -1, sel: selId ? j.frames.findIndex(f => f.id === selId) : -1,
+        saved: old ? old.saved : null, cols: 1
+      };
       for (const id of ['msg', 'imgwrap', 'picks', 'mot', 'cal', 'res', 'sstrip', 'slg']) $(id).hidden = true;
+      $('revbig').hidden = true;
       document.documentElement.classList.add('reviewing'); document.body.classList.add('reviewing');
       $('rev').hidden = false;
-      $('revh').textContent = `Review · ${S.label || ''} · sorted by Band Ladder (sharpest first) · Enter = order looks right` + (j.frames.length < j.n ? ` · ${j.frames.length} of ${j.n} frames` : '');
+      const nr = j.total - j.n;
+      $('revt').textContent = `Review — ${S.label || 'burst'} (${j.n} frames${j.frames.length < j.n ? `, ${j.frames.length} shown` : ''}${nr > 0 ? `, ${nr} not registered` : ''})`;
+      $('revs').querySelectorAll('button').forEach(b => { const on = b.dataset.by === by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
       const k = encodeURIComponent(S.k);
-      $('revg').innerHTML = j.frames.map((f, i) => `<div class="rc${f.compared ? ' cmp' : ''}" data-i="${i}" title="Rank ${f.rank} of ${j.n}${f.compared ? ', compared in a pair' : ''}. Click: out of place. Space: enlarge"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt=""><b>${f.rank}</b></div>`).join('');
+      $('revg').innerHTML = j.frames.map((f, i) => revCard(f, i, k)).join('');
       $('revg').querySelectorAll('.rc').forEach(c => {
         const i = +c.dataset.i;
-        c.onclick = () => revMark(i);
-        c.onmouseenter = () => { if (S.rev) S.rev.hover = i; };
-        c.onmouseleave = () => { if (S.rev && S.rev.hover === i) S.rev.hover = -1; };
+        c.querySelector('.rp').onclick = () => revBig(i);
+        c.querySelector('.rd').onclick = () => revMark(i);
+        c.onmouseenter = () => { if (S.rev) { S.rev.sel = i; revSync(); } };
       });
       if (document.activeElement) document.activeElement.blur();
       sizeRev(); revSync();
-      act(`Review: ${j.frames.length} crops, sharpest first by Band Ladder. Click a crop that looks out of place.`);
+      const R = S.rev;
+      if (j.scores === 'scoring') {  // the scores of the burst are still being computed: the page asks again until they are in
+        act('Review: the frames are still being scored, the Band Ladder and Fusion ranks follow.');
+        R.poll = setTimeout(() => { if (S.rev === R && R.big < 0) openReview(false, R.by); else if (S.rev === R) R.poll = setTimeout(() => S.rev === R && openReview(false, R.by), 1500); }, 1500);
+      } else if (old && old.scores === 'scoring') act(`Review: ${j.frames.length} crops. Click a crop to zoom it, D marks a frame you disagree with.`);
+      else if (!old) act(`Review: ${j.frames.length} crops. Click a crop to zoom it, D marks a frame you disagree with.`);
       return true;
     }
     function closeReview() {
+      if (S.rev) clearTimeout(S.rev.poll);
       S.rev = null;
       $('rev').hidden = true; $('revbig').hidden = true;
       document.documentElement.classList.remove('reviewing'); document.body.classList.remove('reviewing');
       $('msg').hidden = false;
     }
-    // the grid fills what the window leaves under the header and above the buttons: two rows for more than 6 crops
+    // the grid layout (1 to 3 rows) with the largest crop that fits what the window leaves under the header and above the
+    // explanation and the buttons; cards are never narrower than RMINW
     function sizeRev() {
-      if (!S.rev) return;
-      const n = S.rev.fr.length, cols = n > 6 ? Math.ceil(n / 2) : n, rows = Math.ceil(n / cols), gap = 6;
-      const g = $('revg');
-      const top = g.getBoundingClientRect().top;
-      const W = document.documentElement.clientWidth - 24, H = window.innerHeight - top - $('revf').offsetHeight - 22;
-      const c = Math.max(60, Math.floor(Math.min((W - gap * (cols - 1)) / cols, (H - gap * (rows - 1)) / rows)));
-      g.style.gridTemplateColumns = `repeat(${cols}, ${c}px)`; g.style.gridAutoRows = c + 'px';
-      if (S.rev.big >= 0) showBig();
+      const R = rv();
+      if (!R) return;
+      const n = R.fr.length, gap = 6, g = $('revg');
+      const W = document.documentElement.clientWidth - 24;
+      const H = window.innerHeight - g.getBoundingClientRect().top - $('revx').offsetHeight - $('revf').offsetHeight - 18;
+      let best = null;
+      for (let rows = 1; rows <= 3; rows++) {
+        const cols = Math.ceil(n / rows), cw = Math.floor((W - gap * (cols - 1)) / cols);
+        const c = Math.min(cw, Math.floor((H - gap * (rows - 1)) / rows) - RTXT);
+        if (cw >= RMINW && (!best || c > best.c)) best = { rows, cols, cw, c };
+      }
+      if (!best) best = { rows: 3, cols: Math.ceil(n / 3), cw: RMINW, c: 60 };
+      const c = Math.max(60, Math.min(best.c, CSIDE)), cw = Math.min(best.cw, Math.max(c, RMINW) + 40);
+      R.cols = best.cols;
+      g.style.gridTemplateColumns = `repeat(${best.cols}, ${cw}px)`; g.style.gridAutoRows = (c + RTXT) + 'px';
+      g.querySelectorAll('.rp').forEach(p => { p.style.width = p.style.height = c + 'px'; });
+      if (R.big >= 0) showBig();
     }
     window.addEventListener('resize', sizeRev);
+    // the selection, the marks, the explanation line and the OK button follow the state
     function revSync() {
-      if (!S.rev) return;
-      $('revg').querySelectorAll('.rc').forEach(c => c.classList.toggle('out', S.rev.out.has(+c.dataset.i)));
-      if (S.rev.big >= 0) $('revbig').classList.toggle('out', S.rev.out.has(S.rev.big));
-      const m = S.rev.out.size;
-      $('revok').innerHTML = (S.rev.saved ? 'Marks saved, no pair to ask: continue' : m ? `Ask pairs for ${m} marked` : 'Order looks right') + ' <kbd>Enter</kbd>';
+      const R = rv();
+      if (!R) return;
+      $('revg').querySelectorAll('.rc').forEach(c => {
+        const i = +c.dataset.i, on = R.out.has(R.fr[i].id);
+        c.classList.toggle('sel', i === R.sel); c.classList.toggle('out', on);
+        const d = c.querySelector('.rd'); d.setAttribute('aria-pressed', on);
+      });
+      if (R.big >= 0) { $('revbig').classList.toggle('out', R.out.has(R.fr[R.big].id)); }
+      const x = $('revx');
+      x.classList.toggle('dim', R.sel < 0);
+      x.textContent = R.sel < 0 ? 'Point at a crop, or move with the arrow keys: this line says how you and the algorithms ranked it.' : revSay(R.sel);
+      const m = R.out.size;
+      $('revok').innerHTML = (R.saved ? 'Marks saved, no pair to ask: continue' : m ? `Ask pairs for ${m} marked` : 'Order looks right') + ' <kbd>Enter</kbd>';
+      $('revskip').innerHTML = (R.auto ? 'Skip review' : 'Close review') + ' <kbd>Esc</kbd>';
     }
     function revMark(i) {
-      if (!S.rev) return;
-      if (!S.rev.out.delete(i)) S.rev.out.add(i);
-      revSync();
+      const R = rv();
+      if (!R || i < 0) return;
+      const id = R.fr[i].id;
+      if (!R.out.delete(id)) R.out.add(id);
+      R.sel = i; revSync();
     }
-    // the crop under the mouse at its full size (one image px per device px), centred on the grid and clipped to it
+    // the crop of card i at an integer multiple of its size (pixelated) when the window allows, else fitted, under the top bar
     function showBig() {
-      const i = S.rev.big, f = S.rev.fr[i], g = $('revg').getBoundingClientRect(), b = $('revbig');
-      const side = Math.floor(Math.min(CSIDE / (window.devicePixelRatio || 1), g.width, g.height));
-      b.style.width = b.style.height = side + 'px';
-      b.style.left = Math.round(g.left + (g.width - side) / 2) + 'px'; b.style.top = Math.round(g.top + (g.height - side) / 2) + 'px';
-      b.className = (f.compared ? 'cmp ' : '') + (S.rev.out.has(i) ? 'out' : '');
-      b.innerHTML = `<img src="/api/pair/thumb?k=${encodeURIComponent(S.k)}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" width="${side - 6}" height="${side - 6}" alt=""><b>${f.rank}</b>`;
+      const R = rv(), i = R.big, f = R.fr[i], b = $('revbig');
+      const top = document.getElementById('bar').getBoundingClientRect().bottom + 6;
+      const area = Math.min(document.documentElement.clientWidth - 20, window.innerHeight - top - 8);
+      const nat = CSIDE / (window.devicePixelRatio || 1), side = area >= nat ? Math.floor(area / nat) * nat : area;
+      b.style.width = b.style.height = Math.floor(side) + 'px';
+      b.style.left = Math.round((document.documentElement.clientWidth - side) / 2) + 'px'; b.style.top = Math.round(top + (area - side) / 2) + 'px';
+      b.className = R.out.has(f.id) ? 'out' : '';
+      b.innerHTML = `<img src="/api/pair/thumb?k=${encodeURIComponent(S.k)}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" width="${Math.floor(side) - 6}" height="${Math.floor(side) - 6}" style="image-rendering:${area >= nat ? 'pixelated' : 'auto'}" alt="${esc(f.name)}"><b>${esc(f.name)}</b><i>${esc(revSay(i))}</i>`;
       b.hidden = false;
-      b.onclick = () => revMark(i);
+      b.onclick = () => revBig(-1);
     }
-    function revBig() {
-      if (!S.rev) return;
-      if (S.rev.big >= 0) { S.rev.big = -1; $('revbig').hidden = true; return; }
-      if (S.rev.hover < 0) { act('Space enlarges the crop under the mouse: point at a crop first.'); return; }
-      act(''); S.rev.big = S.rev.hover; showBig();  // the activity line first: it can change the top bar height, so the grid moves
+    // zoom card i; with no card (or a click on the zoomed crop, or Space) close the zoom; Space zooms the selected card
+    function revBig(i) {
+      const R = rv();
+      if (!R) return;
+      if (R.big >= 0 || i === -1) { R.big = -1; $('revbig').hidden = true; return; }
+      if (i === undefined) i = R.sel;
+      if (i < 0) { act('Space zooms the selected crop: point at a crop or move with the arrow keys first.'); return; }
+      R.sel = i; R.big = i; revSync(); showBig();
+    }
+    // arrow keys move the selection over the grid
+    function revMove(dx, dy) {
+      const R = rv(), n = R.fr.length;
+      if (R.big >= 0) revBig(-1);
+      const to = R.sel < 0 ? 0 : Math.max(0, Math.min(n - 1, R.sel + dx + dy * R.cols));
+      R.sel = to; revSync();
     }
     // how: 'ok' (Enter; with marks it becomes 'flag': the pairs next to the marked frames are asked), 'skip' (Esc)
     async function revAnswer(how) {
-      if (!S.rev || S.busy) return;
-      const auto = S.rev.auto, flagged = S.rev.fr.filter((f, i) => S.rev.out.has(i)).map(f => f.id);
-      if (S.rev.saved) {  // the marks are stored and no pair is left to ask: continue as after an Enter
-        const r0 = S.rev.saved; closeReview();
+      const R = rv();
+      if (!R || S.busy) return;
+      if (how === 'skip' && R.big >= 0) { revBig(-1); return; }  // Esc closes the zoom first
+      const auto = R.auto, by = R.by, flagged = R.fr.filter(f => R.out.has(f.id)).map(f => f.id);
+      if (R.saved) {  // the marks are stored and no pair is left to ask: continue as after an Enter
+        const r0 = R.saved; closeReview();
         if (auto && await nextBurst()) return;
         S.noAuto = true; S.done = false; await show(r0); S.noAuto = false; return;
       }
@@ -1062,11 +1346,11 @@
       }
       const h = how === 'ok' && flagged.length ? 'flag' : how;
       S.busy = true; act('Saving the review...');
-      const r = await post('/api/pair/review', { k: S.k, how: h, flagged });
+      const r = await post('/api/pair/review', { k: S.k, how: h, flagged, by });
       S.busy = false;
       if (r.error) { act(r.error); return; }
       if (h === 'flag' && r.extra === 0) {  // nothing to ask: stay in the review, the marks stay visible
-        S.rev.saved = r; revSync(); act('No pair left to ask for the marked frames; the marks are saved.');
+        R.saved = r; revSync(); act('No pair left to ask for the marked frames; the marks are saved.');
         return;
       }
       closeReview();
@@ -1075,11 +1359,12 @@
       S.noAuto = true; S.done = false; await show(r); S.noAuto = false;
     }
     function manualReview() {
-      if (S.rev || !S.done || !S.gap || !S.gap.on || !S.gap.stop) return;
+      if (S.rev || !S.done || !S.canRev) return;
       openReview(false);
     }
     $('revok').onclick = () => revAnswer('ok');
     $('revskip').onclick = () => revAnswer('skip');
+    $('revs').querySelectorAll('button').forEach(b => { b.onclick = () => { if (S.rev && S.rev.by !== b.dataset.by) openReview(false, b.dataset.by); }; });
     $('revb').onclick = manualReview;
     addEventListener('keyup', e => { if (S.rev && e.key === ' ') e.preventDefault(); });
     $('gapb').onclick = toggleGap;
@@ -1089,8 +1374,8 @@
     $('open').onclick = open;
     $('nextb').onclick = nextBurst;
     $('undo').onclick = undo;
-    $('resb').onclick = () => showRes(false);
-    $('stb').onclick = () => showStrip(false);
+    $('resb').onclick = () => { if (S.rev) closeReview(); showRes(false); };
+    $('stb').onclick = () => { if (S.rev) closeReview(); showStrip(false); };
     $('rer').onclick = rerate;
     $('nmb').onclick = () => { S.names = !S.names; if (S.k) showRes(true); };
     $('csv').onclick = () => { if (S.k) location.href = '/api/pair/fit?format=csv&k=' + encodeURIComponent(S.k); };
@@ -1108,6 +1393,11 @@
         if (k === 'Enter') revAnswer('ok');
         else if (k === 'Escape') revAnswer('skip');
         else if (k === ' ') revBig();
+        else if (k === 'd' || k === 'D') revMark(S.rev.sel);
+        else if (k === 'ArrowLeft') revMove(-1, 0);
+        else if (k === 'ArrowRight') revMove(1, 0);
+        else if (k === 'ArrowUp') revMove(0, -1);
+        else if (k === 'ArrowDown') revMove(0, 1);
         else if (k === 'u' || k === 'U' || k === 'Backspace') undo();
         else return;
         e.preventDefault();

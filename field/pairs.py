@@ -153,8 +153,10 @@ SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling 
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
-REVIEW = 'review'  # a row of picks.csv (pick and mode column) that records the end-of-burst review of a Gap Pairs burst: column a the frames' file names in Band Ladder order, sharpest first, column b the frames marked out of place, note 'ok=1' (order looks right), 'ok=' (review skipped) or 'ok=0' (frames marked: extra pairs follow). The row is no judgement
-REVIEW_MAX = 12  # frames the review shows at most (a longer burst shows an even sample of its Band Ladder order)
+REVIEW = 'review'  # a row of picks.csv (pick and mode column) that records the end-of-burst review of a burst (Gap Pairs or classic): column a the frames' file names in the order shown, sharpest first, column b the frames marked out of place, note 'ok=1' (order looks right), 'ok=' (review skipped) or 'ok=0' (frames marked: extra pairs follow), then ';by=you', ';by=bl' or ';by=fu' (the order shown: your fit, Band Ladder, Fusion Score; rows before 2026-10-18 have no by and show Band Ladder). The row is no judgement
+REVIEW_MAX = 12  # frames the review shows at most (a longer burst shows an even sample of its order)
+REVIEW_BY = ('you', 'bl', 'fu')  # the sort bases of the review: your fit, Band Ladder, Fusion Score
+PLACE_SE = 0.9  # a frame is placed by your fit when it has a judgement and its strength's se is below this share of PRIOR_SD (a frame the judgements barely touch keeps the prior's spread)
 RERATE = 'rerate'  # a row of picks.csv that restarts a burst: every judgement row of the burst before it is superseded (kept in the file, ignored by replay and by judged()); motion marks stay
 MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
 TOP_FILE = 'top_round.json'  # in a local export's burst folder: {"frames": [k, ...]}, frame indices; a round of direct frame against frame pairs
@@ -817,18 +819,98 @@ class Burst:
             return i, j, lg[i] - lg[j], 'sharp'
         return None
 
-    def review_order(self):
-        """the frames (indices) with a Band Ladder score, sharpest first: the order the end-of-burst review shows -> list"""
-        lg = self.gap_scores()
-        return sorted((k for k in range(self.nf) if lg[k] is not None), key=lambda k: -lg[k])
+    def review_table(self):
+        """what the review shows per frame: dict(ok, key, placed, you, bl, fu, bls, fus, px, pm, n, scale, mid) over the burst's
+        frames. ok: the frame is registered (has a crop). key: the strength your fit gives it (minus log2 of the blur diameter
+        when the anchors fix the scale, else the Bradley-Terry strength), None when the frame is not placed (no judgement, or its
+        se is still PLACE_SE of PRIOR_SD or more). you, bl, fu: the frame's rank, 1 = sharpest, under your fit, Band Ladder and
+        the Fusion Score (None without a score; ranks run over every registered frame, not only the shown ones). bls, fus: the
+        two scores. px, pm: the blur in px and half its 95 % band (None while the scale is not fixed or the frame is not
+        placed). n: the judgements of the frame. scale: whether the anchors fix the px scale -> dict"""
+        sol, cnt = self.solve(), self.counts()
+        nf = self.nf
+        t = sol['t'][:nf]
+        sd = np.sqrt(np.diag(sol['cov'])[:nf])
+        scale = bool(sol['ok_scale'])
+        bls, fus = self.gap_scores(), self.gap_scores('logit_crop')
+        key, px, pm = [None] * nf, [None] * nf, [None] * nf
 
-    def review_pairs(self, flagged):
-        """the extra Gap Pairs for the frames marked out of place in the review: each marked frame against the frame one
-        rank above and the frame one rank below it in the Band Ladder order (the marked frames in rank order), a pair
-        skipped when it has a judgement or the judgements imply it (gap_known) -> list of (neighbour, marked frame)"""
-        order = self.review_order()
+        def lim(v):
+            return 2.0 ** max(-60.0, min(60.0, v))
+
+        for k in range(nf):
+            if not self.ok[k] or cnt[k] == 0 or sd[k] >= PLACE_SE * PRIOR_SD:
+                continue
+            if scale:
+                u, se = float(sol['u'][k]), float(sol['se'][k])
+                key[k] = -u
+                px[k], pm[k] = lim(u), (lim(u + 1.96 * se) - lim(u - 1.96 * se)) / 2
+            else:
+                key[k] = float(t[k])
+
+        def rank(vals):
+            order = sorted((k for k in range(nf) if vals[k] is not None), key=lambda k: (-vals[k], k))
+            return {k: r + 1 for r, k in enumerate(order)}
+
+        ry, rb, rf = rank(key), rank(bls), rank(fus)
+        return dict(
+            ok=list(self.ok[:nf]),
+            key=key,
+            placed=[k in ry for k in range(nf)],
+            you=[ry.get(k) for k in range(nf)],
+            bl=[rb.get(k) for k in range(nf)],
+            fu=[rf.get(k) for k in range(nf)],
+            bls=bls,
+            fus=fus,
+            px=px,
+            pm=pm,
+            n=[int(cnt[k]) for k in range(nf)],
+            scale=scale,
+        )
+
+    def review_order(self, by='you', tab=None):
+        """the registered frames (indices) in the order of the sort basis by ('you', 'bl' or 'fu'), sharpest first: the frames
+        the basis has no rank for follow, in your order (placed frames, then Band Ladder, then Fusion Score, then capture
+        order) -> list"""
+        tab = tab or self.review_table()
+        nf = self.nf
+
+        def tail(k):
+            return (
+                tab['you'][k] if tab['you'][k] is not None else 1e9,
+                tab['bl'][k] if tab['bl'][k] is not None else 1e9,
+                tab['fu'][k] if tab['fu'][k] is not None else 1e9,
+                k,
+            )
+
+        ks = [k for k in range(nf) if tab['ok'][k]]
+        if by == 'you':
+            return sorted(ks, key=tail)
+        r = tab[by]
+        return sorted(ks, key=lambda k: (r[k] if r[k] is not None else 1e9,) + tail(k))
+
+    def review_shown(self, by='you', tab=None):
+        """the frames the review shows (indices) in the order of the basis by: every registered frame, or for a burst of more
+        than REVIEW_MAX an even sample of your order (the first and the last included) -> list"""
+        tab = tab or self.review_table()
+        prim = self.review_order('you', tab)
+        if len(prim) > REVIEW_MAX:
+            sel = {prim[i] for i in np.linspace(0, len(prim) - 1, REVIEW_MAX).round().astype(int).tolist()}
+        else:
+            sel = set(prim)
+        return [k for k in self.review_order(by, tab) if k in sel]
+
+    def review_pairs(self, flagged, order=None):
+        """the extra pairs for the frames marked out of place in the review: each marked frame against the frame one
+        place above and the frame one place below it in the order shown (order, a list of frame indices; Band Ladder order
+        by default; the marked frames in that order), a pair skipped when it has a judgement or the judgements imply it
+        (gap_known) -> list of (neighbour, marked frame)"""
+        if order is None:
+            lg = self.gap_scores()
+            order = sorted((k for k in range(self.nf) if lg[k] is not None), key=lambda k: -lg[k])
         pos = {k: r for r, k in enumerate(order)}
         known = self.gap_known()
+        bl = self.gap_scores()
         out, seen = [], set()
         for f in sorted((k for k in flagged if k in pos), key=pos.get):
             for r in (pos[f] - 1, pos[f] + 1):
@@ -837,6 +919,8 @@ class Burst:
                 g = order[r]
                 key = (min(f, g), max(f, g))
                 if key in seen or known[f, g] or known[g, f] or self.pair_n.get(key, 0):
+                    continue
+                if self.gap_on and (bl[f] is None or bl[g] is None):  # a Gap Pairs row records both scores
                     continue
                 seen.add(key)
                 out.append((g, f))
@@ -1834,7 +1918,7 @@ class Manager:
             ):  # the review of the burst: no judgement; its rows after the last rerate stop the burst's own pairs
                 if n > last_re:
                     b.rev_rows += 1
-                    b.reviewed = r.get('note') != 'ok=0'
+                    b.reviewed = not r.get('note', '').startswith('ok=0')
                 continue
             if (
                 r['pick'] == MOTION
@@ -1919,14 +2003,25 @@ class Manager:
         b.n_picks -= 1
         b.forget_grades()
 
-    def _queue(self, b, i, j, rep, gap=None):
+    def _queue(self, b, i, j, rep, gap=None, role=''):
         """put the pair (i left, j right) at the end of the queue and start its render. gap: a Gap Pairs pair's record, dict(la,
         lb, gap, fa, fb): Burst.gap_info, the Band Ladder score of the left and of the right frame, the lead of the sharper
-        one, and the two Fusion logits"""
+        one, and the two Fusion logits. role: the pair's role for the note column when it has no gap record (an extra pair of
+        a classic burst's review)"""
         tok = os.urandom(8).hex()
         fut = self.pool.submit(self._timed_render, b, i, j, rep)
         b.queue.append(
-            dict(token=tok, i=i, j=j, rep=rep, fut=fut, t0=time.perf_counter(), top=b.is_top_pair(i, j), gap=gap)
+            dict(
+                token=tok,
+                i=i,
+                j=j,
+                rep=rep,
+                fut=fut,
+                t0=time.perf_counter(),
+                top=b.is_top_pair(i, j),
+                gap=gap,
+                role=role,
+            )
         )
         with self.lock:
             self.tokens[tok] = b
@@ -1937,6 +2032,11 @@ class Manager:
         pair shown (the next pair depends on its answer: transitivity)"""
         if b.gap_on:
             return self._fill_gap(b)
+        if b.rev_extra is not None:  # the pairs next to the frames marked in the review of a classic burst
+            self._fill_gap(b)
+            if b.queue:
+                return
+            b.rev_extra = None
         if len(b.queue) > 1 and b.calib_state() != 'pending' and not b.top_pairs():
             sol, cnt = b.solve(), b.counts()
             live = [i for i in range(b.nf) if b.ok[i] and not b.frame_done(i, cnt, sol)]
@@ -1971,7 +2071,7 @@ class Manager:
                     continue
                 if b.rng.random() < 0.5:
                     i, j = j, i
-                self._queue(b, i, j, 0, b.gap_info(i, j, 'review'))
+                self._queue(b, i, j, 0, b.gap_info(i, j, REVIEW) if b.gap_on else None, REVIEW)
                 return
             return
         if b.gap_stop():
@@ -2037,6 +2137,17 @@ class Manager:
         png = b.render_pair(i, j, rep)
         return png, (time.perf_counter() - t0) * 1000
 
+    @staticmethod
+    def _can_review(b):
+        """whether the end-of-burst review can open: the pairs are all answered, at least 2 frames are registered, the burst is
+        not marked unratable or failed on calibration, and a Gap-pairs burst reached its stop while a classic one has a judgement"""
+        if b.pending is not None or b.queue or b.skipped or sum(b.ok) < 2:
+            return False
+        cs = b.calib_state()
+        if cs == 'skipped' or (cs == 'fail' and not b.override):
+            return False
+        return bool(b.gap_stop()) if b.gap_on else b.n_picks > 0
+
     def status(self, sid):
         b = self.get(sid)
         if b is None:
@@ -2058,6 +2169,8 @@ class Manager:
                 finished=fin,
                 unregistered=sum(1 for o in b.ok if not o),
                 done=b.pending is None,
+                reviewed=b.reviewed,
+                can_review=self._can_review(b),
                 top_left=b.top_left()[0],
                 top_total=b.top_left()[1],
                 can_undo=bool(b.done_stack),
@@ -2140,7 +2253,7 @@ class Manager:
                 part=b.part,
                 reg=f'{b.reg[i][0]},{b.reg[i][1]}/{b.reg[j][0]},{b.reg[j][1]}',
                 ms=int(ms),
-                note=TOP_NOTE if p['top'] else (p.get('gap') or {}).get('role', ''),
+                note=TOP_NOTE if p['top'] else (p.get('gap') or {}).get('role', '') or p.get('role', ''),
                 pipeline=VERSION,
             )
             g = p.get('gap')
@@ -2243,7 +2356,7 @@ class Manager:
             role = next((e.get('role', '') for c, e in b.gaplog if c == ci), '')  # the undone pair keeps its role
             self._drop(b, ci)
             held = [
-                (p['i'], p['j']) for p in b.queue if (p.get('gap') or {}).get('role') == REVIEW
+                (p['i'], p['j']) for p in b.queue if ((p.get('gap') or {}).get('role') or p.get('role')) == REVIEW
             ]  # an extra pair already queued
             for p in b.queue:
                 self.tokens.pop(p['token'], None)
@@ -2301,43 +2414,73 @@ class Manager:
             out.append(e)
         return dict(frames=out, gap=b.gap_on)
 
-    def review(self, sid):
-        """the end-of-burst review of a Gap Pairs burst: the burst's frames in Band Ladder order, sharpest first (at most
-        REVIEW_MAX: a longer burst gives an even sample of that order, the first and the last frame included), per frame its
-        opaque id, its rank in the whole order and whether a judgement compared it, no score. Returns dict(frames, n (the
-        frames in the order), reviewed) or an error dict"""
+    def review(self, sid, by='you'):
+        """the end-of-burst review of a burst, rated by Gap Pairs or the classic way: the frames in the order of the sort basis
+        by ('you', 'bl', 'fu'; at most REVIEW_MAX: a longer burst gives an even sample of your order, the first and the last
+        frame included). Per frame its opaque id, file name, ranks (you, bl, fu: 1 = sharpest, None when the basis has none),
+        the two scores (bls, fus), the blur in px with half its 95 % band (px, pm; None while the anchors do not fix the scale or
+        your fit has not placed the frame), the judgements n and whether a judgement compared it. Returns dict(frames, n (the
+        registered frames), total (all frames), nyou, nbl, nfu (the frames with that rank), scale, by, reviewed, gap, scores (the
+        Band Ladder scoring state)) or an error dict"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
+        if by not in REVIEW_BY:
+            return dict(error='bad sort basis')
         with b.lock:
-            if not b.gap_on:
-                return dict(error='Gap Pairs is not on for this burst')
-            order = b.review_order()
-            if len(order) < 2:
-                return dict(error='fewer than 2 frames have a Band Ladder score')
+            if b.queue:
+                return dict(error='the burst is not finished')
+            tab = b.review_table()
+            if sum(tab['ok']) < 2:
+                return dict(error='fewer than 2 frames are registered')
             cmp_ = {k for i, j, _o, _l in b.comps for k in (i, j) if k < b.nf}
-            pick = sorted(set(np.linspace(0, len(order) - 1, min(len(order), REVIEW_MAX)).round().astype(int).tolist()))
+            frames = [
+                dict(
+                    id=b.fid[k],
+                    name=b.names[k],
+                    you=tab['you'][k],
+                    bl=tab['bl'][k],
+                    fu=tab['fu'][k],
+                    bls=tab['bls'][k],
+                    fus=tab['fus'][k],
+                    px=tab['px'][k],
+                    pm=tab['pm'][k],
+                    n=tab['n'][k],
+                    compared=k in cmp_,
+                )
+                for k in b.review_shown(by, tab)
+            ]
             return dict(
-                frames=[dict(id=b.fid[order[r]], rank=r + 1, compared=order[r] in cmp_) for r in pick],
-                n=len(order),
+                frames=frames,
+                n=sum(tab['ok']),
+                nyou=sum(tab['placed']),
+                nbl=sum(v is not None for v in tab['bl']),
+                nfu=sum(v is not None for v in tab['fu']),
+                scale=tab['scale'],
+                by=by,
                 reviewed=b.reviewed,
+                gap=b.gap_on,
+                scores=b.score_state,
+                total=b.nf,
             )
 
-    def review_done(self, sid, how, flagged=()):
-        """close the review of a Gap Pairs burst. how: 'ok' (the order looks right: a review row with note 'ok=1'), 'skip' (a row
-        with note 'ok='), 'flag' (the frames with the ids in flagged are out of place: a row with note 'ok=0' and the file
-        names of the marked frames in column b, then the pairs of Burst.review_pairs are asked, in the normal pair view). Every
-        row carries the Band Ladder order in column a. Returns the next pair or the finished status (as next), with extra, the
-        number of pairs queued for a 'flag', or an error dict"""
+    def review_done(self, sid, how, flagged=(), by='you'):
+        """close the review of a burst. how: 'ok' (the order looks right: a review row with note 'ok=1;by=<by>'), 'skip' (a row
+        with note 'ok=;by=<by>'), 'flag' (the frames with the ids in flagged are out of place: a row with note 'ok=0;by=<by>' and
+        the file names of the marked frames in column b, then the pairs of Burst.review_pairs are asked, in the normal pair
+        view). Every row carries the order shown (the sort basis by, the sample of a long burst) in column a. Returns the
+        next pair or the finished status (as next), with extra, the number of pairs queued for a 'flag', or an error dict"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
-        if how not in ('ok', 'skip', 'flag'):
+        if how not in ('ok', 'skip', 'flag') or by not in REVIEW_BY:
             return dict(error='bad review answer')
         with b.lock:
-            if not b.gap_on or b.queue:
+            if b.queue:
                 return dict(error='the burst is not finished')
-            order = b.review_order()
+            order = b.review_shown(by)
+            if len(order) < 2:
+                return dict(error='fewer than 2 frames are registered')
             ids = {b.fid[k]: k for k in order}
             fl = [ids[f] for f in flagged if f in ids] if how == 'flag' else []
             if how == 'flag' and not fl:
@@ -2352,7 +2495,7 @@ class Manager:
                     crop=b.crop,
                     part=b.part,
                     pipeline=VERSION,
-                    note={'ok': 'ok=1', 'skip': 'ok=', 'flag': 'ok=0'}[how],
+                    note={'ok': 'ok=1', 'skip': 'ok=', 'flag': 'ok=0'}[how] + ';by=' + by,
                     mode=REVIEW,
                 )
             )
@@ -2360,11 +2503,13 @@ class Manager:
             b.reviewed = how != 'flag'
             extra = 0
             if how == 'flag':
-                b.rev_extra = b.review_pairs(fl)
+                b.rev_extra = b.review_pairs(fl, order)
                 extra = len(b.rev_extra)
                 self._fill(b)
                 if not b.queue:  # no pair left to ask: the marks are saved, nothing follows
                     b.reviewed, extra = True, 0
+                    if not b.gap_on:
+                        b.rev_extra = None
             else:
                 b.rev_extra = None
         return dict(self.next(sid), extra=extra)
