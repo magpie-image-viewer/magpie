@@ -1480,6 +1480,16 @@ u_geo (fitted from picks + anchors + sweep geometry) is **human**-derived.
 - Recheck 2026-10-18 (owner viewer, shipped merged12, option B, stack 9640-9672, airy 1.22 px): levels 55/56 sharp, 54 likely,
   57 soft, 53/58 very soft match the owner's words; p (P(D < 3 px)) is 0.97-1.00 on all of them. A du floor on hypot(2^u_hat,
   airy) turns 53-57 sharp (4 frames vs the owner's 2): rejected, same failure as merged12c. Fix p (p_lvl), not du.
+- p_lvl (merged12p, branch p-level) cross-stack check against u_geo (**human**-derived), 26 stacks (20 H, 6 C), 633 frames,
+  cross-stack pairs |du_geo| >= 0.5, stack bootstrap: H+C agreement p 80.6 -> p_lvl 85.6, diff +4.9 [-1.0, +10.8]; C alone
+  -8.6 [-23.9, +5.0] (6 stacks); AUC of the geometric Sharp level 0.915 -> 0.939, +0.024 [-0.031, +0.061]. No CI below 0.
+- N AUC cannot be rerun: park1 / park30sep raws are on no mounted drive; only cam0929-card1-b9 resolves (one burst,
+  where p_lvl ranks as p by construction).
+- R-set file collision: R picks (made 2026-10-12/13, park1 100EOSR5/101EOSR5) resolve through the card root to frames shot
+  2026-10-14/16 with the same names (EXIF dates checked on 8 of 10 card bursts). R pair numbers scored that way are invalid.
+- Stack 9641-9670 in a scratch viewer (AF box): a 30- and a 33-frame folder give the same u_hat (9640 and 9671-72 split
+  off as their own bursts). 9654 du 0.85 (soft) here, 0.70 (likely) in the owner's viewer: every u_hat differs 0.03-0.12,
+  so the target or the burst-relative inputs differ. Median centring cancels in du. 9654 sits at the 0.75 knife edge.
 
 ## 5aj. Empty Target: the no-detail rule (eagle 2026-10-18; `notes/eagle/2026-10-18-no-detail-rule.md`, proto `2026-10-18-no-detail-rule.py`)
 
