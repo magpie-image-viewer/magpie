@@ -2,6 +2,10 @@
 
 [Index](README.md) · code: `field/rawgate.py` (`box_features`, column `rb_sn`), `field/merged.py` (`noise_term`, `ln`), `field/framenoise.py` · version constants `GATE_V` = `g15`, `MODEL_V` = `merged11z`
 
+## Current input: `merged12n` (2026-10-18)
+
+`Ln` reads `sn_ref`, the frame's Frame Noise line (`a`, and the Dark Strip read variance `b_G`) evaluated at a fixed reference exposure in `rb_sn`'s 8-bit units (`rawgate.sn_ref_of`, column `rb_sn_ref`), in place of `rb_sn`. It does not depend on the content of the box, so it is flat inside a burst and rises with ISO. `rb_sn` stays as a display column. The text below describes `rb_sn` and the constants before `merged12n`.
+
 ## What it measures
 
 How noisy the frame is inside the box. `rb_sn` is the RAW noise of the RAW Box, from the frame's own noise model (Frame Noise: `var = a * m + b` per green plane, computed for every body with no table). It says nothing about sharpness by itself; it says which readings to trust. `Ln = clip(log2(rb_sn / s0), lo, hi)` is the noise coordinate of the Fusion Score, with `s0` 2.1004, `lo` -0.2109 and `hi` 2.0895.

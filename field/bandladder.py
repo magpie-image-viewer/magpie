@@ -46,8 +46,8 @@ NT = ZONE_PL // TILE_PL  # tiles per zone side (2)
 M_MIN = 1.0  # DN: a tile whose mean level m_j is not above this is left out of the RB mean (a black tile)
 MIN_BURST = 2  # frames with a reading a burst needs for a burst-relative value (as regdetail.MIN_REG)
 W_TERM = 5.27  # logit per unit of bl_term at full gate. Offset-logistic pair fit on the user's Pair Rating picks (the pair set of 2026-10-15, not the handoff set P: 1219 pairs, 39 bursts, ISO 400..12800; high-ISO series S00-S06: 340 picks, 7 series, ISO 6400..51200; S07's picks left out, they were made on another part), Green Detail kept at 2.19, ramp gate fitted by log likelihood on the same rows: W 5.27, ramp 0.60 .. 0.85 (notes/2026-10-15-bl-weight-fit.md; analysis-scripts/hiiso_rank/04_fit_bl_weight.py)
-GATE_LN0 = 0.60  # Ln at which the weight starts: Ln = log2(rb_sn / s0), the Fusion Score's noise level (merged.noise_term, without its clip); rb_sn 3.18
-GATE_LNW = 0.25  # Ln width of the ramp: the weight is W_TERM from Ln 0.85 (rb_sn 3.78) up; below Ln 0.60 it is exactly 0.0, so the score is the one without the term
+GATE_LN0 = 0.60  # Ln at which the weight starts: Ln = log2(sn_ref / s0), the Fusion Score's noise level (merged.noise_term, without its clip; fitted on rb_sn, read on sn_ref since merged12n, where it only labels the gate: the merged12 score uses bl ungated); sn_ref 3.18
+GATE_LNW = 0.25  # Ln width of the ramp: the weight is W_TERM from Ln 0.85 (sn_ref 3.78) up; below Ln 0.60 it is exactly 0.0, so the score is the one without the term
 TERM_SCALE = 5.0  # bl_term = clip(bl_rel / TERM_SCALE, TERM_MIN, TERM_MAX): bl_rel sums five octave logs, so / 5 is the mean octave log
 TERM_MIN, TERM_MAX = (
     -0.6,
@@ -236,14 +236,14 @@ def burst_term(bl_rel):
     return np.where(np.isfinite(r), np.clip(r, TERM_MIN, TERM_MAX), 0.0)
 
 
-def noise_level(rb_sn):
-    """Ln = log2(rb_sn / s0) of a frame: the Fusion Score's noise level (field/merged.py noise_term) without its clip to
-    [lo, hi], so a frame above the Noise Ceiling keeps its place on the gate; rb_sn: the RAW box noise sigma of the frame
-    (the row's rb_noise_sigma). NaN when rb_sn is missing or not above 0"""
+def noise_level(sn_ref):
+    """Ln = log2(sn_ref / s0) of a frame: the Fusion Score's noise level (field/merged.py noise_term, merged12n) without its clip to
+    [lo, hi], so a frame above the Noise Ceiling keeps its place on the gate; sn_ref: the Reference-Exposure Noise of the frame
+    (the row's rb_sn_ref, field/rawgate.py sn_ref_of). NaN when sn_ref is missing or not above 0"""
     from field import merged
 
     try:
-        v = float(rb_sn)
+        v = float(sn_ref)
     except (TypeError, ValueError):
         return math.nan
     return math.log2(v / merged.MAIN['s0']) if math.isfinite(v) and v > 0 else math.nan

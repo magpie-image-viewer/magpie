@@ -17,7 +17,7 @@ the model terms and the stored row's values for comparison.
 Headline. The view's headline score is the merged model's P(sharp) (field/merged.py, merged_view): the RAW Box
 features of the AF box (the library's features of the RAW grey image, stored as rb_*), the RAW Detail and Edge Width
 readings (raw_features, one crxfast window decode plus field/rawfeat_cpp.py), with the noise interaction (the
-RAW noise rb_sn). It does not depend on the decode (a CR3 is measured on its RAW). Without the RAW readings (not a CR3, no RAW
+reference-exposure noise sn_ref). It does not depend on the decode (a CR3 is measured on its RAW). Without the RAW readings (not a CR3, no RAW
 decoder, a box under 32 px) it is the JPEG-only model J5, and the reply says why. The library p of the
 current decode stays as a secondary value.
 
@@ -793,7 +793,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
     RAW Box under 'rb', which stands in for the row's rb_* columns; uw: the user's fusion balance per noise band (merged.explain)
     or None; ex: the frame's merged.burst_explain dict from its burst's scoring (None: the frame is explained alone, a burst of one).
     -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), uhat, px, c, du, level, capped,
-    airy, iso, rb_sn, fa_sn (the JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None),
+    airy, iso, rb_sn (display), sn_ref (the Ln input), fa_sn (the JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None),
     version, mine (the user's fusion weights were applied)); None when the frame has no single AF box or no box reading at all"""
     if not fr or (fr.get('af_mode') != 'single' and not fr.get('zone_box')):
         return None
@@ -808,7 +808,8 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
     out = dict(ex) if ex else merged.explain(feats, uw)
     out.update(
         iso=_f(fr.get('iso')),
-        rb_sn=_f(feats.get('rb_sn')),
+        rb_sn=_f(r.get('rb_noise_sigma')),
+        sn_ref=_f(feats.get('sn_ref')),
         fa_sn=_f(row.get('fa_sn', fr.get('fa_sn'))),
         version=merged.MODEL_V,
         mine=uw is not None and out['model'] == 'main',

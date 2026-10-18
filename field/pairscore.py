@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps3'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps4'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
@@ -42,12 +42,13 @@ KEYS = (
     'lum_z2_log10',
     'x_E',
     'rb_sn',
+    'sn_ref',
     'gd_z',
     'bl_rel',
 )  # the per-frame columns: the Fusion logit and p on the pair crop, on the AF box, then the Fusion
 # inputs and the other algorithms' readings on the pair crop: fa_p (Detail Contrast, the library's box p), fa_tile75, es_n50
 # (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), lum_r2post and lum_z2_log10 (RAW
-# Detail), x_E (RAW Edge Width), rb_sn (RAW noise), gd_z (Green Detail), bl_rel (Band Ladder, burst-relative)
+# Detail), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), gd_z (Green Detail), bl_rel (Band Ladder, burst-relative)
 
 
 def version():
@@ -165,7 +166,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             feats[k] = dict(
                 fa_p=_num(m.get('lib_p')),
                 fa_tile75=_num(m.get('fa_tile75')),
-                rb_sn=_num(m.get('rb_sn')),
+                sn_ref=_num(m.get('sn_ref')),
                 es_n50=_num(m.get('es_n50')),
                 x_E=_num(m.get('x_E')),
                 airy=_num(m.get('airy')) or 0.0,
@@ -180,6 +181,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 lum_z2_log10=_num(m.get('lum_z2_log10')),
                 x_E=_num(m.get('x_E')),
                 rb_sn=_num(m.get('rb_sn')),
+                sn_ref=_num(m.get('sn_ref')),
             )
         try:  # Green Detail and the Band Ladder features on the same crop
             inf = rawcrop.info(p)

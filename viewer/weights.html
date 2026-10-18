@@ -502,7 +502,7 @@
     const zf = (v, med, mu, sd) => { const x = num(v); return Math.min(6, Math.max(-6, ((x == null ? med : x) - mu) / sd)); };
     function noiseLn(sn) { sn = num(sn); if (sn == null || sn <= 0) return null; return Math.min(C.main.hi, Math.max(C.main.lo, Math.log2(sn / C.main.s0))); }
     function whichModel(f) {
-      if (noiseLn(f.rb_sn) == null) return 'J5';
+      if (noiseLn(f.sn_ref) == null) return 'J5';
       if (['lum_r2post', 'lum_z2_log10'].every(k => num(f[k]) == null)) return 'J5';
       return 'main';
     }
@@ -521,9 +521,9 @@
         intercept = bias = C.j5.bias;
         rows = C.j5.terms.map(t => ({ name: t.name, w: t.w, w0: t.w, median: t.median, mu: t.mu, sd: t.sd }));
       } else {
-        const L = noiseLn(f.rb_sn), raw = Math.log2(f.rb_sn / C.main.s0);
+        const L = noiseLn(f.sn_ref), raw = Math.log2(f.sn_ref / C.main.s0);
         const wn = C.main.w_noise * (T && T.n ? 1 + T.n : 1);
-        noise = { value: num(f.rb_sn), ln: L, clipped: raw < C.main.lo ? 'low' : raw > C.main.hi ? 'high' : null, w: wn, w0: C.main.w_noise, term: wn * L };
+        noise = { value: num(f.sn_ref), ln: L, clipped: raw < C.main.lo ? 'low' : raw > C.main.hi ? 'high' : null, w: wn, w0: C.main.w_noise, term: wn * L };
         intercept = C.main.bias + (T && T.c ? T.c : 0);
         bias = intercept + wn * L;
         rows = C.main.terms.map(t => {
@@ -581,7 +581,7 @@
       h += '<h2 style="margin-top:10px">Edges / Detail balance per noise band</h2>';
       C.band_centres.forEach((c, k) => {
         const lo = C.band_edges[k], hi = C.band_edges[k + 1], s0 = C.main.s0;
-        h += sliderRow('b' + k, `Band ${k + 1}`, `RAW noise ${(s0 * Math.pow(2, lo)).toFixed(1)} to ${(s0 * Math.pow(2, hi)).toFixed(1)}`, -R.b, R.b, 0.05, T.b[k]);
+        h += sliderRow('b' + k, `Band ${k + 1}`, `Reference noise ${(s0 * Math.pow(2, lo)).toFixed(1)} to ${(s0 * Math.pow(2, hi)).toFixed(1)}`, -R.b, R.b, 0.05, T.b[k]);
       });
       h += '<div class="note">Negative: the box inputs (Edges) count more; positive: RAW Detail counts more. Factor 2^b per group.</div>';
       h += '<h2 style="margin-top:10px">Weight of each input (log2 multiplier)</h2>';
@@ -690,7 +690,7 @@
       mk('Intercept', '', '', '', sgn(pv.intercept - (ft ? ft.intercept : 0), 2) === '+0.00' ? '' : sgn(pv.intercept - ft.intercept, 2), fx(ft.intercept), fx(pv.intercept), 'The logistic intercept (with the Intercept shift slider)');
       if (pv.noise) {
         const n = pv.noise, n0 = ft.noise;
-        mk('Noise Ln', `rb_sn ${fx(n.value, 2)}${n.clipped ? ' (clipped ' + n.clipped + ')' : ''}`, fx(n.ln, 2), fx(n0.w0, 3), fx(n.w, 3), fx(n0.term), fx(n.term), 'Ln = clip(log2(rb_sn / s0), lo, hi), the noise term of the main model');
+        mk('Noise Ln', `sn_ref ${fx(n.value, 2)}${n.clipped ? ' (clipped ' + n.clipped + ')' : ''}`, fx(n.ln, 2), fx(n0.w0, 3), fx(n.w, 3), fx(n0.term), fx(n.term), 'Ln = clip(log2(sn_ref / s0), lo, hi), the noise term of the main model; sn_ref is the reference-exposure noise of the frame');
       }
       pv.terms.forEach((t, i) => {
         const f0 = ft.terms[i];
@@ -721,13 +721,13 @@
       const D = state.data, fr = D.frames.find(f => f.file === state.sel) || D.frames[0];
       const pv = preview(fr), lv = levelFor(fr, pv);
       let h = `<h2>Frame ${esc(fr.file)}: the terms of the model</h2>`;
-      h += `<div class="row"><span>ISO ${fx(fr.iso, 0)}</span><span>RAW noise ${fx(fr.rb_sn, 2)} (Noise Ceiling ${fx(C.noise_max, 2)})</span>`
+      h += `<div class="row"><span>ISO ${fx(fr.iso, 0)}</span><span>reference-exposure noise ${fx(fr.sn_ref, 2)} (Noise Ceiling ${fx(C.noise_max, 2)})</span>`
         + `<span>model <b>${pv ? (pv.model === 'main' ? 'main (RAW)' : 'J5 (JPEG only)') : 'none'}</b></span>`
         + `<span>level now ${lvl(lv)}</span><span>level in the viewer ${lvl(fr.uses === 'subject' && fr.subject && fr.subject.level ? fr.subject.level : fr.level || 'nodata')}</span>`
         + `<span>${fr.uses === 'subject' ? '<span class="badge use">the viewer shows the Subject p for this frame</span>' : '<span class="badge use">the viewer shows the AF box p</span>'}</span></div>`;
       if (fr.rank_only) h += `<div class="note warn">The level is withheld (${esc(fr.level || '')}): ${esc(fr.why)}. The p below is the burst-rank p with the missing inputs at their medians; the sliders do not change this frame's level.</div>`;
       else if (pv && pv.model === 'J5') h += `<div class="note warn">J5 path: ${esc(fr.why || 'no RAW reading')}. Only the two JPEG box inputs enter; the sliders (balance, per-input weights, intercept, noise) do not apply to J5.</div>`;
-      else if (fr.rb_sn != null && fr.rb_sn > C.noise_max) h += '<div class="note warn">Above the Noise Ceiling: the frame is scored at the edge of the fitted noise range (extrapolated).</div>';
+      else if (fr.sn_ref != null && fr.sn_ref > C.noise_max) h += '<div class="note warn">Above the Noise Ceiling: the frame is scored at the edge of the fitted noise range (extrapolated).</div>';
       h += termTable(fr);
       h += pAxis(fr, pv);
       h += '<div class="note">White arrow: p now; grey arrow: the fitted model\'s p; solid lines: the level cuts now; dashed: the fitted cuts.</div>';

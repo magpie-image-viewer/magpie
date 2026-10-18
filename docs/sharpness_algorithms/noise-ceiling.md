@@ -2,7 +2,11 @@
 
 [Index](README.md) · code: `field/merged.py` (`noise_max`, `over_noise`, `noedge_level`), `field/cppmodel.py` (`box_level`), `field/rawgate.py` (`score_frames`, `level_withheld`) · version constant `MODEL_V` = `merged12`
 
-## Current rule: `merged12` (2026-10-18)
+## Current input: `merged12n` (2026-10-18)
+
+The ceiling is on `sn_ref`, the reference-exposure noise of the frame, not on `rb_sn`: `SN_MAX` is 5.55, the 98th percentile of `sn_ref` over the stage-B fit rows ([raw-noise-term.md](raw-noise-term.md)). On the measured pair-crop frames `sn_ref` is 5.17 to 6.18 at ISO 12800 (117 of 229 above the ceiling), 8.0 to 8.8 at ISO 25600 and 12.3 to 13.1 at ISO 51200 (all above): those frames are capped at *likely* and marked extrapolated; no ISO under 12800 reaches it. The numbers below are on the `rb_sn` scale of `merged12`.
+
+## Rule: `merged12` (2026-10-18)
 
 The ceiling no longer withholds a level. A frame with RAW noise `rb_sn` above `SN_MAX` 23.23 (the stage-B fit range), or with no measurable edge tile (`fa_tile75` missing), is ranked and scored but **capped at *likely*** (`mg_cap`); it is marked extrapolated. The *overnoise* and *noedge* levels are gone. The text below, with the 8.94 ceiling, describes `merged11z`.
 

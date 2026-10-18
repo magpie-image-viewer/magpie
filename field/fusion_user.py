@@ -4,8 +4,8 @@
 The shipped model (merged12, field/merged.py) weighs six inputs in two groups. Edges: the box inputs fa_p and fa_tile75 (the
 library's features of the RAW Box), the RAW Edge Width x_E and the edge steepness es_n50 (ln). Detail: Green Detail and the Band
 Ladder, the burst-registration readings. RAW Detail has no weight in merged12. The user steers the balance between the two groups per noise band with one slider each. A
-band is a range of the model's own noise input Ln = clip(log2(rb_sn / s0), lo, hi) (the RAW noise sigma of the scored
-box), four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise sigma range and
+band is a range of the model's own noise input Ln = clip(log2(sn_ref / s0), lo, hi) (the reference-exposure noise of the
+frame since merged12n; the RAW noise sigma of the scored box before), four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise range and
 only the typical ISO of the frames of the open folder that fall into it. Slider b in [-1, +1] scales the band's Edges
 inputs by 2^-b and its Detail inputs by 2^+b (each input's whole linear weight, the burst-centred share included); b between the band centres is interpolated linearly in Ln
 (merged.balance_at), so levels do not jump at a band edge. The intercept and the noise term are unchanged, and the

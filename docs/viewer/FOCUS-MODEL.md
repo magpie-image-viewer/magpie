@@ -6,7 +6,7 @@ Absolute Focus, the viewer's first focus rating, is an absolute, noise-robust es
 
 ## Current model (as of `merged12`)
 
-See [Merged model `merged12`](#merged-model-merged12) for the current model; the text of this section from here on describes `merged11z` and is kept as history.
+See [Merged model `merged12n`](#merged-model-merged12n-exposure-noise-as-the-noise-input) (the noise input) and [Merged model `merged12`](#merged-model-merged12) for the current model; the text of this section from here on describes `merged11z` and is kept as history.
 
 This page records how the focus model grew, so most of it is history. Where things stand now (the shipped constants are in [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v), the algorithm names in [ALGORITHMS.md](ALGORITHMS.md)):
 
@@ -518,6 +518,12 @@ Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width
 `MODEL_V` `merged11x` (with `GATE_V` `g13`, 2026-10-15, user decision) scores a multi-point AF frame that has an applied subject selection on its Subject Fusion zone as the box. The weights, cuts and every single-box value are unchanged bit for bit. The zone rectangle stands in for the AF box in the RAW Box, RAW Detail and RAW Edge Width readings, and so in the Fusion Score, Green Detail and the Band Ladder (the Burst Registration crop is centred on it). The model was fitted on AF boxes, not on zones; the shift of `mg_p` between the two boxes on the graded single-box frames is in `notes/2026-10-15-multi-af-score.md`. A multi frame without a zone has no score, and the page says why (`zone_why`).
 
 **Superseded 2026-10-17 (user decision).** The "every single-box value is unchanged bit for bit" rule above gave way to the Target ROI decision: every algorithm works on a box or on a mask, whatever the user provides, not "on AF boxes" or "on subject boxes". A frame with a target (the user's box or mask) is scored on it, and the camera AF box stays beside it as a thin outline. A frame with no target (several AF boxes or scattered AF points, manual focus or no AF data, and no selection) is unrated, and the page asks the user to run subject detection (T); the clustered multi-point AF zone a later session added is removed. `GATE_V` `g15`, `CACHE_V` `c15`.
+
+### Merged model `merged12n`: Exposure Noise as the noise input
+
+`MODEL_V` `merged12n` (2026-10-18, owner approved; with `GATE_V` `g16`, track `VERSION` `t23`, `SCORE_V` `ps4`, `CACHE_V` `c16`) feeds the noise input $L_n = \mathrm{clip}(\log_2(sn_{ref}/s_0), lo, hi)$ from `sn_ref` instead of `rb_sn`. `sn_ref` is the frame's Frame Noise line (`a`, and the Dark Strip G1 read variance `b`) at a fixed reference exposure, $K\sqrt{a\,m_{ref} + b_G}/m_{ref}$ with $m_{ref}$ = 0.08262460383978454 x (white - black G1) and $K$ = 30.328909648326253, in `rb_sn`'s 8-bit units (`rawgate.sn_ref_of`, column `rb_sn_ref`). It does not depend on the content of the box, so it is flat inside a burst and rises with ISO; `rb_sn` stays for display. $s_0$, $lo$, $hi$ are those of `merged11` (2.1004, -0.2109, 2.0895: in `sn_ref` units the clip is 1.815 to 8.94); a re-derived set (1.8635, -1.0604, 1.5747) was slightly worse and is not used. Stage B is refitted: $\hat u = 1.4117 + 0.4569 L_n - 0.2773 C - 0.2006\,\mathrm{med}\,z_{fa\_tile75} - 0.3384\,\mathrm{med}\,z_{x\_E}$ (slope $K$ 2.4047); `SN_MAX` (the noise ceiling) is 5.5507, the 98th percentile of `sn_ref` over the 265 fit rows. Stage A is unchanged.
+
+Measured by `analysis-scripts/pairval/validate.py` on the same pairs (paired difference of the crop pair agreement against `merged12b`, burst bootstrap 95 % CI): all sets and ISO bands -0.6 [-1.6, +0.2]; no set or ISO band has a CI wholly below 0 (P below ISO 1600, 12 pairs, -16.7 [-33.3, +0.0] is the widest). Level shares on the 40 validation bursts (697 frames, burst terms on) sharp / likely / soft / very soft: 21.1 / 39.7 / 25.4 / 13.8 % before, 16.8 / 41.8 / 35.9 / 5.6 % after; 38 frames hit `SN_MAX`. Below about ISO 1600 `sn_ref` is under the lower clip, so $L_n$ is constant there; `SN_MAX` caps about half of the ISO 12800 frames and all frames at ISO 25600 and above at *likely* (extrapolated). Parity: `tools/check_merged12_parity.py` reproduces eagle's prototype to the bit.
 
 ### Merged model `merged12`
 

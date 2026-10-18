@@ -29,7 +29,7 @@ The logit is `bias + w_noise * Ln + sum over inputs of (w + w' * Ln) * z`, where
 | `lum_z2_log10` | 0.1397 | 0.2819 | 2.2086 | 2.0480 | 0.7762 | [raw-detail.md](raw-detail.md) |
 | `x_E` | 0.0655 | 0.0272 | -0.3930 | -0.3621 | 0.5552 | [raw-edge-width.md](raw-edge-width.md) |
 
-`Ln = clip(log2(rb_sn / s0), lo, hi)` with `rb_sn` the RAW noise of the box ([raw-noise-term.md](raw-noise-term.md)). A two-feature JPEG model (J5) runs only when no RAW Box noise exists: a file that is not a CR3, a failed decode, or a box under 32 px.
+`Ln = clip(log2(sn_ref / s0), lo, hi)` with `sn_ref` the reference-exposure noise of the frame since `merged12n` (`rb_sn`, the RAW noise of the box, before; [raw-noise-term.md](raw-noise-term.md)). A two-feature JPEG model (J5) runs only when no RAW Box noise exists: a file that is not a CR3, a failed decode, or a box under 32 px.
 
 ## Where it enters the score
 

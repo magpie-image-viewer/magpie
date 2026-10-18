@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Merged sharpness model (Fusion Score), merged12 (2026-10-18, owner decision: "New model replaces the old one"): the blur of
+"""Merged sharpness model (Fusion Score), merged12n (2026-10-18; merged12 owner decision: "New model replaces the old one"): the blur of
 a frame in sensor px of its own camera, its P(sharp) and its focus level (sharp / likely / soft / very soft), from the RAW
 alone. Source: notes/eagle/2026-10-18-merged12-spec.md (the fit and its prototypes are in notes/eagle/proto/2026-10-18-*.py).
 
 Inputs of the measured region (the AF box, the zone or the user's box or mask; every algorithm runs on the target the user gives):
   z_fa_p, z_fa_tile75, z_x_E   the box p, the steepness of the sharpest tiles and the RAW Edge Width, standardised with the
                                MAIN constants (clip +-6, a missing value at its median); these three come from the one box
-  Ln                           clip(log2(rb_sn / s0), lo, hi): the RAW noise of the box
+  Ln                           clip(log2(sn_ref / s0), lo, hi): the reference-exposure noise of the frame (Frame Noise at a fixed exposure)
   xrel                         ln(max(gd_z, 0) + 0.1): Registered Green Detail (burst registration, field/regdetail.py), unclipped
   bl                           bl_rel / 5: the Band Ladder score of the burst (field/bandladder.py, Region-Balanced), unclipped, ungated
   les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50)
@@ -80,11 +80,11 @@ measured):
 
 with a measured-noise interaction:
 
-  logit = w0 + sum_i w_i z_i + sum_i w'_i z_i Ln + w_N Ln,   Ln = clip(log2(rb_sn / s0), lo, hi)
+  logit = w0 + sum_i w_i z_i + sum_i w'_i z_i Ln + w_N Ln,   Ln = clip(log2(sn_ref / s0), lo, hi)  (rb_sn until merged12b)
   z_i = clip((x_i - mu_i) / sd_i, -6, 6), a missing x_i (None / NaN) replaced by median_i first
   P(sharp) = 1 / (1 + exp(-logit))
 
-rb_sn is the library's noise sigma of the RAW grey image of the same region (8-bit units; the row's rb_noise_sigma for the AF box), so the
+rb_sn (the noise input until merged12b) is the library's noise sigma of the RAW grey image of the same region (8-bit units; the row's rb_noise_sigma for the AF box), so the
 weights follow the noise the JPEG features have to read through and not the ISO setting: a noisier body at the
 same ISO, or a stronger in-camera noise reduction, moves the model as the noise does. Until merged2 the term was
 L = log2(ISO / 1600). s0 is the median noise sigma of the labelled ISO 1600 frames; lo and hi (p2 and p98 of Ln on the
@@ -163,11 +163,21 @@ on the shrunk grey would lose (near-miss pooled AUC -0.052): the refit is requir
 frames (12 %) change level, 568 lower, 357 higher, 134 newly withheld (noedge / overnoise: the noisier grey leaves no edge tile
 on some noisy boxes, 120 of them at ISO >= 5000; 73 of them were soft). notes/2026-10-12-raw-signal-for-algos.md, section 10.
 
-Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = s0 * 2^hi, about 8.9 (6.8 before merged11), is the p98 of the RAW noise sigma
-of the fit rows (the largest the model was fitted on; the maximum row is 16.5 on the shrunk grey, 12.1 on the pruned one, a handful of frames: notes/2026-10-11-rawonly-high-noise.md). A frame above
+Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = SN_MAX is the p98 of the noise input of the fit rows (the largest the model was fitted on; sn_ref 5.55 since merged12n, rb_sn 23.2 before it). A frame above
 it whose box has no measurable edge tile would get the noedge level, which says "no crisp edge" where the edge test may
 simply have failed in the noise; it gets the overnoise level (no p) instead. A frame above it that does get a p keeps its
 level; the viewer marks it "extrapolated".
+
+merged12n (2026-10-18, owner decision: build the reference-exposure noise input and merge after QA; notes/eagle/2026-10-18-rawnoise-blackstrip.md).
+Ln takes sn_ref in place of rb_sn. rb_sn depends on the content of the region: the Scoring Tone puts the box median at 0.18, so
+the same sensor state read a different noise as the AF box moved over brighter or darker detail (2 stops inside one burst,
+R52_9494..9510). sn_ref is the frame's own Frame Noise line (a of framenoise.resolve, the Dark Strip G1 read variance b) evaluated at a
+fixed exposure, m_ref = SN_REF_FRAC x (white - black), and put in rb_sn's 8-bit units by SN_REF_K (field/rawgate.py sn_ref_of): flat
+inside a burst, monotone in ISO, no content in it. s0, lo and hi are kept (eagle's V4 refit: with the refitted stage B they score
+within +-0.6 of merged12b on the owner's pairs, none of the sets or ISO bands with a CI wholly below 0, the re-derived s0 / lo / hi with the same stage A lose: Spearman 0.641 against 0.658).
+Stage B is refitted on the 265 R frames with a pair-fit blur and a Frame Noise line (b_Ln 0.457 against 0.335; the other slots move
+with it); stage A is unchanged; SN_MAX is the p98 of sn_ref of the fit rows. A frame with no Frame Noise line at all has no sn_ref and
+gets J5. Pair agreement and level shares: docs/STATUS.md and docs/sharpness_algorithms/raw-noise-term.md.
 """
 
 import math
@@ -179,7 +189,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged12b'  # merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged12n'  # merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 5.55 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -195,16 +205,18 @@ if LEVEL_SET not in LEVEL_SETS:
     log.warning('MAGPIE_LEVELS=%r is not A or B: using B', LEVEL_SET)
     LEVEL_SET = 'B'
 AIRY_UM = 0.958  # equal-disc diameter of the diffraction blur in um per unit of f-number (2.18 px at f/10 on 4.39 um)
-SN_MAX = 23.23  # rb_sn above which the stage-B fit has no frames (p98 of the fit rows): a frame above it is capped at likely and marked extrapolated
+SN_MAX = 5.5507  # sn_ref above which the stage-B fit has no frames (p98 of the 265 fit rows): a frame above it is capped at likely and marked extrapolated
 P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
 J5_CUTS = (0.82, 0.45)  # level cuts of the JPEG-only fallback p: sharp, likely, else soft
 
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ()  # RAW Detail readings have no weight in merged12; the stored readings stay
 EDGE = ('x_E',)  # RAW Edge Width (field/rawedge.py): an input of the main model; missing = median, not a J5 trigger
-NOISE = ('rb_sn',)  # the noise input of the main model: the noise sigma of the RAW grey image of the measured region
+NOISE = (
+    'sn_ref',
+)  # the noise input of the main model: the frame's Frame Noise at the reference exposure (field/rawgate.py sn_ref_of), 8-bit units of rb_sn
 
-# Standardisation of the three box inputs and the noise range (merged11 constants, unchanged)
+# Standardisation of the three box inputs and the noise range (merged11 constants, unchanged in merged12n)
 MAIN = dict(
     s0=2.10038161277771,
     lo=-0.21091073250140494,
@@ -246,15 +258,15 @@ STAGE_A = np.array(
     ]
 )  # stage-A weights, raw units (pair fit on the owner's picks, ridge lambda 1; merged12_coef.json)
 STAGE_B = (
-    1.4711932393661125,
-    0.33525507636352125,
-    -0.25987159895067846,
+    1.4117364889550303,
+    0.45688488152091733,
+    -0.27732926921308254,
     0.0,
-    -0.26735002578574574,
-    -0.3878314415998592,
+    -0.20063641751552203,
+    -0.33837905326507367,
     0.0,
-)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp med z_fa_p + b_zt med z_fa_tile75 + b_zx med z_x_E + b_les med les (log2 sensor px; med = the burst median; merged12_coef_v2.json, z_fa_p and les dropped)
-K_SLOPE = 2.45796949678164  # k = pi / (sqrt 3 s), s = 0.7379259045 the stage-B residual sd (leave one burst out): logit = K_SLOPE (log2 P_PX - u_hat)
+)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp med z_fa_p + b_zt med z_fa_tile75 + b_zx med z_x_E + b_les med les (log2 sensor px; med = the burst median; merged12n: refitted on sn_ref, notes/eagle/proto/2026-10-18-blackstrip-eval.py V4 B refit; z_fa_p and les dropped)
+K_SLOPE = 2.404746943841584  # k = pi / (sqrt 3 s), s = 0.7542578934882325 the stage-B residual sd (leave one burst out): logit = K_SLOPE (log2 P_PX - u_hat)
 
 # J5, the JPEG-only fallback (feature, w, median, mu, sd): p only
 J5 = dict(
@@ -380,15 +392,15 @@ def no_edge(features):
 
 
 def noise_max():
-    """the largest RAW noise sigma (rb_sn, 8-bit units of the Scoring Tone) the stage-B fit has frames at: SN_MAX. A frame above
+    """the largest reference-exposure noise (sn_ref, 8-bit units of the Scoring Tone) the stage-B fit has frames at: SN_MAX. A frame above
     it is scored at the edge of the fitted noise range (Ln clipped), an extrapolation; its level is at most likely and the
     viewer marks it extrapolated"""
     return SN_MAX
 
 
 def over_noise(features):
-    """True when the measured rb_sn of these inputs is above noise_max() (the Noise Ceiling); False when it is missing or not above"""
-    sn = _num(features.get('rb_sn'))
+    """True when the sn_ref of these inputs is above noise_max() (the Noise Ceiling); False when it is missing or not above"""
+    sn = _num(features.get('sn_ref'))
     return sn is not None and sn > SN_MAX
 
 
@@ -415,15 +427,15 @@ def airy_px(fnum, diag, w, h):
 
 
 def noise_term(features):
-    """Ln = clip(log2(rb_sn / s0), lo, hi) of the main model for these inputs; None when rb_sn is missing or not positive"""
-    sn = _num(features.get('rb_sn'))
+    """Ln = clip(log2(sn_ref / s0), lo, hi) of the main model for these inputs; None when sn_ref is missing or not positive"""
+    sn = _num(features.get('sn_ref'))
     if sn is None or sn <= 0:
         return None
     return min(MAIN['hi'], max(MAIN['lo'], math.log2(sn / MAIN['s0'])))
 
 
 def which(features):
-    """'main' or 'J5': the model these inputs get: J5 only when the RAW noise rb_sn is missing (no RAW Box: a failed RAW
+    """'main' or 'J5': the model these inputs get: J5 only when the reference-exposure noise sn_ref is missing (no RAW Box: a failed RAW
     decode, a file that is not a CR3, a box under 32 px)"""
     return 'J5' if noise_term(features) is None else 'main'
 
@@ -500,7 +512,7 @@ def _factors(uw, L):
 
 def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
-    region), in order. feats: dicts with fa_p, fa_tile75, x_E, rb_sn (the RAW box noise), es_n50 (the edge steepness), gd_z (Green
+    region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), gd_z (Green
     Detail), bl_rel (Band Ladder) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
     NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p, logit, bias (the logit without the
     box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
@@ -547,10 +559,10 @@ def burst_explain(feats, uw=None):
     du = uhat - uhat.min()
     for k, i in enumerate(mi):
         f = feats[i]
-        raw_ln = math.log2(float(f['rb_sn']) / MAIN['s0'])
+        raw_ln = math.log2(float(f['sn_ref']) / MAIN['s0'])
         wn = -K_SLOPE * bN
         noise = dict(
-            value=_num(f.get('rb_sn')),
+            value=_num(f.get('sn_ref')),
             ln=float(L[k]),
             clipped='low' if raw_ln < MAIN['lo'] else 'high' if raw_ln > MAIN['hi'] else None,
             w=wn,
