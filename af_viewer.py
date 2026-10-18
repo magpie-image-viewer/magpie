@@ -6625,7 +6625,13 @@ class H(BaseHTTPRequestHandler):
                 dict(ok=False, why='no subject selected on this frame: the Subject target has no map here')
             )
         if lb['sel'] and lb['basis'] != 'fusion':
-            return self.json(dict(ok=False, why=lb['why']))
+            return self.json(
+                dict(
+                    ok=False,
+                    why=lb['why']
+                    or 'the tracked box has no subject mask: the map needs the Subject Fusion zone, and the rows here stand on the tracked box',
+                )
+            )
         st = STORE.folders.get(os.path.dirname(p)) or {}
         fmap, rgd_all = st.get('fmap') or {}, STORE.rgd
         if lb['sel'] and ((st.get('sj') or {}).get('fmap') or {}).get(os.path.basename(p)):
@@ -6669,6 +6675,8 @@ class H(BaseHTTPRequestHandler):
             zk = '%d,%d,%d,%d' % lb['box']
             r, key = {**r, 'af_boxes': zk, 'af_mode': 'single'}, key + '|zone|' + zk
         out = libheat.build(rid, key, p, r, ab, reg, ref, bl)
+        if not out.get('ok') and not out.get('why'):  # the page prints why: never an empty one
+            out = dict(out, why='the reading gave no map for this row on this frame')
         return self.json(out)
 
     def _bl_peers(self, p, fmap, rgd, fr):
