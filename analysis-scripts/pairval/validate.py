@@ -48,6 +48,7 @@ COLS = (
     ('gd_z', 'Green Detail gd_z'),
     ('bl_rel', 'Band Ladder bl_rel'),
     ('rb_sn', 'RAW noise rb_sn (control)'),
+    ('sn_ref', 'Exposure Noise sn_ref (control, flat in a burst)'),
 )
 
 

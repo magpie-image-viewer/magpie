@@ -3734,6 +3734,49 @@
       background: #e5534b;
     }
 
+    /* a score row: the name line (name, weight, signed number, ?) with the bar under it, full row width, 0 in the middle; every bar
+       has the same scale, and the faint line (u) is the row's own reach */
+    #libview .alr .ar.term {
+      display: block;
+      height: auto;
+      padding: 2px 3px 3px;
+    }
+
+    #libview .alr .ar.term .al {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 16px;
+    }
+
+    #libview .alr .ar.term .an {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    #libview .alr .ar.term .ab {
+      display: block;
+      margin-top: 2px;
+      width: auto;
+    }
+
+    #libview .alr .ab u {
+      position: absolute;
+      top: 3.5px;
+      height: 1px;
+      background: var(--dim);
+      opacity: .6;
+    }
+
+    #libview .alr .aaxis {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 3px;
+      color: var(--dim);
+      font-size: 9px;
+      font-variant-numeric: tabular-nums;
+    }
+
     #libview .alr .av {
       flex: 0 0 42px;
       text-align: right;
@@ -3798,6 +3841,9 @@
     }
 
     #libview .alr .abrief {
+      display: grid;
+      grid-template-columns: 5.2em 1fr;
+      gap: 3px 8px;
       margin: 1px 3px 4px 6px;
       padding: 3px 6px;
       border-left: 2px solid var(--link);
@@ -3806,6 +3852,47 @@
       font-size: 10.5px;
       line-height: 1.3;
       white-space: normal;
+    }
+
+    #libview .alr .abrief dt {
+      padding-top: 1px;
+      color: var(--dim);
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    #libview .alr .abrief dd {
+      min-width: 0;
+      margin: 0;
+    }
+
+    /* pair-agreement chips under Excels: green >= 80 %, amber 70 to 80 %, red < 70 % */
+    #libview .alr .achips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      margin-top: 3px;
+    }
+
+    #libview .alr .achip {
+      padding: 0 5px;
+      border-radius: 3px;
+      background: var(--tint);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #libview .alr .achip.g {
+      color: var(--sharp);
+    }
+
+    #libview .alr .achip.m {
+      color: var(--warnt);
+    }
+
+    #libview .alr .achip.b {
+      color: var(--firet);
     }
 
     #libview .alr .astat {
@@ -5901,7 +5988,7 @@
           caps that grow with the lens aperture (the diffraction disc), so a high-resolution or a stopped-down frame is
           not rated soft for what the optics cannot resolve. "Not sure" = the frame errored or could not be scored.
           "Nothing to judge" (no measurable edge) and "Too noisy to judge" (noise above σ ≤ <span
-            class="h-nmax">23.2</span>)
+            class="h-nmax">13.1</span>)
           are still ranked, but their level is capped at Probably sharp.
           "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
           not (the "wrong part" level is set automatically only when the server runs with MAGPIE_WRONGPART=1; off by
@@ -7986,7 +8073,7 @@
       if (e.d.error || e.d.unavailable) return `<div class="ev">${sw}<div class="note">${esc(e.d.error || 'Evidence: ' + e.d.unavailable)}</div></div>`;
       if (EV.mode === 'rows') {
         const rows = (e.d.rows || []).filter(r => r.group === 'term' || r.group === 'rule');
-        const sc = Math.max(1, ...rows.map(r => Math.abs(r.contrib || 0)));
+        const sc = e.d.reach_max || LR_MAX_FB;  // one fixed scale for every row and frame (the Algorithms panel's)
         const sn = x => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(2);
         return `<div class="ev">${sw}` + rows.map(r => {
           if (r.group === 'rule') return `<div class="evr" title="${esc([r.name, r.value_txt, r.why].filter(Boolean).join('\n'))}"><span class="an">${esc(r.name)}</span><span class="av">${esc(r.state === 'off' ? 'off' : r.state === 'fired' ? (r.badge || 'fired') : r.state === 'warn' ? (r.badge || 'caution') : (r.badge || 'within range'))}</span></div>`;
@@ -12076,26 +12163,120 @@
     // to the algorithm id across frames. Areas are in image pixels of the embedded JPEG, unrotated, like af_boxes. With the
     // scores hidden (h) the endpoint withholds every value, so only names, areas and rule badges show.
     const LR = { d: null, path: '', key: '', tok: 0, t: 0, sel: '', open: {} };   // open: the ids whose ? brief is shown (not remembered)
-    // The brief of each Algorithms row (the ? button): what it measures and how, in plain words, sourced from
-    // docs/viewer/ALGORITHMS.md. They describe the method and carry no value or level, so blind mode keeps them.
+    // The brief of each Algorithms row (the ? button), as three points: m Measures, e Excels (ec: the pair-agreement chips of the
+    // row's reading alone on the owner's pair picks of 2026-10-18 (2453 decided pairs, 132 bursts, analysis-scripts/pairval/validate.py),
+    // [label, value, 'g' >= 80 % | 'm' 70-80 % | 'b' < 70 %]), a Activates. Sourced
+    // from docs/viewer/ALGORITHMS.md and docs/sharpness_algorithms/. They carry no frame value, so blind mode keeps them and the chips.
+    const LR_MAX_FB = 6;  // the bars' fixed scale (logit) when the reply has no reach_max
     const LR_BRIEF = {
-      afbox: 'Measures the edges inside the box the panel scores (the AF box, or with a selected subject the Subject Fusion zone; the panel header says which), on a grey made from the RAW data (the RAW Box). It combines two readings: the library\'s own probability that the box is sharp, and the steepness of the sharpest tiles, corrected for the blur that diffraction adds. Both are inputs of the Fusion Score, and the row shows their summed weight and contribution.',
-      rawdetail: 'Not in the Fusion Score any more (merged12). The RAW fine-detail readings are still measured and stored for the frame, but they carry no weight, so the row is off and contributes nothing.',
-      edgewidth: 'Measures how wide the edges of the AF box are, in sensor pixels, from the same RAW window as RAW Detail. The two green planes see the same scene with independent noise, so the product of their gradients holds signal only. Its energy at three scales, summed over the edge pixels that stand out of the noise, gives the edge width. A narrower edge scores higher. A frame with no reading takes the typical value of the fit.',
-      rawnoise: 'Reference-exposure noise: the noise of the frame\'s own Frame Noise line at a fixed reference exposure, the same for every frame of a burst (it does not follow the box content). The noise weight times the log2 of this noise (against a reference, clipped to the fitted range) is the part of the score\'s intercept that follows the noise. The same noise level also changes the weights of the other rows. It is a correction for the noise, not an edge reading.',
-      greendetail: 'Measures the fine-detail power of the two green planes above their noise, on a 480 px crop registered across the burst. The second green plane is moved onto the first by a half-pixel shift, the two are added, and a Gaussian high-pass keeps the fine detail. The frame\'s expected noise power is subtracted from the detail power and the rest is divided by that noise power, over pixels free of clipping. The reading is near zero on noise and falls with blur. It is compared across the frames of the burst and enters the Fusion Score as a shift of its logit.',
-      bandladder: 'A burst-relative blur reading for very noisy frames, where Green Detail falls to the noise. On the middle of the registered crop, cut into 2 x 2 equal tiles, it splits the green signal into five difference-of-Gaussian octaves. In each tile it subtracts the noise power of each octave, taken from the burst\'s pooled noise line, divides by the signal level and sums the logs, then averages the tiles. Higher is sharper within a burst, and the reading is given relative to the burst\'s median.',
-      noceil: 'A rule, not a score. The Fusion Score was fitted on frames inside a range of reference-exposure noise; above its top (the Noise Ceiling) the model has less data. The frame is still ranked, but its level is capped at Probably sharp: it cannot be called Sharp.',
-      noedge: 'A rule, not a score. It checks the steepness of the sharpest tiles of the RAW Box. If the box has no measurable edge tile the frame is still ranked from its other readings, but its level is capped at Probably sharp: with no edge to judge it cannot be called Sharp.',
-      tiles: 'A display map, not a score. The measured box is split into 160 px square tiles across 16 shifted grids. A tile\'s steepness is how abruptly brightness changes across its strongest 10 % of edge pixels, coloured from low/soft (blue) to sharp (red). By default it shows the mean over all grids.',
-      edges: 'A display map, not a score. It marks the edge pixels analysed across the box: dim blue are candidates, bright pixels (cyan fine, orange outline) made their tile\'s top 10 % and determined its steepness.',
-      points: 'A display map, not a score. Spots along strong outlines where blur width sigma is measured in pixels: green is crisp (0.5 px), through yellow and red to pink (4 px blurred). Grey spots were rejected as too weak or not a clean step.',
-      band: 'A display map, not a score. For each 16 px block of the crop it takes the energy of a band-pass image (a fine Gaussian blur minus a coarser one). From it it subtracts the grain energy the library expects there, scaled by the block\'s noise. Blocks where little is left are grey (grain dominates); the others are coloured by the log of what is left. It follows the library\'s feature hf_n block by block.',
-      tex: 'A display map, not a score. For each 32 px block it measures the two texture bands of the library\'s tx feature: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image). The grain expected in the box is subtracted from each, scaled per block by the block\'s grain variance. Blocks where little is left are grey. It is shown always, not only when the library falls back to texture.',
-      alias: 'A display map, not a score: it marks where the lens delivered detail that the pixel grid cannot place. The two green planes each sample on a 2 px lattice. One is shifted onto the other and the difference holds detail beyond the Nyquist limit of the planes, plus noise, while finer-than-limit content cancels. A 16 x 16 plane-pixel tile is drawn when a statistic against the frame\'s noise model is certain, and isolated tiles are dropped. It is computed in the AF box grown by 32 px and for CR3 files only.',
-      defocus: 'A display map, not a score. It estimates the blur sigma in pixels for each 4 px cell, from the range ratio (local maximum minus minimum against the gradient peak) on an image pyramid, with the noise measured from the gradients. Cells with no evidence stay empty. The colour runs from sharp (blue) to blurred (red). Where the lens data allow it, a thin-lens model turns the blur into a distance from the focus plane.',
-      grain: 'A display map, not a score. It shows the library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
-      raw_mask: 'A display map, not a score: it shows the edge mask used to gate RAW fine detail. High-contrast edges are identified on the RAW Bayer green planes (green core edge, translucent green dilation) so that edge energy does not elevate the fine-detail noise floor. CR3 only.',
+      afbox: {
+        m: 'How steep the sharpest edges in the box are, on a grey made from the RAW, with the blur that the aperture alone adds taken out. Adds the library\'s own probability that the box is sharp.',
+        e: 'Clean outlines: subject against sky, twigs, card targets.',
+        ec: [['ISO <1600', '72.8 %', 'm'], ['1600-5000', '69.5 %', 'b'], ['6400+', '63.2 %', 'b'], ['all', '66.0 %', 'b']],
+        a: 'Every CR3 frame with a RAW reading. Needs at least one tile with a measurable edge; without one the frame is still ranked but capped at Probably sharp. Its weight fades as noise rises and is near zero at the top of the noise range.',
+      },
+      edgewidth: {
+        m: 'How wide the edges are, in sensor pixels, from the product of the two green planes\' gradients, so the noise of each plane cancels.',
+        e: 'Outlines against sky and card stacks.',
+        ec: [['ISO <1600', '74.8 %', 'm'], ['1600-5000', '76.0 %', 'm'], ['6400+', '55.5 %', 'b'], ['all', '61.7 %', 'b']],
+        a: 'Every CR3 frame. With too few clean edge pixels (most frames at ISO 6400 and above) it returns the typical value, so it stops moving the score.',
+      },
+      edgesteep: {
+        m: 'How steep the big outline edges are (the middle tile of the box), as against the fine edges Box Edges reads.',
+        e: 'Clean stacks and outlines at low ISO.',
+        ec: [['ISO <1600', '78.7 %', 'm'], ['1600-5000', '76.4 %', 'm'], ['6400+', '51.2 %', 'b'], ['all', '60.2 %', 'b']],
+        a: 'Every frame with an edge reading. Noise steepens edges, so at high noise its weight turns around and it counts against a frame.',
+      },
+      greendetail: {
+        m: 'Fine detail of the two green planes above their own noise, on the same 480 px of scene in every frame of the burst, against the burst\'s median.',
+        e: 'Steady everywhere, never the best: high-ISO stacks and field bursts alike.',
+        ec: [['ISO <1600', '77.4 %', 'm'], ['1600-5000', '78.1 %', 'm'], ['6400+', '73.8 %', 'm'], ['all', '75.2 %', 'm']],
+        a: 'Only when the burst is registered (at least two frames matched). A single frame or an unregistered burst gets nothing from it.',
+      },
+      bandladder: {
+        m: 'How the detail is spread across five scales, from fine to coarse, on the noise-free cross of the two green planes, in 2 × 2 tiles of the registered crop, against the burst\'s median.',
+        e: 'Static focus stacks and high ISO, on any content.',
+        ec: [['ISO <1600', '74.1 %', 'm'], ['1600-5000', '71.4 %', 'm'], ['6400+', '86.2 %', 'g'], ['all', '81.4 %', 'g'], ['stacks H', '93.7 %', 'g'], ['field R', '62.9 %', 'b']],
+        a: 'Registered bursts only, at every noise level (no noise gate since merged12). A moving subject or clutter that moves between frames can fool it.',
+      },
+      rawnoise: {
+        m: 'The frame\'s noise at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count.',
+        e: 'Nothing on its own: as a ranking reading it is near chance, because both frames of a pair share the noise.',
+        ec: [['ISO <1600', '53.1 %', 'b'], ['1600-5000', '55.0 %', 'b'], ['6400+', '55.5 %', 'b'], ['all', '55.2 %', 'b']],
+        a: 'Always, on every frame the main model scores.',
+      },
+      rawdetail: {
+        m: 'Noise-free fine detail of the Bayer mosaic (r2post, z2).',
+        e: 'Measured and stored, but no variant earned a place in the score.',
+        ec: [],
+        a: 'Never in the score since merged12; the row stays so the stored reading is visible.',
+      },
+      noedge: {
+        m: 'Whether the box has any tile with a measurable edge.',
+        e: 'Stops a frame with nothing to judge from being called Sharp.',
+        ec: [],
+        a: 'Fires when no tile has an edge: the frame is still ranked, and its level is capped at Probably sharp.',
+      },
+      noceil: {
+        m: 'Whether the frame\'s reference-exposure noise is above that of every frame the model was fitted and checked on (13.11).',
+        e: 'Marks scores that are extrapolated, so a very noisy frame is not called Sharp on thin data.',
+        ec: [],
+        a: 'Fires above 13.11: the frame keeps its score, is marked "extrapolated", and its level is capped at Probably sharp.',
+      },
+      tiles: {
+        m: 'The steepness of the box\'s edges, tile by tile: the box is split into 160 px square tiles across 16 shifted grids, and a tile\'s steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low or soft, red is sharp; by default the mean over all grids.',
+        e: 'Seeing which part of the box is sharp and which is soft, and whether the box holds any edge at all.',
+        ec: [],
+        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+      },
+      edges: {
+        m: 'The edge pixels the box analysis used: dim blue are candidates, bright pixels (cyan fine, orange outline) made their tile\'s top 10 % and set its steepness.',
+        e: 'Checking that the steepness comes from a real outline and not from noise or a twig behind the subject.',
+        ec: [],
+        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+      },
+      points: {
+        m: 'Spots along strong outlines where the blur width sigma is measured, in pixels: green is crisp (0.5 px), through yellow and red to pink (4 px, blurred). Grey spots were rejected as too weak or not a clean step.',
+        e: 'Reading the blur size straight off single outlines, and seeing whether it is the same all over the subject or varies with depth.',
+        ec: [],
+        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+      },
+      band: {
+        m: 'The detail left in each 16 px block of the crop after the grain is taken out: the energy of a band-pass image (a fine Gaussian blur minus a coarser one), less the grain energy the library expects there, scaled by the block\'s noise. Grey blocks have only grain; the others are coloured by the log of what is left. It follows the library\'s feature hf_n block by block.',
+        e: 'Seeing where fine detail survives the noise at high ISO, and which blocks the library\'s hf_n reading rests on.',
+        ec: [],
+        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+      },
+      tex: {
+        m: 'The two texture bands of the library\'s tx feature, per 32 px block: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image), each less the grain expected in the block. Grey blocks have little left.',
+        e: 'Seeing where the box has texture to judge, such as feathers, bark or fur, when it has no clean edge.',
+        ec: [],
+        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading. It is shown always, not only when the library falls back to texture.',
+      },
+      alias: {
+        m: 'Where the lens delivered detail that the pixel grid cannot place. The two green planes each sample on a 2 px lattice; one is shifted onto the other, and the difference holds detail beyond their Nyquist limit plus noise, while finer-than-limit content cancels. A 16 x 16 plane-pixel tile is drawn when a statistic against the frame\'s noise model is certain; isolated tiles are dropped.',
+        e: 'Telling a lens that resolves the pixel grid from one that does not, on a frame that is in focus.',
+        ec: [],
+        a: 'Display only, no score. CR3 files only, in the AF box grown by 32 px, with the Library View open and the frame\'s noise model resolved.',
+      },
+      defocus: {
+        m: 'The blur sigma in pixels for each 4 px cell, from the range ratio (local maximum minus minimum against the gradient peak) on an image pyramid, with the noise measured from the gradients. The colour runs from sharp (blue) to blurred (red); cells with no evidence stay empty. Where the lens data allow it, a thin-lens model turns the blur into a distance from the focus plane.',
+        e: 'Seeing the depth of focus across the subject: which parts lie in the focus plane and how far the rest is from it.',
+        ec: [],
+        a: 'Display only, no score. Computed when the layer is opened (cheap, kept on disk); it needs sharplib with the defocus export.',
+      },
+      grain: {
+        m: 'The library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
+        e: 'Judging how much of a reading is grain: the darker and noisier the box, the more is taken out.',
+        ec: [],
+        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+      },
+      raw_mask: {
+        m: 'The edge mask of the RAW Detail gate: high-contrast edges found on the RAW Bayer green planes (green core edge, translucent green dilation), so that edge energy does not raise the fine-detail noise floor.',
+        e: 'Checking which edges the experimental gated RAW Detail variant would skip.',
+        ec: [],
+        a: 'Display only, no score: it gates nothing in the Fusion Score, because RAW Detail has no weight since merged12. The row exists only with the Edge Gated Cross switch on (MAGPIE_RAW_GATED_CROSS=1), for CR3 files, with the Library View open.',
+      },
     };
     function lrUpdate(force) {
       const p = bsPath(), blind = scoresOn() ? 0 : 1;
@@ -12143,24 +12324,32 @@
       if (d.error || d.unavailable) return `<div class="alr"><div class="dim">${esc(d.error || 'Algorithms: ' + d.unavailable)}</div></div>`;
       const blind = !scoresOn(), rows = d.rows || [];
       const terms = rows.filter(r => r.group === 'term'), rules = rows.filter(r => r.group === 'rule'), maps = rows.filter(r => r.group === 'map');
-      const sc = Math.max(1, ...terms.map(r => Math.abs(r.contrib || 0)));
+      const sc = d.reach_max || LR_MAX_FB;  // one fixed scale for every row and frame: -sc..+sc logit across the bar
       const sn = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
       const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area ? '' : ' noarea');
       const att = r => ` data-lr="${esc(r.id)}"`;
       // the ? button (explains the row; never selects it) and, when open, the brief under the row
       const hb = r => LR_BRIEF[r.id] ? `<button type="button" class="ahelp${LR.open[r.id] ? ' on' : ''}" data-lrh="${esc(r.id)}" title="Explain this row (click only, no hotkey)">?</button>` : '';
-      const hr = r => LR_BRIEF[r.id] && LR.open[r.id] ? `<div class="abrief">${esc(LR_BRIEF[r.id])}</div>` : '';
+      const hr = r => {
+        const b = LR_BRIEF[r.id];
+        if (!b || !LR.open[r.id]) return '';
+        const chips = b.ec.length ? `<div class="achips">${b.ec.map(([t, v, c]) => `<span class="achip ${c}">${esc(t)} ${esc(v)}</span>`).join('')}</div>` : '';
+        return `<dl class="abrief"><dt>Measures</dt><dd>${esc(b.m)}</dd><dt>Excels</dt><dd>${esc(b.e)}${chips}</dd><dt>Activates</dt><dd>${esc(b.a)}</dd></dl>`;
+      };
       const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
       h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion zone (or the Subject Score\'s mask box when the zone has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
       for (const r of terms) {
         const show = !blind && r.state !== 'off' && fin(r.contrib);
         const w = show ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
-        const bar = `<span class="ab"><i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w}%"></i></span>`;
-        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, !blind && r.weight_why ? 'weight: ' + r.weight_why : '')}"><span class="an">${esc(r.name)}</span>` +
-          `<span class="aw">${!blind && r.state !== 'off' && fin(r.weight) ? 'w ' + r.weight.toFixed(2) : ''}</span>${bar}` +
-          `<span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>${hr(r)}`;
+        const rc = !blind && r.state !== 'off' && r.reach && d.reach_max ? r.reach : null;  // the row's own possible push, faint
+        const rl = rc ? `<u style="left:${50 + 50 * Math.max(-1, Math.min(1, rc[0] / sc))}%;width:${50 * (Math.max(-1, Math.min(1, rc[1] / sc)) - Math.max(-1, Math.min(1, rc[0] / sc)))}%"></u>` : '';
+        const bar = `<span class="ab">${rl}<i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w}%"></i></span>`;
+        h += `<div class="${cls(r)} term"${att(r)} title="${tip(r, !blind && r.weight_why ? 'weight: ' + r.weight_why : '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
+          `<span class="aw">${!blind && r.state !== 'off' && fin(r.weight) ? 'w ' + r.weight.toFixed(2) : ''}</span>` +
+          `<span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
       }
+      if (terms.length) h += `<div class="aaxis" title="${esc('The scale of every bar above, the same for every row and frame: logit units, from the largest reach of any algorithm. The faint line in a bar is that row\'s own reach (1st to 99th percentile of its contribution over the validation bursts and pair sets).')}"><span>−${sc}</span><span>0</span><span>+${sc}</span></div>`;
       const bl = d.blur;
       if (bl && !blind && fin(bl.uhat)) h += `<div class="dim" title="${esc('u_hat is the blur size in log2 sensor px; the level takes the worse of du (against the burst best frame) and the absolute size against the caps, which grow with the diffraction disc.')}">blur ${bl.px.toFixed(2)} px (u ${bl.uhat.toFixed(2)}) · du ${bl.du.toFixed(2)} · C ${bl.c.toFixed(2)} · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
       if (rules.length) h += '<h4>Rules</h4>';

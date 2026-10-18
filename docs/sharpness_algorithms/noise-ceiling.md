@@ -1,39 +1,35 @@
 # Noise Ceiling (`noise_max`)
 
-[Index](README.md) · code: `field/merged.py` (`noise_max`, `over_noise`, `noedge_level`), `field/cppmodel.py` (`box_level`), `field/rawgate.py` (`score_frames`, `level_withheld`) · version constant `MODEL_V` = `merged12`
+[Index](README.md) · code: `field/merged.py` (`noise_max`, `over_noise`, `no_edge`, `cap_why`, `SN_MAX`), `field/cppmodel.py` (`box_level`), `field/rawgate.py` (`score_frames`) · version constant `MODEL_V` = `merged12n`
 
-## Current input: `merged12n` (2026-10-18)
+## Current rule: `merged12n`
 
-The ceiling is on `sn_ref`, the reference-exposure noise of the frame, not on `rb_sn`: `SN_MAX` is 13.11, the largest `sn_ref` over the frames of the owner's pair sets (H, C, P, R, V, the ISO 51200 stacks included; the p99.5 is 13.09, no single outlier sets it) ([raw-noise-term.md](raw-noise-term.md)). On the measured pair-crop frames `sn_ref` is 5.17 to 6.18 at ISO 12800, 8.0 to 8.8 at ISO 25600 and 12.3 to 13.1 at ISO 51200, so none of them is capped; only a frame noisier than any labelled frame is capped at *likely* and marked extrapolated. The numbers below are on the `rb_sn` scale of `merged12`.
-
-## Rule: `merged12` (2026-10-18)
-
-The ceiling no longer withholds a level. A frame with RAW noise `rb_sn` above `SN_MAX` 23.23 (the stage-B fit range), or with no measurable edge tile (`fa_tile75` missing), is ranked and scored but **capped at *likely*** (`mg_cap`); it is marked extrapolated. The *overnoise* and *noedge* levels are gone. The text below, with the 8.94 ceiling, describes `merged11z`.
+The ceiling no longer withholds a level. A frame with Exposure Noise `sn_ref` above `SN_MAX` = 13.11 (`field/merged.py`; the largest `sn_ref` over the frames of the owner's pair sets, p99.5 13.09, no single outlier sets it), or with no measurable edge tile (`fa_tile75` missing, `merged.py:374-380`), is ranked and scored but **capped at *likely*** and marked extrapolated (`merged.py:383-400`, `over_noise`, `cap_why`; the over-noise reason comes first when both hold). The *overnoise* and *noedge* levels are gone. The noise coordinate `Ln` is clipped to [-0.211, 2.089] (`noise_term`, `merged.py:417-422`), i.e. `sn_ref` of about 1.8 to 8.9, so frames between 8.9 and 13.1 are scored at the top of the fitted `Ln` range without a cap. `sn_ref` is 5.2 to 6.2 at ISO 12800, 8.0 to 8.8 at ISO 25600 and 12.3 to 13.1 at ISO 51200, so no labelled frame is capped; only a frame noisier than every labelled frame is. Before `merged12n` the cap read the box noise `rb_sn` (23.23, the p98 of the stage-B fit rows); the older 8.94 ceiling (`s0 * 2^hi`) and the 6.77 before it belong to `merged11z` and earlier.
 
 ## What it measures
 
-Nothing: it is a limit. The Noise Ceiling is the RAW noise (`rb_sn`) above which the Fusion Score was not calibrated. It is `s0 * 2^hi`, about **8.94**, which is the 98th percentile of the RAW noise of the 854 frames of the retired graded set. Above it the model's noise coordinate `Ln` stays clipped at its top value.
+Nothing: it is a limit. `SN_MAX` is the reference-exposure noise (`sn_ref`, `rb_sn`'s 8-bit units at a fixed exposure) above which no labelled frame exists.
 
 ## Inputs and code
 
-`rb_sn` ([raw-noise-term.md](raw-noise-term.md)) and the fitted constants `s0` (2.1004) and `hi` (2.0895).
+`sn_ref` ([raw-noise-term.md](raw-noise-term.md)) and the constant `SN_MAX`.
 
 ## Where it enters the score
 
-It only affects frames that have **no edge tile** ([tile-steepness.md](tile-steepness.md)). Such a frame normally gets the level *noedge*. If its noise is also above the ceiling, the level is *overnoise* instead: a withheld level with no score. A frame above the ceiling that does get a p keeps its level and is marked "extrapolated" in the panel. So the ceiling withholds, it never alters a number. (The ALGORITHMS.md row still quotes about 6.77, which is the value before `merged11`; the code gives about 8.94.)
+Only as a cap on the level, never on the number: a frame above `SN_MAX` keeps its logit and rank, its level is at most *likely* (`mg_cap`), and the panel marks it "extrapolated". The same cap holds for a frame with no edge tile ([tile-steepness.md](tile-steepness.md)), whatever its noise.
 
 ## Strengths and weaknesses
 
-- **It protects against a confident wrong answer.** The overnoise spike (below) found that filling the missing edge and extrapolating the noise term above the ceiling raises the spike's false-sharp rate (a frame more than 6 px out of focus read sharp or likely) to 16 to 28 %, against 4.2 % below the ceiling.
-- **It costs coverage at the top of the range.** Frames above the ceiling without an edge get no level at all. The owner's data at those noise levels is thin.
-- **The premise is stale.** The ceiling was set from the 854 set, which had only a few frames above it (21, none above ISO 12800), so there was no data to check it against. Since then the owner's pair ratings include stacks up to ISO 51200 (set H, ISO 6400 to 51200), and the Band Ladder weight was fitted on pairs up to ISO 51200. The ceiling is under review in the refit; nothing about it is decided.
+- **It protects against a confident wrong answer.** The overnoise spike (run at `merged11u`, below) found that filling the missing edge and extrapolating the noise term above the old ceiling raises the spike's false-sharp rate (a frame more than 6 px out of focus read sharp or likely) to 16 to 28 %, against 4.2 % below it.
+- **It costs a level, not coverage.** Frames above the ceiling or without an edge are ranked and have a level, capped at *likely*; they cannot reach *sharp*. The owner's data at those noise levels is thin.
+- **The data behind it is thin at the top.** `SN_MAX` is the largest `sn_ref` of the pair-set frames, a few frames at ISO 51200. The owner's pair ratings reach ISO 51200 (set H) and a pair test above the cap needs pairs where a frame is capped, which the present sets hardly contain.
 - **It is a single number.** It is one constant in the units of the frame's own noise, not an ISO value, so it is the same for every body.
 
 ## By ISO band
 
-Not testable on pairs. A frame the rule withholds has no score, so it is in no pair; and a frame above the ceiling that does have an edge keeps its p and is scored like any other. There is no pair table for this page.
+Not measured on pairs on this page. The cap changes a level, not a score: a capped frame keeps its logit, so a pair agreement (which compares scores) does not see it, and `validate.py` has no column for it. There is no pair table for this page.
 
-What exists instead is an experiment with **agent labels** (physical blur-disc size from the lens focus distance, not human ratings), on two ladder cards, 101 stacks and 4702 frames at ISO 12800, 25600 and 51200, run at `merged11u`; the intervals are stack-bootstrap:
+What exists instead is an experiment with **agent labels** (physical blur-disc size from the lens focus distance, not human ratings), on two ladder cards, 101 stacks and 4702 frames at ISO 12800, 25600 and 51200, run at `merged11u` (before the cap replaced the withheld level, so the rows below are history); the intervals are stack-bootstrap:
 
 | Condition (frames) | False-sharp rate (frame more than 6 px out read sharp or likely) |
 |---|---|
@@ -52,8 +48,8 @@ Untested. The spike did not separate content. Its crops show that a crisp edge g
 
 ## Evidence
 
-Agent-label experiment: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md). Human sets in that note: the retired 854 set had 21 frames above the ceiling, 3 withheld (all graded very soft); the near-miss set N had 31 above and 1 withheld. Neither can decide anything. The 98th-percentile origin is as stated in the refit brief; it was not re-derived here.
+Agent-label experiment: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md). The note's human sets belong to the retired 854 set and the near-miss set N and decide nothing. `SN_MAX` 13.1123 was derived with `field/rawgate.sn_ref_of` over the 1223 pair-crop frames (max 13.1123, second 13.1003, p99.5 13.0871).
 
 ## Open questions and history
 
-The ceiling moved from about 6.77 to 8.9 with `merged11` (refit on the Box Shrink grey). Open, and named in the refit design: with pair ratings now up to ISO 51200, whether the ceiling should be refitted or removed, and whether the missing-edge fill should be revisited with human pairs rather than agent labels. A pair test above the ceiling needs pairs where at least one frame lacks an edge tile, which the present sets hardly contain (see the pair counts of `fa_tile75`). Sources: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md), [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
+The ceiling moved from about 6.77 to 8.9 with `merged11` (refit on the Box Shrink grey) and became the 23.23 `rb_sn` cap with `merged12` (a cap, not a withheld level) and the 13.11 `sn_ref` cap with `merged12n`. Open: whether `SN_MAX` should be refitted or removed now that pair ratings reach ISO 51200, and whether the missing-edge fill should be revisited with human pairs rather than agent labels. Sources: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md), [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).

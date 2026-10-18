@@ -15,6 +15,7 @@ boxes (af_boxes) and of the Library View's region / box / img; sensor px = image
 Everything here is pure (the caller in af_viewer.py gathers the frame's rows, the RAW features, the registration and the image
 geometry), so field/ stays free of the server's state."""
 
+import logging
 import math
 
 from field import bandladder, cppmodel, defocusview, libview, merged, rawcrop, rawfeat, rawgate, regdetail
@@ -54,7 +55,39 @@ MAP_SCALE = dict(
     alias=('share of tiles with a reading', 0.0, 1.0),
     raw_mask=('RAW edge coverage fraction', 0.0, 1.0),
 )
+log = logging.getLogger(__name__)
+# The reach of each score term row on the page's shared contribution bars: the 1st and 99th percentile of the row's contribution
+# (logit) over the reference corpus (the 40 validation bursts as the viewer scores them, plus the frames of the pair sets), made by
+# analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
+# -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
+# scale with no reach line) and the mismatch is logged once.
+REACH_V = 'merged12b'  # MODEL_V the REACH numbers were computed for
+REACH = {
+    'afbox': (-1.55, 1.71),
+    'edgewidth': (-2.89, 2.91),
+    'edgesteep': (-0.76, 0.5),
+    'greendetail': (-4.55, 3.42),
+    'bandladder': (-6.79, 5.35),
+    'rawnoise': (-1.72, 0.17),
+}  # row id -> (low, high); 2026-10-18, 1978 values per row (1599 for the two burst rows): 697 frames of the 40 validation bursts, 1281 pair-set frames
+REACH_MAX = 7.0
+_reach_warned = []
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
+
+
+def reach_of():
+    """the reach of the term rows for the page's shared bars: ({row id: [low, high]}, REACH_MAX), or ({}, None) when REACH was
+    computed for another merged.MODEL_V than the running one (a warning is logged once): the page then draws no reach line"""
+    if REACH_V != merged.MODEL_V or not REACH:
+        if not _reach_warned:
+            _reach_warned.append(1)
+            log.warning(
+                'librows.REACH was computed for %s, the model is %s: no reach is sent, rerun analysis-scripts/pairval/term_reach.py',
+                REACH_V,
+                merged.MODEL_V,
+            )
+        return {}, None
+    return {k: [v[0], v[1]] for k, v in REACH.items()}, REACH_MAX
 
 
 def _num(v):
@@ -587,6 +620,11 @@ def build(
         )
     if blind:
         rows = [_blind(r) for r in rows]
+    reach, reach_max = reach_of()  # derived from the scores: hidden in blind mode, the scale alone stays
+    if not blind:
+        for r in rows:
+            if r['group'] == 'term' and r['id'] in reach:
+                r['reach'] = reach[r['id']]
     p = lg = bias = blur = None
     if ex:
         p, lg, bias = ex['p'], ex['logit'], ex['intercept']
@@ -611,6 +649,7 @@ def build(
         blur=blur,
         status=status_of(fr, bm),
         rows=rows,
+        reach_max=reach_max,
         img=list(geom['img']) if geom.get('img') else None,
         crop_left=geom['crop'][0] if geom.get('crop') else None,
         crop_top=geom['crop'][1] if geom.get('crop') else None,
