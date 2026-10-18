@@ -727,20 +727,51 @@ def merged_inputs(r, rawf=None):
 
 
 def burst_keys(df):
-    """the scoring group of every row of a scored table, as a float array: the burst id, except that in a burst where some frame has a
-    Subject Fusion zone (column zone_box, af_viewer.zone_rows) the frames with no zone (the subject is not in them, so they keep their
-    own camera AF box) get the id plus 0.5. The zone frames are scored, registered and ranked as one burst on the zone crops; the
-    others form a group of their own, scored as a lone AF-box burst, so the two readings never mix in one burst median or one
-    reference. Rows of a table with no zone column keep their burst id. df: the table (columns burst, zone_box optional)"""
+    """the scoring group of every row of a scored table, as a float array: the burst id. Each target's table holds only its own frames
+    (the AF target's table every frame on its camera AF box, the Subject target's the frames that have a selection, on their zone;
+    field/score_target.py), so a burst in a table never mixes two readings and no frame is held apart from its burst: the frames of
+    one burst of the table are scored, registered and ranked as one burst. df: the table (column burst; a table without one is one
+    burst)"""
     import numpy as np
 
-    n = len(df)
-    key = df['burst'].to_numpy(float) if 'burst' in df else np.zeros(n)
-    if 'zone_box' not in df:
-        return key
-    z = (df['zone_box'] != '').to_numpy()
-    zb = np.unique(key[z])
-    return np.where(z | ~np.isin(key, zb), key, key + 0.5)
+    return df['burst'].to_numpy(float) if 'burst' in df else np.zeros(len(df))
+
+
+def resolve_noise(recs):
+    """the Frame Noise a of every row of a scored table and the chain step that gave it (framenoise.resolve over the table's RAW
+    frames, the pools and slopes taken from its step-1 frames) -> (a_used float array, step int array), NaN and 0 for a row that
+    has no RAW reading. recs: the rows as dicts (columns iso, Model, ShutterMode, raw_nbits, Quality, fnum, raw_a, raw_a_se,
+    raw_bins, raw_mw, raw_bg, raw_contam, raw_gate), or the table itself. The chain is
+    per target: score_frames runs it on the table of one target"""
+    import numpy as np
+    from field import framenoise
+
+    if hasattr(recs, 'to_dict'):
+        recs = recs.to_dict('records')
+    n = len(recs)
+    on = [i for i in range(n) if recs[i].get('raw_gate') == 'on']
+    keyed = [
+        dict(
+            iso=_f(recs[i].get('iso')),
+            model=recs[i].get('Model'),
+            shutter=recs[i].get('ShutterMode'),
+            nbits=_f(recs[i].get('raw_nbits')),
+            quality=recs[i].get('Quality'),
+            fnum=_f(recs[i].get('fnum')),
+            a=_f(recs[i].get('raw_a')),
+            a_se=_f(recs[i].get('raw_a_se')),
+            n_bins=_f(recs[i].get('raw_bins')),
+            m_w=_f(recs[i].get('raw_mw')),
+            b_g=_f(recs[i].get('raw_bg')),
+            contam=_f(recs[i].get('raw_contam')),
+        )
+        for i in on
+    ]
+    a_used, step = framenoise.resolve(keyed)
+    A, STEP = np.full(n, np.nan), np.zeros(n, int)
+    for k, i in enumerate(on):
+        A[i], STEP[i] = a_used[k], (step[k] if math.isfinite(a_used[k]) else 0)
+    return A, STEP
 
 
 def score_frames(df, uw=None):
@@ -752,9 +783,9 @@ def score_frames(df, uw=None):
     fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
     Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame depends on its burst (the
     burst-centred term and the level against the burst's best frame), so the frames are scored per burst (burst_keys: df['burst'], where
-    a burst with a subject zone scores its zone frames apart from its frames without one; one burst when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
+    one burst when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
     Only cpp rows of single-box frames get a score (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with
-    a Subject Fusion zone counts as a single-box frame: af_viewer.zone_rows gives its row the zone's measurements and af_mode 'single'.
+    a Subject Fusion zone counts as a single-box frame: field/subject_target.py gives its row the zone's measurements and af_mode 'single'.
     A frame whose target has no detail (Empty Target, field/emptytarget.py: tg_state 'empty', or 'noisy' when the noise hides it, with tg_l / tg_u the bounds) is unrated: no score,
     mg_why says why, and it does not join its burst's statistics.
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
@@ -781,31 +812,12 @@ def score_frames(df, uw=None):
         or c in ('iso', 'Model', 'ShutterMode', 'Quality', 'mg_gd', 'bl_rel')
     ]
     recs = df[cols].to_dict('records')
-    # Frame Noise: one a per RAW frame from the chain over the whole folder (frame, pool of its settings and f-number, slope)
-    from field import framenoise
-
+    # Frame Noise: one a per RAW frame from the chain over the table's frames (frame, pool of its settings and f-number, slope). The
+    # chain is per target: a frame's own a is measured in the target's window (the AF box, or the Subject zone), and its pool is the
+    # a of the same target's other frames
     on = [i for i in range(n) if recs[i].get('raw_gate') == 'on']
-    keyed = [
-        dict(
-            iso=_f(recs[i].get('iso')),
-            model=recs[i].get('Model'),
-            shutter=recs[i].get('ShutterMode'),
-            nbits=_f(recs[i].get('raw_nbits')),
-            quality=recs[i].get('Quality'),
-            fnum=_f(recs[i].get('fnum')),
-            a=_f(recs[i].get('raw_a')),
-            a_se=_f(recs[i].get('raw_a_se')),
-            n_bins=_f(recs[i].get('raw_bins')),
-            m_w=_f(recs[i].get('raw_mw')),
-            b_g=_f(recs[i].get('raw_bg')),
-            contam=_f(recs[i].get('raw_contam')),
-        )
-        for i in on
-    ]
-    a_used, step = framenoise.resolve(keyed)
-    A, STEP = np.full(n, np.nan), np.zeros(n, int)
-    for k, i in enumerate(on):
-        A[i], STEP[i] = a_used[k], (step[k] if math.isfinite(a_used[k]) else 0)
+    A, STEP = resolve_noise(recs)
+    for i in on:
         recs[i]['raw_a_used'], recs[i]['raw_step'] = A[i], STEP[i]
     df['raw_a_used'], df['raw_step'] = A, STEP
     SNR = np.full(
@@ -820,7 +832,7 @@ def score_frames(df, uw=None):
         if not single[i]:
             zw = (
                 str(df['zone_why'].iat[i]) if 'zone_why' in df else ''
-            )  # a multi-point frame: why it has no zone (af_viewer.zone_rows)
+            )  # a multi-point frame: why it has no zone (field/subject_target.py)
             WHY[i] = zw or NO_TARGET_WHY
             continue
         if not cpp[i]:

@@ -531,7 +531,7 @@ def settle(fr, keys, reg, jobs):
         fr
     )  # an Empty Target frame is neither reference nor member
     covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
-    bk = rawgate.burst_keys(fr)  # the job's burst key: a zone burst and its frames without a zone are two jobs
+    bk = rawgate.burst_keys(fr)  # the job's burst key: the burst of the table (one target's frames)
     for i, (p, b) in enumerate(zip(fr['path'], bk)):
         if target_ok[i] and key_of(p) in reg:
             covered.add(float(b))
