@@ -6074,12 +6074,15 @@
     // the same score (mg_p) of a withheld level (no edge, over noise); '' when there is none, the frame is JPEG-only (J5 has no score) or the
     // levels are hidden (blind)
     // t: 'af' or 'sj' reads that target's reading, none the active one
+    // the shown number is floor(S), never round(S): the level comes from the unrounded S, so 73.9 must not read 74 next to Probably sharp
+    // (the epsilon keeps 0.29 * 100 = 28.999999999999996 at 29). p: S / 100; '' when p is not a number
+    const scNum = p => fin(p) ? String(Math.floor(100 * Math.max(0, Math.min(1, p)) + 1e-9)) : '';
     const lvPct = (l, fr, t) => {
       if (!scoresOn() || !fr) return '';
       const r = t ? rdOf(fr, t) : rd(fr), n = t ? rdNum(fr, t) : fr;
       if (r.mg_model === 'J5') return '';
       const p = (l === 'noedge' || l === 'overnoise') && fin(r.mg_p) ? r.mg_p : n.fa_p;
-      return fin(p) ? (S.nf ? '~' : '') + Math.round(100 * Math.max(0, Math.min(1, p))) : '';   // ~: the burst is not final (pass 1, registration or the box re-run is still running)
+      return fin(p) ? (S.nf ? '~' : '') + scNum(p) : '';   // ~: the burst is not final (pass 1, registration or the box re-run is still running)
     };
     // the verdict pill: the level colour, the score first (fixed width, so it does not jump when frames change), then the
     // plain level word. pc: the score text or ''. No number: the word alone, no blank slot. Blind mode passes no number.
@@ -8057,7 +8060,7 @@
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
         else if (fin(r.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
       } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
-        ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (p<sub>subject</sub> ${fmt(fr.fa_p, 2)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
+        ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (Subject score ${scNum(fr.fa_p)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
         : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
       else if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) warn = '<div class="note">The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed): capped at unsure.</div>';
       else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
@@ -10217,7 +10220,7 @@
     // AF-box registration
     function rgTip(f, d) {
       const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
-      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nscore ${p != null && isFinite(p) ? n(p, 2) : '-'} · ${lv === 'lost' || lv === 'nodata' ? 'no score' : VSHORT[lv] || lv || 'no level'}`;
+      const head = `${f.file}${f.ref ? ' (reference)' : ''}\nscore ${p != null && isFinite(p) ? (100 * p).toFixed(1) : '-'} · ${lv === 'lost' || lv === 'nodata' ? 'no score' : VSHORT[lv] || lv || 'no level'}`;
       const anchor = d.anchor === 'subj' ? 'anchor: subject' : d.prog ? `anchor: AF box, registering on the subject ${d.prog[0]}/${d.prog[1]}` : 'anchor: AF box';
       if (f.state === 'pending') return `${head}\nRegistration pending: ${f.why || 'the registration pass has not reached this frame yet'}\n${anchor}`;
       if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
@@ -10783,8 +10786,8 @@
       if (!t) return `  ·  ${c}subject: not in this burst</span>`;
       if (!t.box) return `  ·  ${c}subject: ${tkGone(t)}, no level</span>`;
       if (!scoresOn()) return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
-      const n = v => fin(v) ? (+v).toFixed(2) : '–', sc = tkScore(fr, t);
-      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${sc.level ? esc(VSHORT[sc.level] || sc.level) + ' ' + n(sc.p) : 'reading not ready'}</span>`;
+      const sc = tkScore(fr, t);
+      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${sc.level ? esc(verdictText(sc.level, scNum(sc.p))) : 'reading not ready'}</span>`;
     }
     // The subject state of the frame as top-bar chips: with levels shown, a subject chip and an AF box chip (level and P(sharp), the
     // full line in the hover tip); else one chip with the tkHud note, cut to the bar's width.
@@ -10794,10 +10797,9 @@
       const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/^\s*·\s*/, '').trim(); };
       const t = fr && TK.res && !TK.sel && !TK.busy && !TK.err ? tkOf(fr) : null;
       if (t && t.box && scoresOn()) {
-        const n = v => fin(v) ? (+v).toFixed(2) : '–', ap = taShown(fr.burst), sc = tkScore(fr, t);
-        const lv = x => esc(VSHORT[x] || x || '–');
+        const ap = taShown(fr.burst), sc = tkScore(fr, t);
         return [
-          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${sc.level ? (VSHORT[sc.level] || sc.level) + ' ' + n(sc.p) : 'Subject reading not ready'}`)}">subject ${sc.level ? lv(sc.level) + ' ' + n(sc.p) : '–'} ⓘ</span>`
+          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${sc.level ? verdictText(sc.level, scNum(sc.p)) : 'Subject reading not ready'}`)}">subject ${sc.level ? esc(verdictText(sc.level, scNum(sc.p))) : '–'} ⓘ</span>`
         ];
       }
       return [`<span class="vc" title="${esc(plain(full))}">${full.replace(/^\s*·\s*/, '')}</span>`];
@@ -11299,7 +11301,7 @@
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
 <p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the absolute sharpness score from 0 to 100 (100 is the best this body and lens can do at this aperture and ISO, 50 is twice the limit blur) and its level (Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft), from the merged13 model. It reads the AF window from the RAW file through the Scoring Tone (the library p, tile steepness, edge steepness and the RAW edge width), adds Green Detail and the Burst Octaves when the burst is registered, and estimates a blur size u in sensor pixels with weights that change with the reference-exposure noise of the frame (the Frame Noise line at a fixed exposure, not the ISO). The score anchors the burst's best frame on its own reading and adds the in-burst differences, so it does not move with which other frames are in the burst, and compares u with the limit of the body and lens (the diffraction disc and the noise). RAW fine detail is measured but no longer part of the score. The weights are fixed unless you set your own in the Fusion weights card. It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. A frame with no edge, or above the Noise Ceiling, is still ranked and its level is capped at Probably sharp.</p>
-<p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the level limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
+<p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the library's own sharp probability, a secondary reading, with the level limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as picked in Features), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
 <p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit (none: the library applies no grain cap, so the column shows a dash) and the energy actually subtracted, which is the measured one. A box with no flat block reads its texture as grain. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p><b>Words next to the numbers</b> (display only): a plain reading of each number. For a sharpness number the word says how often frames with that value were rated sharp on the labelled park1 frames: <i>sharp</i> at least 9 in 10, <i>fairly sharp</i> 7 in 10, <i>slightly soft</i> 4 in 10, <i>soft</i> fewer; the level limits of the scores and the library's own rules (no edge tile, 22 outline points, 3 px wrong-part blur) set the rest. One number alone is a weak verdict, above all at ISO 6400 and higher; the verdict at the top is the one to trust. The limits are listed in the user guide.</p>
@@ -11396,7 +11398,7 @@
     // cuts no level from p itself
     function lvPill(p, lv, lvJ5) {
       if (!fin(p) || !VNAME[lv]) return '';
-      return verdictPill(lv, scoresOn() && !lvJ5 ? String(Math.round(100 * Math.max(0, Math.min(1, p)))) : '', 'Level and its sharpness score, 0 to 100 (' + (100 * p).toFixed(1) + ')');
+      return verdictPill(lv, scoresOn() && !lvJ5 ? scNum(p) : '', 'Level and its sharpness score, 0 to 100 (' + (100 * p).toFixed(1) + ')');
     }
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
     function lvTiles(n) {
@@ -11636,7 +11638,7 @@
       const b = lev;
       // merged13 levels come from fixed cuts of the score (74, 45, 28), the bar is a smooth 0 to 100 ramp, not banded at cuts
       const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');
-      return `<div class="lvv">${verdictPill(b, !scoresOn() || (mg && mg.model === 'J5' && !(sel && fin(sel.p))) ? '' : String(Math.round(100 * Math.max(0, Math.min(1, p)))), 'Level and its sharpness score, 0 to 100 (' + lvF(100 * p, 1) + ')')}</div>` +
+      return `<div class="lvv">${verdictPill(b, !scoresOn() || (mg && mg.model === 'J5' && !(sel && fin(sel.p))) ? '' : scNum(p), 'Level and its sharpness score, 0 to 100 (' + lvF(100 * p, 1) + ')')}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
         `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
