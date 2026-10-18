@@ -2,10 +2,11 @@
 """Defocus Map and Defocus Cue (proposed), from the C++ library (libsharp, repository sharplib), through
 the same library handle as the box backend (field/cppbox.py).
 
+Only the Crawl Tracker's Defocus Cue uses this module now (off by default); the Defocus map view is removed.
+
 - defocus_map(gray): the blur sigma per cell of STEP x STEP px (NaN where the region shows no evidence:
   flat sky, smooth plumage, or strong blur; sharp_defocus_map_u8). Pixel units are the natural unit for
-  separating the subject from the background; to_mm() converts to a distance from the focus plane with the
-  thin-lens model.
+  separating the subject from the background.
 - region_map(rgb, sc): the map of a region decode at DCT scale sc, in full-resolution px (what the cue needs).
 - make_cue(sigma, rect): the sharp_defocus_cue struct for the
   Crawl Tracker's crawl step (field/track.py), with the library's measured defaults.
@@ -151,16 +152,6 @@ def defocus_map(gray, dense=False, **kw):
     if lib.sharp_defocus_map(ctypes.byref(im), ctypes.byref(p), *args, ctypes.byref(inf)) != 0:
         return None  # region too small for the grid
     return out, dict(ms=inf.ms, noise_sigma=inf.noise_sigma, points=inf.points)
-
-
-def to_mm(sigma, floor_px, f_mm, n, focus_mm, pitch_mm):
-    """|distance from the focus plane| (mm, first order, thin lens) for blur sigma (px): the blur circle
-    c = 4 sqrt(sigma^2 - floor^2) pitch, and |d| = s c / K with K = f^2 / (N (s - f)). floor_px is the
-    in-focus blur floor (calibrated per lens and aperture; the diffraction Airy sigma 0.42 lambda N / pitch
-    alone is 3-5 times too small for in-camera JPEGs)."""
-    se = np.sqrt(np.maximum(np.asarray(sigma, np.float64) ** 2 - floor_px**2, 0.0))
-    k = f_mm**2 / (n * (focus_mm - f_mm))
-    return focus_mm * 4.0 * se * pitch_mm / k
 
 
 def gray_of(rgb):

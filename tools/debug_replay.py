@@ -240,12 +240,6 @@ def current_versions():
         v['CACHE_V'] = af_field.CACHE_V
     except Exception:  # noqa: BLE001 - af_field needs the entry-point environment; the table just lacks it
         pass
-    try:
-        from field import lensfloor
-
-        v['CAL_V.lensfloor'] = lensfloor.CAL_V
-    except Exception:  # noqa: BLE001
-        pass
     return v
 
 

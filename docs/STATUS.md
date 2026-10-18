@@ -10,14 +10,14 @@ This page says what the runtime does today, which versions it is on, what is off
 
 ```mermaid
 flowchart LR
-    T["Target<br/>one AF box, or the user's box / mask"] --> A["Analysis pass<br/>RAW grey, Detail Contrast,<br/>RAW Detail, RAW Edge Width, noise"]
+    T["Target<br/>one AF box, or the user's box / mask"] --> A["Analysis pass<br/>RAW grey, Detail Contrast,<br/>RAW Edge Width, noise"]
     A --> F["Fusion Score<br/>(burst-centred two-stage, merged12)"]
     B["Burst terms<br/>Registered Green Detail,<br/>Band Ladder"] -.-> F
     F --> L["Level<br/>sharp / likely / soft / very soft"]
 ```
 
 1. **Target.** A frame is scored on its target: its single camera AF box, or the box or mask the user selected (T or AutoSubject), whose rectangle is scored as if it were a single AF box. A frame with several AF points, manual focus or no AF data and no selection stays unrated and the page asks for a subject (`NO_TARGET_WHY` in `field/rawgate.py`).
-2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. The C++ library (sharplib, ABI 4, required) measures the box on a grey image made from the RAW (full crxfast decode with Box Shrink): Detail Contrast p and its 75th-percentile tile, and the RAW noise sigma. RAW Detail comes from the Bayer mosaic against the frame's own noise model (Frame Noise; no camera tables). RAW Edge Width and the edge-spread reading `es_n50` complete the inputs; RAW Detail is stored but carries no weight.
+2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. The C++ library (sharplib, ABI 4, required) measures the box on a grey image made from the RAW (full crxfast decode with Box Shrink): Detail Contrast p and its 75th-percentile tile, and the RAW noise sigma. RAW Edge Width (read from the Bayer mosaic against the frame's own noise model, Frame Noise; no camera tables) and the edge-spread reading `es_n50` complete the inputs. RAW Detail was retired 2026-10-18: it had no weight since `merged12`, and the pass no longer computes or stores it.
 2a. **Empty Target** *(proposed)* (`field/emptytarget.py`, eagle's rule, 2026-10-18). The analysis pass also reads the structure the target's two green planes share (`raw_td`); when the folder is scored, a target whose shared structure is below 1.0 % of its level in every band (sky, a blank wall: *empty*), or too weak to tell from the noise (*noisy*), is **unrated**: level *No target* with the reason in the frame's note, no Fusion Score, not ranked, and out of the burst's terms and medians. It applies to the camera AF box, a user box and a subject zone alike. Run subject detection (T) to rate the frame on its subject. A target under 32 green-plane px a side, or a frame with no Frame Noise line, is not tested. Not merged: acceptance sheet pending. See [ALGORITHMS.md](viewer/ALGORITHMS.md), [empty-target.md](sharpness_algorithms/empty-target.md).
 3. **Fusion Score** (`merged12`, replaces `merged11z`, 2026-10-18). Stage A: a burst-centred term C over eleven readings (`z_fa_p`, `z_fa_tile75`, `z_x_E`, their noise interactions, Green Detail `xrel`, Band Ladder `bl`, edge spread `les`); a missing reading contributes 0, a single frame has C = 0. Stage B: a blur width $\hat u$ in log2 sensor px from `Ln`, C and the burst medians of `z_fa_tile75` and `z_x_E` (`Ln` reads the frame's Exposure Noise `sn_ref` since `merged12n`: its Frame Noise line at a fixed reference exposure, flat inside a burst, no longer the box's own noise sigma; v2: inside a burst only `Ln` and C move $\hat u$, so the order follows C; the per-frame direct terms of the first merged12 draft scrambled it); $p = \sigma(2.458 (\log_2 3 - \hat u))$. RAW Detail (`lum_r2post`, `lum_z2_log10`) is stored but has no weight (`merged.RAW = ()`). No JPEG pixel enters it. A two-feature JPEG model (J5) runs only when there is no RAW Box noise at all: not a CR3, a failed decode, or a box under 32 px; its level is sharp at 0.82, likely at 0.45, else soft.
 4. **Burst terms** (Burst Registration, on by default) are inputs of C when a burst is registered: Green Detail (`xrel`) and Band Ladder (`bl`). `MAGPIE_RGD=0` and `MAGPIE_BL=0` turn them off (they then contribute 0).
@@ -44,10 +44,9 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 | track `VERSION` | `t25` | `field/track.py` |
 | `RGD_V` | `rgd7` | `field/regdetail.py` |
 | `BL_V` | `rb1` | `field/bandladder.py` |
-| `CAL_V` | `lf2` | `field/lensfloor.py` |
 | pairs `VERSION` | `pr7-png` | `field/pairs.py` |
 
-`CACHE_V` and `GATE_V` carry a suffix with `MAGPIE_RAW_GATED_CROSS=1` and a tag for a non-default `MAGPIE_RAW_BOX_SHRINK`. ABI numbers: sharplib 4, crxfast 2.
+`CACHE_V` and `GATE_V` carry a tag for a non-default `MAGPIE_RAW_BOX_SHRINK`. ABI numbers: sharplib 4, crxfast 2.
 
 ## Ground truth and data sets
 
@@ -74,14 +73,14 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 ## Off by default and experimental
 
-- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Edge Gated Cross (`MAGPIE_RAW_GATED_CROSS=1`), Occluder Rejection, Part Stage, Blur Meter, AutoSubject, Defocus Cue.
+- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Occluder Rejection, Part Stage, Blur Meter, AutoSubject, Defocus Cue.
 - Experimental pages: Model Weights and Pair Rating (Settings, Experimental).
 - Names approved 2026-10-18: Burst Registration, Band Ladder (the Region-Balanced reading since rb1), Green Detail, Target ROI. Noise Ceiling stays *(proposed)*: it is under review in the refit.
 
 ## Open and parked
 
 - NN sharpness scorer: training data handed off ([../notes/2026-10-17-nn-training-data-handoff.md](../notes/2026-10-17-nn-training-data-handoff.md)); not in the runtime.
-- Parked: Subject level stability under small mask shifts (2026-10-17); high-ISO noise research ([../notes/2026-10-15-parked-noise-research.md](../notes/2026-10-15-parked-noise-research.md)); full RAW pipeline for viewing, detection and tracking ([../notes/2026-10-11-raw-pipeline-parked.md](../notes/2026-10-11-raw-pipeline-parked.md)); Defocus Map ([../notes/2026-10-08-defocus-parked.md](../notes/2026-10-08-defocus-parked.md)), JPEG-guided masks ([../notes/2026-10-07-jpeg-guided-masks-parked.md](../notes/2026-10-07-jpeg-guided-masks-parked.md)), blind rater ([../notes/2026-10-07-blind-rater-parked.md](../notes/2026-10-07-blind-rater-parked.md)); TAPIR point tracker ([../notes/2026-10-06-tapir-parked.md](../notes/2026-10-06-tapir-parked.md)); motion tracker without a seed ([../notes/2026-10-03-motion-tracker-parked.md](../notes/2026-10-03-motion-tracker-parked.md)).
+- Parked: Subject level stability under small mask shifts (2026-10-17); high-ISO noise research ([../notes/2026-10-15-parked-noise-research.md](../notes/2026-10-15-parked-noise-research.md)); full RAW pipeline for viewing, detection and tracking ([../notes/2026-10-11-raw-pipeline-parked.md](../notes/2026-10-11-raw-pipeline-parked.md)); Defocus Map view (removed 2026-10-18; the Defocus Cue stays in the Crawl Tracker; [../notes/2026-10-08-defocus-parked.md](../notes/2026-10-08-defocus-parked.md)), JPEG-guided masks ([../notes/2026-10-07-jpeg-guided-masks-parked.md](../notes/2026-10-07-jpeg-guided-masks-parked.md)), blind rater ([../notes/2026-10-07-blind-rater-parked.md](../notes/2026-10-07-blind-rater-parked.md)); TAPIR point tracker ([../notes/2026-10-06-tapir-parked.md](../notes/2026-10-06-tapir-parked.md)); motion tracker without a seed ([../notes/2026-10-03-motion-tracker-parked.md](../notes/2026-10-03-motion-tracker-parked.md)).
 - Open for the owner (2026-10-18): two Pair Rating jobs, both prepared on branch `pairs-val-top4`: (1) the sharp-end top-up, 3 more pairs among the top 4 frames (1v4, 2v4, 3v4) on the 38 card and 12 AF-pulse bursts, set files `card-2026-10-17-ssd-top4.json` and `afpulse-2026-10-17-ssd-top4.json`; (2) the validation set, 40 held-out bursts, 6 answers each, `validation-2026-10-18.json` (mode `gapval`). Start commands are in `magpie-data/pair-sets/README.md`.
 - Open for the owner: restart the live viewer for the speed-ups; rerate three AF-pulse bursts so set P can reach the trainer; two minor loading-spinner items (a 176 ms blink between seed and track; the target-mask size label is visible in blind mode).
 - Staleness of the older docs: [../notes/2026-10-18-checkpoint-staleness.md](../notes/2026-10-18-checkpoint-staleness.md).

@@ -851,15 +851,6 @@
       margin-right: 4px;
     }
 
-    .dfbar {
-      display: inline-block;
-      width: 72px;
-      height: 8px;
-      margin: 0 4px;
-      vertical-align: middle;
-      border-radius: 2px;
-      background: linear-gradient(90deg, rgb(40, 70, 220), rgb(0, 190, 230), rgb(40, 200, 60), rgb(250, 220, 30), rgb(230, 40, 30));
-    }
 
     .pbar {
       flex: 0 0 120px;
@@ -3991,7 +3982,7 @@
       overflow: hidden;
     }
 
-    /* six lines reserved (x/y, Defocus, Grids, Tile, Rejected, Noise block): the box never changes size, so the column never refits while the pointer moves */
+    /* six lines reserved (x/y, Grids, Tile, Rejected, Noise block): the box never changes size, so the column never refits while the pointer moves */
     #libview .lvs .ro>div {
       white-space: nowrap;
       overflow: hidden;
@@ -6807,7 +6798,7 @@
     // never flashes it; the 'view' job is itself set only after that delay); the strip mark and its progress line show for the
     // burst-wide jobs; both only in the image view.
     const SPIN_MS = 150;
-    const SPIN_VIEW = new Set(['view', 'cmp', 'tk-cand', 'tk-seed', 'tk-track', 'fmap', 'defocus', 'subject', 'libview', 'lvmaps', 'bscale']);   // the waits of the shown frame
+    const SPIN_VIEW = new Set(['view', 'cmp', 'tk-cand', 'tk-seed', 'tk-track', 'fmap', 'subject', 'libview', 'lvmaps', 'bscale']);   // the waits of the shown frame
     const SPIN_STRIP = new Set(['autoseed', 'tk-track', 'tk-seed', 'rgd', 'regfollow', 'motion', 'motion-anchor', 'pass1', 'rebox']);   // the burst-wide waits
     let spinT = 0;
     function spinUpdate(js, now) {
@@ -8293,7 +8284,7 @@
       ['Panels', '', [
         ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
-        ['V', 'Library view', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
+        ['V', 'Library view', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
         ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline and the heat (the Heat toggle stays). Without rows, Up / Down step frames as usual.'],
         ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Rules, display-map rows and Band Ladder keep the outline only. Esc removes the row\'s overlay, the toggle stays. Hidden with the scores (h).'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
@@ -9120,7 +9111,7 @@
     }
     // The top bar of the image view, written for the frame on the canvas (the selected one may still be loading): the file and
     // its place in the burst, then chips: zoom (with the preview-resolution note),
-    // the subject and AF box levels, the copied badge and the focus map and defocus readouts. Each chip's long text is its hover tip.
+    // the subject and AF box levels, the copied badge and the focus map readout. Each chip's long text is its hover tip.
     function hudRefresh(fr = shownFrame()) {
       const box = $('#vchips');
       if (!fr || !V.view || S.mode !== 'view') { if (!fr) box.innerHTML = ''; return; }
@@ -9133,7 +9124,7 @@
       const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the activity area, not here
       box.innerHTML = [
         chip('z', `${zoomName(V.view) === '100%' ? '100%' : zoomName(V.view) ? zoomName(V.view) + ' ' + pc + '%' : pc + '%'}${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. Z cycles fit, target fit and 100 %; the wheel and X zoom.'),
-        ...tkChips(fr), note(fmHud(fr)), note(dfHud(fr)),
+        ...tkChips(fr), note(fmHud(fr)),
         cps ? chip('cpd', `copied → ${esc(cps)}`, 'This frame was copied to: ' + cps + ' (C copies)') : ''
       ].join('');
       // top bar: the file and its place in the burst
@@ -10192,136 +10183,6 @@
       return `  ·  focus map (${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
         `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
     }
-    // ---------- Defocus layer of the library view: the Defocus Map of the AF box plus a margin (GET /api/defocus), display only ----------
-    // The layer "Defocus" of the library view (LV.lay.defocus, off by default) draws the map over the library view's crop
-    // (Side by side, Full) or over the main image (On image). Both work in image pixels: the map's rect and the crop's
-    // region are in the same frame. Hover reads the blur of a cell, in px and, where the Lens Floor is calibrated, in mm.
-    const DF = { key: '', d: null, img: null, err: '', hv: null };
-    function dfWanted() { return lvShown() && (!!LV.lay.defocus || lrSelRow()?.id === 'defocus'); }
-    function dfEnsure() {
-      if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
-      const path = LV.path || bsPath();
-      // the map follows the burst's selected subject (the server measures its box): a new selection is a new map
-      const fr = S.frames.get((path || '').split('/').pop()), ta = fr && S.rmode === 'sub' ? taShown(fr.burst) : null;   // AF box mode: the map is the AF box's, the selection does not enter
-      const e = ta && ta.frames ? ta.frames[fr.file] : null;
-      const key = path && (e && e[5] ? path + '|sel|' + JSON.stringify((e[8] && e[8].box) || e[5]) : path);
-      if (!key || key === DF.key) return;
-      DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
-      const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img' || lrSelRow()) render(); } };
-      getJSON(`/api/defocus?p=${encodeURIComponent(path)}${S.rmode === 'box' ? '&mode=box' : ''}`)
-        .then(d => {
-          if (DF.key !== key) return;
-          if (d.error) { DF.err = d.error; return done(); }
-          const raw = atob(d.sigma || ''), q = new Uint16Array(d.gw * d.gh);
-          for (let k = 0; k < q.length && 2 * k + 1 < raw.length; k++) q[k] = raw.charCodeAt(2 * k) | (raw.charCodeAt(2 * k + 1) << 8);
-          d.sig = q;                                   // blur sigma in 0.01 px per block, row-major; 0 = no evidence
-          const im = new Image();
-          im.onload = () => { if (DF.key !== key) return; DF.d = d; DF.img = im; done(); };
-          im.onerror = () => { if (DF.key !== key) return; DF.err = 'bad map image'; done(); };
-          im.src = d.png;
-        })
-        .catch(e => {
-          if (DF.key !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) { }
-          DF.err = m; done();
-        });
-    }
-    function dfReady() { return dfWanted() && !!DF.d && !!DF.img && DF.key.split('|sel|')[0] === LV.path; }
-    function dfReadyOn(fr) { return !!fr && lvOnImage(fr) && dfReady(); }   // drawn on the main image (On image)
-    // the map over ctx in the library view's crop pixels (the crop's origin (ox, oy) is in image pixels): one PNG pixel
-    // per map block (d.step px), scaled up without smoothing, clipped to clip = [x, y, w, h] in crop pixels
-    function dfLayer(ctx, z, ox, oy, clip) {
-      const d = DF.d, [x0, y0, x1, y1] = d.rect, dpr = window.devicePixelRatio || 1;
-      ctx.save();
-      if (clip) { ctx.beginPath(); ctx.rect(clip[0], clip[1], clip[2], clip[3]); ctx.clip(); }
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(DF.img, x0 - ox, y0 - oy, x1 - x0, y1 - y0);
-      ctx.lineWidth = dpr / z; ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([4 * dpr / z, 4 * dpr / z]);
-      ctx.strokeRect(x0 - ox, y0 - oy, x1 - x0, y1 - y0);
-      if (DF.hv) {
-        const s = d.step, [cx, cy] = DF.hv.cell;
-        ctx.setLineDash([]); ctx.lineWidth = 2 * dpr / z; ctx.strokeStyle = '#fff';
-        ctx.strokeRect(x0 - ox + cx * s, y0 - oy + cy * s, s, s);
-      }
-      ctx.restore();
-    }
-    function dfLens() {   // thin-lens terms of the frame (field/defocus.py to_mm): K = f^2 / (N (s - f)) in mm; null without inputs
-      const m = DF.d && DF.d.mm;
-      return m ? { m, k: m.f_mm * m.f_mm / (m.n * (m.s_mm - m.f_mm)) } : null;
-    }
-    function dfMm(sig) {
-      // |distance from the focus plane| for blur sigma (px), first order; null without inputs
-      const L = dfLens();
-      if (!L || sig === null || sig === undefined) return null;
-      return L.m.s_mm * 4 * Math.sqrt(Math.max(sig * sig - L.m.floor_px * L.m.floor_px, 0)) * L.m.pitch_mm / L.k;
-    }
-    // Where a sigma stops being a distance: the map's own limit (d.range_px, the coarsest level: cells near it read at
-    // it whatever the true blur), and the blur circle reaching half of the one an infinitely far point makes (c = K / 2),
-    // where the first-order distance no longer holds. Returns the sigma from which a cell is "beyond range".
-    function dfCap() {
-      const L = dfLens(), r = (DF.d && DF.d.range_px) || 28;
-      if (!L) return r;
-      const half = L.k / 2 / (4 * L.m.pitch_mm);            // sigma (px) at c = K / 2
-      return Math.min(r, Math.sqrt(L.m.floor_px * L.m.floor_px + half * half));
-    }
-    // one cell's state: { kind: 'none' | 'floor' | 'range' | 'mm' | 'px', mm } ('px': no lens inputs, sigma only)
-    function dfState(sig) {
-      if (sig === null || sig === undefined) return { kind: 'none' };
-      if (!DF.d.mm) return { kind: sig >= dfCap() ? 'range' : 'px' };
-      if (sig >= dfCap()) return { kind: 'range', mm: dfMm(dfCap()) };
-      if (sig <= DF.d.mm.floor_px) return { kind: 'floor' };
-      return { kind: 'mm', mm: dfMm(sig) };
-    }
-    function dfFmtMm(v) {
-      return v === null || v === undefined ? '' : v < 10 ? `${v.toFixed(1)} mm` : v < 1000 ? `${Math.round(v)} mm` : `${(v / 1000).toFixed(2)} m`;
-    }
-    // the tail of a readout after the sigma: '· 19 mm', '· in floor', '· beyond range (> 578 mm)', or nothing
-    function dfTail(st) {
-      return st.kind === 'mm' ? ` · ${dfFmtMm(st.mm)}` : st.kind === 'floor' ? ' · in floor'
-        : st.kind === 'range' ? ` · beyond range${st.mm ? ` (> ${dfFmtMm(st.mm)})` : ''}` : '';
-    }
-    // the map block under image pixel (x, y): { cell, sig } (sig null: no evidence) or null outside the map
-    function dfCellAt(x, y) {
-      const d = DF.d;
-      if (!d) return null;
-      const i = Math.floor((x - d.rect[0]) / d.step), j = Math.floor((y - d.rect[1]) / d.step);
-      if (i < 0 || j < 0 || i >= d.gw || j >= d.gh) return null;
-      const v = d.sig[j * d.gw + i];
-      return { cell: [i, j], sig: v ? v / 100 : null };
-    }
-    function dfSetHover(hv) {   // true when the hovered cell changed
-      if ((hv && DF.hv && hv.cell[0] === DF.hv.cell[0] && hv.cell[1] === DF.hv.cell[1]) || (!hv && !DF.hv)) return false;
-      DF.hv = hv;
-      return true;
-    }
-    function dfReadout(hv) {   // 'Defocus: σ 1.42 px · 19 mm' / 'Defocus: no evidence'
-      if (!hv) return 'Defocus: outside map';
-      return hv.sig === null ? 'Defocus: no evidence' : `Defocus: σ ${(+hv.sig).toFixed(2)} px${dfTail(dfState(hv.sig))}`;
-    }
-    function dfHover(e) {                 // On image: the main canvas; the other modes hover in lvHover
-      const fr = shownFrame(), cv = $('#vcanvas');
-      if (!dfReadyOn(fr) || !V.view) { if (DF.hv) { DF.hv = null; render(); } return; }
-      const r = cv.getBoundingClientRect(), dp = window.devicePixelRatio || 1;
-      const p = imagePt(fr, V.view, cv, (e.clientX - r.left) * dp, (e.clientY - r.top) * dp, false);
-      if (dfSetHover(p ? dfCellAt(p[0], p[1]) : null)) render();
-    }
-    // the layer's numbers: the legend of the explanation column
-    function dfInfo() {
-      if (DF.err) return `<span style="color:var(--errtxt)">${esc(DF.err)}</span>`;
-      if (!dfReady()) return 'loading …';
-      const d = DF.d, f = d.floor || {};
-      let t = `<span class="dfbar"></span>σ ${d.lo}–${d.hi} px, log · clear: no evidence · ${d.subject ? 'subject' : 'AF box'} `;
-      if (d.box_p50 === null) t += 'no evidence';
-      else t += `${(+d.box_p50).toFixed(2)} px${dfTail(dfState(+d.box_p50))}`;
-      if (f.state === 'ok') t += ` · Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames)`;
-      if (!d.mm) t += ` · <span style="color:var(--warntxt)" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm</span>`;
-      return t;
-    }
-    function dfHud(fr) {                  // On image: the readout in the title line, as there is no explanation column to hover
-      if (!fr || !lvOnImage(fr) || !LV.lay.defocus) return '';
-      if (DF.err) return `  ·  <span style="color:var(--errtxt)">defocus: ${esc(DF.err)}</span>`;
-      if (!dfReady()) return '  ·  defocus …';
-      return `  ·  defocus σ ${DF.d.lo}–${DF.d.hi} px` + (DF.hv ? '  ·  ' + esc(dfReadout(DF.hv)).replace(/^Defocus: /, '') : '');
-    }
     // ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
     // T on a frame: seed selection. With neural networks on, the detector runs on the frame at the T press
     // (GET /api/trackcands) and its boxes are drawn numbered; drag a box around the subject or click a candidate.
@@ -10791,7 +10652,6 @@
       D('tk-track', tb && TK.phase !== 'seed', 'following the subject through the burst…', null, 1);
       D('autoseed', AS.run, AS.total > 1 ? `finding the subject ${Math.min(AS.done + 1, AS.total)}/${AS.total}` : 'finding the subject…', AS.total > 1 ? AS.done / AS.total : null, 3);
       D('fmap', !!fr && fmShown() && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
-      D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
       D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
       D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
       D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data, (LV.nx || LV).want).some(k => (k === 'band' || k === 'tex2' || k === 'tex3' || ((k === 'atlas' || k === 'atlasdn') && (LV.lay.band || LV.lay.tex))) && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
@@ -11037,7 +10897,7 @@
     const LV = {
       on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
       side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
-      lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false, band: false, tex: false, alias: false }, store.get('lvlay', {})),
+      lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, band: false, tex: false, alias: false }, store.get('lvlay', {})),
       gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
       tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
       key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
@@ -11049,7 +10909,6 @@
     ['tiles', 'Tiles', 'Tile steepness (top-10 % edges): all 16 grids averaged per pixel, or the tiles of one grid chosen in the Edge steepness matrix'],
     ['edges', 'Edges', 'Candidate edge pixels (blue) and the ones selected into their tile\'s top 10 % (bright)'],
     ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test'],
-    ['defocus', 'Defocus', 'Defocus Map: how blurred each part of the AF box and its surroundings is (blur σ per block of about 16–48 px, the median of its measured cells; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand; display only, so leave it off while rating blind'],
     ['band', 'Band detail', 'Band Detail: the band-pass (G0.5-G1) energy left in each 16 px block of the AF box after the expected grain is taken off, log scale like the feature hf_n (dark purple little, pale yellow a lot; grey = grain dominates the block). The viewer\'s own per-block computation, following the library\'s hf_n definition; display only. Computed on demand'],
     ['tex', 'Texture', 'Texture Map: the two texture bands of the library\'s tx feature per 32 px block, each minus 1.1 x its expected grain: fine b2 (G1-G2 of the image) and coarse b3 (G1-G2 of the 2x2-binned image); choose the band in the legend. Grey = grain dominates. Shown always, not only when the library falls back to texture. Computed on demand; display only']];
     const LV_HEAT = [[0, [44, 62, 158]], [0.25, [31, 155, 209]], [0.5, [63, 185, 80]], [0.75, [227, 195, 65]], [1, [229, 83, 75]]];
@@ -11143,7 +11002,7 @@
       if (d?.atlas) return [lvDn(d) && want.atlasdn !== 'fail' ? 'atlasdn' : 'atlas'];
       const L = LV.lay, n = [];
       const rl = lrLayer(lrSelRow());       // the selected map row's layer (drawn inside its outline on the main image)
-      if (rl && rl !== 'defocus' && rl !== 'tiles' && !n.includes(rl)) n.push(rl);
+      if (rl && rl !== 'tiles' && !n.includes(rl)) n.push(rl);
       if (LV.mode !== 'img') n.push('crop');
       if (L.grain) n.push('grain');
       if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
@@ -11157,7 +11016,6 @@
     // d, bmp, want: the data and the bitmap and request tables to fill; the shown view's own (LV.data, LV.bmp, LV.want) by
     // default, a staged refresh's (LV.nx) when the new layers load next to the ones on screen
     async function lvFetchLayers(tok, d = LV.data, bmp = LV.bmp, want = LV.want) {
-      dfEnsure();
       if (!d || !d.urls) return;
       const shown = bmp === LV.bmp;
       const url = k => k === 'atlas' ? d.atlas.url : k === 'atlasdn' ? d.atlas.url + '&dn=1' : d.urls[k];
@@ -11220,7 +11078,7 @@
       const [k, v] = what.split(':');
       if (k === 'close') return lvToggle();
       if (k === 'match') return lvMatch();
-      if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); if (v === 'defocus') DF.hv = null; }
+      if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
       else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
       else if (k === 'off') LV.off = +v;
       else if (k === 'q') { LV.gq = v === 'q75' ? 'q75' : 'q50'; store.set('lvgq', LV.gq); }
@@ -11248,7 +11106,6 @@
       points: '<circle cx="4" cy="11.5" r="1.7"/><circle cx="8.5" cy="5.5" r="1.7"/><circle cx="12.5" cy="10" r="1.7" fill="currentColor"/>',
       band: '<path d="M1.5 12l2-3 2 2 2-6 2 5 2-3 3 4"/><path d="M1.5 14h13" stroke-dasharray="1.6 1.4"/>',
       tex: '<rect x="2" y="2" width="12" height="12"/><path d="M2 8l6-6M2 14L14 2M8 14l6-6"/>',
-      defocus: '<circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="5.5" stroke-dasharray="2 1.6"/>',
       jpeg: '<text x="8" y="11" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Segoe UI, Tahoma, sans-serif">JPG</text>',
       raw: '<text x="8" y="11" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Segoe UI, Tahoma, sans-serif">RAW</text>',
       side: '<rect x="1.5" y="2.5" width="13" height="11"/><rect x="8" y="2.5" width="6.5" height="11" fill="currentColor" fill-opacity=".45"/>',
@@ -11336,7 +11193,6 @@
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
 <p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
 <p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
-<p><span class="k">Defocus</span> the Defocus Map (display only, off by default): how blurred each coarse block (16–48 px, sized to the map) of the AF box and its surroundings is, blue sharp (0.5 px) to red blurred (16 px), log scale; clear where the image shows no evidence, such as sky or smooth plumage. The dashed frame is the map's extent. Hover for the blur in px and, where the Lens Floor is calibrated, in mm from the focus plane. It shows how the frame is blurred, so leave it off while rating blind.</p>
 <p><span class="k">Band detail</span> (display only, off by default): the band-pass (G0.5\u2013G1) energy left in each 16 px block of the AF box after the expected grain is taken off, on a log scale like the feature hf_n: dark purple little, pale yellow a lot; <b>grey</b> where grain dominates the block. It is the viewer\u2019s own per-block computation that follows the library\u2019s hf_n definition, not a number the library returns. Computed when switched on.</p>
 <p><span class="k">Texture</span> (display only, off by default): the two texture bands of the library\u2019s tx feature per 32 px block, each minus 1.1 \u00d7 its expected grain: <i>fine b2</i> (G1\u2013G2 of the image) or <i>coarse b3</i> (G1\u2013G2 of the 2\u00d72-binned image), chosen in the legend; grey where grain dominates. Shown always, not only when the library falls back to texture.</p>
 <p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p>
@@ -11593,7 +11449,6 @@
         ['ob_q25', 'Sharpest blur', 3, 0.5, 'ob_q25', LV_RB, 'px'],
         ['ob_q75', 'Blur, 75th %', 5, 0.8, null, LV_RB, 'px'],
         ['ob_n', 'Blur points', 0, 44, { dir: 1, cuts: [22], words: ['enough', 'too few'], cols: [VCOL.sharp, VCOL.soft] }]]],
-      ['defocus', 'Defocus', [['defocus', 'Defocus', 'Defocus map, display only']], '#1f9bd1', 'A map only: the library reports no defocus number', []],
       ['noise', 'Grain', [['grain', 'Grain', 'Noise map: expected grain at each grey level'], ['blocks', 'Blocks', 'The flat blocks that give the measured grain']], '#8b949e', '', [
         ['noise_sigma', 'Grain', 8, 1, 'noise', LV_RN],
         ['noise_ref', 'Grain ref.', 8, 1, 'noise', LV_RN]]],
@@ -11708,7 +11563,7 @@
             : id === 'noise' ? (nz && fin(nz.n_used) ? `${nz.n_used} flat blocks` : '')
               : id === 'band' ? (mp?.band?.ok ? `ln ${lvF(mp.band.ln_lo, 1)}–${lvF(mp.band.ln_hi, 1)}` : '')
                 : id === 'tex' ? (mp?.tex?.ok ? `ln ${lvF(mp.tex.ln_lo, 1)}–${lvF(mp.tex.ln_hi, 1)}` : '')
-                  : id === 'defocus' ? (DF.d && dfReady() ? `σ ${DF.d.lo}–${DF.d.hi} px` : '') : '';
+                  : '';
       const tb = id === 'tex' && LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
       const head = chips.length
         ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb
@@ -11946,7 +11801,6 @@
       if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}${LV.off < 0 ? ' · all grids: mean, fainter with fewer grids · clear: gated everywhere' : ' · dashed ✕: gated (too few candidates)'}${LV.data?.subject && S.occ.on ? ' · red hatching: rejected' : ''}`);
       if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected`);
       if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fail');
-      if (LV.lay.defocus) lg.push('Defocus: ' + dfInfo());
       const mp = d.maps, gdom = '<span class="lg" style="background:rgb(150,150,150)"></span>grain dominates';
       if (LV.lay.band) lg.push(mp?.band?.ok ? `Band detail <span class="ramp" style="background:${lvDetailRamp()}"></span>ln ${lvF(mp.band.ln_lo, 1)}–${lvF(mp.band.ln_hi, 1)} per ${mp.band.block} px block · ${gdom} (excess under ${mp.band.k} × expected grain). The viewer's own per-block computation, following the library's hf_n definition` : 'Band detail: unavailable (the grain was not measured for this region)');
       if (LV.lay.tex) lg.push(mp?.tex?.ok ? `Texture ${['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine band b2: G1-G2 of the image' : 'Coarse band b3: G1-G2 of the 2x2-binned image'}">${t === 'b2' ? 'fine b2' : 'coarse b3'}</span>`).join('')} <span class="ramp" style="background:${lvDetailRamp()}"></span>ln ${lvF(mp.tex.ln_lo, 1)}–${lvF(mp.tex.ln_hi, 1)} per ${mp.tex.block} px block, minus ${mp.tex.margin} × expected grain · ${gdom} (under ${LV.tb === 'b3' ? mp.tex.k3 : mp.tex.k2} × expected)` : 'Texture: unavailable (the grain was not measured for this region)');
@@ -12075,7 +11929,6 @@
       const selLay = lrLayer(lrSelRow());
       if ((L.grain || selLay === 'grain') && lvHas('grain')) lvBlit(ctx, 'grain', 2);
       const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
-      if ((L.defocus || selLay === 'defocus') && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
       if ((L.band || selLay === 'band') && lvHas('band')) lvBlit(ctx, 'band');
       const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
       if ((L.tex || selLay === tk) && lvHas(tk)) lvBlit(ctx, tk);
@@ -12262,12 +12115,6 @@
         ec: [],
         a: 'Display only, no score. CR3 files only, in the AF box grown by 32 px, with the Library View open and the frame\'s noise model resolved.',
       },
-      defocus: {
-        m: 'The blur sigma in pixels for each 4 px cell, from the range ratio (local maximum minus minimum against the gradient peak) on an image pyramid, with the noise measured from the gradients. The colour runs from sharp (blue) to blurred (red); cells with no evidence stay empty. Where the lens data allow it, a thin-lens model turns the blur into a distance from the focus plane.',
-        e: 'Seeing the depth of focus across the subject: which parts lie in the focus plane and how far the rest is from it.',
-        ec: [],
-        a: 'Display only, no score. Computed when the layer is opened (cheap, kept on disk); it needs sharplib with the defocus export.',
-      },
       grain: {
         m: 'The library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
         e: 'Judging how much of a reading is grain: the darker and noisier the box, the more is taken out.',
@@ -12294,21 +12141,16 @@
         if (LV.path === p) lrMapsAgain(1);
       }, force ? 0 : 120);
     }
-    // The display-map rows read what the Library View has already computed (its cards' numbers, the Alias Map, the Defocus Map),
+    // The display-map rows read what the Library View has already computed (its cards' numbers, the Alias Map),
     // so their numbers come after the view's own request: ask the rows again once the view's data is in (stage 1) and once its
-    // layers are in (stage 2); the Defocus Map of the box is asked for here when no one has (cheap, kept on disk).
+    // layers are in (stage 2).
     function lrMapsAgain(stage) {
       const p = bsPath(), d = LR.d;
       if (!p || !d || LR.path !== p || !d.rows) return;
-      const gap = id => d.rows.some(r => r.group === 'map' && r.id === id && r.value == null && r.state === 'ok');
       if (!d.rows.some(r => r.group === 'map' && r.value == null && r.state === 'ok')) return;
       const k = p + '|' + stage + '|' + (LV.path === p ? 1 : 0);
       if (LR.mk === k) return;
       LR.mk = k;
-      if (stage === 2 && gap('defocus') && scoresOn()) {
-        getJSON(`/api/defocus?p=${encodeURIComponent(p)}${S.rmode === 'box' ? '&mode=box' : ''}`).then(() => { if (bsPath() === p) lrUpdate(true); }).catch(() => { });
-        return;
-      }
       lrUpdate(true);
     }
     const lrReady = () => !!LR.d && LR.path === bsPath() && !LR.d.error && !LR.d.unavailable && !!LR.d.rows;
@@ -12436,13 +12278,12 @@
       if (LV.mode === 'img') {
         ctx.fillStyle = 'rgba(0,0,0,.5)';
         ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
-        if (ly && g && LV.path === S.dir + '/' + fr.file && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) {
+        if (ly && g && LV.path === S.dir + '/' + fr.file && (tilesReady || lvHas(ly))) {
           ctx.save();
           ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
           ctx.translate(g.x0, g.y0);
           ctx.imageSmoothingEnabled = false;
-          if (ly === 'defocus') dfLayer(ctx, z, g.x0, g.y0, [0, 0, g.w, g.h]);
-          else if (ly === 'tiles') {
+          if (ly === 'tiles') {
             const vi = LV.gate === 'n' ? 8 : 7;
             if (LV.off < 0) {
               for (const [cx0, cy0, cx1, cy1, v, q, n] of lvHeatCells(d, vi)) {
@@ -12483,7 +12324,7 @@
         }
       }
       const h = lhGet();
-      const hasMap = (ly && (ly === 'defocus' ? dfReady() : tilesReady || lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
+      const hasMap = (ly && (tilesReady || lvHas(ly))) || (h && h.ok && h.kind !== 'outline');
       const isOutlineOnly = r.id === 'bandladder';
       ctx.lineJoin = 'round';
       if (hasMap) {
@@ -12649,16 +12490,10 @@
       const [cx, cy] = g.r === 90 ? [v, g.h - u] : g.r === 180 ? [g.w - u, g.h - v] : g.r === 270 ? [g.w - v, u] : [u, v];
       if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) {
         ro.innerHTML = '<div class="dim">Hover the crop for values.</div>';
-        if (DF.hv && dfSetHover(null)) lvDraw();
         return;
       }
       const ix = Math.floor(cx), iy = Math.floor(cy);
       const L = [`x ${d.region.x0 + ix} · y ${d.region.y0 + iy} (image px)`];   // one line each, cut with an ellipsis: the box never changes height
-      if ((LV.lay.defocus || lrSelRow()?.id === 'defocus') && dfReady()) {
-        const hv = dfCellAt(d.region.x0 + ix, d.region.y0 + iy);
-        L.push(dfReadout(hv));
-        if (dfSetHover(hv)) lvDraw();
-      }
       const hc = LV.off < 0 && lvHeatCells(d, 7).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
       const ho = hc && lvHeatCells(d, 8).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
       if (hc) L.push(`Grids: fine ${hc[4] == null ? 'gated' : hc[4].toFixed(3)} (${hc[5]}/${hc[6]}) · outline ${ho?.[4] == null ? 'gated' : ho[4].toFixed(3)} (${ho ? ho[5] : 0}/${ho ? ho[6] : 0})`);
@@ -13797,7 +13632,6 @@
       lt('fit', viewFit); lt('fmap', fmToggle); lt('lineup', rgToggle); lt('scores', toggleScores);
       lt('bm', () => bmToggle());
       lt('raw', fullSrcCycle);
-      $('#vcanvas').addEventListener('mousemove', dfHover);
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };

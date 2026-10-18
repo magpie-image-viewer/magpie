@@ -4,7 +4,7 @@ its weight at the frame's noise, its contribution to the Fusion Score's logit, i
 (display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Edge Width, Edge
 Steepness, RAW Noise, Green Detail, Band Ladder), the rules that
 cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored and ranked) and the
-display maps (Band Detail, Texture Map, Alias Map, Defocus Map, Noise Map: the area and the Library View layer id only, no pixels).
+display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels).
 
 Contract: the contributions of the term rows (RAW Noise included) plus the reply's bias are the reply's logit to rounding (the
 burst-centred share of every term included), so the page can draw the sum; bias is the model's intercept. The reply's p is the
@@ -18,7 +18,7 @@ geometry), so field/ stays free of the server's state."""
 import logging
 import math
 
-from field import bandladder, cppmodel, defocusview, libview, merged, rawcrop, rawfeat, rawgate, regdetail
+from field import bandladder, cppmodel, libview, merged, rawcrop, rawfeat, rawgate, regdetail
 
 EDGE_ZONE_MARGIN = 16  # sensor px the RAW Edge Width zone lies inside the RAW window (rawedge.ZONE_MARGIN half px)
 ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Band Ladder zone side (288)
@@ -26,7 +26,6 @@ LAYER_OF = dict(
     tiles='tiles',
     edges='edges',
     points='points',
-    defocus='defocus',
     grain='grain',
     band='band',
     tex='tex2',
@@ -39,13 +38,12 @@ WEAK_EDGE_TILE = 0.16
 BLUR_MIN_TILES = 3  # fewer rated tiles: the value is too noisy to name a level (the page's BLUR_MIN_TILES)
 MAP_WHY = 'open the layer to compute'  # the why of a map row whose value the caches do not hold yet
 # map row id -> (what the bar shows, value at the empty end, value at the full end): the scales of the Library View cards
-# (hf_n 0 to 5, tx 0.2 to 0.65, grain sigma 8 to 1, the Defocus Map's 16 to 0.5 px on a log axis, the Alias Map's tile share
+# (hf_n 0 to 5, tx 0.2 to 0.65, grain sigma 8 to 1, the Alias Map's tile share
 # 0 to 1), the good end of a card on the right
 MAP_SCALE = dict(
     tiles=('Tile steepness es_c50', 0.15, 0.32),
     edges=('Outline steepness es_n50', 0.12, 0.30),
     points=('Blur sigma (px), log scale', 4.0, 0.6),
-    defocus=('blur sigma, log scale', 16.0, 0.5),
     grain=('grain sigma', 8.0, 1.0),
     band=('Band detail hf_n', 0.0, 5.0),
     tex=('Texture tx', 0.2, 0.65),
@@ -107,20 +105,18 @@ def _rect(x0, y0, x1, y1, W=None, H=None):
 
 
 def regions(box, geom):
-    """the evaluated areas of an AF box (x0, y0, x1, y1, image px) as dict(box, raw_box, shrink, window, edge, crop, defocus), each an area dict or
+    """the evaluated areas of an AF box (x0, y0, x1, y1, image px) as dict(box, raw_box, shrink, window, edge, crop), each an area dict or
     None. geom: dict(img (W, H) or None, crop (left, top, W, H) or None, sensor (W, H) or None). box: the AF box as measured. raw_box:
     the RAW Box (rawgate.box_region: the box clipped to the image, measured on the Scoring Tone grey). shrink: the sensor window
     the Box Shrink decodes for that box (rawcrop.shrink_box, with the demosaic pad and the shrink margin). window: the RAW
     window (rawfeat.box_window: the box plus MARGIN, the pixels the RAW readings read). edge: the RAW Edge Width zone
     (the window less EDGE_ZONE_MARGIN px: about the box plus 16 px). crop: the Library View's crop of the AF box (libview.region:
-    the box plus the library's margin, which every library layer of the box mode covers). defocus: the Defocus View's region
-    (defocusview.region). Without geom['crop'] (a file that is not a CR3) only box, crop and defocus are given, on geom['img']"""
+    the box plus the library's margin, which every library layer of the box mode covers). Without geom['crop'] (a file that is not a CR3) only box and crop are given, on geom['img']"""
     img, crop, sensor = geom.get('img'), geom.get('crop'), geom.get('sensor')
     W, H = img if img else (None, None)
-    out = dict(box=_rect(*box, W, H), raw_box=None, shrink=None, window=None, edge=None, crop=None, defocus=None)
+    out = dict(box=_rect(*box, W, H), raw_box=None, shrink=None, window=None, edge=None, crop=None)
     if img:
         out['crop'] = _rect(*libview.region(box, W, H), W, H)
-        out['defocus'] = _rect(*defocusview.region(box, W, H), W, H)
     if not (crop and sensor and img):
         return out
     cl, ct, cw, ch = crop
@@ -262,13 +258,13 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
 
 def map_value(rid, v):
     """(value, value_txt, bar) of a display-map row from the number its Library View card shows (band: hf_n, tex: tx, alias: the
-    share of tiles drawn, defocus: the median blur sigma in the box in px, grain: the grain sigma, tiles: es_c50, edges: es_n50,
+    share of tiles drawn, grain: the grain sigma, tiles: es_c50, edges: es_n50,
     points: ob_med), or (None, '', None) when v is missing. bar is the position on the card's own scale, 0..1, the good end at 1"""
     v = _num(v)
     if v is None:
         return None, '', None
     _, lo, hi = MAP_SCALE[rid]
-    if rid in ('defocus', 'points'):
+    if rid == 'points':
         t = (math.log(max(v, 1e-3)) - math.log(lo)) / (math.log(hi) - math.log(lo))
     else:
         t = (v - lo) / (hi - lo)
@@ -277,8 +273,6 @@ def map_value(rid, v):
         if rid == 'alias'
         else f'σ {v:.2f}'
         if rid == 'grain'
-        else f'{v:.1f} px'
-        if rid == 'defocus'
         else f'{v:.2f} px'
         if rid == 'points'
         else f'{v:.3f}'
@@ -398,7 +392,7 @@ def build(
     own score): the score rows are off with scored_why. burst: dict(n, reg, pending) of the frame's burst (frames, registered frames
     with a Green Detail reading, single-box frames the registration has not reached) or None: the burst terms are then taken as
     applied for a registered frame, else off when the burst is a single frame, incomplete or below regdetail.MIN_REG. maps: the numbers of the display-map rows the caller took from its caches
-    (dict of band, tex, alias, defocus, grain; a missing or None entry leaves that row empty with MAP_WHY; see map_value). zone: the
+    (dict of band, tex, alias, grain; a missing or None entry leaves that row empty with MAP_WHY; see map_value). zone: the
     fa_sm_ columns of a Subject Fusion zone (track.measure_zone) or None: the score rows then read the zone's inputs (zone_inputs)
     as those of a single AF box, and box is the zone. burst_why: the burst terms are off with that reason (they read the AF box's
     registration). maps_why: the display-map rows are off with that reason (their numbers read the AF box); map_box: the box their
@@ -572,7 +566,6 @@ def build(
         ('tiles', 'Tile Map'),
         ('edges', 'Edge Map'),
         ('points', 'Blur Points'),
-        ('defocus', 'Defocus Map'),
         ('grain', 'Noise Map'),
         ('band', 'Band Detail'),
         ('tex', 'Texture Map'),
@@ -606,7 +599,7 @@ def build(
                 state=state,
                 why=why,
                 layer=LAYER_OF[rid],
-                area=map_areas.get('defocus' if rid == 'defocus' else 'crop'),
+                area=map_areas.get('crop'),
             )
         )
     if blind:

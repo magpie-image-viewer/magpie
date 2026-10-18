@@ -48,7 +48,6 @@ VERSION_MODULES = (  # imported when not loaded yet, so the manifest lists them 
     'field.subject',
     'field.subject_cpu',
     'field.rawgate',
-    'field.lensfloor',
     'field.track',
     'field.regdetail',
     'field.bandladder',

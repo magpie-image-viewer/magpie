@@ -85,7 +85,7 @@ No single reading is best everywhere. Band Ladder is the best single reading on 
 | [detail-contrast.md](detail-contrast.md) | Detail Contrast (Box Edges) | `fa_p` |
 | [tile-steepness.md](tile-steepness.md) | Box Edges, steep tiles; the No-Edge Rule | `fa_tile75` |
 | [edge-steepness.md](edge-steepness.md) | Outline steepness (Detail Contrast feature) | `es_n50` |
-| [raw-detail.md](raw-detail.md) | RAW Detail | `lum_r2post`, `lum_z2_log10` |
+| [raw-detail.md](raw-detail.md) | RAW Detail *(retired 2026-10-18)* | `lum_r2post`, `lum_z2_log10` |
 | [raw-edge-width.md](raw-edge-width.md) | RAW Edge Width | `x_E` |
 | [raw-noise-term.md](raw-noise-term.md) | RAW Noise | `rb_sn`, `Ln` |
 | [noise-ceiling.md](noise-ceiling.md) | Noise Ceiling | `noise_max` |
