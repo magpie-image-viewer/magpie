@@ -1155,14 +1155,6 @@ def save_config(c):
 CONFIG_LOCK = threading.Lock()
 
 
-def subject_af_fallback():
-    """the Subject mode setting 'AF box level when no subject' (config.json subject_af_fallback, default on): a
-    frame with no subject measurement shows its AF-box level in the Subject mode instead of nodata. The page applies
-    it (index.html projectFrame); the server only keeps the choice"""
-    v = load_config().get('subject_af_fallback')
-    return v if isinstance(v, bool) else True
-
-
 def auto_seed_setting():
     """the Subject mode setting 'AutoSubject' (config.json auto_seed, default off): on, the Subject mode selects a subject
     in every burst by itself (detector on a seed frame, then the track); off, a subject is selected only with T. The
@@ -2622,12 +2614,28 @@ class Store:
         return dict(state=s['state'], done=a['done'] + s['done'], total=a['total'] + s['total'])
 
     def _rgd_pass(self, d, st):
-        """pass 2 of the folder: the AF target's Burst Registration (_rgd_pass_once with af_target), then the subject target's
-        (_rgd_pass_sj). The AF pass never reads the selections; a selection change runs only the subject pass (zones_changed)"""
-        self._rgd_pass_once(d, st, af_target.KIND)
-        if st.get('dirty'):
-            self._score(st)  # a pass that registered nothing (off, no rows): the table still has to be published
-        self._rgd_pass_sj(d, st)
+        """pass 2 of the folder: the AF target's Burst Registration (_rgd_pass_once with af_target) and, at the same time on
+        the same pool, the subject target's (_rgd_pass_sj, its own thread, cache file and results). The AF pass never reads the selections; a selection change runs only the subject pass (zones_changed)"""
+        err = []
+
+        def sj():
+            try:
+                self._rgd_pass_sj(d, st)
+            except Exception as e:
+                traceback.print_exc()
+                err.append(e)
+
+        # the Subject pass runs beside the AF pass on the same pool, its own files
+        th = threading.Thread(target=sj, daemon=True)
+        th.start()
+        try:
+            self._rgd_pass_once(d, st, af_target.KIND)
+            if st.get('dirty'):
+                self._score(st)  # a pass that registered nothing (off, no rows): the table still has to be published
+        finally:
+            th.join()
+        if err:
+            raise err[0]
 
     def _rgd_pass_sj(self, d, st):
         """the subject target's pass, repeated while the applied selections change under it (zones_changed bumps st['zgen']): the zone
@@ -4951,8 +4959,6 @@ class H(BaseHTTPRequestHandler):
                 return self.get_weightsview(q)
             if u.path == '/api/weightsets':
                 return self.get_weightsets()
-            if u.path == '/api/subjfallback':
-                return self.json(dict(on=subject_af_fallback()))
             if u.path == '/api/autoseedset':
                 return self.json(dict(on=auto_seed_setting()))
             if u.path == '/api/blurmeter':
@@ -5079,8 +5085,6 @@ class H(BaseHTTPRequestHandler):
                 return self.post_fusionweights()
             if urlparse(self.path).path == '/api/weightsets':
                 return self.post_weightsets()
-            if urlparse(self.path).path == '/api/subjfallback':
-                return self.post_subjfallback()
             if urlparse(self.path).path == '/api/ratemode':
                 return self.post_ratemode()
             if urlparse(self.path).path == '/api/autoseedset':
@@ -6727,7 +6731,6 @@ class H(BaseHTTPRequestHandler):
             detailed_subject=parts.ENABLED,
             wrongpart=cppmodel.WRONGPART,
             fusion_weights=uw[0] if uw else None,
-            subject_af_fallback=subject_af_fallback(),
             auto_seed=auto_seed_setting(),
             tracked_stamp=tracked_stamp(),
             crxfast_shrink=bool(rawcrop._crx.get('shrink')),
@@ -7855,21 +7858,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error="mode must be 'box' or 'sub'"), 400)
         RATE_MODE['mode'] = m
         return self.json(dict(mode=m, paused=tracking_paused()))
-
-    def post_subjfallback(self):
-        """POST /api/subjfallback {on}: switch the Subject mode's AF box level for frames with no subject measurement on
-        or off (config.json subject_af_fallback). Display only: the page picks the level, nothing cached changes"""
-        n = self.clen(4096)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
-            return self.json(dict(error='on must be true or false'), 400)
-        update_config(subject_af_fallback=q['on'])
-        return self.json(dict(ok=True, on=subject_af_fallback()))
 
     def post_autoseedset(self):
         """POST /api/autoseedset {on}: switch AutoSubject (the Subject mode selecting a subject in every burst by itself) on or

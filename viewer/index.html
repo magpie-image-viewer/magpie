@@ -5841,7 +5841,7 @@
               </svg></span></span></button>
         <div class="gr" role="presentation"><span class="gl">Overlays</span><span class="gs">Show</span></div><button
           id="lt-obox" data-tipt="AF box"
-          data-tip="AF box (A): show or hide the target (your box or mask, else the camera's AF box), the thin camera AF box beside it and the in-focus points"
+          data-tip="AF box (A): show or hide the camera's AF box and the in-focus points. It is drawn in its level colour when the AF box is the rating target and thin gray when the Subject is (M). The subject has its own switch (S)."
           aria-label="AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="5.5" y="5.5" width="5" height="5" style="stroke-width:1.5" />
             <path
@@ -5853,7 +5853,7 @@
             <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
             <circle cx="5.7" cy="5.7" r=".9" />
           </svg></button><button id="lt-osub" data-tipt="Subject display" data-st="outline"
-          data-tip="Subject display (S): off, a box or the mask outline of the selected subject. Press for the next one."
+          data-tip="Subject display (S): off, a box or the mask outline of the selected subject, in both rating modes (gray when the AF box is the rating target, M). Press for the next one."
           aria-label="Subject display"><svg class="so-off" viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <circle cx="8" cy="8" r="4.8" stroke-dasharray="1 2.4" />
@@ -6454,13 +6454,18 @@
     const AU = { tk: 0, as: false };
     const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
     const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
-    // a selection (made with T or automatic by AutoSubject) is shown in Subject mode only (its geometry and parts; the levels are fr.sj)
-    const taShown = b => { const o = taBurst(b); return o && S.rmode === 'sub' ? o : null; };
+    // a selection (made with T or automatic by AutoSubject) is kept and shown in both rating modes (its geometry; the levels are
+    // fr.sj); in AF box mode the page draws it gray and the server pauses new tracking, see asMode
+    const taShown = b => taBurst(b);
     const taShownOf = f => { const o = f && taShown(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
     // the AutoSubject setting (GET / POST /api/autoseedset, config.json auto_seed, default off): on, the Subject mode seeds
     // every burst without a selection by itself (the AS queue below); off, nothing seeds but T
     const bmOn = () => S.bmeter.on;   // the Motion measurements are on (Settings, Experimental); off hides every motion reading except the panel's Disabled note
     const ASET = { on: false, busy: false };   // busy: a POST /api/autoseedset is in flight (set by the AutoSubject button)
+    // tell the server which target the page rates: the AF box pauses new tracking and AutoSubject work there (finished selections stay);
+    // the Subject resumes it. The server starts on Subject, the page on its stored mode, so it is sent at load and on every change.
+    const rateSync = m => postJSON('/api/ratemode', { mode: m }).catch(() => { });
+    rateSync(S.rmode);
     getJSON('/api/blurmeter').then(j => setBmeter({ on: j.on })).catch(() => { });
     getJSON('/api/autoseedset').then(j => { if (!!j.on !== ASET.on) { ASET.on = !!j.on; asSetting(); } }).catch(() => { });
     // ---------- the two readings of a frame ----------
@@ -6534,12 +6539,15 @@
       }
       modeUI();
       projectAll();
-      if (m) { SJ.clear(); bmReset(); }                               // an automatic selection is fetched in Subject mode only
+      if (m) bmReset();                                               // the subject data does not depend on the mode; the Motion cache does
       buildView(S.view[S.sel]?.file);
       if (S.mode !== 'view') renderInfo(curFrame());                  // the browse panel's score block follows the mode too
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); if (auto && V.ft === 'reg') rgUpdate(); }
       toast(auto ? (auto.msg || `Rating mode: ${modeName()} (the subject pass is done${auto.note || ''})`) : `Rating: ${modeName()}`);
-      if (m && !going && (!auto || auto.seed)) asMode();
+      if (m) rateSync(S.rmode).then(() => {
+        if (m === 'sub' && S.dir) taPoll(S.dir, 0);                    // stale selections wait for the Subject: ask again so the re-measure resumes
+        if (!going && (!auto || auto.seed)) asMode();
+      });
     }
     // a subject pass ended with a subject: switch to the Subject mode if its start armed that and the user did not switch
     function auSwitch(note, seed, msg) {
@@ -7432,7 +7440,7 @@
     // confidence; the part whose zone sets the Fusion Score is drawn thicker. Boxes are full-res px: the caller's tx / ty / view.z map them.
     const PART_COL = { eye: '#ffd400', head: '#2ee6c8', body: '#c18cff' };
     function partsDraw(ctx, dpr, W, H, r, fr, tx, ty, z, cw, ch, labels) {
-      const a = S.parts.on ? taShownOf(fr) : null, pr = a && a[8] && a[8].parts;
+      const a = S.parts.on && S.rmode === 'sub' ? taShownOf(fr) : null, pr = a && a[8] && a[8].parts;
       if (!pr) return;
       for (const k of ['body', 'head', 'eye']) {
         const v = pr[k];
@@ -7480,8 +7488,8 @@
       }
     }
     function subjFetch(fr, refresh) {
-      if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
-      const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
+      if (!fr || !fr.file || !taShownOf(fr)) return;      // no selection in this burst
+      const k = S.dir + '/' + fr.file, file = fr.file;
       if (SJ.has(k) && !refresh && !SJS.has(k)) return;
       if (SJS.delete(k) && SJ.has(k) && !refresh && S.mode === 'view' && curFrame()?.file === file) V.sw = file;   // the new subject re-centres a zoomed view
       const v = (SJV.get(k) || 0) + 1;
@@ -7489,9 +7497,8 @@
       if (!SJ.has(k)) SJ.set(k, null);
       let pr;
       const done = () => { if (SJP.get(k) === pr) SJP.delete(k); if (SJV.get(k) === v) SJV.delete(k); };
-      pr = getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
+      pr = getJSON('/api/subject?p=' + encodeURIComponent(k) + '').then(d => {
         if (SJV.get(k) !== v) return;                      // a newer request owns this entry
-        if (S.rmode !== rm) { SJ.delete(k); SJX.add(k); return; }      // the rating mode changed while it loaded
         SJ.set(k, d);
         while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
         if (curFrame()?.file === file) {
@@ -7603,7 +7610,13 @@
       }
       if (!fr) return;
       const sc = scoresOn();
-      const { box, cam, pts } = boxesOf(fr);
+      const { pts } = boxesOf(fr);
+      // two targets, two overlays: the AF box (A key) is the camera's own box; the Subject (S key) is the selection's outline, box
+      // and zone. The rating target (S.rmode) draws in its own colours, the other in neutral gray, thin.
+      const sub = S.rmode === 'sub';
+      const afb = fr.af_mode === 'single' ? parseBoxes(fr.af_boxes)[0] || null : null;
+      const zb = sub && fr.sj ? parseBoxes(fr.sj.zone_box)[0] || null : null;
+      const GRAY = '#a3a5ab';
       const lw = Math.max(1.5, 2 * dpr);
       ctx.lineWidth = lw;
       if (S.ov.box && pts.length) {   // the AF box switch (A) shows and hides the points too
@@ -7614,14 +7627,9 @@
           ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
         }
       }
-      if (S.ov.box && cam && box && cam.some((v, i) => Math.abs(v - box[i]) > 1)) {   // the camera's AF box beside the target: thin, dotted
-        const q = rotBox(cam, W, H, r);
-        ctx.save(); ctx.setLineDash([2 * dpr, 3 * dpr]); ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(255,255,255,.75)';
-        ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z); ctx.restore();
-      }
       // the selected subject: its mask outline, else its subject
       // box dashed; in Subject mode also the rejected tiles, hatched, and the level under the subject
-      const so = sc ? subjOf(fr) : null, scol = SRC_COL[S.src];
+      const so = sc ? subjOf(fr) : null, scol = sub ? SRC_COL[S.src] : GRAY;
       // the mask outline carries no level, so blind mode keeps it (neutral source colour)
       const mo = so || subjOf(fr);
       const hasOutline = !!(mo && mo.outline && mo.outline.length);
@@ -7630,10 +7638,9 @@
       const isTracked = !!tkShown(fr);
       const pendingOutline = outlinePending(fr);   // the outline is on its way: no box in its place
 
-      // Draw fallback box only if untracked to avoid colliding with tkDrawOver
-      const sb = S.subjMode === 'off' || pendingOutline ? null : (!wantOutline || !hasOutline) && !isTracked
-        ? (so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null)
-        : null;
+      // the subject's own box when the selection has no tracked box on this frame (no detector-box fallback: a frame with no
+      // target stays unrated and unmarked); a tracked box is drawn by tkDrawOver
+      const sb = S.subjMode === 'off' || pendingOutline ? null : (!wantOutline || !hasOutline) && !isTracked ? (so ? so.box : null) : null;
 
       if (drawOutline) {
         hatchMask(ctx, dpr, maskRects(mo.outline).map(q => rotBox(q, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]), scol);
@@ -7643,8 +7650,8 @@
           ctx.moveTo(tx(a[0]), ty(a[1]));
           ctx.lineTo(tx(b[0]), ty(b[1]));
         }
-        ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();   // halo, then the 2 px line
-        ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeStyle = scol; ctx.stroke();
+        ctx.lineWidth = sub ? Math.max(2, 4 * dpr) : Math.max(1.5, 3 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();   // halo, then the 2 px line (1 px gray when the subject is not the target)
+        ctx.lineWidth = sub ? Math.max(1.5, 2 * dpr) : Math.max(1, dpr); ctx.strokeStyle = scol; ctx.stroke();
       } else if (sb && S.subjMode === 'box') {
         const q = rotBox(sb, W, H, r);
         lightBox(ctx, dpr, tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z, scol);
@@ -7657,10 +7664,9 @@
         ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
         ctx.setLineDash([]);
       }
-      const sub = S.rmode === 'sub';   // the Subject reading sets the frame's level in Subject mode
       // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
       // a blade) crosses the subject there are hatched, and the level is written under the subject
-      if (so && sub) {
+      if (so && sub && S.subjMode !== 'off') {
         if (S.subjMode !== 'box' && S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
         if (S.ov.lab && opts.labels !== false && so.box) {
           const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
@@ -7672,7 +7678,7 @@
         }
       }
       partsDraw(ctx, dpr, W, H, r, fr, tx, ty, view.z, cw, ch, S.ov.lab && opts.labels !== false);
-      if (S.ov.box && box) {
+      const targetBox = box => {
         const q = rotBox(box, W, H, r);
         const col = sc && fr.level && !sub ? VCOL_D[fr.level] : '#ffffff';
         const x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
@@ -7719,7 +7725,17 @@
           ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
           ctx.fillStyle = col; ctx.fillText(t, lx + 4 * dpr, ly + 13 * dpr);
         }
+      };
+      if (S.ov.box && afb) {
+        if (!sub) targetBox(afb);
+        else {   // the AF box is not the rating target: thin gray dots, no label
+          const q = rotBox(afb, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
+          ctx.save(); ctx.setLineDash([2 * dpr, 3 * dpr]);
+          ctx.lineWidth = Math.max(2, 3 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x0, y0, w, h);
+          ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = GRAY; ctx.strokeRect(x0, y0, w, h); ctx.restore();
+        }
       }
+      if (zb && S.subjMode !== 'off') targetBox(zb);   // the Subject target's zone (S key), Subject mode only: its drawing is the subject itself otherwise
       // your in-focus point (Shift+click / Alt+click in the viewer): a ring with a cross, in image pixels like the AF box
       const fp = S.rates.get(fr.file)?.focus;
       if (S.ov.mark && fp && fin(fp[0]) && fin(fp[1])) {
@@ -10178,7 +10194,7 @@
       if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
       const path = LV.path || bsPath();
       // the map follows the burst's selected subject (the server measures its box): a new selection is a new map
-      const fr = S.frames.get((path || '').split('/').pop()), ta = fr ? taShown(fr.burst) : null;
+      const fr = S.frames.get((path || '').split('/').pop()), ta = fr && S.rmode === 'sub' ? taShown(fr.burst) : null;   // AF box mode: the map is the AF box's, the selection does not enter
       const e = ta && ta.frames ? ta.frames[fr.file] : null;
       const key = path && (e && e[5] ? path + '|sel|' + JSON.stringify((e[8] && e[8].box) || e[5]) : path);
       if (!key || key === DF.key) return;
@@ -10530,12 +10546,17 @@
       AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false; AU.as = false;
       if (reset) { AS.tried = new Set(); AS.nnNote = false; AS.cleared = new Set(); }
     }
+    // AF box mode only pauses: the queue stops and every selection stays, finished or partial; Subject mode resumes (a partial
+    // seed result left by the pause is dropped then, so it is seeded again). off (the AutoSubject setting off) also drops partial ones.
     function asMode(off) {
-      if (S.rmode === 'sub' && !off) { AS.tried = new Set(); AS.cleared = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }   // a user switch re-seeds cleared bursts too
-      else {
-        const part = Object.keys(TA.b).filter(k => TA.b[k].partial && TA.b[k].auto);
+      const part = () => Object.keys(TA.b).filter(k => TA.b[k].partial && TA.b[k].auto);
+      if (S.rmode === 'sub' && !off) {
+        if (!AS.run) for (const k of part()) { delete TA.b[k]; taRefresh(k); }
+        AS.tried = new Set(); AS.cleared = new Set(); AS.err = false; AS.nnNote = false; asKick(true);   // a user switch re-seeds cleared bursts too
+      } else {
+        const p = off ? part() : [];
         asCancel(true);
-        for (const k of part) { delete TA.b[k]; taRefresh(k); }
+        for (const k of p) { delete TA.b[k]; taRefresh(k); }
       }
     }
     // the setting changed (or arrived at load): on in the Subject mode starts the queue as a mode switch does, off cancels it
@@ -10649,20 +10670,17 @@
       const c = curFrame();
       if (c && c.burst === b) { refollow(true); render(); afPanel(vFrame()); }
     }
-    // An automatic (AutoSubject) track is not visible in AF box mode: tkOf gives nothing there and comes back with Subject.
     function tkOf(fr) {
       if (!fr || !TK.res || TK.dir !== S.dir) return null;
-      const o = taBurst(fr.burst);
-      return o && o.auto && S.rmode !== 'sub' ? null : TK.map.get(fr.file) || null;
+      return TK.map.get(fr.file) || null;
     }
     // the tracked box of a frame as drawn: the last track's own row, else the frame's entry of the applied selection
     // (AutoSubject or T: it survives a reload and covers AutoSubject's seed-first partial result, where TK.res is empty or
-    // belongs to another burst). Only the fields the drawing needs. A selection made with T stays drawn in AF box mode (its
-    // box only: the rating there is the AF box's); an automatic one is drawn in Subject mode only.
+    // belongs to another burst). Only the fields the drawing needs. Every finished selection stays drawn in both rating modes.
     function tkShown(fr) {
       const t = tkOf(fr);
       if (t) return t;
-      const o = fr && taBurst(fr.burst), e = o && !o.auto ? taOf(fr) : taShownOf(fr);
+      const e = taOf(fr);
       if (e && Array.isArray(e[5]) && e[5].length >= 4) {
         const subj = e[8] || {};
         return { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0] };
@@ -10718,6 +10736,7 @@
       const cro = so && so.crawl_outline && so.crawl_outline.length ? so.crawl_outline : null;
       const drawBox = S.subjMode !== 'off' && (S.subjMode === 'box' || !(hasOutline || cro));
       const [x0, y0, w, h] = scr(t.box), sc = scoresOn();
+      const act = S.rmode === 'sub';   // the Subject is the rating target: its own colours; else neutral gray, thin
       if (cro && S.subjMode === 'outline') {
         ctx.beginPath();
         for (const e of cro) {
@@ -10726,10 +10745,10 @@
           ctx.lineTo(tx(b[0]), ty(b[1]));
         }
         ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = Math.max(1, 3.5 * dpr); ctx.stroke();
-        ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
+        ctx.strokeStyle = act ? TK_COL : '#a3a5ab'; ctx.lineWidth = Math.max(1, (act ? 1.8 : 1) * dpr); ctx.stroke();
       }
 
-      const stCol = (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
+      const stCol = !act ? '#a3a5ab' : (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
 
       if (drawBox && S.subjMode === 'box') {
         lightBox(ctx, dpr, x0, y0, w, h, stCol);
@@ -10738,12 +10757,12 @@
         const isCoast = t.how === 'coast';
         const isLost = t.how === 'lost';
         ctx.setLineDash(isCoast ? [6 * dpr, 4 * dpr] : isLost ? [2 * dpr, 3 * dpr] : []);
-        ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = Math.max(2, 4.5 * dpr); ctx.strokeRect(x0, y0, w, h);
-        ctx.strokeStyle = stCol; ctx.lineWidth = Math.max(1.5, 2.4 * dpr); ctx.strokeRect(x0, y0, w, h);
+        ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = Math.max(2, (act ? 4.5 : 3) * dpr); ctx.strokeRect(x0, y0, w, h);
+        ctx.strokeStyle = stCol; ctx.lineWidth = Math.max(1, (act ? 2.4 : 1) * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
       }
 
-      if (S.ov.lab && S.subjMode !== 'off') {
+      if (S.ov.lab && S.subjMode !== 'off' && act) {
         const tsc = tkScore(fr, t);   // level and p of the applied (merged) entry, as in the chip
         tkLabel(ctx, g, `${t.how}${sc && VSHORT[tsc.level] ? ' \u00b7 ' + verdictText(tsc.level, fin(tsc.p) ? Math.round(100 * Math.max(0, Math.min(1, tsc.p))) + '%' : '') : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
       }
@@ -10787,7 +10806,6 @@
       if (TK.err) return `  ·  <span style="color:var(--errtxt)">subject: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
       if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:var(--hint)">${asClrTip()}</span>`;
-      if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:var(--hint)">${taBurst(fr.burst).auto ? 'auto subject' : 'selected subject'} kept for Subject mode</span>`;
       if (ap && (!TK.res || !tkOf(fr))) return '';   // the selector line names the tracker; no note is needed
       if (!TK.res) return '';
       const t = tkOf(fr);
@@ -11711,7 +11729,7 @@
       const d = FW.d;
       if (!d) return '<div class="dim"><span class="ispin" role="img" aria-label="loading"></span></div>';
       const fr = curFrame(), cur = fwBand(fr);
-      FW.cur = fr?.mg_model === 'main' ? cur : -1;
+      FW.cur = fr && rd(fr).mg_model === 'main' ? cur : -1;
       const rows = d.inputs.map(r => `<tr title="${esc(r.inputs.join(' + '))}: weight at the band's noise = w + w' × Ln, in the units of the fitted model (${r.group === 'edges' ? 'Edges' : 'Detail'} group)"><td>${esc(r.label)}</td>` +
         r.shipped.map((v, k) => {
           const u = r.user[k], ch = Math.abs(u - v) > 0.0049;
@@ -11720,7 +11738,7 @@
       let h = `<table class="fwt"><tr><th></th>${fwHead(d)}</tr>${rows}</table>`;
       h += `<div class="dim">Bands are ranges of the model's noise input (the frame's reference-exposure noise σ, the same for every frame of a burst), not of the ISO; the ISO shown is the median of this folder's frames in the band. The small number under a weight is with your balance.</div>`;
       if (FW.cur >= 0) h += `<div class="fwf">This frame: reference-exposure noise σ ${lvF(+fr.rb_sn_ref, 2)} · ISO ${lvF(+fr.iso, 0)} · band ${FW.cur + 1} of ${d.bands.length}</div>`;
-      else if (fr && fr.mg_model === 'J5') h += '<div class="fwf dim">This frame has no RAW reading and is scored by the JPEG-only model (J5): the bands do not touch it.</div>';
+      else if (fr && rd(fr).mg_model === 'J5') h += '<div class="fwf dim">This frame has no RAW reading and is scored by the JPEG-only model (J5): the bands do not touch it.</div>';
       if (scoresOn() && d.preview.length) {
         h += `<h4>Preview · ${d.preview.length} frames by noise · band, ISO, σ, p old → new, level</h4><table class="fwp">` +
           d.preview.map(p => {
