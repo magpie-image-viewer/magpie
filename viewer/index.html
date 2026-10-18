@@ -50,6 +50,8 @@
       --stage: #111;
       --viewbg: #0c0c0d;
       --strip: #151517;
+      --film: #4a4c52;
+      /* the filmstrip and the burst ticks: one neutral grey in every theme, so the level bars read the same on all of them */
       --cellbg: #151515;
       --pane: #18191c;
       --pane2: #1d1e21;
@@ -1854,11 +1856,23 @@
       grid-row: 2;
       height: 132px;
       position: relative;
-      background: var(--strip);
+      background: var(--film);
       border-top: 1px solid var(--edge);
       overflow: hidden;
       min-width: 0;
       user-select: none;
+    }
+
+    /* the grey strip is the same in every theme, so the text on it takes the Dark theme's tokens */
+    #strip,
+    #ticks {
+      --t2a: #cfd9ea;
+      --dim: #c3c7ce;
+      --strong: #fff;
+      --sel: #7fb0ff;
+      --seledge: #8fb6ff;
+      --link: #9cc3ff;
+      --mid: #e3c341;
     }
 
     #viewer.noinfo #strip,
@@ -1876,7 +1890,7 @@
       gap: 3px;
       height: 24px;
       padding: 0 12px;
-      background: var(--strip);
+      background: var(--film);
       border-top: 1px solid var(--edge);
       overflow: hidden;
       min-width: 0;
@@ -2037,11 +2051,12 @@
       text-shadow: 0 0 2px #000, 0 0 2px #000;
     }
 
-    /* one row of two fixed-height bars under the thumbnail: left = focus (AF level colour), right = motion blur (level colour,
-       grey hatching = unrated or too few tiles). Only the colour carries the value; the number is in the tooltip. */
+    /* one row of two 7 px bars under the thumbnail, outside the image: left = focus (the level colour; Unsure a dashed grey
+       line, withheld frames grey stripes), right = motion blur (its own colours, grey hatching = unrated or too few tiles).
+       Only the colour carries the value; the number is in the tooltip. */
     .sb {
       width: 100%;
-      height: 14px;
+      height: 7px;
       display: flex;
       gap: 3px;
     }
@@ -2066,6 +2081,11 @@
       background: var(--pane2);
     }
 
+    /* the empty track of a bar on the grey strip */
+    .si .sb>div {
+      background: #3a3c41;
+    }
+
     .sb i {
       position: absolute;
       inset: 0;
@@ -2073,16 +2093,6 @@
 
     .sb i.un {
       background: repeating-linear-gradient(135deg, var(--hatch1) 0 2px, var(--hatch2) 2px 5px);
-    }
-
-    .sb b {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      pointer-events: none;
     }
 
     .ico {
@@ -2137,7 +2147,7 @@
       text-overflow: ellipsis;
       cursor: pointer;
       padding-right: 4px;
-      background: var(--strip);
+      background: var(--film);
     }
 
     .slab b {
@@ -2165,7 +2175,7 @@
       font-size: 9px;
       fill: var(--seledge);
       paint-order: stroke;
-      stroke: var(--strip);
+      stroke: var(--film);
       stroke-width: 2px;
       stroke-linejoin: round;
     }
@@ -4795,6 +4805,14 @@
       color: var(--c);
     }
 
+    #legend .lsw {
+      display: inline-block;
+      width: 12px;
+      height: 7px;
+      border-radius: 2px;
+      text-decoration: none;
+    }
+
     /* one compact style: one button size, tighter panels */
     html:root #app {
       grid-template-rows: auto 1fr 20px;
@@ -5020,10 +5038,6 @@
       border: 1px solid var(--edge);
       border-bottom: 3px solid #4a4b50;
       border-radius: 2px;
-    }
-
-    .sk .deck .im.sharp {
-      border-bottom-color: var(--sharp);
     }
 
     .sk .deck img {
@@ -5946,14 +5960,36 @@
     // a CSS token of the page (themes), read when a canvas is drawn
     const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
     const THEME = document.documentElement.dataset.theme || 'dark';
-    // level and blur colours for the light and Cobalt themes (Dark and OLED keep the ones below): text on a light panel needs darker ones
+    // Level colours. The four levels run cool to warm: sharp teal, likely blue, soft amber, very soft rose; Unsure (an errored frame)
+    // is a dashed outline in neutral grey, never a sharpness colour. Not levels, off the spectrum: withheld (no edge, over noise) =
+    // slate grey stripes, wrong part = violet, no subject = dotted violet. VCOL_D is the set for the grey strip, the photos and the
+    // Dark, OLED and Cobalt panels (>= 3:1 on the strip #4a4c52 and on every dark panel); the Light panel needs darker ones
+    // (>= 4.5:1 on white, so a white word on a pill reads too). Contrast figures: docs/viewer/USER-GUIDE.md, Level colours.
     const VCOL_T = {
-      light: { sharp: '#1a7f37', likely: '#4d8a1c', unsure: '#8a6100', soft: '#cf222e', verysoft: '#8e1519', noedge: '#b35900', overnoise: '#6b7280', wrongpart: '#c2187a', nosubject: '#6f42c1', lost: '#626a74', nodata: '#8c959f' },
-      cobalt: { sharp: '#3ad900', likely: '#a5ff90', unsure: '#ffc600', soft: '#ff628c', verysoft: '#ff2d5f', noedge: '#ff9d00', overnoise: '#9fb4c7', wrongpart: '#ff6fb5', nosubject: '#c9a8ff', lost: '#8eabc6', nodata: '#6b8aa3' },
+      light: { sharp: '#0f7a6c', likely: '#1f6fb5', soft: '#a85d00', verysoft: '#c0233f', unsure: '#6b7280', noedge: '#5f6773', overnoise: '#5f6773', wrongpart: '#6f42c1', nosubject: '#6f42c1', lost: '#626a74', nodata: '#8c959f' },
     };
     const BCOL_T = { light: { none: '#0e7490', slight: '#4f46e5', visible: '#9333ea', heavy: '#c2410c' } };
-    const VCOL_D = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73', verysoft: '#b4231c' };
-    const VCOL = Object.assign({}, VCOL_D, VCOL_T[THEME]); // VCOL_D stays for drawing on photos (dark label boxes, box outlines)
+    const VCOL_D = { sharp: '#2fb9a6', likely: '#7fb6e8', soft: '#e8a33d', verysoft: '#f0738a', unsure: '#a3aab4', noedge: '#aab1bc', overnoise: '#aab1bc', wrongpart: '#b79cf0', nosubject: '#b79cf0', lost: '#8d8f96', nodata: '#6b6d73' };
+    const VCOL = Object.assign({}, VCOL_D, VCOL_T[THEME]); // VCOL_D stays for the grey strip and for drawing on photos (dark label boxes, box outlines)
+    const VINK = THEME === 'light' ? '#fff' : '#111';   // the word on a solid level colour (pill, chip)
+    const VSTR2 = THEME === 'light' ? '#4a515c' : '#959ca8';   // the second stripe of a withheld chip
+    // The look of a level as inline CSS, one place for every bar, swatch, tick and chip. strip: the colour for the grey strip
+    // (VCOL_D); else the theme's. Solid for the four levels, wrong part and lost; Unsure = dashes; withheld = diagonal stripes;
+    // no subject = dots.
+    function lvFill(k, strip) {
+      const c = (strip ? VCOL_D : VCOL)[k] || VCOL.nodata;
+      if (k === 'unsure') return `background:repeating-linear-gradient(90deg,${c} 0 6px,transparent 6px 10px)`;
+      if (k === 'noedge' || k === 'overnoise') return `background:repeating-linear-gradient(135deg,${c} 0 3px,${strip ? '#6e7580' : VSTR2} 3px 6px)`;
+      if (k === 'nosubject') return `background:repeating-linear-gradient(90deg,${c} 0 2px,transparent 2px 4px)`;
+      return `background:${c}`;
+    }
+    // the same for a chip or pill (rounded, with text): Unsure and no subject are outlines (dashed, dotted) in the text colour
+    function lvChip(k) {
+      const c = VCOL[k] || VCOL.nodata;
+      if (k === 'unsure' || k === 'nosubject') return `background:transparent;border:1.5px ${k === 'unsure' ? 'dashed' : 'dotted'} ${c};color:var(--text);padding:0 4.5px;margin:-1.5px 0`;
+      if (k === 'noedge' || k === 'overnoise') return `${lvFill(k)};color:${VINK}`;
+      return `background:${c};color:${VINK}`;
+    }
     // Plain words of the levels, one table for every pill, legend, filter, tip and label (the internal ids and the API keep the old names)
     const VNAME = { sharp: 'Sharp', likely: 'Probably sharp', soft: 'Soft', verysoft: 'Very soft', unsure: 'Not sure', noedge: 'Nothing to judge', overnoise: 'Too noisy to judge', wrongpart: 'Wrong part is sharp', nosubject: 'No subject found', lost: 'No target', nodata: 'No data' };
     // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
@@ -5968,7 +6004,7 @@
     };
     // the verdict pill: the level colour, the score as a percentage first (fixed width, so it does not jump when frames change), then the
     // plain level word. pc: the percentage text or ''. No number: the word alone, no blank slot. Blind mode passes no number.
-    const verdictPill = (l, pc, tip, px) => `<span class="chip vpill" style="background:${VCOL[l] || VCOL.nodata}"${tip ? ` title="${esc(tip)}"` : ''}>${lvIco(l, px)}${pc ? `<span class="pc">${esc(pc)}</span> · ` : ''}${esc(VNAME[l] || l)}</span>`;
+    const verdictPill = (l, pc, tip, px) => `<span class="chip vpill" style="${lvChip(l)}"${tip ? ` title="${esc(tip)}"` : ''}>${lvIco(l, px)}${pc ? `<span class="pc">${esc(pc)}</span> · ` : ''}${esc(VNAME[l] || l)}</span>`;
     // the same as plain text, for the labels drawn on the image
     const verdictText = (l, pc) => (pc ? pc + ' · ' : '') + (VNAME[l] || l);
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF level; a distinct colour scale
@@ -5984,15 +6020,9 @@
       if (!s) return { none: 'no subject to rate' };
       return s.blur ? { d: { ...s.blur, exp_s: fr.exp_s }, label: s.blur_zone || 'subject zone' } : { none: 'not rated' };
     }
-    const STRIP_ICON_MIN_W = 80;   // thumbnail width (px) below which the strip bars lose their icons
-    // Icons, white with a dark outline so they read on every bar colour. Focus: Canon's "Expand AF area" (a centre AF point
-    // with 4 small points above, below, left and right of it). Blur: a plain white disc with horizontal motion streaks
-    // trailing behind it, like the Blur Busters UFO test targets.
+    // Icon of the motion blur row: a plain white disc with horizontal motion streaks trailing behind it, like the Blur Busters
+    // UFO test targets, white with a dark outline so it reads on every colour.
     const ICON_ATTR = 'fill="#fff" stroke="#000" stroke-width=".6" paint-order="stroke" stroke-linejoin="round"';
-    const iconFocus = h => {
-      const r = [[6, 0.5], [6, 11.5], [0.5, 6], [11.5, 6]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" stroke-width="1.5"/>`).join('');
-      return `<svg class="ico" width="${h}" height="${h}" viewBox="-1 -1 15 15" ${ICON_ATTR}>${r}<rect x="3.75" y="3.75" width="6.5" height="6.5" stroke-width="1.5"/></svg>`;
-    };
     const iconBlur = h => {
       const ln = [[3.5, 3, 8], [6.5, 0, 8], [9.5, 3, 8]].map(([y, a, b]) => `<line x1="${a}" y1="${y}" x2="${b}" y2="${y}"`);
       const st = ln.map(l => `${l} stroke="#000" stroke-width="2.2" stroke-linecap="round"/>`).join('') + ln.map(l => `${l} stroke="#fff" stroke-width="1" stroke-linecap="round"/>`).join('');
@@ -7126,7 +7156,7 @@
       const col = sc && f.level ? VCOL_D[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const irow = sc ? sbBars(f, true) : '';
+      const irow = sc ? sbBars(f, false) : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const stv = isHero(f) ? SVGI('ic-star') : starOf(f), star = stv ? `<div class="star">${stv}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -8439,7 +8469,7 @@
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
-      return '<span id="legend">' + ['sharp', 'likely', 'soft', 'verysoft', 'unsure', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VNAME[k])}</i>`).join('') + '</span>';
+      return '<span id="legend">' + ['sharp', 'likely', 'soft', 'verysoft', 'unsure', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}"><s class="lsw" style="${lvFill(k)}"></s>${esc(VNAME[k])}</i>`).join('') + '</span>';
     }
     // the focus-distance source (meta.focus_mm fd_src) as text: 0x4058 is the lens's own focus report, not a Canon tag to read
     const FDSRC = { '0x4058': 'lens focus tag', 'bracket': 'focus bracket midpoint', 'bracket-inf': 'bracket open to infinity', 'olympus': 'lens focus info', 'none': 'no source' };
@@ -9024,7 +9054,7 @@
       el.classList.add('on');
       if (key === TKS.key) return;
       TKS.key = key;
-      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}${cmpOn() && f.file === CMP.file ? ' ab b' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
+      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}${cmpOn() && f.file === CMP.file ? ' ab b' : ''}" style="${sc && VCOL_D[f.level] ? lvFill(f.level, true) : 'background:#5c5e65'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
     }
     // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
     function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
@@ -9398,14 +9428,14 @@
     // colour; grey when there is no score, single-point AF a little brighter), right = motion blur (the level colour, grey
     // hatching when unrated or too few tiles). The values are in the tooltips. `icons`: draw the focus and blur icons on the bars.
     // Hidden scores: grey stubs for the focus bar only.
-    function sbBars(f, icons) {
+    function sbBars(f, strip) {
       const sc = scoresOn(), v = levelOf(f), bm = sc && bmOn() ? blurOf(f) : null;
-      const fcol = sc && (fin(f.fa_p) || fin(f.mg_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : (f.af_mode === 'single' || f.zone_box) ? '#55575d' : '#3a3b40';
-      const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
+      const lvl = sc && (fin(f.fa_p) || fin(f.mg_p) || v === 'noedge' || v === 'overnoise' || v === 'unsure') && VCOL[v] ? v : null;   // an errored frame (Unsure) has no p
+      const ffill = lvl ? lvFill(lvl, strip) : `background:${(f.af_mode === 'single' || f.zone_box) ? '#55575d' : '#3a3b40'}`;
       const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
       const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
-      const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
-      const bl = sc && bmOn() ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
+      const fb = `<div title="${esc(ftip)}"><i style="${ffill}"></i></div>`;
+      const bl = sc && bmOn() ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}</div>` : '';
       return `<div class="sb">${fb}${bl}</div>`;
     }
     function stripItemHTML(k) {
@@ -9419,7 +9449,7 @@
       const bm = sc && bmOn() ? blurOf(f) : null;
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' && !f.zone_box ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      return [so, `${sbBars(f, true)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);
@@ -9972,7 +10002,7 @@
       box.innerHTML = `<div class="rgb" style="left:${bl.toFixed(1)}px;top:${bt.toFixed(1)}px;width:${bw.toFixed(1)}px">` + fs.map((f, k) => {
         const rg = f.state === 'registered', pd = f.state === 'pending', h = !rg ? 5 : hi > lo ? 4 + 10 * ((f.x_rel || 0) - lo) / (hi - lo) : 9;
         return `<div data-k="${k}" class="${pd ? 'pd' : rg ? '' : 'un'}${f.file === fr.file ? ' cur' : ''}${f.ref ? ' ref' : ''}" data-tip="${esc(rgTip(f, d))}">` +
-          (rg ? `<i style="height:${h.toFixed(1)}px;background:${VCOL[f.level] || '#8d8f96'}"></i>` : '<i></i>') + '</div>';
+          (rg ? `<i style="height:${h.toFixed(1)}px;${VCOL[f.level] ? lvFill(f.level) : 'background:#8d8f96'}"></i>` : '<i></i>') + '</div>';
       }).join('') + '</div>';
       for (const b of box.querySelectorAll('.rgb > div')) b.onclick = () => {
         const f = fs[+b.dataset.k], k = S.view.findIndex(v => v.file === f.file);
@@ -11287,7 +11317,7 @@
       },
     };
     const LV_P_MERGED = [0.82, 0.45], LV_P_LIB = [0.8, 0.5];     // M, L (the cuts of /api/folder `levels` replace M, setLevels)
-    const LV_WCOL = [VCOL.sharp, VCOL.likely, VCOL.unsure, VCOL.soft, VCOL.wrongpart];
+    const LV_WCOL = [VCOL.sharp, VCOL.likely, VCOL.soft, VCOL.verysoft, VCOL.wrongpart];   // the word of a feature's scale: the four levels, then (a fifth word) violet
     const LV_NCOL = ['#8fd19e', '#c9d67a', '#e3c341', '#d9822b'];
     // the word alone, for a title attribute
     function lvWordText(set, k, v) { return lvWord(set, k, v).replace(/<[^>]*>/g, ''); }
@@ -11309,7 +11339,7 @@
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
     function lvTiles(n) {
       if (!fin(n)) return '';
-      return n <= 0 ? lvTag('no edge tile', VCOL.noedge) : n < 4 ? lvTag('few tiles', VCOL.unsure) : lvTag('enough tiles', VCOL.sharp);
+      return n <= 0 ? lvTag('no edge tile', VCOL.noedge) : n < 4 ? lvTag('few tiles', VCOL.soft) : lvTag('enough tiles', VCOL.sharp);
     }
     // the tile grids [x, y, es_c50, es_n50, tiles_c, tiles_n] (grid index = the tiles' first field)
     function lvGrids(d) {
@@ -11414,10 +11444,10 @@
       if (!Array.isArray(ge)) return '';
       const rows = LV_OPS.map((n, i) => {
         const m = gm?.[i], l = gl?.[i], u = ge[i], cap = fin(m) && fin(l) && m > l;
-        return `<tr title="${esc(n + ': measured in the flattest blocks ' + lvF(m, 1) + ', limit ' + (fin(l) ? lvF(l, 1) : 'none') + ', used ' + lvF(u, 1) + (cap ? '. Capped: the flat blocks hold more than the noise model allows (texture in them), so the limit is used.' : ''))}"><td>${n}</td><td class="r">${lvF(m, 1)}</td><td class="r">${fin(l) ? lvF(l, 1) : '–'}</td><td class="r"><b>${lvF(u, 1)}</b></td><td>${cap ? lvTag('capped', VCOL.unsure) : ''}</td></tr>`;
+        return `<tr title="${esc(n + ': measured in the flattest blocks ' + lvF(m, 1) + ', limit ' + (fin(l) ? lvF(l, 1) : 'none') + ', used ' + lvF(u, 1) + (cap ? '. Capped: the flat blocks hold more than the noise model allows (texture in them), so the limit is used.' : ''))}"><td>${n}</td><td class="r">${lvF(m, 1)}</td><td class="r">${fin(l) ? lvF(l, 1) : '–'}</td><td class="r"><b>${lvF(u, 1)}</b></td><td>${cap ? lvTag('capped', VCOL.soft) : ''}</td></tr>`;
       }).join('');
       const tg = nz.tex_grain, te = nz.tex_energy, tn = ['b2', 'b3', 'b0'];
-      const tex = Array.isArray(tg) && tg.every(fin) ? tn.map((n, i) => `${n} grain <b>${lvF(tg[i], 2)}</b> vs energy <b>${lvF(te?.[i], 2)}</b>${fin(te?.[i]) && te[i] <= tg[i] ? ' ' + lvTag('grain only', VCOL.unsure) : ''}`).join(' · ') : 'unavailable for this region';
+      const tex = Array.isArray(tg) && tg.every(fin) ? tn.map((n, i) => `${n} grain <b>${lvF(tg[i], 2)}</b> vs energy <b>${lvF(te?.[i], 2)}</b>${fin(te?.[i]) && te[i] <= tg[i] ? ' ' + lvTag('grain only', VCOL.soft) : ''}`).join(' · ') : 'unavailable for this region';
       return '<h4>Grain budget</h4>' +
         `<table><tr class="dim"><td></td><td class="r">measured</td><td class="r">limit</td><td class="r">used</td><td></td></tr>${rows}</table>` +
         `<div>hf_n <b>${lvF(f.hf_n, 2)}</b> (band energy ${lvF(f.band_energy, 1)}, grain used ${lvF(ge[1], 1)}) · hp_n <b>${lvF(f.hp_n, 2)}</b> (high-pass ${lvF(f.hp_energy, 1)}, grain used ${lvF(ge[0], 1)})</div>` +
@@ -11433,7 +11463,7 @@
     // frames: they set only the marker's place, never a score.
     const lvShort = w => w.replace(/ (outlines|fine detail|detail|texture)$/, '');
     const LV_RG = ['sharp', 'fair', 'soft'], LV_RB = ['crisp', 'fair', 'blurred'], LV_RN = ['clean', 'some grain', 'noisy'], LV_RD = ['strong', 'some', 'weak'];
-    const LV_TILEW = { dir: 1, cuts: [4, 1], words: ['enough', 'few', 'none'], cols: [VCOL.sharp, VCOL.unsure, VCOL.noedge] };
+    const LV_TILEW = { dir: 1, cuts: [4, 1], words: ['enough', 'few', 'none'], cols: [VCOL.sharp, VCOL.soft, VCOL.noedge] };
     // row: [feature, name, bad end, good end, scale (key in LV_WORDS[decode], "set:key", or an own scale), rough words, unit / jpeg-only]
     const LV_ROWS = [
       // [card id, title, its layer chips (id, label, hover), colour on the swatch and border, note when the card has no rows, rows]
@@ -11451,7 +11481,7 @@
         ['ob_med', 'Outline blur', 4, 0.6, 'ob_med', LV_RB, 'px'],
         ['ob_q25', 'Sharpest blur', 3, 0.5, 'ob_q25', LV_RB, 'px'],
         ['ob_q75', 'Blur, 75th %', 5, 0.8, null, LV_RB, 'px'],
-        ['ob_n', 'Blur points', 0, 44, { dir: 1, cuts: [22], words: ['enough', 'too few'], cols: [VCOL.sharp, VCOL.unsure] }]]],
+        ['ob_n', 'Blur points', 0, 44, { dir: 1, cuts: [22], words: ['enough', 'too few'], cols: [VCOL.sharp, VCOL.soft] }]]],
       ['defocus', 'Defocus', [['defocus', 'Defocus', 'Defocus map, display only']], '#1f9bd1', 'A map only: the library reports no defocus number', []],
       ['noise', 'Grain', [['grain', 'Grain', 'Noise map: expected grain at each grey level'], ['blocks', 'Blocks', 'The flat blocks that give the measured grain']], '#8b949e', '', [
         ['noise_sigma', 'Grain', 8, 1, 'noise', LV_RN],
@@ -11480,7 +11510,7 @@
       if (e) return Object.assign(e, { bad, good, rough: false });
       const dir = good > bad ? 1 : -1, cuts = [bad + (good - bad) * 2 / 3, bad + (good - bad) / 3];
       const words = rw || ['high', 'mid', 'low'];
-      return { dir, cuts, words, cols: [VCOL.sharp, VCOL.unsure, VCOL.soft], bad, good, rough: true };
+      return { dir, cuts, words, cols: [VCOL.sharp, VCOL.soft, VCOL.verysoft], bad, good, rough: true };
     }
     const lvT = (v, s) => Math.max(0, Math.min(1, (v - s.bad) / (s.good - s.bad)));
     function lvLevel(s, v) {
@@ -11537,12 +11567,12 @@
       else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); }
       else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
       else return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
-      const b = VNAME[lev] ? lev : p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'unsure';
-      const stops = [['unsure', 0, th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
-        .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
+      const b = VNAME[lev] ? lev : p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'soft';
+      // merged12 levels come from burst-relative and absolute rules, not p cuts: the bar is a smooth ramp, not banded at cuts
+      const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');
       return `<div class="lvv">${verdictPill(b, Math.round(100 * Math.max(0, Math.min(1, p))) + '%', 'Level and its score (score ' + lvF(p, 3) + ')')}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
-        `<div class="lvsub"><span>${esc(VNAME.unsure)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
+        `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
     // one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
@@ -11583,9 +11613,11 @@
       for (let i = 1; i < d.bands.length; i++) if (ln >= d.bands[i].lo) k = i;
       return k;
     }
+    let fwBadgeOn = false;   // a personal weight set is active (the badge itself hides in blind mode, h)
     function fwSetBadge(on) {
+      if (on !== undefined) fwBadgeOn = on;
       const b = $('#fw-badge');
-      if (b) b.hidden = !on;
+      if (b) b.hidden = !fwBadgeOn || !scoresOn();
     }
     function fwHead(d) {
       return d.bands.map((b, k) => `<th class="r${k === FW.cur ? ' cur' : ''}"><div>${k + 1}</div><div class="dim">${b.iso ? 'ISO ~' + Math.round(b.iso) : 'ISO –'}</div><div class="dim">σ ${lvF(b.sn_lo, 1)}–${lvF(b.sn_hi, 1)}</div></th>`).join('');
@@ -11609,7 +11641,7 @@
           d.preview.map(p => {
             const ch = p.level_old !== p.level_new;
             return `<tr class="fwr${p.file === fr?.file ? ' cur' : ''}" data-fwf="${esc(p.file)}" title="Go to ${esc(p.file)}: p ${lvF(p.p_old, 2)} → ${lvF(p.p_new, 2)}"><td class="dim">${p.band + 1}</td><td class="r">${lvF(p.iso, 0)}</td><td class="r dim">σ ${lvF(p.rb_sn, 1)}</td><td class="r">${lvF(p.p_old, 2)} → ${lvF(p.p_new, 2)}</td>` +
-              `<td><span class="chip" style="background:${VCOL[p.level_old]}">${esc(VNAME[p.level_old] || p.level_old)}</span>${ch ? ` → <span class="chip" style="background:${VCOL[p.level_new]}">${esc(VNAME[p.level_new] || p.level_new)}</span>` : ''}</td></tr>`;
+              `<td><span class="chip" style="${lvChip(p.level_old)}">${esc(VNAME[p.level_old] || p.level_old)}</span>${ch ? ` → <span class="chip" style="${lvChip(p.level_new)}">${esc(VNAME[p.level_new] || p.level_new)}</span>` : ''}</td></tr>`;
           }).join('') + '</table>';
       } else if (!scoresOn()) h += '<div class="dim">The preview shows levels: hidden while the levels are hidden (h).</div>';
       return h;
@@ -11768,14 +11800,14 @@
           : `<tr title="${esc(t.label)}"><td>${esc(t.name)}</td><td class="r">${t.imputed ? 'missing' : lvF(t.value, t.name === 'ob_q25' ? 2 : 3)}</td>` +
           `<td class="r dim">× ${lvF(t.coef, 2)}</td><td class="r">${lvF(t.term, 2)}</td><td>${t.imputed ? '' : W(t.name, t.value)}</td></tr>`).join('');
         const zt = sc.z_thresholds || {};
-        const level = sc.level, col = VCOL[level] || '#888';
+        const level = sc.level;
         h += lsh +
           `<table>${rows}<tr class="sum"><td>z</td><td></td><td></td><td class="r">${lvF(sc.z, 2)}</td><td></td></tr></table>` +
-          `<div><span class="chip" style="background:${col}">${lvIco(level)}${esc(VNAME[level] || level)}</span>library p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
+          `<div><span class="chip" style="${lvChip(level)}">${lvIco(level)}${esc(VNAME[level] || level)}</span>library p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
           `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)})</div>`;
         if (sc.provisional) h += `<div class="dim">Provisional coefficients: fitted on unrated frames against the AF-box level, not on your ratings yet.</div>`;
         if (sc.tex_fallback) h += `<div>No edge tile qualified, but the box holds texture above the grain: p is the texture score p<sub>tex</sub> = <b>${lvF(sc.p_tex, 3)}</b> (texture ratio ${lvF(sc.tx, 3)} ${W('tx', sc.tx)}), not the terms above.</div>`;
-        if (fin(sc.pass_es_c50)) h += `<div>Pass line (p ≥ ${lvF(sc.thresholds.likely, 1)}): es_c50 ≥ <b>${lvF(sc.pass_es_c50, 3)}</b> with the other terms as they are (now ${lvF(f.es_c50, 3)}${fin(f.es_c50) ? f.es_c50 >= sc.pass_es_c50 ? `: ${lvTag('above the line', VCOL.sharp)}` : `: ${lvTag(`short by ${lvF(sc.pass_es_c50 - f.es_c50, 3)}`, VCOL.soft)}` : ''}).</div>`;
+        if (fin(sc.pass_es_c50)) h += `<div>Pass line (p ≥ ${lvF(sc.thresholds.likely, 1)}): es_c50 ≥ <b>${lvF(sc.pass_es_c50, 3)}</b> with the other terms as they are (now ${lvF(f.es_c50, 3)}${fin(f.es_c50) ? f.es_c50 >= sc.pass_es_c50 ? `: ${lvTag('above the line', VCOL.sharp)}` : `: ${lvTag(`short by ${lvF(sc.pass_es_c50 - f.es_c50, 3)}`, VCOL.verysoft)}` : ''}).</div>`;
         const w = sc.wrongpart_rule;
         if (w) {
           const hit = fin(w.ob_med) && w.ob_n >= w.ob_min_n && w.ob_med >= w.ob_soft;
@@ -11802,7 +11834,7 @@
       h += '<h4>Noise</h4>' +
         `<div>σ <b>${lvF(nz.noise_sigma, 2)}</b> ${W('noise', nz.noise_sigma)} (median of the ${nz.n_used} flattest blocks / 0.62) · grain reference ${lvF(nz.noise_ref, 2)}</div>`;
       h += '<h4>Outline blur</h4>' +
-        `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px${fin(f.ob_q25) ? ' ' + W('ob_q25', f.ob_q25) : ''}, median ${lvF(f.ob_med, 2)} px${fin(f.ob_med) ? ' ' + W('ob_med', f.ob_med) : ''} (${f.ob_n} points ${fin(f.ob_n) ? f.ob_n >= 22 ? lvTag('enough points', VCOL.sharp) : lvTag('too few points', VCOL.unsure) : ''})</div>`;
+        `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px${fin(f.ob_q25) ? ' ' + W('ob_q25', f.ob_q25) : ''}, median ${lvF(f.ob_med, 2)} px${fin(f.ob_med) ? ' ' + W('ob_med', f.ob_med) : ''} (${f.ob_n} points ${fin(f.ob_n) ? f.ob_n >= 22 ? lvTag('enough points', VCOL.sharp) : lvTag('too few points', VCOL.soft) : ''})</div>`;
       h += lvFeatures(d, ws) + lvGrainBudget(d);
       const lg = [];
       if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}${LV.off < 0 ? ' · all grids: mean, fainter with fewer grids · clear: gated everywhere' : ' · dashed ✕: gated (too few candidates)'}${LV.data?.subject && S.occ.on ? ' · red hatching: rejected' : ''}`);
@@ -13562,7 +13594,7 @@
       toast(on ? 'Rating tools on: grade keys 1–7, Delete and Shift+click rate the frame' : 'Rating tools off: the rating buttons and keys are hidden (your ratings are kept)');
     }
     function toggleScores() {
-      S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores); tbSync();
+      S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores); fwSetBadge(); tbSync();
       if (!S.blind) store.set('scores', S.showScores);
       if (syncFilter() || xfActive()) { buildView(S.view[S.sel]?.file); return xfRender(); }   // a Level pick stays, ignored while hidden
       refresh(); xfRender();
@@ -13941,7 +13973,7 @@
       if (pk || rj) rows.push(['Marks', [pk ? pk + ' picked' : '', rj ? rj + ' rejected' : ''].filter(Boolean).join(' · ')]);
       rows.push(['Hero', esc(f.file)]);
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
-        `<div class="deck">${n > 1 ? '<i></i><i></i>' : ''}<div class="im${sc && f.level === 'sharp' ? ' sharp' : ''}">` +
+        `<div class="deck">${n > 1 ? '<i></i><i></i>' : ''}<div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
