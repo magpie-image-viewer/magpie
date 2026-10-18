@@ -8624,7 +8624,7 @@
       const nb = S.bursts.size;
       $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
       fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
-      fr && scoresOn() && VSHORT[fr.level] ? `<span>focus ${verdictPill(fr.level, lvPct(fr.level, fr), 'Focus level and its score', 10)}</span>` : '',
+      fr && scoresOn() && VSHORT[fr.level] ? `<span>focus ${verdictPill(fr.level, lvPct(fr.level, fr), 'Focus level and its chance of Sharp level', 10)}</span>` : '',
       `<span title="Rating and subject source (M, S)">${esc(ratingName(fr))}</span>`,
       asHud() ? `<span style="color:var(--hint)" title="AutoSubject is selecting a subject in each burst">${asHud()}</span>` : '',
       fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
@@ -11310,7 +11310,7 @@
     function lvPill(p, t, lv) {
       if (!fin(p)) return '';
       const b = VNAME[lv] ? lv : p >= t[0] ? 'sharp' : p >= t[1] ? 'likely' : 'unsure';   // lv: the server's level (merged12: from u_hat, not from p)
-      return verdictPill(b, scoresOn() ? Math.round(100 * Math.max(0, Math.min(1, p))) + '%' : '', 'Level and its score (score ' + p.toFixed(3) + ')');
+      return verdictPill(b, scoresOn() ? Math.round(100 * Math.max(0, Math.min(1, p))) + '%' : '', 'Level and its chance of Sharp level (' + p.toFixed(3) + ')');
     }
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
     function lvTiles(n) {
@@ -11551,7 +11551,7 @@
       const b = VNAME[lev] ? lev : p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'soft';
       // merged12 levels come from burst-relative and absolute rules, not p cuts: the bar is a smooth ramp, not banded at cuts
       const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');
-      return `<div class="lvv">${verdictPill(b, Math.round(100 * Math.max(0, Math.min(1, p))) + '%', 'Level and its score (score ' + lvF(p, 3) + ')')}</div>` +
+      return `<div class="lvv">${verdictPill(b, Math.round(100 * Math.max(0, Math.min(1, p))) + '%', 'Level and its chance of Sharp level (' + lvF(p, 3) + ')')}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
         `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
@@ -12843,7 +12843,7 @@
       const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
       const mo = !bmOn() ? '' : !b ? '≋ –' : b.weak ? '≋ ?'
         : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
-      return `<div>${verdictPill(v, lvPct(v, fr), 'Focus level and its score')}</div>` +
+      return `<div>${verdictPill(v, lvPct(v, fr), 'Focus level and its chance of Sharp level')}</div>` +
         `<div>${mo}${mo ? ' · ' : ''}<span class="ps">${esc(how)}</span></div>`;
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); toast('Filmstrip: ' + (stripOn() ? 'on' : 'off') + '. W switches it.'); }
