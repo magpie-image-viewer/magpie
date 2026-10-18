@@ -411,7 +411,7 @@ Three experimental readers, all behind the Pan Diff overlay switch (off by defau
 | Burst Normalisation | Always on. | – |
 | Box Behaviour, Focus Distance | Always on. | – |
 | Burst Ranking | Always on; follows the active rating mode and source. | A frame with no RAW reading is not ranked. |
-| Stack Map *(proposed)* | Automatic on a frame with no AF data: the Focus Map opens by itself and shows it. The Focus map button or G switches it off (then it stays off for no-AF frames until switched on again). The chunk of every Focus Map scales with the image width (512 px at 8192 px). | One shot in the burst, or AF data present: the plain Focus Map. |
+| Stack Map *(proposed)* | On a frame with no AF data the Focus map button or G shows it (it never opens by itself). The chunk of every Focus Map scales with the image width (512 px at 8192 px). | One shot in the burst, or AF data present: the plain Focus Map. |
 | Focus Map | Focus map button or G; computed on demand. | Without the library: the `numpy` fallback with the `fa2` box p (slower, another scale). |
 | Defocus Map *(proposed)* | Computed when the Defocus Cue runs. Needs sharplib with `sharp_defocus_version()` 2. | `field/defocus.defocus_map()` returns None; no Defocus Cue. |
 | Band Detail *(proposed)* | *Band detail* layer button of the library view (off by default, kept in the browser); computed on demand from the crop the library view already holds, nothing cached. Clicking hf_n or hp_n in Features turns it on. | The layer stays clear; no map without a measured grain. |

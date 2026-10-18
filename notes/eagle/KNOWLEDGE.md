@@ -1477,6 +1477,9 @@ u_geo (fitted from picks + anchors + sweep geometry) is **human**-derived.
 - p = sigmoid(k (log2 3 - u_hat)) disagrees with the level (M6: 9654/57 p 0.68-0.71 at likely/soft). p_lvl =
   sigmoid(k min(d1 - du, log2 hypot(L1, airy) - u_hat)) gives 0.08-0.09 there and 0.58-0.65 on the sharp frames.
 - Burst terms (GD + BL) swing the stack-crop logit by a median of 2.15 (p90 6.4, max 14.7).
+- Recheck 2026-10-18 (owner viewer, shipped merged12, option B, stack 9640-9672, airy 1.22 px): levels 55/56 sharp, 54 likely,
+  57 soft, 53/58 very soft match the owner's words; p (P(D < 3 px)) is 0.97-1.00 on all of them. A du floor on hypot(2^u_hat,
+  airy) turns 53-57 sharp (4 frames vs the owner's 2): rejected, same failure as merged12c. Fix p (p_lvl), not du.
 
 ## 5aj. Empty Target: the no-detail rule (eagle 2026-10-18; `notes/eagle/2026-10-18-no-detail-rule.md`, proto `2026-10-18-no-detail-rule.py`)
 
