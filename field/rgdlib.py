@@ -113,7 +113,7 @@ def _load():
 
 def _bind_bl(lib):
     """probe sharp_raw_mosaic_band_ladder (a newer export than the other two); a library without it, or with a struct of
-    another size, leaves band_ladder_ok False and Band Ladder on its numpy path (field/bandladder.py)"""
+    another size, leaves band_ladder_ok False and Burst Octaves on its numpy path (field/bandladder.py)"""
     global _bl_ok
     _bl_ok = False
     if not hasattr(lib, 'sharp_raw_mosaic_band_ladder'):
@@ -139,7 +139,7 @@ def band_ladder_ok():
 
 
 def band_ladder(win, ph, origin, black):
-    """Band Ladder zone features of a uint16 Bayer mosaic window through sharp_raw_mosaic_band_ladder (the top-left 544 x 544
+    """Burst Octaves zone features of a uint16 Bayer mosaic window through sharp_raw_mosaic_band_ladder (the top-left 544 x 544
     sensor px are read). win, ph, origin, black as green_detail. Returns dict(E (5 floats), mloc, m) as field/bandladder.py
     window_features, or None when the window is under 544 px a side; raises ImgError on a bad call or a missing export"""
     lib = _load()

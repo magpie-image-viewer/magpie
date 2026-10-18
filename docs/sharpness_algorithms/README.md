@@ -2,7 +2,7 @@
 
 One page per algorithm that goes into, or sits beside, the Magpie sharpness score. Every page says what the algorithm measures, where it enters the score, and where it works or fails by ISO band and by content type, with the numbers behind each claim. The algorithm map ([../viewer/ALGORITHMS.md](../viewer/ALGORITHMS.md)) says what each algorithm is and what feeds into what; these pages say how well each one agrees with the owner's judgement. Where the two disagree on a number, the code and these pages follow the measurements and the map is the one to fix.
 
-The summary tables below and the pages of Band Ladder, Green Detail, Edge Steepness, Tile Steepness, Noise Ceiling and RAW Noise were recomputed on 2026-10-18; the pages of Detail Contrast, RAW Edge Width, RAW Detail and the Fusion Score still carry the 2026-10-17 pilot tables and say so at the top. The recomputed numbers were made with `analysis-scripts/pairval/validate.py` from the owner's pair picks as they stand that day (2453 decided pairs in 132 bursts), with the runtime functions of `merged12b` (the `rb_sn` rows are the box noise of that model; `merged12n` feeds the model the reference-exposure noise `sn_ref` instead, whose own rows are on [raw-noise-term.md](raw-noise-term.md): all sets 55.2 %, and the paired difference of the Fusion Score on the crop against `merged12b` is -0.6 [-1.6, +0.2] points over all sets). In the recomputed tables nothing is carried over from earlier ones.
+The summary tables below and the pages of Burst Octaves, Green Detail, Edge Steepness, Tile Steepness, Noise Ceiling and RAW Noise were recomputed on 2026-10-18; the pages of Detail Contrast, RAW Edge Width, RAW Detail and the Fusion Score still carry the 2026-10-17 pilot tables and say so at the top. The recomputed numbers were made with `analysis-scripts/pairval/validate.py` from the owner's pair picks as they stand that day (2453 decided pairs in 132 bursts), with the runtime functions of `merged12b` (the `rb_sn` rows are the box noise of that model; `merged12n` feeds the model the reference-exposure noise `sn_ref` instead, whose own rows are on [raw-noise-term.md](raw-noise-term.md): all sets 55.2 %, and the paired difference of the Fusion Score on the crop against `merged12b` is -0.6 [-1.6, +0.2] points over all sets). In the recomputed tables nothing is carried over from earlier ones.
 
 ## Ground truth and protocol
 
@@ -18,12 +18,12 @@ The sets, the read rules and the exclusions are on [pair-ratings.md](pair-rating
 
 | Set | Content | Decided pairs / bursts | ISO | Bias to know |
 |---|---|---|---|---|
-| H | high-ISO focus stacks | 1108 / 21 | 6400 to 51200 | Band Ladder's weight and tile size were chosen partly on H, so H is not clean for Band Ladder |
-| C | card focus stacks (classic flow and the 6-answer gap mode) | 323 / 38 | 100 to 25600 | the gap-mode pairs were chosen by Band Ladder, so they are biased toward it |
+| H | high-ISO focus stacks | 1108 / 21 | 6400 to 51200 | Burst Octaves's weight and tile size were chosen partly on H, so H is not clean for Burst Octaves |
+| C | card focus stacks (classic flow and the 6-answer gap mode) | 323 / 38 | 100 to 25600 | the gap-mode pairs were chosen by Burst Octaves, so they are biased toward it |
 | P | AF-pulse field bursts, gap mode | 47 / 9 | 400 to 6400 | small; owner exclusions applied |
 | V1 | validation windows of 12 frames (2026-10-18, earlier flow) | 10 / 2 | | very small |
 | V2 | validation windows of 8 frames (2026-10-18, mode `gapval2`) | 62 / 18 | | small |
-| R | field pairs from the 2026-10 picks | 903 / 44 | 400 to 12800 | Green Detail's and Band Ladder's weights were fitted on these picks, so the Fusion Score is in-sample on R |
+| R | field pairs from the 2026-10 picks | 903 / 44 | 400 to 12800 | Green Detail's and Burst Octaves's weights were fitted on these picks, so the Fusion Score is in-sample on R |
 
 ## ISO bands
 
@@ -75,7 +75,7 @@ Agreement %, higher score read as sharper. Column heads are sets; the last row g
 
 ## What the numbers say in one paragraph
 
-No single reading is best everywhere. Band Ladder is the best single reading on the static focus stacks and at high ISO (H 93.7 %, C 94.7 %, 86.2 % at 6400 and above) and the weakest of the burst readings on field bursts (R 62.9 %, V2 54.8 %). The box-based readings (Detail Contrast, tile steepness, edge steepness, RAW Edge Width) are good on card stacks (C 90 to 92 %) and at modest ISO (74 to 79 % below 5000), and fall toward chance on the noisy stacks (51 to 66 % at 6400 and above). `lum_r2post` is at chance at high ISO (51.3 %). Green Detail is the steadiest reading across the ISO bands (73.8 to 78.1 %). The Fusion Score, which combines them, is at 83.9 % over all sets and 70.0 % on the field bursts of set R, where every single reading is between 59 and 72 %. Field bursts are the unsolved regime. The Fusion Score's figures are in-sample (see the protocol). The pilot and its numbers are in [fusion-score.md](fusion-score.md).
+No single reading is best everywhere. Burst Octaves is the best single reading on the static focus stacks and at high ISO (H 93.7 %, C 94.7 %, 86.2 % at 6400 and above) and the weakest of the burst readings on field bursts (R 62.9 %, V2 54.8 %). The box-based readings (Detail Contrast, tile steepness, edge steepness, RAW Edge Width) are good on card stacks (C 90 to 92 %) and at modest ISO (74 to 79 % below 5000), and fall toward chance on the noisy stacks (51 to 66 % at 6400 and above). `lum_r2post` is at chance at high ISO (51.3 %). Green Detail is the steadiest reading across the ISO bands (73.8 to 78.1 %). The Fusion Score, which combines them, is at 83.9 % over all sets and 70.0 % on the field bursts of set R, where every single reading is between 59 and 72 %. Field bursts are the unsolved regime. The Fusion Score's figures are in-sample (see the protocol). The pilot and its numbers are in [fusion-score.md](fusion-score.md).
 
 ## Pages
 
@@ -91,7 +91,7 @@ No single reading is best everywhere. Band Ladder is the best single reading on 
 | [noise-ceiling.md](noise-ceiling.md) | Noise Ceiling | `noise_max` |
 | [empty-target.md](empty-target.md) | Empty Target | `tg_state`, `tg_l`, `tg_u`, `raw_td` |
 | [green-detail.md](green-detail.md) | Green Detail, Burst Registration | `gd_z`, `x_rel` |
-| [band-ladder.md](band-ladder.md) | Band Ladder | `bl_rel`, `bl_term` |
+| [band-ladder.md](band-ladder.md) | Burst Octaves | `bl_rel`, `bl_term` |
 | [absolute-focus-subject.md](absolute-focus-subject.md) | Absolute Focus (subject stage) | `focus_abs` |
 | [diffraction-correction.md](diffraction-correction.md) | Diffraction Correction | `diff*` columns |
 | [blur-meter.md](blur-meter.md) | Blur Meter | `blurmeter` |

@@ -4,12 +4,12 @@
 Pair Rating shows a registered 480 px crop of every frame of a burst (field/pairs.py: the burst's crop and each frame's
 registration shift). score_burst reads each frame of the burst there with the runtime's own functions, no
 reimplementation: track.measure on the pair crop as a user box (the Fusion Score's inputs and the library box p), track.measure on the frame's AF
-box (the Fusion Score of the box alone), regdetail.region_gd on the crop (Green Detail and the Band Ladder octave features; the
-Band Ladder is burst-relative, bandladder.burst_scores). The merged12 Fusion Score depends on the burst (its burst-centred term), so
-logit_crop is merged.burst_explain over the crops of the registered frames of the burst with their Green Detail and Band Ladder
+box (the Fusion Score of the box alone), regdetail.region_gd on the crop (Green Detail and the Burst Octaves octave features; the
+Burst Octaves is burst-relative, bandladder.burst_scores). The merged12 Fusion Score depends on the burst (its burst-centred term), so
+logit_crop is merged.burst_explain over the crops of the registered frames of the burst with their Green Detail and Burst Octaves
 readings, the Fusion Score the viewer shows for a frame in its burst; logit_base is the same crop scored alone (a burst of one:
 C = 0); logit_af is the AF box scored alone. A frame with no edge tile or high noise is still scored (merged12 caps its level, it
-does not withhold it), so a soft frame is not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Band Ladder score, and records
+does not withhold it), so a soft frame is not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Burst Octaves score, and records
 the crop's Fusion logit beside it. bl_rel is burst-relative: bandladder.burst_scores over every registered frame of the burst
 with a reading (not only the frames the user answers), against the median of those frames and their pooled noise line, as the
 runtime's burst ranking does. The validator (analysis-scripts/pairval/validate.py) reads every column against the user's picks.
@@ -49,7 +49,7 @@ KEYS = (
     'bl_rel',
 )  # the per-frame columns: the Fusion logit and p on the pair crop, on the AF box, then the Fusion
 # inputs and the other algorithms' readings on the pair crop: fa_p (Detail Contrast, the library's box p), fa_tile75, es_n50
-# (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), gd_z (Green Detail), bl_rel (Band Ladder, burst-relative)
+# (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), gd_z (Green Detail), bl_rel (Burst Octaves, burst-relative)
 
 
 def version():
@@ -132,7 +132,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
     feats = [None] * n  # per frame the merged12 inputs measured on the crop (None: no reading there)
     bl = [
         None
-    ] * n  # per frame the Band Ladder tile octave features (E per tile, mloc, m per tile) and the frame's noise line
+    ] * n  # per frame the Burst Octaves tile octave features (E per tile, mloc, m per tile) and the frame's noise line
     if noise is None:  # as pairs.prepare: the frame's own line, the burst's median one where a frame has none
         say('noise lines')
         own = []
@@ -197,7 +197,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 tg_l=tl,
                 tg_u=tu,
             )
-        try:  # Green Detail and the Band Ladder features on the same crop
+        try:  # Green Detail and the Burst Octaves features on the same crop
             inf = rawcrop.info(p)
             ab = noise[k]
             if ab is None:
@@ -211,7 +211,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
         except Exception:
             pass
     have = [k for k in range(n) if bl[k] is not None]
-    if have:  # Band Ladder is burst-relative: the octave readings of the frames, the burst's pooled noise line
+    if have:  # Burst Octaves is burst-relative: the octave readings of the frames, the burst's pooled noise line
         ab = bandladder.pool_noise(
             np.array([bl[k][3][0] for k in have], float), np.array([bl[k][3][1] for k in have], float)
         )
@@ -231,7 +231,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
 
 def _fusion_terms(out, ok, feats):
     """the Fusion Score of the crops as the viewer scores a burst (merged.burst_explain): the burst's registered frames with a
-    reading on the crop, each with its Green Detail (gd_z) and Band Ladder (bl_rel) reading, one burst, so the burst-centred term and
+    reading on the crop, each with its Green Detail (gd_z) and Burst Octaves (bl_rel) reading, one burst, so the burst-centred term and
     the level see the whole burst. logit_crop and p_crop are the in-burst score, logit_base the crop alone (merged.explain: C = 0). A
     frame with no reading on the crop stays None. out: the per-frame dicts, changed in place; ok: registered flags; feats: the
     per-frame merged inputs measured on the crop or None"""

@@ -16,7 +16,7 @@ The box's grey (RAW Box with Box Shrink) and the Frame Noise model. Column `rb_s
 
 ## Where it enters the score
 
-Three ways ([fusion-score.md](fusion-score.md), `field/merged.py:220-256`, `merged.py:417-422`). As the direct noise term of stage B: `u_hat = 1.4117 + 0.4569 Ln - ...` (`STAGE_B`), a blur estimate that rises with noise. As the interaction coordinate of the burst-centred terms: `z_fa_p x Ln`, `z_fa_tile75 x Ln`, `z_x_E x Ln`, `bl x Ln` and `les x Ln` (the `Lx_` terms of `PHI`), so each input's weight is `w + w' * Ln` and the model moves its trust between readings as the noise rises (Green Detail has no such term). And through `SN_MAX` 13.11 (`sn_ref`; 23.23 in `rb_sn` before `merged12n`), above which a frame is capped at *likely* ([noise-ceiling.md](noise-ceiling.md)). The old gate of the Band Ladder term (`Ln` 0.60 to 0.85) is legacy and no longer read.
+Three ways ([fusion-score.md](fusion-score.md), `field/merged.py:220-256`, `merged.py:417-422`). As the direct noise term of stage B: `u_hat = 1.4117 + 0.4569 Ln - ...` (`STAGE_B`), a blur estimate that rises with noise. As the interaction coordinate of the burst-centred terms: `z_fa_p x Ln`, `z_fa_tile75 x Ln`, `z_x_E x Ln`, `bl x Ln` and `les x Ln` (the `Lx_` terms of `PHI`), so each input's weight is `w + w' * Ln` and the model moves its trust between readings as the noise rises (Green Detail has no such term). And through `SN_MAX` 13.11 (`sn_ref`; 23.23 in `rb_sn` before `merged12n`), above which a frame is capped at *likely* ([noise-ceiling.md](noise-ceiling.md)). The old gate of the Burst Octaves term (`Ln` 0.60 to 0.85) is legacy and no longer read.
 
 ## Strengths and weaknesses
 

@@ -2,7 +2,7 @@
 """Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
 its weight at the frame's noise, its contribution to the Fusion Score's logit, its state and the image area it evaluates
 (display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Edge Width, Edge
-Steepness, RAW Noise, Green Detail, Band Ladder), the rules that
+Steepness, RAW Noise, Green Detail, Burst Octaves), the rules that
 cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored and ranked) and the
 display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels).
 
@@ -21,7 +21,7 @@ import math
 from field import bandladder, cppmodel, libview, merged, rawcrop, rawfeat, rawgate, regdetail
 
 EDGE_ZONE_MARGIN = 16  # sensor px the RAW Edge Width zone lies inside the RAW window (rawedge.ZONE_MARGIN half px)
-ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Band Ladder zone side (288)
+ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Burst Octaves zone side (288)
 LAYER_OF = dict(
     tiles='tiles',
     edges='edges',
@@ -137,7 +137,7 @@ def regions(box, geom):
 
 
 def green_areas(reg, geom):
-    """(Green Detail crop area, Band Ladder zone area) of a frame's registration entry (reg: dict(x0, y0), the registered crop's
+    """(Green Detail crop area, Burst Octaves zone area) of a frame's registration entry (reg: dict(x0, y0), the registered crop's
     sensor origin, or None). The crop is regdetail.CROP sensor px square (the decode adds regdetail.MARGIN px around it for the
     filters, cut after filtering); the zone is its middle ZONE_PX px. Both in image px, clipped; None without a registration"""
     crop, img = geom.get('crop'), geom.get('img')
@@ -151,7 +151,7 @@ def green_areas(reg, geom):
 
 def inputs(fr, row, rawf):
     """the merged model's inputs of a frame (rawgate.merged_inputs reads them as the scoring does) -> (features dict, raw_box bool,
-    the merged row); the features carry fa_p, fa_tile75, sn_ref, es_n50, x_E, gd_z (Green Detail), bl_rel (Band Ladder) and airy.
+    the merged row); the features carry fa_p, fa_tile75, sn_ref, es_n50, x_E, gd_z (Green Detail), bl_rel (Burst Octaves) and airy.
     fr: the scored frame row (its mg_gd and bl_rel are the registration's), row: the stored analysis row, rawf: rawgate.stored() /
     libview.raw_for_view() or None (its RAW Box columns rb are read)"""
     r = {**fr, **row}
@@ -470,7 +470,7 @@ def build(
             why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
         )
     rows.append(nrow)
-    # the burst terms (Green Detail, Band Ladder): the frame's registration readings against its burst, centred in the score
+    # the burst terms (Green Detail, Burst Octaves): the frame's registration readings against its burst, centred in the score
     ga, ba = (None, None) if burst_why else green_areas(reg, geom)
     no_score = ex is None or (zone is None and _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None)
     base_why = None
@@ -503,7 +503,7 @@ def build(
         gd['why'] = ''
     rows.append(gd)
     bl = _term_row(
-        'bandladder', 'Band Ladder', ('bl',), ex, L, ba, blind, base_why, 'no Band Ladder reading for this frame'
+        'bandladder', 'Burst Octaves', ('bl',), ex, L, ba, blind, base_why, 'no Burst Octaves reading for this frame'
     )
     if ga:
         bl['area_crop'] = ga

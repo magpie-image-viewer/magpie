@@ -68,4 +68,4 @@ Owner pair picks; protocol and sets in [README.md](README.md). Rows are the pair
 
 ## Open questions and history
 
-Open: whether the model, fitted before the pair ratings existed, would do better refitted on pairs with an ISO term; the refit pilot gives it a weight of -0.18 on its standardised input once Band Ladder and the other terms are in, so it adds little beyond them. History: `lib3g16f` is the current model version. Source: [../../notes/2026-10-10-fusion-calibration-spike.md](../../notes/2026-10-10-fusion-calibration-spike.md).
+Open: whether the model, fitted before the pair ratings existed, would do better refitted on pairs with an ISO term; the refit pilot gives it a weight of -0.18 on its standardised input once Burst Octaves and the other terms are in, so it adds little beyond them. History: `lib3g16f` is the current model version. Source: [../../notes/2026-10-10-fusion-calibration-spike.md](../../notes/2026-10-10-fusion-calibration-spike.md).

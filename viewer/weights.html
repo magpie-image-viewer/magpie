@@ -698,7 +698,7 @@
       });
       const g = fr.rgd;
       if (g && g.state === 'registered') mk('Registered Green Detail', `x_rel ${fx(g.x_rel, 2)}`, '', '', fx(g.w, 2), fx(g.shift), fx(g.shift), RGD_TIP + (g.ref ? ' This frame is the burst reference.' : '') + (g.gd_z == null ? ' No Green Detail reading for this frame.' : ' Green Detail ' + fx(g.gd_z, 2) + '.'));
-      if (g && g.state === 'registered' && g.bl_rel != null) mk('Band Ladder', `bl_rel ${fx(g.bl_rel, 2)}`, '', '', fx(g.bl_w, 2), fx(g.bl_shift), fx(g.bl_shift), 'Band Ladder: burst-relative blur reading for high ISO, term ' + fx(g.bl_term, 2) + ' x weight (0 until a fit supports it).');
+      if (g && g.state === 'registered' && g.bl_rel != null) mk('Burst Octaves', `bl_rel ${fx(g.bl_rel, 2)}`, '', '', fx(g.bl_w, 2), fx(g.bl_shift), fx(g.bl_shift), 'Burst Octaves: burst-relative blur reading for high ISO, term ' + fx(g.bl_term, 2) + ' x weight (0 until a fit supports it).');
       else if (g) mk('Registered Green Detail', '', '', '', '', '0', '0', RGD_TIP);
       rows.push(`<tr class="tot"><td>Logit</td><td></td><td></td><td></td><td></td><td>${fx(ft.logit)}</td><td>${fx(pv.logit)}</td><td class="${cl(pv.logit - ft.logit)}">${sgn(pv.logit - ft.logit)}</td></tr>`);
       rows.push(`<tr class="tot"><td>P(sharp)</td><td></td><td></td><td></td><td></td><td>${fx(ft.p)}</td><td>${fx(pv.p)}</td><td class="${cl(pv.p - ft.p)}">${sgn(pv.p - ft.p)}</td></tr>`);

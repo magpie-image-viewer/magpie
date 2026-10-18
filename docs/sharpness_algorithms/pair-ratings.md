@@ -10,12 +10,12 @@ The Pair Rating page shows two frames of a burst (or stack) at the same crop and
 
 | Set | Content | Decided pairs / bursts | ISO | Notes |
 |---|---|---|---|---|
-| H | high-ISO focus stacks (2026-10-14) | 1108 / 21 | 6400 to 51200 | the Band Ladder weight and tile size were chosen partly on H |
-| C | card stacks, classic flow and 6-answer gap mode | 323 / 38 | 100 to 25600 | the gap-mode pairs were chosen by Band Ladder: biased toward it |
+| H | high-ISO focus stacks (2026-10-14) | 1108 / 21 | 6400 to 51200 | the Burst Octaves weight and tile size were chosen partly on H |
+| C | card stacks, classic flow and 6-answer gap mode | 323 / 38 | 100 to 25600 | the gap-mode pairs were chosen by Burst Octaves: biased toward it |
 | P | AF-pulse field bursts, gap mode | 47 / 9 | 400 to 6400 | owner exclusions applied |
 | V1 | validation windows of 12 frames (2026-10-18) | 10 / 2 | | very small |
 | V2 | validation windows of 8 frames, mode `gapval2` (2026-10-18) | 62 / 18 | | small; 15 repeated pairs: 7 the same, 2 flipped, 6 cannot-tell |
-| R | field pairs from the 2026-10 picks | 903 / 44 | 400 to 12800 | Green Detail and Band Ladder weights fitted on these picks; owner exclusions applied |
+| R | field pairs from the 2026-10 picks | 903 / 44 | 400 to 12800 | Green Detail and Burst Octaves weights fitted on these picks; owner exclusions applied |
 | N | near-miss absolute grades (not pairs) | 200 frames / 13 bursts | | human grades, not pairs |
 
 Recomputed on 2026-10-18 from the picks as they stand that day: 2453 decided pairs in 132 bursts (picks copies in the scratch area, never the live ratings file). The earlier tables split C into C-full, C-range and C-sharp and P into range and sharp; the validator now reports each of C and P as one set.

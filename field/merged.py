@@ -8,13 +8,13 @@ Inputs of the measured region (the AF box, the zone or the user's box or mask; e
                                MAIN constants (clip +-6, a missing value at its median); these three come from the one box
   Ln                           clip(log2(sn_ref / s0), lo, hi): the reference-exposure noise of the frame (Frame Noise at a fixed exposure)
   xrel                         ln(max(gd_z, 0) + 0.1): Registered Green Detail (burst registration, field/regdetail.py), unclipped
-  bl                           bl_rel / 5: the Band Ladder score of the burst (field/bandladder.py, Region-Balanced), unclipped, ungated
+  bl                           bl_rel / 5: the Burst Octaves score of the burst (field/bandladder.py, Region-Balanced), unclipped, ungated
   les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50)
 RAW Detail (lum_r2post, lum_z2_log10) has no weight in the score any more (2026-10-18 lum study: no variant earns a place); the
 readings are still stored by the RAW step.
 
 Stage A, burst-centred term: C = sum_j w_j (phi_j(f) - median over the burst of phi_j) over the 11 terms PHI (the three z, the
-three z x Ln, xrel, bl, bl x Ln, les, les x Ln). A missing xrel, bl or les (no registration, no Band Ladder, no es) gives that
+three z x Ln, xrel, bl, bl x Ln, les, les x Ln). A missing xrel, bl or les (no registration, no Burst Octaves, no es) gives that
 term 0; the median is over the frames with a reading; a burst of one frame has C = 0. The Edges terms always give a C, so a
 frame whose burst is not registered still has one: it is the Fusion Score's own burst-centred part.
 Stage B, blur: u_hat = [1, Ln, C, med z_fa_p, med z_fa_tile75, med z_x_E, med les] . STAGE_B, log2 of the blur disc in sensor px,
@@ -189,7 +189,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged12n'  # merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged12n'  # merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -281,7 +281,7 @@ J5 = dict(
 # the band's Edges group scaled by 2^-b and its Detail group by 2^+b. The shipped model is not changed
 GROUP = dict(
     fa_p='edges', fa_tile75='edges', x_E='edges', les='edges', xrel='detail', bl='detail'
-)  # input -> group (Edges: the box steepness readings; Detail: Green Detail and the Band Ladder)
+)  # input -> group (Edges: the box steepness readings; Detail: Green Detail and the Burst Octaves)
 INPUT_OF = tuple(
     n[2:] if n.startswith('z_') else n for n in (m[3:] if m.startswith('Lx_') else m for m in PHI)
 )  # the GROUP input of each stage-A term
@@ -513,7 +513,7 @@ def _factors(uw, L):
 def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), gd_z (Green
-    Detail), bl_rel (Band Ladder) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
+    Detail), bl_rel (Burst Octaves) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
     NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p, logit, bias (the logit without the
     box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
     xrel / bl / les), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
