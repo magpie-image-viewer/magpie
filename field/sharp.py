@@ -118,11 +118,21 @@ def _top_ratio(m2, r, sel, dirs=None):
     return float(np.median(ratio)), per
 
 
+def _level_sums(a):
+    """sum and sum of squares of a uint8 array as float64, from its 256-bin histogram (integer arithmetic, exact; below
+    2^53 for any frame, so equal to numpy's float64 sums whatever the order, without the float64 copy of the array)"""
+    h = np.bincount(a.ravel(), minlength=256)
+    v = np.arange(256, dtype=np.int64)
+    return float(h @ v), float(h @ (v * v))
+
+
 def measures(y, box, budget=600_000):
     """y: grey crop (2-D uint8/float) of the decode region; box in crop pixels.
     -> dict: box_es25/40/60, ring_es25/40/60, box_es_dirs, box_mb, box_mb_dir,
     box_lapn, ring_lapn, box_mean, box_std, box_px. Regions larger than
     `budget` pixels are measured on evenly spread 64-row stripes."""
+    y_in = np.asarray(y)
+    integral = y_in.dtype == np.uint8
     y = np.asarray(y, np.float32)
     H, W = y.shape
     x0, y0, x1, y1 = (int(round(v)) for v in box)
@@ -190,8 +200,12 @@ def measures(y, box, budget=600_000):
     yb = y[y0:y1, x0:x1]
     out['box_mean'], out['box_std'] = float(yb.mean()), float(yb.std())
     n_all, n_b = y.size, yb.size
-    s1, s2 = float(y.sum(dtype=np.float64)), float((y.astype(np.float64) ** 2).sum())
-    b1, b2 = float(yb.sum(dtype=np.float64)), float((yb.astype(np.float64) ** 2).sum())
+    if integral:  # grey levels: exact integer sums from the histogram equal numpy's float64 sums in any order
+        s1, s2 = _level_sums(y_in)
+        b1, b2 = _level_sums(y_in[y0:y1, x0:x1])
+    else:
+        s1, s2 = float(y.sum(dtype=np.float64)), float((y.astype(np.float64) ** 2).sum())
+        b1, b2 = float(yb.sum(dtype=np.float64)), float((yb.astype(np.float64) ** 2).sum())
     rstd = float(np.sqrt(max((s2 - b2) / max(n_all - n_b, 1) - ((s1 - b1) / max(n_all - n_b, 1)) ** 2, 0)))
     if LB[1]:
         out['box_lapn'] = float(np.sqrt(LB[0] / LB[1]) / max(out['box_std'], 1))
