@@ -4268,6 +4268,11 @@
       color: #fff;
     }
 
+    #libview .lvs .lvchip.dis {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
     #libview .lvs .lvchip.on {
       background: #2f6fd6;
       border-color: #2f6fd6;
@@ -5867,7 +5872,7 @@
             viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
           </svg></button><button id="lt-fmap" data-tipt="Focus map"
-          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p). On a frame without an AF box (manual focus, a stack) it opens by itself as the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
+          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p). On a frame without an AF box (manual focus, a stack) pressed, it shows the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
           aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="5" height="5" />
@@ -5928,7 +5933,7 @@
   <div id="fpanel"></div>
   <div id="tmore">
     <button id="t-fmap" class="vonly"
-      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
+      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) pressed, it becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-lineup" class="vonly"
       title="Follow: Registered (Shift+G): zoom onto the burst-registered crop of the frame and keep the view on it from frame to frame, so the subject stays put">Follow:
@@ -6203,6 +6208,7 @@
       get(k, d) { try { const v = localStorage.getItem('afv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
       set(k, v) { try { localStorage.setItem('afv.' + k, JSON.stringify(v)); } catch (e) { } },
     };
+    for (const k of ['lvlay', 'lvheat']) try { localStorage.removeItem('afv.' + k); } catch (e) { }   // the layers and the heat are session only: drop what older versions stored
 
     // ---------- helpers ----------
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10134,8 +10140,6 @@
       render();
     }
     function fmUpdate(fr) {
-      // a frame without AF data (manual focus, a stack) has nothing else to show: the map opens by itself with its Stack Map
-      if (!FM.on && !FM.off && fr && fr.af_mode === 'none' && S.mode === 'view') { FM.on = true; $('#t-fmap').classList.toggle('on', true); }
       if (!fmShown() || !fr || !S.dir) return;   // no request while hidden: the scores are not computed for a hidden map
       const key = S.dir + '/' + fr.file;
       if (key === FM.key) return;
@@ -10905,7 +10909,7 @@
     const LV = {
       on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
       side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
-      lay: Object.assign({ grain: false, blocks: false, tiles: false, edges: false, points: false, band: false, tex: false, alias: false }, store.get('lvlay', {})),   // all off by default: the chips sit in the collapsed Details, so an on layer would be invisible state
+      lay: { grain: false, blocks: false, tiles: false, edges: false, points: false, band: false, tex: false, alias: false },   // session only: every page load starts with no layer on (nothing that turns a picture on is stored)
       gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
       tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
       key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
@@ -11086,7 +11090,10 @@
       const [k, v] = what.split(':');
       if (k === 'close') return lvToggle();
       if (k === 'match') return lvMatch();
-      if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
+      if (k === 'lay') {
+        if (lrSelRow()) return toast(LV_LAYNOTE);   // a selected row draws only its own picture: say so instead of a silent no-op
+        LV.lay[v] = !LV.lay[v];
+      }
       else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
       else if (k === 'off') LV.off = +v;
       else if (k === 'q') { LV.gq = v === 'q75' ? 'q75' : 'q50'; store.set('lvgq', LV.gq); }
@@ -11095,7 +11102,7 @@
       else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
       else if (k === 'side') { if (LV.mode !== 'img') return; LV.side = !LV.side; store.set('lvside', LV.side); }
       else if (k === 'help') LV.help = !LV.help;
-      else if (k === 'heat') { LH.on = !LH.on; store.set('lvheat', LH.on); lhEnsure(); }
+      else if (k === 'heat') { if (!lhFlip()) return; lhEnsure(); }
       lvRender();
       render();
       lvFetchLayers(LV.tok);
@@ -11178,6 +11185,7 @@
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
         '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
       $('#libview .lvs').innerHTML = lvSide(d);
+      lvChipSync();
       lvHelp();
       if (!d) lvMsg('loading…');
       else if (d.error) lvMsg(d.error, true);
@@ -11390,8 +11398,7 @@
     function lvFeat(k) {
       const m = lvFeatLayers(k);
       if (!m) return;
-      for (const l of m[0]) LV.lay[l] = true;
-      store.set('lvlay', LV.lay);
+      for (const l of m[0]) LV.lay[l] = true;   // for this session only
       if (m[1]) { LV.gate = m[1]; store.set('lvgate', m[1]); LV.off = -1; }
       lvRender(); render(); lvFetchLayers(LV.tok);
     }
@@ -11556,10 +11563,17 @@
         `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
+    const LV_LAYNOTE = 'A row is selected: Esc to use layers';
+    // the layer chips are inert while an Algorithms row is selected (the row draws its own picture): grey them and say why
+    function lvChipSync() {
+      const row = !!lrSelRow();
+      document.querySelectorAll('#libview .lvchip[data-lv^="lay:"]').forEach(b => { b.classList.toggle('dis', row); b.setAttribute('aria-disabled', row); b.title = row ? LV_LAYNOTE : ''; });
+      document.querySelectorAll('#libview .lvlaynote').forEach(e => { e.hidden = !row; });
+    }
     // On image: one compact row of the layer chips under the verdict (the cards that hold them are hidden there), pressed as LV.lay says
     function lvLayerRow(d) {
       const chips = LV_LAYERS.concat(d.layers?.includes('alias') ? [['alias', 'Alias Map', 'Tiles where the RAW certainly resolves beyond the pixel grid (display only)']] : []);
-      return `<div class="lvlays"><span class="dim">Layers</span>${chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('')}</div>`;
+      return `<div class="lvlays"><span class="dim">Layers</span>${chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('')}<span class="dim lvlaynote" hidden>${LV_LAYNOTE}</span></div>`;
     }
     // one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
     function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
@@ -12241,6 +12255,7 @@
       if (el) el.outerHTML = lrPanel();
     }
     function lrRefresh() {
+      lvChipSync();
       lhEnsure();
       lrPanelSwap();
       render();
@@ -12381,7 +12396,7 @@
     const LH_ROWS = { afbox: 'tiles', edgewidth: 'dots', rawnoise: 'flat', greendetail: 'delta', bandladder: 'outline' };
     const LH_DIAG = { afbox: 1, edgewidth: 1, greendetail: 1 };   // rows whose map is not the scored number
     const LH_MAX = 24;
-    const LH = { on: !!store.get('lvheat', false), c: new Map(), tok: 0 };
+    const LH = { on: false, c: new Map(), tok: 0, auto: '' };   // session only, like the layers; auto: the row the Heat switch selected itself
     const lhRow = () => {
       const r = lrSelRow();
       return r && r.group === 'term' && LH_ROWS[r.id] && LH.on && scoresOn() ? r : null;
@@ -12409,6 +12424,24 @@
           LH.c.set(k, d);
           if (lhRow()?.id === r.id && LR.path === p) { lrPanelSwap(); render(); lvDraw(); }
         });
+    }
+    // Heat on or off (the button and Shift+W): turned on with no row selected it selects the top term row that paints a map (outline-only rows last), so the image
+    // always changes; turned off it drops a row it selected itself. Returns false when nothing was changed (no row to paint)
+    function lhFlip() {
+      if (LH.on) {
+        LH.on = false;
+        if (LH.auto && LR.sel === LH.auto) LR.sel = '';
+        LH.auto = '';
+        return true;
+      }
+      if (!lrSelRow()) {
+        const r = lrRows().filter(x => x.group === 'term' && LH_ROWS[x.id]).sort((a, b) => (LH_ROWS[a.id] === 'outline') - (LH_ROWS[b.id] === 'outline'))[0];
+        if (!r) { toast('Heat: this frame has no row with a map yet'); return false; }
+        LR.sel = r.id; LH.auto = r.id;
+        toast('Heat: ' + r.name + ' — pick another row to switch');
+      } else LH.auto = '';
+      LH.on = true;
+      return true;
     }
     function lhToggle() {
       if (!lvShown() || !scoresOn()) return;
