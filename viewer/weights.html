@@ -485,7 +485,7 @@
     const GNAME = { sharp: 'Sharp', slight: 'Slight', soft: 'Soft', verysoft: 'Very soft' };
     const GCOL = { sharp: '#3fb950', slight: '#a3d65c', soft: '#e3c341', verysoft: '#e5534b' };
     const INPUT_NAME = { fa_p: 'Box p (fa_p)', fa_tile75: 'Edge tile steepness (fa_tile75)', lum_r2post: 'RAW detail (lum_r2post)', lum_z2_log10: 'RAW detail z2 (lum_z2_log10)', x_E: 'Edge width (x_E)' };
-    const state = { data: null, sets: null, sel: PATH.split(/[\\/]/).pop(), grades: {}, blind: false, T: null, rmode: 'box', busy: 0 };
+    const state = { data: null, sets: null, sel: PATH.split(/[\\/]/).pop(), grades: {}, blind: false, T: null, rmode: 'auto', busy: 0 };
     let C = null;   // the fitted constants of the server (data.consts)
 
     // ---- activity text (the one place for loading and progress text) ----
@@ -849,7 +849,7 @@
     // ---- start ----
     async function init() {
       if (!PATH) { act('Open this page from the viewer: Settings, Experimental, Model Weights.', 'err'); return; }
-      try { state.rmode = JSON.parse(localStorage.getItem('afv.rmode')) === 'sub' ? 'sub' : 'box'; } catch (e) { }
+      try { const m = JSON.parse(localStorage.getItem('afv.rmode')); state.rmode = m === 'sub' || m === 'box' ? m : 'auto'; } catch (e) { }   // the viewer's rating mode; absent reads as Auto, its default
       $('where').textContent = PATH.split(/[\\/]/).slice(-2).join('/');
       $('back').addEventListener('click', () => { location.href = '/#d=' + encodeURIComponent(DIR) + '&f=' + encodeURIComponent(PATH.split(/[\\/]/).pop()); });
       try {

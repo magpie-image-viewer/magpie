@@ -18,7 +18,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 
 - **AF overlay.** The camera's AF area, AF points and subject boxes, read from the maker notes, drawn on the embedded full-size JPEG.
 - **Focus levels.** Each frame gets a level (*sharp*, *likely*, *unsure*, *no edge*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
-- **Two rating modes and on-demand subject selection.** The *AF box* mode rates the subject inside the camera's AF box. The *Subject* mode rates the whole subject, wherever the box is. In Subject mode the subject is the one you select with key T (the detector lists candidates, or you drag a box): the viewer tracks it through the burst, cuts its mask on every frame and applies the result to the burst at once. The neural network never runs in the default pass. Key M switches the mode and Shift+T undoes a selection.
+- **Three rating modes and on-demand subject selection.** The *AF box* mode rates the subject inside the camera's AF box. The *Subject* mode rates the whole subject, wherever the box is. The *Auto* mode (the default) uses the subject on every frame that has a Subject reading and the AF box on the others. In Subject mode the subject is the one you select with key T (the detector lists candidates, or you drag a box): the viewer tracks it through the burst, cuts its mask on every frame and applies the result to the burst at once. The neural network never runs in the default pass. Key M cycles the modes and Shift+T undoes a selection.
 - **Bursts.** Frames are grouped into bursts, and the best frame of each burst is marked with a star.
 - **Your own ratings.** Rate frames with keys 1 to 7 on a blur-size scale. The ratings go to a local CSV file (see [Ratings stay local](#ratings-stay-local)).
 - **Blind rating.** Hide the scores while you rate, so the model does not influence you.
@@ -143,7 +143,7 @@ The full list, including the detector and kernel variables, is in [docs/getting-
 
 ## Rating modes and ratings
 
-- **Rating modes** (key M): *AF box* rates the subject inside the camera's AF box. *Subject* rates the whole subject. See [USER-GUIDE: Rating mode and subject source](docs/viewer/USER-GUIDE.md#rating-mode-and-subject-source) and [FOCUS-MODEL: Subject mode](docs/viewer/FOCUS-MODEL.md#subject-mode-and-subject-sources).
+- **Rating modes** (key M): *AF box* rates the subject inside the camera's AF box. *Subject* rates the whole subject. *Auto* uses the subject where a frame has a Subject reading, else the AF box. See [USER-GUIDE: Rating mode and subject source](docs/viewer/USER-GUIDE.md#rating-mode-and-subject-source) and [FOCUS-MODEL: Subject mode](docs/viewer/FOCUS-MODEL.md#subject-mode-and-subject-sources).
 - **Subject selection** (key T): with the detector, T lists the candidates in the frame; without it, drag a box and the Template Tracker follows it (box only, no mask). The selected subject replaces the AF zone in the levels and the Library View. Shift+T undoes it.
 - **Rating scale v2:** keys 1 to 3 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (more than 3 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
 - **Hidden scores** for blind rating: [USER-GUIDE: Hidden scores](docs/viewer/USER-GUIDE.md#hidden-scores-blind-rating).
