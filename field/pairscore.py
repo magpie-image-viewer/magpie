@@ -42,8 +42,6 @@ KEYS = (
     'fa_p',
     'fa_tile75',
     'es_n50',
-    'lum_r2post',
-    'lum_z2_log10',
     'x_E',
     'rb_sn',
     'sn_ref',
@@ -51,8 +49,7 @@ KEYS = (
     'bl_rel',
 )  # the per-frame columns: the Fusion logit and p on the pair crop, on the AF box, then the Fusion
 # inputs and the other algorithms' readings on the pair crop: fa_p (Detail Contrast, the library's box p), fa_tile75, es_n50
-# (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), lum_r2post and lum_z2_log10 (RAW
-# Detail), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), gd_z (Green Detail), bl_rel (Band Ladder, burst-relative)
+# (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), gd_z (Green Detail), bl_rel (Band Ladder, burst-relative)
 
 
 def version():
@@ -193,8 +190,6 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 fa_p=_num(m.get('lib_p')),
                 fa_tile75=_num(m.get('fa_tile75')),
                 es_n50=es if es is not None else _num(ro.get('lib_es_n50')),
-                lum_r2post=_num(m.get('lum_r2post')),
-                lum_z2_log10=_num(m.get('lum_z2_log10')),
                 x_E=_num(m.get('x_E')),
                 rb_sn=_num(m.get('rb_sn')),
                 sn_ref=sn_ref,

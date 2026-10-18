@@ -69,8 +69,6 @@ KEY_TABLE = {
     'rb_tiles_c': ('cache_row.rb_tiles_c',),
     'fa_p': ('merged.term.fa_p',),
     'fa_tile75': ('merged.term.fa_tile75',),
-    'lum_r2post': ('merged.term.lum_r2post',),
-    'lum_z2_log10': ('merged.term.lum_z2_log10',),
     'x_E': ('merged.term.x_E', 'cache_row.raw_ew_x'),
     'subject_p': ('sub_p', 'subject_p'),  # mask target: not seen in a package yet (no mask package checked)
     'fusion_p': ('score.mg_p', 'rows.p'),
@@ -129,7 +127,7 @@ def flatten(d, prefix=''):
 
 def package_terms(frame):
     """{'merged.term.<name>': value} for each term of the package's merged.view.terms (a list, which flatten keeps as one value):
-    the Fusion Score inputs (fa_p, fa_tile75, lum_r2post, lum_z2_log10, x_E) as the runtime used them; {} when the frame has no
+    the Fusion Score inputs (fa_p, fa_tile75, x_E) as the runtime used them; {} when the frame has no
     merged view (a no-edge frame, a frame with no target)"""
     view = ((frame or {}).get('merged') or {}).get('view') or {}
     return {'merged.term.' + str(t.get('name')): t.get('value') for t in view.get('terms') or [] if isinstance(t, dict)}
@@ -470,7 +468,7 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
     )
     rd_['noise_a'], rd_['noise_a_se'], rd_['noise_b'] = est['a'], est['a_se'], est['b_g']
 
-    # --- the runtime path: add_to_row decodes again and fills every rb_* / lum_* / raw_* column
+    # --- the runtime path: add_to_row decodes again and fills every rb_* / raw_* column
     t0 = time.perf_counter()
     rawgate.add_to_row(path, row)
     ms_add = 1e3 * (time.perf_counter() - t0)
@@ -488,10 +486,6 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
             )
         row['raw_a_used'], row['raw_step'] = float(a), int(stp)
         rawf, _ = rawgate.stored(row)
-        if (
-            R.get('noise_fallback') and rawf
-        ):  # add_to_row leaves lum_* NaN without a usable own slope; stored() computed them
-            row.update(lum_r2post=rawf['lum_r2post'], lum_z2_log10=rawf['lum_z2_log10'])
     rd_['noise_step'], rd_['noise_a_used'] = row.get('raw_step'), row.get('raw_a_used')
     if row.get('raw_gate') != 'on':
         R['errors'].append('RAW step: ' + str(row.get('raw_why')))
@@ -638,7 +632,7 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
         rd_['rb_' + k] = num(row.get('rb_' + k))
     rd_['fa_tile75'] = fa_tile75
 
-    # --- 05 Detail Contrast p of the RAW Box, RAW Detail, RAW Edge Width
+    # --- 05 Detail Contrast p of the RAW Box, RAW Edge Width
     t0 = time.perf_counter()
     lp, lb, tile, sn2 = cppmodel.scoring_box(row)
     forced = None
@@ -649,20 +643,9 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
             forced = cppmodel.classify(r2, prefix=cppmodel.RAW_PREFIX)
     except Exception as e:  # noqa: BLE001
         forced = ('error', str(e))
-    dm = None
-    if rawf and em is not None and a_ok:
-        try:
-            dm = heatlib_box.detail_map(win, inf2['ph'], (sx0, sy0), inf2['black'], obv, est['a'])
-        except Exception as e:  # noqa: BLE001
-            R['notes'].append('detail map: ' + str(e))
-    dpng = None
-    if dm:
-        v = np.array([t['s_b2'] for t in dm['tiles']]).reshape(dm['n_ty'], dm['n_tx'])
-        m = float(np.max(np.abs(v))) or 1.0
-        dpng = st.img('detail-map.png', up(heat(0.5 + 0.5 * v / m), 12))
     st.write(
         5,
-        'detail-contrast-raw-detail',
+        'detail-contrast-raw-edge',
         ms=ms_add,
         inputs=dict(frame_noise_a_used=row.get('raw_a_used'), step=framenoise.STEP_NAMES.get(row.get('raw_step'))),
         outputs=dict(
@@ -671,8 +654,6 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
             fa_p_forced_if_a_tile_qualified=(
                 None if forced is None else (num(forced[0]) if forced[0] != 'error' else forced)
             ),
-            lum_r2post=num(row.get('lum_r2post')),
-            lum_z2_log10=num(row.get('lum_z2_log10')),
             raw_edge_width=dict(
                 x_E=num(row.get('raw_ew_x')),
                 s=num(row.get('raw_ew_s')),
@@ -681,16 +662,10 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
                 core=num(row.get('raw_ew_core')),
                 share=num(row.get('raw_ew_share')),
             ),  # fmt: skip
-            detail_map_sums=None
-            if not dm
-            else dict(s_b2=dm['s_b2'], s_ref=dm['s_ref'], z_b2=dm['z_b2'], z_ref=dm['z_ref'], n_tiles=len(dm['tiles'])),
         ),
         thresholds=dict(level_cuts_box_model=[cppmodel.T_SHARP, cppmodel.T_LIKELY]),
-        images=[dpng] if dpng else [],
-        notes=['detail-map.png: the B2 cross-spectrum sum per 64 px sensor tile, centred grey, red = positive; 12x'],
     )
-    for k, c in (('lum_r2post', 'lum_r2post'), ('lum_z2_log10', 'lum_z2_log10'), ('x_E', 'raw_ew_x')):
-        rd_[k] = num(row.get(c))
+    rd_['x_E'] = num(row.get('raw_ew_x'))
     rd_['fa_p'] = num(lp)
 
     # --- 06 Absolute Focus and the burst terms

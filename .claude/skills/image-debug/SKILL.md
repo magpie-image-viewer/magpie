@@ -38,8 +38,7 @@ code's own measurements, never human ground truth.
   `tile-heat.png` for the tile test (green = qualified with its value, red = not, with c = candidates and
   n = top-10 percent pixels, thresholds `min_candidates` and `min_top10_pixels`); `noise-residual.png` should be noise,
   not structure. The No-Edge Rule inputs are in `outputs.no_edge_rule` and `outputs.tiles`.
-- 05 detail-contrast-raw-detail: Detail Contrast p, RAW Detail (`lum_r2post`, `lum_z2_log10`), Edge Width `x_E`;
-  `detail-map.png` should peak where there is texture.
+- 05 detail-contrast-raw-edge: Detail Contrast p, Edge Width `x_E`.
 - 06 and 07: Absolute Focus inputs; Subject Score only for a mask target.
 - 08 fusion-score: the terms add up to the logit; check which inputs carry the p.
 - 09 level: runtime level, level with both rules ignored, and the reason the runtime withheld it.
