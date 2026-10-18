@@ -5663,6 +5663,14 @@
         <path d="M8 4.8V8l2.3 1.6" />
       </g>
     </symbol>
+    <symbol id="rs-pend-sub" viewBox="0 0 16 16">
+      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="5.6" cy="4.6" r="2" />
+        <path d="M1.4 12.6c0-2.4 1.8-3.8 4.2-3.8 1 0 1.8.2 2.5.6" />
+        <circle cx="11.4" cy="11.2" r="3.6" />
+        <path d="M11.4 9v2.3l1.4 1" />
+      </g>
+    </symbol>
     <symbol id="rs-none" viewBox="0 0 16 16">
       <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2.6" y="3.6" width="10.8" height="8.8" rx="1" />
@@ -6158,12 +6166,12 @@
       if (!scoresOn() || !fr) return '';
       const r = t ? rdOf(fr, t) : rd(fr), n = t ? rdNum(fr, t) : fr;
       const p = (l === 'noedge' || l === 'overnoise') && fin(r.mg_p) ? r.mg_p : n.fa_p;
-      return fin(p) ? (S.nf ? '~' : '') + Math.round(100 * Math.max(0, Math.min(1, p))) + '%' : '';   // ~: the burst is not final (pass 1, registration or the box re-run is still running)
+      return fin(p) ? (S.nf || spMark(fr, t) ? '~' : '') + Math.round(100 * Math.max(0, Math.min(1, p))) + '%' : '';   // ~: the burst is not final (pass 1, registration, the box re-run or its Subject rating is still running)
     };
     // the verdict pill: the level colour, the score as a percentage first (fixed width, so it does not jump when frames change), then the
     // plain level word. pc: the percentage text or ''. No number: the word alone, no blank slot. Blind mode passes no number.
     // gray: the reading is not the rating target: the same pill in the neutral gray, still with its percentage and level word
-    const verdictPill = (l, pc, tip, px, gray) => (pc = pc || '', `<span class="chip vpill" style="${gray ? `background:${VCOL.nodata};color:${VINK}` : lvChip(l)}"${tip || pc[0] === '~' ? ` title="${esc((tip || '') + (pc[0] === '~' ? (tip ? '\n' : '') + 'Not final: the analysis of this burst is still running' : ''))}"` : ''}>${lvIco(l, px)}${pc ? `<span class="pc">${esc(pc)}</span> · ` : ''}${esc(VNAME[l] || l)}</span>`);
+    const verdictPill = (l, pc, tip, px, gray) => (pc = pc || '', `<span class="chip vpill" style="${gray ? `background:${VCOL.nodata};color:${VINK}` : lvChip(l)}"${tip || pc[0] === '~' ? ` title="${esc((tip || '') + (pc[0] === '~' ? (tip ? '\n' : '') + 'Not final: the analysis of this burst or its Subject rating is still running' : ''))}"` : ''}>${lvIco(l, px)}${pc ? `<span class="pc">${esc(pc)}</span> · ` : ''}${esc(VNAME[l] || l)}</span>`);
     // the same as plain text, for the labels drawn on the image
     const verdictText = (l, pc) => (pc ? pc + ' · ' : '') + (VNAME[l] || l);
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF level; a distinct colour scale
@@ -6600,6 +6608,53 @@
     // the armed automatic switch from the AF box rating mode to Auto: tk is the TK.tok of a T track that will switch when it ends
     // (0: none). M by hand, Esc / Shift+T (TK.tok moves on) and a folder change disarm it.
     const AU = { tk: 0 };
+    // the Subject pending state: from the submit of a T selection (or AutoSubject's pick) until that burst's Subject readings are in the
+    // page (or the track fails). Key dir|burst; revT: S.rev when the track returned (null while it runs); sig: each frame's Subject
+    // reading before, so a re-track tells new readings from old. Every frame of the burst shows 'Subject being rated…' meanwhile (the strip
+    // circle, the labels, the Rating tip); spCheck (every 250 ms and on each delta) ends it, the burst's frames repaint.
+    const SP = new Map(), SP_MAX_MS = 300000;   // a pending state older than this ends by itself (the track's own error toasts)
+    const SP_TXT = 'Subject being rated…';
+    const spKey = b => S.dir + '|' + b;
+    const sjSig = f => f && f.sj ? f.sj.level + '|' + f.sj.fa_p : '';
+    // the frame shows the pending state (not in AF box mode: that reading does not change; Auto shows its current reading marked ~)
+    const spOf = fr => !!fr && S.rmode !== 'box' && SP.has(spKey(fr.burst));
+    // the active reading of the frame (t: 'af' / 'sj' when a cell names its target) is the one that is going to change
+    const spMark = (fr, t) => spOf(fr) && (!t || (t === 'sj') === (srcOf(fr) === 'sub'));
+    const spLabel = fr => spOf(fr) ? '  ' + SP_TXT : '';
+    function spStart(burst) {
+      const sig = new Map();
+      for (const f of S.frames.values()) if (String(f.burst) === String(burst)) sig.set(f.file, sjSig(f));
+      SP.set(spKey(burst), { t0: performance.now(), revT: null, sig, burst, dir: S.dir });
+      spPoll(); spPaint(burst);
+    }
+    // the track has returned: from now on a new revision of the folder carries the readings; fetch it without waiting for the idle check
+    function spReturned(burst) {
+      const e = SP.get(spKey(burst)); if (!e) return;
+      e.revT = S.rev; spPoll();
+    }
+    function spPoll() { if (S.dir) { S.holdPoll = Date.now() + 8000; pollDir(S.dir); } }
+    function spEnd(burst) { if (SP.delete(spKey(burst))) spPaint(burst); }
+    function spPaint(burst) {
+      const ch = new Set();
+      for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
+      patchGrid(ch); ratePaint(); render(); afPanel(vFrame());
+      if (S.mode === 'view') stripRender(true);
+    }
+    function spCheck() {
+      for (const [k, e] of [...SP]) {
+        if (!k.startsWith(S.dir + '|')) continue;
+        if (performance.now() - e.t0 > SP_MAX_MS) { spEnd(e.burst); continue; }
+        if (e.revT === null) continue;
+        let ok = true, n = 0;
+        for (const f of S.frames.values()) {
+          if (String(f.burst) !== String(e.burst)) continue;
+          n++;
+          if (noSjState(f) === 'wait' && !(hasSj(f) && (S.rev > e.revT || sjSig(f) !== e.sig.get(f.file)))) { ok = false; break; }
+        }
+        if (ok || !n) spEnd(e.burst);
+        else S.holdPoll = Math.max(S.holdPoll, Date.now() + 3000);
+      }
+    }
     const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
     const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
     // a selection (made with T or automatic by AutoSubject) is kept and shown in both rating modes (its geometry; the levels are
@@ -6707,11 +6762,12 @@
       b.classList.toggle('sub', src === 'sub');
       b.classList.toggle('ovr', m !== 'auto');
       b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
-      b.dataset.tip = {
+      const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
+      b.dataset.tip = ({
         sub: 'Rating mode, Subject, fixed (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
         auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press to fix the AF box.`,
         box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press to switch to Subject.",
-      }[m];
+      }[m]) + sp;
     }
     // m: the mode to set (none: repaint only): 'box', 'sub' or 'auto'. auto: set by the end of a subject pass, not by hand; auto.seed asks for
     // AutoSubject's seeding of the other bursts as M does (a T pass), AutoSubject's own pass has just done it.
@@ -6889,7 +6945,7 @@
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
       S.files = []; S.fv = {}; S.list = []; S.view = []; S.loading = true;
-      TA.dir = ''; TA.b = {}; TA.pending = false; TA.left = TA.of = 0; SJ.clear(); bmReset();
+      TA.dir = ''; TA.b = {}; TA.pending = false; TA.left = TA.of = 0; SP.clear(); SJ.clear(); bmReset();
       patchGrid(null); stripLayout(); drawPreview(); updateStatus();
       await RT.ready;
       S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
@@ -7162,6 +7218,7 @@
       if (keepSubj) subjFetch(curFrame(), true);
       lvStale(changed);
       hudRefresh();
+      spCheck();                                  // the Subject readings of a pending burst may be in this delta: clear it and repaint
       asKick();
     }
     // a frame whose readings changed (a delta: the Subject pass publishes its table late): its evidence cards and the open Library View
@@ -7891,7 +7948,7 @@
         if (S.subjMode !== 'box' && S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
         if (S.ov.lab && opts.labels !== false && so.box) {
           const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
-          const t = `SUBJECT${VSHORT[fr.level] ? '  ' + verdictText(fr.level, lvPct(fr.level, fr)) : ''}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
+          const t = `SUBJECT${VSHORT[fr.level] ? '  ' + verdictText(fr.level, lvPct(fr.level, fr)) : ''}${spLabel(fr)}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
           ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
           const tw = ctx.measureText(t).width + 8 * dpr, th = 16 * dpr, ly = y0 + h + 3 * dpr + th > ch ? y0 - th - 3 * dpr : y0 + h + 3 * dpr;
           ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
@@ -7937,6 +7994,7 @@
         if (S.ov.lab && opts.labels !== false) {
           let t = kindLabel(fr);
           if (sc && VSHORT[fr.level] && (!sub || !(so && so.box))) t += `  ${verdictText(fr.level, lvPct(fr.level, fr))}`;
+          t += spLabel(fr);
           if (fr.frozen === 1) t += '  FROZEN';
           if (sc && starTxt(fr)) t = starTxt(fr) + '  ' + t;
           ctx.font = `600 ${12 * dpr}px Segoe UI, Tahoma, sans-serif`;
@@ -8406,7 +8464,7 @@
           const why = r.mg_why || (t === 'af' ? fr.zone_why || '' : '');
           return verdictPill('lost', '', why, 0, !act) + (why && r.tg_state ? ` <span class="note" title="${esc(why)}">${r.tg_state === 'empty' ? 'no detail in the target' : 'too noisy to tell'}</span>` : '');
         }
-        return act ? verdictPill(n.level, pc, `Rating mode (M). Chance of Sharp level ${fmt(n.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + extrapNote(fr)
+        return act ? verdictPill(n.level, pc, `Rating mode (M). Chance of Sharp level ${fmt(n.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + (spOf(fr) ? ` <span class="note">${SP_TXT}</span>` : '') + extrapNote(fr)
           : verdictPill(n.level, pc, `The ${who} reading, not the rating target (M switches). Chance of Sharp level ${fmt(n.fa_p, 3)}`, 0, true);
       };
       const sharp = [['AF box', cell('af')], ['Subject', cell('sj')]];
@@ -8424,7 +8482,7 @@
         warnOf(fr, v, sub) +
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Library view</button>`;
       const name = VNAME[v] || v, pc = lvPct(v, fr);
-      return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}">${esc(pc ? pc + ' · ' + name : name)} · ${src}</span>`, true);
+      return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}">${esc(pc ? pc + ' · ' + name : name)} · ${src}</span>${spOf(fr) ? ` <span class="note">· ${SP_TXT}</span>` : ''}`, true);
     }
     // The burst position bar of the panel head: one tick per frame of the burst (ticks before this frame grey, this frame
     // white, the rest dim), "frame k of lo…hi" and a short state. Bursts over BPOS_TICKS_MAX frames use a continuous fill bar
@@ -9770,6 +9828,10 @@
       const me = got(src), ot = me ? null : got(oth);
       const one = (s, n) => `${VNAME[n.level]}${lvPct(n.level, f, tg(s)) ? ' · ' + lvPct(n.level, f, tg(s)) : ''}`;
       const cut = t => String(t).replace(/\.$/, '');
+      if (spOf(f)) {   // the Subject of this burst is being rated: the grey clock with the person; the reading it has (Auto: the AF box) is in the tip
+        const cur = me ? `${one(src, me)} · ${MODE_NAME[src]} (not final)` : 'no reading yet';
+        return { k: 'pend', lvl: null, sym: 'rs-pend-sub', tip: `${SP_TXT} · ${sc ? 'shown now: ' + cur : 'levels hidden (h)'}` };
+      }
       if (me || ot) {
         const s = me ? src : oth, n = me || ot;
         const why0 = src === 'sub' ? cut(noSjWhy(f)) : cut(f.zone_why || f.af_note || ''), miss = ot ? `no ${MODE_NAME[src]} reading${why0 ? ` (${why0})` : ''}; the ${MODE_NAME[s]} reading is shown greyed` : '';
@@ -10553,6 +10615,7 @@
     function tkReset() {
       TK.tok++; AU.tk = 0; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
       TK.busy = false; TK.err = ''; TK.box = null; TK.dir = ''; tkToastEnd();
+      SP.clear();
       tkInd();
     }
     // the candidates and the seed frame are keyed by folder and file: a same-named file of another folder is another frame
@@ -10564,6 +10627,7 @@
       const burst = TK.burst, cur = TA.b[String(burst)];
       TK.dead.add(TK.tok); TK.tok++; AU.tk = 0; TK.busy = false; TK.res = null; TK.map.clear(); TK.err = ''; TK.sel = false; TK.drag = null; TK.cands = null;
       if (cur && cur.partial) { if (TK.prev) TA.b[String(burst)] = TK.prev; else delete TA.b[String(burst)]; taRefresh(burst); }
+      spEnd(burst);
       tkToastEnd(); refollow(true); render(); afPanel(vFrame()); tkInd();
       toast('Track cancelled' + (TK.prev ? ': the earlier subject stays.' : '.'));
     }
@@ -10613,6 +10677,7 @@
       const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
       TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir; TK.phase = 'seed';
       TK.box = box.map(v => Math.round(v)); TK.burst = fr.burst; tkToastEnd();
+      spStart(fr.burst);                             // the Subject of this burst is being rated until its readings land
       AU.tk = S.rmode === 'box' ? tok : 0;           // from the AF box mode the end of this track switches to Auto
       render();
       // phase 1: the seed frame's own measurement, shown at once (the same code as AutoSubject's seed frame), phase 2:
@@ -10643,11 +10708,13 @@
         TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err + (AU.tk === tok ? '. The rating mode stays AF box.' : ''), true);
         if (AU.tk === tok) AU.tk = 0;
         if (mine && TA.b[String(burst)] === mine) { if (prev) TA.b[String(burst)] = prev; else delete TA.b[String(burst)]; taRefresh(burst); }
+        spEnd(burst);
         render(); return;
       }
       TK.res = j;
       for (const f of j.frames || []) TK.map.set(f.file, f);
-      if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); taPoll(dir, 0); }   // the zone burst's score follows once the server has registered it
+      if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); taPoll(dir, 0); spReturned(burst); }
+      else spEnd(burst);   // the zone burst's score follows once the server has registered it
       const ms = j.ms || {};
       const done = `Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''}`;
       const sw = AU.tk === tok;
@@ -10771,19 +10838,22 @@
         TA.dir = dir; TA.b[String(b)] = mine; taRefresh(b);
       }
       let t2, k;
+      spStart(b);                                // the picked subject is being tracked and rated
       try { [t2, k] = await postJSON('/api/track', Object.assign({ p: dir + '/' + j.file, box: j.pick.box, auto: true }, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { t2 = 0; k = { error: e.message }; }
-      if (tok !== AS.tok || S.dir !== dir) return;
+      if (tok !== AS.tok || S.dir !== dir) { if (S.dir === dir) spEnd(b); return; }
       const now = TA.b[String(b)];
       if (mine && now !== mine) {              // the user replaced or cleared the seed result meanwhile
         if (now === undefined && t2 === 200 && k.applied) postJSON('/api/track/undo', { d: dir, burst: b }).catch(() => { });
+        spEnd(b);
         return;
       }
       if (t2 !== 200 || !k || k.error || !k.applied) {
+        spEnd(b);
         if (mine) { delete TA.b[String(b)]; taRefresh(b); }
         throw new Error('tracker: ' + ((k && k.error) || 'HTTP ' + t2));
       }
-      TA.dir = dir; TA.b[String(b)] = k.applied; taPoll(dir, 0);
+      TA.dir = dir; TA.b[String(b)] = k.applied; taPoll(dir, 0); spReturned(b);
       const fr = curFrame();
       if (fr && fr.burst === b && !TK.sel && !TK.busy) {       // the burst on screen shows the tracked box as after T
         TK.dir = dir; TK.burst = b; TK.res = k; TK.box = j.pick.box.map(v => Math.round(v)); TK.map.clear(); TK.err = '';
@@ -10910,6 +10980,9 @@
       D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
       D('tapend', !!TA.pending && (TA.left > 0 || S.state !== 'done'), TA.of > 1 ? `placing stored selections ${Math.min(TA.of, TA.of - TA.left + 1)} of ${TA.of}…` : 'placing stored selections…', TA.of > 1 ? (TA.of - TA.left) / TA.of : null, 6);
       D('folder', S.loading, 'loading the folder…', null, 1);
+      spCheck();
+      for (const id of [...act.jobs.keys()]) if (id.startsWith('sprate-') && !SP.has(S.dir + '|' + id.slice(7))) act.clear(id);
+      for (const e of SP.values()) if (e.dir === S.dir) act.set('sprate-' + e.burst, `Rating the subject (burst ${e.burst})`, null, 3);
       tbSync();
       act.draw();
     }
