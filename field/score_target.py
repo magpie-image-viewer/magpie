@@ -178,12 +178,10 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
     ok = (fr.af_mode == 'single') & rp.notna()
     fr['rank'] = np.nan
     key = rp - (fr.level == 'wrongpart')
-    gk = pd.Series(
-        rawgate.burst_keys(fr), index=fr.index
-    )  # a burst with a subject zone ranks its zone frames apart from the frames without one
+    gk = pd.Series(rawgate.burst_keys(fr), index=fr.index)  # the burst of the table (one target's frames)
     fr.loc[ok, 'rank'] = key[ok].groupby(gk[ok]).rank(ascending=False, method='first')
     fr['n_ranked'] = gk.map(gk[ok].value_counts()).fillna(0)
-    best = fr[(fr['rank'] == 1) & (gk == fr.burst)].set_index('burst').file
+    best = fr[fr['rank'] == 1].set_index('burst').file
     # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
     # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
     lost = (fr.af_mode != 'single').to_numpy()

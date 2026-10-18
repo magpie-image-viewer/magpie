@@ -2100,7 +2100,7 @@ def measure_zone(path, jpg, row, zone):
     fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_lum_r2post,
     fa_sm_lum_z2_log10 (stored readings, not scored), fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
     fa_sm_row (the zone's measured row, measure()'s row_out as JSON values: scored as the frame's box when the frame has several AF
-    points and no single box, af_viewer.zone_rows; absent when the zone is not measured)"""
+    points and no single box, field/subject_target.py; absent when the zone is not measured)"""
     from field import merged
 
     out = dict(fa_sm_zone=zone or '', fa_sm_mg_p=None, fa_sm_mg_model=None, fa_sm_mg_why='')

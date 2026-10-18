@@ -85,7 +85,7 @@ def stop(pr):
 
 
 def burst_keys(frames):
-    """rawgate.burst_keys of the frame table: the scoring group of each frame (burst id, +0.5 for a frame left out of a zone burst)"""
+    """rawgate.burst_keys of the frame table: the scoring group of each frame (the burst id of the table)"""
     sys.path.insert(0, ROOT)
     import pandas as pd
     from field import rawgate

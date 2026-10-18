@@ -3322,6 +3322,18 @@ def file_id(d, name, fmap=None):
     return frame_id(fmap.get(name))
 
 
+def af_join(e, row):
+    """the frame entry e of a stored selection ([p, level, rank, n, how, box, af_level, af_p, subject]) with its af_level and af_p read
+    from the frame's row of the AF target's set (row: its fmap row), the clean value of the camera AF box. An entry written before the
+    target split holds the Subject zone's value there for a frame scored on the zone; this joins the current one on every load, so
+    nothing is measured again and track.VERSION stays. A shorter entry is returned as stored. Returns a new list (e is not changed)"""
+    if len(e) < 8:
+        return e
+    p = row.get('mg_p')
+    p = float(p) if isinstance(p, (int, float)) and math.isfinite(p) else None
+    return list(e[:6]) + [row.get('level'), p] + list(e[8:])
+
+
 def tracked_folder(t, d):
     """the applied selections of folder d (from tracked_load() t) on the folder's current bursts ->
     {burst (str): overlay}. Burst numbers are positions in capture order and shift when files are added or
@@ -3346,7 +3358,7 @@ def tracked_folder(t, d):
         if not cnt:
             continue
         b = max(cnt, key=lambda x: (cnt[x], -x))
-        fr = {n: e for n, e in fr.items() if fmap[n].get('burst') == b}
+        fr = {n: af_join(e, fmap[n]) for n, e in fr.items() if fmap[n].get('burst') == b}
         o = dict(ov, burst=b, frames=fr, key=k, stale=len(fr) != len(ov['frames']) or ov.get('stamp') != stamp)
         prev = out.get(str(b))
         if prev is None or str(o.get('time') or '') > str(prev.get('time') or ''):
