@@ -17,8 +17,8 @@ and for the Fusion logit on the crop the agreement against the size of its gap (
 
 usage: python analysis-scripts/pairval/validate.py --set NAME=picks.csv [--set ...] --root DIR [--root DIR ...] --out DIR
   --root: the folders the frame names are found under (the burst key of a picks row is <folder>/<first frame>+<n>, the frame
-          is <root>/<folder>/<name>; the card's DCIM folder, the SSD, the raws folder); MAGPIE_RAWS is added when set.
-          SET=DIR scopes a root to one set and is tried first for it (file numbers repeat across cards)
+          is <root>/<folder>/<name>; the card's DCIM folder, the SSD, the raws folder).
+          SET=DIR scopes a root to one set; a set with scoped roots never falls back to the shared ones (file numbers repeat across cards)
   --out:  scratch folder: scores.json (the per-frame scores, a cache between runs), validate.md (the tables)
   --draws, --seed: bootstrap draws (default 2000) and seed
 
@@ -38,7 +38,8 @@ BANDS = (('<1600', 0, 1600), ('1600-5000', 1600, 6400), ('>=6400', 6400, 10**9))
 COLS = (
     ('logit_crop', 'Fusion logit on the crop (merged12, in its burst, as the viewer)'),
     ('p_crop', 'shipped p = P(D < 3 px) on the crop (in its burst; merged12n p)'),
-    ('p_lvl_crop', 'p_lvl = chance of the Sharp level on the crop (merged12p p, in its burst)'),
+    ('s_crop', 'Sharpness score S, 0 to 100, on the crop (merged13, in its burst; the shown number)'),
+    ('p_lvl_crop', 'p_lvl = chance of the Sharp level on the crop (diagnostic since merged13)'),
     ('logit_crop_nr', 'Fusion logit on the crop, no frame withheld (before Empty Target)'),
     ('logit_base', 'Fusion logit on the crop alone (a burst of one: no burst centring)'),
     ('logit_af', 'Fusion logit on the AF box alone'),
@@ -154,7 +155,9 @@ def find(roots, key, name, sname=''):
     again on every card and a plain shared root can hand back another card's frame of the same name"""
     d = os.path.dirname(key)
     scoped = [r.split('=', 1)[1] for r in roots if '=' in r and r.split('=', 1)[0] == sname]
-    for root in scoped + [r for r in roots if '=' not in r]:
+    for root in scoped or [
+        r for r in roots if '=' not in r
+    ]:  # a set with scoped roots never falls back to the shared ones
         for p in (os.path.join(root, d, name), os.path.join(root, os.path.basename(d), name), os.path.join(root, name)):
             if os.path.isfile(p):
                 return p
@@ -181,12 +184,15 @@ def score_all(sets, roots, cache_path):
                 continue
             reg = [g['reg'][n] for n in names]
             res = pairscore.score_burst(paths, crop, reg, [True] * len(names))
-            iso = None
+            iso, dt = None, None
             try:
                 iso = pairscore.frame_row(paths[0])[0].get('iso')
+                from field import fastframe
+
+                dt = str(fastframe._meta(paths[0], names[0], False)[0].get('SubSecDateTimeOriginal') or '')[:10] or None
             except Exception:
                 pass
-            cache[ck] = dict(v=pairscore.version(), iso=iso, names=names, frames=res['frames'], ms=res['ms'])
+            cache[ck] = dict(v=pairscore.version(), iso=iso, dt=dt, names=names, frames=res['frames'], ms=res['ms'])
             print(f'scored {ck}: {len(names)} frames, {res["ms"]} ms, iso {iso}', flush=True)
             with open(cache_path + '.new', 'w', encoding='utf-8') as f:
                 json.dump(cache, f)
@@ -434,7 +440,9 @@ def main():
     ap.add_argument('--draws', type=int, default=2000)
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
-    roots = list(a.root) + ([os.environ['MAGPIE_RAWS']] if os.environ.get('MAGPIE_RAWS') else [])
+    roots = list(a.root)  # MAGPIE_RAWS is no longer added: it is a shared root that can hand back another card's frame
+    if any('=' not in r for r in roots):
+        print('note: unscoped roots in use; file numbers repeat across cards, prefer SET=DIR roots')
     os.makedirs(a.out, exist_ok=True)
     sets = {}
     for s in a.set:
@@ -442,6 +450,9 @@ def main():
         sets[name] = read_picks(path, name)
         print(f'{name}: {len(sets[name])} bursts, {sum(len(g["rows"]) for g in sets[name].values())} frame pairs')
     cache = score_all(sets, roots, os.path.join(a.out, 'scores.json'))
+    for sname in sets:  # the capture-date range of the scored bursts of each set: a wrong card shows up as an odd date
+        ds = sorted(e['dt'] for k, e in cache.items() if k.split('|')[0] == sname and e.get('dt'))
+        print(f'{sname}: capture dates {ds[0]} .. {ds[-1]}' if ds else f'{sname}: no capture dates')
     recs = pair_table(sets, cache)
     rng = np.random.default_rng(a.seed)
     md = [
