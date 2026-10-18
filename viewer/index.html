@@ -5872,7 +5872,7 @@
             viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
           </svg></button><button id="lt-fmap" data-tipt="Focus map"
-          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p). On a frame without an AF box (manual focus, a stack) it opens by itself as the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
+          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p). On a frame without an AF box (manual focus, a stack) pressed, it shows the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
           aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="5" height="5" />
@@ -5933,7 +5933,7 @@
   <div id="fpanel"></div>
   <div id="tmore">
     <button id="t-fmap" class="vonly"
-      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
+      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) pressed, it becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-lineup" class="vonly"
       title="Follow: Registered (Shift+G): zoom onto the burst-registered crop of the frame and keep the view on it from frame to frame, so the subject stays put">Follow:
@@ -10140,8 +10140,6 @@
       render();
     }
     function fmUpdate(fr) {
-      // a frame without AF data (manual focus, a stack) has nothing else to show: the map opens by itself with its Stack Map
-      if (!FM.on && !FM.off && fr && fr.af_mode === 'none' && S.mode === 'view') { FM.on = true; $('#t-fmap').classList.toggle('on', true); }
       if (!fmShown() || !fr || !S.dir) return;   // no request while hidden: the scores are not computed for a hidden map
       const key = S.dir + '/' + fr.file;
       if (key === FM.key) return;
