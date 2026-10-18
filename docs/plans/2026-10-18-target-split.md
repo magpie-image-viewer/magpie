@@ -7,14 +7,25 @@ Line numbers are from `cbbcf03` and drift; re-grep before editing.
 
 "The AF box and subject box workflows must go through the same ratings, but they must be parallel and not interlinked with each other. Both have the same functionality. As little entanglement as possible."
 
-1. AF box mode always scores the camera AF box (or the user box). Subject mode scores the subject zone. Both readings run the full pipeline (Stage A burst-centred C, Green Detail and Band Ladder over the burst, Stage B, levels, caps, rank in burst, motion and Blur Meter, library view). The rating mode only picks the active reading.
+1. AF box mode always scores the camera AF box. Subject mode scores the subject zone. Both readings run the full pipeline (Stage A burst-centred C, Green Detail and Band Ladder over the burst, Stage B, levels, caps, rank in burst, motion and Blur Meter, library view). The rating mode only picks the active reading.
 2. Rating panel SHARPNESS rows: AF box first, Subject second, fixed order. The active one in its level colour, the other gray. Header, rank and motion row follow the active one.
 3. The canvas subject overlay follows the S key (off / box / outline) in both modes, gray when the subject is not the rating target. The A key toggles only the AF box. No detector-box fallback just because the mode is AF box.
 4. AF box mode pauses new tracking and AutoSubject work but keeps finished selections (today `asMode` deletes partial auto selections from `TA.b`). The gray Subject row shows a dash where there is none.
 
-Open question for magpie (not decided here): "the user box" in AF mode. This plan reads it as: the user's T box is the Subject target, and AF mode scores the camera AF box. If the owner also wants a user override of the AF box, that is a separate selection kind (`afbox`) and one more row set; the structure below does not block it.
+Settled: AF mode scores the camera AF box; the T box / AutoSubject selection is the Subject target. There is no user override of the AF box.
 
 Parallel branch `empty-target` (no-detail rule in `rawgate` features and `score_frames`) must apply to both targets: it belongs in the per-target scoring function of step S2, not in `zone_rows`.
+
+## Structure (owner decision)
+
+Three code files plus separate data files per target:
+
+- `field/af_target.py`: builds the AF box target (the camera AF box) and its rows.
+- `field/subject_target.py`: builds the Subject target (selection, tracker, mask) and its rows.
+- one shared scoring module (`score_target`): algorithms, levels, caps, Empty Target, burst terms, rank. It takes a target and knows nothing about which kind it is.
+- data files per target: score rows, Burst Registration (rgd) cache and burst statistics each in their own file per target; neither pass can write the other's file.
+- guard script `tools/check_targets.py`, run like `check_imports.py`: fails when `af_target` imports `subject_target` or the reverse, or when either writes the other's data files.
+- one-time migration: rebuild today's mixed rows from the clean AF reading plus the existing selections; `tracked.json` selections stay.
 
 ## a) Entanglement inventory
 
@@ -62,7 +73,7 @@ Detector, AutoSubject and tracking measurements (`track.measure`) are per-select
 ### b1. Two row sets, one pipeline function
 
 - `score_target(folder, target)` where target is `af` or `sj`. It runs the full chain: `B.analyse`, `rawgate.score_frames` (merged12 per burst group), `regdetail.apply`, `rescore` / `source_levels`, `B.verdicts`, `B.summarise`, ranks. The empty-target no-detail rule lives inside it and applies to both.
-- `af` set: rows measured on the camera AF box (or user box). `zone_rows` is never applied. This equals today's AF table for frames without a selection, now for all frames.
+- `af` set: rows measured on the camera AF box. `zone_rows` is never applied. This equals today's AF table for frames without a selection, now for all frames.
 - `sj` set: rows measured on the Subject zone for frames that have a selection. Frames without a selection are unrated (`NO_TARGET_WHY`) and dropped from the burst grouping. The +0.5 group disappears; `burst_keys` takes one target.
 - The two sets share only the decoded frames and per-frame raw features (not target dependent), and the burst partition (by capture time).
 
@@ -94,8 +105,8 @@ Each step is a short sparrow job with its own check. Server first, then the page
 
 ### Server
 
-- S1. Inventory-to-test harness. Add `tools/check_target_rows.py`: on a small folder of CR3 links, with a scratch state, records the AF rows and the subject rows through the current API as the baseline (frames with and without a selection). Also confirm what `rgd` persists on disk and under what key. Check: the script runs against main and prints the baseline table; nothing in the runtime changes.
-- S2. `score_target`. Factor the scoring chain out of `Store.score` into one function that takes the target, with `rgd` re-keyed by target. The AF call is the existing path without `zone_rows`. The empty-target rule sits here. Check: AF rows of frames without a selection equal the S1 baseline bit for bit; `py_compile`, `check_imports`.
+- S1. Inventory-to-test harness. Add `tools/check_target_rows.py`: on a small folder of CR3 links, with a scratch state, records the AF rows and the subject rows through the current API as the baseline (frames with and without a selection). Also confirm what `rgd` persists on disk and under what key. Check: the script runs against main and prints the baseline table; nothing in the runtime changes. Result (2026-10-18): `rgd` persists on disk in `regdetail-<hash of the folder path>.json` in the state folder (`Store._rgd_cache`), keyed by reference signature, then frame signature, with `#<zone box>` appended for frames scored on a zone (`_rgd_pass_once`), so the two targets already use different keys on disk; the in-memory `STORE.rgd` is keyed (folder, file) with no target, and `_rgd_load` fills it from the plain signatures only.
+- S2. Split into the three files, per-target data files and the guard. Move the AF row building into `field/af_target.py`, the selection and zone row building (today `zone_rows`) into `field/subject_target.py`, and factor the scoring chain out of `Store.score` into the shared `score_target(target)` (analyse, `rawgate.score_frames`, `regdetail.apply`, `rescore` / `source_levels`, verdicts, summaries, ranks; the empty-target rule sits here and applies to both). `STORE.rgd` keyed by (target, dir, file); the rgd cache file, the score rows and the burst statistics get one file per target (the existing `regdetail-<hash>.json` becomes the AF file); one-time migration as under Structure. Add `tools/check_targets.py`. Check: S1's harness (`tools/check_target_rows.py`): the `nosel` condition is bit-identical to the S1 baseline; `py_compile`, `check_imports`, `check_targets`.
 - S3. Subject pass as its own set. `zone_rows` becomes `subject_set` (selected frames only, zone box, no +0.5 group, unselected frames unrated); `burst_keys` takes one target. `zone_merged` becomes a join; the `af` set of selected frames is now the clean AF row. `track_burst`, `tracked_remeasure`, `tracked_overlay`, `anchor_of`, `selected_frame` read `af_level` / `af_p` / `af_box` from the `af` set; existing `tracked.json` entries are refreshed by a re-join on load, no remeasure. Check: for a selected frame the AF row equals what the same frame gives with no selection; the sj row equals the baseline subject reading; ranks inside each set are per set.
 - S4. API. Serve `fr.sj`; library view `rmode` indexes the set; `_lens_floor` reads the `af` set; swatch, blur, defocus and motion read the set by mode. Check: curl on `/api/frames` and `/api/libview` shows both readings on a selected frame; switching `rmode` changes only which set is read; the lens floor ignores zone frames.
 - S5. Pause semantics server side. AF mode flag stops new tracking and AutoSubject work but keeps finished selections; no deletion of partial ones. Check: toggling the mode leaves `tracked.json` entries intact (diff before and after).
@@ -119,4 +130,3 @@ Each page step: extract the page script and `node --check`, headless Chrome scre
 5. Ranking inside a burst now excludes frames of the other target; bursts of 2 frames with a single selection have no subject rank. The page must show the dash, not a fabricated rank.
 6. `empty-target` branch conflict: it edits `rawgate` features and `score_frames`; S2 moves the call path. Merge the empty-target branch first, then rebase S2 onto it, or apply the rule in `score_target` and drop the duplicate.
 7. Pages not read in detail: `afPanel` / `warnOf`, `motionCell`, `onSub` consumers and the Settings rating row (~13390). Step P1 starts with a grep of every reader of the projected value before changing it.
-8. The reading of "user box" in AF mode (see section 0) is a decision for the owner; the plan holds either way.
