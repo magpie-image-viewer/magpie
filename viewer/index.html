@@ -10698,6 +10698,12 @@
       act.draw();
     }
     setInterval(tkInd, 250);
+    // the level and P(sharp) the subject chip and the note show: the applied selection's entry when it has one (the server swaps
+    // in the zone burst's score there once Burst Registration has reached the zones), else the track's own row (the seed result)
+    function tkScore(fr, t) {
+      const e = taShownOf(fr);
+      return e && fin(e[0]) ? { level: e[1], p: e[0] } : { level: t.level, p: t.p };
+    }
     function tkHud(fr) {
       const c = `<span style="color:${TK_COL}">`;
       if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
@@ -10712,8 +10718,8 @@
       if (!t) return `  ·  ${c}subject: not in this burst</span>`;
       if (!t.box) return `  ·  ${c}subject: ${tkGone(t)}, no level</span>`;
       if (!scoresOn()) return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
-      const n = v => fin(v) ? (+v).toFixed(2) : '–';
-      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[t.level] || t.level || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
+      const n = v => fin(v) ? (+v).toFixed(2) : '–', sc = tkScore(fr, t);
+      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[sc.level] || sc.level || '–')} ${n(sc.p)} (library ${n(t.lib_p)})</span>` +
         ` · AF box ${esc(VSHORT[t.af_level] || t.af_level || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
     }
     // The subject state of the frame as top-bar chips: with levels shown, a subject chip and an AF box chip (level and P(sharp), the
@@ -10724,10 +10730,10 @@
       const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/^\s*·\s*/, '').trim(); };
       const t = fr && TK.res && !TK.sel && !TK.busy && !TK.err ? tkOf(fr) : null;
       if (t && t.box && scoresOn()) {
-        const n = v => fin(v) ? (+v).toFixed(2) : '–', ap = taShown(fr.burst);
+        const n = v => fin(v) ? (+v).toFixed(2) : '–', ap = taShown(fr.burst), sc = tkScore(fr, t);
         const lv = x => esc(VSHORT[x] || x || '–');
         return [
-          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${VSHORT[t.level] || t.level || '–'} ${n(t.p)} (library ${n(t.lib_p)})`)}">subject ${lv(t.level)} ${n(t.p)} ⓘ</span>`,
+          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${VSHORT[sc.level] || sc.level || '–'} ${n(sc.p)} (library ${n(t.lib_p)})`)}">subject ${lv(sc.level)} ${n(sc.p)} ⓘ</span>`,
           `<span class="vc pill" title="${esc(`AF box ${VSHORT[t.af_level] || t.af_level || '–'} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`)}">AF box ${lv(t.af_level)} ${n(t.af_p)} ⓘ</span>`
         ];
       }

@@ -2697,6 +2697,22 @@ class Store:
         rg['state'] = 'done'
 
     def _rgd_pass(self, d, st):
+        """pass 2 of the folder, repeated while the applied selections change under it (zones_changed bumps st['zgen']): the zone
+        generation st['zdone'] is the one a pass that started on the current zones has finished and the scored table has been
+        published for; zone_merged and the Library View rows treat the zones as out of date until then. See _rgd_pass_once"""
+        while True:
+            zg = st.get('zgen', 0)
+            self._rgd_pass_once(d, st)
+            if st.get('zgen', 0) != zg and not self.closing and not st.get('cancel'):
+                continue  # the zones changed while it ran: it read the old ones
+            if st.get('dirty'):
+                self._score(
+                    st
+                )  # a pass that registered nothing (off, no rows): the table still has to read the new zones
+            st['zdone'] = st.get('zgen', 0)
+            return
+
+    def _rgd_pass_once(self, d, st):
         """pass 2: Burst Registration of the folder's bursts on the box pool, after the first pass, the backfill, the blur
         fill and the re-analysis (the boxes and the base mg_p that picks each burst's reference are final). The scored
         table is rebuilt from the cached rows (the page's frames carry no box centre or noise line); a burst that the cache
@@ -2865,8 +2881,11 @@ class Store:
         if not st or not st.get('fmap'):
             return
         st['dirty'] = True
+        st['zgen'] = (
+            st.get('zgen', 0) + 1
+        )  # the zones the table was scored on are out of date until a pass that started after this ends
         if st.get('state') != 'done' or (st.get('rgd') or {}).get('state') in ('running', 'waiting'):
-            return  # the folder's first pass reads the zones when it gets to Burst Registration
+            return  # the folder's first pass reads the zones when it gets to Burst Registration (_rgd_pass runs again if it began before)
         threading.Thread(target=self._rgd_again, args=(d, st), daemon=True).start()
 
     def _rgd_again(self, d, st):
@@ -4097,10 +4116,19 @@ def zone_merged(d, ov):
     ]  # the frames zone_rows can score on a zone
     if not want or ov.get('stale'):
         return ov
-    busy = bool(st.get('dirty')) or (st.get('rgd') or {}).get('state') in ('running', 'waiting')
+    stale = st.get('zdone', 0) < st.get('zgen', 0)  # the selections changed after the table was scored on its zones
+    busy = stale or bool(st.get('dirty')) or (st.get('rgd') or {}).get('state') in ('running', 'waiting')
     on = [n for n in want if (fmap.get(n) or {}).get('zone_box')]
     peers = [f for f in fmap.values() if f.get('burst') == ov.get('burst') and f.get('zone_box')]
-    open_ = len(on) < len(want) or any(f.get('rgd_ok') == '' for f in peers) or any(n not in mgx for n in on)
+    open_ = (
+        stale
+        or len(on) < len(want)
+        or (
+            regdetail.enabled()
+            and any(not isinstance(f.get('rgd_ok'), (int, float)) or not math.isfinite(f['rgd_ok']) for f in peers)
+        )
+        or any(n not in mgx for n in on)
+    )  # every zone frame needs its registration verdict (0 or 1) in the table, and the table must be of the current zones
     if open_:
         return dict(ov, zone_pending=busy) if busy else ov
     fin = lambda v: isinstance(v, (int, float)) and math.isfinite(v)
@@ -4133,7 +4161,15 @@ def zone_merged(d, ov):
         cnt['soft'] += b == 'soft'
         cnt['verysoft'] += b == 'verysoft'
         cnt['wrong'] += b == 'wrongpart'
-    return dict(ov, frames=frames, best=order[0] if order else ov.get('best'), zone_burst=True, **cnt)
+    return dict(
+        ov,
+        frames=frames,
+        best=order[0] if order else ov.get('best'),
+        zone_burst=nreg
+        >= regdetail.MIN_REG,  # false: the zone burst is scored but not registered, no burst term reads it
+        zone_burst_reg=nreg,
+        **cnt,
+    )
 
 
 def zone_head(fusion, zoned):
@@ -6913,6 +6949,10 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return self.json(dict(unavailable='the frame is not scored yet', retry=True))
+        if st.get('zdone', 0) < st.get(
+            'zgen', 0
+        ):  # the selections changed: the table is of the old zones until it is scored again
+            return self.json(dict(unavailable='the subject zones are being scored again', retry=True))
         geom = dict(img=None, crop=None, sensor=None)
         if p.lower().endswith('.cr3'):
             try:
