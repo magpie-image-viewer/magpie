@@ -295,7 +295,8 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 | File | Written by | Tracked in git |
 |---|---|---|
 | `cache.json` | `Store.save` | no |
-| `regdetail-<hash>.json` | `Store._rgd_pass` (`regdetail.Cache`): Burst Registration of one folder, see [Cache](#cache) | no |
+| `regdetail-<hash>.json` | `Store._rgd_pass` (`regdetail.Cache`): Burst Registration of one folder on the camera AF boxes, see [Cache](#cache) | no |
+| `regdetail-sj-<hash>.json` | `Store._rgd_pass_sj`: the same on the Subject zones of the selected frames (the first run moves the zone entries of the old mixed file here) | no |
 | `tracked.json` | `tracked_save` (from `POST /api/track` and `POST /api/track/undo`): the level overlay of each burst with a selected subject | no |
 | `ratings_user.csv` (or `--ratings`) | `Ratings.add` | no (the user's own ratings, local; back it up) |
 | `ratings_user.sqlite` (next to the ratings file) | `Ratings.add`, through `field/ratings_db.py`: a mirror of the file, see [Ratings database](#ratings-database) | no |

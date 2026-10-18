@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The Subject target: the frames scored on the selected subject's zone (spec: docs/plans/2026-10-18-target-split.md). This
+module builds the target's rows for the shared scoring (field/score_target.py) from the applied selections (tracked.json: the
+Subject Fusion zone or the tracked box of each frame of a selected burst) and owns the subject pass's data file, the Burst
+Registration cache regdetail-sj-<hash of the folder path>.json in the state folder. The AF box target (field/af_target.py) is its
+parallel twin: the two modules never import each other and never touch each other's files (tools/check_targets.py checks both).
+
+The rows are the frames that have a selection with the subject in them, each measured on its zone; every other frame has no
+Subject target and is not in the table (unrated: it takes no part in the subject's burst, its median, its reference or its rank)."""
+
+import hashlib
+import os
+
+import numpy as np
+
+from field import rawgate, regdetail
+
+KIND = 'sj'  # the target's name in the viewer's per-target stores
+FILE_TAG = 'sj'  # the target's tag in its data file names
+NO_TARGET_WHY = rawgate.NO_TARGET_WHY  # a frame with no target: no selection
+
+
+def rgd_path(state_dir, folder):
+    """the subject pass's Burst Registration cache file of `folder` in `state_dir`: regdetail-sj-<first 12 hex of sha1 of the folder's
+    absolute path>.json. Returns the path"""
+    h = hashlib.sha1(os.path.abspath(folder).encode()).hexdigest()[:12]
+    return os.path.join(state_dir, regdetail.CACHE_FILE.replace('.json', f'-{FILE_TAG}-{h}.json'))
+
+
+def _box(s):
+    """first box of an af_boxes string 'x0,y0,x1,y1;...' as floats, or None"""
+    try:
+        v = [float(x) for x in str(s).split(';')[0].split(',')]
+        return v if len(v) == 4 else None
+    except ValueError:
+        return None
+
+
+def rows(fr, overlays_of):
+    """the Subject target's table. fr: the folder's rows after burst.analyse (columns path, burst, af_mode, af_boxes); a copy is
+    changed and returned, fr itself is not. overlays_of(folder) -> dict burst id (str) -> the applied selection overlay of that burst
+    (tracked_folder: the frames' entries [p, level, rank, n, how, box, af_level, af_p, subject]); the caller holds the lock of
+    tracked.json while it reads it. A frame whose entry has a box is a Subject frame: its row takes the measured columns of the zone
+    (the Subject Fusion zone the tracker measured, fa_sm_row of the subject's fusion dict) or, where the subject has no mask, of the
+    tracked box (box_row of the subject dict), and af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its
+    geometry, zone_box the zone 'x0,y0,x1,y1', zone_src 'zone' (the mask's zone) or 'box' (the tracked box that stands in) and cam_box
+    the frame's own camera AF box when it had one ('' otherwise). A selected frame the subject is not in, or whose selection has no
+    measured row, has no Subject target and is left out. Returns the table of the Subject frames only (index reset), empty when
+    there is no selection"""
+    fr = fr.copy()
+    fr['zone_box'] = ''
+    fr['zone_src'] = ''
+    fr['zone_why'] = ''
+    fr['cam_box'] = ''
+    if not len(fr):
+        return fr
+    ovs, cols = {}, {}  # folder -> its overlays on the current bursts; column -> {row index: value}
+    for i in range(len(fr)):
+        p = str(fr['path'].iat[i])
+        d = os.path.dirname(p)
+        if d not in ovs:
+            ovs[d] = overlays_of(d)
+        ov = ovs[d].get(str(fr['burst'].iat[i]))
+        row, zone, src = None, None, 'zone'
+        if ov:
+            ent = (ov.get('frames') or {}).get(os.path.basename(p))
+            if ent and ent[5] is not None:
+                sj = (ent[8] if len(ent) > 8 else None) or {}
+                fu = sj.get('fusion') or {}
+                zone = _box(fu.get('fa_sm_zone') or '')
+                if zone:
+                    row = fu.get('fa_sm_row') or sj.get('box_row')
+                    src = 'zone'
+                elif isinstance(sj.get('box_row'), dict):
+                    zone = ent[5]
+                    row = sj['box_row']
+                    src = 'box'
+        if row is None:
+            continue
+        z = [int(round(v)) for v in zone]
+        zs = '%d,%d,%d,%d' % tuple(z)
+        vals = {k: (np.nan if v is None else v) for k, v in row.items()}
+        vals.update(
+            cam_box=str(fr['af_boxes'].iat[i])
+            if fr['af_mode'].iat[i] == 'single'
+            else '',  # the camera's own AF box, drawn thin beside the target
+            af_mode='single',
+            af_boxes=zs,
+            mbox=zs,
+            zone_box=zs,
+            zone_src=src,
+            box_cx=(z[0] + z[2]) / 2,
+            box_cy=(z[1] + z[3]) / 2,
+            box_w=z[2] - z[0],
+            box_h=z[3] - z[1],
+        )
+        for k, v in vals.items():
+            cols.setdefault(k, {})[i] = v
+    for k, m in cols.items():
+        if k not in fr.columns:
+            fr[k] = np.nan
+        if fr[k].dtype != object and any(isinstance(v, str) for v in m.values()):
+            fr[k] = fr[k].astype(object)
+        ix = fr.columns.get_loc(k)
+        for i, v in m.items():
+            fr.iat[i, ix] = v
+    return fr[(fr['zone_box'] != '').to_numpy()].reset_index(drop=True)
+
+
+def sigs(fr, file_sigs):
+    """the Burst Registration signature of each row: the file signature plus '#' and the zone, so that a frame registered on another
+    zone has another entry. Returns a list"""
+    return [g + '#' + z for g, z in zip(file_sigs, fr['zone_box'])]

@@ -161,7 +161,10 @@ def condition(a, name, tracked):
             row = {c: f.get(c) for c in FIELDS}
             row['group'] = k
             rows[f['file']] = row
-        return dict(secs=round(secs, 2), rgd=st['rgd'], box=st['box'], rev=fol['rev'], frames=rows, tracked=tr)
+        sj = {
+            f['file']: f['sj'] for f in frames if f.get('sj')
+        }  # the Subject target's reading of a frame (since the split), kept apart
+        return dict(secs=round(secs, 2), rgd=st['rgd'], box=st['box'], rev=fol['rev'], frames=rows, tracked=tr, sj=sj)
     finally:
         stop(pr)
 
@@ -257,6 +260,95 @@ def compare(a):
     return 1 if bad else 0
 
 
+SJ_FIELDS = (  # the columns of the Subject reading (frame['sj']) compared with the zone row of the baseline's sel condition
+    'mg_p',
+    'level',
+    'rank',
+    'n_ranked',
+    'mg_model',
+    'mg_why',
+    'zone_box',
+    'zone_src',
+    'cam_box',
+    'rgd_ok',
+    'rgd_ref',
+    'rgd_why',
+    'gd_z',
+    'gd_rel',
+    'bl_x',
+    'bl_rel',
+    'bl_term',
+    'levels',
+)
+
+
+def diff(x, y, keys):
+    """the keys on which two rows differ (bit for bit)"""
+    return [k for k in keys if not same(x.get(k), y.get(k))]
+
+
+def split(a):
+    """checks of the target split on the dump of the split viewer against the baseline dump of the viewer before it -> exit code:
+    1. nosel of the new dump is bit-identical to nosel of the baseline;
+    2. in sel, the AF row of every frame equals its nosel row (the frames of the selected bursts, then the others, counted apart);
+    3. in sel, the Subject reading of every frame the baseline scored on a zone (zone_box set) equals the baseline's zone row on
+       SJ_FIELDS, and no other frame has one"""
+    with open(a.new, encoding='utf-8') as fh:
+        N = json.load(fh)['conditions']
+    with open(a.base, encoding='utf-8') as fh:
+        Bs = json.load(fh)['conditions']
+    bad = 0
+    n0, b0 = N['nosel']['frames'], Bs['nosel']['frames']
+    ch = [f for f in sorted(set(n0) | set(b0)) if f not in n0 or f not in b0 or diff(n0[f], b0[f], FIELDS + ('group',))]
+    print(f'1. nosel vs baseline: {len(n0) - len(ch)} bit-identical, {len(ch)} changed')
+    for f in ch[: a.show]:
+        print('   ', f, diff(n0.get(f, {}), b0.get(f, {}), FIELDS + ('group',)))
+    bad += len(ch)
+    if 'sel' not in N or 'sel' not in Bs:
+        return 1 if bad else 0
+    ns, bs = N['sel']['frames'], Bs['sel']['frames']
+    zb = {r['burst'] for r in bs.values() if r.get('zone_box')}  # the bursts the baseline scored on a zone
+    for name, pick in (
+        ('selected bursts', lambda r: r['burst'] in zb),
+        ('other bursts', lambda r: r['burst'] not in zb),
+    ):
+        fs = [f for f in sorted(ns) if pick(ns[f])]
+        ch = [f for f in fs if f not in n0 or diff(ns[f], n0[f], FIELDS + ('group',))]
+        print(f'2. sel AF rows vs nosel, {name}: {len(fs) - len(ch)} of {len(fs)} bit-identical')
+        for f in ch[: a.show]:
+            print(
+                '   ',
+                f,
+                '; '.join(f'{k} {n0[f].get(k)!r} -> {ns[f].get(k)!r}' for k in diff(ns[f], n0[f], FIELDS + ('group',))),
+            )
+        bad += len(ch)
+    sj = N['sel'].get('sj') or {}
+    want = sorted(f for f, r in bs.items() if r.get('zone_box'))
+    ch = [f for f in want if f not in sj or diff(sj[f], bs[f], SJ_FIELDS)]
+    print(
+        f'3. sel Subject reading vs baseline zone rows: {len(want) - len(ch)} of {len(want)} equal on {len(SJ_FIELDS)} columns'
+    )
+    for f in ch[: a.show]:
+        print(
+            '   ',
+            f,
+            '; '.join(
+                f'{k} {bs[f].get(k)!r} -> {sj.get(f, {}).get(k)!r}' for k in diff(sj.get(f, {}), bs[f], SJ_FIELDS)
+            ),
+        )
+    extra = sorted(set(sj) - set(want))
+    print(f'   Subject readings of frames the baseline had no zone for: {len(extra)} {extra[:5]}')
+    bad += len(ch) + len(extra)
+    for f in want[:3]:
+        print(
+            f'   {f}: baseline zone mg_p {bs[f].get("mg_p")!r}, Subject reading {sj.get(f, {}).get("mg_p")!r}, AF {ns[f].get("mg_p")!r}'
+        )
+    print(
+        f"first pass seconds: baseline nosel {Bs['nosel']['secs']} sel {Bs['sel']['secs']}; new nosel {N['nosel']['secs']} sel {N['sel']['secs']}"
+    )
+    return 1 if bad else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -271,6 +363,10 @@ def main():
     )
     r.add_argument('--port', type=int, default=8101, help='scratch viewer port (8101-8109)')
     r.add_argument('-j', type=int, default=0, help='analysis workers of the viewer (default: its own)')
+    sp = sub.add_parser('split')
+    sp.add_argument('new', help='a dump of the split viewer (nosel and sel)')
+    sp.add_argument('base', help='the baseline dump of the viewer before the split')
+    sp.add_argument('--show', type=int, default=10, help='changed rows to print per check')
     c = sub.add_parser('compare')
     c.add_argument('a')
     c.add_argument('b')
@@ -280,6 +376,8 @@ def main():
         if not 8101 <= a.port <= 8109:
             sys.exit('--port must be in 8101-8109')
         sys.exit(run(a))
+    if a.cmd == 'split':
+        sys.exit(split(a))
     sys.exit(compare(a))
 
 
