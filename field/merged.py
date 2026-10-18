@@ -163,7 +163,7 @@ on the shrunk grey would lose (near-miss pooled AUC -0.052): the refit is requir
 frames (12 %) change level, 568 lower, 357 higher, 134 newly withheld (noedge / overnoise: the noisier grey leaves no edge tile
 on some noisy boxes, 120 of them at ISO >= 5000; 73 of them were soft). notes/2026-10-12-raw-signal-for-algos.md, section 10.
 
-Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = SN_MAX is the p98 of the noise input of the fit rows (the largest the model was fitted on; sn_ref 5.55 since merged12n, rb_sn 23.2 before it). A frame above
+Noise Ceiling (merged9n; on the RAW noise scale since merged10). noise_max() = SN_MAX is the largest noise input of the labelled frames (sn_ref 13.11 since merged12n, the maximum over the frames of the pair sets; rb_sn 23.2, the p98 of the fit rows, before it). A frame above
 it whose box has no measurable edge tile would get the noedge level, which says "no crisp edge" where the edge test may
 simply have failed in the noise; it gets the overnoise level (no p) instead. A frame above it that does get a p keeps its
 level; the viewer marks it "extrapolated".
@@ -176,7 +176,7 @@ fixed exposure, m_ref = SN_REF_FRAC x (white - black), and put in rb_sn's 8-bit 
 inside a burst, monotone in ISO, no content in it. s0, lo and hi are kept (eagle's V4 refit: with the refitted stage B they score
 within +-0.6 of merged12b on the owner's pairs, none of the sets or ISO bands with a CI wholly below 0, the re-derived s0 / lo / hi with the same stage A lose: Spearman 0.641 against 0.658).
 Stage B is refitted on the 265 R frames with a pair-fit blur and a Frame Noise line (b_Ln 0.457 against 0.335; the other slots move
-with it); stage A is unchanged; SN_MAX is the p98 of sn_ref of the fit rows. A frame with no Frame Noise line at all has no sn_ref and
+with it); stage A is unchanged; SN_MAX is the maximum of sn_ref over the frames of the pair sets. A frame with no Frame Noise line at all has no sn_ref and
 gets J5. Pair agreement and level shares: docs/STATUS.md and docs/sharpness_algorithms/raw-noise-term.md.
 """
 
@@ -189,7 +189,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged12n'  # merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 5.55 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged12n'  # merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Band Ladder enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -205,7 +205,7 @@ if LEVEL_SET not in LEVEL_SETS:
     log.warning('MAGPIE_LEVELS=%r is not A or B: using B', LEVEL_SET)
     LEVEL_SET = 'B'
 AIRY_UM = 0.958  # equal-disc diameter of the diffraction blur in um per unit of f-number (2.18 px at f/10 on 4.39 um)
-SN_MAX = 5.5507  # sn_ref above which the stage-B fit has no frames (p98 of the 265 fit rows): a frame above it is capped at likely and marked extrapolated
+SN_MAX = 13.1123  # sn_ref above which no labelled frame exists (the maximum over the 1223 frames of the owner's pair sets H, C, P, R, V, ISO 51200 stacks included; p99.5 13.0871): a frame above it is capped at likely and marked extrapolated
 P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
 J5_CUTS = (0.82, 0.45)  # level cuts of the JPEG-only fallback p: sharp, likely, else soft
 

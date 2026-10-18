@@ -4,7 +4,7 @@
 
 ## Current input: `merged12n` (2026-10-18)
 
-The ceiling is on `sn_ref`, the reference-exposure noise of the frame, not on `rb_sn`: `SN_MAX` is 5.55, the 98th percentile of `sn_ref` over the stage-B fit rows ([raw-noise-term.md](raw-noise-term.md)). On the measured pair-crop frames `sn_ref` is 5.17 to 6.18 at ISO 12800 (117 of 229 above the ceiling), 8.0 to 8.8 at ISO 25600 and 12.3 to 13.1 at ISO 51200 (all above): those frames are capped at *likely* and marked extrapolated; no ISO under 12800 reaches it. The numbers below are on the `rb_sn` scale of `merged12`.
+The ceiling is on `sn_ref`, the reference-exposure noise of the frame, not on `rb_sn`: `SN_MAX` is 13.11, the largest `sn_ref` over the frames of the owner's pair sets (H, C, P, R, V, the ISO 51200 stacks included; the p99.5 is 13.09, no single outlier sets it) ([raw-noise-term.md](raw-noise-term.md)). On the measured pair-crop frames `sn_ref` is 5.17 to 6.18 at ISO 12800, 8.0 to 8.8 at ISO 25600 and 12.3 to 13.1 at ISO 51200, so none of them is capped; only a frame noisier than any labelled frame is capped at *likely* and marked extrapolated. The numbers below are on the `rb_sn` scale of `merged12`.
 
 ## Rule: `merged12` (2026-10-18)
 

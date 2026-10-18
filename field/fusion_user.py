@@ -37,7 +37,7 @@ import time
 from field import merged
 
 FILE = 'fusion_user.json'  # in the viewer state folder
-GROUPS_V = 'edges-detail-3'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Band Ladder) on the RAW noise bands of merged12; edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
+GROUPS_V = 'edges-detail-4'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Band Ladder) on the noise bands of Ln from sn_ref (merged12n); edges-detail-3 (merged12: the bands read Ln from rb_sn, frames land in other bands) and edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
 EXT_V = 'edges-detail-2'  # per-set stamp of a set with extras (name, w, c, n, h, cuts); sets without extras carry none
 KEEP = 400  # sets kept in the file; the oldest drop out first (the ids in the ratings file stay valid text)
 LABELS = dict(
