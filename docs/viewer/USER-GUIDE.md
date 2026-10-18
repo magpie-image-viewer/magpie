@@ -443,7 +443,28 @@ The level is the main verdict for each frame. It is computed in `field/focus_abs
 
 **The evidence cards.** Under the verdict, in the info panel and in the Rating section, up to four cards say why the level is what it is. Each has a 64 px picture, a heading, one plain sentence and a strength bar (strong, good, neutral or weak; the bar says how much the measurement argues for a sharp frame). *Edge crispness* shows the AF box (or the subject zone) with its edge heat; *Fine detail* is RAW Detail and Green Detail together; *Noise* describes the noise itself, from the frame's noise reading against the Noise Ceiling: *Low noise (ISO N).* (green bar, under half the ceiling), *High noise (ISO N), still within the range the rating can judge.* (amber, up to the ceiling) or *Very high noise (ISO N), above the range the rating was fitted on: the score is rough.* (red, over it); the bar length is the share of the ceiling. *Against the burst* has no picture and reads *Sharper than N of the other M frames*. A card needs the rows behind it and is left out when its algorithms are off. On a frame whose level is withheld there are no cards; the existing grey note says why. The *Cards* / *Rows* switch (no hotkey, remembered) shows the same Algorithms rows as a list with their signed contributions instead. The cards come from the same data as the Library view's Algorithms panel, fetched when a frame is shown; they are hidden with the levels (h) and in blind mode.
 
-Every level has a colour and a shape, so the levels can be told apart without colour: sharp is a filled circle with a check, likely a circle outline with a check, unsure a half-filled circle, no crisp edge a dashed square, beyond calibrated noise a dashed square with a zigzag, wrong part sharp a small circle with an offset dot, no subject found a circle with a slash, lost a dashed diamond, no data a dashed circle with a dash. The shape is on every level chip, grid badge, burst tick and legend entry; the filmstrip bars keep their colour and their hover tip names the level.
+**Level colours.** The four levels run cool to warm: Sharp teal, Probably sharp blue, Soft amber, Very soft rose. The other states keep to styles that are not on that spectrum:
+
+| State | Look |
+|---|---|
+| Sharp, Probably sharp, Soft, Very soft | solid, in the four colours |
+| Not sure (an errored frame, no score) | dashed outline in neutral grey; a dashed bar |
+| Nothing to judge, Too noisy to judge (withheld) | diagonal slate stripes |
+| Wrong part is sharp | solid violet |
+| No subject found | dotted violet outline; a dotted bar |
+| No target (lost) | solid mid grey |
+| No data | faint grey |
+
+The film strip, the burst ticks and the thumbnail bars sit on one neutral grey (`#4a4c52`) in every theme, so the colours read the same on Dark, OLED, Light and Cobalt. Each theme keeps the four hues and shifts only the lightness where a hue would fall under 3:1 non-text contrast (WCAG 1.4.11): Light uses darker hues on its white panels, and the strip uses a lighter Very soft. The contrast of every bar against its background is in the table below.
+
+| Level | Dark, OLED, Cobalt and the strip | on the strip `#4a4c52` | on Dark panel | on OLED | on Cobalt | Light | on white | on Light cell `#e4e5e7` |
+|---|---|---|---|---|---|---|---|---|
+| Sharp | `#2fb9a6` | 3.52 | 5.72 | 8.36 | 6.57 | `#0f7a6c` | 5.22 | 4.14 |
+| Probably sharp | `#7fb6e8` | 3.99 | 6.48 | 9.47 | 7.45 | `#1f6fb5` | 5.25 | 4.17 |
+| Soft | `#e8a33d` | 3.98 | 6.47 | 9.45 | 7.43 | `#a85d00` | 4.96 | 3.94 |
+| Very soft | `#f0738a` | 3.08 | 5.00 | 7.30 | 5.74 | `#c0233f` | 5.91 | 4.69 |
+
+The same look is on the grid bars, the filmstrip bars, the burst ticks, the legend, the level chips and the filter, the verdict pill, Library view, the AF panel and the Fusion weights card; the shapes inside the old bars are gone, the hover tips name the level.
 
 | Level | Colour | Rule | Meaning |
 |---|---|---|---|
@@ -593,7 +614,7 @@ The filmstrip (`stripRender`) runs along the bottom of viewer mode. W, the *Stri
 Each frame shows:
 
 - the thumbnail and the frame number (the digits at the end of the file name);
-- one row of two bars under it, each half the frame width with a small gap, both at a fixed height. Only the colour carries the value. The left bar, marked with the *Expand AF area* icon (a centre AF point with four small points above, below, left and right of it), is in the level colour (a grey bar for a frame without a score, lighter grey for single-box frames; the tooltip gives the level and `p_sharp`). The right bar, marked with a white disc with motion streaks trailing behind it (the Blur Meter), is in the level colour (blue-green none, blue slight, violet visible, orange heavy), or grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. The icons are white with a dark outline, and are dropped when the thumbnail is narrower than 80 px. The same two icons start the level line and the motion blur row of the AF panel; the blur row keeps its direction arrow;
+- one row of two thin bars under it (7 px high, outside the image), each half the frame width with a small gap. Only the colour carries the value. The left bar is in the level colour (see *Level colours*; a grey bar for a frame without a score, lighter grey for single-box frames; the tooltip gives the level and `p_sharp`). The right bar is the Blur Meter, in the blur colour (blue-green none, blue slight, violet visible, orange heavy), or grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. The bars carry no icons;
 - ★ or ☆, your rating as the same coloured letter chips as in the grid (the grade, then each tag, each in its own colour; tags alone when there is no grade), and `C` if copied;
 - a tick for a frozen box and `×` for a frame without a subject box.
 

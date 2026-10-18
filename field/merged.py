@@ -131,8 +131,9 @@ There is no ISO floor: the ISO does not enter the model.
 Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 single-box frame (GATE_V g8). The Noise Anchor
 calibration that decided it per camera setting is retired.
 
-Levels. LEVELS are the merged p's level thresholds (sharp >= 0.82, likely >= 0.45, else unsure since merged11t; the former soft level below 0.10 is dropped,
-the shot is unusable either way). The levels follow the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft. The cuts are
+Levels. Since merged12 LEVELS are four (sharp, likely, soft, verysoft), set by level_index() from the burst-relative margins and the absolute caps of
+LEVEL_SETS, not by p cuts; unsure is only an errored frame. What follows is the history of the p cuts up to merged11z (sharp >= 0.82, likely >= 0.45,
+else unsure; the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft). The cuts were
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
 by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
 copy, 0.792 / 0.323 / 0.151 on the 854-table grades). Against the former 0.90 / 0.70 / 0.40 (835 graded frames, leave
