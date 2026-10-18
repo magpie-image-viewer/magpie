@@ -27,11 +27,15 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps5'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps6'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
     'logit_base',
+    'logit_crop_nr',
+    'tg_state',
+    'tg_l',
+    'tg_u',
     'p_crop',
     'logit_af',
     'p_af',
@@ -169,6 +173,12 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             ):  # the crop's own slope is too short: the frame's line (or the burst's)
                 b_g = _num(ro.get('raw_bg'))
                 sn_ref = _num(rawgate.sn_ref_of(noise[k][0], noise[k][1] if b_g is None else b_g, ro.get('raw_full')))
+            tg, tl, tu = m.get('tg_state') or '', _num(m.get('tg_l')), _num(m.get('tg_u'))
+            if (
+                tl is None and noise[k] is not None
+            ):  # no slope of the crop's own: Empty Target reads the frame's (or the burst's) line
+                tg, tl, tu = rawgate.target_state(ro, noise[k][0])
+                tl, tu = _num(tl), _num(tu)
             feats[k] = dict(
                 fa_p=_num(m.get('lib_p')),
                 fa_tile75=_num(m.get('fa_tile75')),
@@ -188,6 +198,9 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 x_E=_num(m.get('x_E')),
                 rb_sn=_num(m.get('rb_sn')),
                 sn_ref=sn_ref,
+                tg_state=tg,
+                tg_l=tl,
+                tg_u=tu,
             )
         try:  # Green Detail and the Band Ladder features on the same crop
             inf = rawcrop.info(p)
@@ -229,14 +242,28 @@ def _fusion_terms(out, ok, feats):
     per-frame merged inputs measured on the crop or None"""
     from field import bandladder, merged
 
-    idx = [k for k in range(len(out)) if ok[k] and feats[k] is not None]
+    allk = [k for k in range(len(out)) if ok[k] and feats[k] is not None]
+    if not allk:
+        return
+
+    def inputs(idx):
+        f = []
+        for k in idx:
+            d = dict(feats[k], gd_z=out[k]['gd_z'])
+            d['bl_rel'] = out[k]['bl_rel'] if bandladder.enabled() else None
+            f.append(d)
+        return f
+
+    for k, e in zip(allk, merged.burst_explain(inputs(allk))):  # no frame withheld (the score before Empty Target)
+        out[k]['logit_crop_nr'] = _num(e['logit'])
+    idx = [
+        k for k in allk if not out[k].get('tg_state')
+    ]  # Empty Target: a withheld crop is no score and not in the burst
+    for k in set(allk) - set(idx):
+        out[k]['logit_crop'] = out[k]['logit_base'] = out[k]['p_crop'] = None
     if not idx:
         return
-    f = []
-    for k in idx:
-        d = dict(feats[k], gd_z=out[k]['gd_z'])
-        d['bl_rel'] = out[k]['bl_rel'] if bandladder.enabled() else None
-        f.append(d)
+    f = inputs(idx)
     for k, e, a in zip(idx, merged.burst_explain(f), (merged.explain(x) for x in f)):
         out[k]['logit_crop'], out[k]['p_crop'] = _num(e['logit']), _num(e['p'])
         out[k]['logit_base'] = _num(a['logit'])

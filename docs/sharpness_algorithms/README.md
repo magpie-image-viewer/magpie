@@ -89,6 +89,7 @@ No single reading is best everywhere. Band Ladder is the best single reading on 
 | [raw-edge-width.md](raw-edge-width.md) | RAW Edge Width | `x_E` |
 | [raw-noise-term.md](raw-noise-term.md) | RAW Noise | `rb_sn`, `Ln` |
 | [noise-ceiling.md](noise-ceiling.md) | Noise Ceiling | `noise_max` |
+| [empty-target.md](empty-target.md) | Empty Target | `tg_state`, `tg_l`, `tg_u`, `raw_td` |
 | [green-detail.md](green-detail.md) | Green Detail, Burst Registration | `gd_z`, `x_rel` |
 | [band-ladder.md](band-ladder.md) | Band Ladder | `bl_rel`, `bl_term` |
 | [absolute-focus-subject.md](absolute-focus-subject.md) | Absolute Focus (subject stage) | `focus_abs` |

@@ -433,6 +433,14 @@ def own_line(path, a, b):
     return a, b
 
 
+def empty_rows(fr):
+    """boolean array: the rows whose target has no detail (rawgate.score_frames tg_state 'empty' or 'noisy', Empty Target); they are
+    left out of Burst Registration (no reference, no frame task) and of its noise pooling"""
+    if 'tg_state' not in fr:
+        return np.zeros(len(fr), bool)
+    return (fr['tg_state'].fillna('').astype(str) != '').to_numpy()
+
+
 def pass_jobs(fr, cache, sigs):
     """the bursts of the scored table fr that need work, as jobs for run_pass. fr: columns dir, file, path, burst, af_mode,
     mg_p, box_cx, box_cy, raw_a_used, raw_bg (after rawgate.score_frames); sigs: file_sig of every row; cache: Cache.
@@ -449,7 +457,9 @@ def pass_jobs(fr, cache, sigs):
     mode_ok = (
         (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
-    target_ok = mode_ok | has_zone | has_box
+    target_ok = (mode_ok | has_zone | has_box) & ~empty_rows(
+        fr
+    )  # an Empty Target frame is neither reference nor member
     bursts = rawgate.burst_keys(fr)
     path = fr['path'].to_numpy()
     p = fr['mg_p'].to_numpy(float)
@@ -517,7 +527,9 @@ def settle(fr, keys, reg, jobs):
     mode_ok = (
         (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
-    target_ok = mode_ok | has_zone | has_box
+    target_ok = (mode_ok | has_zone | has_box) & ~empty_rows(
+        fr
+    )  # an Empty Target frame is neither reference nor member
     covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
     bk = rawgate.burst_keys(fr)  # the job's burst key: a zone burst and its frames without a zone are two jobs
     for i, (p, b) in enumerate(zip(fr['path'], bk)):
@@ -740,7 +752,9 @@ def apply(fr, reg, uw=None):
     mode_ok = (
         (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
-    target_ok = mode_ok | has_zone | has_box
+    target_ok = (mode_ok | has_zone | has_box) & ~empty_rows(
+        fr
+    )  # an Empty Target frame is neither reference nor member
     ent = [reg.get(k) for k in keys]
     ok = np.array([bool(e and e.get('ok')) for e in ent])
     gd = np.array([float(e['gd_z']) if e and e.get('gd_z') is not None else np.nan for e in ent])
@@ -784,13 +798,16 @@ def apply_bl(fr, ent, ok, pending):
         a = fr['raw_a_used'].to_numpy(float) if 'raw_a_used' in fr else nan
         b = fr['raw_bg'].to_numpy(float) if 'raw_bg' in fr else nan
         path = fr['path'].to_numpy()
+        nr = empty_rows(fr)  # Empty Target frames stay out of the burst's noise pool
         bursts = rawgate.burst_keys(fr)
         for bid in np.unique(bursts):
             idx = np.flatnonzero(bursts == bid)
             if pending[idx].any():
                 continue
             has = [i for i in idx if ok[i] and ent[i] and ent[i].get('bl_e') and ent[i].get('bl_m') is not None]
-            lines = [own_line(path[i], a[i], b[i]) for i in idx]  # a row with no noise line is measured from its file
+            lines = [
+                own_line(path[i], a[i], b[i]) for i in idx if not nr[i]
+            ]  # a row with no noise line is measured from its file
             ab = bandladder.pool_noise(np.array([v[0] for v in lines]), np.array([v[1] for v in lines]))
             if ab is None or len(has) < bandladder.MIN_BURST:
                 continue

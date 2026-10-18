@@ -1,0 +1,158 @@
+"""Empty Target (proposed): is there anything to measure inside the target at all?
+
+A frame whose target (the camera's AF box, the user's box, the bounding rectangle of a mask or a Subject Fusion zone) lies on
+featureless content (sky, a smooth wall, a blank label) has no blur evidence: every edge reading is missing and the Fusion Score
+is the stage-B prior. This module reads the structure the two green planes of the target share and decides whether any is
+there; the rule is eagle's (notes/eagle/2026-10-18-no-detail-rule.md, prototype notes/eagle/proto/2026-10-18-no-detail-rule.py).
+
+Reading (measure, in the analysis pass, from the window rawgate.features already decodes): the green planes G1 and G2 of the
+black-subtracted window each lose a least-squares plane, get a Tukey window (alpha 0.25) and an FFT; G2 is phase-shifted onto the
+G1 grid and the real part of the cross spectrum F1 conj(F2) summed over a band, divided by N sum w^2, is the variance of the
+structure both planes share in that band (DN^2, no noise bias). Three bands in cycles per sensor px: coarse [max(0.008, 1 / short
+side), 0.03), mid [0.03, 0.08), fine [0.08, 0.25]. The fx = 0 and fy = 0 lines are left out (row and column pattern noise is shared).
+What is stored per frame (pack): the three band sums S, their bin counts, the plane pixel count N, the window factor kappa and the
+mean level m. Nothing depends on the noise line, so the reading survives a change of the Frame Noise chain.
+
+Decision (decide, in rawgate.score_frames, with the resolved Frame Noise line var = a m + b of the frame): under noise alone the
+band sum has SD kappa sigma^2 sqrt(N_B) / N. Per band the modulation (RMS shared structure over the level) is bounded below by
+L_B = sqrt(max(S - 3 SD, 0)) / m and above by U_B = sqrt(max(S + 3 SD, 0)) / m. L and U are the maxima over the bands. The target
+has detail when L >= C_MIN (1.0 %); it is empty when U < C_MIN; otherwise it is undetermined (too noisy to tell: a small target at
+a high ISO). An empty or undetermined frame is unrated, each with its own reason text, and leaves the burst statistics.
+
+A target under MIN_PLANE green-plane px on a side is not tested (the rule abstains and the frame is rated as before). Any
+change of a constant or of the reading bumps rawgate.GATE_V and af_field.CACHE_V. numpy only."""
+
+import math
+
+import numpy as np
+
+F_LO_MIN = 0.008  # cycles per sensor px: lowest band edge (period 125 px)
+F_EDGES = (0.03, 0.08)  # coarse / mid / fine split, cycles per sensor px
+F_HI = 0.25  # plane Nyquist, cycles per sensor px
+TUKEY_ALPHA = 0.25  # taper share of the analysis window (Hann would give the outer third of the box almost no weight)
+K_SD = 3.0  # noise standard deviations taken off (L) or added (U) before the modulation is read
+C_MIN = 0.010  # modulation floor, RMS shared structure over the mean level: sky reads L <= 0.80 % (320 boxes, ISO 100-25600), real AF boxes L >= 1.23 % (288), real judged crops L >= 0.88 % (869; 1 below 1 %); eagle's note section 3
+MIN_PLANE = 32  # green-plane px a side below which the rule abstains (too few bins)
+NBANDS = 3  # coarse, mid, fine
+STATE_EMPTY, STATE_NOISY = 'empty', 'noisy'  # the unrated states (the column tg_state; '' = rated)
+EMPTY_WHY = 'No detail in the target (sky or blank surface): run subject detection'  # why of an empty target
+NOISY_WHY = 'Too noisy to find detail in the target: run subject detection'  # why of an undetermined target
+WHY = {STATE_EMPTY: EMPTY_WHY, STATE_NOISY: NOISY_WHY}
+
+
+def _detrend(P):
+    """P minus its least-squares plane (mean, a sky gradient, vignetting) and the mean of P -> (residual, mean). The plane is
+    fitted in closed form (centred coordinates are orthogonal on a grid), the same residual as a general least squares"""
+    h, w = P.shape
+    yc = np.arange(h, dtype=float) - (h - 1) / 2.0
+    xc = np.arange(w, dtype=float) - (w - 1) / 2.0
+    mean = float(P.mean())
+    cy = float((P.sum(1) * yc).sum() / (w * (yc * yc).sum())) if h > 1 else 0.0
+    cx = float((P.sum(0) * xc).sum() / (h * (xc * xc).sum())) if w > 1 else 0.0
+    return P - (mean + cy * yc[:, None] + cx * xc[None, :]), mean
+
+
+def _tukey(n, alpha):
+    """1-D Tukey (tapered cosine) window: flat in the middle, a cosine taper over alpha / 2 of the length at each end"""
+    x = np.arange(n) / max(n - 1, 1)
+    w = np.ones(n)
+    t = alpha / 2.0
+    lo, hi = x < t, x > 1 - t
+    w[lo] = 0.5 * (1 - np.cos(math.pi * x[lo] / t))
+    w[hi] = 0.5 * (1 - np.cos(math.pi * (1 - x[hi]) / t))
+    return w
+
+
+def _kappa(win):
+    """SD inflation of a cross spectrum summed over a band, from the window's neighbour-bin correlation:
+    sqrt(N sum w^4 / (sum w^2)^2) (1.944 for a 2-D Hann window, 1.16 for the Tukey 0.25 used here)"""
+    return math.sqrt(win.size * float(np.sum(win**4)) / float(np.sum(win**2)) ** 2)
+
+
+def _masks(h, w):
+    """the three band masks (h, w) of the FFT bins, by radial frequency in cycles per SENSOR px (plane frequency / 2), with the
+    fx = 0 and fy = 0 lines left out; the lowest edge is max(F_LO_MIN, 2 cycles over the short side)"""
+    fy = np.fft.fftfreq(h)[:, None] / 2.0
+    fx = np.fft.fftfreq(w)[None, :] / 2.0
+    fr = np.hypot(fy, fx)
+    off = (np.abs(fy) > 0) & (np.abs(fx) > 0)
+    e = (max(F_LO_MIN, 2.0 / (2.0 * min(h, w))),) + F_EDGES + (F_HI + 1e-9,)
+    return [off & (fr >= e[k]) & (fr < e[k + 1]) for k in range(NBANDS)]
+
+
+def measure(win, ph, origin, black):
+    """the Empty Target reading of one target window: dict(S (band sums, DN^2, coarse mid fine), nb (bins per band), N (plane px),
+    kappa, m (mean level above black, DN)), or None when the window is under MIN_PLANE green-plane px a side or the Bayer phase
+    is not RGGB-like. win: the mosaic window (rows, cols; sensor px); ph: the 2 x 2 colour phase of the sensor
+    (rawcrop.info()['ph']); origin: the window's (x, y) on the sensor; black: the black levels in plane order R, G1, G2, B"""
+    from field import rawfeat
+
+    try:
+        offs = rawfeat.plane_offsets(ph, origin)
+    except ValueError:
+        return None
+    H2, W2 = win.shape[0] // 2, win.shape[1] // 2
+    if min(H2, W2) < MIN_PLANE:
+        return None
+    (r1, c1), (r2, c2) = offs[1], offs[2]  # G1 is the green on the red row
+    G1 = np.asarray(win[r1 : 2 * H2 : 2, c1 : 2 * W2 : 2], float) - float(black[1])
+    G2 = np.asarray(win[r2 : 2 * H2 : 2, c2 : 2 * W2 : 2], float) - float(black[2])
+    dy, dx = (r2 - r1) / 2.0, (c2 - c1) / 2.0  # G2 against G1 in plane px
+    d1, m1 = _detrend(G1)
+    d2, m2 = _detrend(G2)
+    win2 = np.outer(_tukey(H2, TUKEY_ALPHA), _tukey(W2, TUKEY_ALPHA))
+    F1 = np.fft.fft2(d1 * win2)
+    F2 = np.fft.fft2(d2 * win2)
+    # G2[i] samples the scene at G1 position i + (dy, dx), so F2 = S exp(+2 pi i f.off): multiply by exp(-2 pi i f.off) to put G2
+    # on the G1 grid (the green-pair rule 3)
+    F2 *= np.exp(-2j * math.pi * (np.fft.fftfreq(H2)[:, None] * dy + np.fft.fftfreq(W2)[None, :] * dx))
+    C = np.real(F1 * np.conj(F2))
+    N, W2s = H2 * W2, float(np.sum(win2**2))
+    mk = _masks(H2, W2)
+    return dict(
+        S=[float(C[k].sum()) / (N * W2s) if k.any() else math.nan for k in mk],
+        nb=[int(k.sum()) for k in mk],
+        N=N,
+        kappa=_kappa(win2),
+        m=0.5 * (m1 + m2),
+    )
+
+
+def pack(td):
+    """measure()'s dict as one string of 9 numbers for a row column ('' for None)"""
+    if not td:
+        return ''
+    v = [*td['S'], *td['nb'], td['N'], td['kappa'], td['m']]
+    return ','.join(repr(float(x)) for x in v)
+
+
+def unpack(text):
+    """pack() back to a dict; None when the text is missing or malformed"""
+    try:
+        v = [float(x) for x in str(text).split(',')]
+    except ValueError:
+        return None
+    if len(v) != 3 * NBANDS or not all(math.isfinite(x) for x in v):
+        return None
+    return dict(S=v[0:3], nb=[int(x) for x in v[3:6]], N=v[6], kappa=v[7], m=v[8])
+
+
+def decide(td, a, b):
+    """(state, L, U) of a measured target for the frame's noise line var = a m + b (a: the resolved Frame Noise slope, b: the
+    green read-noise variance raw_bg; DN^2 per green plane). state: '' (detail: L >= C_MIN), STATE_EMPTY (U < C_MIN) or STATE_NOISY
+    (undetermined). L and U are the lower and upper bounds of the largest band modulation (fractions of the level). ('', NaN, NaN)
+    when there is no reading or no usable noise line: the rule does not decide"""
+    if not td or not (math.isfinite(a) and math.isfinite(b)):
+        return '', math.nan, math.nan
+    m = td['m']
+    sigma2 = a * max(m, 0.0) + b
+    L = U = 0.0
+    if m > 0:
+        for S, nb in zip(td['S'], td['nb']):
+            if not nb or not math.isfinite(S):
+                continue
+            sd = td['kappa'] * sigma2 * math.sqrt(nb) / td['N']
+            L = max(L, math.sqrt(max(S - K_SD * sd, 0.0)) / m)
+            U = max(U, math.sqrt(max(S + K_SD * sd, 0.0)) / m)
+    state = '' if L >= C_MIN else (STATE_EMPTY if U < C_MIN else STATE_NOISY)
+    return state, L, U

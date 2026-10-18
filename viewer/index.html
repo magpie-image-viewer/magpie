@@ -7933,6 +7933,7 @@
         if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
         else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">No Subject-mode data for this frame. Press T to select the subject of this burst.</div>';
+        else if (fr.tg_state && fr.mg_why) warn = `<div class="note">${esc(fr.mg_why)}</div>`;
         else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
         else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
         else if (fin(fr.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
@@ -7943,6 +7944,7 @@
       else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
       else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
+      else if (fr.tg_state && fr.mg_why) warn = `<div class="note">${esc(fr.mg_why)}</div>`;
       else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
       if (fr.zone_box) warn = `<div class="note">Target: scored on ${fr.zone_src === 'box' ? 'the box of the selected subject (no subject mask)' : 'the mask of the selected subject (its Subject Fusion zone)'}${fr.cam_box ? '; the camera AF box is the thin dotted outline' : ''}.</div>` + warn;
@@ -8150,17 +8152,20 @@
       const tip = fr._afb ? 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst'
         : ta ? "The selected subject sets this burst's levels in Subject mode (Shift+T clears)" : 'Rating mode (M)';
       const m = methodOf(fr);
-      const lv = (l, pp) => l && VNAME[l] ? verdictPill(l, scoresOn() && fin(pp) ? Math.round(100 * Math.max(0, Math.min(1, pp))) + '%' : '') : '';
+      // a 'No target' AF-box pill gets the frame's own reason (Empty Target, or the multi-point no-target text) as its tip and a short note
+      const lv = (l, pp, why) => l && VNAME[l] ? verdictPill(l, scoresOn() && fin(pp) ? Math.round(100 * Math.max(0, Math.min(1, pp))) + '%' : '', l === 'lost' ? why : '') +
+        (l === 'lost' && why && fr.tg_state ? ` <span class="note" title="${esc(why)}">${fr.tg_state === 'empty' ? 'no detail in the target' : 'too noisy to tell'}</span>` : '') : '';
+      const afWhy = fr.mg_why || fr.zone_why || '';
       const off = fr.fa_s_off, offTip = fin(off) ? ` title="${esc(`the AF box is ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre`)}"` : '';
       const sharp = [[src, verdictPill(v, lvPct(v, fr), `${tip}. score ${fmt(fr.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + extrapNote(fr)]];
       const trk = [];
       if (ta) {   // the headline is the Subject: the AF box level comes from the selection's own AF-box entry
         const e = taShownOf(fr);
-        sharp.push(['AF box', e ? lv(e[6], e[7]) : '']);
+        sharp.push(['AF box', e ? lv(e[6], e[7], afWhy) : '']);
         trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`]);
       } else if (sub) {   // the headline is the finder's own Subject level
         const bb = fr.levels && fr.levels['box.' + S.src];
-        sharp.push(['AF box', bb ? lv(bb[1], bb[0]) : '']);
+        sharp.push(['AF box', bb ? lv(bb[1], bb[0], afWhy) : '']);
         trk.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
       } else {   // the headline is the AF box: show the Subject only when there is one (the selection's own measurement, else the finder's)
         const te = taOf(fr), sb = fr.levels && fr.levels['sub.' + S.src];
@@ -11662,7 +11667,8 @@
       if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = lvSelSrc(sel); lev = sel.level; }
       else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); }
       else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
-      else return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
+      else if (!scoresOn()) return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
+      else return `<div class="lvv"><span class="dim">${esc(d.merged_why || 'No score for this frame')}</span></div>`;   // unrated: the frame's own reason (Empty Target, no target)
       const b = VNAME[lev] ? lev : p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'soft';
       // merged12 levels come from burst-relative and absolute rules, not p cuts: the bar is a smooth ramp, not banded at cuts
       const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');

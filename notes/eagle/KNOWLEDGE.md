@@ -1478,6 +1478,26 @@ u_geo (fitted from picks + anchors + sweep geometry) is **human**-derived.
   sigmoid(k min(d1 - du, log2 hypot(L1, airy) - u_hat)) gives 0.08-0.09 there and 0.58-0.65 on the sharp frames.
 - Burst terms (GD + BL) swing the stack-crop logit by a median of 2.15 (p90 6.4, max 14.7).
 
+## 5aj. Empty Target: the no-detail rule (eagle 2026-10-18; `notes/eagle/2026-10-18-no-detail-rule.md`, proto `2026-10-18-no-detail-rule.py`)
+
+Picks **human**. Content descriptions are **agent**.
+- Viewer burst 129 is R52_9823-9832 (card 100EOSR5). The viewer numbers are `burst.group` + 9 on the card heads; the
+  cause was not checked. R5 II, 400 mm, f/6.3, 1/1000 s, ISO 100-160. The AF box is on empty sky (crow elsewhere).
+  merged12n gives p 0.53-0.77, all likely (no-edge cap). The logit 0.63 = intercept 0.417 + Ln +0.232 (clipped low) +
+  stand-ins +0.024 / -0.045: no measured reading. Band Ladder on cloud gives -0.24 / +0.61 on 9828 / 9829.
+- Reading: G1 x G2 cross power, detrended, Tukey 0.25 window, fx = 0 and fy = 0 lines left out. Bands coarse
+  [max(0.008, 1/side), 0.03), mid [0.03, 0.08), fine [0.08, 0.25] cycles per sensor px. Noise-only SD = kappa sigma^2
+  sqrt(N_B) / N with kappa = sqrt(N sum w^4 / (sum w^2)^2): 1.944 for Hann, 1.16 for Tukey 0.25. Checked: null z sd
+  0.92-1.11. The modulation lower bound is L = max_B sqrt(max(S_B - 3 SD, 0)) / m.
+- Sky (320 boxes, ISO 100-25600): L <= 0.80 %. Low-ISO cloud is significant (z_coarse up to 468) but faint. Real targets
+  (pairs H / C / P): judged crops min 0.88 % (1 of 869 under 1 %, ISO 51200), AF boxes min 1.23 % (288). The centre
+  160 px of the crops withholds 4 of 869 at 1 %. A whole-band z fails on deep defocus (z_all 0.6-2.9 against z_coarse
+  9-22 at ISO 51200). Hann loses edges at the box border: real AF-box min 0.57 % with Hann, 1.23 % with Tukey.
+- Proposed C_MIN 1.0 %. Below it the frame is unrated and leaves the burst statistics. The margin is thin (1.25 x above
+  the sky). Sky L grows with box area (0.48 / 0.65 / 0.80 % for 160 / 320x144 / 480 px).
+- The No-Edge Rule cannot replace it: 346 of 575 judged H crops have no edge tile. The `pairs.content_reading` gate reads
+  only above 0.06 cycles per px (blind to deep defocus) and runs only in Pair Rating.
+
 ## 6. Open questions
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
