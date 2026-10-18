@@ -61,16 +61,16 @@ log = logging.getLogger(__name__)
 # analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
 # -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
 # scale with no reach line) and the mismatch is logged once.
-REACH_V = 'merged12b'  # MODEL_V the REACH numbers were computed for
+REACH_V = 'merged12n'  # MODEL_V the REACH numbers were computed for
 REACH = {
-    'afbox': (-1.55, 1.71),
-    'edgewidth': (-2.89, 2.91),
-    'edgesteep': (-0.76, 0.5),
-    'greendetail': (-4.55, 3.42),
-    'bandladder': (-6.79, 5.35),
-    'rawnoise': (-1.72, 0.17),
-}  # row id -> (low, high); 2026-10-18, 1978 values per row (1599 for the two burst rows): 697 frames of the 40 validation bursts, 1281 pair-set frames
-REACH_MAX = 7.0
+    'afbox': (-1.86, 1.27),
+    'edgewidth': (-3.0, 2.47),
+    'edgesteep': (-0.77, 0.49),
+    'greendetail': (-4.55, 3.53),
+    'bandladder': (-7.68, 6.65),
+    'rawnoise': (-2.3, 0.23),
+}  # row id -> (low, high); 2026-10-18, 1557 to 1588 values per row (1225 for the two burst rows): the frames of the 40 validation bursts and of the pair sets with a Frame Noise line (891)
+REACH_MAX = 8.0
 _reach_warned = []
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
 
