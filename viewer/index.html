@@ -6210,6 +6210,68 @@
     };
     for (const k of ['lvlay', 'lvheat']) try { localStorage.removeItem('afv.' + k); } catch (e) { }   // the layers and the heat are session only: drop what older versions stored
 
+    // ---------- session log (the page's side; the server writes <state-dir>/logs/session-*.jsonl, viewed at /log.html) ----------
+    // slog(kind, fields) queues a record; the queue goes to POST /api/sessionlog every 2 s and, on pagehide, by sendBeacon.
+    // It logs what the owner did (keys that act, clicks on controls, rating-mode changes, frame and Library View row changes),
+    // what the page showed (kind 'value': a frame's percentage and level as painted, once per change) and what failed (fetch
+    // failures, script errors). Blind mode logs no values. The logger never throws and its own POST is not logged.
+    const SLOG = { q: [], vals: new Map(), fails: new Map(), fetch: window.fetch.bind(window) };
+    function slog(kind, f) {
+      try {
+        SLOG.q.push(Object.assign({ kind, t: new Date().toISOString(), rev: S.rev }, f));
+        if (SLOG.q.length > 1000) SLOG.q.splice(0, SLOG.q.length - 1000);
+      } catch (e) { /* the log must not break the page */ }
+    }
+    // the readable name of a key's handler: its own name, else the first function it calls (an arrow's source text), else the key
+    function keyAction(fn, k) {
+      if (fn.name && fn.name !== k) return fn.name;
+      const m = /=>\s*\{?\s*(?:return\s+)?(?:[\w$.]+\s*&&\s*)*?([A-Za-z_$][\w$]*)\s*\(/.exec(fn.toString());
+      return m ? m[1] : fn.name || k;
+    }
+    function slogFlush(beacon) {
+      if (!SLOG.q.length) return;
+      const body = JSON.stringify({ events: SLOG.q.splice(0) });
+      try {
+        if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/sessionlog', new Blob([body], { type: 'application/json' }));
+        else SLOG.fetch('/api/sessionlog', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { });
+      } catch (e) { /* dropped */ }
+    }
+    // the percentages and levels of the frame's two readings (AF box, Subject) as the panel paints them; only a change is logged
+    function slogValues(fr) {
+      if (!fr || !fr.file || !scoresOn()) return;
+      for (const t of ['af', 'sj']) {
+        const r = rdOf(fr, t), n = rdNum(fr, t), lv = n.level || 'nodata';
+        if (t === 'sj' && !fr.sj && !SLOG.vals.has(fr.file + '|sj')) continue;
+        const pc = lvPct(lv, fr, t), pre = t === 'sj' ? 'sj.' : '';
+        const field = (lv === 'noedge' || lv === 'overnoise') && fin(r.mg_p) ? pre + 'mg_p' : pre + (r.levels && !shippedKey() ? 'levels.' + modeKey() : 'fa_p');
+        const key = fr.file + '|' + t, sig = [lv, pc, field].join('|');
+        if (SLOG.vals.get(key) === sig) continue;
+        SLOG.vals.set(key, sig);
+        slog('value', { frame: fr.file, target: t === 'sj' ? 'sub' : 'box', level: lv, number: pc, p: fin(n.fa_p) ? +n.fa_p.toFixed(4) : null, field, active: t === (S.rmode === 'sub' ? 'sj' : 'af') });
+      }
+    }
+    window.fetch = (u, o) => SLOG.fetch(u, o).then(r => {
+      const ep = String(typeof u === 'string' ? u : u && u.url).split('?')[0];
+      if (!r.ok && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + r.status) || 0) > 5000) { SLOG.fails.set(ep + r.status, Date.now()); slog('fetch', { endpoint: ep, status: r.status }); }
+      return r;
+    }, e => {
+      const ep = String(typeof u === 'string' ? u : u && u.url).split('?')[0];
+      if (e && e.name !== 'AbortError' && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + 'x') || 0) > 5000) { SLOG.fails.set(ep + 'x', Date.now()); slog('fetch', { endpoint: ep, status: 0, error: String(e && e.message || e) }); }
+      throw e;
+    });
+    window.addEventListener('error', e => slog('jserror', { msg: String(e.message), src: String(e.filename || '').split('/').pop(), line: e.lineno, col: e.colno, stack: String(e.error && e.error.stack || '').slice(0, 600) }));
+    window.addEventListener('unhandledrejection', e => slog('jserror', { msg: 'unhandled rejection: ' + String(e.reason && e.reason.message || e.reason), stack: String(e.reason && e.reason.stack || '').slice(0, 600) }));
+    document.addEventListener('click', e => {   // a click on a control: its id, else its first data- attribute
+      const b = e.target.closest?.('button, [role="button"], summary, a[href]');
+      if (!b) return;
+      const d = Object.entries(b.dataset || {}).find(([k]) => !/^tip/.test(k));
+      const id = b.id || (d ? 'data-' + d[0] + '=' + String(d[1]).slice(0, 40) : '');
+      if (id) slog('click', { id, text: (b.textContent || '').trim().slice(0, 30) });
+    }, true);
+    setInterval(() => slogFlush(false), 2000);
+    window.addEventListener('pagehide', () => slogFlush(true));
+    slog('pageload', { w: innerWidth, h: innerHeight, ua: navigator.userAgent });
+
     // ---------- helpers ----------
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const fin = v => typeof v === 'number' && isFinite(v);
@@ -6534,11 +6596,12 @@
     // m: the mode to set (none: repaint only). auto: set by the end of a subject pass, not by hand; auto.seed asks for
     // AutoSubject's seeding of the other bursts as M does (a T pass), AutoSubject's own pass has just done it.
     // By hand (M, the Rating button or switch, AutoSubject off) it disarms the automatic switch.
-    function setRating(m, auto) {
+    function setRating(m, auto, why) {   // why: the cause when it is not the user's own switch (M, the Rating button) or the end of a pass
       if (m && !auto) AU.tk = 0;
       const going = !!(m && !auto && m === 'sub' && AU.as);   // M while AutoSubject's pass runs: the pass goes on, no re-seed
       if (m && !auto) AU.as = false;
       if (m) {
+        if (m !== S.rmode) slog('rmode', { mode: m, prev: S.rmode, cause: why || (auto ? auto.cause || 'auto' : 'manual') });
         S.rmode = m; store.set('rmode', m);
         if (!auto) { V.ft = ''; store.set('ftarget', ''); }            // only a manual change clears the Follow override; the automatic switch keeps it
       }
@@ -6555,9 +6618,9 @@
       });
     }
     // a subject pass ended with a subject: switch to the Subject mode if its start armed that and the user did not switch
-    function auSwitch(note, seed, msg) {
+    function auSwitch(note, seed, msg, cause) {   // cause: the logged cause when the caller knows it ('T' from a track)
       if (S.rmode === 'sub') return;
-      setRating('sub', { note, seed, msg });
+      setRating('sub', { note, seed, msg, cause: cause || (AU.as ? 'AutoSubject' : AU.tk ? 'T' : 'auto') });
     }
     // an armed pass ended without a subject, or failed: the mode stays AF box
     function auStay(why) {
@@ -7389,6 +7452,7 @@
       el?.classList.add('sel');
       if (scroll && el) el.scrollIntoView({ block: 'nearest' });
       if (STK.on) stkSel(scroll);
+      slog('frame', { frame: S.view[k].file, i: k, mode: S.mode });
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
       drawPreview();
       updateStatus();
@@ -8256,6 +8320,7 @@
         `<span class="cur" style="left:${at(i)}%"></span></div></div>`;
     }
     function renderInfo(fr) {
+      slogValues(fr);
       bsUpdate();
       exifUpdate();
       const el = $('#pinfo');
@@ -8599,6 +8664,7 @@
     const FDSRC = { '0x4058': 'lens focus tag', 'bracket': 'focus bracket midpoint', 'bracket-inf': 'bracket open to infinity', 'olympus': 'lens focus info', 'none': 'no source' };
     const fdSrc = s => esc(FDSRC[s] ?? s ?? '');
     function afPanel(fr) {
+      slogValues(fr);
       const el = $('#afpanel');
       ratePaint(fr && fr.file ? fr : null);
       dockPaint(fr && fr.file ? fr : null);
@@ -10416,7 +10482,7 @@
       if (!(sw && j.applied)) toast(done + ' The burst now shows this subject (Shift+T clears the subject).');
       refollow(true); render(); afPanel(vFrame());
       if (sw) {   // one toast: the track result and the mode switch
-        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T clears the subject.');
+        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T clears the subject.', 'T');
         else auStay('The tracker found no subject in this burst');
       }
     }
@@ -12290,6 +12356,7 @@
     }
     function lrSelect(id) {
       LR.sel = id === LR.sel ? '' : id;
+      slog('lrow', { id: LR.sel, via: 'click', frame: curFrame()?.file });
       lrRefresh();
       $('#libview .alr .ar.sel')?.scrollIntoView?.({ block: 'nearest' });
     }
@@ -12299,6 +12366,7 @@
       const rows = lrRows(); if (!lvShown() || !rows.length) return false;
       const i = rows.findIndex(r => r.id === LR.sel);
       LR.sel = rows[i < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + dir))].id;
+      slog('lrow', { id: LR.sel, via: 'key', frame: curFrame()?.file });
       lrRefresh();
       $('#libview .alr .ar.sel')?.scrollIntoView?.({ block: 'nearest' });
       return true;
@@ -13316,6 +13384,10 @@
       b += '<h4>Performance</h4>';
       b += engRows(['det_backend', 'ort_provider', 'ort_threads'], 'det');
       b += '<h4>Caches</h4>' + cachesRows();
+      if (!S.blind) {   // the log holds scores and frame names
+        const lt = 'Session log: what this viewer did and showed since it started (keys, clicks, rating mode, the percentage and level painted for each frame, the region each frame was scored on, errors). Opens in a new tab. No hotkey';
+        b += '<h4>Session log</h4>' + row('Session log · page', '', `<button data-logpage="1" title="${esc(lt)}">Open page</button>`, lt);
+      }
       b += '<h4>Experimental</h4>';
       const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
       b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
@@ -13513,7 +13585,7 @@
         if (d.theme) { if (d.theme !== THEME) { store.set('theme', d.theme); location.reload(); } return; }
         if (d.lay) return { strip: toggleStrip, pip: togglePip }[d.lay]();
         if (d.set === 'scores') { toggleScores(); return setRender(); }
-        if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
+        if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode, undefined, 'settings'); return setRender(); }
         if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
         if (d.bmeter) return switchBmeter(d.bmeter === '1');
         if (d.occ) return switchOcc(d.occ === '1');
@@ -13523,6 +13595,7 @@
         if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.ppage) { const f = curFrame(); if (f && f.burst != null) location.href = '/pairs.html?d=' + encodeURIComponent(S.dir) + '&burst=' + encodeURIComponent(f.burst); return; }
+        if (d.logpage) { window.open('/log.html', '_blank'); return; }
         if (d.wpage) { const f = curFrame(); if (f) location.href = '/weights.html?p=' + encodeURIComponent(S.dir + '/' + f.file); return; }
         if (d.lossless) return switchLossless(d.lossless === '1');
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
@@ -13653,7 +13726,7 @@
       if (code !== 200 || !j.ok) return toast(j.error || `AutoSubject: HTTP ${code}`, true);
       ASET.on = !!j.on;
       // AF box mode pauses AutoSubject (the server answers 409): on from there waits for the Subject mode (M)
-      if (!ASET.on) { AU.as = false; if (S.rmode !== 'box') setRating('box'); else asSetting(); }
+      if (!ASET.on) { AU.as = false; if (S.rmode !== 'box') setRating('box', undefined, 'AutoSubject off'); else asSetting(); }
       tbSync();
       if (ASET.on) asSetting();
       if (!ASET.on) toast('AutoSubject off: only T selects a subject');
@@ -13818,11 +13891,11 @@
       // Enter on a focused button, link or <summary> activates that control only; it does not also open or close the viewer
       if (k === 'Enter' && e.target.closest?.('button, a[href], summary, [role="button"]')) return;
       if (k === 'Escape' && CB.running && !$('#help').classList.contains('open') && !$('#settings').classList.contains('open')) { cbCancel(); return e.preventDefault(); }
-      if (k === '?') { helpToggle(); return e.preventDefault(); }
+      if (k === '?') { slog('key', { key: k, mode: S.mode, action: 'helpToggle' }); helpToggle(); return e.preventDefault(); }
       if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
       if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
       if (RX.edit && k === 'Escape') { rxOpen(false); return e.preventDefault(); }
-      if (k === 'o') { setOpen(); return e.preventDefault(); }
+      if (k === 'o') { slog('key', { key: k, mode: S.mode, action: 'setOpen' }); setOpen(); return e.preventDefault(); }
       if (!RT.on && /^([1-7]|Delete)$/.test(k)) return e.preventDefault();   // Rating tools off: the rating keys do nothing
       const common = {
         PageDown: () => jumpBurst(1), PageUp: () => jumpBurst(-1),
@@ -13860,7 +13933,7 @@
           l: () => ftCycle(1), L: () => ftCycle(-1),
         }[k] || common[k];
       }
-      if (fn) { e.preventDefault(); fn(); }
+      if (fn) { slog('key', { key: k, mode: S.mode, action: keyAction(fn, k) }); e.preventDefault(); fn(); }
     }
 
     // ---------- culling marks and heroes (P, Shift+X, Shift+H) ----------

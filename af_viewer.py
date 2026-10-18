@@ -107,7 +107,7 @@ from field import cpus, denoise, framenoise, libheat, librows, libview, precap, 
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
 from field import bandladder, fusion_user, merged, regdetail  # noqa: E402
-from field import debugpack  # noqa: E402
+from field import debugpack, pairscore, sessionlog  # noqa: E402
 from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
@@ -2894,6 +2894,7 @@ class Store:
                     st['rev'] = rev
                 st['frames'], st['bursts'], st['fmap'], st['mgx'] = frames, bursts, fmap, mgx
                 st['sj'] = sj
+            log_roi(rev, old, fmap, changed)
             st['t_score'] = time.time()
             st['score_secs'] = st['t_score'] - t0
 
@@ -3448,6 +3449,75 @@ def tracked_remeasure(d, key):
     except Exception as e:
         traceback.print_exc()
         TRACKED_JOBS[(d, key)] = f'failed: {type(e).__name__}: {e}'
+
+
+def roi_record(f, tgt):
+    """the session log's view of frame row f's target tgt ('box': the AF box row, 'sub': the Subject row in f['sj'], None when
+    the frame has none): the ROI source ('af box', 'mask', 'tracked box' or 'none'), its rectangle 'x0,y0,x1,y1', the gates and
+    caps in force (Empty Target, the RAW gate, the level cap, the withheld reason) and the level and p of the reading"""
+    r = f if tgt == 'box' else f.get('sj')
+    if not r:
+        return None
+    if tgt == 'box':
+        one = f.get('af_mode') == 'single'
+        src, rect = ('af box', f.get('af_boxes')) if one else ('none', '')
+    else:
+        src = {'zone': 'mask', 'box': 'tracked box'}.get(r.get('zone_src'), r.get('zone_src') or 'none')
+        rect = r.get('zone_box') or ''
+    gates = []  # the gates in force: Empty Target, a RAW gate that is off or failed, the level cap's text
+    if r.get('tg_state'):
+        gates.append('Empty Target: ' + str(r['tg_state']))
+    if r.get('raw_gate') in ('off', 'fail'):
+        gates.append(f"RAW gate {r['raw_gate']}: {r.get('raw_why') or ''}")
+    if isinstance(r.get('mg_cap'), str) and r['mg_cap']:
+        gates.append('cap: ' + r['mg_cap'])
+    p = r.get('mg_p')
+    return dict(
+        frame=f.get('file'),
+        target=tgt,
+        roi=src,
+        rect=rect if isinstance(rect, str) else '',
+        gates=gates,
+        level=r.get('level'),
+        p=round(float(p), 3) if isinstance(p, (int, float)) and p == p else None,
+        why=(r.get('mg_why') or r.get('zone_why') or '') if not rect else '',
+    )
+
+
+def roi_cause(old, new):
+    """why a frame's reading of one target changed between two scorings: 'pass1' (no earlier reading), or the names of what
+    moved (selection: the rectangle or source, registration: the Burst Registration state, gate, rescore: the burst's score
+    or level moved without one of those, e.g. a frame added to the burst or the weights). A heuristic from the two rows"""
+    if not old:
+        return 'pass1'
+    why = []
+    if (old.get('rect'), old.get('roi')) != (new.get('rect'), new.get('roi')):
+        why.append('selection')
+    if old.get('gates') != new.get('gates'):
+        why.append('gate')
+    if old.get('level') != new.get('level') or old.get('p') != new.get('p'):
+        why.append('rescore')
+    return '+'.join(why) or 'other'
+
+
+def log_roi(rev, old, fmap, changed):
+    """session log: one 'roi' record per changed frame and target whose ROI, gates or reading differ from the previous
+    scoring (old, fmap: {file: row} before and after; changed: the frames whose row changed), with the revision. Never raises"""
+    try:
+        rows = []
+        for n in changed:
+            f = fmap.get(n)
+            if not f:
+                continue
+            for tgt in ('box', 'sub'):
+                new = roi_record(f, tgt)
+                prev = roi_record(old[n], tgt) if n in old else None
+                if new is not None and new != prev:
+                    rows.append(dict(new, rev=rev, cause=roi_cause(prev, new)))
+        if rows:
+            sessionlog.events('roi', rows)
+    except Exception:  # noqa: BLE001 - the log never breaks scoring
+        pass
 
 
 RATE_MODE = dict(
@@ -4694,6 +4764,9 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def send(self, code, body, ctype, cache=None, etag=None, headers=None):
+        self._slog_code = code  # for the session log (_logged); a 5xx sent inside an except block keeps its traceback
+        if code >= 500 and sys.exc_info()[0] is not None:
+            self._slog_tb = traceback.format_exc()
         if isinstance(body, str):
             body = body.encode()
         self.send_response(code)
@@ -4727,10 +4800,27 @@ class H(BaseHTTPRequestHandler):
             self.send(413, 'too large', 'text/plain')
         return None
 
+    def _logged(self, fn):
+        """run the request handler fn and give its outcome to the session log (failures and slow requests only)"""
+        t0 = time.perf_counter()
+        self._slog_code, self._slog_tb = None, None
+        try:
+            return fn()
+        finally:
+            sessionlog.http_done(
+                self.command, self.path, self._slog_code, 1e3 * (time.perf_counter() - t0), self._slog_tb
+            )
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
+        return self._logged(self._do_GET)
+
+    def do_POST(self):
+        return self._logged(self._do_POST)
+
+    def _do_GET(self):
         try:
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -4745,6 +4835,22 @@ class H(BaseHTTPRequestHandler):
                 return self.send(
                     200, open(os.path.join(STATIC, 'weights.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
                 )
+            if u.path == '/log.html':  # the Session log page (opened from the Settings)
+                return self.send(
+                    200, open(os.path.join(STATIC, 'log.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
+                )
+            if u.path == '/api/sessionlogs':  # the session files of this viewer's logs folder, newest first
+                return self.json(dict(files=sessionlog.files(), current=os.path.basename(sessionlog.path())))
+            if (
+                u.path == '/api/sessionlog'
+            ):  # ?file=NAME&since=N&limit=M: the records of one session file from line N on
+                try:
+                    since = int(q.get('since') or 0)
+                    limit = int(q['limit']) if q.get('limit') not in (None, '') else None
+                except ValueError:
+                    return self.json(dict(error='since and limit must be whole numbers'), 400)
+                r = sessionlog.read(q.get('file') or os.path.basename(sessionlog.path()), since, limit)
+                return self.json(r) if r is not None else self.json(dict(error='no such session file'), 404)
             if u.path == '/pairs.html':  # Pair Rating (proposed): the pairwise sharpness comparison page
                 return self.send(
                     200, open(os.path.join(STATIC, 'pairs.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
@@ -5007,7 +5113,7 @@ class H(BaseHTTPRequestHandler):
             return 'cross-origin request refused'
         return None
 
-    def do_POST(self):
+    def _do_POST(self):
         try:
             err = self.cross_site()
             if err:
@@ -5020,6 +5126,15 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cull_batch(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/root/pick', '/api/root/add', '/api/root/forget'):
                 return self.post_root(urlparse(self.path).path)
+            if urlparse(self.path).path == '/api/sessionlog':  # the page's own log records, batched: {events: [...]}
+                n = self.clen(2_000_000)
+                if n is None:
+                    return
+                try:
+                    q = json.loads(self.rfile.read(n) or b'{}')
+                except ValueError:
+                    return self.json(dict(error='bad JSON'), 400)
+                return self.json(dict(ok=True, n=sessionlog.client(q.get('events') if isinstance(q, dict) else None)))
             if urlparse(self.path).path == '/api/occluder':
                 return self.post_occluder()
             if urlparse(self.path).path == '/api/parts':
@@ -6583,7 +6698,12 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='the frame is not analysed yet', retry=True), 404)
         with DEBUG_LOCK:  # one package at a time: each reads a whole CR3
             r = debugpack.build(
-                p, os.path.join(CACHE_DIR, 'debug'), repo=HERE, extra_modules=dict(af_viewer=sys.modules[__name__]), **g
+                p,
+                os.path.join(CACHE_DIR, 'debug'),
+                repo=HERE,
+                extra_modules=dict(af_viewer=sys.modules[__name__]),
+                session_log=sessionlog.path(),
+                **g,
             )
         self.send_response(200)
         self.send_header('Content-Type', 'application/zip')
@@ -7729,6 +7849,7 @@ class H(BaseHTTPRequestHandler):
         m = q.get('mode') if isinstance(q, dict) else None
         if m not in ('box', 'sub'):
             return self.json(dict(error="mode must be 'box' or 'sub'"), 400)
+        sessionlog.event('ratemode', mode=m, prev=RATE_MODE['mode'])
         RATE_MODE['mode'] = m
         return self.json(dict(mode=m, paused=tracking_paused()))
 
@@ -8101,6 +8222,20 @@ def main():
             a.ratings = RATINGS_PATH
     os.environ.setdefault('MAGPIE_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))  # developed ORF images (field/orf.py)
     cfg = load_config()
+    sessionlog.start(
+        CACHE_DIR,
+        args=dict(
+            roots=a.roots, host=a.host, port=a.port, j=a.j, owner=a.owner, detector=a.detector, det_mode=a.det_mode
+        ),
+        versions=dict(
+            CACHE_V=af_field.CACHE_V,
+            MODEL_V=merged.MODEL_V,
+            SCORE_V=pairscore.SCORE_V,
+            REACH_V=librows.REACH_V,
+            GATE_V=rawgate.GATE_V,
+            SM_V=subject_cpu.SM_V,
+        ),
+    )
     if orf.source_note():
         print(orf.source_note(), flush=True)
     roots = list(a.roots)
@@ -8232,6 +8367,7 @@ def main():
         killer.daemon = True
         killer.start()
         print('stopping', file=sys.stderr, flush=True)
+        sessionlog.event('stop')
         try:
             STORE.close()
             srv.server_close()
