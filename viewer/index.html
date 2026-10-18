@@ -10756,7 +10756,8 @@
       }
 
       if (S.ov.lab && S.subjMode !== 'off') {
-        tkLabel(ctx, g, `${t.how}${sc && VSHORT[t.level] ? ' \u00b7 ' + verdictText(t.level, fin(t.p) ? Math.round(100 * Math.max(0, Math.min(1, t.p))) + '%' : '') : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
+        const tsc = tkScore(fr, t);   // level and p of the applied (merged) entry, as in the chip
+        tkLabel(ctx, g, `${t.how}${sc && VSHORT[tsc.level] ? ' \u00b7 ' + verdictText(tsc.level, fin(tsc.p) ? Math.round(100 * Math.max(0, Math.min(1, tsc.p))) + '%' : '') : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
       }
     }
     // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)

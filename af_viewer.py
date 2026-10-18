@@ -4179,9 +4179,12 @@ def zone_head(fusion, zoned):
     zb = (fusion or {}).get('fa_sm_burst') if zoned else None
     if not zb:
         return ''
-    return f", burst of {zb['n']} zone frames" + (
-        f", {zb['left_out']} without the subject left out" if zb.get('left_out') else ''
+    head = (
+        f", burst of {zb['n']} zone frames"
+        if zb.get('reg', zb['n']) >= regdetail.MIN_REG
+        else f", {zb.get('reg', 0)} of {zb['n']} zone frames registered: scored without the burst terms"
     )
+    return head + (f", {zb['left_out']} without the subject left out" if zb.get('left_out') else '')
 
 
 def selected_frame(p, auto=True, tracked=None):
