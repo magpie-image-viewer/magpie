@@ -2,6 +2,8 @@
 
 [Index](README.md) · code: `field/cppmodel.py` (`classify`, `lib_level`), the sharplib model `SHARP_MODEL_CONTRAST` · version constant `MODEL_V` = `lib3g16f`
 
+> **Older figures.** The tables and agreement numbers on this page are from the 2026-10-17 pilot (2382 pairs, `merged11z`, the old set split). The recomputed 2026-10-18 figures (2453 pairs, `merged12b`) are in the summary tables of [README.md](README.md) and on the pages of the other readings; this page was not yet redone.
+
 ## What it measures
 
 How much steeper the fine detail in the box is than its outlines. Edge steepness is the gradient across an edge divided by its local grey range, about 1 over the edge width in pixels. The library measures it at a fine scale (`es_c50`) and at the coarse outline scale (`es_n50`, see [edge-steepness.md](edge-steepness.md)). A sharp image has fine edges much steeper than its outlines; a blurred one has both low. A third feature, `ob_q25`, enters with a negative weight. The result is `p = logistic(b0 + b_es * es_c50 + b_es2 * es_n50 + b_ob * ob_q25)`, with `b0` -0.76648, `b_es` 122.11794, `b_es2` -127.6196, `b_ob` -0.81939, and a fixed term of -0.96942 when `ob_q25` is missing. There is no ISO term. `fa_p` is this p computed on the RAW Box (the box on a grey image made from the RAW mosaic with Box Shrink).

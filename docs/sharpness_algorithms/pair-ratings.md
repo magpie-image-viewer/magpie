@@ -4,20 +4,21 @@
 
 ## What a pair is
 
-The Pair Rating page shows two frames of a burst (or stack) at the same crop and the owner picks the sharper one, in the classic flow or in a 6-answer gap mode (range pairs across the burst and sharp pairs near its peak). Ground truth since 2026-10-17 is these picks and nothing else; the 854-frame graded set is retired. Agent labels (physical blur from the lens focus distance, content tags) are never mixed in without the label "agent".
+The Pair Rating page shows two frames of a burst (or stack) at the same crop and the owner picks the sharper one, in the classic flow or in a 6-answer gap mode (range pairs across the burst and sharp pairs near its peak). Ground truth since 2026-10-17 is these picks and nothing else; the 854-frame graded set is retired. Agent labels (physical blur from the lens focus distance, content tags) are never mixed in without the label "agent"; the content-tag tables of the algorithm pages were removed on 2026-10-18 because the tags cannot be recomputed from the picks.
 
 ## Sets
 
-| Set | Content | Decided pairs / bursts / clusters | ISO | Notes |
+| Set | Content | Decided pairs / bursts | ISO | Notes |
 |---|---|---|---|---|
-| H | high-ISO focus stacks (2026-10-14) | 1108 / 21 / 6 scenes | 6400 to 51200 | the Band Ladder weight and tile size were chosen partly on H |
-| C-full | card stacks, classic flow | 128 / 6 / 2 | 2000, 2500, 25600 | never used in a fit |
-| C-range, C-sharp | card stacks, 6-answer gap mode | 99, 96 / 38 / 9 scenes | 100 to 25600 | pairs chosen by Band Ladder: biased toward it |
-| P | AF-pulse field bursts, gap mode | 24 range, 21 sharp, and 2 more / 9 / 7 | 400 to 6400 | owner exclusions applied |
-| R | field pairs from the 2026-10 picks | 903 / 43 / 43 | 400 to 12800 | Green Detail and Band Ladder weights fitted on these picks; two items out, two as a sensitivity run with no change |
+| H | high-ISO focus stacks (2026-10-14) | 1108 / 21 | 6400 to 51200 | the Band Ladder weight and tile size were chosen partly on H |
+| C | card stacks, classic flow and 6-answer gap mode | 323 / 38 | 100 to 25600 | the gap-mode pairs were chosen by Band Ladder: biased toward it |
+| P | AF-pulse field bursts, gap mode | 47 / 9 | 400 to 6400 | owner exclusions applied |
+| V1 | validation windows of 12 frames (2026-10-18) | 10 / 2 | | very small |
+| V2 | validation windows of 8 frames, mode `gapval2` (2026-10-18) | 62 / 18 | | small; 15 repeated pairs: 7 the same, 2 flipped, 6 cannot-tell |
+| R | field pairs from the 2026-10 picks | 903 / 44 | 400 to 12800 | Green Detail and Band Ladder weights fitted on these picks; owner exclusions applied |
 | N | near-miss absolute grades (not pairs) | 200 frames / 13 bursts | | human grades, not pairs |
 
-The pilot read 2633 pairs and decided 2382 (set C is 324 pairs: 128, 1, 99 and 96).
+Recomputed on 2026-10-18 from the picks as they stand that day: 2453 decided pairs in 132 bursts (picks copies in the scratch area, never the live ratings file). The earlier tables split C into C-full, C-range and C-sharp and P into range and sharp; the validator now reports each of C and P as one set.
 
 ## Read rules
 
@@ -30,7 +31,7 @@ The pilot read 2633 pairs and decided 2382 (set C is 324 pairs: 128, 1, 99 and 9
 
 ## Scoring and statistics
 
-Every frame is scored on the 480 px crop the owner judged, with the runtime functions (`ps2|t21|merged11z|g15|rgd7`). Burst-relative terms are computed over the judged frames only. Agreement is the share of decided pairs where the higher score is the picked frame. Intervals: cluster bootstrap with 2000 draws, the cluster being the scene (the burst when a group has fewer than 6 scenes). With only 6 scenes in set H, an interval there can be narrow although the scene count is small; read set H with that in mind. Paired differences use the pairs both readings score. A shuffled-label control of the refit gives 50.3 [48.2, 52.0]. The owner's own repeat agreement: H 41 of 42, C 117 of 120, P 10 of 11, R 47 of 61 (77 %).
+Every frame is scored on the 480 px crop the owner judged, with the runtime functions (`field/pairscore.py`, `merged12b`). Burst-relative terms are computed over the judged frames only. Agreement is the share of decided pairs where the higher score is the picked frame. Intervals: cluster bootstrap with 2000 draws, the cluster being the scene (the burst when a group has fewer than 6 scenes). With only 6 scenes in set H, an interval there can be narrow although the scene count is small; read set H with that in mind. Paired differences use the pairs both readings score. A shuffled-label control of the refit gives 50.3 [48.2, 52.0]. The owner's own repeat agreement: H 41 of 42, C 117 of 120, P 10 of 11, R 47 of 61 (77 %).
 
 ## What pairs cannot test
 
