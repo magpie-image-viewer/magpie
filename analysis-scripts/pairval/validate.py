@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 BANDS = (('<1600', 0, 1600), ('1600-5000', 1600, 6400), ('>=6400', 6400, 10**9))  # name, lo, hi (ISO, hi exclusive)
 COLS = (
     ('logit_crop', 'Fusion logit on the crop (merged12, in its burst, as the viewer)'),
+    ('logit_crop_nr', 'Fusion logit on the crop, no frame withheld (before Empty Target)'),
     ('logit_base', 'Fusion logit on the crop alone (a burst of one: no burst centring)'),
     ('logit_af', 'Fusion logit on the AF box alone'),
     ('fa_p', 'Detail Contrast p (input)'),
@@ -303,6 +304,92 @@ def stats(recs, draws, rng):
     return lines
 
 
+def empty_target(sets, roots, cache, draws, rng, near=40):
+    """the Empty Target check of the scored crops -> (markdown lines, dict(withheld: [frame record], near: [frame record])).
+    Per set and per ISO band: the frames read on their pair crop, how many the rule called empty (U under C_MIN) and how many it
+    left undetermined (noisy), the withheld share, the decided pairs the rule takes out (a pair with a withheld frame has no Fusion
+    verdict any more) and, on the pairs that remain, the agreement of the Fusion logit on the crop with the rule against with no
+    frame withheld, with the paired difference and its burst-level bootstrap CI. A frame record names the frame, its crop in
+    sensor px, ISO, state, L and U and whether the owner called it sharper in any decided pair. near: the `near` rated frames
+    of all sets with the lowest L at or above C_MIN (the closest to being withheld)"""
+    from field import emptytarget
+
+    frames, rated = [], []
+    for sname, groups in sets.items():
+        for (key, crop), g in groups.items():
+            e = cache.get(f'{sname}|{key}|{crop}')
+            if not e:
+                continue
+            x0, y0, side = (int(v) for v in crop.split(','))
+            win = {}
+            for a, b, pick, _k in g['rows'].values():
+                if pick != 'T':
+                    win[a if pick == 'L' else b] = win.get(a if pick == 'L' else b, 0) + 1
+            for n, f in zip(e['names'], e['frames']):
+                if f.get('tg_state') is None:
+                    continue
+                dy, dx = g['reg'][n]
+                rec = dict(
+                    set=sname,
+                    burst=f'{sname}|{key}|{crop}',
+                    key=key,
+                    name=n,
+                    iso=e['iso'],
+                    state=f['tg_state'],
+                    L=f.get('tg_l'),
+                    U=f.get('tg_u'),
+                    box=[x0 + 2 * int(dx), y0 + 2 * int(dy), side],
+                    sharper=win.get(n, 0),
+                    path=find(roots, key, n, sname),
+                )
+                frames.append(rec)
+                if not rec['state'] and rec['L'] is not None:
+                    rated.append(rec)
+    recs = pair_table(sets, cache)
+    md = [
+        f'frames: a frame read on its judged crop (Empty Target needs a crop of at least {emptytarget.MIN_PLANE} green-plane px and a Frame Noise line; '
+        f'otherwise the rule abstains and the frame is rated). Empty: U under C_MIN {emptytarget.C_MIN}. Undetermined: noisy, L under C_MIN and U not.',
+        '',
+        '| set | ISO band | frames read | rule ran | empty | undetermined | withheld % of frames read | withheld picked sharper (frames) | decided pairs | pairs lost | agreement, rule | agreement, no rule | diff on remaining pairs, pts |',
+        '|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    ]
+    ref, nr = 'logit_crop', 'logit_crop_nr'
+    for sname in list(sets) + ['all']:
+        for bn, lo, hi in (('all', 0, 10**9),) + BANDS:
+            fs = [
+                r
+                for r in frames
+                if (sname == 'all' or r['set'] == sname) and r['iso'] is not None and lo <= r['iso'] < hi
+            ]
+            if not fs:
+                continue
+            em = sum(r['state'] == emptytarget.STATE_EMPTY for r in fs)
+            nz = sum(r['state'] == emptytarget.STATE_NOISY for r in fs)
+            sh = sum(1 for r in fs if r['state'] and r['sharper'])
+            rs = [
+                r
+                for r in recs
+                if (sname == 'all' or r['set'] == sname) and r['iso'] is not None and lo <= r['iso'] < hi
+            ]
+            a_nr, a_rule = agree_vec(rs, nr), agree_vec(rs, ref)
+            lost = int((~np.isnan(a_nr) & np.isnan(a_rule)).sum())
+            keep = ~np.isnan(a_nr) & ~np.isnan(a_rule)
+            ag = dg = None
+            if keep.sum():
+                bu = {b: i for i, b in enumerate(sorted({r['burst'] for r in rs}))}
+                bi = np.array([bu[r['burst']] for r in rs])
+                ag = boot(bi[keep], a_rule[keep], np.ones(keep.sum()), draws, rng)
+                an = boot(bi[keep], a_nr[keep], np.ones(keep.sum()), draws, rng)
+                dg = boot(bi[keep], a_rule[keep] - a_nr[keep], np.ones(keep.sum()), draws, rng)
+            md.append(
+                f'| {sname} | {bn} | {len(fs)} | {sum(r["L"] is not None for r in fs)} | {em} | {nz} | {100 * (em + nz) / len(fs):.2f} | {sh} | '
+                f'{int((~np.isnan(a_nr)).sum())} | {lost} | {fmt(ag)} | {"-" if ag is None else fmt(an)} | {fmt_d(dg)} |'
+            )
+    wh = [r for r in frames if r['state']]
+    rated.sort(key=lambda r: r['L'])
+    return md, dict(withheld=wh, near=rated[:near])
+
+
 def gap_curve(recs, draws, rng):
     """agreement of the Fusion logit on the crop against |gap|: quartile bands and cumulative thresholds -> lines"""
     ag = agree_vec(recs, 'logit_crop')
@@ -339,6 +426,9 @@ def main():
     ap.add_argument('--set', action='append', required=True, help='NAME=picks.csv')
     ap.add_argument('--root', action='append', default=[])
     ap.add_argument('--out', required=True)
+    ap.add_argument(
+        '--empty-target', action='store_true', help='add the Empty Target check table and write empty_target.json'
+    )
     ap.add_argument('--draws', type=int, default=2000)
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
@@ -372,6 +462,11 @@ def main():
             'A flipped repeat: its answer is the one in force for the pair. A repeat answered cannot-tell leaves the pair out of the agreement count.',
             '',
         ]
+    if a.empty_target:
+        em, fr = empty_target(sets, roots, cache, a.draws, rng)
+        md += ['## Empty Target check (runtime rule on the judged crops)', '', *em, '']
+        with open(os.path.join(a.out, 'empty_target.json'), 'w', encoding='utf-8') as f:
+            json.dump(fr, f)
     groups = [(n, [r for r in recs if r['set'] == n]) for n in sets] + [('all sets', recs)]
     for n, rs in groups:
         md += [f'## {n}', '', *stats(rs, a.draws, rng), '']

@@ -13,3 +13,12 @@ Detail when the largest L is at least 1.0 %. Empty when the largest U is below 1
 ## Where it works and fails
 
 Figures from eagle's note, not recomputed with `analysis-scripts/pairval/validate.py`: sky boxes read L at most 0.80 % (320 boxes, ISO 100 to 25600); real AF boxes read L at least 1.23 % (288); the judged crops of the pair sets read L at least 0.88 % (869 crops, one below 1 %). It fails by design where the target is small and the ISO high: the noise bound U stays above 1 % and the frame is *undetermined* (unrated), not rated. The runtime reproduces the prototype's L and U to 1e-15 on its synthetic cases and exactly on the real frames checked (burst R52_9823 to 9832: all seven single-box frames empty, U 0.23 to 0.36 %), and the 36 frames of three pair-set windows checked stay rated (L 26 to 48 %).
+
+## Acceptance check (2026-10-18)
+
+`analysis-scripts/pairval/validate.py --empty-target` scores the owner's judged pair crops with the runtime rule (the frame's
+or the burst's noise line stands in where the crop has no slope of its own) and reports, per set and ISO band, the frames
+withheld, the decided pairs lost and the agreement on the remaining pairs. Sets H, C, P and V (953 frames, 1540 decided pairs):
+no frame is withheld, no pair is lost, the agreement does not move. On the card folder 100EOSR5 (727 single-box frames, camera
+AF box) the rule withholds 25 frames (3.4 %); a look at them shows an AF box on empty sky next to the bird. `logit_crop_nr` in
+`field/pairscore.py` is the in-burst score with no frame withheld, for the comparison.
