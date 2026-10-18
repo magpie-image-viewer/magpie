@@ -7,7 +7,8 @@ first 16 hex digits of sha256 over the CR3's sha256 hex, the canonical JSON of t
 manifest.versions, so the same frame with the same target and the same code versions gives the same name. The zip holds
 manifest.json, target.json, target_mask.png (a mask target only), readings/frame.json, readings/burst.json, raw/<the CR3's
 own name> (a byte-exact copy, stored), images/preview.jpg, images/target_crop.png (16-bit linear luma of the target region,
-before any display gamma), images/target_crop_display.png (the same crop with the Scoring Tone, 8 bit) and README.txt.
+before any display gamma), images/target_crop_display.png (the same crop with the Scoring Tone, 8 bit), logs/session.jsonl (the viewer's session log so far)
+and README.txt.
 A field that cannot be filled stays in its file as null and the manifest's gaps list says why.
 
 The module reads the CR3 read only (it is opened with 'rb' and streamed into the zip once, hashed on the way) and writes
@@ -72,6 +73,7 @@ One frame, packed so that an agent can replay what the viewer measured, offline.
                              displayed value), the heat maps, the level and why, the scores, the Frame Noise line, Green
                              Detail registration, the Noise Ceiling, the maker-note AF data, the frame's stored rows
   readings/burst.json        the summary rows of every frame of this frame's burst (no neighbour CR3 is included)
+  logs/session.jsonl         the viewer's session log up to the package (what it scored, showed and failed at), one JSON record per line
   raw/{raw}   the CR3, byte for byte; re-process this file to reproduce the readings
   images/preview.jpg         the full frame as the viewer shows it, the target drawn (JPEG quality {q})
   images/target_crop.png     16-bit grey PNG: the RAW luma of the target region before any display gamma, linear:
@@ -524,12 +526,14 @@ def build(
     repo,
     extra_modules=None,
     gaps0=None,
+    session_log=None,
 ):
     """build the debug package of the CR3 at path into out_dir -> dict(path, name, size, sha256, gaps, ms).
     fr, row, subject, geom, tags, mode, src: as make_target. readings: the dict written as readings/frame.json. burst: the
     dict written as readings/burst.json. settings: dict of the viewer settings (the caller's; config is cleaned here with
     clean_settings by the caller when it passes it). jpg: the JPEG bytes of the frame as the viewer shows it. orientation: the
-    frame's Orientation text. repo: the viewer's repository folder (for git). extra_modules: name -> module for the version scan; gaps0: gaps the caller already found (kept first in manifest.gaps)"""
+    frame's Orientation text. repo: the viewer's repository folder (for git). extra_modules: name -> module for the version scan; gaps0: gaps the caller already found (kept first in manifest.gaps). session_log: the path of the viewer's current session log
+    (field/sessionlog.py), stored as logs/session.jsonl; a log that cannot be read is a gap"""
     t0 = time.perf_counter()
     ms = {}
     gaps = list(gaps0 or [])
@@ -608,6 +612,11 @@ def build(
                 zi = zipfile.ZipInfo(arc, date_time=time.gmtime()[:6])
                 zi.compress_type = zipfile.ZIP_STORED  # already compressed
                 z.writestr(zi, data)
+        if session_log:
+            try:
+                z.write(session_log, 'logs/session.jsonl')
+            except OSError as e:
+                gaps.append(f'logs/session.jsonl: {type(e).__name__}: {e}')
         z.writestr(
             'README.txt', README.format(format=FORMAT, raw=base, q=PREVIEW_QUALITY, scale=LUMA_SCALE).encode('utf-8')
         )
