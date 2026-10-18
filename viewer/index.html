@@ -521,21 +521,6 @@
       font-size: 12px;
     }
 
-    #act .spin {
-      display: none;
-      flex: none;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      border: 2px solid var(--edge);
-      border-top-color: var(--sel);
-      animation: tkspin .8s linear infinite;
-    }
-
-    #act.busy .spin {
-      display: block;
-    }
-
     #act .at {
       min-width: 0;
       overflow: hidden;
@@ -585,11 +570,55 @@
       display: block;
     }
 
+    /* the loading indicator next to the Help button (ldTick): green with a check when nothing is loading, yellow with a spinner
+       once something has loaded for more than 0.3 s */
+    #ldind {
+      flex: none;
+      box-sizing: border-box;
+      width: 22px;
+      height: 22px;
+      margin: 0 2px 0 4px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #2e9e5b;
+      color: #fff;
+    }
+
+    #ldind svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+    }
+
+    #ldind .ldsp {
+      display: none;
+      width: 12px;
+      height: 12px;
+      box-sizing: border-box;
+      border-radius: 50%;
+      border: 2px solid rgba(0, 0, 0, .25);
+      border-top-color: #111;
+      animation: tkspin .8s linear infinite;
+    }
+
+    #ldind.busy {
+      background: #e0b020;
+    }
+
+    #ldind.busy svg {
+      display: none;
+    }
+
+    #ldind.busy .ldsp {
+      display: block;
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      #act .spin {
+      #ldind .ldsp {
         animation: none;
-        border-top-color: var(--edge);
-        border-left-color: var(--sel);
+        border-left-color: #111;
       }
     }
 
@@ -2031,14 +2060,15 @@
       text-shadow: 0 0 2px #000, 0 0 2px #000;
     }
 
-    /* one row of two 7 px bars under the thumbnail, outside the image: left = focus (the level colour; Unsure a dashed grey
-       line, withheld frames grey stripes), right = motion blur (its own colours, grey hatching = unrated or too few tiles).
-       Only the colour carries the value; the number is in the tooltip. */
+    /* one row under the thumbnail, outside the image: a 17 px circle (the frame's rating, see sbBars) and, with the Blur Meter on,
+       the 7 px motion-blur bar to its right (its own colours, grey hatching = unrated or too few tiles). The number is in the
+       tooltip. */
     .sb {
       width: 100%;
-      height: 7px;
+      height: 17px;
       display: flex;
-      gap: 3px;
+      align-items: center;
+      gap: 4px;
     }
 
     .si .sb {
@@ -2052,17 +2082,47 @@
       margin-top: 3px;
     }
 
-    .sb>div {
+    .sb .dot {
+      flex: none;
+      box-sizing: border-box;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sb .dot svg {
+      width: 11px;
+      height: 11px;
+      display: block;
+    }
+
+    .sb .dot.pat svg {
+      filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+    }
+
+    /* the other target's reading, shown because the rating target has none */
+    .sb .dot.oth {
+      opacity: .5;
+      filter: saturate(.35);
+      outline: 1px dashed currentColor;
+      outline-offset: 1px;
+    }
+
+    .sb>div.bt {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
+      height: 7px;
       overflow: hidden;
       border-radius: 2px;
       background: var(--pane2);
     }
 
-    /* the empty track of a bar on the grey strip */
-    .si .sb>div {
+    /* the empty track of the blur bar on the grey strip */
+    .si .sb>div.bt {
       background: #3a3c41;
     }
 
@@ -5577,6 +5637,43 @@
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2" />
       <path d="M5.2 8h5.6" stroke="currentColor" stroke-width="1.7" />
     </symbol>
+    <!-- target glyphs, one copy for the Tools bar (Rating, Follow) and the strip marker: the AF box (Canon surround) and the
+         Subject (person); reasons of a grey marker: pending (clock), no target (crossed box); the loading indicator's check -->
+    <symbol id="src-af" viewBox="0 0 16 16">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="6" width="4" height="4" fill="currentColor" />
+        <rect x="1.5" y="1.5" width="3" height="3" />
+        <rect x="6.5" y="1.5" width="3" height="3" />
+        <rect x="11.5" y="1.5" width="3" height="3" />
+        <rect x="1.5" y="6.5" width="3" height="3" />
+        <rect x="11.5" y="6.5" width="3" height="3" />
+        <rect x="1.5" y="11.5" width="3" height="3" />
+        <rect x="6.5" y="11.5" width="3" height="3" />
+        <rect x="11.5" y="11.5" width="3" height="3" />
+      </g>
+    </symbol>
+    <symbol id="src-sub" viewBox="0 0 16 16">
+      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8" cy="5.5" r="2.4" />
+        <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+      </g>
+    </symbol>
+    <symbol id="rs-pending" viewBox="0 0 16 16">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="8" cy="8" r="5.6" />
+        <path d="M8 4.8V8l2.3 1.6" />
+      </g>
+    </symbol>
+    <symbol id="rs-none" viewBox="0 0 16 16">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.6" y="3.6" width="10.8" height="8.8" rx="1" />
+        <path d="M5.6 6.4l4.8 3.2M10.4 6.4 5.6 9.6" />
+      </g>
+    </symbol>
+    <symbol id="ld-check" viewBox="0 0 16 16">
+      <path d="M3.8 8.4l2.7 2.7 5.7-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+        stroke-linejoin="round" />
+    </symbol>
     <!-- toolbar words -->
     <symbol id="ic-levels" viewBox="0 0 16 16">
       <circle cx="8" cy="8" r="2.4" fill="currentColor" />
@@ -5693,8 +5790,7 @@
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
         weights</button>
-      <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="spin"></span><span
-          class="at"></span><span class="ab">
+      <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="at"></span><span class="ab">
           <div></div>
         </span><span class="an"></span></div>
       <button id="t-scores" aria-pressed="false" title="Show / hide the focus levels (h). Hide them to rate blind."><svg
@@ -5725,6 +5821,10 @@
         title="Options: Copy to folder, Edit EXIF rows, Debug package; in the image view also Focus map, Blur scale, EXIF, Library, Motion (when on), Dock, Strip, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
+      <div id="ldind" role="status" aria-live="off" data-tipt="Loading" data-tip="Nothing is loading."><svg
+          aria-hidden="true">
+          <use href="#ld-check" />
+        </svg><span class="ldsp"></span></div>
       <button id="t-help" title="Keyboard (?)">?</button>
     </div>
     <div id="main">
@@ -5792,35 +5892,17 @@
         <button id="lt-rate" data-tipt="Rating: AF box"
           data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
           aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
-                width="16" height="16" style="stroke-width:1">
-                <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
-                <rect x="1.5" y="1.5" width="3" height="3" />
-                <rect x="6.5" y="1.5" width="3" height="3" />
-                <rect x="11.5" y="1.5" width="3" height="3" />
-                <rect x="1.5" y="6.5" width="3" height="3" />
-                <rect x="11.5" y="6.5" width="3" height="3" />
-                <rect x="1.5" y="11.5" width="3" height="3" />
-                <rect x="6.5" y="11.5" width="3" height="3" />
-                <rect x="11.5" y="11.5" width="3" height="3" />
+                width="16" height="16">
+                <use href="#src-af" />
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
-                <circle cx="8" cy="5.5" r="2.4" />
-                <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+                <use href="#src-sub" />
               </svg></span></span></button><button id="lt-ft" data-tipt="Auto · AF box"
           data-tip="Follow (L): Auto, the zoomed view follows what Rating uses. Press to follow the other target instead."
           aria-label="Follow target"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
-                width="16" height="16" style="stroke-width:1">
-                <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
-                <rect x="1.5" y="1.5" width="3" height="3" />
-                <rect x="6.5" y="1.5" width="3" height="3" />
-                <rect x="11.5" y="1.5" width="3" height="3" />
-                <rect x="1.5" y="6.5" width="3" height="3" />
-                <rect x="11.5" y="6.5" width="3" height="3" />
-                <rect x="1.5" y="11.5" width="3" height="3" />
-                <rect x="6.5" y="11.5" width="3" height="3" />
-                <rect x="11.5" y="11.5" width="3" height="3" />
+                width="16" height="16">
+                <use href="#src-af" />
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
-                <circle cx="8" cy="5.5" r="2.4" />
-                <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+                <use href="#src-sub" />
               </svg></span><span class="sg-reg"><svg viewBox="0 0 16 16" width="16" height="16">
                 <rect x="2.5" y="4.5" width="8" height="8" />
                 <path d="M5 2.5h8.5V11" />
@@ -6233,15 +6315,30 @@
         slog('value', { frame: fr.file, target: t === 'sj' ? 'sub' : 'box', level: lv, number: pc, p: fin(n.fa_p) ? +n.fa_p.toFixed(4) : null, field, active: t === (S.rmode === 'sub' ? 'sj' : 'af') });
       }
     }
-    window.fetch = (u, o) => SLOG.fetch(u, o).then(r => {
-      const ep = String(typeof u === 'string' ? u : u && u.url).split('?')[0];
-      if (!r.ok && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + r.status) || 0) > 5000) { SLOG.fails.set(ep + r.status, Date.now()); slog('fetch', { endpoint: ep, status: r.status }); }
-      return r;
-    }, e => {
-      const ep = String(typeof u === 'string' ? u : u && u.url).split('?')[0];
-      if (e && e.name !== 'AbortError' && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + 'x') || 0) > 5000) { SLOG.fails.set(ep + 'x', Date.now()); slog('fetch', { endpoint: ep, status: 0, error: String(e && e.message || e) }); }
-      throw e;
-    });
+    // The loading indicator by the Help button: one tracker of work in flight. Page fetches in flight (this wrapper; the log
+    // flush and the status and delta polls, which answer at once, are not counted) and the jobs of the activity area (act: the
+    // folder pass, registration, tracking, AutoSubject, stored selections, re-scoring, the view's own waits). Yellow with a
+    // spinner once any of them has run LD_MS, green with a check at once when none is left; the tip lists them.
+    const LD = { fl: new Map(), n: 0, tip: null };
+    const LD_MS = 300;   // a wait shorter than this never shows
+    const LD_NAME = { thumb: 'thumbnail', prvw: 'preview', raw: 'RAW image', exif: 'camera settings', blur: 'motion blur', libview: 'library view', subject: 'subject', trackcands: 'subject candidates', track: 'subject tracking', rate: 'saving the rating' };
+    const ldQuiet = (ep, u) => ep === '/api/sessionlog' || ep === '/api/status' || (ep === '/api/folder' && /[?&]since=/.test(String(u)));
+    window.fetch = (u, o) => {
+      const ep0 = String(typeof u === 'string' ? u : u && u.url).split('?')[0], id = ++LD.n, nm = ep0.replace(/^.*\/api\//, '');
+      if (!ldQuiet(ep0, typeof u === 'string' ? u : u && u.url)) LD.fl.set(id, { label: LD_NAME[nm] || nm || 'data', t0: performance.now() });
+      const done = () => { if (LD.fl.delete(id)) ldTick(); };
+      return SLOG.fetch(u, o).then(r => {
+        const ep = ep0;
+        if (!r.ok && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + r.status) || 0) > 5000) { SLOG.fails.set(ep + r.status, Date.now()); slog('fetch', { endpoint: ep, status: r.status }); }
+        done();
+        return r;
+      }, e => {
+        const ep = ep0;
+        if (e && e.name !== 'AbortError' && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + 'x') || 0) > 5000) { SLOG.fails.set(ep + 'x', Date.now()); slog('fetch', { endpoint: ep, status: 0, error: String(e && e.message || e) }); }
+        done();
+        throw e;
+      });
+    };
     window.addEventListener('error', e => slog('jserror', { msg: String(e.message), src: String(e.filename || '').split('/').pop(), line: e.lineno, col: e.colno, stack: String(e.error && e.error.stack || '').slice(0, 600) }));
     window.addEventListener('unhandledrejection', e => slog('jserror', { msg: 'unhandled rejection: ' + String(e.reason && e.reason.message || e.reason), stack: String(e.reason && e.reason.stack || '').slice(0, 600) }));
     document.addEventListener('click', e => {   // a click on a control: its id, else its first data- attribute
@@ -6889,8 +6986,22 @@
         el.dataset.tip = tip;
         if (tip !== this.lastTip) { this.lastTip = tip; if (TIP.tgt === el) tipShow(el); }
         spinUpdate(js, now);
+        ldTick();
       },
     };
+    // the indicator: busy when any tracked job (act jobs, fetches in flight) is older than LD_MS; its tip lists them all
+    function ldTick() {
+      const el = document.getElementById('ldind'); if (!el) return;
+      const now = performance.now(), js = [...act.jobs.values(), ...LD.fl.values()], on = js.some(j => now - j.t0 >= LD_MS);
+      el.classList.toggle('busy', on);
+      const cnt = new Map();
+      if (on) for (const j of js) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
+      const tip = on ? 'Loading:\n' + [...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : '')).join('\n') : 'Nothing is loading.';
+      if (tip === LD.tip) return;
+      LD.tip = tip; el.dataset.tip = tip; el.setAttribute('aria-label', on ? 'Loading' : 'Nothing is loading');
+      if (TIP.tgt === el) tipShow(el);
+    }
+    setInterval(ldTick, 100);
     // The in-place marks follow the same jobs. The image spinner waits for a job that has run SPIN_MS (a fast frame switch
     // never flashes it; the 'view' job is itself set only after that delay); the strip mark and its progress line show for the
     // burst-wide jobs; both only in the image view.
@@ -6955,7 +7066,8 @@
         if (S.boot && st.boot && st.boot !== S.boot || st.rev < S.rev) return openDir(d, S.view[S.sel]?.file);   // the server restarted: its rev numbering began again, a delta would be empty
         S.state = st.state; S.det = st.det;
         setBmeter(st.bmeter); setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
-        S.nf = st.state === 'running' || reboxing(st) || rgdBusy(st);
+        const nf = st.state === 'running' || reboxing(st) || rgdBusy(st);
+        if (nf !== S.nf) { S.nf = nf; if (S.mode === 'view') stripRender(true); }   // the strip markers of frames without a reading show pending while it runs
         progress(st);
         fwSetBadge(!!st.fusion?.active); fwSettle(st); fuWatch(st);
         const settled = st.state !== 'running' && !reboxing(st) && !rgdBusy(st);
@@ -7357,7 +7469,7 @@
       const col = sc && f.level ? VCOL_D[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const irow = sc ? sbBars(f, false) : '';
+      const irow = sbBars(f, false);
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const stv = isHero(f) ? SVGI('ic-star') : starOf(f), star = stv ? `<div class="star">${stv}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -9626,18 +9738,43 @@
       if (last) { last.k1 = n - 1; last.x1 = x - FS.GAP; }
       FS.xs = xs; FS.segs = segs; FS.total = x;
     }
-    // The two indicator bars shared by the filmstrip item and the folder-view cell (one row, `.sb`): left = focus (the level
-    // colour; grey when there is no score, single-point AF a little brighter), right = motion blur (the level colour, grey
-    // hatching when unrated or too few tiles). The values are in the tooltips. `icons`: draw the focus and blur icons on the bars.
-    // Hidden scores: grey stubs for the focus bar only.
+    // The marker under a thumbnail (filmstrip item and folder-view cell, one row `.sb`): a circle that every frame has. Left = the
+    // frame's rating, in the level colour and pattern of lvFill (solid for the four levels, a dashed ring for Not sure, stripes for
+    // withheld ones), carrying the glyph of the target it was read on: the person for the Subject, the AF surround for the AF box
+    // (srcOf, so Auto names the source per frame). A frame with no reading from the rating target but one from the other shows that
+    // one greyed (dashed outline, faded) with the other target's glyph. A frame with no reading from either is a plain grey circle
+    // with the reason: a clock (pending: not analysed yet, or the analysis still running) or a crossed box (no target). Hidden levels
+    // (blind): grey with the glyph, no level. The right part is the motion-blur bar (Blur Meter on only: its colour, grey hatching
+    // when unrated or too few tiles). The values are in the tooltips.
+    const DOT_SYM = { box: 'src-af', sub: 'src-sub' };
+    function dotOf(f) {
+      const sc = scoresOn(), src = srcOf(f), oth = src === 'sub' ? 'box' : 'sub', tg = s => s === 'sub' ? 'sj' : 'af';
+      const known = S.frames.has(f.file) && !!f.levels;
+      const got = s => { const n = known ? rdNum(f, tg(s)) : null; return n && SJ_REAL.has(n.level) ? n : null; };
+      const me = got(src), ot = me ? null : got(oth);
+      const one = (s, n) => `${VNAME[n.level]}${lvPct(n.level, f, tg(s)) ? ' · ' + lvPct(n.level, f, tg(s)) : ''}`;
+      const cut = t => String(t).replace(/\.$/, '');
+      if (me || ot) {
+        const s = me ? src : oth, n = me || ot;
+        const why0 = src === 'sub' ? cut(noSjWhy(f)) : cut(f.zone_why || f.af_note || ''), miss = ot ? `no ${MODE_NAME[src]} reading${why0 ? ` (${why0})` : ''}; the ${MODE_NAME[s]} reading is shown greyed` : '';
+        if (!sc) return { k: 'blind', lvl: null, sym: DOT_SYM[s], tip: `${MODE_NAME[s]} reading · levels hidden (h)${miss ? ' · ' + miss.replace(/ is shown greyed$/, ' is the one it has') : ''}` };
+        return { k: me ? 'lvl' : 'oth', lvl: n.level, sym: DOT_SYM[s], tip: `${one(s, n)} · ${MODE_NAME[s]}${miss ? ' · ' + miss : ''}` };
+      }
+      const wait = !known || S.nf || (src === 'sub' && noSjState(f) === 'wait');
+      if (wait) return { k: 'pend', lvl: null, sym: 'rs-pending', tip: `${MODE_NAME[src]} · pending: ${!known ? (S.state === 'running' ? 'not analysed yet, the analysis is running' : 'not analysed') : 'the analysis is still running'}` };
+      const why = src === 'sub' ? noSjWhy(f) : f.zone_why || f.af_note || f.mg_why || 'no AF box to rate';
+      return { k: 'none', lvl: null, sym: 'rs-none', tip: `${MODE_NAME[src]} · no target: ${cut(why)}` };
+    }
     function sbBars(f, strip) {
-      const sc = scoresOn(), v = levelOf(f), bm = sc && bmOn() ? blurAct(f) : null;
-      const lvl = sc && (fin(f.fa_p) || fin(rd(f).mg_p) || v === 'noedge' || v === 'overnoise' || v === 'unsure') && VCOL[v] ? v : null;   // an errored frame (Unsure) has no p
-      const ffill = lvl ? lvFill(lvl, strip) : `background:${(f.af_mode === 'single' || rd(f).zone_box) ? '#55575d' : '#3a3b40'}`;
-      const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, chance of Sharp level ${fmt(f.fa_p, 2)} · ${modeNameOf(f)}` : 'focus';
-      const fb = `<div title="${esc(ftip)}"><i style="${ffill}"></i></div>`;
-      const bl = sc && bmOn() ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}</div>` : '';
-      return `<div class="sb">${fb}${bl}</div>`;
+      const d = dotOf(f), bm = scoresOn() && bmOn() ? blurAct(f) : null;
+      const grey = d.k === 'blind' || d.k === 'pend' || d.k === 'none';
+      let st = '';
+      if (grey) st = `background:${strip ? VCOL_D.nodata : VCOL.nodata};color:${strip ? '#e6e8ec' : '#fff'}`;
+      else if (d.lvl === 'unsure') st = `background:transparent;border:2px dashed ${(strip ? VCOL_D : VCOL).unsure};color:${strip ? '#e6e8ec' : 'var(--text)'}`;
+      else st = `${lvFill(d.lvl, strip)};color:${strip ? '#111' : VINK}`;
+      const dot = `<div class="dot ${d.k}${!grey && (d.lvl === 'noedge' || d.lvl === 'overnoise') ? ' pat' : ''}" style="${st}" title="${esc(d.tip)}"><svg aria-hidden="true"><use href="#${d.sym}"/></svg></div>`;
+      const bl = scoresOn() && bmOn() ? `<div class="bt" title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}</div>` : '';
+      return `<div class="sb">${dot}${bl}</div>`;
     }
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
@@ -10779,7 +10916,11 @@
       if (!TK.res) return '';
       const t = tkOf(fr);
       if (!t) return `  ·  ${c}subject: not in this burst</span>`;
-      if (!t.box) return `  ·  ${c}subject: ${tkGone(t)}, no level</span>`;
+      if (!t.box) {   // a lost or out-of-frame subject is a state, not an error: neutral; Auto names the source it rates the frame on
+        const g = `<span style="color:var(--mid)">`, lv = fr && S.rmode === 'auto' && !isSub(fr) && scoresOn() && SJ_REAL.has(fr.level) ? fr.level : null;
+        if (S.rmode === 'auto' && !isSub(fr)) return `  ·  ${g}AF box${lv ? ' · ' + esc(VSHORT[lv] || lv) : ''} (${tkGone(t)}, rated on the AF box)</span>`;
+        return `  ·  ${g}subject: ${tkGone(t)}, no level</span>`;
+      }
       if (!scoresOn()) return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
       const n = v => fin(v) ? (+v).toFixed(2) : '–', sc = tkScore(fr, t);
       return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${sc.level ? esc(VSHORT[sc.level] || sc.level) + ' ' + n(sc.p) : 'reading not ready'}</span>`;
@@ -12582,7 +12723,10 @@
       if (!r) return '';
       if (!scoresOn()) return '<div class="aleg"><span class="note">The row maps are hidden with the scores (h).</span></div>';
       if (r.group !== 'term' || !LH_ROWS[r.id]) {   // a rule or a display-map row: no request, the outline stays
-        const why = r.group === 'rule' ? 'it is a rule, not a measurement' : r.group === 'map' ? 'the map layer is the picture itself' : 'it has no measurement map';
+        // a map row paints its layer as the picture (lrDrawOn): the note only when it really has none (off row, no layer)
+        const ly = r.group === 'map' ? lrLayer(r) : null, pic = !!ly && r.state !== 'off';
+        if (pic) return lvHas(ly) || (ly === 'tiles' && !!LV.data?.steep?.tiles) ? '' : '<div class="aleg"><span class="note">Loading the map…</span></div>';
+        const why = r.group === 'rule' ? 'it is a rule, not a measurement' : r.group === 'map' ? (r.why || 'the map is off for this frame') : 'it has no measurement map';
         return `<div class="aleg"><span class="note">No measurement map for this row: ${why}.</span></div>`;
       }
       const e = LH.c.get(lhKey(LR.path, r.id)), k = e && e.ok && e.kind === 'bltiles' ? 'bltiles' : LH_ROWS[r.id];
