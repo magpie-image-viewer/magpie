@@ -7186,8 +7186,11 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return None, 'the frame is not scored yet'
+        if fr.get('tg_state') and fr.get('mg_why'):  # Empty Target: the frame is unrated, with its own reason
+            return None, fr['mg_why']
         if fr.get('af_mode') != 'single' and not fr.get('zone_box'):
-            return None, 'the merged model scores the AF box of single-box frames or the target zone'
+            why = 'the merged model scores the AF box of single-box frames or the target zone'
+            return None, fr.get('mg_why') or why
 
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None

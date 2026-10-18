@@ -436,6 +436,8 @@ def build(
         off_why = scored_why
     elif not scoring:
         off_why = 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone'
+    elif zone is None and fr.get('tg_state') and fr.get('mg_why'):
+        off_why = fr['mg_why']  # Empty Target: the target has no detail (or is too noisy to tell), the frame is unrated
     elif _num(feats.get('fa_p')) is None and _num(feats.get('fa_tile75')) is None and _num(feats.get('es_n50')) is None:
         off_why = 'no AF box reading'
     if off_why is not None:
