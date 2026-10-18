@@ -2,7 +2,7 @@
 """The session log: one JSON-lines file per viewer process, for the owner to review what the viewer did and showed.
 
 start(state_dir) opens <state_dir>/logs/session-<YYYYmmdd-HHMMSS>-<pid>.jsonl and keeps the newest KEEP files of that
-folder (older session files there are deleted, nothing else). Every record is one line {t: ISO local time, ms: monotonic
+folder (older session files there are deleted, nothing else). Every record is one line {t: ISO local time of the event, ms: monotonic
 milliseconds since the process start, src: 'server' or 'client', kind, ...fields}. The server writes startup, stop, http
 (errors and slow requests), ratemode and roi records; the page posts its own (POST /api/sessionlog, batched). Appends are
 thread-safe and flushed per line, and nothing here raises into a caller: a log that cannot be written is dropped silently.
@@ -48,8 +48,22 @@ def _clean(v):
     return f if f == f and f not in (float('inf'), float('-inf')) else None
 
 
+def _local(iso):
+    """the client's ISO time text (UTC, 'Z') as the server's local ISO text with milliseconds ('' when it does not parse)"""
+    try:
+        d = datetime.fromisoformat(str(iso).replace('Z', '+00:00'))
+        if d.tzinfo is None:
+            return d.isoformat(timespec='milliseconds')
+        return d.astimezone().replace(tzinfo=None).isoformat(timespec='milliseconds')
+    except ValueError:
+        return ''
+
+
 def _line(src, kind, fields):
-    rec = {'t': datetime.now().isoformat(timespec='milliseconds'), 'ms': round(1e3 * (time.monotonic() - _T0), 1)}
+    rec = {
+        't': fields.pop('_t', '') or datetime.now().isoformat(timespec='milliseconds'),
+        'ms': round(1e3 * (time.monotonic() - _T0), 1),
+    }
     rec['src'] = src
     rec['kind'] = str(kind)[:40]
     for k, v in fields.items():
@@ -121,16 +135,20 @@ def events(kind, rows):
 
 
 def client(batch):
-    """append the page's records: batch is a list of dicts {kind, ...}; each is written with src 'client' (the page's own time
-    in `ct` when it sent one). Returns the number written"""
+    """append the page's records: batch is a list of dicts {kind, ...}; each is written with src 'client'. Its `t` is the page's own event time
+    converted to the server's local time (the page's original text stays in `ct`), `at` is the arrival time. Returns the number written"""
     n = 0
     try:
         lines = []
         for r in (batch if isinstance(batch, list) else [])[:BATCH_MAX]:
             if isinstance(r, dict) and r.get('kind'):
-                f = {k: v for k, v in r.items() if k not in ('kind', 't', 'ms', 'src')}
+                f = {k: v for k, v in r.items() if k not in ('kind', 't', 'ms', 'src', 'at')}
+                f['at'] = datetime.now().isoformat(timespec='milliseconds')  # arrival at the server
                 if 't' in r:
                     f['ct'] = r['t']
+                    ev = _local(r['t'])
+                    if ev:
+                        f['_t'] = ev
                 lines.append(_line('client', r['kind'], f))
         _write(lines)
         n = len(lines)
@@ -182,7 +200,7 @@ def read(name, since=0, limit=READ_MAX):
     if not d or not isinstance(name, str) or not NAME_RE.match(name) or not os.path.isfile(os.path.join(d, name)):
         return None
     since = max(0, int(since or 0))
-    limit = max(1, min(READ_MAX, int(limit or READ_MAX)))
+    limit = max(0, min(READ_MAX, int(READ_MAX if limit is None else limit)))
     recs, i = [], 0
     try:
         with open(os.path.join(d, name), encoding='utf-8', errors='replace') as f:

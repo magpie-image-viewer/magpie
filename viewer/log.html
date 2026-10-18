@@ -174,7 +174,7 @@
     try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('afv.theme')) || 'dark'; } catch (e) { }
     const ST = { file: '', recs: [], next: 0, kinds: new Set(), timer: 0 };   // the loaded records of the picked file and the next line to ask for
     const MAXROWS = 20000;   // rows drawn at most (the newest)
-    const SKIP = new Set(['n', 't', 'ms', 'src', 'kind', 'frame']);
+    const SKIP = new Set(['n', 't', 'ms', 'at', 'src', 'kind', 'frame']);
 
     function fit() { document.documentElement.style.setProperty('--bh', $('#bar').offsetHeight + 'px'); }
     new ResizeObserver(fit).observe($('#bar'));
@@ -204,7 +204,7 @@
     }
     function draw() {
       const wrap = $('#wrap'), atEnd = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 40;
-      const shown = ST.recs.filter(pass).slice(-MAXROWS), tb = $('#rows'), frag = document.createDocumentFragment();
+      const shown = ST.recs.filter(pass).sort((a, b) => (a.t || '') < (b.t || '') ? -1 : (a.t || '') > (b.t || '') ? 1 : a.n - b.n).slice(-MAXROWS), tb = $('#rows'), frag = document.createDocumentFragment();   // sorted by event time: the page's and the server's records interleave
       for (const r of shown) {
         const tr = document.createElement('tr');
         if (r.kind === 'jserror' || r.kind === 'fetch' || (r.kind === 'http' && r.status >= 400)) tr.className = 'err';
@@ -213,7 +213,7 @@
         const j = JSON.stringify(d);
         cell(tr, 'n', r.n);
         cell(tr, 't', (r.t || '').slice(11, 23), r.t);
-        cell(tr, 'ms', r.ms);
+        cell(tr, 'ms', r.ms, r.at ? 'arrived ' + r.at : '');
         cell(tr, 's', r.src);
         cell(tr, 'k', r.kind);
         cell(tr, 'f', r.frame || '');

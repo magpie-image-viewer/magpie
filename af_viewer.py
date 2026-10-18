@@ -4844,9 +4844,12 @@ class H(BaseHTTPRequestHandler):
             if (
                 u.path == '/api/sessionlog'
             ):  # ?file=NAME&since=N&limit=M: the records of one session file from line N on
-                r = sessionlog.read(
-                    q.get('file') or os.path.basename(sessionlog.path()), q.get('since'), q.get('limit')
-                )
+                try:
+                    since = int(q.get('since') or 0)
+                    limit = int(q['limit']) if q.get('limit') not in (None, '') else None
+                except ValueError:
+                    return self.json(dict(error='since and limit must be whole numbers'), 400)
+                r = sessionlog.read(q.get('file') or os.path.basename(sessionlog.path()), since, limit)
                 return self.json(r) if r is not None else self.json(dict(error='no such session file'), 404)
             if u.path == '/pairs.html':  # Pair Rating (proposed): the pairwise sharpness comparison page
                 return self.send(

@@ -6222,6 +6222,12 @@
         if (SLOG.q.length > 1000) SLOG.q.splice(0, SLOG.q.length - 1000);
       } catch (e) { /* the log must not break the page */ }
     }
+    // the readable name of a key's handler: its own name, else the first function it calls (an arrow's source text), else the key
+    function keyAction(fn, k) {
+      if (fn.name && fn.name !== k) return fn.name;
+      const m = /=>\s*\{?\s*(?:return\s+)?(?:[\w$.]+\s*&&\s*)*?([A-Za-z_$][\w$]*)\s*\(/.exec(fn.toString());
+      return m ? m[1] : fn.name || k;
+    }
     function slogFlush(beacon) {
       if (!SLOG.q.length) return;
       const body = JSON.stringify({ events: SLOG.q.splice(0) });
@@ -6612,9 +6618,9 @@
       });
     }
     // a subject pass ended with a subject: switch to the Subject mode if its start armed that and the user did not switch
-    function auSwitch(note, seed, msg) {
+    function auSwitch(note, seed, msg, cause) {   // cause: the logged cause when the caller knows it ('T' from a track)
       if (S.rmode === 'sub') return;
-      setRating('sub', { note, seed, msg, cause: AU.as ? 'AutoSubject' : AU.tk ? 'T' : 'auto' });
+      setRating('sub', { note, seed, msg, cause: cause || (AU.as ? 'AutoSubject' : AU.tk ? 'T' : 'auto') });
     }
     // an armed pass ended without a subject, or failed: the mode stays AF box
     function auStay(why) {
@@ -10476,7 +10482,7 @@
       if (!(sw && j.applied)) toast(done + ' The burst now shows this subject (Shift+T clears the subject).');
       refollow(true); render(); afPanel(vFrame());
       if (sw) {   // one toast: the track result and the mode switch
-        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T clears the subject.');
+        if (j.applied) auSwitch('', ASET.on, done + ' Rating mode: Subject. Shift+T clears the subject.', 'T');
         else auStay('The tracker found no subject in this burst');
       }
     }
@@ -13927,7 +13933,7 @@
           l: () => ftCycle(1), L: () => ftCycle(-1),
         }[k] || common[k];
       }
-      if (fn) { slog('key', { key: k, mode: S.mode, action: fn.name && fn.name !== k ? fn.name : fn.toString().replace(/\s+/g, ' ').slice(0, 60) }); e.preventDefault(); fn(); }
+      if (fn) { slog('key', { key: k, mode: S.mode, action: keyAction(fn, k) }); e.preventDefault(); fn(); }
     }
 
     // ---------- culling marks and heroes (P, Shift+X, Shift+H) ----------
