@@ -1511,7 +1511,45 @@ Picks **human**. Content descriptions are **agent**.
 - The No-Edge Rule cannot replace it: 346 of 575 judged H crops have no edge tile. The `pairs.content_reading` gate reads
   only above 0.06 cycles per px (blind to deep defocus) and runs only in Pair Rating.
 
+## 5ak. Target ROI, burst terms on the ROI, absolute score (eagle 2026-10-19; `notes/eagle/2026-10-19-target-roi-score-spec.md`, protos `2026-10-19-*.py`)
+
+Picks, N grades and the stack level words are **human**; u_geo is **human-derived**; main-shoot shares carry no labels.
+- GD / BO per-frame ROI test (H+C+P, 1478 pairs, 68 bursts; Fusion with the variant's terms, other inputs on the judged crop;
+  parity 93.5 = shipped). vs the registered judged 480 crop:
+  - registered 240 px ROI -0.9 [-1.7, -0.1] (H -1.2; GD alone -4.5 on H);
+  - per-frame drift +-24 px -1.5 [-2.5, -0.6], +-48 px -3.8 [-5.4, -2.3] (BO alone -6.0);
+  - own unregistered AF box -1.8 [-5.0, +1.5];
+  - reference forced to 1st / 2nd / 3rd frame -2.7 / -1.5 / -2.4 (CIs touch 0); reference change: within-burst Spearman 1.00;
+  - no GD / BO -35.4.
+  Rule: the burst terms read the reference ROI moved by the registration shift, never each frame's own ROI.
+- Composition: trim a stack to frames within 1 log2 of focus and the best frame's shipped u_hat rises +1.73 log2 (median, 21
+  stacks; random halves |d| 0.25). Without GD/BO -0.22 (0.07). Cause: median-centred C with weights 2.90 / 3.94. Synthetic
+  reproduces +1.5.
+- No reading tracks the best frame's absolute blur across 26 stacks (Spearman with u_geo min: u_hat 0.31, es_n50 -0.33, x_E
+  -0.08, fa_tile75 -0.21).
+- Anchored level u_abs = u_one(best alone, no GD/BO) + (u_hat - u_hat(best)): composition shift 0 by construction.
+  - Cross-stack vs u_geo 85.8 [79.6, 91.8] with limit and BETA, vs p_lvl 85.6 (+0.3 [-3.7, +3.7]); u_abs alone 87.2;
+    shipped u_hat 80.6.
+  - At-focus sd of e 0.62 vs 0.94.
+- Limit hypot(0.9 px, airy) + 0.12 Ln:
+  - D_PIX 0.9 = median stack floor F (F 0.66-0.99 on 17 of 26 stacks);
+  - BETA = slope of the burst-best (u_one - limit) on Ln, 507 field bursts: 0.12 [0.04, 0.21]; the stacks gave 0.24
+    (confounded); full cancellation (b_Ln 0.457) over-corrects.
+- S = 100 x 2^-max(0, e). Main shoots (park1 6811 + park30sep 1147 AF-box frames): S median 60, 13.6 % at 100.
+  - Owner's words on 9641-9670 (AF box): S 83 / 74.5 / 46 / 30 / 26 / 20 for 55 / 56 / 54 / 57 / 53 / 58.
+  - Bands 74 / 45 / 28 fit the words 6 / 6; N sharp BA 0.704; shares 30 / 41 / 14 / 15.
+  - The owner's 5 / 15 / 35 / 45 guidance needs the limit at 0.68x physical: words 2 / 6, N BA 0.58. Conflict, to the owner.
+  - N AUC sharp vs rest: e 0.765, shipped u_hat 0.741 (188 frames, AF-box proxy; 7 bursts were graded on head / eye).
+- Absolute blind spots: H crops at focus S 24-47 (indoor ISO >= 6400); two ISO 25600 C stacks with best frames of 8.3 / 3.9 px
+  score 100.
+- Resolution: park1 / park30sep raws are on the offload SSD (`r52/r52-raws-offload/shoots`). Scoped roots only and MAGPIE_RAWS
+  unset avoid the card collision; N EXIF dates 2026:09:24 / 09:30.
+- Runtime on 3 workers: park1 7318 files about 11 files/s.
+
 ## 6. Open questions
+
+- Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
+  through-focus stacks at ISO < 1600 and outdoor scenes, and a subject-ROI pair set (eye / head) to calibrate the ROI offset.
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
   stability gate recover it? Does the F4 refit hold on the validation set? Absolute stage needs anchored sharp-end frames.
