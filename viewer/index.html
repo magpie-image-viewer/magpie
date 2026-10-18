@@ -3377,7 +3377,7 @@
     }
 
     /* Follow sits right under Rating: in Auto (no override) a small vertical tie joins the two buttons, an override breaks
-       the tie and gives Follow an amber border */
+       the tie and gives Follow an amber border; Rating's own override (a fixed AF box or Subject) gives Rating the same amber border */
     #ltools #lt-ft {
       position: relative;
     }
@@ -3396,7 +3396,8 @@
       left: 24px;
     }
 
-    #ltools #lt-ft.ovr {
+    #ltools #lt-ft.ovr,
+    #ltools #lt-rate.ovr {
       border-color: var(--motion);
     }
 
@@ -3433,10 +3434,8 @@
       height: 12px;
     }
 
-    #ltools #lt-rate:not(.sub):not(.auto) .seg2 .sg-af,
+    #ltools #lt-rate:not(.sub) .seg2 .sg-af,
     #ltools #lt-rate.sub .seg2 .sg-sub,
-    #ltools #lt-rate.auto .seg2 .sg-af,
-    #ltools #lt-rate.auto .seg2 .sg-sub,
     #ltools #lt-ft:not(.sub):not(.reg) .seg2 .sg-af,
     #ltools #lt-ft.sub .seg2 .sg-sub,
     #ltools #lt-ft.reg .seg2 .sg-reg {
@@ -6312,7 +6311,7 @@
         const key = fr.file + '|' + t, sig = [lv, pc, field].join('|');
         if (SLOG.vals.get(key) === sig) continue;
         SLOG.vals.set(key, sig);
-        slog('value', { frame: fr.file, target: t === 'sj' ? 'sub' : 'box', level: lv, number: pc, p: fin(n.fa_p) ? +n.fa_p.toFixed(4) : null, field, active: t === (S.rmode === 'sub' ? 'sj' : 'af') });
+        slog('value', { frame: fr.file, target: t === 'sj' ? 'sub' : 'box', level: lv, number: pc, p: fin(n.fa_p) ? +n.fa_p.toFixed(4) : null, field, active: t === (srcOf(fr) === 'sub' ? 'sj' : 'af') });
       }
     }
     // The loading indicator by the Help button: one tracker of work in flight. Page fetches in flight (this wrapper; the log
@@ -6698,18 +6697,20 @@
     function modeUI() {
       ratePaint();
     }
-    // the Rating button of the image tools (M): one button, its icon, name and tip follow the mode in use
-    function ratePaint() {
+    // the Rating button of the image tools (M): one button, two-state like Follow (L). The lit segment is the target the frame on screen
+    // uses (srcOf), so in Auto it follows the frame; Auto has the plain border, a fixed AF box or Subject (an override) the amber one.
+    // fr: the frame to describe (default the current one); repainted on a frame change and when readings arrive
+    function ratePaint(fr) {
       const b = document.getElementById('lt-rate');
       if (!b) return;
-      const m = S.rmode;
-      b.classList.toggle('sub', m === 'sub');
-      b.classList.toggle('auto', m === 'auto');
-      b.dataset.tipt = 'Rating: ' + MODE_NAME[m];
+      const m = S.rmode, f = fr || vFrame(), src = m !== 'auto' ? m : f ? srcOf(f) : 'box', nm = MODE_NAME[src];
+      b.classList.toggle('sub', src === 'sub');
+      b.classList.toggle('ovr', m !== 'auto');
+      b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
       b.dataset.tip = {
-        sub: 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to Auto.',
-        auto: 'Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). Press to switch to AF box.',
-        box: "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Press to switch to Subject.",
+        sub: 'Rating mode, Subject, fixed (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
+        auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press to fix the AF box.`,
+        box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press to switch to Subject.",
       }[m];
     }
     // m: the mode to set (none: repaint only): 'box', 'sub' or 'auto'. auto: set by the end of a subject pass, not by hand; auto.seed asks for
@@ -7127,6 +7128,7 @@
       // in place; scroll position, selection and the filmstrip position stay
       const changed = new Set();
       for (const f of r.frames) { S.frames.set(f.file, f); changed.add(f.file); }
+      evStale(changed);
       const keepSubj = subjStale(changed);        // the open frame keeps its subject on screen while the new one loads
       S.bursts = new Map(r.bursts.map(b => [b.burst, b]));
       S.sjb = new Map((r.sj_bursts || []).map(b => [b.burst, b]));
@@ -7158,8 +7160,22 @@
         }
       }
       if (keepSubj) subjFetch(curFrame(), true);
+      lvStale(changed);
       hudRefresh();
       asKick();
+    }
+    // a frame whose readings changed (a delta: the Subject pass publishes its table late): its evidence cards and the open Library View
+    // were fetched before the new readings, so drop the cards' cache entries (both targets) and ask the view's data and rows again,
+    // debounced, the selected row and the layer switches staying
+    function evStale(changed) {
+      for (const f of changed) for (const k of [S.dir + '/' + f, S.dir + '/' + f + '|sub|' + S.src]) EV.c.delete(k);
+    }
+    const LVS = { t: 0 };
+    function lvStale(changed) {
+      const fr = vFrame();
+      if (!fr || !changed.has(fr.file) || !lvShown()) return;
+      clearTimeout(LVS.t);
+      LVS.t = setTimeout(() => { if (lvShown()) lvUpdate(true); }, 400);
     }
     // Show filters that select by rank: disabled while the scores are hidden, so blind rating stays blind
     const SCORE_FILTERS = new Set(['best', 'top3']);
