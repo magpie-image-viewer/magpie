@@ -7896,7 +7896,7 @@
       let b = blurAct(fr), where = '';
       const ic = bare ? '' : iconBlur(11);
       if (S.rmode === 'sub') {     // Subject mode: the Subject reading's zone (fr.sj, no request)
-        if (!fr.sj) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur: not measured (${taShown(fr.burst) ? 'Subject reading not ready' : 'no subject selected: T'})</span></div>`;
+        if (!fr.sj) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur: not measured (${SJ_NOT[noSjState(fr)]})</span></div>`;
         where = ' <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">subject zone</span>';
       }
       if (!b) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated${where ? ' ·' : ''}</span>${where}</div>`;
@@ -7947,9 +7947,19 @@
     // the level, sub: the active reading is the Subject. '' when there is nothing to add
     // why a frame has no Subject reading (fr.sj): one text for the Rating note, the Subject cell and the motion rows. A burst with a
     // selection applied is selected: its reading only is not there yet (Burst Registration has not reached it), never 'no subject'
+    function noSjState(fr) {   // 'none' (no selection), 'out' / 'lost' (the track has no box here), 'fail' (measurement error), 'wait' (reading can still arrive)
+      if (!taShown(fr.burst)) return 'none';
+      const t = tkShown(fr), trow = tkOf(fr);
+      if (!t || !t.box) return t && t.how !== 'out' ? 'lost' : 'out';
+      return trow && trow.error ? 'fail' : 'wait';
+    }
+    const SJ_NOT = { none: 'no subject selected: T', out: 'subject out of frame', lost: 'subject lost', fail: 'measurement failed', wait: 'Subject reading not ready' };
     function noSjWhy(fr) {
       if (fr.zone_why) return fr.zone_why;
-      return taShown(fr.burst) ? 'The subject of this burst is selected; the Subject reading of this frame is not ready yet (Burst Registration is still working on it).'
+      const k = noSjState(fr);
+      if (k === 'out' || k === 'lost') return `The subject is ${k === 'out' ? 'out of frame' : 'lost'} on this frame: no Subject reading.`;
+      if (k === 'fail') return `The subject measurement failed on this frame (${tkOf(fr).error}): no Subject reading.`;
+      return k === 'wait' ? 'The subject of this burst is selected; the Subject reading of this frame is not ready yet (Burst Registration is still working on it).'
         : 'No subject is selected on this frame: no Subject reading. Press T to select the subject of this burst.';
     }
     function warnOf(fr, v, sub) {
@@ -8146,7 +8156,7 @@
       let b = blurAct(fr), where = '';
       const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
       if (onSub) {
-        if (!fr.sj) return un(`motion blur: not measured (${taShown(fr.burst) ? 'Subject reading not ready' : 'no subject selected: T'})`);
+        if (!fr.sj) return un(`motion blur: not measured (${SJ_NOT[noSjState(fr)]})`);
         where = ' <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">subject zone</span>';
       }
       if (!b) return un('motion blur not rated');
