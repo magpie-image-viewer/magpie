@@ -835,9 +835,23 @@ The zip (format `magpie-debug/1`) holds:
 - `target.json` and, for a subject mask, `target_mask.png`: what was measured (an AF box, a subject mask, or no target), in RAW sensor pixels, with every AF point of the camera.
 - `readings/frame.json`: every reading the viewer holds for the frame (the Library rows with their numbers, the heat maps, the level and why, the scores, Frame Noise, Green Detail registration, the Noise Ceiling, the AF maker-note data). `readings/burst.json`: the summary row of every frame of its burst.
 - `raw/<name>.CR3`: the CR3, byte for byte. `images/preview.jpg` (the frame with the target drawn), `images/target_crop.png` (16-bit linear luma of the target) and `images/target_crop_display.png` (8 bit, as scored).
+- `logs/session.jsonl`: the viewer's session log so far (next section).
 - `README.txt`: what each file is.
 
 The name is a hash of the CR3, the target and the code versions: the same frame, target and code give the same name. **Privacy:** the CR3 carries its EXIF, with the camera and lens serial numbers and possibly the GPS position and the owner name. `frame.json` leaves those tags out, the CR3 does not. Share the package deliberately. The command is off while scores are hidden (blind mode), because the package holds them.
+
+## Session log
+
+Every viewer process writes one log file, `logs/session-<date>-<time>-<pid>.jsonl` in its state folder (the newest 30 are kept, older ones are deleted). One JSON record per line: `t` (time), `ms` (milliseconds since the start), `src` (`server` or `client`, the page) and `kind`. It is local to the machine and never committed. Open it with **Settings > Session log > Open page** (also `/log.html`; hidden while scores are hidden): pick a session, filter by kind, source, frame name, any text and time range, and let it refresh by itself; the newest record is at the bottom.
+
+What is logged:
+
+- `startup` and `stop`: the arguments and every version constant (`CACHE_V`, `MODEL_V`, `SCORE_V`, `REACH_V`, `GATE_V`, `SM_V`).
+- `roi`: one record per frame, target (`box` or `sub`) and score revision: the region it was scored on (`af box`, `mask`, `tracked box` or `none`), its rectangle, the gates and caps in force (Empty Target, the RAW gate, the level cap), the level and p, and the cause (`pass1`, or what moved: `selection`, `gate`, `rescore`; a guess from the two rows).
+- `http`: a request that failed (status 400 and above, with the traceback of a 500) or took over 500 ms. `ratemode`: the rating mode told to the server.
+- From the page: `key` (a key that did something, with the action), `click` (a control with an id or a `data-` attribute), `rmode` (rating-mode change and its cause: manual, settings, AutoSubject, T), `frame` (selection change), `lrow` (Library View row), `value` (the percentage and level the frame panel painted for each target, the field it came from and the revision; only changes are logged, and none in blind mode), `fetch` (a failed request) and `jserror`.
+
+Records flush every 2 s and when the tab closes. The Debug package holds the current session's log.
 
 ## The Motion view
 

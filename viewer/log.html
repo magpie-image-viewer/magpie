@@ -1,0 +1,263 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Session log</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <style>
+    :root {
+      --bg: #262626;
+      --panel: #1b1b1b;
+      --fg: #e6e6e6;
+      --dim: #9a9a9a;
+      --line: #3a3a3a;
+      --acc: #4c8dff;
+      --neg: #e5534b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font: 13px/1.4 system-ui, sans-serif;
+    }
+
+    #bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+    }
+
+    #bar label {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      color: var(--dim);
+    }
+
+    select,
+    input {
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 3px 6px;
+      font: inherit;
+    }
+
+    input[type=text] {
+      width: 150px;
+    }
+
+    input.t {
+      width: 90px;
+    }
+
+    #info {
+      color: var(--dim);
+      margin-left: auto;
+    }
+
+    #wrap {
+      position: absolute;
+      top: var(--bh, 48px);
+      bottom: 0;
+      left: 0;
+      right: 0;
+      overflow: auto;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--panel);
+      text-align: left;
+      color: var(--dim);
+      font-weight: 600;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    td {
+      padding: 2px 8px;
+      border-bottom: 1px solid #2f2f2f;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+
+    td.d {
+      white-space: normal;
+      word-break: break-all;
+      font: 12px/1.35 ui-monospace, monospace;
+      color: #c8c8c8;
+    }
+
+    td.n,
+    td.ms {
+      color: var(--dim);
+      text-align: right;
+    }
+
+    tr.err td.k {
+      color: var(--neg);
+    }
+
+    td.k {
+      color: var(--acc);
+    }
+
+    td.s {
+      color: var(--dim);
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <label>Session <select id="file"></select></label>
+    <label>Kind <select id="kind">
+        <option value="">all</option>
+      </select></label>
+    <label>Source <select id="src">
+        <option value="">both</option>
+        <option>server</option>
+        <option>client</option>
+      </select></label>
+    <label>Frame <input type="text" id="frame" placeholder="name contains"></label>
+    <label>Text <input type="text" id="text" placeholder="any field contains"></label>
+    <label>From <input class="t" type="text" id="t0" placeholder="HH:MM:SS"></label>
+    <label>To <input class="t" type="text" id="t1" placeholder="HH:MM:SS"></label>
+    <label><input type="checkbox" id="auto" checked> Auto-refresh</label>
+    <span id="info"></span>
+  </div>
+  <div id="wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>time</th>
+          <th>ms</th>
+          <th>src</th>
+          <th>kind</th>
+          <th>frame</th>
+          <th>details</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <script>
+    'use strict';
+    const $ = s => document.querySelector(s);
+    try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('afv.theme')) || 'dark'; } catch (e) { }
+    const ST = { file: '', recs: [], next: 0, kinds: new Set(), timer: 0 };   // the loaded records of the picked file and the next line to ask for
+    const MAXROWS = 20000;   // rows drawn at most (the newest)
+    const SKIP = new Set(['n', 't', 'ms', 'src', 'kind', 'frame']);
+
+    function fit() { document.documentElement.style.setProperty('--bh', $('#bar').offsetHeight + 'px'); }
+    new ResizeObserver(fit).observe($('#bar'));
+
+    // the seconds of the day of a record's time or of a typed HH:MM[:SS] (null: none or not a time)
+    function secs(s) {
+      const m = /(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(s || ''));
+      return m ? +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0) : null;
+    }
+    function pass(r) {
+      const k = $('#kind').value, s = $('#src').value, fr = $('#frame').value.trim().toLowerCase(), tx = $('#text').value.trim().toLowerCase();
+      if (k && r.kind !== k) return false;
+      if (s && r.src !== s) return false;
+      if (fr && !String(r.frame || '').toLowerCase().includes(fr)) return false;
+      const a = secs($('#t0').value), b = secs($('#t1').value), t = secs((r.t || '').slice(11));
+      if (a !== null && t !== null && t < a) return false;
+      if (b !== null && t !== null && t > b + 0.999) return false;
+      if (tx && !JSON.stringify(r).toLowerCase().includes(tx)) return false;
+      return true;
+    }
+    function cell(tr, cls, txt, title) {
+      const td = document.createElement('td');
+      td.className = cls;
+      td.textContent = txt;
+      if (title) td.title = title;
+      tr.appendChild(td);
+    }
+    function draw() {
+      const wrap = $('#wrap'), atEnd = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 40;
+      const shown = ST.recs.filter(pass).slice(-MAXROWS), tb = $('#rows'), frag = document.createDocumentFragment();
+      for (const r of shown) {
+        const tr = document.createElement('tr');
+        if (r.kind === 'jserror' || r.kind === 'fetch' || (r.kind === 'http' && r.status >= 400)) tr.className = 'err';
+        const d = {};
+        for (const [k, v] of Object.entries(r)) if (!SKIP.has(k)) d[k] = v;
+        const j = JSON.stringify(d);
+        cell(tr, 'n', r.n);
+        cell(tr, 't', (r.t || '').slice(11, 23), r.t);
+        cell(tr, 'ms', r.ms);
+        cell(tr, 's', r.src);
+        cell(tr, 'k', r.kind);
+        cell(tr, 'f', r.frame || '');
+        cell(tr, 'd', j.length > 600 ? j.slice(0, 600) + ' ...' : j, j.length > 600 ? j.slice(0, 3000) : '');
+        frag.appendChild(tr);
+      }
+      tb.replaceChildren(frag);
+      $('#info').textContent = `${shown.length} of ${ST.recs.length} records`;
+      if (atEnd) wrap.scrollTop = wrap.scrollHeight;
+    }
+    function kinds() {
+      const sel = $('#kind'), cur = sel.value;
+      for (const r of ST.recs) ST.kinds.add(r.kind);
+      sel.replaceChildren(new Option('all', ''), ...[...ST.kinds].sort().map(k => new Option(k, k)));
+      sel.value = cur;
+    }
+    // ask for the records after the ones held; reset: start the file again
+    async function load(reset) {
+      if (!ST.file) return;
+      if (reset) { ST.recs = []; ST.next = 0; ST.kinds = new Set(); }
+      try {
+        const r = await fetch(`/api/sessionlog?file=${encodeURIComponent(ST.file)}&since=${ST.next}`);
+        if (!r.ok) { $('#info').textContent = 'cannot read ' + ST.file; return; }
+        const j = await r.json();
+        if (j.records.length) { ST.recs.push(...j.records); kinds(); }
+        ST.next = j.next;
+        draw();
+      } catch (e) { $('#info').textContent = 'viewer not reachable'; }
+    }
+    async function files() {
+      const j = await (await fetch('/api/sessionlogs')).json(), sel = $('#file'), cur = sel.value;
+      sel.replaceChildren(...j.files.map(f => new Option(`${f.name.slice(8, 23)}  pid ${f.name.split('-')[3].split('.')[0]}  ${(f.size / 1024).toFixed(0)} kB${f.current ? '  (this viewer)' : ''}`, f.name)));
+      sel.value = j.files.some(f => f.name === cur) ? cur : j.current || (j.files[0] && j.files[0].name) || '';
+      if (sel.value !== ST.file) { ST.file = sel.value; load(true); }
+    }
+    function tick() {
+      clearInterval(ST.timer);
+      if ($('#auto').checked) ST.timer = setInterval(() => { files().then(() => load(false)); }, 2000);
+    }
+    $('#file').addEventListener('change', () => { ST.file = $('#file').value; load(true); });
+    for (const id of ['kind', 'src', 'frame', 'text', 't0', 't1']) $('#' + id).addEventListener('input', draw);
+    $('#auto').addEventListener('change', tick);
+    files().then(tick);
+  </script>
+</body>
+
+</html>
