@@ -87,6 +87,7 @@ top-round pair in set H; from the new gap mode: `range` / `sharp` / `review`).
 `note=review` rows (pick and mode `review`, no judgement): `a` = the crops in the order shown, `b` = the frames the owner
 marked *disagree*, note `ok=1` (order accepted), `ok=` (skipped) or `ok=0` (marks, extra pairs follow), then `;by=you|bl|fu`
 (the sort shown; older rows have no `by`, the order was Band Ladder's).
+Re-judge rows (from 2026-10-18, `mode` = `rejudge`, `note` = `rejudge`, score columns blank): the owner (or an agent, see the `owner` stamp) answered again, blind, a pair already judged in an earlier burst; the crop and part are those of the first judgement (set item `crop`, `part`), the burst key is the same, so the row sits next to the old one. The last judgement of a pair wins by time among all rows of the burst key unless a study compares old with new: keep `mode` to tell them apart.
 Gap columns (set C only, blank on classic rows): `mode` (`gapbl`), `bl_a`, `bl_b`, `bl_gap`, `bl_choice`, `bl_agree`
 (Band Ladder), `fu_a`, `fu_b`, `fu_gap`, `fu_choice`, `fu_agree` (Fusion Score on the judged crop). A blank agree is a
 cannot-tell.
