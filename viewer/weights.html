@@ -465,7 +465,7 @@
     </div>
     <div id="right">
       <div class="card">
-        <h2>Burst: P(sharp) of each frame, preview with the sliders</h2>
+        <h2>Burst: P(D &lt; 3 px) of each frame, preview with the sliders</h2>
         <div id="strip"></div>
         <div class="note" id="stripnote"></div>
       </div>
@@ -665,7 +665,7 @@
         const fp = fr.fitted ? fr.fitted.p : null;
         const bp = fr.blur && fr.blur.px;
         const bcol = bp == null ? '#555' : bp <= eff[0] ? GCOL.sharp : bp <= eff[1] ? GCOL.slight : bp <= eff[2] ? GCOL.soft : GCOL.verysoft;
-        h += `<div class="col${fr.file === state.sel ? ' sel' : ''}" data-f="${esc(fr.file)}" title="${esc(fr.file)}: P(sharp) ${p == null ? 'none' : p.toFixed(3)} (${esc(VSHORT[lv] || lv)})${fp != null ? ', fitted ' + fp.toFixed(3) : ''}${bp != null ? ', edge blur ' + bp.toFixed(1) + ' px' : ''}. Click to open this frame">`
+        h += `<div class="col${fr.file === state.sel ? ' sel' : ''}" data-f="${esc(fr.file)}" title="${esc(fr.file)}: P(D &lt; 3 px) ${p == null ? 'none' : p.toFixed(3)} (${esc(VSHORT[lv] || lv)})${fp != null ? ', fitted ' + fp.toFixed(3) : ''}${bp != null ? ', edge blur ' + bp.toFixed(1) + ' px' : ''}. Click to open this frame">`
           + `<div class="gr" style="color:${g ? GCOL[g] : 'inherit'}">${g ? esc(GNAME[g] || g) : '&nbsp;'}</div>`
           + `<div class="pb">${cu.map(c => `<span class="cut" style="bottom:${100 * c}%"></span>`).join('')}`
           + `<i style="height:${p == null ? 0 : 100 * p}%;background:${VCOL[lv] || '#777'};opacity:${fr.rank_only ? .45 : 1}"></i>`
@@ -678,7 +678,7 @@
       });
       $('strip').innerHTML = h;
       $('strip').querySelectorAll('.col').forEach(c => c.addEventListener('click', () => { state.sel = c.dataset.f; renderAll(); }));
-      $('stripnote').innerHTML = `Bars: P(sharp) under the sliders, coloured by level; white tick: the fitted model's p; dashed lines: the level cuts. Lower bars: the frame's edge-width blur disc (4 sigma of the RAW Edge Width, px, log scale) against the Blur Scale limits of the selected frame (Sharp ${eff[0].toFixed(1)}, Slight ${eff[1].toFixed(1)}, Soft ${eff[2].toFixed(1)} px, the limits ${D.limits.join(' / ')} with the Airy width of its aperture added). Pale bars: the level is withheld (no crisp edge or beyond the calibrated noise); p is the burst-rank p.`;
+      $('stripnote').innerHTML = `Bars: P(D &lt; 3 px) (the model's own p, the burst ranking's input; the viewer's % is the chance of the Sharp level) under the sliders, coloured by level; white tick: the fitted model's p; dashed lines: the level cuts. Lower bars: the frame's edge-width blur disc (4 sigma of the RAW Edge Width, px, log scale) against the Blur Scale limits of the selected frame (Sharp ${eff[0].toFixed(1)}, Slight ${eff[1].toFixed(1)}, Soft ${eff[2].toFixed(1)} px, the limits ${D.limits.join(' / ')} with the Airy width of its aperture added). Pale bars: the level is withheld (no crisp edge or beyond the calibrated noise); p is the burst-rank p.`;
     }
 
     const RGD_TIP = 'Registered Green Detail: the burst frames are registered on the reference and their Green Detail is compared across the burst. x_rel = ln(Green Detail + 0.1) minus the burst median, limited to -2..+1; the logit moves by 2.19 x x_rel after the model terms. The sliders do not change it.';
@@ -701,7 +701,7 @@
       if (g && g.state === 'registered' && g.bl_rel != null) mk('Burst Octaves', `bl_rel ${fx(g.bl_rel, 2)}`, '', '', fx(g.bl_w, 2), fx(g.bl_shift), fx(g.bl_shift), 'Burst Octaves: burst-relative blur reading for high ISO, term ' + fx(g.bl_term, 2) + ' x weight (0 until a fit supports it).');
       else if (g) mk('Registered Green Detail', '', '', '', '', '0', '0', RGD_TIP);
       rows.push(`<tr class="tot"><td>Logit</td><td></td><td></td><td></td><td></td><td>${fx(ft.logit)}</td><td>${fx(pv.logit)}</td><td class="${cl(pv.logit - ft.logit)}">${sgn(pv.logit - ft.logit)}</td></tr>`);
-      rows.push(`<tr class="tot"><td>P(sharp)</td><td></td><td></td><td></td><td></td><td>${fx(ft.p)}</td><td>${fx(pv.p)}</td><td class="${cl(pv.p - ft.p)}">${sgn(pv.p - ft.p)}</td></tr>`);
+      rows.push(`<tr class="tot"><td>P(D &lt; 3 px)</td><td></td><td></td><td></td><td></td><td>${fx(ft.p)}</td><td>${fx(pv.p)}</td><td class="${cl(pv.p - ft.p)}">${sgn(pv.p - ft.p)}</td></tr>`);
       const gn = g && g.state !== 'registered' ? `<div class="note" title="${esc(RGD_TIP)}">Registered Green Detail: ${g.state === 'off' ? 'off' : g.state === 'pending' ? 'pending' : 'not registered'}, ${esc(g.why)}. The p is the model p.</div>` : '';
       return `<table><tr><th>Input</th><th>raw value</th><th>z</th><th>fitted weight</th><th>weight now</th><th>fitted term</th><th>term now</th><th>change</th></tr>${rows.join('')}</table>${gn}`;
     }
@@ -744,7 +744,7 @@
       let h = '<h2>AF box and Subject model, every frame of the burst</h2>';
       if (!D.tracked) h += '<div class="note">This burst has no subject selection: the viewer uses the AF box p. Select a subject (T) in the viewer to compare.</div>';
       else h += `<div class="note">Subject selection ${D.tracked.auto ? '(automatic)' : '(chosen with T)'}${D.tracked.stale ? ', <span class="warn">stale</span>' : ''}. The Subject p is the Fusion Score of the subject zone; the viewer applies the weight set to the AF box only, so the stored Subject p is the fitted model's. "now" is the zone's score under the sliders, shown when the selection stored the zone's inputs.</div>`;
-      h += '<table><tr><th>Frame</th><th>My grade</th><th>AF p fitted</th><th>AF p now</th><th>AF level now</th><th>Subject p (stored)</th><th>Subject p now</th><th>Subject level</th><th>Edge blur px</th><th>Viewer uses</th></tr>';
+      h += '<table><tr><th>Frame</th><th>My grade</th><th>AF P(D&lt;3 px) fitted</th><th>AF P(D&lt;3 px) now</th><th>AF level now</th><th>Subject chance of Sharp level (stored)</th><th>Subject P(D&lt;3 px) now</th><th>Subject level</th><th>Edge blur px</th><th>Viewer uses</th></tr>';
       D.frames.forEach(fr => {
         const pv = preview(fr), lv = levelFor(fr, pv), s = fr.subject, g = state.grades[fr.file];
         let spn = null;

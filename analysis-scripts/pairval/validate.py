@@ -37,6 +37,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 BANDS = (('<1600', 0, 1600), ('1600-5000', 1600, 6400), ('>=6400', 6400, 10**9))  # name, lo, hi (ISO, hi exclusive)
 COLS = (
     ('logit_crop', 'Fusion logit on the crop (merged12, in its burst, as the viewer)'),
+    ('p_crop', 'shipped p = P(D < 3 px) on the crop (in its burst; merged12n p)'),
+    ('p_lvl_crop', 'p_lvl = chance of the Sharp level on the crop (merged12p p, in its burst)'),
     ('logit_crop_nr', 'Fusion logit on the crop, no frame withheld (before Empty Target)'),
     ('logit_base', 'Fusion logit on the crop alone (a burst of one: no burst centring)'),
     ('logit_af', 'Fusion logit on the AF box alone'),

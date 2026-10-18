@@ -7,7 +7,7 @@ cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored an
 display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels).
 
 Contract: the contributions of the term rows (RAW Noise included) plus the reply's bias are the reply's logit to rounding (the
-burst-centred share of every term included), so the page can draw the sum; bias is the model's intercept. The reply's p is the
+burst-centred share of every term included), so the page can draw the sum; bias is the model's intercept. The reply's p (the chance of the Sharp level; p_blur3 is the old P(D < 3 px), the sigmoid of the logit) is the
 scored row's mg_p when the caller passes the frame's burst explain dict (ex). The reply's blur dict (u_hat, px, airy, du, c, level,
 capped) is the blur estimate behind the level: u_hat in log2 sensor px, px = 2^u_hat. Areas are rectangles {x, y, w, h} in the frame's embedded-JPEG pixels, unrotated: the frame of the AF
 boxes (af_boxes) and of the Library View's region / box / img; sensor px = image px + (crop_left, crop_top) of the reply.
@@ -55,7 +55,9 @@ log = logging.getLogger(__name__)
 # analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
 # -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
 # scale with no reach line) and the mismatch is logged once.
-REACH_V = 'merged12n'  # MODEL_V the REACH numbers were computed for
+REACH_V = (
+    'merged12p'  # MODEL_V the REACH numbers were computed for (merged12p changed only the p, not the logit they bound)
+)
 REACH = {
     'afbox': (-1.3, 1.28),
     'edgewidth': (-2.7, 2.47),
@@ -625,6 +627,7 @@ def build(
     out = dict(
         model=merged.MODEL_V,
         p=p,
+        p_blur3=ex['p_blur3'] if ex else None,
         level=fr.get('level'),
         logit=lg,
         bias=bias,
@@ -640,7 +643,7 @@ def build(
         coords='image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)',
     )
     if blind:
-        out.update(p=None, level=None, logit=None, bias=None, blur=None, blind=True)
+        out.update(p=None, p_blur3=None, level=None, logit=None, bias=None, blur=None, blind=True)
         out['noise'] = dict(ln=None, sn_ref=None)
         out['status']['model'] = dict(
             short='model hidden', detail=BLIND_WHY

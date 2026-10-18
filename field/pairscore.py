@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps6'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps7'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
@@ -37,6 +37,8 @@ KEYS = (
     'tg_l',
     'tg_u',
     'p_crop',
+    'p_lvl_crop',
+    'level_crop',
     'logit_af',
     'p_af',
     'fa_p',
@@ -186,7 +188,8 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             )
             r.update(
                 logit_crop=_num(m.get('logit')),
-                p_crop=_num(m.get('p')),
+                p_crop=_num(m.get('p_blur3')),
+                p_lvl_crop=_num(m.get('p')),
                 fa_p=_num(m.get('lib_p')),
                 fa_tile75=_num(m.get('fa_tile75')),
                 es_n50=es if es is not None else _num(ro.get('lib_es_n50')),
@@ -255,13 +258,20 @@ def _fusion_terms(out, ok, feats):
         k for k in allk if not out[k].get('tg_state')
     ]  # Empty Target: a withheld crop is no score and not in the burst
     for k in set(allk) - set(idx):
-        out[k]['logit_crop'] = out[k]['logit_base'] = out[k]['p_crop'] = None
+        out[k]['logit_crop'] = out[k]['logit_base'] = out[k]['p_crop'] = out[k]['p_lvl_crop'] = out[k]['level_crop'] = (
+            None
+        )
     if not idx:
         return
     f = inputs(idx)
     for k, e, a in zip(idx, merged.burst_explain(f), (merged.explain(x) for x in f)):
-        out[k]['logit_crop'], out[k]['p_crop'] = _num(e['logit']), _num(e['p'])
+        out[k]['logit_crop'], out[k]['p_crop'], out[k]['p_lvl_crop'] = (
+            _num(e['logit']),
+            _num(e['p_blur3']),
+            _num(e['p']),
+        )
         out[k]['logit_base'] = _num(a['logit'])
+        out[k]['level_crop'] = e['level']
 
 
 def burst_stamp(key, crop, reg, ok):
