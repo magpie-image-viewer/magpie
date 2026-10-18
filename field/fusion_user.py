@@ -37,7 +37,7 @@ import time
 from field import merged
 
 FILE = 'fusion_user.json'  # in the viewer state folder
-GROUPS_V = 'edges-detail-4'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Band Ladder) on the noise bands of Ln from sn_ref (merged12n); edges-detail-3 (merged12: the bands read Ln from rb_sn, frames land in other bands) and edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
+GROUPS_V = 'edges-detail-4'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Burst Octaves) on the noise bands of Ln from sn_ref (merged12n); edges-detail-3 (merged12: the bands read Ln from rb_sn, frames land in other bands) and edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
 EXT_V = 'edges-detail-2'  # per-set stamp of a set with extras (name, w, c, n, h, cuts); sets without extras carry none
 KEEP = 400  # sets kept in the file; the oldest drop out first (the ids in the ratings file stay valid text)
 LABELS = dict(
@@ -46,7 +46,7 @@ LABELS = dict(
     x_E=('Edge width', 'edges'),
     les=('Edge steepness', 'edges'),
     xrel=('Green detail', 'detail'),
-    bl=('Band ladder', 'detail'),
+    bl=('Burst octaves', 'detail'),
 )  # input -> (row label of the card, group); the card merges the rows of a label
 
 
@@ -140,7 +140,7 @@ def table():
         r['shipped'] = [r['shipped'][i] + merged.weight_at(k, x) for i, x in enumerate(ln)]
     for r in rows.values():
         r['shipped'] = [round(v, 4) for v in r['shipped']]
-    order = ('Edge tiles', 'Edge width', 'Edge steepness', 'Green detail', 'Band ladder')  # the card's row order
+    order = ('Edge tiles', 'Edge width', 'Edge steepness', 'Green detail', 'Burst octaves')  # the card's row order
     return sorted(rows.values(), key=lambda r: order.index(r['label']) if r['label'] in order else len(order))
 
 

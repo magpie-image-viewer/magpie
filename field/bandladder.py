@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Band Ladder (`band_ladder`, columns `bl_*`), Region-Balanced since BL_V rb1 (RB: the octave-log sum of each of 2 x 2 tiles of
+"""Burst Octaves (formerly Band Ladder; ids, columns and names in the code keep the old name) (`band_ladder`, columns `bl_*`), Region-Balanced since BL_V rb1 (RB: the octave-log sum of each of 2 x 2 tiles of
 TILE_PL plane px that exactly tile the zone, averaged; notes/eagle/2026-10-17-bl-rb-port-spec.md, docs/viewer/ALGORITHMS.md). The
 text below describes the zone reading it is built from; tile_features and rb_x are the RB version. A burst-relative blur reading from the five spatial-frequency octaves of the
 two green planes, for the extreme-noise regime where the single in-band Green Detail loses the signal. Design: notes/eagle/
@@ -33,7 +33,7 @@ import os
 
 import numpy as np
 
-BL_V = 'rb1'  # version of the Band Ladder reading (per-tile E_jk, mloc_j, m_j, the calibration and the formulas); bumps with RGD_V in the cache (bl1: one zone mean per frame)
+BL_V = 'rb1'  # version of the Burst Octaves reading (per-tile E_jk, mloc_j, m_j, the calibration and the formulas); bumps with RGD_V in the cache (bl1: one zone mean per frame)
 SIGMAS = (0.5, 1.0, 2.0, 4.0, 8.0, 16.0)  # plane px; octave k = G(SIGMAS[k]) - G(SIGMAS[k + 1]), k = 0..4
 NOCT = 5  # octaves
 MARGIN_PL = 64  # plane px of window margin around the zone (4 x the coarsest sigma)
@@ -257,7 +257,7 @@ def noise_level(sn_ref):
 
 
 def weight_at(ln):
-    """the Band Ladder weight at noise level ln (scalar or array): 0.0 below GATE_LN0, a linear ramp of width GATE_LNW up to
+    """the Burst Octaves weight at noise level ln (scalar or array): 0.0 below GATE_LN0, a linear ramp of width GATE_LNW up to
     W_TERM, W_TERM above. NaN ln (no noise reading) gets 0.0, so such a frame keeps the score without the term -> float or
     numpy array"""
     ln = np.asarray(ln, float)
@@ -276,7 +276,7 @@ def pool_noise(a, b):
 
 
 def burst_scores(E, mloc, m, a, b):
-    """Band Ladder (RB) of one burst. E: (n, NT * NT, 5) tile octave mean squares of the frames with a reading; mloc, m: (n, NT * NT); a, b:
+    """Burst Octaves (RB) of one burst. E: (n, NT * NT, 5) tile octave mean squares of the frames with a reading; mloc, m: (n, NT * NT); a, b:
     the burst's pooled noise line (scalars, pool_noise). Returns (bl_x (n,) = rb_x, bl_rel (n,) = bl_x minus its median over the frames
     with a reading). A frame whose features are not finite, or with no tile above M_MIN, gets NaN; the median is over the finite ones"""
     nt2 = NT * NT

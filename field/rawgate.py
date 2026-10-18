@@ -651,7 +651,7 @@ def merged_inputs(r, rawf=None):
     exposure, not the box's own noise sigma rb_sn): the main model. Without a RAW Box (a file that is not a CR3, a failed decode, a box
     under 32 px, or a row analysed before the RAW step) or without a noise slope sn_ref is None, the model is the JPEG fallback J5, and why says why. The other
     inputs: x_E (RAW Edge Width, raw_ew_x), es_n50 (rb_es_n50 of the RAW Box, else lib_es_n50; no diffraction correction), gd_z (the
-    column mg_gd: Green Detail of a registered frame of a complete burst, regdetail.apply) and bl_rel (Band Ladder), the last two
+    column mg_gd: Green Detail of a registered frame of a complete burst, regdetail.apply) and bl_rel (Burst Octaves), the last two
     missing until the registration pass has run, and airy, the frame's diffraction disc in sensor px from its f-number and sensor
     (EXIF: fnum, sensor_diag, img_w, img_h). A frame with no box p or no measurable edge tile (the No-Edge Rule) or beyond the Noise
     Ceiling is still scored and ranked: the missing inputs stand at the training medians (merged._z), why holds the cap reason and
@@ -742,7 +742,7 @@ def score_frames(df, uw=None):
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
     gave no steepness) is errored: no score, level 'unsure'. uw: the user's fusion balance per RAW-noise band or a WSet
     (field/fusion_user.py) or None; it enters mg_p, mg_rank and the levels, not J5. The columns mg_gd (Green Detail the model reads)
-    and bl_rel (Band Ladder) are read when present (regdetail.apply writes them and calls this again)"""
+    and bl_rel (Burst Octaves) are read when present (regdetail.apply writes them and calls this again)"""
     import numpy as np
     from field import cppmodel, diffraction, merged
 

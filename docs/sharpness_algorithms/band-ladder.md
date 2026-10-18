@@ -1,4 +1,6 @@
-# Band Ladder (`bl_rel`, `bl_term`)
+# Burst Octaves (`bl_rel`, `bl_term`)
+
+Formerly Band Ladder (renamed 2026-10-18; the file name, the code ids and the `bl_*` columns keep the old name).
 
 [Index](README.md) · code: `field/bandladder.py` (`tile_features`, `window_tile_features`, `rb_x`, burst term), columns `bl_x`, `bl_rel`, `bl_term` · version constant `BL_V` = `rb1` (Region-Balanced), switch `MAGPIE_BL=0`
 
@@ -12,13 +14,13 @@ The RAW Bayer window of the judged zone. The pair tables on this page score `bl_
 
 ## Where it enters the score
 
-As an input of the [Fusion Score](fusion-score.md) (`merged12n`), not as a logit shift. The model reads `bl = bl_rel / 5` (`TERM_SCALE`, `field/regdetail.py:49-52`), ungated (no noise ramp) and unclipped, as two terms of the burst-centred term C of stage A: `bl` with weight 3.9406 and `bl x Ln` with weight 0.4205 (`STAGE_A` and `PHI`, `field/merged.py:220-256`). Stage B puts C into the blur estimate with -0.2599, so the effective weight is about **2.52 + 0.27 Ln logit per unit of `bl`** (`merged.weight_at('bl', ln)`, `merged.py:479-486`): 2.46 at `Ln` -0.21, 3.08 at `Ln` 2.09. A frame with no Band Ladder reading contributes 0 to C. The weights were fitted on the owner's pair picks (`merged12`), which include the picks behind sets H and R, so **H and R are in-sample for this term**, and the tile size was chosen partly on H. The old shift `bl_term x W_TERM` (5.27, ramped in above `Ln` 0.60 by `GATE_LN0`, `TERM_MIN`/`TERM_MAX` -0.6/0.5, `field/bandladder.py:48-51`) is legacy; `bl_term` is a display column only. Notes: [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md), [../../notes/2026-10-15-bl-weight-refit.md](../../notes/2026-10-15-bl-weight-refit.md).
+As an input of the [Fusion Score](fusion-score.md) (`merged12n`), not as a logit shift. The model reads `bl = bl_rel / 5` (`TERM_SCALE`, `field/regdetail.py:49-52`), ungated (no noise ramp) and unclipped, as two terms of the burst-centred term C of stage A: `bl` with weight 3.9406 and `bl x Ln` with weight 0.4205 (`STAGE_A` and `PHI`, `field/merged.py:220-256`). Stage B puts C into the blur estimate with -0.2599, so the effective weight is about **2.52 + 0.27 Ln logit per unit of `bl`** (`merged.weight_at('bl', ln)`, `merged.py:479-486`): 2.46 at `Ln` -0.21, 3.08 at `Ln` 2.09. A frame with no Burst Octaves reading contributes 0 to C. The weights were fitted on the owner's pair picks (`merged12`), which include the picks behind sets H and R, so **H and R are in-sample for this term**, and the tile size was chosen partly on H. The old shift `bl_term x W_TERM` (5.27, ramped in above `Ln` 0.60 by `GATE_LN0`, `TERM_MIN`/`TERM_MAX` -0.6/0.5, `field/bandladder.py:48-51`) is legacy; `bl_term` is a display column only. Notes: [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md), [../../notes/2026-10-15-bl-weight-refit.md](../../notes/2026-10-15-bl-weight-refit.md).
 
 In Subject mode the ladder is read on the registered zone crops of the burst's frames (the registration of Green Detail, centred on each frame's own zone) with each frame's noise line, and the burst median is taken over the frames that have a zone reading; frames the subject is not in are left out. The numbers on this page are AF-box numbers; the zone readings are not evaluated separately here.
 
 ## Strengths and weaknesses
 
-- **The best single reading on the static focus stacks.** 93.7 % on set H, 94.7 % on C, 91.5 % on P (47 pairs). Two caveats, both in the biases of the sets: H is partly in-sample, and the gap-mode pairs of C and P were chosen by Band Ladder itself.
+- **The best single reading on the static focus stacks.** 93.7 % on set H, 94.7 % on C, 91.5 % on P (47 pairs). Two caveats, both in the biases of the sets: H is partly in-sample, and the gap-mode pairs of C and P were chosen by Burst Octaves itself.
 - **The best single reading at high ISO.** 86.2 % at 6400 and above (Fusion Score 86.4 %, paired difference -0.2 [-1.5, +1.0]); the band is mostly set H (1108 of 1600 pairs).
 - **Below 5000 it is not the best**: 74.1 % below ISO 1600 and 71.4 % from 1600 to 5000, 4.7 and 8.2 points under the Fusion Score on the same pairs.
 - **The weakest of the burst readings on field bursts**: 62.9 % on set R, 7.1 points below the Fusion Score (paired -7.1 [-10.6, -3.8]), and 54.8 % on V2 (62 pairs, wide interval). A moving subject, or a registration that does not follow it, is the suspected cause; that is a guess, not a result.

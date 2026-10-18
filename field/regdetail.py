@@ -46,10 +46,10 @@ apply writes the readings (column mg_gd) and scores the table again (rawgate.sco
 from that score (cppmodel.box_level reads mg_level). The columns gd_rel (x minus its burst median, clipped to [XREL_MIN, XREL_MAX]) and
 bl_term are display values only. MAGPIE_RGD=0 turns the readings off: apply returns at once and mg_p is what score_frames wrote.
 
-Band Ladder (field/bandladder.py) rides the same decoded window: the middle 288 sensor px of each registered crop give five
+Burst Octaves (field/bandladder.py) rides the same decoded window: the middle 288 sensor px of each registered crop give five
 octave features per frame (since RGD_V rgd7 per tile of the 2 x 2 tiles of the Region-Balanced reading), stored in the cache entry (bl_e, bl_mloc, bl_m, since RGD_V rgd3). apply adds the
 columns bl_x and bl_rel (apply_bl: the Region-Balanced reading minus its burst median) for complete bursts; the model reads bl = bl_rel / 5, ungated (no noise ramp, no clip), as the
-burst-centred term C's Band Ladder terms (merged12; before it was bl_term x W_TERM 5.27 ramped in above a noise level).
+burst-centred term C's Burst Octaves terms (merged12; before it was bl_term x W_TERM 5.27 ramped in above a noise level).
 MAGPIE_BL=0 stores and shows nothing of it and removes its term; frames registered while it was off keep no features until
 their cache entry is rebuilt.
 
@@ -73,7 +73,7 @@ import numpy as np
 
 from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, rawgate, rgdlib
 
-RGD_V = 'rgd7'  # version of the Green Detail reading, Burst Registration and Band Ladder features (regdetail.json); rgd7: Band Ladder stores per-tile features (Region-Balanced, bandladder.BL_V rb1; a bl1 entry never mixes in); rgd6: a frame with no noise line is measured from its own file, no body constants
+RGD_V = 'rgd7'  # version of the Green Detail reading, Burst Registration and Burst Octaves features (regdetail.json); rgd7: Burst Octaves stores per-tile features (Region-Balanced, bandladder.BL_V rb1; a bl1 entry never mixes in); rgd6: a frame with no noise line is measured from its own file, no body constants
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
 CROP = 480  # side of the registered crop (sensor px)
 MARGIN = 32  # sensor px decoded around the crop for the filters; MARGIN / 2 plane px are cut after filtering
@@ -107,7 +107,7 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
     """Green Detail (sharp_raw_mosaic_green_detail) of the crop of side px (plus MARGIN px each side) that starts at the
     sensor px k = (ky, kx), both even, inside the mosaic window win, whose top-left is at the sensor (x, y) origin. inf:
     rawcrop.info(path) with the Dark Strip measured; ab: the frame's noise line (a, b). Returns dict(gd_z, E_S, var_hp, ok_share,
-    tiles, and bl = bandladder.window_tile_features' dict when Band Ladder is on) or None (no noise model, fewer than 4 tiles, no bl);
+    tiles, and bl = bandladder.window_tile_features' dict when Burst Octaves is on) or None (no noise model, fewer than 4 tiles, no bl);
     with bl and no Green Detail the dict holds bl only"""
     n = side + 2 * MARGIN
     sub = win[k[0] : k[0] + n, k[1] : k[1] + n]
@@ -115,7 +115,7 @@ def read_gd(win, inf, origin, ab, k=(0, 0), side=CROP):
     g = rgdlib.green_detail(sub, inf['ph'], org, inf['black'], ab[0], ab[1], inf['white'], MARGIN // 2)
     if (
         side == CROP and bandladder.enabled()
-    ):  # Band Ladder rides the same decoded window: its zone is the crop's middle 288 px
+    ):  # Burst Octaves rides the same decoded window: its zone is the crop's middle 288 px
         # RB needs per-tile features; sharplib's band-ladder export returns zone means only, so the numpy path is the one in use
         bl = bandladder.window_tile_features(sub, rawfeat_cpp.plane_offsets(inf['ph'], org), inf['black'])
         if bl is not None:
@@ -729,12 +729,12 @@ def apply_term(p_base, x_rel, w=W_TERM):
 
 
 def apply(fr, reg, uw=None):
-    """Burst Registration's readings on a scored frame table: Green Detail and the Band Ladder enter the Fusion Score as burst-centred terms of
+    """Burst Registration's readings on a scored frame table: Green Detail and the Burst Octaves enter the Fusion Score as burst-centred terms of
     merged12 (field/merged.py: xrel = ln(max(gd_z, 0) + FLOOR) unclipped, bl = bl_rel / 5 ungated; no logit shift, no clip, no ramp), so this
     writes the readings as columns and scores the table again (rawgate.score_frames). Adds the columns mg_p_base, mg_rank_base (the
     values before the readings), mg_gd (the Green Detail the model reads: registered frames of complete bursts only), gd_z, gd_rel (the
     frame's xrel minus its burst median, display), rgd_ok (1 registered, 0 not, '' no entry yet), rgd_ref (1 on the burst's reference)
-    and rgd_why; with the Band Ladder bl_x, bl_rel and bl_term (display). Call after rawgate.score_frames and before the levels. fr:
+    and rgd_why; with the Burst Octaves bl_x, bl_rel and bl_term (display). Call after rawgate.score_frames and before the levels. fr:
     the table (columns path, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict key_of(path) -> dict(ok, gd_z, ref, why)
     of the registered frames (a missing key means pending); uw: the user's weights the re-scoring uses (as score_frames). A burst is
     complete when every single-box frame of it has an entry: an incomplete one keeps the score without the readings. Does nothing
@@ -786,7 +786,7 @@ def apply(fr, reg, uw=None):
 
 
 def apply_bl(fr, ent, ok, pending):
-    """Band Ladder readings of the table fr (not changed). ent: the reg entry of each row or None; ok: registered flags;
+    """Burst Octaves readings of the table fr (not changed). ent: the reg entry of each row or None; ok: registered flags;
     pending: single-box rows with no entry. Returns (bl_x, bl_rel) arrays (NaN where none). The
     noise line is pooled per burst over the rows of the burst (raw_a_used, raw_bg: bandladder.pool_noise); a burst that is
     incomplete, has fewer than bandladder.MIN_BURST frames with a reading or no noise line keeps NaN. Frames that are not
@@ -821,7 +821,7 @@ def apply_bl(fr, ent, ok, pending):
 def describe(f):
     """what Burst Registration did for one scored frame, for the Library View headline and the Weights page. f: the frame's scored row as a
     dict (the columns apply() adds: rgd_ok, rgd_ref, rgd_why, gd_z, gd_rel, mg_gd; absent when the pass has not run for the folder; bl_x, bl_rel
-    and bl_term, the Band Ladder columns, may be there too). -> dict(state, why, ref, gd_z, x_rel, bl_x, bl_rel (None when none), bl_term,
+    and bl_term, the Burst Octaves columns, may be there too). -> dict(state, why, ref, gd_z, x_rel, bl_x, bl_rel (None when none), bl_term,
     bl_ln (the frame's noise level Ln, None without a reading)): state is 'registered' (gd_z None when the frame has no reading; x_rel is
     the frame's Green Detail term minus its burst median, display only: the model's terms and their weights are in the frame's explain
     dict, merged.burst_explain), 'unregistered' (why says why not; also a frame that is not single-box AF, which the pass never takes),

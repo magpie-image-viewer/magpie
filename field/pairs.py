@@ -153,9 +153,9 @@ SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling 
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
-REVIEW = 'review'  # a row of picks.csv (pick and mode column) that records the end-of-burst review of a burst (Gap Pairs or classic): column a the frames' file names in the order shown, sharpest first, column b the frames marked out of place, note 'ok=1' (order looks right), 'ok=' (review skipped) or 'ok=0' (frames marked: extra pairs follow), then ';by=you', ';by=bl' or ';by=fu' (the order shown: your fit, Band Ladder, Fusion Score; rows before 2026-10-18 have no by and show Band Ladder). The row is no judgement
+REVIEW = 'review'  # a row of picks.csv (pick and mode column) that records the end-of-burst review of a burst (Gap Pairs or classic): column a the frames' file names in the order shown, sharpest first, column b the frames marked out of place, note 'ok=1' (order looks right), 'ok=' (review skipped) or 'ok=0' (frames marked: extra pairs follow), then ';by=you', ';by=bl' or ';by=fu' (the order shown: your fit, Burst Octaves, Fusion Score; rows before 2026-10-18 have no by and show Burst Octaves). The row is no judgement
 REVIEW_MAX = 12  # frames the review shows at most (a longer burst shows an even sample of its order)
-REVIEW_BY = ('you', 'bl', 'fu')  # the sort bases of the review: your fit, Band Ladder, Fusion Score
+REVIEW_BY = ('you', 'bl', 'fu')  # the sort bases of the review: your fit, Burst Octaves, Fusion Score
 PLACE_SE = 0.9  # a frame is placed by your fit when it has a judgement and its strength's se is below this share of PRIOR_SD (a frame the judgements barely touch keeps the prior's spread)
 RERATE = 'rerate'  # a row of picks.csv that restarts a burst: every judgement row of the burst before it is superseded (kept in the file, ignored by replay and by judged()); motion marks stay
 MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion blur: note 'motion' sets the mark, note 'clear' takes it off; the last row of a frame wins. The row is no judgement
@@ -192,9 +192,9 @@ PICK_COLS = (
     'gd_gap',
     'gd_choice',
     'gd_agree',
-)  # the last sixteen are Gap Pairs' (Manager.pick): mode 'gapbl' (or 'gapval' of a validation set: the gd_ columns, the Green Detail score gd_z in the same layout, are filled only then); then per model (bl_ Band Ladder, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
-GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Band Ladder gap of the two frames (Gap Pairs)
-GAP_VAL = 'gapval'  # the mode column of a pick of a validation set: the pair is chosen from the order of three scorers (Fusion Score on the crop, Band Ladder, Green Detail) by the mean of their ranks, so no scorer orders the pairs (Burst.gap_next_val)
+)  # the last sixteen are Gap Pairs' (Manager.pick): mode 'gapbl' (or 'gapval' of a validation set: the gd_ columns, the Green Detail score gd_z in the same layout, are filled only then); then per model (bl_ Burst Octaves, which orders the pairs and runs the stop rule; fu_ the Fusion Score on the pair crop, recorded only) the score of frame a, of frame b, the |gap|, the model's side (L or R, blank for a tie or a missing score) and 1 / 0 agreement of the user's answer (blank: cannot tell or no side); empty on classic rows
+GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Burst Octaves gap of the two frames (Gap Pairs)
+GAP_VAL = 'gapval'  # the mode column of a pick of a validation set: the pair is chosen from the order of three scorers (Fusion Score on the crop, Burst Octaves, Green Detail) by the mean of their ranks, so no scorer orders the pairs (Burst.gap_next_val)
 GAP_VAL2 = 'gapval2'  # the mode column of a pick of a validation set of the second kind: two range pairs, then every pair among the owner's own top GAP_SETTLE frames that no answer settles, then one repeat of an answered pair (Burst.gap_next_val2); fewer frames per burst, more decisions on the top
 VAL_MODES = (GAP_VAL, GAP_VAL2)  # the validation modes: three scorers (VAL_COLS), the gd_ columns
 GAP_MODES = (GAP_MODE, GAP_VAL, GAP_VAL2)  # the modes Gap Pairs writes and replays
@@ -206,7 +206,7 @@ VAL_COLS = (
     'logit_crop',
     'bl_rel',
     'gd_z',
-)  # the three scorers of a validation burst (pairscore columns): Fusion logit on the crop, Band Ladder, Green Detail; their prefixes in picks.csv are fu_, bl_, gd_
+)  # the three scorers of a validation burst (pairscore columns): Fusion logit on the crop, Burst Octaves, Green Detail; their prefixes in picks.csv are fu_, bl_, gd_
 GAP_RANGE = 3  # of the GAP_CAP judgements the first ones are the range pairs (best against worst, best against median, median against worst); the rest are sharp-end pairs
 GAP_SETTLE = 3  # frames of the owner's own top that mode GAP_VAL2 puts in order (every pair among them is asked unless the answers imply it)
 GAP_REPEAT = 'repeat'  # role (note column) of the one pair mode GAP_VAL2 asks a second time, the sides swapped
@@ -230,8 +230,8 @@ SHARP_PAIRS = (
     (1, 3),
     (2, 3),
     (0, 4),
-)  # the sharp-end pairs by Band Ladder rank (0 the sharpest), asked in this order; one the answers already imply is replaced by the next
-GAP_CAP = 6  # judgements Gap Pairs asks of every burst (a set file's "gap": {"cap": N} changes it; reviewed pairs do not count): GAP_RANGE range pairs that check the whole Band Ladder order, then close pairs among the sharpest frames that decide the keeper (note column of the row: 'range' or 'sharp'); a cannot-tell counts as one; no early stop
+)  # the sharp-end pairs by Burst Octaves rank (0 the sharpest), asked in this order; one the answers already imply is replaced by the next
+GAP_CAP = 6  # judgements Gap Pairs asks of every burst (a set file's "gap": {"cap": N} changes it; reviewed pairs do not count): GAP_RANGE range pairs that check the whole Burst Octaves order, then close pairs among the sharpest frames that decide the keeper (note column of the row: 'range' or 'sharp'); a cannot-tell counts as one; no early stop
 QUEUE = 3  # pairs chosen and rendered ahead of the pair shown
 TB = 400  # the page waits at most this long for a render, s
 
@@ -810,8 +810,8 @@ class Burst:
     # -- Gap Pairs --------------------------------------------------------------------------------------------------
     def gap_scores(self, col='bl_rel'):
         """per frame the model's score on the pair crop, None for a frame that is not registered or has no reading -> list.
-        col 'bl_rel' (default): Band Ladder, the ordering model of Gap Pairs; 'logit_crop': the Fusion Score on the crop. The
-        Band Ladder score is burst-relative (bandladder.burst_scores in pairscore.score_burst): its median and its pooled noise
+        col 'bl_rel' (default): Burst Octaves, the ordering model of Gap Pairs; 'logit_crop': the Fusion Score on the crop. The
+        Burst Octaves score is burst-relative (bandladder.burst_scores in pairscore.score_burst): its median and its pooled noise
         line come from every registered frame of the burst that has a reading, not from the answered frames"""
         if not self.scores:
             return [None] * self.nf
@@ -819,8 +819,8 @@ class Burst:
         return [fr[k].get(col) if k < len(fr) and self.usable(k) else None for k in range(self.nf)]
 
     def gap_info(self, i, j, role=''):
-        """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Band Ladder score of the left and of the
-        right frame and the lead of the sharper one (None when a frame has no Band Ladder score, as in a validation burst), fa,
+        """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Burst Octaves score of the left and of the
+        right frame and the lead of the sharper one (None when a frame has no Burst Octaves score, as in a validation burst), fa,
         fb the Fusion logits, ga, gb the Green Detail scores (None for a missing one; recorded only in a validation set), role
         the pair's role ('range', 'sharp', 'decision' or 'review', stored in the note column) -> dict"""
         if (
@@ -832,7 +832,7 @@ class Burst:
         return dict(la=bl[i], lb=bl[j], gap=gap, fa=fu[i], fb=fu[j], ga=gd[i], gb=gd[j], role=role)
 
     def gap_ready(self):
-        """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score (a validation
+        """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Burst Octaves score (a validation
         burst: at least 3 frames have two of its three scorers' readings), and no judgement but Gap Pairs' is in force (a burst
         rated the classic way goes on that way). A re-judge burst (ask) needs no score: it is always ready"""
         if self.ask:
@@ -892,7 +892,7 @@ class Burst:
 
     def val_ranks(self):
         """the order of a validation burst (mode GAP_VAL or GAP_VAL2): per frame the mean of its ranks under the three scorers (VAL_COLS:
-        Fusion logit on the crop, Band Ladder, Green Detail), each rank a share of its scorer's frames (0 the sharpest, 1 the
+        Fusion logit on the crop, Burst Octaves, Green Detail), each rank a share of its scorer's frames (0 the sharpest, 1 the
         least sharp; frames a scorer has no reading for are not ranked by it), None for a frame read by fewer than two
         scorers. Ties of a score go by frame index. -> (mean list, per-scorer list of dict(frame -> rank share))"""
         per = []
@@ -1064,7 +1064,7 @@ class Burst:
     def gap_next(self):
         """the next pair of Gap Pairs (i, j, gap, role), i the frame the model scores sharper, gap its score lead, role
         'range' or 'sharp'; None when no pair is left. A validation burst takes gap_next_val (mode GAP_VAL) or gap_next_val2 (GAP_VAL2) instead. The frames
-        are ordered by the Band Ladder score (gap_scores). The first GAP_RANGE judgements are the range pairs, which check the
+        are ordered by the Burst Octaves score (gap_scores). The first GAP_RANGE judgements are the range pairs, which check the
         whole order: best against worst, best against the median, median against worst, each replaced by the pair of the next
         largest gap when it is settled. The rest are the sharp-end pairs, which decide the keeper, taken from gap_sharp (rank
         pairs, rank 1 the sharpest; the pairs among the best gap_top frames). A pair is skipped when it has a judgement or the
@@ -1111,7 +1111,7 @@ class Burst:
         """what the review shows per frame: dict(ok, key, placed, you, bl, fu, bls, fus, px, pm, n, scale, mid) over the burst's
         frames. ok: the frame is registered (has a crop). key: the strength your fit gives it (minus log2 of the blur diameter
         when the anchors fix the scale, else the Bradley-Terry strength), None when the frame is not placed (no judgement, or its
-        se is still PLACE_SE of PRIOR_SD or more). you, bl, fu: the frame's rank, 1 = sharpest, under your fit, Band Ladder and
+        se is still PLACE_SE of PRIOR_SD or more). you, bl, fu: the frame's rank, 1 = sharpest, under your fit, Burst Octaves and
         the Fusion Score (None without a score; ranks run over every registered frame, not only the shown ones). bls, fus: the
         two scores. px, pm: the blur in px and half its 95 % band (None while the scale is not fixed or the frame is not
         placed). n: the judgements of the frame. scale: whether the anchors fix the px scale -> dict"""
@@ -1164,7 +1164,7 @@ class Burst:
 
     def review_order(self, by='you', tab=None):
         """the registered frames (indices) in the order of the sort basis by ('you', 'bl' or 'fu'), sharpest first: the frames
-        the basis has no rank for follow, in your order (placed frames, then Band Ladder, then Fusion Score, then capture
+        the basis has no rank for follow, in your order (placed frames, then Burst Octaves, then Fusion Score, then capture
         order) -> list"""
         tab = tab or self.review_table()
         nf = self.nf
@@ -1196,7 +1196,7 @@ class Burst:
 
     def review_pairs(self, flagged, order=None):
         """the extra pairs for the frames marked out of place in the review: each marked frame against the frame one
-        place above and the frame one place below it in the order shown (order, a list of frame indices; Band Ladder order
+        place above and the frame one place below it in the order shown (order, a list of frame indices; Burst Octaves order
         by default; the marked frames in that order), a pair skipped when it has a judgement or the judgements imply it
         (gap_known) -> list of (neighbour, marked frame)"""
         if order is None:
@@ -2027,11 +2027,11 @@ class Manager:
 
     def gap_results(self, labels=None):
         """the Gap Pairs agreement of every burst in picks.csv (the rows in force, in_force: an undo takes the last judgement row away, a
-        rerate row starts the burst again, the rows of a skipped frame are left out), so the Results view can reveal what the models chose. Band Ladder orders the pairs
+        rerate row starts the burst again, the rows of a skipped frame are left out), so the Results view can reveal what the models chose. Burst Octaves orders the pairs
         and runs the stop rule (fields without a prefix); the Fusion Score on the crop is recorded beside it (fields with the
         prefix f). labels: burst key -> the name the page shows (a key without one is shown as 'burst N'). -> dict(
         overall=dict(bursts, answers, decided, agree, tie, fdecided, fagree), bands=[dict(lo, hi, decided, agree, fdecided,
-        fagree)] (the Band Ladder |gap| in four bands of equal answer count, a band has none while there are fewer than 4
+        fagree)] (the Burst Octaves |gap| in four bands of equal answer count, a band has none while there are fewer than 4
         decided answers; fdecided and fagree count the same answers by the Fusion side), bursts=[dict(label, answers, decided,
         agree, tie, fdecided, fagree, picks=[dict(pick, choice, gap, agree, fchoice, fgap, fagree)])]). agree: the user's pick
         equals the model's side; decided: an L or an R pick (fdecided: and the model has a side); a T pick is a cannot-tell
@@ -2321,7 +2321,7 @@ class Manager:
 
     @staticmethod
     def _gap_of(r):
-        """the Gap Pairs record of a picks row (mode GAP_MODE or GAP_VAL): dict(gap, choice, agree) of Band Ladder (the ordering
+        """the Gap Pairs record of a picks row (mode GAP_MODE or GAP_VAL): dict(gap, choice, agree) of Burst Octaves (the ordering
         model, agree is what the stop rule counts) and fgap, fchoice, fagree of the Fusion Score (and ggap, gchoice, gagree of
         Green Detail, blank in a gapbl row; every score field is blank in a rejudge row), or None for any other row"""
         if r.get('mode') not in GAP_MODES + (GAP_ASK,):
@@ -2371,7 +2371,7 @@ class Manager:
 
     def _queue(self, b, i, j, rep, gap=None, role=''):
         """put the pair (i left, j right) at the end of the queue and start its render. gap: a Gap Pairs pair's record, dict(la,
-        lb, gap, fa, fb): Burst.gap_info, the Band Ladder score of the left and of the right frame, the lead of the sharper
+        lb, gap, fa, fb): Burst.gap_info, the Burst Octaves score of the left and of the right frame, the lead of the sharper
         one, and the two Fusion logits. role: the pair's role for the note column when it has no gap record (an extra pair of
         a classic burst's review)"""
         tok = os.urandom(8).hex()
@@ -2454,7 +2454,7 @@ class Manager:
         """start the scores of the burst's frames on the pair crop in the background (pairscore.score_burst; the stored result
         of the same burst, crop, registration and algorithm versions is read instead). A burst with no RAW file (a local
         export) has none: its score_state stays 'none' and it is rated the classic way. The frames skipped in the review
-        (Burst.gone) are left out of the scoring like the unregistered ones (the Band Ladder median and noise line, the Green
+        (Burst.gone) are left out of the scoring like the unregistered ones (the Burst Octaves median and noise line, the Green
         Detail burst term run over the frames left). after: called, under the burst's lock, when the scoring ended"""
         from field import pairscore
 
@@ -2738,7 +2738,7 @@ class Manager:
     def rereview(self, sid):
         """ask what the gap rules still want among the frames left after skips and unskips: the range pairs whose best, worst
         or median frame was skipped are chosen again among the others, the cap counts only the judgements of frames that
-        stay. A burst with Band Ladder scores is scored again over the frames left first (the median and the noise line of the
+        stay. A burst with Burst Octaves scores is scored again over the frames left first (the median and the noise line of the
         burst-relative scores), so the pairs follow the runtime scores of the set the frames form now; the reply then has
         scoring true and the pairs follow when the scoring ended (the page polls the status). A burst scored the classic way
         asks the pairs its finishing rule wants. Returns the next pair, or the finished status when nothing is needed (done
@@ -2895,7 +2895,7 @@ class Manager:
         your fit has not placed the frame), the judgements n and whether a judgement compared it. Frames skipped in the review
         are not in frames: they are listed in skipped (id, name), the tray of the page; rerev: a frame was skipped or unskipped
         since the last Re-review. Returns dict(frames, n (the registered frames that are not skipped), total (all frames), nyou, nbl, nfu (the frames with that rank), scale, by, reviewed, gap, scores (the
-        Band Ladder scoring state)) or an error dict"""
+        Burst Octaves scoring state)) or an error dict"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')

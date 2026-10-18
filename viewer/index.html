@@ -8286,7 +8286,7 @@
         ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
         ['V', 'Library view', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
         ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; Esc clears the outline and the heat (the Heat toggle stays). Without rows, Up / Down step frames as usual.'],
-        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Rules, display-map rows and Band Ladder keep the outline only. Esc removes the row\'s overlay, the toggle stays. Hidden with the scores (h).'],
+        ['Shift+W', 'Heat map', '', 'With the Library view open and an Algorithms row selected: paint the row\'s measurement map from the sharpness library inside its outline (Box Edges, Edge Width, RAW noise, Green Detail). A diagnostic map, not the score. Rules, display-map rows and Burst Octaves keep the outline only. Esc removes the row\'s overlay, the toggle stays. Hidden with the scores (h).'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
         ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
@@ -10102,7 +10102,7 @@
       };
     }
     // hover text of a bar: the frame, P(sharp) and the level, the shift of its crop against the reference, x_rel, gd_z, the logit
-    // shift Burst Registration applies (2.19 x x_rel), ncc and score, Band Ladder, the anchor; the scores are those of the
+    // shift Burst Registration applies (2.19 x x_rel), ncc and score, Burst Octaves, the anchor; the scores are those of the
     // AF-box registration
     function rgTip(f, d) {
       const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
@@ -10111,7 +10111,7 @@
       if (f.state === 'pending') return `${head}\nRegistration pending: ${f.why || 'the registration pass has not reached this frame yet'}\n${anchor}`;
       if (f.state !== 'registered') return `${head}\nnot registered: ${f.why || 'no match'}\n${anchor}`;
       return `${head}\ncrop shift ${f.dx}, ${f.dy} px (${Math.hypot(f.dx, f.dy).toFixed(0)} px) · x_rel ${n(f.x_rel, 2)} · gd_z ${n(f.gd_z, 2)}\nncc ${n(f.ncc, 3)} · score ${n(f.score, 3)}` +
-        (f.bl_rel != null ? `\nBand Ladder ${n(f.bl_rel, 2)} (bl_x ${n(f.bl_x, 2)}; term ${n(f.bl_term, 2)} x its weight)` : '') +
+        (f.bl_rel != null ? `\nBurst Octaves ${n(f.bl_rel, 2)} (bl_x ${n(f.bl_x, 2)}; term ${n(f.bl_term, 2)} x its weight)` : '') +
         `\n${anchor}` + (d.anchor === 'subj' ? '; the scores are those of the AF-box registration' : '') + '\nClick: select this frame';
     }
     // ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
@@ -11128,7 +11128,7 @@
         },
         { sep: 1, id: 'match', name: 'Match view', tip: 'Zoom and pan the main image to show the crop’s region at the same scale as the crop (fits the region when it is bigger than the image area)', icon: LV_ICON.match, on: () => false, off: () => !LV.data?.region || LV.mode === 'img' },
         {
-          id: 'heat', name: 'Heat', tip: 'Paint the selected algorithm row\'s measurement map from the sharpness library inside its outline (diagnostic map, not the score). Rows without a map (rules, display maps, Band Ladder) keep the outline only and the footer says why. Esc removes the row\'s overlay; the toggle stays. Hidden with the scores (h). Shortcut: Shift+W.',
+          id: 'heat', name: 'Heat', tip: 'Paint the selected algorithm row\'s measurement map from the sharpness library inside its outline (diagnostic map, not the score). Rows without a map (rules, display maps, Burst Octaves) keep the outline only and the footer says why. Esc removes the row\'s overlay; the toggle stays. Hidden with the scores (h). Shortcut: Shift+W.',
           icon: LV_ICON.heat, toggle: true, on: () => LH.on && scoresOn(), off: () => !scoresOn()
         },
         { id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
@@ -11203,7 +11203,7 @@
 <div class="sec"><h4>Tile grids</h4>
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
-<p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the chance the frame is sharp, and its level (Sharp, Probably sharp, Soft, Very soft), from the merged12 model. It reads the AF window from the RAW file through the Scoring Tone (the library p, tile steepness, edge steepness and the RAW edge width), adds Green Detail and the Band Ladder when the burst is registered, and estimates a blur size u in sensor pixels with weights that change with the reference-exposure noise of the frame (the Frame Noise line at a fixed exposure, not the ISO). The level compares u with the best frame of the burst and with caps that grow with the aperture; the burst-relative terms use the other frames of the burst (a single frame has none). RAW fine detail is measured but no longer part of the score. The weights are fixed unless you set your own in the Fusion weights card. It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. A frame with no edge, or above the Noise Ceiling, is still ranked and its level is capped at Probably sharp.</p>
+<p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the chance the frame is sharp, and its level (Sharp, Probably sharp, Soft, Very soft), from the merged12 model. It reads the AF window from the RAW file through the Scoring Tone (the library p, tile steepness, edge steepness and the RAW edge width), adds Green Detail and the Burst Octaves when the burst is registered, and estimates a blur size u in sensor pixels with weights that change with the reference-exposure noise of the frame (the Frame Noise line at a fixed exposure, not the ISO). The level compares u with the best frame of the burst and with caps that grow with the aperture; the burst-relative terms use the other frames of the burst (a single frame has none). RAW fine detail is measured but no longer part of the score. The weights are fixed unless you set your own in the Fusion weights card. It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. A frame with no edge, or above the Noise Ceiling, is still ranked and its level is capped at Probably sharp.</p>
 <p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the level limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as picked in Features), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
 <p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit (none: the library applies no grain cap, so the column shows a dash) and the energy actually subtracted, which is the measured one. A box with no flat block reads its texture as grain. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
@@ -11637,7 +11637,7 @@
       if (FW.open && FW.dir !== S.dir && !FW.loading) setTimeout(() => fwLoad(), 0);
       const d = FW.d, on = !!d?.apply;
       return `<details class="lvc fwc${on ? ' on' : ''}" style="--c:#c9a227"${FW.open ? ' open' : ''} ontoggle="fwToggle(this)"><summary class="lch">${fwSummary()}</summary>` +
-        `<div class="dim">Edges ◀ ▶ Detail balance per RAW-noise band. Edges: the box tiles, the edge width and the edge steepness; Detail: Green Detail and the Band Ladder (they count in a registered burst). J5 (frames without a RAW reading) is not touched; the shipped model stays as it is.</div>` +
+        `<div class="dim">Edges ◀ ▶ Detail balance per RAW-noise band. Edges: the box tiles, the edge width and the edge steepness; Detail: Green Detail and the Burst Octaves (they count in a registered burst). J5 (frames without a RAW reading) is not touched; the shipped model stays as it is.</div>` +
         `<div id="fwsl">${fwSliders()}</div><div id="fwtools"><button data-fw="reset" title="Reset: put every band balance back to 0 (the shipped weights)">Reset</button>` +
         `<button data-fw="apply" class="${on ? 'on' : ''}" aria-pressed="${on}" title="Apply to levels: score this folder, the levels, the ranking and the filters with your weights while on; the badge in the top bar shows it. Every rating you give records the weight set in force.">Apply to levels: ${on ? 'on' : 'off'}</button></div>` +
         `<div id="fwbody">${fwBody()}</div>` +
@@ -11815,7 +11815,7 @@
     const LV_MF = {
       fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (edge steepness at the burst floor)',
       fa_tile75: 'tile steepness, 75th percentile', fa_hf: 'band-pass detail over grain', fa_ob: 'outline blur σ (px)',
-      les: 'edge steepness of the flat-block edge tiles (ln es_n50)', xrel: 'Green Detail against the burst median (ln)', bl: 'Band Ladder against the burst median',
+      les: 'edge steepness of the flat-block edge tiles (ln es_n50)', xrel: 'Green Detail against the burst median (ln)', bl: 'Burst Octaves against the burst median',
       x_E: 'RAW edge width: minus log2 of the edge width in sensor px (higher = narrower edges); the median when no edge was measured'
     };
     // a scored frame whose measured noise is above the range the Fusion Score was fitted on: its level is an extrapolation
@@ -11844,7 +11844,7 @@
       h += blurLine;
       h += `<table><tr><td>intercept</td><td></td><td class="r">${lvF(m.intercept ?? m.bias, 2)}</td><td></td></tr>${noiseRow}${rows}` +
         `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr></table>` +
-        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. Green Detail and Band Ladder count only when the burst is registered (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
+        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. Green Detail and Burst Octaves count only when the burst is registered (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
       return h;
     }
     function lvGeo(cv, d, r) {
@@ -11923,40 +11923,27 @@
       }
     }
     // the layers in crop pixels; ctx maps crop pixels to canvas pixels, z canvas pixels per crop pixel
-    function lvLayers(ctx, z) {
+    // true when the selected row has its heat map to paint (Heat on, the reply ok): the heat then stands in for the row's map layer
+    const lhOk = () => { const hr = lhRow(), h = hr ? lhGet() : null; return !!(hr && h && h.ok); };
+    function lvLayers(ctx, z, noHeat) {
       const d = LV.data, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
       ctx.imageSmoothingEnabled = false;
-      const selLay = lrLayer(lrSelRow());
-      if ((L.grain || selLay === 'grain') && lvHas('grain')) lvBlit(ctx, 'grain', 2);
-      const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
-      if ((L.band || selLay === 'band') && lvHas('band')) lvBlit(ctx, 'band');
-      const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
-      if ((L.tex || selLay === tk) && lvHas(tk)) lvBlit(ctx, tk);
-      if ((L.edges || selLay === 'edges_n' || selLay === 'edges_c') && lvHas(ek)) lvBlit(ctx, ek);
-      if ((L.points || selLay === 'points') && lvHas('points')) lvBlit(ctx, 'points');
-      if ((L.alias || selLay === 'alias') && lvHas('alias')) lvBlit(ctx, 'alias');
-      const hr = lhRow(), h = hr ? lhGet() : null;
-      if (hr && h && h.ok) {
-        ctx.save();
-        ctx.translate(-d.region.x0, -d.region.y0);
-        lhDraw(ctx, z);
-        ctx.restore();
-      } else if (hr && hr.id === 'bandladder') {
-        const ba = hr.area, cr = hr.area_crop || lrRows().find(x => x.id === 'greendetail')?.area;
-        ctx.save();
-        ctx.translate(-d.region.x0, -d.region.y0);
-        if (cr) {
-          ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5 * px;
-          ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
-          ctx.setLineDash([]);
-        }
-        if (ba) {
-          ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px;
-          ctx.strokeRect(ba.x, ba.y, ba.w, ba.h);
-        }
-        ctx.restore();
+      const sel = lrSelRow(), selLay = lrLayer(sel);
+      if (sel && !lhOk()) {   // an algorithm row is selected: only its own visual (its map layer, then its heat on top, the measured box); the layer toggles wait for no row
+        for (const k of ['grain', 'band', 'points', 'alias']) if (selLay === k && lvHas(k)) lvBlit(ctx, k, k === 'grain' ? 2 : 1);
+        const tk = LV.tb === 'b3' ? 'tex3' : 'tex2', ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
+        if (selLay === tk && lvHas(tk)) lvBlit(ctx, tk);
+        if ((selLay === 'edges_n' || selLay === 'edges_c') && lvHas(ek)) lvBlit(ctx, ek);
       }
-      if (L.blocks) {
+      if (!sel && (L.grain || selLay === 'grain') && lvHas('grain')) lvBlit(ctx, 'grain', 2);
+      const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
+      if (!sel && (L.band || selLay === 'band') && lvHas('band')) lvBlit(ctx, 'band');
+      const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
+      if (!sel && (L.tex || selLay === tk) && lvHas(tk)) lvBlit(ctx, tk);
+      if (!sel && (L.edges || selLay === 'edges_n' || selLay === 'edges_c') && lvHas(ek)) lvBlit(ctx, ek);
+      if (!sel && (L.points || selLay === 'points') && lvHas('points')) lvBlit(ctx, 'points');
+      if (!sel && (L.alias || selLay === 'alias') && lvHas('alias')) lvBlit(ctx, 'alias');
+      if (!sel && L.blocks) {
         const n = d.noise.block;
         ctx.lineWidth = px; ctx.strokeStyle = 'rgba(140,210,255,.85)';
         ctx.beginPath();
@@ -11964,7 +11951,7 @@
         ctx.stroke();
       }
       const vi = LV.gate === 'n' ? 8 : 7;
-      const showTiles = L.tiles || selLay === 'tiles';
+      const showTiles = sel ? selLay === 'tiles' : L.tiles;
       if (showTiles && LV.off < 0) {         // all grids: the per-pixel mean, opacity by the share of grids that qualified
         for (const [x0, y0, x1, y1, v, q, n] of lvHeatCells(d, vi)) {
           if (v == null) continue;
@@ -11994,6 +11981,27 @@
       ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5 * px;
       ctx.strokeRect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]);
       ctx.setLineDash([]);
+      const hr = lhRow(), h = hr ? lhGet() : null;   // the heat is painted last, on top
+      if (hr && h && h.ok && !noHeat) {
+        ctx.save();
+        ctx.translate(-d.region.x0, -d.region.y0);
+        lhDraw(ctx, z);
+        ctx.restore();
+      } else if (hr && hr.id === 'bandladder' && !noHeat) {
+        const ba = hr.area, cr = hr.area_crop || lrRows().find(x => x.id === 'greendetail')?.area;
+        ctx.save();
+        ctx.translate(-d.region.x0, -d.region.y0);
+        if (cr) {
+          ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5 * px;
+          ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
+          ctx.setLineDash([]);
+        }
+        if (ba) {
+          ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px;
+          ctx.strokeRect(ba.x, ba.y, ba.w, ba.h);
+        }
+        ctx.restore();
+      }
       if (tiles.length && (tiles[0][3] - tiles[0][1]) * z >= 44 * dpr) {   // tile values, in screen orientation
         const m = ctx.getTransform();
         ctx.save();
@@ -12014,7 +12022,7 @@
       const g = LV.data.region;
       ctx.save();
       ctx.translate(g.x0, g.y0);
-      lvLayers(ctx, z);
+      lvLayers(ctx, z, !!lrSelRow());   // with a row selected lrDrawOn paints its layer and its heat once, so none here
       ctx.restore();
     }
     // ---------- algorithm rows of the Library View (GET /api/libview/rows; display only) ----------
@@ -12278,7 +12286,7 @@
       if (LV.mode === 'img') {
         ctx.fillStyle = 'rgba(0,0,0,.5)';
         ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
-        if (ly && g && LV.path === S.dir + '/' + fr.file && (tilesReady || lvHas(ly))) {
+        if (ly && !lhOk() && g && LV.path === S.dir + '/' + fr.file && (tilesReady || lvHas(ly))) {
           ctx.save();
           ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
           ctx.translate(g.x0, g.y0);
@@ -12316,7 +12324,7 @@
         }
         if (lhRow()) {
           ctx.save();
-          if (lhRow().id !== 'bandladder') {   // Band Ladder paints the registered crop and the zone, outside the row's box
+          if (lhRow().id !== 'bandladder') {   // Burst Octaves paints the registered crop and the zone, outside the row's box
             ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
           }
           lhDraw(ctx, z);
@@ -12353,7 +12361,7 @@
     // ---------- heat of the algorithm rows (GET /api/libview/heat; display only) ----------
     // With Heat on (Shift+W) the selected term row paints its measurement map inside the outline. The map comes from the same
     // sharpness-library exports as the scored value (the server never falls back to Python), is a diagnostic and not the
-    // score, and never changes a score or a cache. Blind mode (scores hidden) never asks. A row without a map (Band Ladder),
+    // score, and never changes a score or a cache. Blind mode (scores hidden) never asks. A row without a map (Burst Octaves),
     // an off row or a missing export keeps the outline alone and the footer says why. Replies are kept per frame and row
     // (at most LH_MAX); a failed reply is dropped when the rows are asked again.
     const LH_ROWS = { afbox: 'tiles', edgewidth: 'dots', rawnoise: 'flat', greendetail: 'delta', bandladder: 'outline' };
@@ -12443,13 +12451,18 @@
           ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
           ctx.setLineDash([]);
         }
-        if (ba && h.kind === 'bltiles') {   // the zone's tiles, row-major, each tinted by its own RB reading across the frame's tiles
-          const f = h.v.filter(v => v != null), lo = Math.min(...f), hi = Math.max(...f), tw = ba.w / h.nt, th = ba.h / h.nt;
+        if (ba && h.kind === 'bltiles') {   // the zone's tiles, row-major: each tile's reading minus the same tile's burst median, signed
+          const vm = Math.max(h.vmax || 0, .2), tw = ba.w / h.nt, th = ba.h / h.nt;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${15 * px}px sans-serif`;
           h.v.forEach((v, j) => {
             const tx = ba.x + (j % h.nt) * tw, ty = ba.y + Math.floor(j / h.nt) * th;
-            if (v == null) { ctx.strokeStyle = 'rgba(200,200,200,.45)'; ctx.lineWidth = px; ctx.strokeRect(tx, ty, tw, th); return; }
-            ctx.fillStyle = lhCss(hi > lo ? (v - lo) / (hi - lo) : .5, .5); ctx.fillRect(tx, ty, tw, th);
+            if (v == null) ctx.fillStyle = 'rgba(120,120,120,.45)';
+            else { const a = .15 + .55 * Math.min(1, Math.abs(v) / vm); ctx.fillStyle = Math.abs(v) < .05 * vm ? 'rgba(130,130,130,.35)' : v > 0 ? `rgba(40,200,80,${a})` : `rgba(235,50,40,${a})`; }
+            ctx.fillRect(tx, ty, tw, th);
             ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = px; ctx.strokeRect(tx, ty, tw, th);
+            const tt = v == null ? 'no signal' : (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(2);
+            ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(tt, tx + tw / 2, ty + th / 2);
+            ctx.fillStyle = '#fff'; ctx.fillText(tt, tx + tw / 2, ty + th / 2);
           });
         }
         if (ba) {
@@ -12476,11 +12489,11 @@
       if (!e || e.busy) t = 'Loading the map…';
       else if (!e.ok) t = 'No heat: ' + esc(e.why || (r.state === 'off' ? r.why : 'unavailable')) + '.';
       else if (k === 'bltiles') {
-        t = bar('lower', 'higher', ramp) + 'Band Ladder: the 2 x 2 tiles of the 288 px zone (yellow), each tinted by its own reading (sum of the five octave logs) across this frame\'s tiles; grey: a black tile left out. Dashed: the 512 px registered crop.<div class="note">' + esc(e.info || '') + '</div>';
+        t = bar('less detail', 'more detail', 'rgb(235,50,40),rgb(130,130,130),rgb(40,200,80)') + 'Burst Octaves, tiles vs burst: each of the 2 x 2 tiles of the 288 px zone (yellow) is tinted by its own reading minus the same tile\'s median over the registered frames of the burst (the number in the tile; green: more detail than the burst, red: less, grey: about the same, scale to \u00b1' + (+(Math.max(e.vmax || 0, .2))).toFixed(2) + '); \u201cno signal\u201d: a black tile. Dashed: the 512 px registered crop.<div class="note">' + esc(e.info || '') + '</div>';
       }
       else if (k === 'outline') {
         if (r.id === 'bandladder' && e && e.info && e.info.startsWith('Octaves')) {
-          t = 'Band Ladder: 288 px zone (yellow) within 512 px registered crop (dashed).<div class="note">' + esc(e.info) + '</div>';
+          t = 'Burst Octaves: 288 px zone (yellow) within 512 px registered crop (dashed).<div class="note">' + esc(e.info) + '</div>';
         } else {
           t = (r.name || 'Zone') + ': active measurement zone within registered crop.';
         }

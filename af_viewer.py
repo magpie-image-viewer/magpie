@@ -106,7 +106,7 @@ from field import fastframe  # noqa: E402
 from field import cpus, denoise, framenoise, libheat, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, subject, subject_cpu  # noqa: E402
-from field import fusion_user, merged, regdetail  # noqa: E402
+from field import bandladder, fusion_user, merged, regdetail  # noqa: E402
 from field import debugpack  # noqa: E402
 from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
@@ -357,7 +357,7 @@ for _s in SOURCES:
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
 # Burst Registration (field/regdetail.py): the Green Detail z of the frame, its burst-relative term x_rel, whether it was
-# registered ('' pending), whether it is the burst's reference, why not, and mg_p / mg_rank before the term; Band Ladder
+# registered ('' pending), whether it is the burst's reference, why not, and mg_p / mg_rank before the term; Burst Octaves
 # (field/bandladder.py): bl_x, its burst-relative bl_rel and the bounded term bl_term
 FRAME_COLS += [
     c
@@ -4018,7 +4018,7 @@ def tracked_overlay(out, burst, fmap):
 
 def zone_merged(d, ov):
     """the selection ov (tracked_folder's overlay of folder d) with the Subject Fusion score of the whole zone burst, for display. The
-    stored overlay holds each frame's zone measured alone (track.measure_zone: a burst of one, no Green Detail, no Band Ladder, no
+    stored overlay holds each frame's zone measured alone (track.measure_zone: a burst of one, no Green Detail, no Burst Octaves, no
     burst-centred term); the Subject target's scored set holds the same zones as one burst (subject_target.rows, Burst Registration on the zone crops,
     rawgate.score_frames: the full merged12 score with the burst terms). Once every zone frame of the burst has its registration
     entry, each frame's p, level, rank and the fusion dict take the folder's values (fa_sm_mg_p, fa_sm_level, fa_sm_du, fa_sm_lone_p the zone scored alone, fa_sm_burst the zone burst's counts); the frames the subject is not in stay
@@ -5268,7 +5268,7 @@ class H(BaseHTTPRequestHandler):
         mate). frames: one dict per frame of the burst in capture (file) order with file, state ('registered', 'unregistered',
         'pending', 'off'), why, ref, x0, y0 (the registered crop's origin, sensor px), ix0, iy0 (the same in image px, the
         page's frame), dx, dy (the shift of that crop against the reference's, sensor px), ncc, score, mg_p, level, gd_z,
-        bl_x, bl_rel, bl_term (Band Ladder, null when none),
+        bl_x, bl_rel, bl_term (Burst Octaves, null when none),
         x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The crops are those of the scoring
         registration (anchor 'af': the reference's single AF box). With anchor=subj and c (the subject box centres of the
         burst's frames in image px, FILE:CX:CY joined by |) and a subject centre for the scoring reference, the burst is
@@ -6605,7 +6605,7 @@ class H(BaseHTTPRequestHandler):
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
         blind mode, or the reading's reason). p= is accepted as path=. With a selected subject (mode=subject|afsub) the maps read the
-        Subject Fusion zone in place of the AF box (the same box as the rows of GET /api/libview/rows); Green Detail and Band Ladder
+        Subject Fusion zone in place of the AF box (the same box as the rows of GET /api/libview/rows); Green Detail and Burst Octaves
         have none there ('registration reads the AF box'), and a subject without Fusion inputs has none; with mode=subject and no selected subject on the frame the reply is ok false (the Subject target never reads the AF box). Replies are kept in memory per frame and row"""
         p = STORE.allowed(q.get('path') or q.get('p'))
         if not p:
@@ -6634,7 +6634,7 @@ class H(BaseHTTPRequestHandler):
                 STORE.rgd_sj,
             )  # the selected subject's zone is the Subject target's row and burst
         fr = fmap.get(os.path.basename(p)) or {}
-        reg = ref = None
+        reg = ref = bl = None
         a_used = fr.get('raw_a_used')
         ab = regdetail.own_line(
             p, a_used if a_used is not None else math.nan, row.get('raw_bg') or fr.get('raw_bg') or math.nan
@@ -6657,13 +6657,51 @@ class H(BaseHTTPRequestHandler):
                             )
                             ref = dict(path=q_, entry=e, ab=ref_ab)
                             break
+            if rid == 'bandladder' and reg and reg.get('ok') and reg.get('bl_e') and reg.get('bl_m') is not None:
+                bl = self._bl_peers(
+                    p, fmap, rgd, fr
+                )  # the burst's stored per-tile readings, for the tiles' burst medians
         r = {**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')}
         key = s + ('|' + str(reg.get('x0')) if reg else '')
+        if bl:
+            key += '|bl%d|%s' % (len(bl['E']), hash(bl['E'].tobytes()))
         if lb['sel']:  # the selected subject's Subject Fusion zone stands in for the AF box
             zk = '%d,%d,%d,%d' % lb['box']
             r, key = {**r, 'af_boxes': zk, 'af_mode': 'single'}, key + '|zone|' + zk
-        out = libheat.build(rid, key, p, r, ab, reg, ref)
+        out = libheat.build(rid, key, p, r, ab, reg, ref, bl)
         return self.json(out)
+
+    def _bl_peers(self, p, fmap, rgd, fr):
+        """the Burst Octaves inputs of the burst of frame p for the heat's tile medians: dict(E, mloc, m, ab) of the burst's registered
+        frames with stored per-tile readings ((n, tiles, 5) / (n, tiles)) and the burst's pooled noise line (bandladder.pool_noise over
+        the burst's frames, Empty Target frames left out, as regdetail.apply pools it); None with fewer than bandladder.MIN_BURST
+        frames or no noise line. fmap: the folder's frame map of the target, rgd: its Burst Registration entries, fr: the frame's map entry"""
+        d = os.path.dirname(p)
+        names = [n for n, f in fmap.items() if f.get('burst') == fr.get('burst')]
+        ents, lines = [], []
+        for n in names:
+            q_ = os.path.join(d, n)
+            f = fmap[n]
+            e = rgd.get(regdetail.key_of(q_))
+            if e and e.get('ok') and e.get('bl_e') and e.get('bl_m') is not None:
+                ents.append(e)
+            if not (f.get('tg_state') or ''):
+                rr = STORE.cache.get(sig(q_)) or {}
+                a_ = f.get('raw_a_used')
+                lines.append(
+                    regdetail.own_line(
+                        q_, a_ if a_ is not None else math.nan, rr.get('raw_bg') or f.get('raw_bg') or math.nan
+                    )
+                )
+        ab = bandladder.pool_noise(np.array([v[0] for v in lines]), np.array([v[1] for v in lines])) if lines else None
+        if ab is None or len(ents) < bandladder.MIN_BURST:
+            return None
+        return dict(
+            E=np.array([e['bl_e'] for e in ents], float),
+            mloc=np.array([e['bl_mloc'] for e in ents], float),
+            m=np.array([e['bl_m'] for e in ents], float),
+            ab=ab,
+        )
 
     def get_libview_rows(self, q):
         """GET /api/libview/rows?p=FILE[&mode=subject|afsub&src=SOURCE][&blind=1][&bm=0]: the Library View's algorithm panel of one
@@ -6938,7 +6976,7 @@ class H(BaseHTTPRequestHandler):
 
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
-        # the frame's explain dict from its burst's scoring (the Registered Green Detail and Band Ladder terms in), so the headline is mg_p
+        # the frame's explain dict from its burst's scoring (the Registered Green Detail and Burst Octaves terms in), so the headline is mg_p
         ex = (st.get('mgx') or {}).get(os.path.basename(p)) if not fr.get('zone_box') else None
         m = libview.merged_view(fr, row, rawf, why, uw[1] if uw else None, ex)
         if m:
@@ -7265,7 +7303,7 @@ class H(BaseHTTPRequestHandler):
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
         status?k=ID (with gap: the state of the Gap Pairs scores and counts), gapresults (the agreement of the Gap Pairs picks with the model), next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
-        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID[&by=you|bl|fu] (a finished burst: the frames in the order of the sort basis, per frame the file name, the ranks under your fit, Band Ladder and the Fusion Score, the two scores and the blur in px), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
+        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID[&by=you|bl|fu] (a finished burst: the frames in the order of the sort basis, per frame the file name, the ranks under your fit, Burst Octaves and the Fusion Score, the two scores and the blur in px), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
         the rating page holds a file name"""
         if what == 'sets':
@@ -7477,7 +7515,7 @@ class H(BaseHTTPRequestHandler):
         the level options, noise_max, band edges, the slider ranges, the input groups and labels), limits (the Blur Scale's Sharp / Slight / Soft limits, px), active
         (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, sn_ref (the Reference-Exposure Noise), level
         (the viewer's own, under the set in force), mg_p (its stored p), mg_level and mg_cap (the merged level and the reason it is capped at likely, '' when not), capped,
-        feats (the model inputs, or None), rgd (regdetail.describe: the Green Detail and Band Ladder readings), fitted and mine
+        feats (the model inputs, or None), rgd (regdetail.describe: the Green Detail and Burst Octaves readings), fitted and mine
         (merged.burst_explain of the burst under the fitted weights and under the set in force: p, logit, terms with value, z, w, w0, term;
         noise; intercept; uhat, px, c, du, level, capped), blur
         (dict(px the Edge Width blur disc diameter 4 sigma, state, eff the limits with this frame's Airy width added, airy))

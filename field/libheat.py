@@ -13,7 +13,8 @@ areas; the crop origin is taken off the sensor px):
   edgewidth    kind 'dots'    the Edge Width dots (px, py, pb: block of each dot) and the 32 px blocks (bx, by, bs status, bv log2 width)
   rawnoise     kind 'flat'    the 16 px blocks that enter the noise sigma: [x, y] with size
   greendetail  kind 'delta'   the signed gain / loss tiles against the burst reference: x, y, step, nx, ny, v (None = not counted), vmax
-  bandladder   kind 'bltiles' (the zone's 2 x 2 tiles, each tile's RB reading from the stored per-tile octaves; 'outline' when they are missing)
+  bandladder   kind 'bltiles' (the zone's 2 x 2 tiles, v = each tile's reading minus the same tile's burst median, from the stored per-tile
+               octaves, None for a black tile; vmax; 'outline' when they are missing)
 Each reply also carries info (one sentence of numbers) and ms."""
 
 import collections
@@ -257,11 +258,12 @@ def _gd_tiles(path, ent, ab):
     return out
 
 
-def build(rid, key, path, row, ab=None, reg=None, ref=None):
+def build(rid, key, path, row, ab=None, reg=None, ref=None, bl=None):
     """the heat of row rid of the frame at path -> dict(ok True, id, kind, ...) (module docstring) or dict(ok False, why).
     key: the frame's cache key (file signature); row: the stored analysis row (af_boxes, iso, the RAW fields); fr: the
     ab: the frame's noise line (raw_a_used, raw_bg) or None; reg: the frame's regdetail entry or None; ref: dict(path,
-    entry, ab) of the burst reference (the entry with ref 1) or None. Replies are kept in memory for MAX_HEAT (frame, row) pairs. A row without heat, a missing
+    entry, ab) of the burst reference (the entry with ref 1) or None; bl: for bandladder, dict(E, mloc, m, ab) of the burst's registered frames with
+    a reading (stored per-tile features, (n, tiles, 5) / (n, tiles)) and the burst's pooled noise line, or None. Replies are kept in memory for MAX_HEAT (frame, row) pairs. A row without heat, a missing
     export or a frame the reading cannot read gives ok False with the reason; nothing is raised"""
     if rid not in ROWS:
         return dict(ok=False, why='this row has no heat')
@@ -283,16 +285,40 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
                 eb = np.asarray(reg['bl_e'], float).reshape(-1, 5).mean(axis=0)  # the tiles' octave energies, averaged
                 inf = 'Octaves E0..E4 (mean of the tiles): ' + ' · '.join(f'{float(v):.2e}' for v in eb)
                 out = dict(kind='outline', info=inf, ms=0.0)
-                if reg.get('bl_m') is not None and ab and all(v is not None and math.isfinite(v) for v in ab):
-                    E = np.asarray(reg['bl_e'], float).reshape(1, -1, 5)  # the stored per-tile readings: no decode
-                    x, use = bandladder.tile_x(
-                        E, np.asarray(reg['bl_mloc'], float)[None], np.asarray(reg['bl_m'], float)[None], ab[0], ab[1]
+                if (
+                    reg.get('bl_m') is not None
+                    and bl
+                    and bl.get('E') is not None
+                    and len(bl['E']) >= bandladder.MIN_BURST
+                ):
+                    # each tile against the SAME tile's median over the registered frames of the burst, on the burst's pooled
+                    # noise line (as bl_rel is made): the stored per-tile readings, no decode
+                    pa, pb = bl['ab']
+                    x, use = bandladder.tile_x(bl['E'], bl['mloc'], bl['m'], pa, pb)
+                    x1, use1 = bandladder.tile_x(
+                        np.asarray(reg['bl_e'], float).reshape(1, -1, 5),
+                        np.asarray(reg['bl_mloc'], float)[None],
+                        np.asarray(reg['bl_m'], float)[None],
+                        pa,
+                        pb,
                     )
-                    nt = int(round(math.sqrt(E.shape[1])))
+                    ok = use & np.isfinite(x)
+                    xm = np.where(ok, x, np.nan)
+                    with np.errstate(all='ignore'):
+                        med = np.nanmedian(xm, axis=0)  # per tile, over the burst's frames
+                    nt = x1.shape[1] and int(round(math.sqrt(x1.shape[1])))
+                    d = [
+                        _r(float(x1[0, j] - med[j]))
+                        if use1[0, j] and np.isfinite(med[j]) and np.isfinite(x1[0, j])
+                        else None
+                        for j in range(nt * nt)
+                    ]
+                    inf += f" · burst of {len(bl['E'])} frames; bl_rel {_r(row.get('bl_rel'))}, term {_r(row.get('bl_term'))}"
                     out = dict(
                         kind='bltiles',
                         nt=nt,
-                        v=[_r(float(x[0, j])) if use[0, j] else None for j in range(nt * nt)],
+                        v=d,
+                        vmax=_r(max([abs(v) for v in d if v is not None] or [0.0])),
                         info=inf,
                         ms=0.0,
                     )

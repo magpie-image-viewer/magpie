@@ -22,8 +22,8 @@ In Subject mode the same registration runs on the subject zone crops (Target ROI
 
 ## Strengths and weaknesses
 
-- **Steady everywhere, never the best.** 73.8 % to 78.1 % in the three ISO bands (all sets 75.2 %); it does not lead on stacks (Band Ladder does: 93.7 % on H against 76.1 %).
-- **Field bursts: 68.8 % on set R**, 1.2 points under the Fusion Score on the same pairs (70.0 %; paired difference -1.2 [-4.5, +1.8], not different), and above Band Ladder there (62.9 %).
+- **Steady everywhere, never the best.** 73.8 % to 78.1 % in the three ISO bands (all sets 75.2 %); it does not lead on stacks (Burst Octaves does: 93.7 % on H against 76.1 %).
+- **Field bursts: 68.8 % on set R**, 1.2 points under the Fusion Score on the same pairs (70.0 %; paired difference -1.2 [-4.5, +1.8], not different), and above Burst Octaves there (62.9 %).
 - **High-ISO stacks: 76.1 % on set H and 73.8 % at 6400 and above**, where the box readings are mostly lower (see the tables of the other pages).
 - **Card stacks and pulses: 90.1 % on C, 91.5 % on P (47 pairs).** V1 has 10 pairs and V2 62 (69.4 %); read those as small samples.
 - **Needs registration.** Without a matched crop the term is absent; a burst whose frames cannot be registered has no Green Detail.
@@ -58,4 +58,4 @@ Owner pair picks; protocol in [README.md](README.md). The pairs here use `gd_z` 
 
 ## Open questions and history
 
-`RGD_V` `rgd7` is the current registration version. Until `merged11z` the term was a logit shift `2.19 * x_rel` with the clip [-2, +1] and, for Band Ladder, a noise gate; `merged12` moved both readings into the burst-centred term C, unclipped and ungated (`field/regdetail.py:40-52`). The refit history is in [../../notes/2026-10-15-registered-green-detail-spec.md](../../notes/2026-10-15-registered-green-detail-spec.md) and [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md). Open: Green Detail has no `Ln` interaction in the model; whether one helps was not tested here.
+`RGD_V` `rgd7` is the current registration version. Until `merged11z` the term was a logit shift `2.19 * x_rel` with the clip [-2, +1] and, for Burst Octaves, a noise gate; `merged12` moved both readings into the burst-centred term C, unclipped and ungated (`field/regdetail.py:40-52`). The refit history is in [../../notes/2026-10-15-registered-green-detail-spec.md](../../notes/2026-10-15-registered-green-detail-spec.md) and [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md). Open: Green Detail has no `Ln` interaction in the model; whether one helps was not tested here.
