@@ -986,6 +986,7 @@
         showStrip(true);
         return;
       }
+      if (S.rev) closeReview();  // a pair is shown: a stale review would take the pick keys
       S.token = r.token; S.busy = true; $('revb').hidden = true; S.reNote = false;
       const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
@@ -1124,6 +1125,7 @@
         return;
       }
       disarmRerate();
+      if (S.rev) closeReview();  // restarted from the review: the pair keys go back to the pair view
       S.busy = true; S.done = false; S.names = false;
       act('Restarting the burst...');
       $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; syncStrip();
