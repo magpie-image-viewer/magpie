@@ -6739,6 +6739,7 @@
         try { ta = await getJSON('/api/tracked?d=' + encodeURIComponent(d)); } catch (e) { return taPoll(d, n + 1); }
         if (S.dir !== d) return;
         const b = ta.bursts || {};
+        for (const k of Object.keys(TA.b)) if (TA.b[k].partial && TA.b[k].auto && !(k in b)) b[k] = TA.b[k];   // an AutoSubject seed still being tracked stays
         if (JSON.stringify(b) !== JSON.stringify(TA.b)) {
           const old = TA.b;
           TA.dir = d; TA.b = b;
@@ -7244,7 +7245,9 @@
       fin(b.shot_last) && b.shot_last > 1 ? `<span class="${b.shot_missing > 0 ? 'miss' : 'd'}" title="Camera shot counter (BurstShotNumber, R5 Mark II): this folder holds ${b.n} of the ${b.shot_last} shots of the camera's burst">shots ${fmt(b.shot_first, 0)}–${fmt(b.shot_last, 0)}${b.shot_missing > 0 ? ` · ${fmt(b.shot_missing, 0)} missing` : ''}</span>` : '',
       `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
       const nt = b.n - (b.lost || 0);
-      if (sc && nt > 0) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_soft ? ` · soft ${b.level_soft}` : ''}${b.level_verysoft ? ` · very soft ${b.level_verysoft}` : ''}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
+      const noSel = S.rmode === 'sub' && !taBurst(b.burst) && !(b.level_sharp || b.level_likely || b.level_soft || b.level_verysoft || b.level_wrong);
+      if (noSel && sc && nt > 0 && !asCleared(b.burst) && !asNoSubj(b.burst)) parts.push('<span class="d">no subject selected · T or AutoSubject</span>');
+      else if (sc && nt > 0 && !noSel) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_soft ? ` · soft ${b.level_soft}` : ''}${b.level_verysoft ? ` · very soft ${b.level_verysoft}` : ''}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
       if (S.rmode === 'sub' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + asClrTip() + '">subject cleared</span>');
       else if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="AutoSubject tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
       if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
@@ -10570,8 +10573,9 @@
     }
     function asKick(user) {
       if (!ASET.on) return;          // AutoSubject off: only T selects a subject
+      if (S.rmode !== 'sub') return; // AF box mode pauses it (the server answers 409): no request, no error; the AutoSubject toast says so
       if (user) AS.want = true;      // the user asked; the batch that starts next ends with one summary toast
-      if ((S.rmode !== 'sub' && !AU.as) || !S.dir || S.state !== 'done' || TA.pending || TA.dir !== S.dir || !S.bursts.size) return;
+      if (!S.dir || S.state !== 'done' || TA.pending || TA.dir !== S.dir || !S.bursts.size) return;
       if (!S.nn.on) {
         if (!AS.nnNote) { AS.nnNote = true; toast('Subject: the neural networks are off, so no subject is found by itself. Press T to select one.' + (AU.as ? ' The rating mode stays AF box.' : ''), true); }
         AU.as = false;
@@ -10640,6 +10644,7 @@
       let st, j;
       try { [st, j] = await postJSON('/api/autoseed', { p: dir + '/' + hint }); } catch (e) { st = 0; j = { error: e.message }; }
       if (tok !== AS.tok || S.dir !== dir || taBurst(b)) return;
+      if (st === 409 && j && j.paused) { AS.tried.delete(asKey(b)); AS.total--; return; }   // paused by the AF box mode: not tried
       if (st !== 200 || !j) throw new Error((j && j.error) || 'HTTP ' + st);
       if (!j.pick) {
         AS.none++;
@@ -13772,16 +13777,12 @@
       const [code, j] = await postJSON('/api/autoseedset', { on });
       if (code !== 200 || !j.ok) return toast(j.error || `AutoSubject: HTTP ${code}`, true);
       ASET.on = !!j.on;
-      // on from the AF box mode: its pass runs now and the rating mode switches to Subject when the pass is done (AU.as)
+      // AF box mode pauses AutoSubject (the server answers 409): on from there waits for the Subject mode (M)
       if (!ASET.on) { AU.as = false; if (S.rmode !== 'box') setRating('box'); else asSetting(); }
-      const arm = ASET.on && S.rmode !== 'sub';
       tbSync();
-      if (arm) { AU.as = true; asKick(true); }          // it may end at once with its own toast (no neural networks, nothing to search, all selected)
-      else if (ASET.on) asSetting();
-      // one toast per event: the arm note only when asKick left the switch waiting
+      if (ASET.on) asSetting();
       if (!ASET.on) toast('AutoSubject off: only T selects a subject');
-      else if (!arm) toast('AutoSubject on: the Subject mode selects a subject in every burst by itself');
-      else if (AU.as) toast('AutoSubject on: the rating mode switches to Subject when its pass is done. M switches by hand.');
+      else toast(S.rmode === 'sub' ? 'AutoSubject on: the Subject mode selects a subject in every burst by itself' : 'AutoSubject paused while rating the AF box: it selects a subject in every burst when the rating mode is Subject (M)');
       if (S.dir) refresh();
     }
     async function switchRT(on) {
