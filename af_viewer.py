@@ -1135,10 +1135,10 @@ class BlurScale:
 
 
 def parse_box(s):
-    """first box of an af_boxes string 'x0,y0,x1,y1;...' as floats, or None"""
+    """first box of an af_boxes string 'x0,y0,x1,y1;...' as floats, or None (also for a box with no area)"""
     try:
         v = [float(x) for x in str(s).split(';')[0].split(',')]
-        return v if len(v) == 4 else None
+        return v if len(v) == 4 and v[2] > v[0] and v[3] > v[1] else None
     except ValueError:
         return None
 

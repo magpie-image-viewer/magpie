@@ -6551,12 +6551,20 @@
       toast(`EXIF readout: ${EX.NAMES[EX.level]}` + (EX.level ? ' (Shift+E edits it)' : ''));
     }
     function parseBoxes(s) { return (s || '').split(';').filter(Boolean).map(b => b.split(',').map(Number)); }
+    // a box with an area whose centre lies inside the W x H image (a zero-size point off the image, as an old stored row of a
+    // Flexible Zone AF 1 frame holds, is no box)
+    function boxOk(b, W, H) {
+      if (!b || b.length < 4 || !b.every(Number.isFinite) || !(b[2] > b[0] && b[3] > b[1])) return false;
+      const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+      return cx >= 0 && cy >= 0 && cx <= W && cy <= H;
+    }
     function boxesOf(fr) {
       if (!fr) return { box: null, pts: [] };
       // box: the target on screen (the Subject's zone, or the camera's single AF box on a frame rated on it); pts: the AF points (none on the Subject)
       const r = rd(fr);
       if (isSub(fr)) return { box: parseBoxes(r.zone_box)[0] || null, cam: null, pts: [] };   // a frame on the Subject has only subject geometry: no AF box, no AF points
-      return { box: fr.af_mode === 'single' ? parseBoxes(fr.af_boxes)[0] || null : null, cam: null, pts: parseBoxes(fr.focus_pts) };
+      const ab = fr.af_mode === 'single' ? parseBoxes(fr.af_boxes)[0] : null;
+      return { box: ab && boxOk(ab, fr.img_w || 8192, fr.img_h || 5464) ? ab : null, cam: null, pts: parseBoxes(fr.focus_pts) };
     }
     function servoText(fr) {
       if (!fr) return '–';
@@ -8055,6 +8063,18 @@
       const z = Math.min(cv.clientWidth * dpr / dw, cv.clientHeight * dpr / dh);
       return { z, cx: dw / 2, cy: dh / 2, fit: true, dw: Math.max(dw, dh) };   // dw: the long side, the same for a frame shown upright or turned
     }
+    // The one place that keeps a zoomed view on the image: at zoom above fit, on each axis where the image is larger than the
+    // viewport its edges stay at or beyond the viewport edges (no more black than needed), where it is smaller it is centred.
+    // v: {z, cx, cy, fit} in display-space image px, changed in place; fr the frame, bmp its bitmap, cv the canvas the view is
+    // sized against (as fitView). Used by render, commit, setView and the Compare partner, so wheel, click, keys, Follow,
+    // Registered, the navigator and drags all share it. -> v
+    function clampView(v, fr, bmp, cv) {
+      if (!v || v.fit || !fr || !cv || !(v.z > 0)) return v;
+      const dpr = window.devicePixelRatio || 1, [dw, dh] = viewDims(fr, bmp);
+      const ax = (c, dim, vp) => (dim * v.z <= vp + 0.5 ? dim / 2 : Math.min(dim - vp / 2 / v.z, Math.max(vp / 2 / v.z, c)));
+      v.cx = ax(v.cx, dw, cv.clientWidth * dpr); v.cy = ax(v.cy, dh, cv.clientHeight * dpr);
+      return v;
+    }
     function syncView(fr) {
       // the frame's analysis can arrive after the view was set up on the preview's size: refit a fitted view, rescale a
       // zoomed one, so the picture does not jump to a magnified top-left corner
@@ -8978,8 +8998,15 @@
     // or no AF): a zone of points is not a target, so the view stays where it is
     function afCenter(fr) {
       const { box } = boxesOf(fr);
-      if (!box) return null;
       const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
+      if (!box) {
+        // a stored AF box with no area or off the image (rows made before CACHE_V c19): Follow AF centres on the frame, with a note
+        if (fr.af_mode === 'single' && fr.af_boxes && !isSub(fr)) {
+          if (V.cNote !== fr.file) { V.cNote = fr.file; toast('The AF point is not on the image: the view is centred on the frame.'); }
+          return r % 180 ? [H / 2, W / 2] : [W / 2, H / 2];
+        }
+        return null;
+      }
       const q = rotBox(box, W, H, r);
       return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
     }
@@ -9243,7 +9270,7 @@
     }
     function commit(fr, bmp, full, view) {
       if (view.fit) view = fitView($('#vcanvas'), fr, bmp);     // the window may have been resized while waiting
-      V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.fsrc = full ? S.fullSrc : null; V.view = view; V.req = null;
+      else clampView(view, fr, bmp, $('#vcanvas')); V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.fsrc = full ? S.fullSrc : null; V.view = view; V.req = null;
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
       render();
@@ -9376,6 +9403,7 @@
     const baseView = () => (V.req ? V.req.view : V.view);   // the view the next zoom or pan starts from
     const viewFrame = () => (V.req ? curFrame() : shownFrame());   // the frame baseView() is a view of
     function setView(view) {       // a zoom or pan request: the new view commits when the image it needs is decoded
+      clampView(view, viewFrame(), V.bmp, $('#vcanvas'));
       V.req = { view, manual: true };
       present();
     }
@@ -9404,6 +9432,7 @@
     function render() {
       const fr = shownFrame(); if (!fr || !V.view) return;
       syncView(fr);
+      clampView(V.view, fr, V.bmp, $('#vcanvas'));
       fmUpdate(fr);
       rgUpdate();
       tkUpdate(fr);
@@ -9483,7 +9512,8 @@
       const cv = $('#vcanvas'), v = baseView(), fr = viewFrame();
       if (!v || !fr) return;
       V.sw = null; V.zs = null;      // a zoom of your own leaves the Z cycle (and the fit label)
-      const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
+      const [dw, dh] = viewDims(fr, V.bmp);   // an anchor in the black bars is the nearest point of the image
+      const px = Math.min(dw, Math.max(0, (sx - cv.width / 2) / v.z + v.cx)), py = Math.min(dh, Math.max(0, (sy - cv.height / 2) / v.z + v.cy));
       const fit = fitView(cv, fr, V.bmp);
       if (z <= fit.z * 1.001) return setView(fit);
       const cx = px - (sx - cv.width / 2) / z, cy = py - (sy - cv.height / 2) / z;
@@ -14444,11 +14474,11 @@
     }
     // the view the partner is drawn with: its own while unlinked, else A's pan and zoom plus the offset (fit stays fit)
     function cmpView(cv, fr) {
-      if (!CMP.link && CMP.pv) return CMP.pv.fit ? fitView(cv, fr, CMP.bmp) : CMP.pv;
+      if (!CMP.link && CMP.pv) return CMP.pv.fit ? fitView(cv, fr, CMP.bmp) : clampView(CMP.pv, fr, CMP.bmp, cv);
       const v = V.view;
       if (v.fit) return fitView(cv, fr, CMP.bmp);
       const o = CMP.off;
-      return { z: v.z * o.zr, cx: v.cx + o.dx, cy: v.cy + o.dy, fit: false, dw: v.dw };
+      return clampView({ z: v.z * o.zr, cx: v.cx + o.dx, cy: v.cy + o.dy, fit: false, dw: v.dw }, fr, CMP.bmp, cv);
     }
     // Link (Shift+Q): unlinking gives B its own copy of the view it has now; relinking keeps the pan and zoom ratio the
     // halves have then as the offset (zero when either half is at fit)
@@ -14473,7 +14503,8 @@
       if (!fr || !CMP.pv || !CMP.bmp) return;
       const v = cmpView($('#ccanvas'), fr), fit = fitView(cv, fr, CMP.bmp);
       if (z <= fit.z * 1.001) { CMP.pv = fit; return cmpPaint(); }
-      const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
+      const [dw, dh] = viewDims(fr, CMP.bmp);
+      const px = Math.min(dw, Math.max(0, (sx - cv.width / 2) / v.z + v.cx)), py = Math.min(dh, Math.max(0, (sy - cv.height / 2) / v.z + v.cy));
       CMP.pv = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw };
       cmpPaint();
     }
