@@ -176,7 +176,7 @@ def describe(info):
 def analyse(path, tile_dir=None, name='cpp', raw=True, blur=True):
     """one frame row from the C++ library (name is kept for the callers: always 'cpp'); row['box_backend'] is
     'cpp'. Raises SharplibMissing when the library does not load in this process. raw False leaves out the RAW
-    step (the RAW Box and the RAW Detail readings): the caller may run rawgate.add_to_row on the returned row later.
+    step (the RAW Box and the RAW readings): the caller may run rawgate.add_to_row on the returned row later.
     blur False leaves the Blur Meter out (fastframe.analyse)"""
     from field import cppbox, cppmodel, fastframe
 

@@ -1,7 +1,7 @@
 """Library View heat: the measurement maps behind the rows of the page's algorithm panel (GET /api/libview/heat).
 
 Display only: nothing here changes a score, a cache or a version constant. Every map comes from the merged sharplib exports
-(field/heatlib_box.py: edge_map, detail_map, noise_map; field/heatlib_eg.py: heat_edge, heat_green) run on the same pixels as
+(field/heatlib_box.py: edge_map, noise_map; field/heatlib_eg.py: heat_edge, heat_green) run on the same pixels as
 the row's own scored reading (the RAW read of rawgate._noise_read, the Box Shrink plan of the RAW Box, the registered
 Green Detail crop and the burst reference of field/regdetail.py). There is no Python fallback: a missing export gives
 dict(ok=False, why='export missing') and the page paints nothing.
@@ -10,7 +10,6 @@ Maps by row id (all coordinates in image px of the embedded JPEG, unrotated, the
 areas; the crop origin is taken off the sensor px):
   afbox        kind 'tiles'   the tile grid of Box Edges: rects [x, y, w, h, value or None] (value = the tile's edge strength,
                               None when the tile did not qualify), the scale lo..hi, scored es_q75
-  rawdetail    kind 'smooth'  the RAW Detail tile grid: x, y, step, nx, ny and v (0..1 detail density of the fine band per tile)
   edgewidth    kind 'dots'    the Edge Width dots (px, py, pb: block of each dot) and the 32 px blocks (bx, by, bs status, bv log2 width)
   rawnoise     kind 'flat'    the 16 px blocks that enter the noise sigma: [x, y] with size
   greendetail  kind 'delta'   the signed gain / loss tiles against the burst reference: x, y, step, nx, ny, v (None = not counted), vmax
@@ -28,7 +27,6 @@ from field import heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
 
 ROWS = (
     'afbox',
-    'rawdetail',
     'edgewidth',
     'rawnoise',
     'greendetail',
@@ -36,7 +34,6 @@ ROWS = (
 )  # the rows that have a heat
 MAX_HEAT = 24  # entries of the heat cache (one per frame and row)
 MAX_READ = 2  # frames whose RAW read is kept for the next row of the same frame
-DETAIL_TILE_PX = 32  # sensor px of a RAW Detail tile
 MAX_DOTS = 9000  # Edge Width dots sent at most (every k-th when the core has more)
 EDGE_LO, EDGE_HI = -1.0, 3.0  # log2 of the block width the dot colours span (plane px: 0.5 to 8)
 ES_HI = 1.0  # edge strength of the top of the Box Edges scale (the scored value lies in 0..1)
@@ -151,45 +148,6 @@ def _origin(got):
     rd = got['rd']
     sx0, sy0 = rd['window'][:2]
     return sx0, sy0, sx0 - rd['inf']['crop'][0], sy0 - rd['inf']['crop'][1]
-
-
-def _a_of(got, row):
-    """the noise slope the row's scored RAW Detail uses (the Frame Noise chain); NaN if none. No fallback to the frame's
-    raw own estimate, which may have failed the own_ok check"""
-    a, _ = rawgate.noise_of(row)
-    return a
-
-
-def _rawdetail(got, path, row):
-    rd = got['rd']
-    inf = rd['inf']
-    sx0, sy0, ix, iy = _origin(got)
-    a = _a_of(got, row)
-    if not (math.isfinite(a) and a > 0):
-        raise Off('the frame has no usable noise slope')
-    m = heatlib_box.detail_map(
-        rd['win'], inf['ph'], (sx0, sy0), inf['black'], rd['obv'], a, tile_px=DETAIL_TILE_PX
-    )  # fmt: skip
-    t = m['tiles']
-    ny, nx = m['n_ty'], m['n_tx']
-    # the fine band's density per unit of window energy: tiles of a clipped edge keep their weight
-    dens = np.where(t['w2_share'] > 0, t['s_b2'] / np.maximum(t['w2_share'], 1e-30), 0.0)
-    dens = np.maximum(dens, 0.0)
-    hi = float(np.percentile(dens, 99)) if dens.size else 0.0
-    v = np.clip(dens / hi, 0, 1) if hi > 0 else np.zeros_like(dens)
-    return dict(
-        kind='smooth',
-        x=ix + int(t['x0'][0]) if len(t) else ix,
-        y=iy + int(t['y0'][0]) if len(t) else iy,
-        step=DETAIL_TILE_PX,
-        nx=int(nx),
-        ny=int(ny),
-        w=int(m['width']),
-        h=int(m['height']),
-        v=[_r(x) for x in v],
-        info=f'fine-band detail per tile of {DETAIL_TILE_PX} px; z_B2 {m["z_b2"]:.2f}, z_REF {m["z_ref"]:.2f}',
-        ms=m['ms'],
-    )
 
 
 def _edgewidth(got, path, row):
@@ -337,7 +295,7 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
                 raise Off('the heat needs the RAW of a CR3')
             got = _read(key, path, row)
             cl, ct = got['rd']['inf']['crop'][:2]
-            fn = dict(afbox=_afbox, rawdetail=_rawdetail, edgewidth=_edgewidth, rawnoise=_rawnoise)[rid]
+            fn = dict(afbox=_afbox, edgewidth=_edgewidth, rawnoise=_rawnoise)[rid]
             out = fn(got, path, row)
             out.update(crop_left=int(cl), crop_top=int(ct))
         out.update(ok=True, id=rid, total_ms=round(1e3 * (time.perf_counter() - t0), 1))

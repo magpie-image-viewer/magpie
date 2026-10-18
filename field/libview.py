@@ -15,8 +15,8 @@ The noise blocks and the steepness tiles go into the JSON (the page draws them),
 the model terms and the stored row's values for comparison.
 
 Headline. The view's headline score is the merged model's P(sharp) (field/merged.py, merged_view): the RAW Box
-features of the AF box (the library's features of the RAW grey image, stored as rb_*), the RAW Detail and Edge Width
-readings (raw_features, one crxfast window decode plus field/rawfeat_cpp.py), with the noise interaction (the
+features of the AF box (the library's features of the RAW grey image, stored as rb_*) and the Edge Width
+reading (raw_features, one crxfast window decode), with the noise interaction (the
 reference-exposure noise sn_ref). It does not depend on the decode (a CR3 is measured on its RAW). Without the RAW readings (not a CR3, no RAW
 decoder, a box under 32 px) it is the JPEG-only model J5, and the reply says why. The library p of the
 current decode stays as a secondary value.
@@ -39,7 +39,6 @@ from field import aliasmap, cppbox, cppmodel, diffraction, merged, rawcrop, rawf
 
 MARGIN = 32  # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6  # results kept (a few frames around the current one)
-RAW_THREADS = 0  # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
 AFSUB_PAD = 160
 CENTRE_SIDE = 1024  # side (px) of the centre square the view falls back to when nothing else can be shown
 ATLAS_COLS = 4  # columns of the atlas grid (the layers of one frame in one image)
@@ -48,20 +47,16 @@ ATLAS_MAX_PX = 24_000_000  # nor one of more pixels (RGBA: 4 bytes each in the b
 ATLAS_N = 12  # rendered atlases kept by the viewer (frames)
 ATLAS_BYTES = 48 << 20  # and the most bytes of PNG they may hold together
 ALIAS_OUTLINE_PX = 2  # thickness of the Alias Map outline of the measured area, crop px
-LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'raw_mask', 'alias')
+LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'alias')
 ALIAS_MAX_SIDE = (
     2048  # the Alias Map reads at most this many sensor px of the region per side (centred), for a large subject crop
 )
 
 
 def layers_for(res):
-    """layers available for this result: all standard layers, plus raw_mask when the frame is a RAW (dec='raw' or a CR3)
-    and the Edge Gated Cross switch is on (rawgate.GATED_CROSS): the mask is the gated feature's own area, so with the
-    switch off there is nothing it explains; alias (the Alias Map) is offered on every RAW frame"""
+    """layers available for this result: all standard layers; alias (the Alias Map) is offered on every RAW frame"""
     is_raw = res.get('dec') == 'raw' or bool(res.get('is_cr3'))
-    return [
-        name for name in LAYERS if name != 'raw_mask' or (is_raw and rawgate.GATED_CROSS) if name != 'alias' or is_raw
-    ]
+    return [name for name in LAYERS if name != 'alias' or is_raw]
 
 
 SIGMA_STOPS = (
@@ -543,55 +538,6 @@ def _layer_src(res, name):
     elif name in ('tex2', 'tex3'):
         tm = _tex_maps(res)
         src = _detail_src(tm[name] if tm else None, GRAIN_K[name], d['crop'].shape)
-    elif name == 'raw_mask':
-        h, w = d['crop'].shape
-        idx = np.zeros((h, w), np.uint8)
-        levels = res.get('raw_mask')
-        if levels is None:
-            p_raw = (
-                res.get('raw')
-                or res.get('path')
-                or (res['row'].get('path') if res.get('row') else None)
-                or (res['row'].get('file') if res.get('row') else None)
-            )
-            if p_raw:
-                try:
-                    r_row = res.get('row') or {}
-                    ab = res.get('af_box')
-                    if not r_row.get('af_boxes') and ab:
-                        r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
-                    a, _ = rawgate.noise_of(r_row)  # the Frame Noise chain; no slope, no layer
-                    if math.isfinite(a) and a > 0:
-                        rd = rawgate._noise_read(p_raw, r_row)
-                        inf, obv, win = rd['inf'], rd['obv'], rd['win']
-                        sx0, sy0, sx1, sy1 = rd['window']
-                        levels = rawgate.detect_edge_mask(
-                            win, inf['ph'], (sx0, sy0), a, obv, inf['black'], return_levels=True
-                        )
-                        res['raw_mask'] = levels
-                        res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
-                except Exception:
-                    levels = None
-        if levels is not None:
-            sx0, sy0, sx1, sy1, crop_x, crop_y = res['raw_mask_geom']
-            wx0 = sx0 - crop_x
-            wy0 = sy0 - crop_y
-            rx0, ry0 = res['R'][0], res['R'][1]
-            cx0 = wx0 - rx0
-            cy0 = wy0 - ry0
-            levels_full = np.repeat(np.repeat(levels, 2, axis=0), 2, axis=1)
-            y0_dst = max(0, cy0)
-            x0_dst = max(0, cx0)
-            y1_dst = min(h, cy0 + levels_full.shape[0])
-            x1_dst = min(w, cx0 + levels_full.shape[1])
-            y0_src = y0_dst - cy0
-            x0_src = x0_dst - cx0
-            y1_src = y0_src + (y1_dst - y0_dst)
-            x1_src = x0_src + (x1_dst - x0_dst)
-            if y1_dst > y0_dst and x1_dst > x0_dst:
-                idx[y0_dst:y1_dst, x0_dst:x1_dst] = levels_full[y0_src:y1_src, x0_src:x1_src]
-        pal = [(0, 0, 0, 0), (0, 230, 118, 90), (0, 230, 118, 210)]
-        src = (idx, pal)
     elif name == 'alias':
         h, w = d['crop'].shape
         idx = np.zeros((h, w), np.uint8)
@@ -757,14 +703,14 @@ def analyse(row, jpg, centre=False, raw=None, path=None):
 
 
 def raw_features(path, row):
-    """the merged model's two RAW features of the frame's AF box (field/rawgate.py features, on the Bayer mosaic
-    that field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, edge (the RAW Edge Width reading), backend, decoder,
+    """the RAW readings of the frame's AF box (field/rawgate.py features, on the Bayer mosaic
+    that field/rawcrop.py decodes): dict(RAW Edge Width fields, rb, backend, decoder,
     window, ms); raise
     Unavailable(why) when the frame has no single AF box, is not a CR3 or no RAW decoder loads. The analysis
     pass stores them in the row (rawgate.add_to_row); this computes them on demand for a row without them."""
     af_box(row)
     try:
-        return rawgate.features(path, row, threads=RAW_THREADS)
+        return rawgate.features(path, row)
     except rawgate.Unavailable as e:
         raise Unavailable(str(e))
 
@@ -814,9 +760,6 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
         version=merged.MODEL_V,
         mine=uw is not None and out['model'] == 'main',
         raw=rawf or None,
-        raw_gated=bool(rawf.get('raw_gated', False)) if rawf else False,
-        raw_gamma=float(rawf.get('raw_gamma', 1.0)) if rawf else 1.0,
-        raw_mask_px=int(rawf.get('raw_mask_px', 0)) if rawf else 0,
     )
     if out['model'] == 'J5':
         out['why'] = merged.why_j5(feats, rawf, why_raw if why_raw else None if raw_box else rawgate.raw_box_why(r))
