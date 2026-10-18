@@ -18,6 +18,19 @@ from field import rawgate, regdetail
 KIND = 'sj'  # the target's name in the viewer's per-target stores
 FILE_TAG = 'sj'  # the target's tag in its data file names
 NO_TARGET_WHY = rawgate.NO_TARGET_WHY  # a frame with no target: no selection
+BLUR_COLS = (
+    'blur_px',
+    'blur_dir',
+    'blur_lvl',
+    'blur_la',
+    'blur_lc',
+    'blur_tiles',
+    'blur_max',
+    'blur_region',
+    'blur_meas',
+    'blur_cap',
+)  # the Blur Meter columns of a row (blurmeter.row_cols): the Subject target's come from the zone's reading, blank without one
+BLUR_STR = ('blur_lvl', 'blur_region')  # the text columns among them
 
 
 def rgd_path(state_dir, folder):
@@ -61,7 +74,7 @@ def rows(fr, overlays_of):
         if d not in ovs:
             ovs[d] = overlays_of(d)
         ov = ovs[d].get(str(fr['burst'].iat[i]))
-        row, zone, src = None, None, 'zone'
+        row, zone, src, blur = None, None, 'zone', None
         if ov:
             ent = (ov.get('frames') or {}).get(os.path.basename(p))
             if ent and ent[5] is not None:
@@ -71,15 +84,21 @@ def rows(fr, overlays_of):
                 if zone:
                     row = fu.get('fa_sm_row') or sj.get('box_row')
                     src = 'zone'
+                    blur = fu.get('fa_sm_blur')
                 elif isinstance(sj.get('box_row'), dict):
                     zone = ent[5]
                     row = sj['box_row']
                     src = 'box'
+                    blur = sj.get('blur')
         if row is None:
             continue
         z = [int(round(v)) for v in zone]
         zs = '%d,%d,%d,%d' % tuple(z)
         vals = {k: (np.nan if v is None else v) for k, v in row.items()}
+        bl = blur if isinstance(blur, dict) else {}  # the zone's own Blur Meter reading, never the camera AF box's
+        for k in BLUR_COLS:
+            v = bl.get(k)
+            vals[k] = ('' if k in BLUR_STR else np.nan) if v is None else v
         vals.update(
             cam_box=str(fr['af_boxes'].iat[i])
             if fr['af_mode'].iat[i] == 'single'
