@@ -415,9 +415,22 @@ def focus_scores(df):
     df['smear_px'] = df.box_speed * pd.to_numeric(df.exp_s, errors='coerce')
 
 
+def unrated(df):
+    """boolean array: the frames the Empty Target rule left unrated (tg_state 'empty' or 'noisy', written by rawgate.score_frames)"""
+    if 'tg_state' not in df:
+        return np.zeros(len(df), bool)
+    return (df['tg_state'].fillna('').astype(str) != '').to_numpy()
+
+
+def lost(df):
+    """boolean array: the frames with no target to rate, a multi-point frame with no selection (af_mode not 'single') or a target
+    with no detail (unrated)"""
+    return (df.af_mode != 'single').to_numpy() | unrated(df)
+
+
 def verdicts(df):
     v = np.full(len(df), 'soft', dtype=object)
-    lost = (df.af_mode != 'single').values
+    lost_ = lost(df)
     sharp = (df.es_rel >= SHARP).values
     motion = (df.mb_ex >= MB_EX).values  # smear_px alone fires on the screen (stepped display), so image evidence only
     bg = ((df.bg_rel >= BG) & (df.ring_rel >= 1.0)).values  # NaN (no burst reference) -> False
@@ -426,10 +439,10 @@ def verdicts(df):
     v[motion] = 'motion'
     v[sharp] = 'sharp'
     v[na] = 'nodata'
-    v[lost] = 'lost'
+    v[lost_] = 'lost'
     df['verdict'] = v
     b = df['fa_level'].fillna('nodata').astype(str) if 'fa_level' in df else pd.Series('nodata', index=df.index)
-    df['level'] = np.where(lost, 'lost', b.replace({'': 'nodata'}))
+    df['level'] = np.where(lost_, 'lost', b.replace({'': 'nodata'}))
 
 
 def _numeric_box_cols(df):
@@ -524,8 +537,8 @@ def summarise(df):
                 level_soft=int((s.level == 'soft').sum()),
                 level_verysoft=int((s.level == 'verysoft').sum()),
                 level_wrong=int((s.level == 'wrongpart').sum()),
-                lost=int((g.af_mode != 'single').sum()),
-                first_lost_ms=_first(g, g.af_mode != 'single'),
+                lost=int((g.level == 'lost').sum()),
+                first_lost_ms=_first(g, g.level == 'lost'),
                 first_drop_ms=float(g.t_ms.iloc[k]) if k is not None else np.nan,
                 frozen=int(g.frozen.sum()),
                 first_frozen_ms=_first(g, g.frozen == 1),
