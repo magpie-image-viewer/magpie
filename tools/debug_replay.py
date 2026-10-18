@@ -60,6 +60,7 @@ KEY_TABLE = {
     'noise_step': ('framenoise.step',),
     'noise_a_used': ('framenoise.a',),
     'rb_noise_sigma': ('cache_row.rb_noise_sigma', 'noise_ceiling.rb_sn'),
+    'rb_sn_ref': ('cache_row.rb_sn_ref', 'noise_ceiling.sn_ref'),
     'rb_es_q75': ('cache_row.rb_es_q75',),
     'rb_es_c50': ('cache_row.rb_es_c50',),
     'rb_es_n50': ('cache_row.rb_es_n50',),
@@ -497,22 +498,27 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
 
     # --- 03 noise reading: the retired gate, the Noise Ceiling
     sn = num(row.get('rb_noise_sigma'))
+    sref = num(row.get('rb_sn_ref'))
+    if sref is None:  # the stored row has the Frame Noise line the frame's score read; the chain's value is rb_sn_ref
+        sref = num(rawgate.row_sn_ref(row))
     nmax = merged.noise_max()
     gate_on, gate_why = rawgate.gate(row)
     st.write(
         3,
         'noise-reading',
-        inputs=dict(rb_noise_sigma=sn, frame_noise_step=framenoise.STEP_NAMES.get(row.get('raw_step'), None)),
+        inputs=dict(
+            rb_noise_sigma=sn, rb_sn_ref=sref, frame_noise_step=framenoise.STEP_NAMES.get(row.get('raw_step'), None)
+        ),
         outputs=dict(
             raw_gate=row.get('raw_gate'),
             raw_why=row.get('raw_why'),
             gate_function=dict(on=gate_on, why=gate_why),
             noise_ceiling=nmax,
-            rb_noise_sigma_over_ceiling=(sn / nmax) if sn else None,
-            over_noise=merged.over_noise(dict(rb_sn=sn)),
+            rb_sn_ref_over_ceiling=(sref / nmax) if sref else None,
+            over_noise=merged.over_noise(dict(sn_ref=sref)),
         ),
         thresholds=dict(
-            noise_ceiling_rb_sn=nmax,
+            noise_ceiling_sn_ref=nmax,
             note='Noise Gate and Noise Anchor are retired since GATE_V g8: every CR3 frame is read',
         ),
         notes=[
@@ -520,6 +526,7 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
         ],
     )
     rd_['rb_noise_sigma'] = sn
+    rd_['rb_sn_ref'] = sref
 
     # --- 04 box features on the RAW Box: the library's debug call and the AF Box Edges tiles (the No-Edge Rule's inputs)
     t0 = time.perf_counter()
@@ -736,14 +743,14 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
         if ex['uhat'] is not None
         else ex['level']
     )
-    over = merged.over_noise(dict(rb_sn=sn))
+    over = merged.over_noise(dict(sn_ref=sref))
     why_rule = ex['capped'] or None
     R['levels'] = dict(gated=glevel, ungated=ungated, withheld=withheld, why=why_rule, p=p, runtime_p=num(gp))
     rd_['level'] = glevel
     st.write(
         9,
         'level',
-        inputs=dict(fusion_p=p, fa_tile75=fa_tile75, rb_noise_sigma=sn, noise_ceiling=nmax),
+        inputs=dict(fusion_p=p, fa_tile75=fa_tile75, rb_sn_ref=sref, noise_ceiling=nmax),
         outputs=dict(
             level_runtime_gated=glevel,
             level_gates_off=ungated,

@@ -61,16 +61,16 @@ log = logging.getLogger(__name__)
 # analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
 # -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
 # scale with no reach line) and the mismatch is logged once.
-REACH_V = 'merged12b'  # MODEL_V the REACH numbers were computed for
+REACH_V = 'merged12n'  # MODEL_V the REACH numbers were computed for
 REACH = {
-    'afbox': (-1.55, 1.71),
-    'edgewidth': (-2.89, 2.91),
-    'edgesteep': (-0.76, 0.5),
-    'greendetail': (-4.55, 3.42),
-    'bandladder': (-6.79, 5.35),
-    'rawnoise': (-1.72, 0.17),
-}  # row id -> (low, high); 2026-10-18, 1978 values per row (1599 for the two burst rows): 697 frames of the 40 validation bursts, 1281 pair-set frames
-REACH_MAX = 7.0
+    'afbox': (-1.3, 1.28),
+    'edgewidth': (-2.7, 2.47),
+    'edgesteep': (-0.82, 0.45),
+    'greendetail': (-5.35, 3.64),
+    'bandladder': (-7.93, 6.19),
+    'rawnoise': (-2.3, 0.23),
+}  # row id -> (low, high); 2026-10-18, 1678 values per row (1315 for the two burst rows): the 697 frames of the 40 validation bursts and the 981 pair-set frames with a Frame Noise line or own slope
+REACH_MAX = 8.0
 _reach_warned = []
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
 
@@ -159,7 +159,7 @@ def green_areas(reg, geom):
 
 def inputs(fr, row, rawf):
     """the merged model's inputs of a frame (rawgate.merged_inputs reads them as the scoring does) -> (features dict, raw_box bool,
-    the merged row); the features carry fa_p, fa_tile75, rb_sn, es_n50, x_E, gd_z (Green Detail), bl_rel (Band Ladder) and airy.
+    the merged row); the features carry fa_p, fa_tile75, sn_ref, es_n50, x_E, gd_z (Green Detail), bl_rel (Band Ladder) and airy.
     fr: the scored frame row (its mg_gd and bl_rel are the registration's), row: the stored analysis row, rawf: rawgate.stored() /
     libview.raw_for_view() or None (its RAW Box columns rb are read)"""
     r = {**fr, **row}
@@ -172,18 +172,18 @@ def inputs(fr, row, rawf):
 
 def zone_inputs(zone):
     """the merged model's inputs of a Subject Fusion zone -> (features dict, raw_box bool), as inputs() gives them for an AF box.
-    zone: the fa_sm_ columns of track.measure_zone (the overlay's per-frame fusion dict): fa_p, fa_tile75, rb_sn, x_E, es_n50 and
+    zone: the fa_sm_ columns of track.measure_zone (the overlay's per-frame fusion dict): fa_p, fa_tile75, sn_ref, x_E, es_n50 and
     airy of the zone's scoring box (no registration readings: the burst terms are not part of a zone). raw_box: the zone had a RAW
-    Box (it has a RAW noise reading)"""
+    Box and its frame a Frame Noise line (it has a sn_ref)"""
     f = dict(
         fa_p=_num(zone.get('fa_sm_fa_p')),
         fa_tile75=_num(zone.get('fa_sm_fa_tile75')),
-        rb_sn=_num(zone.get('fa_sm_rb_sn')),
+        sn_ref=_num(zone.get('fa_sm_sn_ref')),
         x_E=_num(zone.get('fa_sm_x_E')),
         es_n50=_num(zone.get('fa_sm_es_n50')),
         airy=_num(zone.get('fa_sm_airy')) or 0.0,
     )
-    return f, f['rb_sn'] is not None
+    return f, f['sn_ref'] is not None
 
 
 def ex_term(ex, k):
@@ -456,13 +456,13 @@ def build(
         if rid == 'afbox' and A('shrink') and raw_box:
             rows[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
     rows.append(_off_row('rawdetail', 'RAW Detail', A('window') or A('box'), RAWDETAIL_WHY))
-    # RAW noise: the noise weight x Ln, part of the logit's bias
+    # RAW noise: the noise weight x Ln of the reference-exposure noise sn_ref, part of the logit's bias
     nz = ex['noise'] if ex else None
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
     if nz:
         nrow.update(
             weight=nz['w'],
-            weight_why=f"noise weight {nz['w0']:.3f} per Ln x user prior {nz['w'] / nz['w0']:.2f} = {nz['w']:.3f} on Ln {nz['ln']:.2f}",
+            weight_why=f"reference-exposure noise weight {nz['w0']:.3f} per Ln x user prior {nz['w'] / nz['w0']:.2f} = {nz['w']:.3f} on Ln {nz['ln']:.2f}",
             contrib=nz['term'],
             value=nz['value'],
             value_txt=f"σ {nz['value']:.2f}" if nz['value'] is not None else '',
@@ -475,7 +475,7 @@ def build(
             weight=None,
             weight_why=None,
             contrib=None,
-            value=_num(feats.get('rb_sn')),
+            value=_num(feats.get('sn_ref')),
             value_txt='',
             z=None,
             state='off',
@@ -528,7 +528,7 @@ def build(
     # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
     if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
         rows.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))
-    sn = _num(feats.get('rb_sn'))
+    sn = _num(feats.get('sn_ref'))
     ceil = merged.noise_max()
     noceil_state = 'warn' if over else 'pass' if scoring else 'off'
     rows.append(
@@ -644,7 +644,7 @@ def build(
         level=fr.get('level'),
         logit=lg,
         bias=bias,
-        noise=dict(ln=L, rb_sn=sn),
+        noise=dict(ln=L, sn_ref=sn),
         scorer=ex['model'] if ex else None,
         blur=blur,
         status=status_of(fr, bm),
@@ -657,7 +657,7 @@ def build(
     )
     if blind:
         out.update(p=None, level=None, logit=None, bias=None, blur=None, blind=True)
-        out['noise'] = dict(ln=None, rb_sn=None)
+        out['noise'] = dict(ln=None, sn_ref=None)
         out['status']['model'] = dict(
             short='model hidden', detail=BLIND_WHY
         )  # the method would tell a scored frame from an unscored one

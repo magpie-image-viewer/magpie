@@ -2,7 +2,7 @@
 
 One page per algorithm that goes into, or sits beside, the Magpie sharpness score. Every page says what the algorithm measures, where it enters the score, and where it works or fails by ISO band and by content type, with the numbers behind each claim. The algorithm map ([../viewer/ALGORITHMS.md](../viewer/ALGORITHMS.md)) says what each algorithm is and what feeds into what; these pages say how well each one agrees with the owner's judgement. Where the two disagree on a number, the code and these pages follow the measurements and the map is the one to fix.
 
-The summary tables below and the pages of Band Ladder, Green Detail, Edge Steepness, Tile Steepness, Noise Ceiling and RAW Noise were recomputed on 2026-10-18; the pages of Detail Contrast, RAW Edge Width, RAW Detail and the Fusion Score still carry the 2026-10-17 pilot tables and say so at the top. The recomputed numbers were made with `analysis-scripts/pairval/validate.py` from the owner's pair picks as they stand that day (2453 decided pairs in 132 bursts), with the runtime functions of `merged12b`. In the recomputed tables nothing is carried over from earlier ones.
+The summary tables below and the pages of Band Ladder, Green Detail, Edge Steepness, Tile Steepness, Noise Ceiling and RAW Noise were recomputed on 2026-10-18; the pages of Detail Contrast, RAW Edge Width, RAW Detail and the Fusion Score still carry the 2026-10-17 pilot tables and say so at the top. The recomputed numbers were made with `analysis-scripts/pairval/validate.py` from the owner's pair picks as they stand that day (2453 decided pairs in 132 bursts), with the runtime functions of `merged12b` (the `rb_sn` rows are the box noise of that model; `merged12n` feeds the model the reference-exposure noise `sn_ref` instead, whose own rows are on [raw-noise-term.md](raw-noise-term.md): all sets 55.2 %, and the paired difference of the Fusion Score on the crop against `merged12b` is -0.6 [-1.6, +0.2] points over all sets). In the recomputed tables nothing is carried over from earlier ones.
 
 ## Ground truth and protocol
 
@@ -81,7 +81,7 @@ No single reading is best everywhere. Band Ladder is the best single reading on 
 
 | Page | Algorithm (ALGORITHMS.md name) | Code name |
 |---|---|---|
-| [fusion-score.md](fusion-score.md) | Fusion Score | `merged12b`, `field/merged.py` |
+| [fusion-score.md](fusion-score.md) | Fusion Score | `merged12n`, `field/merged.py` |
 | [detail-contrast.md](detail-contrast.md) | Detail Contrast (Box Edges) | `fa_p` |
 | [tile-steepness.md](tile-steepness.md) | Box Edges, steep tiles; the No-Edge Rule | `fa_tile75` |
 | [edge-steepness.md](edge-steepness.md) | Outline steepness (Detail Contrast feature) | `es_n50` |

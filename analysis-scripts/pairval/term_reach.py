@@ -91,14 +91,14 @@ def pairs_pool(scores):
     for ck, b in cache.items():
         feats = []
         for fr in b['frames']:
-            if fr.get('rb_sn') is None or fr.get('fa_p') is None and fr.get('fa_tile75') is None:
+            if fr.get('sn_ref') is None or fr.get('fa_p') is None and fr.get('fa_tile75') is None:
                 continue
             feats.append(
                 dict(
                     fa_p=fr.get('fa_p'),
                     fa_tile75=fr.get('fa_tile75'),
                     x_E=fr.get('x_E'),
-                    rb_sn=fr.get('rb_sn'),
+                    sn_ref=fr.get('sn_ref'),
                     es_n50=fr.get('es_n50'),
                     gd_z=fr.get('gd_z'),
                     bl_rel=fr.get('bl_rel'),
