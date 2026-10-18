@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""research tool 2026-10-18 -- builds the Pair Rating set of the validation bursts (validation-2026-10-18.json).
+"""research tool 2026-10-18 -- builds the Pair Rating set of the validation bursts (validation-2026-10-18-v2.json).
 
 The validation folder (MAGPIE_RAWS/validation: main/<iso band>/<burst>/ and controls/, whole bursts of CR3 files, read only;
-its README forbids training on them) is turned into a pair set in two phases, because a burst longer than the 12-frame
+its README forbids training on them) is turned into a pair set in two phases, because a burst longer than the 8-frame
 window needs the scores of all its frames to place the window.
 
   full    writes <out>/validation-full.json: every burst with all its frames in file order, es_rel (the cheap preview proxy
           of the other sets, it only picks the reference frame of the scoring crop). Open every burst of it on a scratch
           viewer (MAGPIE_PAIR_SET=<that file>, the page's Open or POST /api/pair/open) so that <state>/pair_scores.json holds
           the Fusion logit on the crop, Band Ladder and Green Detail of every frame (pairscore.score_burst).
-  window  reads that pair_scores.json and writes the set file: a burst of at most 12 frames is kept whole; a longer one gets
-          the 12-frame window centred on the frame with the best mean rank of the three scorers (the Fusion logit on the
+  window  reads that pair_scores.json and writes the set file: a burst of at most 8 frames is kept whole; a longer one gets
+          the 8-frame window centred on the frame with the best mean rank of the three scorers (the Fusion logit on the
           crop, the Band Ladder bl_rel, Green Detail gd_z; each rank a share of the frames that scorer read, as
-          pairs.Burst.val_ranks), clamped to the burst's ends. The set carries gap = {"mode": "gapval", "top": 3, "cap": 6}.
+          pairs.Burst.val_ranks), clamped to the burst's ends. A burst with fewer than 3 frames read by two scorers (park1-b048 had one registered
+          frame) cannot be ranked: it is left out and listed under "excluded". The set carries
+          gap = {"mode": "gapval2", "cap": 12} (settle the owner's top 3, Burst.gap_next_val2).
 
 usage: python analysis-scripts/pairval/build_validation_set.py full   --out DIR [--root DIR]
        python analysis-scripts/pairval/build_validation_set.py window --out DIR --scores DIR/pair_scores.json --set FILE
@@ -35,7 +37,7 @@ from PIL import Image  # noqa: E402
 
 from field import cr3, fastmeta, frame  # noqa: E402
 
-WINDOW = 12  # frames per item, as the other sets
+WINDOW = 8  # frames per item (the earlier set had 12)
 BANDS = ('iso-lt1600', 'iso-1600-5000', 'iso-ge6400')  # the validation folder's ISO bands, in the order of the list
 VAL_COLS = ('logit_crop', 'bl_rel', 'gd_z')  # the three scorers of the window (the same as pairs.VAL_COLS)
 
@@ -132,7 +134,7 @@ def window(a):
     by_key = {}
     for e in store.values():
         by_key[e['key']] = e
-    items = []
+    items, excluded = [], []
     for b in full_set['bursts']:
         fr = b['frames']
         n = len(fr)
@@ -140,12 +142,16 @@ def window(a):
         key = f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{n}'
         e = by_key.get(key)
         w0, how = 0, 'whole burst'
+        if e is None:
+            print('NO SCORES for', b['id'], key, file=sys.stderr)
+            continue
+        mr = mean_ranks(e['frames'])
+        ok = [k for k in range(n) if mr[k] is not None]
+        if len(ok) < 3:
+            excluded.append(dict(id=b['id'], why=f'only {len(ok)} frame(s) read by two scorers: nothing to rank'))
+            print('EXCLUDED', b['id'], len(ok), flush=True)
+            continue
         if n > WINDOW:
-            if e is None:
-                print('NO SCORES for', b['id'], key, file=sys.stderr)
-                continue
-            mr = mean_ranks(e['frames'])
-            ok = [k for k in range(n) if mr[k] is not None]
             peak = min(ok, key=lambda k: (mr[k], k))
             w0 = min(max(0, peak - WINDOW // 2), n - WINDOW)
             how = f'window of {WINDOW} frames centred on frame {peak + 1} of {n} (best mean rank of Fusion, Band Ladder, Green Detail)'
@@ -167,16 +173,17 @@ def window(a):
         )
         print(b['id'], b['band'], n, '->', w0, w1 - 1, flush=True)
     about = (
-        'Pair Rating set validation-2026-10-18: the 40 validation bursts (37 main in three ISO bands, 3 controls) of '
-        'MAGPIE_RAWS/validation, held out: never train on them. At most 12 frames per item; a longer burst is cut to the '
+        'Pair Rating set validation-2026-10-18-v2: the validation bursts (main in three ISO bands, controls) of '
+        'MAGPIE_RAWS/validation, held out: never train on them. At most 8 frames per item; a longer burst is cut to the '
         'window centred on the frame with the best mean rank of three scorers (Fusion logit on the crop, Band Ladder, Green '
         'Detail) over the whole burst. es_rel = central-crop top-2% Laplacian energy of the PRVW preview over its burst '
-        'maximum (a cheap proxy, no label); it only picks the reference frame. gap.mode gapval: 6 judgements per burst, '
-        '2 range pairs and 4 decision pairs chosen from the three scorers (Burst.gap_next_val). Agent selection, not a user '
-        'label.'
+        'maximum (a cheap proxy, no label); it only picks the reference frame. gap.mode gapval2: up to 12 judgements per '
+        'burst, 2 range pairs, then the pairs that put the rater\'s own top 3 in order, then one repeat of an answered '
+        'pair (Burst.gap_next_val2). The earlier set validation-2026-10-18 (12-frame windows, mode gapval) is replaced; '
+        'its answers stay in the rater\'s file under other burst keys. Agent selection, not a user label.'
     )
     with open(a.set, 'w', encoding='utf-8') as f:
-        json.dump(dict(about=about, gap=dict(mode='gapval', top=3, cap=6), bursts=items), f, indent=1)
+        json.dump(dict(about=about, gap=dict(mode='gapval2', cap=12), excluded=excluded, bursts=items), f, indent=1)
     print('wrote', a.set, len(items))
 
 

@@ -90,10 +90,12 @@ def excluded(sname, key):
 
 
 def read_picks(path, sname=''):
-    """picks.csv -> {(burst key, crop): {names: [...], reg: {name: (dy, dx)}, rows: {pair: (a, b, pick, kind)}, kind gap (a gap-mode row) or full}}. Read rules
+    """picks.csv -> {(burst key, crop): {names: [...], reg: {name: (dy, dx)}, rows: {pair: (a, b, pick, kind)}, kind gap (a gap-mode row) or full, hist: {pair: [(a, b, pick, note)] every judgement in force in file order}}}. Read rules
     (notes/2026-10-17-nn-training-data-handoff.md, 3.1): rows are replayed in file order per burst; an 'undo' row cancels the
     previous judgement of that burst; a 'rerate' row supersedes the earlier gap-mode rows (mode gapbl) of that burst; the last
-    judgement of a pair wins; anchor rows (a synthetic blur) are left out of the pairs but count for 'undo'; the owner's
+    judgement of a pair wins (a repeat row of mode gapval2, note 'repeat', is the re-asking of an answered pair with its sides
+    swapped: when it flips, its answer is the one in force; when it is a cannot-tell, the pair has no decided answer and drops
+    out of the agreement count; retest() reads the pairs of hist for the test-retest); anchor rows (a synthetic blur) are left out of the pairs but count for 'undo'; the owner's
     exclusions of the set `sname` (EXCLUDE) are dropped. A frame whose last `skip` / `unskip` row (a = the frame name) is `skip`
     was marked not comparable by the owner: every pair involving it is dropped and it is not scored"""
     with open(path, newline='', encoding='utf-8') as f:
@@ -132,12 +134,13 @@ def read_picks(path, sname=''):
             a, b, pick = r['a'], r['b'], r['pick']
             if gone.get(k, {}).get(a) or gone.get(k, {}).get(b):
                 continue
-            g = out.setdefault((k, r['crop']), dict(names=[], reg={}, rows={}))
+            g = out.setdefault((k, r['crop']), dict(names=[], reg={}, rows={}, hist={}))
             for n, rg in zip((a, b), reg):
                 if n not in g['reg']:
                     g['names'].append(n)
                 g['reg'][n] = rg
             g['rows'][frozenset((a, b))] = (a, b, pick, 'gap' if (r.get('mode') or '') == 'gapbl' else 'full')
+            g['hist'].setdefault(frozenset((a, b)), []).append((a, b, pick, r.get('note') or ''))
     return out
 
 
@@ -185,6 +188,31 @@ def score_all(sets, roots, cache_path):
                 json.dump(cache, f)
             os.replace(cache_path + '.new', cache_path)
     return cache
+
+
+def retest(sets):
+    """the test-retest of the repeat rows (mode gapval2, note 'repeat') -> {set: dict(n, same, flip, tie)}: per repeated pair the
+    answer before the repeat (the last judgement before it) against the repeat, read by frame (the repeat shows the sides
+    swapped). same: both name the same sharper frame; flip: they name different frames (the repeat's answer is the one in
+    force); tie: one of the two is a cannot-tell (the pair is left out of the agreement count when the repeat is the cannot-tell)"""
+    out = {}
+    for sname, groups in sets.items():
+        o = dict(n=0, same=0, flip=0, tie=0)
+        for g in groups.values():
+            for h in g['hist'].values():
+                for q, (a, b, pick, note) in enumerate(h):
+                    if note != 'repeat' or q == 0:
+                        continue
+                    pa, pb, pp, _n = h[q - 1]
+                    o['n'] += 1
+                    if pp == 'T' or pick == 'T':
+                        o['tie'] += 1
+                        continue
+                    w0 = pa if pp == 'L' else pb
+                    w1 = a if pick == 'L' else b
+                    o['same' if w0 == w1 else 'flip'] += 1
+        out[sname] = o
+    return out
 
 
 def pair_table(sets, cache):
@@ -329,6 +357,20 @@ def main():
         f'Human answers, {len(recs)} decided pairs; bootstrap unit: the burst, {a.draws} draws.',
         '',
     ]
+    rt = retest(sets)
+    if any(v['n'] for v in rt.values()):
+        md += [
+            '## Test-retest (repeat rows of mode gapval2)',
+            '',
+            '| set | repeated pairs | same | flipped | cannot-tell involved |',
+            '|---|---|---|---|---|',
+        ]
+        md += [f'| {n} | {v["n"]} | {v["same"]} | {v["flip"]} | {v["tie"]} |' for n, v in rt.items() if v['n']]
+        md += [
+            '',
+            'A flipped repeat: its answer is the one in force for the pair. A repeat answered cannot-tell leaves the pair out of the agreement count.',
+            '',
+        ]
     groups = [(n, [r for r in recs if r['set'] == n]) for n in sets] + [('all sets', recs)]
     for n, rs in groups:
         md += [f'## {n}', '', *stats(rs, a.draws, rng), '']
