@@ -2,6 +2,8 @@
 
 [Index](README.md) · code: `field/rawfeat_cpp.py` (C++), `field/rawfeat.py` (numpy reference, `posterior`), `field/rawgate.py` · version constant `GATE_V` = `g15`
 
+> **Older figures.** The tables and agreement numbers on this page are from the 2026-10-17 pilot (2382 pairs, `merged11z`, the old set split). The recomputed 2026-10-18 figures (2453 pairs, `merged12b`) are in the summary tables of [README.md](README.md) and on the pages of the other readings; this page was not yet redone.
+
 ## Current role: not in the score (`merged12`, 2026-10-18)
 
 RAW Detail is still computed and stored per frame, but `merged.RAW = ()`: neither `lum_r2post` nor `lum_z2_log10` has a weight in `merged12`. Dropping it removes the largest source of *unsure* frames (24.1 % to 8.3 % on the 697-frame validation set). The text below describes the measurement and its use in `merged11z`.

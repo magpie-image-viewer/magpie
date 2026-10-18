@@ -1,12 +1,12 @@
 # Tile Steepness (`fa_tile75`) and the No-Edge Rule
 
-[Index](README.md) · code: `field/diffraction.py` (`tile75`), `field/rawgate.py` (`box_features`, `level_withheld`), `field/merged.py` (`noedge_level`) · version constants `GATE_V` = `g15`, `MODEL_V` = `merged11z`
+[Index](README.md) · code: `field/diffraction.py` (`tile75`), `field/rawgate.py` (`box_features`), `field/merged.py` (`no_edge`, `cap_why`) · version constants `GATE_V` = `g15`, `MODEL_V` = `merged12b`
 
 *Tile Steepness* is a working name on this page for the second Box Edges input; [ALGORITHMS.md](../viewer/ALGORITHMS.md) lists it under Box Edges.
 
 ## What it measures
 
-The steepness of the sharpest edge tiles of the RAW Box: the 75th percentile (`es_q75`) of the edge steepness over the tiles that contain a measurable edge, corrected for the blur the aperture alone puts on the frame (Diffraction Correction, [diffraction-correction.md](diffraction-correction.md)). It answers "is there a really steep edge in this box", and it needs one. When the box has no tile with a measurable edge the value is missing, and the **No-Edge Rule** applies: the Fusion Score withholds the level *noedge*, or *overnoise* when the noise is also above the [Noise Ceiling](noise-ceiling.md), instead of scoring a frame it cannot measure.
+The steepness of the sharpest edge tiles of the RAW Box: the 75th percentile (`es_q75`) of the edge steepness over the tiles that contain a measurable edge, corrected for the blur the aperture alone puts on the frame (Diffraction Correction, [diffraction-correction.md](diffraction-correction.md)). It answers "is there a really steep edge in this box", and it needs one. When the box has no tile with a measurable edge the value is missing, and the **No-Edge Rule** applies: since `merged12` the frame is still ranked (the standardised median stands in for the tile) but its level is capped at *likely*, never withheld and never *noedge* (`field/merged.py:374-400`, `no_edge`, `cap_why`; see the [Noise Ceiling](noise-ceiling.md) page for the second cap). Before `merged12` the level *noedge* (or *overnoise*) was withheld.
 
 ## Inputs and code
 
@@ -14,57 +14,42 @@ The `rb_es_q75` and tile columns of the RAW Box from the C++ library, corrected 
 
 ## Where it enters the score
 
-The heaviest input of the Fusion Score: weight 1.3291, with a noise interaction of -0.6722 times `Ln`, after standardising (mean 0.2044, sd 0.0479). The interaction nearly cancels the weight at the top of the fitted noise range (at `Ln` 2.09 the weight is about -0.08), so at high noise the input stops mattering. When it is missing the rest of the model still runs (the median fills the value) but the level is withheld.
+An input of the [Fusion Score](fusion-score.md) (`merged12b`), standardised with mean 0.2044 and sd 0.0479 (`MAIN['z']`, `field/merged.py:208-217`). It enters three ways: the stage-A burst-centred terms `z_fa_tile75` (weight +0.8363) and `z_fa_tile75 x Ln` (+0.0546), and in stage B the burst median of `z_fa_tile75` directly (-0.2674) plus the `Ln x z_fa_tile75` term of the absolute part (`STAGE_A`, `STAGE_B`, `PHI`, `merged.py:220-256`). The total weight (`merged.weight_at('fa_tile75', ln)`, `merged.py:479-486`) is about **1.20 logit per unit of z at `Ln` -0.21, 1.16 at `Ln` 1.0 and 1.12 at `Ln` 2.09**: it no longer shrinks to zero at the top of the noise range (before `merged12` the interaction nearly cancelled it there). When the value is missing the rest of the model still runs (the median fills the value) and the level is capped at *likely* (`merged.py:374-380`).
 
 ## Strengths and weaknesses
 
-- **Very good on outlines.** 94.6 % on `outline-sky`, 92.2 % on C-full, 85.6 % below ISO 1600; its paired difference to the Fusion Score on C-full is +12.5.
-- **Silent at high noise.** On the high-ISO set H it is missing on about 70 % of frames (no edge tile), so only 326 of the 1108 pairs have it; the No-Edge Rule is what keeps those frames from being scored.
-- **Fails on soft content.** 60.3 % on `flat-lowcontrast`, 75.0 % on `busy-depth`, 82.5 % on `texture`.
-- **Weaker on field bursts** (70.0 % on R, against 74.8 % for the Fusion Score) and at 6400 and above (66.8 %).
+- **Very good on card stacks.** 90.4 % on C and 88.6 % on P (35 scored pairs), 79.0 % below ISO 1600 and 78.3 % from 1600 to 5000; 2.8 points under the Fusion Score on C (paired -2.8 [-5.5, +0.0]).
+- **Silent at high noise.** On the high-ISO set H only 326 of the 1108 pairs have the reading (69.0 %), and 806 of the 1600 pairs at ISO 6400 and above (66.5 %); the cap at *likely* is what keeps the frames without it from a top level.
+- **Weaker on field bursts**: 66.7 % on R (851 scored pairs) against 70.0 % for the Fusion Score on all of R's pairs, 67.7 % on V2 (62 pairs, wide interval).
+- **Over all sets 72.5 %** on the 1607 pairs where it exists.
 - **Needs a clean edge in the box.** A box on fur, feathers or foliage often has none. That is a limit of the rule, not of the tile measurement.
 
 ## By set
 
-| Set | Pairs / clusters | `fa_tile75` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
+| Set | Pairs / bursts | fa_tile75 agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
 |---|---|---|---|---|
-| H | 326 / 6 | 69.0 [61.8, 77.4] | 69.0 [66.7, 72.4] | -2.5 [-10.2, +7.1] |
-| C-full | 128 / 6 | 92.2 [88.4, 95.5] | 79.7 [73.1, 83.9] | +12.5 [+6.0, +20.0] |
-| C-range | 99 / 9 | 98.0 [94.8, 100.0] | 98.0 [94.8, 100.0] | +0.0 [+0.0, +0.0] |
-| C-sharp | 96 / 9 | 80.2 [74.3, 88.2] | 85.4 [78.0, 93.3] | -5.2 [-9.2, +1.3] |
-| P-range (few) | 13 / 5 | 84.6 [69.2, 100.0] | 95.8 [83.3, 100.0] | -15.4 [-30.8, +0.0] |
-| P-sharp (few) | 20 / 7 | 90.0 [76.5, 100.0] | 90.5 [81.0, 100.0] | +0.0 [-14.3, +14.3] |
-| R | 902 / 42 | 70.0 [65.0, 75.1] | 74.8 [70.4, 79.4] | -4.9 [-9.0, -0.6] |
-| C+P held out | 359 / 16 | 90.3 [86.4, 93.4] | 87.6 [82.9, 93.8] | +2.8 [-3.9, +9.5] |
-| all sets | 1587 / 64 | 74.4 [69.6, 78.9] | 74.1 [71.1, 78.2] | -2.6 [-6.6, +1.1] |
+| H | 1108 / 21 | 69.0 [63.0, 76.4] (n 326) | 93.2 [91.7, 94.7] (n 1108) | -22.4 [-27.0, -15.8] |
+| C | 323 / 38 | 90.4 [87.0, 93.3] (n 323) | 93.2 [90.3, 95.9] (n 323) | -2.8 [-5.5, +0.0] |
+| P | 47 / 9 | 88.6 [79.4, 96.8] (n 35) | 97.9 [93.9, 100.0] (n 47) | -8.6 [-20.0, +3.2] |
+| V1 | 10 / 2 | 70.0 [60.0, 80.0] (n 10) | 70.0 [60.0, 80.0] (n 10) | +0.0 [+0.0, +0.0] |
+| V2 | 62 / 18 | 67.7 [57.4, 78.7] (n 62) | 64.5 [51.7, 77.9] (n 62) | +3.2 [-5.1, +11.8] |
+| R | 903 / 44 | 66.7 [61.3, 72.2] (n 851) | 70.0 [64.9, 75.6] (n 903) | -4.9 [-8.9, -0.9] |
+| all sets | 2453 / 132 | 72.5 [68.6, 76.5] (n 1607) | 83.9 [80.1, 87.1] (n 2453) | -7.8 [-10.9, -4.5] |
 
 ## By ISO band
 
-| ISO band | Pairs / clusters | `fa_tile75` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
+| ISO band | Pairs / bursts | fa_tile75 agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
 |---|---|---|---|---|
-| <1600 | 257 / 16 | 85.6 [80.8, 90.5] | 87.8 [82.7, 93.0] | -2.3 [-4.8, +0.0] |
-| 1600-5000 | 559 / 31 | 79.6 [73.1, 85.7] | 80.1 [74.6, 85.3] | -0.4 [-5.3, +4.6] |
-| >=6400 | 771 / 27 | 66.8 [60.6, 73.0] | 69.6 [67.2, 72.7] | -4.4 [-10.6, +1.4] |
-| >=6400 without H | 445 / 21 | 65.2 [56.9, 74.3] | 71.1 [64.8, 77.0] | -5.8 [-13.6, +2.1] |
+| <1600 | 301 / 41 | 79.0 [72.9, 85.2] (n 267) | 78.7 [69.6, 87.0] (n 301) | -3.0 [-5.9, -0.4] |
+| 1600-5000 | 552 / 40 | 78.3 [71.3, 85.7] (n 534) | 79.5 [72.4, 86.9] (n 552) | -2.1 [-6.8, +2.3] |
+| >=6400 | 1600 / 51 | 66.5 [61.6, 71.4] (n 806) | 86.4 [82.0, 89.8] (n 1600) | -13.2 [-17.9, -8.1] |
 
-## By content type (agent tags)
-
-| Content tag (agent tag) | Pairs / clusters | `fa_tile75` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
-|---|---|---|---|---|
-| lines | 144 / 15 | 71.5 [62.7, 89.6] | 79.5 [76.1, 86.0] | -8.3 [-15.7, +6.2] |
-| outline-sky | 112 / 6 | 94.6 [92.0, 96.7] | 80.4 [72.6, 86.2] | +14.3 [+9.4, +20.8] |
-| texture | 97 / 12 | 82.5 [75.4, 87.0] | 68.3 [63.3, 74.3] | +4.1 [-5.4, +12.0] |
-| flat-lowcontrast | 63 / 3 | 60.3 [52.8, 81.8] | 68.4 [66.2, 70.4] | +0.0 [-16.7, +54.5] |
-| bird-twigs | 135 / 19 | 85.9 [80.7, 90.5] | 87.4 [81.6, 92.9] | -1.5 [-7.1, +2.9] |
-| busy-depth | 100 / 4 | 75.0 [69.2, 86.7] | 66.8 [59.8, 74.9] | -1.0 [-15.4, +23.3] |
-| feathers (few) | 12 / 2 | 91.7 [83.3, 100.0] | 100.0 [100.0, 100.0] | -8.3 [-16.7, +0.0] |
-| field-animal | 902 / 42 | 70.0 [65.0, 75.1] | 74.8 [70.4, 79.4] | -4.9 [-9.0, -0.6] |
-| field-bird (few) | 22 / 5 | 90.9 [84.0, 100.0] | 100.0 [100.0, 100.0] | -9.1 [-16.0, +0.0] |
+Recomputed 2026-10-18 from the owner picks (protocol in [README.md](README.md)). The Fusion Score column is in-sample on H, C, P and R. Content-type tables were removed: the tags were agent tags and cannot be recomputed from the picks.
 
 ## Evidence
 
-Owner pair picks, scored only where `fa_tile75` exists; the pair counts above are smaller than the sets because of the missing edge tiles. Protocol: [README.md](README.md). Tags are agent tags. The share of H frames without an edge tile (about 70 %) is from the refit design note.
+Owner pair picks, scored only where `fa_tile75` exists; the pair counts above are smaller than the sets because of the missing edge tiles. Protocol: [README.md](README.md). The share of H frames without an edge tile (326 of 1108 pairs have the reading, n in the table) is counted from the table.
 
 ## Open questions and history
 
-Open: whether a frame the rule withholds could be rescued by a texture reading. Two variants that fill the missing edge were tried in the overnoise spike and gave false-sharp rates of about 16 to 28 % above the Noise Ceiling (agent physical labels, not pairs; see [noise-ceiling.md](noise-ceiling.md)). The refit pilot gives `fa_tile75` the largest positive weight among the five inputs once the burst terms are in (+0.76 standardised). Sources: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md), [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
+Open: whether a frame the cap holds at *likely* could be rescued by a texture reading. Two variants that fill the missing edge were tried in the overnoise spike (at `merged11u`) and gave false-sharp rates of about 16 to 28 % above the old Noise Ceiling (agent physical labels, not pairs; see [noise-ceiling.md](noise-ceiling.md)). Sources: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md), [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
