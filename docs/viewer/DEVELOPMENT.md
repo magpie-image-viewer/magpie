@@ -69,6 +69,8 @@ A frame column travels through up to five places. Take them in order:
 
 ### A test server
 
+With `--state-dir` set, the viewer never reads the default `field/_viewer/cache.json` as a seed (other `field/*/cache.json` shoot caches still load); `MAGPIE_DEBUG_SEEDS=1` prints the seed files to stderr. Always pass a scratch `--state-dir` and `--ratings`.
+
 Run from a git worktree, so that the test server writes its own `field/_viewer/` and not the live one:
 
 ```sh

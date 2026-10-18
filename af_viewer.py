@@ -123,7 +123,8 @@ OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element 
 BOOT = '%x' % int(time.time() * 1000)
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
-CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
+CACHE_DIR_DEFAULT = os.path.join(HERE, 'field', '_viewer')  # the owner's state folder; a test viewer never reads it
+CACHE_DIR = CACHE_DIR_DEFAULT
 CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
 STATIC = os.path.join(HERE, 'viewer')
 DESC_KEYS = ('gdesc', 'bdesc')
@@ -2053,6 +2054,8 @@ class Store:
         """-> (compacted rows, the viewer's own full rows, number of seed files, name index of all current rows)
         of the cached rows under roots; the index also holds the rows of other folders (cachematch)"""
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
+        if CACHE_DIR != CACHE_DIR_DEFAULT:  # --state-dir given: the owner's field/_viewer is private, never a seed
+            seeds = [s for s in seeds if os.path.dirname(os.path.abspath(s)) != CACHE_DIR_DEFAULT]
         if CACHE_PATH not in seeds and os.path.isfile(CACHE_PATH):
             seeds.insert(0, CACHE_PATH)  # --state-dir outside field/: the viewer's own rows first
         pre = tuple(f'{af_field.CACHE_V}:{root}' for root in roots)
@@ -2071,6 +2074,8 @@ class Store:
                         own[k] = r
                 if k.startswith(cur) and isinstance(r, dict):
                     index.add(k, r)
+        if os.environ.get('MAGPIE_DEBUG_SEEDS'):
+            print('seeds: ' + ' '.join(seeds), file=sys.stderr)
         return cache, own, len(seeds), index
 
     def add_root(self, path):
