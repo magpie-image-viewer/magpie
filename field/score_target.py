@@ -192,7 +192,9 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
     kb, kbest, kcnt = {}, {}, {}
     for k in LEVEL_KEYS:
         pk = pd.to_numeric(fr['p_' + k], errors='coerce')
-        qk = pk.where(pk.notna(), rp) if k == 'box.yolo' else pk  # the AF-box key ranks on the RAW model too
+        qk = (
+            rp.where(rp.notna(), pk) if k == 'box.yolo' else pk
+        )  # the AF-box key ranks on the RAW model's old p (mg_rank) too
         bk = pd.Series(np.where(lost, 'lost', fr['b_' + k].fillna('nodata').astype(str)), index=fr.index)
         okk = (~lost) & qk.notna().to_numpy()
         rk = pd.Series(np.nan, index=fr.index)

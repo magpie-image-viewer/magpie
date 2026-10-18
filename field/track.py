@@ -2066,14 +2066,16 @@ def measure(path, jpg, row, box, row_out=None):
     if tg:  # no detail in the target (or too noisy to tell): no score, as score_frames leaves a frame
         from field import emptytarget
 
-        out.update(p=None, level='unsure', model=None, why=emptytarget.WHY[tg], logit=None)
+        out.update(p=None, p_blur3=None, level='unsure', model=None, why=emptytarget.WHY[tg], logit=None)
     elif num(lp) is None:
-        out.update(p=None, level='unsure', model=None, why=why)  # errored: the library gave the box no features
+        out.update(
+            p=None, p_blur3=None, level='unsure', model=None, why=why
+        )  # errored: the library gave the box no features
     else:
         ex = merged.explain(
             feats
         )  # the box alone: a burst of one (C = 0); no edge tile or high noise only cap the level
-        out.update(p=ex['p'], level=ex['level'], model=ex['model'], logit=num(ex['logit']))
+        out.update(p=ex['p'], p_blur3=ex['p_blur3'], level=ex['level'], model=ex['model'], logit=num(ex['logit']))
         if ex['model'] == 'J5':
             out['why'] = merged.why_j5(feats, rawf, why)
         elif why or ex['capped']:

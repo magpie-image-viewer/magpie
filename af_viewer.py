@@ -257,6 +257,8 @@ FRAME_COLS = [
     'WhiteBalance',
     'Quality',
     'mg_p',
+    'mg_rank',
+    'mg_p_blur3',
     'mg_model',
     'mg_why',
     'mg_uhat',
@@ -4058,7 +4060,9 @@ def zone_merged(d, ov):
     fin = lambda v: isinstance(v, (int, float)) and math.isfinite(v)
     sc = {n: fmap[n].get('mg_p') for n in on}
     ok = [n for n in on if fin(sc[n])]
-    key = lambda n: sc[n] - (fmap[n].get('level') == 'wrongpart')
+    # the order is the old p's (mg_rank): mg_p, the chance of the Sharp level, is clipped by the cap and saturates, so it ties
+    rk = lambda n: fmap[n].get('mg_rank') if fin(fmap[n].get('mg_rank')) else sc[n]
+    key = lambda n: rk(n) - (fmap[n].get('level') == 'wrongpart')
     order = sorted(ok, key=key, reverse=True)
     rank = {n: i + 1 for i, n in enumerate(order)}
     nreg = sum(1 for n in on if fmap[n].get('rgd_ok') == 1 and fin(fmap[n].get('gd_z')))
@@ -5424,7 +5428,7 @@ class H(BaseHTTPRequestHandler):
             if c is None:
                 bx = parse_box(r.get('af_boxes'))
                 c = ((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2) if bx else None
-            p = r.get('mg_p_base', r.get('mg_p'))
+            p = r.get('mg_rank_base', r.get('mg_rank'))  # the reference is the best by the old p (the ranking's input)
             p = float(p) if p is not None and math.isfinite(float(p)) else math.nan
             specs.append((os.path.join(d, n), (float(a or 0), float(bb or 0)), c, p, ok_ab))
             kept.append(n)
@@ -7553,7 +7557,8 @@ class H(BaseHTTPRequestHandler):
         lim = SCALE.settings()['limits']
         short = lambda m: dict(
             model=m['model'],
-            p=m['p'],
+            p=m['p_blur3'],  # P(D < 3 px), the sigmoid of the logit: the page's own port of the model reproduces it
+            p_lvl=m['p'],
             logit=m['logit'],
             intercept=m['intercept'],
             terms=m['terms'],

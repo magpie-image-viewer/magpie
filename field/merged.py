@@ -132,7 +132,10 @@ Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 
 calibration that decided it per camera setting is retired.
 
 Levels. Since merged12 LEVELS are four (sharp, likely, soft, verysoft), set by level_index() from the burst-relative margins and the absolute caps of
-LEVEL_SETS, not by p cuts; unsure is only an errored frame. What follows is the history of the p cuts up to merged11z (sharp >= 0.82, likely >= 0.45,
+LEVEL_SETS, not by p cuts; unsure is only an errored frame. Since merged12p the p of a frame with a u_hat is p_level(): the chance that the
+frame is at the Sharp level, the logistic of K_SLOPE times the smaller of the two margins that level_index tests against its first
+threshold (d1 - du, log2 hypot(L1, airy) - u_hat), clipped to just under 0.5 for a capped frame; p > 0.5 exactly when the level is sharp. The
+former p = P(D < 3 px) is kept as p_blur3 (the logit and the ranking stay on it). What follows is the history of the p cuts up to merged11z (sharp >= 0.82, likely >= 0.45,
 else unsure; the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft). The cuts were
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
 by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
@@ -189,7 +192,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged12n'  # merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged12p'  # merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -488,6 +491,21 @@ def level_index(uhat, airy, capped, level_set=None):
     return np.where(np.asarray(capped, bool), np.maximum(np.maximum(rel, ab), 1), np.maximum(rel, ab))
 
 
+def p_level(uhat, airy, capped, level_set=None):
+    """the chance that each frame of one burst is at the Sharp level, as the same rule that sets the level (level_index) puts it:
+    sigmoid(K_SLOPE x the smaller of d1 - du, the room under the first relative threshold, and log2 hypot(L1, airy) - u_hat, the room
+    under the first absolute cap), with d1, L1 of the active level set and du = u_hat over the burst's best. It is above 0.5 exactly
+    when the frame's relative and absolute rules both pass Sharp. A capped frame (no edge tile, noise above SN_MAX) has its level at
+    most likely, so its p stays under 0.5 (the largest float below it). uhat, airy: (n,) arrays; capped: (n,) bool; level_set: 'A' or
+    'B', else LEVEL_SET. Returns an (n,) array in [0, 1]"""
+    s = LEVEL_SETS[level_set or LEVEL_SET]
+    uhat, airy = np.asarray(uhat, float), np.asarray(airy, float)
+    du = uhat - uhat.min()
+    room = np.minimum(s['d'][0] - du, np.log2(np.hypot(s['caps'][0], airy)) - uhat)
+    p = 1.0 / (1.0 + np.exp(-np.clip(K_SLOPE * room, -700, 700)))
+    return np.where(np.asarray(capped, bool), np.minimum(p, np.nextafter(0.5, 0.0)), p)
+
+
 def weight_at(name, ln):
     """the shipped total linear weight of the input `name` (a GROUP key: fa_p, fa_tile75, x_E, les, xrel, bl) at noise level ln, in
     logit units per unit of its standardised value: its own absolute stage-B weight plus its share of the burst-centred term (the
@@ -514,7 +532,8 @@ def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), gd_z (Green
     Detail), bl_rel (Burst Octaves) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
-    NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p, logit, bias (the logit without the
+    NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the chance of the Sharp level, p_level: above 0.5
+    exactly when the level is sharp; for J5 its own p), p_blur3 (P(D < 3 px), sigmoid of logit, the burst ranking's input; equals p for J5), logit (of p_blur3), bias (the logit without the
     box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
     xrel / bl / les), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
     logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
@@ -552,10 +571,11 @@ def burst_explain(feats, uw=None):
     les0 = np.full(len(mi), med[PHI.index('les')])  # the burst median of les (0 when no frame has an es reading)
     uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Zb * zf) @ wz + wles * lf * les0
     logit = K_SLOPE * (math.log2(P_PX) - uhat) + ec
-    p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))
+    p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))  # P(D < P_PX): p_blur3, the ranking and the logit's p
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
     capped = np.array([bool(cap_why(f)) for f in mf])
     lv = level_index(uhat, airy, capped)
+    pl = p_level(uhat, airy, capped)
     du = uhat - uhat.min()
     for k, i in enumerate(mi):
         f = feats[i]
@@ -613,7 +633,8 @@ def burst_explain(feats, uw=None):
             )
         out[i] = dict(
             model='main',
-            p=float(p[k]),
+            p=float(pl[k]),
+            p_blur3=float(p[k]),
             logit=float(logit[k]),
             bias=float(bias),
             intercept=float(intercept),
@@ -657,6 +678,7 @@ def _j5(features):
     return dict(
         model='J5',
         p=p,
+        p_blur3=p,
         logit=s,
         bias=J5['bias'],
         intercept=J5['bias'],
@@ -679,12 +701,12 @@ def explain(features, uw=None):
 
 
 def logit(features, uw=None):
-    """decision value of score(): K (log2 3 - u_hat) of the frame alone (explain), the J5 logit without a RAW noise"""
+    """decision value of p_blur3: K (log2 3 - u_hat) of the frame alone (explain), the J5 logit without a RAW noise"""
     return explain(features, uw)['logit']
 
 
 def score(features, uw=None):
-    """P(sharp) = P(D < 3 sensor px) in [0, 1] of a frame alone (explain): features as burst_explain; uw the user's balance per noise band or None"""
+    """the chance of the Sharp level in [0, 1] of a frame alone (explain, p of burst_explain; a burst of one has du = 0): features as burst_explain; uw the user's balance per noise band or None"""
     return explain(features, uw)['p']
 
 

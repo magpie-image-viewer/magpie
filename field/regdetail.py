@@ -462,7 +462,9 @@ def pass_jobs(fr, cache, sigs):
     )  # an Empty Target frame is neither reference nor member
     bursts = rawgate.burst_keys(fr)
     path = fr['path'].to_numpy()
-    p = fr['mg_p'].to_numpy(float)
+    p = fr['mg_rank'].to_numpy(
+        float
+    )  # the old p (P(D < 3 px)): mg_p, the chance of the Sharp level, saturates and ties
     nan = np.full(len(fr), np.nan)  # a folder with no single-box frame has no raw_bg column (add_to_row never ran)
     a = fr['raw_a_used'].to_numpy(float) if 'raw_a_used' in fr else nan
     b = fr['raw_bg'].to_numpy(float) if 'raw_bg' in fr else nan
