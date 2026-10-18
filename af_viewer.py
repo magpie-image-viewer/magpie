@@ -6809,7 +6809,10 @@ class H(BaseHTTPRequestHandler):
         'rule', 'map'), weight (the effective weight at the frame's noise with the user's fusion weights; None for rules and maps),
         weight_why, contrib (logit units), value, value_txt, z, state ('ok', 'off', 'fired', 'pass'), why, area ({kind: 'rect', x,
         y, w, h} in image px of the embedded JPEG, unrotated, the frame of af_boxes and of the /api/libview region; or None) and
-        layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. With a
+        layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. The term
+        rows also carry reach [low, high] (the 1st and 99th percentile of their contrib over the reference corpus) and the reply
+        reach_max (the half-width of the page's shared bar scale, logit); both are None / absent when librows.REACH was computed for
+        another model, and blind=1 withholds the row reach (reach_max stays). With a
         selected subject (mode=subject|afsub) the reply's mode is 'subject' and basis and header say which box it scores: 'fusion' (the
         Subject Fusion zone: the score rows, rules, p and level are the zone's, as the overlay's Subject Fusion p; the burst terms and
         the display-map numbers read the AF box and are off, the maps' areas are the subject's box), 'subject_score' (the zone has no
