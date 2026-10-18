@@ -15,7 +15,7 @@ Pairs columns; an undo takes the last answer back and shows that pair again; rep
 gap_results counts agreement per burst and by gap band; the end-of-burst review (Manager.review, review_done): the
 frames in Band Ladder order with ranks, the review row for ok / skip / flag (order in column a, marked frames in column
 b), no judgement counted for it, the extra pairs for the marked frames asked after the cap (neighbours at rank -1 and
-+1, settled pairs skipped), the replay restoring the review; a set's gap key (top 4: 1v4, 2v4, 3v4 after the first pairs, cap 9; mode gapval: 2 range and 4 decision pairs, gd_ columns). Exit status 1 on a failure.
++1, settled pairs skipped), the replay restoring the review; a set's gap key (top 4: 1v4, 2v4, 3v4 after the first pairs, cap 9; mode gapval: 2 range and 4 decision pairs, gd_ columns); a re-judge item ("ask": the listed pairs once each, no score, mode rejudge, the review after them). Exit status 1 on a failure.
 """
 
 import os
@@ -464,6 +464,78 @@ def skip_checks(m, d, logits):
     check(sum(t.usable(i) for i in range(12)) == 2 and 'error' in r, 'skip: at least two frames stay')
 
 
+def ask_checks(m, d):
+    """a re-judge burst (an item with "ask"): no score is needed, the listed pairs are asked once each in the listed order with
+    the sides drawn at random, the rows carry mode and note 'rejudge' and blank score columns, the cap is the pair count, the
+    review follows, Gap Pairs cannot be turned off, an undo asks the pair again, the replay restores the answers, and
+    gap_results leaves the rows out"""
+    ask = [(3, 5), (7, 2), (0, 11), (5, 7)]
+    b = make(m, 'rj', [None] * 12)
+    b.scores, b.score_state = None, 'none'
+    b.ask = list(ask)
+    b.gap_on, b.gap_mode, b.gap_cap = True, pairs.GAP_ASK, len(ask)
+    m._fill(b)
+    check(b.gap_ready() and b.gap_view()['ask'] and b.pending is not None, 'ask: ready with no score, a pair is queued')
+    check('error' in m.set_gap(b.sid, False) and b.gap_on, 'ask: Gap Pairs cannot be turned off')
+    seen, sides = [], []
+    while b.pending is not None:
+        p = b.pending
+        seen.append((p['i'], p['j']))
+        check(p['gap']['la'] is None and p['gap']['role'] == pairs.GAP_ASK, 'ask: no score on the pair, role rejudge')
+        sides.append(p['i'] < p['j'])
+        r = m.pick(b.sid, p['token'], 'L' if len(seen) % 3 else 'T')
+        assert 'error' not in r, r
+    check(
+        [(min(i, j), max(i, j)) for i, j in seen] == [(min(i, j), max(i, j)) for i, j in ask],
+        f'ask: exactly the listed pairs, once each, in the listed order {seen}',
+    )
+    check(b.gap_stop() == 'cap' and b.gap_asked() == len(ask), 'ask: stops at the pair count')
+    rows = [x for x in m._read() if x['burst'] == 'rj']
+    check(
+        len(rows) == len(ask) and all(x['mode'] == 'rejudge' and x['note'] == 'rejudge' for x in rows),
+        'ask: rows carry mode rejudge and note rejudge',
+    )
+    check(
+        all(not x[c] for x in rows for c in ('bl_a', 'bl_b', 'bl_gap', 'bl_choice', 'bl_agree', 'fu_a', 'fu_b')),
+        'ask: the score columns are blank',
+    )
+    check(m._can_review(b), 'ask: the review opens after the last pair')
+    rv = m.review(b.sid)
+    check('error' not in rv and rv['n'] == 12, 'ask: the review lists the frames')
+    check(
+        all(x['label'] != 'RJ' for x in m.gap_results({'rj': 'RJ'})['bursts']),
+        'ask: gap_results leaves rejudge rows out',
+    )
+    # an undo asks the same pair again
+    last = seen[-1]
+    r = m.undo(b.sid)
+    check(
+        'error' not in r and b.pending is not None and {b.pending['i'], b.pending['j']} == set(last),
+        'ask: undo asks that pair again',
+    )
+    m.pick(b.sid, b.pending['token'], 'R')
+    check(len(b.comps) == len(ask) and b.pending is None, 'ask: answered again, nothing more is asked')
+    # the replay restores the answers
+    m2 = pairs.Manager(d)
+    c = pairs.Burst('rj', 'rj', list(b.names))
+    c.ok, c.reg, c.items, c.crop, c.part = list(b.ok), list(b.reg), list(b.items), b.crop, b.part
+    c.ask = list(ask)
+    c.gap_on, c.gap_mode, c.gap_cap = True, pairs.GAP_ASK, len(ask)
+    m2._replay(c)
+    check(
+        len(c.comps) == len(ask) and c.gap_asked() == len(ask) and c.gap_stop() == 'cap',
+        'ask: replay restores the answers',
+    )
+    # a skipped frame drops its pairs
+    t = make(m, 'rj2', [None] * 12)
+    t.scores, t.score_state, t.ask = None, 'none', list(ask)
+    t.gap_on, t.gap_mode, t.gap_cap = True, pairs.GAP_ASK, len(ask)
+    t.gone = {7}
+    check([p for p in t.ask if t.gap_next()[:2] == p][:1] == [(3, 5)], 'ask: first pair is the first listed')
+    t.pair_n[(3, 5)] = 1
+    check(t.gap_next()[:2] == (0, 11), 'ask: a pair with a skipped frame is not asked')
+
+
 def main():
     rng = np.random.default_rng(3)
     logits = list(rng.permutation(np.linspace(-6, 6, 12)))
@@ -618,6 +690,7 @@ def main():
         review_basis_checks(m, d, logits)
         top4_val_checks(m, logits)
         skip_checks(m, d, logits)
+        ask_checks(m, d)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
     return 1 if FAIL else 0
 

@@ -196,6 +196,7 @@ PICK_COLS = (
 GAP_MODE = 'gapbl'  # the mode column of a pick chosen by the Band Ladder gap of the two frames (Gap Pairs)
 GAP_VAL = 'gapval'  # the mode column of a pick of a validation set: the pair is chosen from the order of three scorers (Fusion Score on the crop, Band Ladder, Green Detail) by the mean of their ranks, so no scorer orders the pairs (Burst.gap_next_val)
 GAP_MODES = (GAP_MODE, GAP_VAL)  # the modes Gap Pairs writes and replays
+GAP_ASK = 'rejudge'  # the mode column (and the note column) of a pick of a re-judge set: the pairs the set item lists ("ask") are asked once each, nothing orders or scores them (Burst.ask); the row's score columns are blank
 GAP_TOP = 3  # frames of the sharp end whose pairs are asked (the best three by the ordering score); a set file's "gap": {"top": N} changes it (gap_config)
 GAP_RANGE_VAL = 2  # range pairs of a validation burst (best against worst, best against the median by the mean rank)
 GAP_DEC_TOP = 3  # a validation burst's decision pairs are drawn from the union of each scorer's best this many frames
@@ -210,7 +211,8 @@ GAP_ROLES = (
     'sharp',
     'review',
     'decision',
-)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames; 'decision' for the pairs of a validation burst drawn from the scorers' top frames)
+    GAP_ASK,
+)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames; 'decision' for the pairs of a validation burst drawn from the scorers' top frames; 'rejudge' for a pair a re-judge set lists)
 SHARP_PAIRS = (
     (0, 1),
     (1, 2),
@@ -739,6 +741,8 @@ class Burst:
             GAP_TOP,
             GAP_CAP,
         )  # the set's Gap Pairs settings (gap_config)
+        self.ask = None  # a re-judge burst: the pairs (i, j) asked, in the order the set lists them (open(ask=)); None for any other burst
+        self.pin = None  # a re-judge burst's pinned crop: dict(crop 'x,y,size', part, reused) (open(pin=)); reused: the crop the burst got is the pinned one
         self.gaplog = []  # per Gap Pairs judgement still in force: (index into comps, dict(i, j, pick, gap, choice, agree))
         self.rev_rows = 0  # review rows in force (after the last rerate)
         self.rev_extra = None  # the pairs still to ask next to the frames marked out of place in the review ((i, j) list), None outside that phase
@@ -817,7 +821,9 @@ class Burst:
     def gap_ready(self):
         """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Band Ladder score (a validation
         burst: at least 3 frames have two of its three scorers' readings), and no judgement but Gap Pairs' is in force (a burst
-        rated the classic way goes on that way)"""
+        rated the classic way goes on that way). A re-judge burst (ask) needs no score: it is always ready"""
+        if self.ask:
+            return True
         if self.score_state != 'ready' or len(self.live_comps()) != len(self.live_gaplog()):
             return False
         if self.gap_mode == GAP_VAL:
@@ -940,7 +946,13 @@ class Burst:
         largest gap when it is settled. The rest are the sharp-end pairs, which decide the keeper, taken from gap_sharp (rank
         pairs, rank 1 the sharpest; the pairs among the best gap_top frames). A pair is skipped when it has a judgement or the
         judgements imply it (gap_known); with the list used up, the pair of the largest gap left is asked (not in a set with its
-        own top)"""
+        own top). A re-judge burst (ask) takes the first pair of its list with no judgement whose frames are both in use, in the
+        listed order, with no score, role GAP_ASK; answers do not settle a listed pair (no transitivity)"""
+        if self.ask:
+            for i, j in self.ask:
+                if self.usable(i) and self.usable(j) and not self.pair_n.get((min(i, j), max(i, j)), 0):
+                    return i, j, None, GAP_ASK
+            return None
         if self.gap_mode == GAP_VAL:
             return self.gap_next_val()
         lg = self.gap_scores()
@@ -1095,6 +1107,7 @@ class Burst:
             n=n,
             cap=self.gap_cap,
             rated=len(self.live_comps()) > len(self.live_gaplog()),
+            ask=bool(self.ask),
         )
         if not (
             self.gap_on and self.pending is not None
@@ -1417,7 +1430,7 @@ def part_centre(cands, kind, crop):
     return None, None
 
 
-def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=False, _alt=False):
+def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=False, _alt=False, pin_part=None):
     """fill the Burst b: part, window decode, noise model, registration, machine reading and anchors. ref: index of the
     reference frame (the burst's best, whose blurred crops are the anchors); part_fn(path) -> dict(head, eye, zone, af) of
     (x0, y0, x1, y1) boxes in the RAW crop's JPEG px or None (af_viewer.pair_cands; it raises when the networks are
@@ -1433,7 +1446,9 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=F
     anyway on its first window, b.gate_how = 'forced' (the gate readings are still recorded). keep_ref: the base is the
     reference itself, not the frame with the smallest machine reading (for a caller that chose the reference as the sharpest
     frame by an independent reading: the Registered Spectral Ratio of a frame far blurrier than the reference can fit as
-    negative, and that frame would be taken for a sharper base).
+    negative, and that frame would be taken for a sharper base). pin_part: with a window, the part the burst records
+    instead of 'scene' (a re-judge burst pins the crop its first judgement used: the window is that crop's centre, and the
+    part is the one that crop was centred on, so replayed rows and the registration search treat it as that part).
     A reference frame the content gate refuses is replaced (not with window or keep_ref): the other frames follow in order of
     their distance from it, each read by the same gate, and the first that passes becomes the reference (b.ref). The set's
     reference is the frame of the most preview detail, and in a focus pull that can be the frame whose foreground is sharp
@@ -1514,6 +1529,8 @@ def prepare(b, ref, part_fn, progress=None, window=None, force=False, keep_ref=F
             + f'; {GATE_BINS} bins or {GATE_T:g} sd needed)'
         )
     b.part, cx, cy, x0, y0, win_r, pl_r, g1_r = got
+    if window and pin_part:
+        b.part = pin_part
     offs_w = rawfeat_cpp.plane_offsets(ph, (x0, y0))
     bx, by = x0 + PAD_R - PAD, y0 + PAD_R - PAD  # the block (crop + demosaic margin) in the reference window
     offs_b = [tuple(int(v) for v in o) for o in rawfeat_cpp.plane_offsets(ph, (bx, by))]
@@ -1990,28 +2007,54 @@ class Manager:
         return self.by_sid.get(sid)
 
     # -- bursts ------------------------------------------------------------------------------------------------------
-    def open(self, key, label, paths, ref, part_fn, gap=None):
+    def open(self, key, label, paths, ref, part_fn, gap=None, ask=None, pin=None):
         """start (or return) the preparation of a burst in the background; the picks of the file are replayed. gap: the
-        pair set's Gap Pairs settings (gap_config: mode, top, cap), the defaults when None. Returns the Burst; its sid is the id
-        the page uses from then on"""
+        pair set's Gap Pairs settings (gap_config: mode, top, cap), the defaults when None. ask: a re-judge item's pairs, a list
+        of (frame name, frame name) of the burst: the burst opens with all its frames, then asks exactly those pairs once each, in
+        that order, the sides drawn at random, scores hidden and none computed (Gap Pairs on from the start, mode GAP_ASK, the
+        cap the number of pairs); a name the burst does not have raises ValueError. pin: dict(crop 'x,y,size', part) the crop and the
+        part of the owner's first judgement (the crop column and the part column of its picks row): the crop is cut again at
+        that place (prepare window = the crop's centre, keep_ref when the part is 'scene', as the local exporter did), b.pin
+        records whether the burst got that very crop. Returns the Burst; its sid is the id the page uses from then on"""
+        win = None
+        if pin:
+            x, y, size = (int(v) for v in str(pin['crop']).split(','))
+            win = (x + size / 2, y + size / 2)
         with self.lock:
             b = self.bursts.get(key)
             if b is not None and b.state != 'failed':
                 return b
             b = Burst(key, label, paths)
             b.gap_mode, b.gap_top, b.gap_cap = (gap_config(gap)[k] for k in ('mode', 'top', 'cap'))
+            if ask:
+                idx = {nm: k for k, nm in enumerate(b.names)}
+                b.ask = [(idx[x], idx[y]) for x, y in ask if x != y]  # KeyError: a name the burst does not have
+                b.gap_on, b.gap_mode, b.gap_cap = True, GAP_ASK, len(b.ask)
             self.bursts[key] = b
             self.by_sid[b.sid] = b
 
         def work():
             try:
-                prepare(b, ref, part_fn, lambda s: setattr(b, 'progress', s))
+                if pin:
+                    prepare(
+                        b,
+                        ref,
+                        part_fn,
+                        lambda s: setattr(b, 'progress', s),
+                        window=win,
+                        keep_ref=pin.get('part') == 'scene',
+                        pin_part=pin.get('part') or None,
+                    )
+                    b.pin = dict(crop=str(pin['crop']), part=pin.get('part', ''), reused=b.crop == str(pin['crop']))
+                else:
+                    prepare(b, ref, part_fn, lambda s: setattr(b, 'progress', s))
                 self._lift_gate_mark(key, b)
                 self._replay(b)
                 b.state = 'ready'
                 with b.lock:
                     self._fill(b)
-                self._score(b)
+                if not b.ask:  # a re-judge burst is never scored: no model orders or shows its pairs
+                    self._score(b)
             except NotRatable as e:  # the content gate: nothing to judge in this burst
                 b.state, b.why = 'failed', f'Not ratable: {e}'
                 if not self.unratable(key):
@@ -2153,8 +2196,8 @@ class Manager:
     def _gap_of(r):
         """the Gap Pairs record of a picks row (mode GAP_MODE or GAP_VAL): dict(gap, choice, agree) of Band Ladder (the ordering
         model, agree is what the stop rule counts) and fgap, fchoice, fagree of the Fusion Score (and ggap, gchoice, gagree of
-        Green Detail, blank in a gapbl row), or None for any other row"""
-        if r.get('mode') not in GAP_MODES:
+        Green Detail, blank in a gapbl row; every score field is blank in a rejudge row), or None for any other row"""
+        if r.get('mode') not in GAP_MODES + (GAP_ASK,):
             return None
 
         def num(v):
@@ -2322,6 +2365,8 @@ class Manager:
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
+            if b.ask:
+                return dict(error='This burst asks the pairs its set lists: Gap Pairs stays on')
             if on and not b.gap_ready():
                 return dict(error='Gap Pairs is not available for this burst')
             if bool(on) != b.gap_on:
@@ -2386,6 +2431,8 @@ class Manager:
                 override=b.override,
                 gain=round(b.gain, 2),
             )
+            if b.pin:  # a re-judge burst: the crop it was asked to reuse and whether it got it
+                out['pin'] = dict(b.pin)
         return out
 
     def skip(self, sid):

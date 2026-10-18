@@ -4550,7 +4550,8 @@ def pair_set():
     <repo>/analysis-scripts/testsets/noise_bands.json when it exists), read as data (never imported): either
     {"near_miss": {"bursts": [...]}} or {"bursts": [...]}; each burst is {id, iso?, frames: [{path, es_rel?}]} with
     paths relative to MAGPIE_RAWS or absolute. The file may carry a top-level "gap": {"top", "cap", "mode"} (pairs.gap_config:
-    the Gap Pairs settings of the whole set). -> list of dict(id, files, ref, iso, gap)"""
+    the Gap Pairs settings of the whole set). A burst may carry "ask" (a re-judge item, pair_item_ask: frame-name pairs asked once
+    each, with "crop" and "part" of the first judgement to cut the same crop again). -> list of dict(id, files, ref, iso, gap, ask, pin)"""
     p = os.environ.get(PAIR_SET_ENV, '').strip()
     if not p and os.environ.get(PAIR_LOCAL_ENV, '').strip():
         return []  # a local export is rated alone: no probing of the default set's (possibly unmounted) paths
@@ -4577,11 +4578,30 @@ def pair_set():
                     ref=int(max(range(len(fs)), key=lambda i: es[i])),
                     iso=b.get('iso'),
                     gap=gap,
+                    **pair_item_ask(b, [os.path.basename(x) for x in fs]),
                 )
             )
         except (KeyError, TypeError, ValueError):
             continue
     return [b for b in out if all(os.path.isfile(x) for x in b['files'])]
+
+
+def pair_item_ask(b, names):
+    """the re-judge keys of a pair set item b (names: its frames' file names): {"ask": [[name, name], ...]} the pairs to ask
+    (every name must be a frame of the item, else ValueError), and with them {"crop": "x,y,size", "part": part} the pinned crop of
+    the owner's first judgement (both keys of the item, optional; the crop is on the reference frame, multiples of 4).
+    -> dict(ask, pin), ask None and pin None when the item has no ask"""
+    ask = b.get('ask')
+    if not ask:
+        return dict(ask=None, pin=None)
+    ask = [(str(x), str(y)) for x, y in ask]
+    if any(x not in names or y not in names for x, y in ask):
+        raise ValueError('an ask pair names a frame the item does not have')
+    pin = None
+    if b.get('crop'):
+        x, y, size = (int(v) for v in str(b['crop']).split(','))
+        pin = dict(crop=f'{x},{y},{size}', part=str(b.get('part') or ''))
+    return dict(ask=ask, pin=pin)
 
 
 def pair_local():
@@ -7515,9 +7535,9 @@ class H(BaseHTTPRequestHandler):
             b = next((x for x in pair_set() if x['id'] == q.get('id')), None)
             if b is None:
                 return self.json(dict(error='unknown burst'), 404)
-            files, ref, label, gap = b['files'], b['ref'], b['id'], b['gap']
+            files, ref, label, gap, ask, pin = b['files'], b['ref'], b['id'], b['gap'], b['ask'], b['pin']
         else:
-            gap = None
+            gap = ask = pin = None
             d = STORE.allowed(q.get('d'), want_dir=True)
             st = STORE.folders.get(d) if d else None
             if not st or not st.get('fmap'):
@@ -7535,7 +7555,7 @@ class H(BaseHTTPRequestHandler):
         if len(files) < 2:
             return self.json(dict(error='a burst of one frame has nothing to compare'), 400)
         key = pair_key(files)
-        b = PAIRS.open(key, label, files, ref, pair_cands, gap)
+        b = PAIRS.open(key, label, files, ref, pair_cands, gap, ask, pin)
         return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
 
     def get_weightsview(self, q):

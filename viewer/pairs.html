@@ -842,7 +842,7 @@
     function syncGap() {
       const on = gapPref && S.fully !== S.k;  // Rate fully turns Gap pairs off for the open burst
       $('gapb').classList.toggle('on', on); $('gapb').setAttribute('aria-pressed', on ? 'true' : 'false');
-      $('fullb').hidden = !(S.ready && S.gap && S.gap.on);
+      $('fullb').hidden = !(S.ready && S.gap && S.gap.on && !S.gap.ask);
       // the tip names the judgement count of the open set (the set's cap), not a default
       const n = S.k && S.gap && S.gap.cap;
       $('gapb').title = $('gapb').title.replace(/\((?:6 or 9, as the pair set says; the tip shows the open set's count|\d+ for this set)\)/, n ? `(${n} for this set)` : "(6 or 9, as the pair set says; the tip shows the open set's count)");
@@ -925,6 +925,11 @@
       syncGap();
       if (s.gap && s.gap.on) {
         const g = s.gap;
+        if (g.ask) {  // a re-judge item: the listed pairs, no model
+          $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `re-judge: ${g.n} of ${Math.max(g.n, g.est)} answered` : `re-judge: pair ${g.n + 1} of ${g.est}`) + (s.skipped ? ` · ${s.skipped} skipped` : '');
+          $('undo').disabled = !s.can_undo;
+          return;
+        }
         $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)}` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.skipped ? ` · ${s.skipped} skipped` : '');
         $('undo').disabled = !s.can_undo;
         return;
@@ -963,6 +968,11 @@
         }
         if (S.canRev && !r.reviewed && !S.noAuto && await openReview(true)) return;
         S.revNote = '';
+        if (r.gap && r.gap.on && r.gap.ask) {
+          $('msg').textContent = `Re-judge finished: ${r.gap.n} answers logged (mode rejudge, next to the old ones). V (Review) opens the review of the crops.`;
+          showRes(true);
+          return;
+        }
         if (r.gap && r.gap.on) {
           const g = r.gap;
           $('msg').textContent = `Gap pairs finished: ${g.n} judgements, ${g.agree} of ${g.agree + g.disagree} decided answers agree with Band Ladder. Results shows both models' choices; V (Review) opens the review of the crops.` + (g.disagree ? ' Band Ladder was wrong at least once: "Rate fully" rates the whole burst the classic way, keeping your answers.' : '');
@@ -979,6 +989,7 @@
       const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
       else if (r.gap && r.gap.on && r.gap.extra) $('msg').textContent = base + ' Review: a pair next to a frame you marked out of place.';
+      else if (r.gap && r.gap.on && r.gap.ask) $('msg').textContent = base + ' Re-judge: the pairs you are asked again, blind.';
       else if (r.gap && r.gap.on) $('msg').textContent = base + ` Gap pairs: ${r.gap.est} judgements, range pairs over the whole order then close pairs among the sharpest frames; the models' choice shows in Results.`;
       else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
       act('Rendering the pair...');
@@ -1215,6 +1226,7 @@
     }
     // the Gap pairs toggle (G): turns Gap pairs on or off for the open burst and for the bursts opened later
     async function toggleGap() {
+      if (S.gap && S.gap.ask) { act('A re-judge item asks its listed pairs: Gap pairs stays on.'); return; }
       if (S.fully === S.k) { S.fully = null; gapPref = true; } else gapPref = !gapPref;
       localStorage.setItem('pair.gap', gapPref ? '1' : '0');
       syncGap();
