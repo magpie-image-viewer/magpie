@@ -10897,7 +10897,7 @@
     const LV = {
       on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
       side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
-      lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, band: false, tex: false, alias: false }, store.get('lvlay', {})),
+      lay: Object.assign({ grain: false, blocks: false, tiles: false, edges: false, points: false, band: false, tex: false, alias: false }, store.get('lvlay', {})),   // all off by default: the chips sit in the collapsed Details, so an on layer would be invisible state
       gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
       tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
       key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
@@ -12452,7 +12452,7 @@
           ctx.setLineDash([]);
         }
         if (ba && h.kind === 'bltiles') {   // the zone's tiles, row-major: each tile's reading minus the same tile's burst median, signed
-          const vm = Math.max(h.vmax || 0, .2), tw = ba.w / h.nt, th = ba.h / h.nt;
+          const vm = Math.max(h.vmax || 0, .2), tw = ba.w / h.nt, th = ba.h / h.nt, nums = tw * z >= 44 * (window.devicePixelRatio || 1);   // numbers only when a tile is wide enough on screen
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${15 * px}px sans-serif`;
           h.v.forEach((v, j) => {
             const tx = ba.x + (j % h.nt) * tw, ty = ba.y + Math.floor(j / h.nt) * th;
@@ -12460,6 +12460,7 @@
             else { const a = .15 + .55 * Math.min(1, Math.abs(v) / vm); ctx.fillStyle = Math.abs(v) < .05 * vm ? 'rgba(130,130,130,.35)' : v > 0 ? `rgba(40,200,80,${a})` : `rgba(235,50,40,${a})`; }
             ctx.fillRect(tx, ty, tw, th);
             ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = px; ctx.strokeRect(tx, ty, tw, th);
+            if (!nums) return;
             const tt = v == null ? 'no signal' : (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(2);
             ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(tt, tx + tw / 2, ty + th / 2);
             ctx.fillStyle = '#fff'; ctx.fillText(tt, tx + tw / 2, ty + th / 2);
@@ -12474,9 +12475,9 @@
     }
     // the legend and the note of the selected row, for the panel footer
     function lhLegend() {
-      if (!LH.on) return '';
       const r = lrSelRow();
       if (!r) return '';
+      if (!LH.on) return r.group === 'term' && LH_ROWS[r.id] ? '<div class="aleg"><span class="note">Heat off. Shift+W (or the Heat button) paints this row\'s measurement map.</span></div>' : '';
       if (!scoresOn()) return '<div class="aleg"><span class="note">Heat is hidden with the scores (h).</span></div>';
       if (r.group !== 'term' || !LH_ROWS[r.id]) {   // a rule or a display-map row: no request, the outline stays
         const why = r.group === 'rule' ? 'it is a rule, not a measurement' : r.group === 'map' ? 'the map layer is the picture itself' : 'it has no measurement map';

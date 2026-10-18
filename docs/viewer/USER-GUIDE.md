@@ -749,7 +749,7 @@ The pill turns grey and reads *P(sharp) 0.94 · JPEG only* when the JPEG-only mo
 
 **The crop.** The library analyses the AF box plus a 32 px margin (at most 1200 px of box, clipped to the image). The view shows this region at 100 % (one image pixel per screen pixel) when it fits its part of the window, otherwise it scales the region down to fit. It never scrolls. A portrait frame is shown upright, as in the viewer. The dashed white rectangle is the box that the library measured.
 
-**Layers.** The chips in the card headers of the explanation column turn the layers on and off. The choice is remembered in the browser.
+**Layers.** The chips in the card headers of the explanation column turn the layers on and off. The choice is remembered in the browser. All layers are off by default, so a new browser shows the plain crop; the chips sit in the readout cards (in the compact On image panel, inside *Details*). With a row selected and Heat off, the legend says so ("Heat off. Shift+W ..."). The Burst Octaves heat writes a number in a tile only when the tile is at least 44 screen pixels wide; narrower tiles show colour only.
 
 | Button | What it draws |
 |---|---|
