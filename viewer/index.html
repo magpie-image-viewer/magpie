@@ -6438,7 +6438,7 @@
     const ratingName = () => 'Rating: ' + MODE_NAME[S.rmode];   // the panel's name for the switch
     // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's selection (box, mask, tracker,
     // parts); its levels are not read from here, the Subject reading is fr.sj (readings below)
-    const TA = { dir: '', b: {}, pending: false };
+    const TA = { dir: '', b: {}, pending: false, left: 0, of: 0 };
     // the armed automatic switch to the Subject rating mode: tk is the TK.tok of a T track that will switch when it ends
     // (0: none), as: AutoSubject's pass was started from the AF box mode and switches when it ends. M by hand, Esc /
     // Shift+T (TK.tok moves on), turning AutoSubject off and a folder change disarm it.
@@ -6694,7 +6694,7 @@
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
       S.files = []; S.fv = {}; S.list = []; S.view = []; S.loading = true;
-      TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear(); bmReset();
+      TA.dir = ''; TA.b = {}; TA.pending = false; TA.left = TA.of = 0; SJ.clear(); bmReset();
       patchGrid(null); stripLayout(); drawPreview(); updateStatus();
       await RT.ready;
       S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
@@ -6707,7 +6707,7 @@
       getJSON('/api/tracked?d=' + encodeURIComponent(d)).catch(() => ({})),
       getJSON('/api/marks?d=' + encodeURIComponent(d)).catch(() => null)]);
       if (S.dir !== d) return;
-      TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending);
+      TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending); TA.left = (ta && ta.left) || 0; TA.of = (ta && ta.of) || 0;
       S.rates = new Map(RT.on ? Object.entries(rt) : []);
       S.culls = new Map(Object.entries(cu.files || {}));
       S.files = r.files; S.fv = r.fv || {}; S.loading = false;
@@ -6749,7 +6749,7 @@
           }
           if (S.mode === 'view') stripRender(true);   // the strip items hold levels and P(sharp) of the old evaluation
         }
-        TA.pending = !!ta.pending;
+        TA.pending = !!ta.pending; TA.left = ta.left || 0; TA.of = ta.of || 0;
         if (ta.pending) taPoll(d, n + 1); else asKick(true);
       }, 3000);
     }
@@ -10657,7 +10657,7 @@
       D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data, (LV.nx || LV).want).some(k => (k === 'band' || k === 'tex2' || k === 'tex3' || ((k === 'atlas' || k === 'atlasdn') && (LV.lay.band || LV.lay.tex))) && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
       D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
       D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
-      D('tapend', !!TA.pending, 'placing stored selections…', null, 6);
+      D('tapend', !!TA.pending, TA.of > 1 ? `placing stored selections ${Math.min(TA.of, TA.of - TA.left + 1)} of ${TA.of}…` : 'placing stored selections…', TA.of > 1 ? (TA.of - TA.left) / TA.of : null, 6);
       D('folder', S.loading, 'loading the folder…', null, 1);
       tbSync();
       act.draw();
@@ -12316,7 +12316,7 @@
         }
         if (lhRow()) {
           ctx.save();
-          if (lhRow().id !== 'bandladder') {
+          if (lhRow().id !== 'bandladder') {   // Band Ladder paints the registered crop and the zone, outside the row's box
             ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
           }
           lhDraw(ctx, z);
@@ -12435,13 +12435,22 @@
           ctx.fillStyle = v >= 0 ? `rgba(40,200,80,${a})` : `rgba(235,50,40,${a})`;
           ctx.fillRect(h.x + (i % h.nx) * h.step, h.y + Math.floor(i / h.nx) * h.step, h.step, h.step);
         }
-      } else if (h.kind === 'outline') {
+      } else if (h.kind === 'outline' || h.kind === 'bltiles') {
         const r = lhRow();
         const ba = r?.area, cr = r?.area_crop || lrRows().find(x => x.id === 'greendetail')?.area;
         if (cr) {
           ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5 * px;
           ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
           ctx.setLineDash([]);
+        }
+        if (ba && h.kind === 'bltiles') {   // the zone's tiles, row-major, each tinted by its own RB reading across the frame's tiles
+          const f = h.v.filter(v => v != null), lo = Math.min(...f), hi = Math.max(...f), tw = ba.w / h.nt, th = ba.h / h.nt;
+          h.v.forEach((v, j) => {
+            const tx = ba.x + (j % h.nt) * tw, ty = ba.y + Math.floor(j / h.nt) * th;
+            if (v == null) { ctx.strokeStyle = 'rgba(200,200,200,.45)'; ctx.lineWidth = px; ctx.strokeRect(tx, ty, tw, th); return; }
+            ctx.fillStyle = lhCss(hi > lo ? (v - lo) / (hi - lo) : .5, .5); ctx.fillRect(tx, ty, tw, th);
+            ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = px; ctx.strokeRect(tx, ty, tw, th);
+          });
         }
         if (ba) {
           ctx.strokeStyle = cssv('--target'); ctx.lineWidth = 2 * px;
@@ -12460,12 +12469,15 @@
         const why = r.group === 'rule' ? 'it is a rule, not a measurement' : r.group === 'map' ? 'the map layer is the picture itself' : 'it has no measurement map';
         return `<div class="aleg"><span class="note">No heat map for this row: ${why}.</span></div>`;
       }
-      const k = LH_ROWS[r.id], e = LH.c.get(lhKey(LR.path, r.id));
+      const e = LH.c.get(lhKey(LR.path, r.id)), k = e && e.ok && e.kind === 'bltiles' ? 'bltiles' : LH_ROWS[r.id];
       const bar = (a, b, c) => `<div class="lgb">${a} <i style="background:linear-gradient(90deg,${c})"></i> ${b}</div>`;
       const ramp = 'rgb(40,90,235),rgb(40,200,90),rgb(250,220,40),rgb(235,50,40)';
       let t = '';
       if (!e || e.busy) t = 'Loading the map…';
       else if (!e.ok) t = 'No heat: ' + esc(e.why || (r.state === 'off' ? r.why : 'unavailable')) + '.';
+      else if (k === 'bltiles') {
+        t = bar('lower', 'higher', ramp) + 'Band Ladder: the 2 x 2 tiles of the 288 px zone (yellow), each tinted by its own reading (sum of the five octave logs) across this frame\'s tiles; grey: a black tile left out. Dashed: the 512 px registered crop.<div class="note">' + esc(e.info || '') + '</div>';
+      }
       else if (k === 'outline') {
         if (r.id === 'bandladder' && e && e.info && e.info.startsWith('Octaves')) {
           t = 'Band Ladder: 288 px zone (yellow) within 512 px registered crop (dashed).<div class="note">' + esc(e.info) + '</div>';
@@ -12476,9 +12488,9 @@
       else if (k === 'tiles') t = bar('weak', 'strong', ramp) + 'Edge strength per tile (grey outline: a tile that did not qualify).';
       else if (k === 'dots') t = bar('wide', 'narrow', ramp) + 'Edge dots by block width (log2 px); grey squares: blocks with no solved width.';
       else if (k === 'flat') t = 'Light-blue squares: the flat blocks that enter the noise sigma.';
-      else if (k === 'delta') t = bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
+      else if (k === 'delta') t = e.self_ref ? 'Green Detail: reference frame, nothing to compare. This frame is the burst\'s reference, so every tile reads zero; open another frame of the burst.' : bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
       if (r.state === 'off' && e && e.ok) t += `<div class="note">row is off: ${esc(r.why || 'not in score')}</div>`;
-      if (e && e.ok && e.info && k !== 'outline') t += `<div>${esc(e.info)}</div>`;
+      if (e && e.ok && e.info && k !== 'outline' && k !== 'bltiles' && !e.self_ref) t += `<div>${esc(e.info)}</div>`;
       return `<div class="aleg">${t}${LH_DIAG[r.id] ? '<div class="note">diagnostic map, not the score</div>' : ''}</div>`;
     }
     function lvHover(e) {

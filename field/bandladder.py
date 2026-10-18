@@ -193,11 +193,10 @@ def window_tile_features(sub, offs, black):
     return tile_features(g1, g2, ((r2 - r1) / 2.0, (c2 - c1) / 2.0))
 
 
-def rb_x(E, mloc, m, a, b, tile_pl=TILE_PL):
-    """Region-Balanced reading of frames from their tile features. E: (n, nt * nt, 5); mloc, m: (n, nt * nt); a, b: scalars or (n,)
-    noise line. Per tile and octave v = 2 (a mloc + b), P = (E - G_CAL v) / m^2, sd = RELSD_CAL (ZONE_PL / tile_pl) G_CAL v / m^2,
-    x = ln(max(P, 2 sd, 1e-12)); RB = mean over the tiles with m > M_MIN of the sum over the octaves of x; NaN for a frame with no
-    such tile -> (n,)"""
+def tile_x(E, mloc, m, a, b, tile_pl=TILE_PL):
+    """the per-tile reading rb_x averages: same inputs (E: (n, nt * nt, 5); mloc, m: (n, nt * nt); a, b: scalars or (n,)) ->
+    (x (n, nt * nt), the sum over the octaves of x_k = ln(max(P, 2 sd, 1e-12)) of each tile, row-major tiles), and use (n, nt * nt),
+    the tiles whose m_j is above M_MIN (a black tile is left out of the RB mean)"""
     E = np.asarray(E, float)
     mloc, m = np.asarray(mloc, float), np.asarray(m, float)
     g = np.asarray(G_CAL, float)
@@ -208,7 +207,15 @@ def rb_x(E, mloc, m, a, b, tile_pl=TILE_PL):
     P = (E - noise) / m2
     sd = noise * relsd[None, None, :] / m2
     x = np.log(np.maximum(np.maximum(P, 2.0 * sd), 1e-12)).sum(axis=2)
-    use = m > M_MIN
+    return x, m > M_MIN
+
+
+def rb_x(E, mloc, m, a, b, tile_pl=TILE_PL):
+    """Region-Balanced reading of frames from their tile features. E: (n, nt * nt, 5); mloc, m: (n, nt * nt); a, b: scalars or (n,)
+    noise line. Per tile and octave v = 2 (a mloc + b), P = (E - G_CAL v) / m^2, sd = RELSD_CAL (ZONE_PL / tile_pl) G_CAL v / m^2,
+    x = ln(max(P, 2 sd, 1e-12)); RB = mean over the tiles with m > M_MIN of the sum over the octaves of x (tile_x); NaN for a
+    frame with no such tile -> (n,)"""
+    x, use = tile_x(E, mloc, m, a, b, tile_pl)
     cnt = use.sum(axis=1)
     out = np.where(use, x, 0.0).sum(axis=1) / np.maximum(cnt, 1)
     return np.where(cnt > 0, out, np.nan)

@@ -3476,6 +3476,7 @@ def tracked_queue(d, cur):
 
 
 _TRACKED_RUN = threading.Lock()
+TRACKED_PEAK = {}  # folder -> most stale selections queued at once, for the page's "n of N" progress
 
 
 def _tracked_job(d, key):
@@ -4890,7 +4891,11 @@ class H(BaseHTTPRequestHandler):
                     for (fd, k), v in list(TRACKED_JOBS.items())
                     if fd == d and k == ov['key'] and v.startswith('failed')
                 }
-                return self.json(dict(dir=d, bursts=cur, pending=busy, failed=fail))
+                left = sum(1 for k, v in list(TRACKED_JOBS.items()) if k[0] == d and v in ('queued', 'running'))
+                TRACKED_PEAK[d] = max(left, TRACKED_PEAK.get(d, 0)) if left else 0  # the queue's size at its largest
+                return self.json(
+                    dict(dir=d, bursts=cur, pending=busy, failed=fail, left=left, of=max(left, TRACKED_PEAK.get(d, 0)))
+                )
             if u.path == '/api/caches':
                 return self.json(dict(state=CACHE_DIR, sections=caches_info()))
             if u.path == '/api/ratetools':
@@ -6601,7 +6606,7 @@ class H(BaseHTTPRequestHandler):
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
         blind mode, or the reading's reason). p= is accepted as path=. With a selected subject (mode=subject|afsub) the maps read the
         Subject Fusion zone in place of the AF box (the same box as the rows of GET /api/libview/rows); Green Detail and Band Ladder
-        have none there ('registration reads the AF box'), and a subject without Fusion inputs has none. Replies are kept in memory per frame and row"""
+        have none there ('registration reads the AF box'), and a subject without Fusion inputs has none; with mode=subject and no selected subject on the frame the reply is ok false (the Subject target never reads the AF box). Replies are kept in memory per frame and row"""
         p = STORE.allowed(q.get('path') or q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
@@ -6615,6 +6620,10 @@ class H(BaseHTTPRequestHandler):
                 dict(ok=False, why='not analysed yet' if row is None else 'the analysis could not read this frame')
             )
         lb = libview_basis(p, target_of(q))
+        if not lb['sel'] and target_of(q) == subject_target.KIND:  # parallel targets: no AF box map under the Subject
+            return self.json(
+                dict(ok=False, why='no subject selected on this frame: the Subject target has no map here')
+            )
         if lb['sel'] and lb['basis'] != 'fusion':
             return self.json(dict(ok=False, why=lb['why']))
         st = STORE.folders.get(os.path.dirname(p)) or {}
@@ -6716,6 +6725,7 @@ class H(BaseHTTPRequestHandler):
             not sel and target_of(q) == subject_target.KIND
         ):  # parallel targets: the Subject has no number where it has no subject
             maps_why = 'no subject selected on this frame: the display maps have no number for the Subject'
+            scored, scored_why = False, 'no subject selected on this frame: the Subject target has no number here'
         if sel:
             if basis in ('fusion', 'box') and lb.get('box'):
                 zone = lb['fusion']
@@ -6808,6 +6818,8 @@ class H(BaseHTTPRequestHandler):
                 if basis == 'subject_score'
                 else (('the tracked box\'s own p (' + lb['why'] + ')') if lb['why'] else 'the tracked box\'s own p'),
             )
+        if not scored and not sel and q.get('blind') != '1':  # the Subject target without a subject: no AF box number
+            out.update(p=None, level=None, logit=None, bias=None)
         out.update(
             file=os.path.basename(p),
             mode='subject' if sel else 'box',

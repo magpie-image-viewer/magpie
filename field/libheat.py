@@ -13,7 +13,7 @@ areas; the crop origin is taken off the sensor px):
   edgewidth    kind 'dots'    the Edge Width dots (px, py, pb: block of each dot) and the 32 px blocks (bx, by, bs status, bv log2 width)
   rawnoise     kind 'flat'    the 16 px blocks that enter the noise sigma: [x, y] with size
   greendetail  kind 'delta'   the signed gain / loss tiles against the burst reference: x, y, step, nx, ny, v (None = not counted), vmax
-  bandladder   kind 'outline' no heat, the outline only
+  bandladder   kind 'bltiles' (the zone's 2 x 2 tiles, each tile's RB reading from the stored per-tile octaves; 'outline' when they are missing)
 Each reply also carries info (one sentence of numbers) and ms."""
 
 import collections
@@ -23,7 +23,7 @@ import time
 
 import numpy as np
 
-from field import heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
+from field import bandladder, heatlib_box, heatlib_eg, rawcrop, rawgate, regdetail
 
 ROWS = (
     'afbox',
@@ -215,6 +215,7 @@ def _greendetail(path, ab, reg, ref, geom):
         ny=int(ny),
         v=[_r(x) for x in d.ravel()],
         vmax=_r(vmax, 4),
+        self_ref=bool(ref['path'] == path),  # the frame is the burst's reference: every tile reads zero
         gd_z=_r(mine['gd_z'], 4),
         ref_gd_z=_r(base['gd_z'], 4),
         info=f'{int(ok.sum())} of {d.size} tiles counted on both frames; gain minus loss against the burst reference, tile Green Detail',
@@ -277,10 +278,24 @@ def build(rid, key, path, row, ab=None, reg=None, ref=None):
     try:
         if rid == 'bandladder':
             inf = 'outline only, no heat'
+            out = dict(kind='outline', info=inf, ms=0.0)
             if reg and reg.get('bl_e'):
                 eb = np.asarray(reg['bl_e'], float).reshape(-1, 5).mean(axis=0)  # the tiles' octave energies, averaged
                 inf = 'Octaves E0..E4 (mean of the tiles): ' + ' · '.join(f'{float(v):.2e}' for v in eb)
-            out = dict(kind='outline', info=inf, ms=0.0)
+                out = dict(kind='outline', info=inf, ms=0.0)
+                if reg.get('bl_m') is not None and ab and all(v is not None and math.isfinite(v) for v in ab):
+                    E = np.asarray(reg['bl_e'], float).reshape(1, -1, 5)  # the stored per-tile readings: no decode
+                    x, use = bandladder.tile_x(
+                        E, np.asarray(reg['bl_mloc'], float)[None], np.asarray(reg['bl_m'], float)[None], ab[0], ab[1]
+                    )
+                    nt = int(round(math.sqrt(E.shape[1])))
+                    out = dict(
+                        kind='bltiles',
+                        nt=nt,
+                        v=[_r(float(x[0, j])) if use[0, j] else None for j in range(nt * nt)],
+                        info=inf,
+                        ms=0.0,
+                    )
         elif rid == 'greendetail':
             if not (reg and reg.get('ok') and reg.get('x0') is not None):
                 raise Off('the frame is not registered to its burst')
