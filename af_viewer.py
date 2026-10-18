@@ -6670,8 +6670,8 @@ class H(BaseHTTPRequestHandler):
         reach_max (the half-width of the page's shared bar scale, logit); both are None / absent when librows.REACH was computed for
         another model, and blind=1 withholds the row reach (reach_max stays). With a
         selected subject (mode=subject|afsub) the reply's mode is 'subject' and basis and header say which box it scores: 'fusion' (the
-        Subject Fusion zone: the score rows, rules, p and level are the zone's, as the overlay's Subject Fusion p; the burst terms and
-        the display-map numbers read the AF box and are off, the maps' areas are the subject's box), 'subject_score' (the zone has no
+        Subject Fusion zone: the score rows, rules, p and level are the zone's, as the overlay's Subject Fusion p; the burst terms
+        read the AF box and are off; the display-map numbers are those of the subject's own Library View result, on the maps' areas, the subject's box; with the Subject target and no selected subject they are off, with that reason), 'subject_score' (the zone has no
         Fusion inputs: the score rows are off, p and level are the Subject Score's) or 'box' (no subject mask: the tracked box's own
         p). Without a selected subject basis is 'af'. blind=1 withholds p, level, logit, value, value_txt, contrib, z and weight; names, ids, areas and rule states stay.
         bm=0: the page's Motion measurements are off (the status footer says Disabled). The Fusion Score of the frame's own AF box
@@ -6712,8 +6712,11 @@ class H(BaseHTTPRequestHandler):
             os.path.basename(p)
         )  # the frame's row of the Subject target's scored set, or None
         ex_arg = None if sel else (st.get('mgx') or {}).get(os.path.basename(p))
+        if (
+            not sel and target_of(q) == subject_target.KIND
+        ):  # parallel targets: the Subject has no number where it has no subject
+            maps_why = 'no subject selected on this frame: the display maps have no number for the Subject'
         if sel:
-            maps_why = 'display map reads the AF box: no number for the subject, the layer shows the subject'
             if basis in ('fusion', 'box') and lb.get('box'):
                 zone = lb['fusion']
                 ex_z = (sjs.get('mgx') or {}).get(os.path.basename(p)) if sfr else None
@@ -6790,7 +6793,7 @@ class H(BaseHTTPRequestHandler):
             scored=scored,
             scored_why=scored_why,
             burst=burst if 'rgd_ok' in fr else None,
-            maps=None if sel else self.map_numbers(p, s, row, fr),
+            maps=self.map_numbers(p, s, row, fr, sel),
             zone=zone,
             burst_why=burst_why,
             maps_why=maps_why,
@@ -6821,17 +6824,30 @@ class H(BaseHTTPRequestHandler):
         return self.json(libview.clean(out))
 
     @staticmethod
-    def map_numbers(p, s, row, fr):
+    def map_numbers(p, s, row, fr, sel=None):
         """the numbers of the display-map rows of GET /api/libview/rows, from what is already computed (nothing is analysed here):
         band hf_n, tex tx, grain noise_sigma, tiles es_c50, edges es_n50, and points ob_med are the features the Library
         View cards show, from the frame's cached Library View result (a CR3 is measured on its RAW by default: the key libview's
         lk() builds); alias (the share of tiles drawn) from the same result once its Alias Map was made. A missing number
-        is left out (the row then says to open the layer)"""
+        is left out (the row then says to open the layer). sel: the frame's selected subject (selected_frame) or None. The numbers are
+        those of the active target's own Library View result, one code for both: the AF box's result, or the subject's (its mask's
+        result, else the tracked box's, under the keys af_viewer's libview handler builds); a subject has no stored-row fallback
+        (the row and the frame hold the AF box's numbers)"""
         out = {}
         _num = librows._num
-        key = s + ('|raw' if p.lower().endswith('.cr3') else '') + ('' if subject_cpu.REJECT else '|norej')
+        tail = ('|raw' if p.lower().endswith('.cr3') else '') + ('' if subject_cpu.REJECT else '|norej')
+        if sel:
+            mask = _ent_subj(sel).get('mask')
+            keys = [f'{s}|{m}|yolo|{libview.key_of(mask)}{tail}' for m in ('subject', 'afsub')] if mask else []
+            keys.append(f"{s}|sel|{'%d,%d,%d,%d' % tuple(int(round(v)) for v in sel[5])}{tail}")
+        else:
+            keys = [s + tail]
+        res = None
         with LIBVIEW.lock:
-            res = LIBVIEW.d.get(key)
+            for key in keys:
+                res = LIBVIEW.d.get(key)
+                if res:
+                    break
         if res:
             feat = res.get('feat') or {}
             for rid, k in (
@@ -6847,10 +6863,21 @@ class H(BaseHTTPRequestHandler):
                     v = (res.get('dbg') or {}).get('noise_sigma')
                 if isinstance(v, (int, float)) and math.isfinite(v):
                     out[rid] = v
+            if sel and res.get(
+                'subject'
+            ):  # the mask call gives no hf_n, tx or ob_med: the viewer's estimate over the mask
+                for rid, k in (('band', 'hf_n'), ('tex', 'tx'), ('points', 'ob_med')):
+                    v = feat.get(k)
+                    if v is None:
+                        v = libview.subject_numbers(res).get(k)
+                    if isinstance(v, (int, float)) and math.isfinite(v):
+                        out[rid] = v
             al = res.get('alias')
             if al:
                 out['alias'] = al['share']
 
+        if sel:  # the stored row and frame read the AF box
+            return out
         # Fallbacks from stored analysis row and frame when res was evicted or pending:
         if 'tiles' not in out:
             v = _num(row.get('lib_es_c50') if row else None) or _num(fr.get('fa_tile75') if fr else None)

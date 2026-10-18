@@ -847,6 +847,7 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None, path=None):
         png={},
         ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)),
         row=row,
+        mask_u=u,  # the mask the measurement used (clipped to the AF box for afsub): subject_numbers() reads the maps inside it
         dec='raw' if raw else 'jpeg',
         raw=raw,
         path=path,
@@ -866,6 +867,54 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None, path=None):
             clip=list(u[:4]) if ab else None,
         ),
     )
+
+
+def subject_numbers(res):
+    """the display-map numbers the mask measurement of a Subject-mode result does not return (the mask call of the library gives
+    es_c50, es_n50 and ob_q25 but no hf_n, tx or ob_med) -> dict(hf_n, tx, ob_med), a key left out when it cannot be made. The
+    viewer's own estimate over the mask, display only: the band-detail and texture block maps of the layers (band_detail_map,
+    texture_map) averaged over the blocks at least half inside the mask, then the library's formulas, hf_n = ln(max(mean excess,
+    0.05)) and tx = max(T2, 0) / T3 (T3 > 0), and ob_med = the median blur sigma of the passing outline points. On the AF box
+    result the same arithmetic lands within about 0.05 of hf_n and tx and 0.2 px of ob_med (the library's own values are used
+    there). Made once per result"""
+    with res['lock']:
+        if 'smap' in res:
+            return res['smap']
+        out = {}
+        d, u = res['dbg'], res.get('mask_u')
+        if u is not None:
+            h, w = d['crop'].shape
+            mc = np.zeros((h, w), np.float32)  # the mask in crop px
+            ox, oy = u[0] - res['R'][0], u[1] - res['R'][1]
+            ys, xs = max(0, oy), max(0, ox)
+            ye, xe = min(h, oy + u[4].shape[0]), min(w, ox + u[4].shape[1])
+            if ye > ys and xe > xs:
+                mc[ys:ye, xs:xe] = u[4][ys - oy : ye - oy, xs - ox : xe - ox]
+
+            def mean_in(m, b):  # mean excess over the blocks at least half inside the mask (None: no block)
+                ex = m['excess']
+                fr = block_mean(mc, m['x0'], m['y0'], b)
+                ny, nx = min(ex.shape[0], fr.shape[0]), min(ex.shape[1], fr.shape[1])
+                wt = np.where(fr[:ny, :nx] >= 0.5, fr[:ny, :nx], 0.0)
+                v = ex[:ny, :nx]
+                ok = wt > 0
+                return float((v[ok] * wt[ok]).sum() / wt[ok].sum()) if ok.any() else None
+
+            bm = band_detail_map(d)
+            m = mean_in(bm, bm['block']) if bm else None
+            if m is not None and math.isfinite(m):
+                out['hf_n'] = math.log(max(m, HF_FLOOR))
+            tm = texture_map(d, res['feat'].get('tx_s'))
+            if tm:
+                t2, t3 = mean_in(tm['tex2'], TEX_BLOCK), mean_in(tm['tex3'], TEX_BLOCK)
+                if t2 is not None and t3 is not None and t3 > 0:
+                    out['tx'] = max(t2, 0.0) / t3
+        pts = d['points']
+        ok = pts[:, 6] > 0 if len(pts) else np.zeros(0, bool)
+        if ok.any():
+            out['ob_med'] = float(np.median(pts[ok, 2]))
+        res['smap'] = out
+        return out
 
 
 def _score_subject(res):
