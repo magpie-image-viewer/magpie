@@ -1436,6 +1436,48 @@ and 31 R others).
 - Proposed, untested: a Content Stability tile mask for the burst terms; mask-weighted tiles; per-plane (R, B) detail; a
   lapse-rate pair likelihood (eps from test-retest: about 0.02 for H and C, 0.2 for R).
 
+## 5ah. RAW Noise rb_sn vs black-strip Ln (eagle 2026-10-18; `notes/eagle/2026-10-18-rawnoise-blackstrip.md`, protos `2026-10-18-blackstrip-*.py`)
+
+Picks **human**; stage-B target u = pair-fit blur (**human**-derived).
+- rb_sn (sharplib noise_sigma: median sd(Y - G1 Y)/0.62 of the flattest quarter of 16 px blocks of the Scoring-Tone grey)
+  is NOT texture-contaminated on burst R52_9494..9510 (ISO 640/800). The flat-field prediction at the used blocks' grey
+  is 0.64-1.21x the measured value. It moves 2.0-2.1 stops inside the burst because the AF box moves (192-1941 px) between
+  a black starling (m_G 47-108 DN) and bird + sky (371-554 DN). tone_m puts the box median at 0.18, so a dark box is
+  amplified, and the flattest blocks sit in shadow (sRGB slope 3.3-4.8x mid grey) or on sky (0.4x).
+- sn_pred (the runtime chain on a flat synthetic mosaic at the box's per-plane median, var a m + b_strip) reproduces rb_sn
+  within -0.21..+0.53 log2: noise at the box's own signal is content (exposure) dependent too. sn_ref (same quantity at
+  m_ref = 0.0826 (white - black), K 30.33) is flat in the burst (0.04-0.05 stop) and monotone in ISO (log-log slope about
+  0.5); rb_sn / sn_pred are non-monotone in ISO across shoots.
+- Pairs (validate.py rules, burst bootstrap), paired vs merged12b:
+  - crops, 2382 pairs: sn_pred +0.1, burst medians +0.0, sn_ref -0.0 [-0.4, +0.4], no noise -0.7 [-1.3, +0.0];
+  - AF box (no GD/BL), 1274 pairs: sn_pred +1.0 [+0.0, +2.2] (R +1.5 [+0.2, +3.1]), sn_ref +0.3, no noise -1.7; at ISO
+    >= 6400 no noise is -7.2 [-14.7, -0.5].
+  Crop Ln barely moves in a burst (median sd <= 0.056).
+- Stage-B LOBO Spearman (283 R rows): rb_sn 0.661, sn_ref 0.658 (b_Ln 0.457), no noise 0.618. Ln carries the
+  between-burst level and the interactions, not the within-burst order.
+- Recommendation: replace Ln's input by sn_ref with its own s0/lo/hi and a stage-B refit; do not drop the term.
+
+## 5ai. Stack refit against a geometric blur target (eagle 2026-10-18; `notes/eagle/2026-10-18-stack-refit.md`, protos `2026-10-18-stack-*.py`)
+
+Picks **human**. Level words on stack 9641-9670 (9655/56 sharp, 54 likely, 53/57/58+ soft or worse) are **human**.
+u_geo (fitted from picks + anchors + sweep geometry) is **human**-derived.
+- Geometry D = hypot(A_side |i - x0|, hypot(airy, F)) per stack, anchors fix px. beta 12 (H), 24 (C). u_geo agrees 95.4 %
+  (H) / 99.4 % (C) in-sample. Median A 2.9 px per step. Floor D0 1.40-1.55 px on 12 of 20 H stacks at f/5.6 (predicted
+  hypot(airy 1.22, pixel 1.20) = 1.71). 8 H stacks D0 4-12 px. Fit stacks: 20 H + 6 C (b118-b122, b223), all ISO >= 2000.
+  B0187-B0193 and stack0929 have no owner pairs.
+- Stage A refit on u_geo loses pairs (H+C LOSO -2.2 [-3.7, -0.9], C -6.1). Absolute refits are unidentified: stacks span
+  ISO >= 2000 only, and C is median-centred (a stack's median frame is defocused). Leaving one ISO band out explodes them;
+  on the validation set they give 98.6-100 % very soft.
+- The inverse calibration C = alpha_b + g u_geo near focus gives b_C = 1/g = -0.330 (shipped -0.260). M6 (merged12b with
+  that b_C) has pairs +0.0 / +0.1 [+0.0, +0.3] and geometric-level exact 79.1 % vs 75.2 % (option B, no floor). With
+  bands 0.5 / 1.25 / 2.0 it matches the owner's 6 level words; the likely/soft edge sits at du 1.21-1.26 (knife edge).
+- The airy floor (merged12c) is wrong: stack sharp share 13.4 % vs geometric 6.9 %, exact 66.7 %. Under geometry the owner's
+  likely frame is 4.1 px, so the caps need a physical absolute stage. merged12b u_hat is 3x below u_geo near focus on H
+  (bias -1.67 log2).
+- p = sigmoid(k (log2 3 - u_hat)) disagrees with the level (M6: 9654/57 p 0.68-0.71 at likely/soft). p_lvl =
+  sigmoid(k min(d1 - du, log2 hypot(L1, airy) - u_hat)) gives 0.08-0.09 there and 0.58-0.65 on the sharp frames.
+- Burst terms (GD + BL) swing the stack-crop logit by a median of 2.15 (p90 6.4, max 14.7).
+
 ## 6. Open questions
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free

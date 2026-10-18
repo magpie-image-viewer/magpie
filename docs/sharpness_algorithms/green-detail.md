@@ -14,61 +14,48 @@ The RAW Bayer window of the registered crop; the frame noise model; the burst's 
 
 ## Where it enters the score
 
-As a burst term added to the logit of the [Fusion Score](fusion-score.md): `2.19 * x_rel` (`regdetail.W_TERM`). A frame that does not register, a burst with fewer than two registered frames, and a burst not yet fully registered keep the Fusion Score alone. The weight was fitted on the owner's pair picks of 2026-10-15 (1219 pairs in 39 bursts, ISO 400 to 12800; [../../notes/2026-10-15-registered-green-detail-spec.md](../../notes/2026-10-15-registered-green-detail-spec.md)), and those picks include the pairs of set R.
+As an input of the [Fusion Score](fusion-score.md) (`merged12n`), not as a logit shift. The reading is turned into `xrel = ln(max(gd_z, 0) + 0.1)` (`field/merged.py:432-439`, `PHI` at `merged.py:220-256`), centred on its median over the frames of the burst that have a reading, and enters the burst-centred term C of stage A with the fitted weight `STAGE_A[6] = 2.9018`. Stage B puts C into the blur estimate with -0.2599, so the effective weight is -K_SLOPE x -0.2599 x 2.9018, about **1.85 logit per unit of xrel** (`merged.weight_at('xrel', ln)`, `merged.py:479-486`). There is no interaction with the noise coordinate `Ln` (the other two Detail readings have one; xrel has none in `PHI`), no clip, no noise gate and no minimum burst count: a missing reading contributes 0 and a single reading is its own median (`field/regdetail.py:40-47`). A frame that does not register has no reading; a burst that is not yet fully registered keeps the score without it. The old logit shift `2.19 * x_rel` (`regdetail.W_TERM`, `regdetail.py:87`) and the clip to [XREL_MIN, XREL_MAX] are legacy: `gd_rel` is a display column only (`regdetail.py:45-47`).
+
+The weights of `merged12` were fitted on the owner's pair picks (set R and earlier sets), so the Fusion Score is in-sample there.
 
 In Subject mode the same registration runs on the subject zone crops (Target ROI): each zone frame's crop is centred on its own zone, up to 480 px or the zone's size, the reference is the zone frame with the highest p, the thresholds are the same, and the readings are cached under their own zone key, so the AF-box readings are kept. The numbers on this page are AF-box numbers; the zone readings are not evaluated separately here.
 
 ## Strengths and weaknesses
 
-- **Robust everywhere, never the best.** Between 73.6 % and 100 % on every set with enough pairs; it never leads on stacks (Band Ladder does).
-- **Good on field bursts**: 73.6 % on set R, close to the Fusion Score (74.8 %), ahead of every box reading and behind only `lum_z2_log10` (77.2 %) among the single readings.
-- **Good on high-ISO stacks**: 76.1 % on set H and 74.2 % at 6400 and above, where the box readings are at 50 to 69 %.
-- **Strong on C-range gap pairs** (100.0 %) and on bird with twigs and `lines` (88.9 % and 80.2 %); weaker on `texture` (74.2 %) and `busy-depth` (76.9 %).
-- **Needs registration.** Without a matched crop the burst term is absent. A burst whose frames cannot be registered gets no Registered Green Detail.
-- **In-sample on R.** The weight 2.19 was fitted partly on the picks behind set R, so R is not a clean test of the term.
-- **The table is the raw reading.** The tables compare `gd_z` of the two frames of a pair; the term in the score is relative to the burst median, which a pair difference does not change except through the clip.
+- **Steady everywhere, never the best.** 73.8 % to 78.1 % in the three ISO bands (all sets 75.2 %); it does not lead on stacks (Band Ladder does: 93.7 % on H against 76.1 %).
+- **Field bursts: 68.8 % on set R**, 1.2 points under the Fusion Score on the same pairs (70.0 %; paired difference -1.2 [-4.5, +1.8], not different), and above Band Ladder there (62.9 %).
+- **High-ISO stacks: 76.1 % on set H and 73.8 % at 6400 and above**, where the box readings are mostly lower (see the tables of the other pages).
+- **Card stacks and pulses: 90.1 % on C, 91.5 % on P (47 pairs).** V1 has 10 pairs and V2 62 (69.4 %); read those as small samples.
+- **Needs registration.** Without a matched crop the term is absent; a burst whose frames cannot be registered has no Green Detail.
+- **In-sample on R.** The weight was fitted partly on the picks behind set R, so R is not a clean test of the term.
+- **The table is the raw reading.** The tables compare `gd_z` of the two frames of a pair; the term in the score is relative to the burst median and takes the log, which does not change which frame of a pair is higher.
 
 ## By set
 
-| Set | Pairs / clusters | `gd_z` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
+| Set | Pairs / bursts | gd_z agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
 |---|---|---|---|---|
-| H | 1108 / 6 | 76.1 [71.0, 80.9] | 69.0 [66.7, 72.4] | +7.1 [+1.3, +13.2] |
-| C-full | 128 / 6 | 86.7 [78.4, 92.6] | 79.7 [73.1, 83.9] | +7.0 [+2.4, +12.6] |
-| C-range | 99 / 9 | 100.0 [100.0, 100.0] | 98.0 [94.8, 100.0] | +2.0 [+0.0, +5.2] |
-| C-sharp | 96 / 9 | 84.4 [77.8, 91.3] | 85.4 [78.0, 93.3] | -1.0 [-8.3, +5.2] |
-| P-range (few) | 24 / 6 | 95.8 [91.7, 100.0] | 95.8 [83.3, 100.0] | +0.0 [-8.3, +16.7] |
-| P-sharp (few) | 21 / 7 | 85.7 [66.7, 100.0] | 90.5 [81.0, 100.0] | -4.8 [-19.0, +9.5] |
-| R | 903 / 43 | 73.6 [68.6, 79.0] | 74.8 [70.4, 79.4] | -1.1 [-4.5, +2.1] |
-| C+P held out | 371 / 16 | 90.0 [87.2, 94.2] | 87.6 [82.9, 93.8] | +2.4 [-2.1, +5.7] |
-| all sets | 2382 / 65 | 77.3 [73.6, 81.0] | 74.1 [71.1, 78.2] | +3.3 [-0.5, +6.4] |
+| H | 1108 / 21 | 76.1 [72.3, 79.7] (n 1108) | 93.2 [91.7, 94.7] (n 1108) | -17.1 [-20.9, -13.5] |
+| C | 323 / 38 | 90.1 [86.3, 93.5] (n 323) | 93.2 [90.3, 95.9] (n 323) | -3.1 [-7.2, +0.0] |
+| P | 47 / 9 | 91.5 [83.7, 100.0] (n 47) | 97.9 [93.9, 100.0] (n 47) | -6.4 [-12.0, -1.8] |
+| V1 | 10 / 2 | 40.0 [20.0, 60.0] (n 10) | 70.0 [60.0, 80.0] (n 10) | -30.0 [-60.0, +0.0] |
+| V2 | 62 / 18 | 69.4 [56.9, 81.2] (n 62) | 64.5 [51.7, 77.9] (n 62) | +4.8 [-2.2, +12.7] |
+| R | 903 / 44 | 68.8 [63.2, 74.6] (n 903) | 70.0 [64.9, 75.6] (n 903) | -1.2 [-4.5, +1.8] |
+| all sets | 2453 / 132 | 75.2 [72.3, 78.1] (n 2453) | 83.9 [80.1, 87.1] (n 2453) | -8.7 [-11.5, -5.6] |
 
 ## By ISO band
 
-| ISO band | Pairs / clusters | `gd_z` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
+| ISO band | Pairs / bursts | gd_z agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
 |---|---|---|---|---|
-| <1600 | 262 / 16 | 85.9 [80.1, 91.1] | 87.8 [82.7, 93.0] | -1.9 [-4.7, +0.9] |
-| 1600-5000 | 562 / 31 | 82.0 [75.2, 88.7] | 80.1 [74.6, 85.3] | +2.0 [-1.4, +5.1] |
-| >=6400 | 1558 / 28 | 74.2 [69.2, 78.5] | 69.6 [67.2, 72.7] | +4.6 [-0.8, +9.1] |
-| >=6400 without H | 450 / 22 | 69.6 [63.0, 76.5] | 71.1 [64.8, 77.0] | -1.6 [-7.8, +3.7] |
+| <1600 | 301 / 41 | 77.4 [68.7, 85.5] (n 301) | 78.7 [69.6, 87.0] (n 301) | -1.3 [-5.6, +3.0] |
+| 1600-5000 | 552 / 40 | 78.1 [70.4, 86.3] (n 552) | 79.5 [72.4, 86.9] (n 552) | -1.4 [-3.5, +0.8] |
+| >=6400 | 1600 / 51 | 73.8 [70.3, 77.0] (n 1600) | 86.4 [82.0, 89.8] (n 1600) | -12.6 [-16.2, -8.7] |
 
-## By content type (agent tags)
-
-| Content tag (agent tag) | Pairs / clusters | `gd_z` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
-|---|---|---|---|---|
-| lines | 293 / 15 | 80.2 [74.8, 87.3] | 79.5 [76.1, 86.0] | +0.7 [-4.1, +6.3] |
-| outline-sky | 112 / 6 | 87.5 [77.5, 94.6] | 80.4 [72.6, 86.2] | +7.1 [+2.0, +13.6] |
-| texture | 473 / 13 | 74.2 [67.6, 82.2] | 68.3 [63.3, 74.3] | +5.9 [-1.5, +14.4] |
-| flat-lowcontrast | 155 / 4 | 81.9 [76.6, 87.9] | 68.4 [66.2, 70.4] | +13.5 [+6.2, +19.7] |
-| bird-twigs | 135 / 19 | 88.9 [85.2, 92.6] | 87.4 [81.6, 92.9] | +1.5 [-2.9, +6.0] |
-| busy-depth | 277 / 4 | 76.9 [75.1, 79.4] | 66.8 [59.8, 74.9] | +10.1 [+0.8, +18.2] |
-| feathers (few) | 12 / 2 | 91.7 [83.3, 100.0] | 100.0 [100.0, 100.0] | -8.3 [-16.7, +0.0] |
-| field-animal | 903 / 43 | 73.6 [68.6, 79.0] | 74.8 [70.4, 79.4] | -1.1 [-4.5, +2.1] |
-| field-bird (few) | 22 / 5 | 100.0 [100.0, 100.0] | 100.0 [100.0, 100.0] | +0.0 [+0.0, +0.0] |
+Recomputed 2026-10-18 from the owner picks (protocol in [README.md](README.md)). The Fusion Score column is in-sample on H, C, P and R. Content-type tables were removed: the tags were agent tags and cannot be recomputed from the picks.
 
 ## Evidence
 
-Owner pair picks; protocol in [README.md](README.md). The pairs here use `gd_z` of each frame of the pair. The table is not the burst term itself; the term's own evidence from the weight fit is on the Pair Rating picks (human, 40 bursts): within-burst pair accuracy 0.760 to 0.779 with the term (+0.019 [+0.007, +0.033], leave-one-burst-out weight, burst-level bootstrap), as stated in the ALGORITHMS.md row. Tags are agent tags.
+Owner pair picks; protocol in [README.md](README.md). The pairs here use `gd_z` of each frame of the pair. The table is not the burst term itself; the term's own evidence from the weight fit is on the Pair Rating picks (human, 40 bursts): within-burst pair accuracy 0.760 to 0.779 with the term (+0.019 [+0.007, +0.033], leave-one-burst-out weight, burst-level bootstrap), as stated in the ALGORITHMS.md row, a figure from the fit of 2026-10-15 that was not recomputed here.
 
 ## Open questions and history
 
-`RGD_V` `rgd7` is the current registration version. The refit pilot gives `x_rel` the weight +2.78 (raw units) with its clip removed, and the removal of the clips together with the Band Ladder gate helped sets H and C-full (the +5.7 no-fit gain) but cost 1.3 points on R. Open: whether the clip [-2, +1] should stay. See [../../notes/2026-10-15-registered-green-detail-spec.md](../../notes/2026-10-15-registered-green-detail-spec.md) and [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md).
+`RGD_V` `rgd7` is the current registration version. Until `merged11z` the term was a logit shift `2.19 * x_rel` with the clip [-2, +1] and, for Band Ladder, a noise gate; `merged12` moved both readings into the burst-centred term C, unclipped and ungated (`field/regdetail.py:40-52`). The refit history is in [../../notes/2026-10-15-registered-green-detail-spec.md](../../notes/2026-10-15-registered-green-detail-spec.md) and [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md). Open: Green Detail has no `Ln` interaction in the model; whether one helps was not tested here.

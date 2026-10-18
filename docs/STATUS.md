@@ -2,7 +2,7 @@
 
 As of `fa754e3`, 2026-10-18.
 
-**The scoring model `merged12b` is provisional.** It was merged before the owner's held-out validation ratings (set `validation-2026-10-18`) were done. It is kept on main by the owner's decision; if the validation pairs fail it (kill rule: a paired 95 % CI entirely below 0 against `merged11z` in any set or ISO band), it is reverted. Its evidence so far is leave-one-scene-out on the earlier pair sets H, C, P and R.
+**The scoring model (`merged12n`, the reference-exposure noise variant of `merged12b`) is provisional.** It was merged before the owner's held-out validation ratings (set `validation-2026-10-18`) were done. It is kept on main by the owner's decision; if the validation pairs fail it (kill rule: a paired 95 % CI entirely below 0 against `merged11z` in any set or ISO band), it is reverted. Its evidence so far is leave-one-scene-out on the earlier pair sets H, C, P and R.
 
 This page says what the runtime does today, which versions it is on, what is off, and what is open. It is a snapshot, not a history: the algorithm map is [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md), the rules are [RULES.md](RULES.md), the story of each change is in `git log` and [../notes/](../notes/).
 
@@ -18,9 +18,9 @@ flowchart LR
 
 1. **Target.** A frame is scored on its target: its single camera AF box, or the box or mask the user selected (T or AutoSubject), whose rectangle is scored as if it were a single AF box. A frame with several AF points, manual focus or no AF data and no selection stays unrated and the page asks for a subject (`NO_TARGET_WHY` in `field/rawgate.py`).
 2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. The C++ library (sharplib, ABI 4, required) measures the box on a grey image made from the RAW (full crxfast decode with Box Shrink): Detail Contrast p and its 75th-percentile tile, and the RAW noise sigma. RAW Detail comes from the Bayer mosaic against the frame's own noise model (Frame Noise; no camera tables). RAW Edge Width and the edge-spread reading `es_n50` complete the inputs; RAW Detail is stored but carries no weight.
-3. **Fusion Score** (`merged12`, replaces `merged11z`, 2026-10-18). Stage A: a burst-centred term C over eleven readings (`z_fa_p`, `z_fa_tile75`, `z_x_E`, their noise interactions, Green Detail `xrel`, Band Ladder `bl`, edge spread `les`); a missing reading contributes 0, a single frame has C = 0. Stage B: a blur width $\hat u$ in log2 sensor px from `Ln`, C and the burst medians of `z_fa_tile75` and `z_x_E` (v2: inside a burst only `Ln` and C move $\hat u$, so the order follows C; the per-frame direct terms of the first merged12 draft scrambled it); $p = \sigma(2.458 (\log_2 3 - \hat u))$. RAW Detail (`lum_r2post`, `lum_z2_log10`) is stored but has no weight (`merged.RAW = ()`). No JPEG pixel enters it. A two-feature JPEG model (J5) runs only when there is no RAW Box noise at all: not a CR3, a failed decode, or a box under 32 px; its level is sharp at 0.82, likely at 0.45, else soft.
+3. **Fusion Score** (`merged12`, replaces `merged11z`, 2026-10-18). Stage A: a burst-centred term C over eleven readings (`z_fa_p`, `z_fa_tile75`, `z_x_E`, their noise interactions, Green Detail `xrel`, Band Ladder `bl`, edge spread `les`); a missing reading contributes 0, a single frame has C = 0. Stage B: a blur width $\hat u$ in log2 sensor px from `Ln`, C and the burst medians of `z_fa_tile75` and `z_x_E` (`Ln` reads the frame's Exposure Noise `sn_ref` since `merged12n`: its Frame Noise line at a fixed reference exposure, flat inside a burst, no longer the box's own noise sigma; v2: inside a burst only `Ln` and C move $\hat u$, so the order follows C; the per-frame direct terms of the first merged12 draft scrambled it); $p = \sigma(2.458 (\log_2 3 - \hat u))$. RAW Detail (`lum_r2post`, `lum_z2_log10`) is stored but has no weight (`merged.RAW = ()`). No JPEG pixel enters it. A two-feature JPEG model (J5) runs only when there is no RAW Box noise at all: not a CR3, a failed decode, or a box under 32 px; its level is sharp at 0.82, likely at 0.45, else soft.
 4. **Burst terms** (Burst Registration, on by default) are inputs of C when a burst is registered: Green Detail (`xrel`) and Band Ladder (`bl`). `MAGPIE_RGD=0` and `MAGPIE_BL=0` turn them off (they then contribute 0).
-5. **Level.** Four levels, *sharp*, *likely*, *soft*, *very soft*. The worse of a relative rule (the frame's $\hat u$ against the burst's best) and an absolute rule ($2^{\hat u}$ against caps hypot(L, Airy), the Airy width from EXIF f-number and sensor pitch). Set B (default): relative 0.25 / 0.75 / 1.5 log2 px, caps 1.5 / 3 / 6 px. Set A (`MAGPIE_LEVELS=A`): 0 / 0.15 / 0.70, caps 3 / 6 / 12 px. A frame with no edge tile or RAW noise above 23.23 is ranked and capped at *likely*. *Unsure* is only an errored frame; *nodata* stays.
+5. **Level.** Four levels, *sharp*, *likely*, *soft*, *very soft*. The worse of a relative rule (the frame's $\hat u$ against the burst's best) and an absolute rule ($2^{\hat u}$ against caps hypot(L, Airy), the Airy width from EXIF f-number and sensor pitch). Set B (default): relative 0.25 / 0.75 / 1.5 log2 px, caps 1.5 / 3 / 6 px. Set A (`MAGPIE_LEVELS=A`): 0 / 0.15 / 0.70, caps 3 / 6 / 12 px. A frame with no edge tile or Exposure Noise (`sn_ref`) above `SN_MAX` 13.11 is ranked and capped at *likely*. *Unsure* is only an errored frame; *nodata* stays.
 
 In Subject mode (M) with a selected subject, the headline is the Fusion Score on the Subject Fusion zone (the sharpest 3x3-tile zone overlapping the anchor box, Anchor Zone), same model and cuts. The Subject Score (cuts 0.80 / 0.50) is the fallback.
 
@@ -32,15 +32,15 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c15` | `af_field.py` |
-| `GATE_V` | `g15` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged12b` | `field/merged.py` |
-| pairscore `SCORE_V` | `ps3` | `field/pairscore.py` |
+| `CACHE_V` | `c17` | `af_field.py` |
+| `GATE_V` | `g17` | `field/rawgate.py` |
+| merged `MODEL_V` | `merged12n` | `field/merged.py` |
+| pairscore `SCORE_V` | `ps5` | `field/pairscore.py` |
 | `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
 | `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |
 | `subject.MODEL_V` | `s4` (plus the model and `+fast` tag) | `field/subject.py` |
 | `SM_V` | `m6` | `field/subject_cpu.py` |
-| track `VERSION` | `t22` | `field/track.py` |
+| track `VERSION` | `t24` | `field/track.py` |
 | `RGD_V` | `rgd7` | `field/regdetail.py` |
 | `BL_V` | `rb1` | `field/bandladder.py` |
 | `CAL_V` | `lf2` | `field/lensfloor.py` |

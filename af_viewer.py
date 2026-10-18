@@ -262,6 +262,7 @@ FRAME_COLS = [
     'mg_cap',
     'mg_airy',
     'rb_noise_sigma',
+    'rb_sn_ref',
     'raw_gate',
     'raw_why',
     'raw_a_used',
@@ -280,7 +281,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -6761,15 +6762,19 @@ class H(BaseHTTPRequestHandler):
         }
         readings['framenoise'] = dict(a=fr.get('raw_a_used'), b=row.get('raw_bg'), step=fr.get('raw_step'))
         readings['regdetail'] = dict(describe=regdetail.describe(fr), entry=STORE.rgd.get(regdetail.key_of(p)))
-        sn = row.get('rb_noise_sigma', fr.get('rb_noise_sigma'))
+        sn = row.get('rb_sn_ref', fr.get('rb_sn_ref'))
         readings['noise_ceiling'] = dict(
-            rb_sn=sn, ceiling=merged.noise_max(), over=bool(merged.over_noise(dict(rb_sn=sn))), why=merged.OVERNOISE_WHY
+            sn_ref=sn,
+            rb_sn=row.get('rb_noise_sigma', fr.get('rb_noise_sigma')),
+            ceiling=merged.noise_max(),
+            over=bool(merged.over_noise(dict(sn_ref=sn))),
+            why=merged.OVERNOISE_WHY,
         )
         readings['af_meta'] = debugpack.tags_clean(tags)
         readings['selected_subject'] = None if not lb['sel'] else dict(subject, entry=list(lb['sel']))
         bkeys = (
             'file level mg_p mg_p_base mg_model mg_why mg_uhat mg_level mg_cap rank n_ranked rank_raw rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term '
-            'raw_a_used raw_step raw_ew_x rb_noise_sigma iso af_mode box_kind burst i t_ms'
+            'raw_a_used raw_step raw_ew_x rb_noise_sigma rb_sn_ref iso af_mode box_kind burst i t_ms'
         ).split()
         peers = sorted(
             (f for f in (st.get('fmap') or {}).values() if f.get('burst') == fr.get('burst')),
@@ -6920,12 +6925,15 @@ class H(BaseHTTPRequestHandler):
         """GET /api/libview/rows?p=FILE[&mode=subject|afsub&src=SOURCE][&blind=1][&bm=0]: the Library View's algorithm panel of one
         frame (field/librows.py; display only, no version bump). JSON: model (merged.MODEL_V), p, level, logit, bias (the
         intercept; the term rows' contrib plus bias is logit, the burst-centred shares included), noise
-        {ln, rb_sn}, blur {uhat, px, airy, du, c, level, capped} (the blur estimate in log2 sensor px behind the level; None for J5), scorer ('main' / 'J5' / None), status {detector, motion, model} (each {short, detail}, the footer of the page's
+        {ln, sn_ref}, blur {uhat, px, airy, du, c, level, capped} (the blur estimate in log2 sensor px behind the level; None for J5), scorer ('main' / 'J5' / None), status {detector, motion, model} (each {short, detail}, the footer of the page's
         Library numbers block), img [W, H], crop_left, crop_top, coords, and rows: one per algorithm with id, name, group ('term',
         'rule', 'map'), weight (the effective weight at the frame's noise with the user's fusion weights; None for rules and maps),
         weight_why, contrib (logit units), value, value_txt, z, state ('ok', 'off', 'fired', 'pass'), why, area ({kind: 'rect', x,
         y, w, h} in image px of the embedded JPEG, unrotated, the frame of af_boxes and of the /api/libview region; or None) and
-        layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. With a
+        layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. The term
+        rows also carry reach [low, high] (the 1st and 99th percentile of their contrib over the reference corpus) and the reply
+        reach_max (the half-width of the page's shared bar scale, logit); both are None / absent when librows.REACH was computed for
+        another model, and blind=1 withholds the row reach (reach_max stays). With a
         selected subject (mode=subject|afsub) the reply's mode is 'subject' and basis and header say which box it scores: 'fusion' (the
         Subject Fusion zone: the score rows, rules, p and level are the zone's, as the overlay's Subject Fusion p; the burst terms and
         the display-map numbers read the AF box and are off, the maps' areas are the subject's box), 'subject_score' (the zone has no
@@ -6981,7 +6989,7 @@ class H(BaseHTTPRequestHandler):
                         zone = dict(
                             fa_sm_fa_p=zf['fa_p'],
                             fa_sm_fa_tile75=zf['fa_tile75'],
-                            fa_sm_rb_sn=zf['rb_sn'],
+                            fa_sm_sn_ref=zf['sn_ref'],
                             fa_sm_x_E=zf['x_E'],
                             fa_sm_es_n50=zf['es_n50'],
                             fa_sm_airy=zf['airy'],
@@ -7300,7 +7308,7 @@ class H(BaseHTTPRequestHandler):
         the latest set's, else zeros), s0, lo, hi, bands (fusion_user.bands: Ln and RAW noise sigma edges, and for a loaded
         FOLDER the median ISO and the frame count of each band), inputs (per row: name, label, group, inputs, shipped and
         user effective weights at the band centres), preview (12 frames of FOLDER spanning the bands, ordered by noise:
-        file, iso, rb_sn, ln, band, p_old, level_old, p_new, level_new; the shipped weights against the balance b, each frame
+        file, iso, sn_ref, ln, band, p_old, level_old, p_new, level_new; the shipped weights against the balance b, each frame
         scored alone: a burst of one, so the level is the absolute caps and the likely cap), nmain
         (frames the main model scores in FOLDER; J5 frames are not touched)). Read only"""
         cur = FUSION.current()
@@ -7323,7 +7331,7 @@ class H(BaseHTTPRequestHandler):
             sig_of = {os.path.basename(p): sg for p, sg in zip(paths, sigs)}
             main = []
             for fn, f in fmap.items():
-                ln = merged.noise_term({'rb_sn': f.get('rb_noise_sigma')}) if f.get('mg_model') == 'main' else None
+                ln = merged.noise_term({'sn_ref': f.get('rb_sn_ref')}) if f.get('mg_model') == 'main' else None
                 if ln is not None:
                     main.append((ln, fn))
             main.sort()
@@ -7351,7 +7359,7 @@ class H(BaseHTTPRequestHandler):
                         dict(
                             file=fn,
                             iso=fnum(f.get('iso')),
-                            rb_sn=fnum(f.get('rb_noise_sigma')),
+                            sn_ref=fnum(f.get('rb_sn_ref')),
                             ln=ln,
                             band=merged.band_of(ln),
                             p_old=old['p'],
@@ -7710,7 +7718,7 @@ class H(BaseHTTPRequestHandler):
         """GET /api/weightsview?p=FILE[&rmode=box|sub]: the Model Weights page's data for the burst of FILE (read only, nothing
         is stored). -> dict(file, burst, model, consts (the fitted constants: MAIN with the stage-A / stage-B weights, J5, levels and
         the level options, noise_max, band edges, the slider ranges, the input groups and labels), limits (the Blur Scale's Sharp / Slight / Soft limits, px), active
-        (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, rb_sn, level
+        (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, sn_ref (the Reference-Exposure Noise), level
         (the viewer's own, under the set in force), mg_p (its stored p), mg_level and mg_cap (the merged level and the reason it is capped at likely, '' when not), capped,
         feats (the model inputs, or None), rgd (regdetail.describe: the Green Detail and Band Ladder readings), fitted and mine
         (merged.burst_explain of the burst under the fitted weights and under the set in force: p, logit, terms with value, z, w, w0, term;
@@ -7771,7 +7779,7 @@ class H(BaseHTTPRequestHandler):
             e = dict(
                 file=n,
                 iso=fnum(f.get('iso')),
-                rb_sn=fnum(f.get('rb_noise_sigma')),
+                sn_ref=fnum(f.get('rb_sn_ref')),
                 level=f.get('level'),
                 mg_p=fnum(f.get('mg_p')),
                 mg_level=f.get('mg_level') or '',
@@ -7810,7 +7818,7 @@ class H(BaseHTTPRequestHandler):
                     dict(
                         fa_p=fu.get('fa_sm_fa_p'),
                         fa_tile75=fu.get('fa_sm_fa_tile75'),
-                        rb_sn=fu.get('fa_sm_rb_sn'),
+                        sn_ref=fu.get('fa_sm_sn_ref'),
                         x_E=fu.get('fa_sm_x_E'),
                         es_n50=fu.get('fa_sm_es_n50'),
                         airy=fu.get('fa_sm_airy'),

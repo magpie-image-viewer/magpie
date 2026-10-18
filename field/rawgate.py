@@ -30,8 +30,8 @@ log = logging.getLogger(__name__)
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g15' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
-)  # g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g17' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+)  # g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -74,6 +74,8 @@ RAW_COLS = (
     'raw_bins',
     'raw_mw',
     'raw_bg',
+    'raw_full',
+    'rb_sn_ref',
     'raw_contam',
     'raw_nbits',
     'raw_sums',
@@ -91,7 +93,9 @@ RAW_COLS = (
     'rb_rc',
     'rb_ms',
     *(f'rb_{k}' for k in RB_KEYS),
-)  # raw_a_used and raw_step are written by score_frames (the Frame Noise chain), the rest by add_to_row
+)  # raw_a_used, raw_step and rb_sn_ref are written by score_frames (the Frame Noise chain), the rest by add_to_row
+SN_REF_FRAC = 0.08262460383978454  # reference signal of Reference-Exposure Noise as a share of (white level - G1 black level): the median m_G / (white - black_G) over the 1285 pair-crop frames of eagle's calibration (notes/eagle/2026-10-18-rawnoise-blackstrip.md)
+SN_REF_K = 30.328909648326253  # tone-unit calibration of sn_ref: the median of the Scoring Tone noise sigma over sqrt(a m + b_G) / m on the same frames, so sn_ref is in rb_sn's 8-bit units
 EDGE_KEYS = (
     ('x_E', 'raw_ew_x'),
     ('ew_s', 'raw_ew_s'),
@@ -100,6 +104,37 @@ EDGE_KEYS = (
     ('ew_core', 'raw_ew_core'),
     ('ew_share', 'raw_ew_share'),
 )  # (key of features() and stored(), row column): RAW Edge Width, read with the frame's own noise slope in the pass
+
+
+def sn_ref_of(a, b_g, full):
+    """Reference-Exposure Noise (sn_ref) of a frame in the 8-bit units of rb_sn: K sqrt(a m + b_G) / m at the fixed reference
+    signal m = SN_REF_FRAC * full. a: the frame's noise slope (the Frame Noise chain's raw_a_used), b_g: the G1 Dark Strip read
+    variance (raw_bg), full: white level minus the G1 black level, DN (raw_full). It reads the sensor state only, no image content,
+    so it is flat inside a burst of one setting and rises monotonically with ISO. NaN when a, b_g or full is missing or not above 0"""
+    try:
+        a, b, full = float(a), float(b_g), float(full)
+    except (TypeError, ValueError):
+        return math.nan
+    if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(full) and a > 0 and b >= 0 and full > 0):
+        return math.nan
+    m = SN_REF_FRAC * full
+    return SN_REF_K * math.sqrt(a * m + b) / m
+
+
+def row_sn_ref(row):
+    """sn_ref of a stored row: the frame's resolved noise slope (noise_of: the Frame Noise chain, which includes the folder pool
+    and the model slope), else, when the chain has none, the frame's own measured slope if framenoise.line_ok passes (the own_ok
+    texture and window tests are for the edge and detail readings; sn_ref follows sqrt(a m + b_G), so a slope with a few percent
+    error moves it by half of that); with its Dark Strip variance (raw_bg) and raw_full. NaN when the row has no RAW reading, no
+    usable slope at all, or was analysed before the column existed (GATE_V g16)"""
+    from field import framenoise
+
+    a, _st = noise_of(row)
+    if not math.isfinite(a):
+        own = dict(a=_f(row.get('raw_a')), a_se=_f(row.get('raw_a_se')), n_bins=_f(row.get('raw_bins')))
+        if framenoise.line_ok(own):
+            a = own['a']
+    return sn_ref_of(a, _f(row.get('raw_bg')), _f(row.get('raw_full')))
 
 
 def edge_fields(edge):
@@ -468,6 +503,7 @@ def features(path, row, threads=0, window=None):
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
         window=[sx0, sy0, sx1, sy1],
+        full=float(inf['white']) - float(inf['black'][1]),
         noise=noise,
         sums=sums,
         ms=dict(
@@ -499,7 +535,7 @@ def add_to_row(path, row, window=None):
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
-    out.update(rb_rc=nan, rb_ms=nan, **{f'rb_{k}': nan for k in RB_KEYS})
+    out.update(rb_rc=nan, rb_ms=nan, raw_full=nan, rb_sn_ref=nan, **{f'rb_{k}': nan for k in RB_KEYS})
     on, why = gate(row)
     if not str(path).lower().endswith('.cr3'):
         on, why = False, 'not a CR3 (the RAW readings decode CR3 only)'
@@ -521,6 +557,7 @@ def add_to_row(path, row, window=None):
                 raw_bins=nz['n_bins'],
                 raw_mw=nz['m_w'],
                 raw_bg=nz['b_g'],
+                raw_full=f['full'],
                 raw_contam=nz['contam'],
                 raw_nbits=nz['nbits'],
                 raw_sums=pack_sums(f['sums']),
@@ -640,8 +677,9 @@ def raw_box_why(r):
 def merged_inputs(r, rawf=None):
     """(features, RAW features or None, why): the merged model's inputs of one cpp row, read from the row's columns. With a RAW Box
     (cppmodel.has_raw_box) fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the
-    sharpest tiles (es_q75), rb_sn its RAW noise sigma: the main model. Without one (a file that is not a CR3, a failed decode, a box
-    under 32 px, or a row analysed before the RAW step) rb_sn is None, the model is the JPEG fallback J5, and why says why. The other
+    sharpest tiles (es_q75), sn_ref the frame's Reference-Exposure Noise (row_sn_ref: its Frame Noise slope and Dark Strip at a fixed
+    exposure, not the box's own noise sigma rb_sn): the main model. Without a RAW Box (a file that is not a CR3, a failed decode, a box
+    under 32 px, or a row analysed before the RAW step) or without a noise slope sn_ref is None, the model is the JPEG fallback J5, and why says why. The other
     inputs: x_E (RAW Edge Width, raw_ew_x), es_n50 (rb_es_n50 of the RAW Box, else lib_es_n50; no diffraction correction), gd_z (the
     column mg_gd: Green Detail of a registered frame of a complete burst, regdetail.apply) and bl_rel (Band Ladder), the last two
     missing until the registration pass has run, and airy, the frame's diffraction disc in sensor px from its f-number and sensor
@@ -651,9 +689,12 @@ def merged_inputs(r, rawf=None):
     RAW features are not read)"""
     from field import cppmodel, merged
 
-    lp, _, tile, sn = cppmodel.scoring_box(r)
+    lp, _, tile, _sn = cppmodel.scoring_box(r)
     raw_box = cppmodel.has_raw_box(r)
-    feats = dict(fa_p=lp, fa_tile75=tile, rb_sn=sn if raw_box and math.isfinite(sn) else None)
+    sn = (
+        row_sn_ref(r) if raw_box else math.nan
+    )  # the frame's Reference-Exposure Noise, not the box's own noise sigma (rb_sn)
+    feats = dict(fa_p=lp, fa_tile75=tile, sn_ref=sn if math.isfinite(sn) else None)
     es = _f(r.get('rb_es_n50')) if raw_box else math.nan
     if not math.isfinite(es):
         es = _f(r.get('lib_es_n50'))
@@ -745,6 +786,12 @@ def score_frames(df, uw=None):
         A[i], STEP[i] = a_used[k], (step[k] if math.isfinite(a_used[k]) else 0)
         recs[i]['raw_a_used'], recs[i]['raw_step'] = A[i], STEP[i]
     df['raw_a_used'], df['raw_step'] = A, STEP
+    SNR = np.full(
+        n, np.nan
+    )  # rb_sn_ref: the Reference-Exposure Noise of the frames with a RAW reading (after the chain, so a folder-pool slope counts)
+    for i in on:
+        SNR[i] = row_sn_ref(recs[i])
+    df['rb_sn_ref'] = SNR
     burst = burst_keys(df)
     groups = {}  # burst id -> [(row index, features, why)]
     for i in range(n):

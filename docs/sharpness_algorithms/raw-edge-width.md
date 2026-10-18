@@ -2,6 +2,8 @@
 
 [Index](README.md) · code: `field/rawedge.py` (`read`, `read_numpy`, `solve`), sharplib export `sharp_raw_mosaic_edge_width`; columns `raw_ew_x`, `raw_ew_s`, `raw_ew_se`, `raw_ew_state` · version constant `GATE_V` = `g15`
 
+> **Older figures.** The tables and agreement numbers on this page are from the 2026-10-17 pilot (2382 pairs, `merged11z`, the old set split). The recomputed 2026-10-18 figures (2453 pairs, `merged12b`) are in the summary tables of [README.md](README.md) and on the pages of the other readings; this page was not yet redone.
+
 ## What it measures
 
 The width of the edges in the box, read from the RAW mosaic. The two green planes (G1 and G2) see the same edge; the product of their gradients, `G1 x G2`, has the noise cancel the same way it does for the cross spectra, and its energy across an edge gives the edge width. A narrow edge is a sharp frame. The reading is an empirical-Bayes posterior: a noisy or sparse measurement is pulled toward the prior (mean 0.365, spread 0.609, fitted on the retired 854 set), so a frame with few edge pixels returns something near the prior, not a wild number. The result has one of four states: *edge*, *texture*, *none* or *lowsnr*.

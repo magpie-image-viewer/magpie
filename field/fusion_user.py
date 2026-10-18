@@ -4,8 +4,8 @@
 The shipped model (merged12, field/merged.py) weighs six inputs in two groups. Edges: the box inputs fa_p and fa_tile75 (the
 library's features of the RAW Box), the RAW Edge Width x_E and the edge steepness es_n50 (ln). Detail: Green Detail and the Band
 Ladder, the burst-registration readings. RAW Detail has no weight in merged12. The user steers the balance between the two groups per noise band with one slider each. A
-band is a range of the model's own noise input Ln = clip(log2(rb_sn / s0), lo, hi) (the RAW noise sigma of the scored
-box), four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise sigma range and
+band is a range of the model's own noise input Ln = clip(log2(sn_ref / s0), lo, hi) (the reference-exposure noise of the
+frame since merged12n; the RAW noise sigma of the scored box before), four bands of equal width over [lo, hi]; the ISO is not an input, so a band header shows its noise range and
 only the typical ISO of the frames of the open folder that fall into it. Slider b in [-1, +1] scales the band's Edges
 inputs by 2^-b and its Detail inputs by 2^+b (each input's whole linear weight, the burst-centred share included); b between the band centres is interpolated linearly in Ln
 (merged.balance_at), so levels do not jump at a band edge. The intercept and the noise term are unchanged, and the
@@ -37,7 +37,7 @@ import time
 from field import merged
 
 FILE = 'fusion_user.json'  # in the viewer state folder
-GROUPS_V = 'edges-detail-3'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Band Ladder) on the RAW noise bands of merged12; edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
+GROUPS_V = 'edges-detail-4'  # the weight-set model: Edges (fa_p, fa_tile75, x_E, es_n50) / Detail (Green Detail, Band Ladder) on the noise bands of Ln from sn_ref (merged12n); edges-detail-3 (merged12: the bands read Ln from rb_sn, frames land in other bands) and edges-detail-1 (merged10 / merged11: Detail was RAW Detail) and files without a model key are old sets
 EXT_V = 'edges-detail-2'  # per-set stamp of a set with extras (name, w, c, n, h, cuts); sets without extras carry none
 KEEP = 400  # sets kept in the file; the oldest drop out first (the ids in the ratings file stay valid text)
 LABELS = dict(

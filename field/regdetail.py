@@ -818,7 +818,7 @@ def describe(f):
             return None
         return v if math.isfinite(v) else None
 
-    ln = bandladder.noise_level(f.get('rb_noise_sigma'))
+    ln = bandladder.noise_level(f.get('rb_sn_ref'))
     out = dict(
         state='pending',
         why='',

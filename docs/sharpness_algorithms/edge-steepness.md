@@ -1,12 +1,12 @@
 # Outline Steepness (`es_n50`)
 
-[Index](README.md) · code: the library's `SHARP_MODEL_CONTRAST` feature set through `field/cppmodel.py` and `field/rawgate.py` (`box_features`, column `rb_es_n50`) · version constant `MODEL_V` = `lib3g16f`
+[Index](README.md) · code: the library's `SHARP_MODEL_CONTRAST` feature set through `field/cppmodel.py` and `field/rawgate.py` (`box_features`, column `rb_es_n50`) · version constants `cppmodel.MODEL_V` = `lib3g16f` (the reading) and `merged.MODEL_V` = `merged12b` (its use in the score)
 
 *Outline Steepness* is a working name on this page. [ALGORITHMS.md](../viewer/ALGORITHMS.md) has no row for it: it is the second feature of Detail Contrast, and its sibling Edge Steepness (`es`, `field/sharp.py`) is the older measure behind the AF panel's "Old" rows.
 
 ## What it measures
 
-The edge steepness of the RAW Box at the coarse, outline scale: the steepness of the big edges of the subject, as against the fine edges that `es_c50` reads. The refit design note calls it the RAW-box median-tile steepness. It is **not** an input of the shipped Fusion Score. It enters only inside `fa_p` ([detail-contrast.md](detail-contrast.md)), where it has a negative weight so that the model measures fine detail relative to the outline. It is listed here because the refit pilot added it as a term of its own (its logarithm, `ln es_n50`) and because it shows what outline steepness alone can and cannot tell.
+The edge steepness of the RAW Box at the coarse, outline scale: the steepness of the big edges of the subject, as against the fine edges that `es_c50` reads. The refit design note calls it the RAW-box median-tile steepness. It is an input of the Fusion Score as `les = ln(es_n50)` (`field/merged.py:10-15`, `merged.py:430-439`, `rb_es_n50`, else `lib_es_n50`), a burst-centred term of stage A, and it also enters inside `fa_p` ([detail-contrast.md](detail-contrast.md)), where it has a negative weight so that the model measures fine detail relative to the outline.
 
 ## Inputs and code
 
@@ -14,57 +14,41 @@ Column `rb_es_n50` of the RAW Box features.
 
 ## Where it enters the score
 
-Not at all as a separate term. In the refit pilot (not shipped) it is a term with weight +1.46 and a noise interaction of -0.87 times `Ln` (raw units, all-data fit): positive at low noise, and negative at the top of the noise range.
+As the burst-centred term `les` (and `les x Ln`) of stage A of the [Fusion Score](fusion-score.md) (`merged12n`): weights +1.3779 and -0.7969 (`STAGE_A[9]`, `[10]`, `PHI` at `field/merged.py:220-256`). Stage B puts C into the blur estimate with -0.2599 and has no direct `les` weight (0.0), so the effective weight is about **0.88 - 0.51 Ln logit per unit of `les`** (`merged.weight_at('les', ln)`, `merged.py:479-486`): +0.99 at `Ln` -0.21, +0.37 at `Ln` 1.0 and -0.18 at `Ln` 2.09, positive at low noise and negative at the top of the noise range. A frame with no `es_n50` reading contributes 0 to C. The weights were fitted on the owner's pair picks (`merged12`), so the Fusion Score is in-sample on the sets that fit used.
 
 ## Strengths and weaknesses
 
-- **Ties the best readings on clean stacks.** 92.2 % on C-full and 99.0 % on C-range, equal to `fa_p` and `fa_tile75`.
-- **Very good on outlines against sky** (92.9 %) and on bird with twigs (88.1 %), where the outline is the sharpness.
-- **Reverses on noisy texture.** 33.8 % on `texture`, below chance: the design note reads this as noise steepening the edges, so the sharper frame of a noisy pair is often the one with the lower steepness. 51.2 % at ISO 6400 and above and 45.7 % on set H.
-- **Weak on lines** (57.3 %) and on `flat-lowcontrast` (47.1 %).
-- **Field bursts at 68.5 %**, below the Fusion Score.
+- **Good on card stacks and pulses.** 91.0 % on C and 94.7 % on P (38 scored pairs), 2.2 and 2.6 points under the Fusion Score; 78.7 % below ISO 1600 and 76.4 % from 1600 to 5000.
+- **Reverses on the noisy stacks.** 45.7 % on set H and 51.2 % at ISO 6400 and above (the interval spans 50 %). The design note reads this as noise steepening the edges, so the sharper frame of a noisy pair is often the one with the lower steepness; that explanation was not tested here.
+- **Field bursts**: 64.0 % on set R (859 scored pairs), 7.2 points under the Fusion Score on the same pairs, and 61.3 % on V2 (62 pairs, wide interval).
+- **Over all sets 60.2 %**, 23.9 points under the Fusion Score; the reading is useful at low noise and is weighted down by `Ln` in the model (above).
 
 ## By set
 
-| Set | Pairs / clusters | `es_n50` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
+| Set | Pairs / bursts | es_n50 agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
 |---|---|---|---|---|
-| H | 1023 / 6 | 45.7 [30.0, 58.8] | 69.0 [66.7, 72.4] | -22.9 [-39.3, -10.0] |
-| C-full | 128 / 6 | 92.2 [89.7, 94.9] | 79.7 [73.1, 83.9] | +12.5 [+7.8, +17.9] |
-| C-range | 99 / 9 | 99.0 [95.7, 100.0] | 98.0 [94.8, 100.0] | +1.0 [+0.0, +2.4] |
-| C-sharp | 96 / 9 | 81.2 [76.1, 89.0] | 85.4 [78.0, 93.3] | -4.2 [-7.7, +1.4] |
-| P-range (few) | 15 / 6 | 100.0 [100.0, 100.0] | 95.8 [83.3, 100.0] | +0.0 [+0.0, +0.0] |
-| P-sharp (few) | 21 / 7 | 90.5 [81.0, 100.0] | 90.5 [81.0, 100.0] | +0.0 [-14.3, +14.3] |
-| R | 903 / 43 | 68.5 [62.6, 74.6] | 74.8 [70.4, 79.4] | -6.2 [-11.3, -1.8] |
-| C+P held out | 362 / 16 | 91.4 [89.2, 93.9] | 87.6 [82.9, 93.8] | +3.9 [-1.4, +9.0] |
-| all sets | 2288 / 65 | 61.9 [52.5, 72.2] | 74.1 [71.1, 78.2] | -12.1 [-20.0, -4.1] |
+| H | 1108 / 21 | 45.7 [35.2, 56.4] (n 1023) | 93.2 [91.7, 94.7] (n 1108) | -47.2 [-58.2, -37.3] |
+| C | 323 / 38 | 91.0 [88.4, 93.4] (n 323) | 93.2 [90.3, 95.9] (n 323) | -2.2 [-4.7, +0.6] |
+| P | 47 / 9 | 94.7 [87.8, 100.0] (n 38) | 97.9 [93.9, 100.0] (n 47) | -2.6 [-11.4, +6.5] |
+| V1 | 10 / 2 | 90.0 [80.0, 100.0] (n 10) | 70.0 [60.0, 80.0] (n 10) | +20.0 [+20.0, +20.0] |
+| V2 | 62 / 18 | 61.3 [48.4, 75.0] (n 62) | 64.5 [51.7, 77.9] (n 62) | -3.2 [-13.8, +6.4] |
+| R | 903 / 44 | 64.0 [58.3, 69.8] (n 859) | 70.0 [64.9, 75.6] (n 903) | -7.2 [-11.8, -3.4] |
+| all sets | 2453 / 132 | 60.2 [53.7, 66.6] (n 2315) | 83.9 [80.1, 87.1] (n 2453) | -23.9 [-31.2, -16.6] |
 
 ## By ISO band
 
-| ISO band | Pairs / clusters | `es_n50` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
+| ISO band | Pairs / bursts | es_n50 agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
 |---|---|---|---|---|
-| <1600 | 258 / 16 | 84.1 [78.0, 90.2] | 87.8 [82.7, 93.0] | -3.9 [-7.0, -0.6] |
-| 1600-5000 | 559 / 31 | 80.0 [73.6, 86.5] | 80.1 [74.6, 85.3] | +0.0 [-3.7, +3.4] |
-| >=6400 | 1471 / 28 | 51.2 [39.6, 62.4] | 69.6 [67.2, 72.7] | -18.1 [-28.9, -7.6] |
-| >=6400 without H | 448 / 22 | 63.8 [53.9, 73.6] | 71.1 [64.8, 77.0] | -7.1 [-16.9, +1.8] |
+| <1600 | 301 / 41 | 78.7 [71.7, 85.6] (n 268) | 78.7 [69.6, 87.0] (n 301) | -3.4 [-6.8, +0.0] |
+| 1600-5000 | 552 / 40 | 76.4 [69.6, 83.7] (n 534) | 79.5 [72.4, 86.9] (n 552) | -3.9 [-6.9, -1.0] |
+| >=6400 | 1600 / 51 | 51.2 [43.0, 59.1] (n 1513) | 86.4 [82.0, 89.8] (n 1600) | -34.6 [-43.4, -25.0] |
 
-## By content type (agent tags)
-
-| Content tag (agent tag) | Pairs / clusters | `es_n50` agreement % [95 % CI] | Fusion Score agreement % [95 % CI] | Paired difference vs Fusion Score (points) |
-|---|---|---|---|---|
-| lines | 255 / 15 | 57.3 [40.1, 77.5] | 79.5 [76.1, 86.0] | -22.7 [-38.0, -9.3] |
-| outline-sky | 112 / 6 | 92.9 [90.6, 94.8] | 80.4 [72.6, 86.2] | +12.5 [+8.1, +18.4] |
-| texture | 420 / 13 | 33.8 [23.0, 52.8] | 68.3 [63.3, 74.3] | -33.6 [-44.2, -18.0] |
-| flat-lowcontrast | 155 / 4 | 47.1 [26.6, 64.7] | 68.4 [66.2, 70.4] | -21.3 [-43.8, -1.4] |
-| bird-twigs | 135 / 19 | 88.1 [83.2, 92.6] | 87.4 [81.6, 92.9] | +0.7 [-4.4, +5.4] |
-| busy-depth | 274 / 4 | 66.1 [64.1, 68.1] | 66.8 [59.8, 74.9] | -0.7 [-7.1, +4.5] |
-| feathers (few) | 12 / 2 | 100.0 [100.0, 100.0] | 100.0 [100.0, 100.0] | +0.0 [+0.0, +0.0] |
-| field-animal | 903 / 43 | 68.5 [62.6, 74.6] | 74.8 [70.4, 79.4] | -6.2 [-11.3, -1.8] |
-| field-bird (few) | 22 / 5 | 95.5 [88.0, 100.0] | 100.0 [100.0, 100.0] | -4.5 [-12.0, +0.0] |
+Recomputed 2026-10-18 from the owner picks (protocol in [README.md](README.md)). The Fusion Score column is in-sample on H, C, P and R. Content-type tables were removed: the tags were agent tags and cannot be recomputed from the picks.
 
 ## Evidence
 
-Owner pair picks; protocol in [README.md](README.md). Tags are agent tags. The refit weights are from the pilot (`pilot-b2`), a leave-one-scene-out fit that is not shipped.
+Owner pair picks; protocol in [README.md](README.md). The shipped weights are the `merged12` stage-A fit on the owner's pair picks.
 
 ## Open questions and history
 
-Open: whether a noise-aware use of the outline steepness (the refit's positive weight with a negative `Ln` interaction) is real or an artefact of the few noisy scenes; the refit's gain on set H rests on six scenes. Source: [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
+Open: whether the noise-aware use of the outline steepness (a positive weight with a negative `Ln` interaction) is real or an artefact of the few noisy scenes; the gain on set H rests on a few scenes. Source: [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
