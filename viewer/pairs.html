@@ -727,7 +727,7 @@
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="gapb" aria-pressed="false"
-      title="Gap pairs (G): rate a burst with a fixed number of judgements (6 or 9, as the pair set says; the tip shows the open set's count): range pairs that check the whole order, then close pairs among the sharpest frames that decide the keeper (a validation set draws them from the top frames of three scorers). Band Ladder's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
+      title="Gap pairs (G): rate a burst with a fixed number of judgements (6 or 9, as the pair set says; the tip shows the open set's count): range pairs that check the whole order, then close pairs among the sharpest frames that decide the keeper (a validation set draws them from the top frames of three scorers; the newest one asks 2 range pairs, then puts your top 3 in order, then repeats one pair, up to 12). Band Ladder's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
       pairs</button>
     <button id="fullb" hidden
       title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
@@ -845,7 +845,8 @@
       $('fullb').hidden = !(S.ready && S.gap && S.gap.on && !S.gap.ask);
       // the tip names the judgement count of the open set (the set's cap), not a default
       const n = S.k && S.gap && S.gap.cap;
-      $('gapb').title = $('gapb').title.replace(/\((?:6 or 9, as the pair set says; the tip shows the open set's count|\d+ for this set)\)/, n ? `(${n} for this set)` : "(6 or 9, as the pair set says; the tip shows the open set's count)");
+      const tip = n ? (S.gap.settle ? `settle the top 3 (up to ${n})` : `(${n} for this set)`) : "(6 or 9, as the pair set says; the tip shows the open set's count)";
+      $('gapb').title = $('gapb').title.replace(/\((?:6 or 9, as the pair set says; the tip shows the open set's count|\d+ for this set)\)|settle the top 3 \(up to \d+\)/, tip);
     }
     const PARTS = { eye: 'the eye', head: 'the head', zone: 'the subject zone', af: 'the AF box', centre: 'the frame centre', scene: 'the scene window' };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -930,7 +931,7 @@
           $('undo').disabled = !s.can_undo;
           return;
         }
-        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `gap pairs: ${g.n} of ${Math.max(g.n, g.est)}` : g.extra ? `gap pairs: review pair after ${g.n} answered` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.skipped ? ` · ${s.skipped} skipped` : '');
+        $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? (g.settle ? `settle the top 3: ${g.n} answered (up to ${g.est})` : `gap pairs: ${g.n} of ${Math.max(g.n, g.est)}`) : g.extra ? `gap pairs: review pair after ${g.n} answered` : g.settle ? `settle the top 3: pair ${g.n + 1} (up to ${g.est})` : `gap pairs: ${g.n + 1} of ${g.est}`) + (s.done ? ` · Band Ladder agrees ${g.agree}/${g.agree + g.disagree}` : '') + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.skipped ? ` · ${s.skipped} skipped` : '');
         $('undo').disabled = !s.can_undo;
         return;
       }
@@ -990,7 +991,7 @@
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
       else if (r.gap && r.gap.on && r.gap.extra) $('msg').textContent = base + ' Review: a pair next to a frame you marked out of place.';
       else if (r.gap && r.gap.on && r.gap.ask) $('msg').textContent = base + ' Re-judge: the pairs you are asked again, blind.';
-      else if (r.gap && r.gap.on) $('msg').textContent = base + ` Gap pairs: ${r.gap.est} judgements, range pairs over the whole order then close pairs among the sharpest frames; the models' choice shows in Results.`;
+      else if (r.gap && r.gap.on) $('msg').textContent = base + (r.gap.settle ? ` Gap pairs: settle the top 3 (up to ${r.gap.est}): two range pairs, then the pairs that put your top 3 in order, then one repeat; the models' choice shows in Results.` : ` Gap pairs: ${r.gap.est} judgements, range pairs over the whole order then close pairs among the sharpest frames; the models' choice shows in Results.`);
       else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
       act('Rendering the pair...');
       const im = $('pair');

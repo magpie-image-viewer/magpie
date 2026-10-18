@@ -384,6 +384,176 @@ def top4_val_checks(m, logits):
     check(len(rows) == 6 and all(x['gd_a'] == '' for x in rows), 'gapval: a missing scorer gives blank gd_ columns')
 
 
+def val2_make(m, key, sc, n=8, cap=12):
+    """a ready validation burst of mode gapval2 whose three scorers all read the scores sc (higher is sharper)"""
+    v = make(m, key, list(sc), n_frames=n)
+    v.gap_mode, v.gap_top, v.gap_cap = pairs.GAP_VAL2, 3, cap
+    v.scores['frames'] = [dict(bl_rel=a, logit_crop=a, gd_z=a) for a in sc]
+    m.set_gap(v.sid, True)
+    return v
+
+
+def val2_run(m, v, truth, flip_repeat=False, tie=False):
+    """answer the pending pairs by the true strengths (truth: higher is sharper; flip_repeat: the repeat gets the other side;
+    tie: every answer a cannot-tell) -> list of (left, right, role) as shown"""
+    seen = []
+    while v.pending is not None:
+        p = v.pending
+        i, j, role = p['i'], p['j'], p['gap']['role']
+        side = 'L' if truth[i] > truth[j] else 'R'
+        if role == pairs.GAP_REPEAT and flip_repeat:
+            side = 'R' if side == 'L' else 'L'
+        r = m.pick(v.sid, p['token'], 'T' if tie else side)
+        assert 'error' not in r, r
+        seen.append((i, j, role))
+    return seen
+
+
+def val2_checks(m, d):
+    """mode gapval2: two range pairs, the owner's top three put in order (a changing top is followed, pairs the answers imply are
+    skipped, a cannot-tell is not asked again), one repeat of an answered pair with the sides swapped, the cap, the replay, the
+    skip and Re-review"""
+    rng = np.random.default_rng(11)
+    sc = list(rng.permutation(np.linspace(-4, 4, 8)))
+    by = sorted(range(8), key=lambda k: -sc[k])  # the scorers' order, sharpest first
+    # 1. a rater who agrees with the scorers
+    v = val2_make(m, 'v2a', sc)
+    seen = val2_run(m, v, sc)
+    pr = [frozenset(x[:2]) for x in seen]
+    check(
+        [x[2] for x in seen] == ['range', 'range', 'top', 'top', 'repeat'],
+        'gapval2: roles range, range, top, top, repeat ' + str([x[2] for x in seen]),
+    )
+    check(
+        pr[0] == {by[0], by[-1]} and pr[1] == {by[0], by[4]},
+        'gapval2: range pairs are best against worst and best against the median by the mean rank',
+    )
+    check(
+        pr[2] == {by[0], by[1]} and pr[3] == {by[1], by[2]} and frozenset((by[0], by[2])) not in pr[:4],
+        'gapval2: the top three in order: 1v2, 2v3, and 1v3 is implied by transitivity (not asked)',
+    )
+    check(
+        pr[4] in pr[2:4] and (seen[4][0], seen[4][1]) in [(a[1], a[0]) for a in seen[2:4]],
+        'gapval2: the repeat is one top pair, sides swapped',
+    )
+    check(
+        v.gap_stop() == 'out' and len(v.live_gaplog()) == 5,
+        f'gapval2: stops when the top three is ordered and the repeat done ({v.gap_stop()})',
+    )
+    rows = [x for x in m._read() if x['burst'] == 'v2a']
+    check(
+        len(rows) == 5
+        and all(x['mode'] == pairs.GAP_VAL2 and x['bl_a'] != '' and x['fu_a'] != '' and x['gd_a'] != '' for x in rows)
+        and [x['note'] for x in rows] == [x[2] for x in seen],
+        'gapval2: rows carry mode gapval2, the role in the note column and the bl_ fu_ gd_ columns',
+    )
+    check(
+        sum(1 for x in rows if x['note'] == 'repeat') == 1,
+        'gapval2: one repeat',
+    )
+    order, _st = v.val_order()
+    check(order[:3] == by[:3], 'gapval2: the owner order agrees with the answers')
+    # replay restores the roles and the answers
+    c = pairs.Burst('v2a', 'v2a', [f'f{i:02d}.CR3' for i in range(8)])
+    c.items = list(c.names) + [f'anchor:{x:g}' for x in c.ladder]
+    c.crop, c.part = '0,0,480', 'head'
+    c.gap_mode, c.gap_cap = pairs.GAP_VAL2, 12
+    pairs.Manager(d)._replay(c)
+    check(
+        [e.get('role') for _c, e in c.gaplog] == [x[2] for x in seen] and len(c.comps) == 5,
+        'gapval2: replay restores the answers with their roles (the role top is not the classic top round)',
+    )
+    # 2. the owner's top differs from the scorers': the top three changes after an answer and the new one is followed
+    truth = list(sc)
+    mid = by[4]
+    truth[mid] = 10.0  # the median frame is the sharpest, the scorers' best only second
+    w = val2_make(m, 'v2b', sc)
+    ok, asked = True, []
+    while w.pending is not None:
+        p = w.pending
+        top = w.val_order()[0][:3]
+        if p['gap']['role'] == 'top':
+            ok &= p['i'] in top and p['j'] in top
+        asked.append(frozenset((p['i'], p['j'])))
+        side = 'L' if truth[p['i']] > truth[p['j']] else 'R'
+        m.pick(w.sid, p['token'], side)
+    check(ok, 'gapval2: every top pair lies in the owner top three of that moment')
+    check(
+        mid in w.val_order()[0][:3], 'gapval2: the top three changed after the range answer (the median frame joined)'
+    )
+    t3 = w.val_order()[0][:3]
+    kn = w.val_known()
+    check(
+        all(kn[a, b] or kn[b, a] for a in t3 for b in t3 if a < b),
+        'gapval2: the final top three is fully ordered by answers and transitivity',
+    )
+    check(
+        len(set(asked)) >= len(asked) - 1 and len(asked) <= 12,
+        f'gapval2: no pair twice but the repeat ({len(asked)} asked)',
+    )
+    # 3. a repeat that flips: the flipped answer is the pair's answer, still one repeat
+    f = val2_make(m, 'v2c', sc)
+    seen = val2_run(m, f, sc, flip_repeat=True)
+    last = f.val_answers()
+    rp = seen[[x[2] for x in seen].index('repeat')]
+    k = (min(rp[0], rp[1]), max(rp[0], rp[1]))
+    check(
+        sum(1 for x in seen if x[2] == 'repeat') == 1 and len(f.live_gaplog()) == len(seen),
+        'gapval2: a flipping repeat is asked once',
+    )
+    check(
+        (last[k][0], last[k][1]) == (rp[0], rp[1]) and last[k][2] == (0.0 if sc[rp[0]] > sc[rp[1]] else 1.0),
+        'gapval2: the flipped repeat is the answer in force of its pair',
+    )
+    # 4. the cap
+    q = val2_make(m, 'v2d', sc, cap=4)
+    seen = val2_run(m, q, sc)
+    check(len(seen) == 4 and q.gap_stop() == 'cap', f'gapval2: cap 4 stops after 4 ({len(seen)}, {q.gap_stop()})')
+    # 5. cannot-tell on everything: each pair once, no implication, no repeat (no decided answer)
+    t = val2_make(m, 'v2e', sc)
+    seen = val2_run(m, t, sc, tie=True)
+    pr = [frozenset(x[:2]) for x in seen]
+    check(
+        len(seen) == 5 and len(set(pr)) == 5 and 'repeat' not in [x[2] for x in seen] and t.gap_stop() == 'out',
+        f'gapval2: cannot-tell is an answer, nothing is asked twice, no repeat ({[x[2] for x in seen]})',
+    )
+    # 6. a repeat answered cannot-tell leaves its pair unsettled
+    r = val2_make(m, 'v2f', sc)
+    while r.pending is not None:
+        p = r.pending
+        side = 'T' if p['gap']['role'] == 'repeat' else ('L' if sc[p['i']] > sc[p['j']] else 'R')
+        m.pick(r.sid, p['token'], side)
+    rep = [e for _c, e in r.gaplog if e['role'] == 'repeat'][0]
+    check(
+        r.val_answers()[(min(rep['i'], rep['j']), max(rep['i'], rep['j']))][2] == 0.5,
+        'gapval2: a repeat answered cannot-tell is the last answer of its pair (unsettled)',
+    )
+    # 7. skip and Re-review: the top three is put in order again among the frames left
+    s_ = val2_make(m, 'v2g', sc)
+    val2_run(m, s_, sc)
+    best = by[0]
+    r1 = m.skip_frame(s_.sid, s_.fid[best], True)
+    check('error' not in r1, 'gapval2: skip the best frame')
+    r2 = m.rereview(s_.sid)
+    check('error' not in r2 and s_.pending is not None, 'gapval2: Re-review asks pairs among the frames left')
+    seen = val2_run(m, s_, sc)
+    check(
+        all(best not in x[:2] for x in seen) and len(seen) >= 1,
+        f'gapval2: no pair with the skipped frame ({[x[2] for x in seen]})',
+    )
+    t3 = s_.val_order()[0][:3]
+    kn = s_.val_known()
+    check(
+        best not in t3 and by[1] in t3 and all(kn[a, b] or kn[b, a] for a in t3 for b in t3 if a < b),
+        'gapval2: the new top three (the old second to fourth) is fully ordered',
+    )
+    check(s_.gap_stop() in ('out', 'cap'), 'gapval2: stopped after Re-review')
+    # 8. a whole burst of 3 frames
+    h = val2_make(m, 'v2h', list(sc[:3]), n=3)
+    seen = val2_run(m, h, sc)
+    check(h.pending is None and len(seen) >= 3, f'gapval2: a burst of 3 frames ends ({[x[2] for x in seen]})')
+
+
 def skip_checks(m, d, logits):
     """skipping frames in the review: a skipped frame leaves the fit, the gap pairs, the cap count and the order, an unskip
     restores them, Re-review asks the replacement pairs, the replay and in_force read the same rows"""
@@ -690,6 +860,7 @@ def main():
         review_basis_checks(m, d, logits)
         top4_val_checks(m, logits)
         skip_checks(m, d, logits)
+        val2_checks(m, d)
         ask_checks(m, d)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all ok')
     return 1 if FAIL else 0
