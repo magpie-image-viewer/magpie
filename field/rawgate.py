@@ -727,8 +727,8 @@ def resolve_noise(recs):
 
 def score_frames(df, uw=None):
     """the merged12 Fusion Score of the frames of a scored table (after burst.analyse: the burst ids are known), as the columns
-    mg_p (the chance of the Sharp level, the shown score), mg_p_blur3 (P(D < 3 px), the old p), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
-    mg_rank (the burst ranking's input: mg_p_blur3, kept because mg_p is clipped by the cap and saturates), mg_uhat (the blur estimate in log2 sensor px, NaN for J5 and unscored frames),
+    mg_p (the absolute score S / 100, the shown score: the page shows 100 x mg_p without a % sign), mg_p_lvl (the chance of the Sharp level, a diagnostic), mg_e and mg_uabs (log2 px: the estimate over the system limit, the burst-anchored blur estimate u_abs), mg_p_blur3 (P(D < 3 px), the old p), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
+    mg_rank (the burst ranking's input: mg_p_blur3, kept because mg_p saturates at 100 for every frame at or past the system limit), mg_uhat (the blur estimate in log2 sensor px, NaN for J5 and unscored frames),
     mg_level ('sharp' / 'likely' / 'soft' / 'verysoft' from merged.burst_explain, 'unsure' for a frame that errored, '' for a
     frame that is not scored here), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
     fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
@@ -749,6 +749,7 @@ def score_frames(df, uw=None):
     n = len(df)
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
     PB = np.full(n, np.nan)  # p_blur3
+    PL, EE, UA = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)  # p_lvl, e, u_abs
     UH, LV, CAP, AIRY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
     EX = np.full(n, None, object)
     TG, TL, TU = np.full(n, '', object), np.full(n, np.nan), np.full(n, np.nan)  # Empty Target state, L, U
@@ -808,6 +809,7 @@ def score_frames(df, uw=None):
             P[i], PB[i], MOD[i], LV[i], EX[i] = m['p'], m['p_blur3'], m['model'], m['level'], m
             if m['uhat'] is not None:
                 UH[i], AIRY[i] = m['uhat'], m['airy']
+                PL[i], EE[i], UA[i] = m['p_lvl'], m['e'], m['u_abs']
             CAP[i] = m['capped']
             if m['model'] == 'J5':
                 WHY[i] = merged.why_j5(feats, None, why)
@@ -815,6 +817,7 @@ def score_frames(df, uw=None):
                 WHY[i] = m['capped']
     df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, PB.copy()
     df['mg_p_blur3'] = PB
+    df['mg_p_lvl'], df['mg_e'], df['mg_uabs'] = PL, EE, UA
     df['mg_uhat'], df['mg_level'], df['mg_cap'], df['mg_airy'] = UH, LV, CAP, AIRY
     df['mg_ex'] = EX
     df['tg_state'], df['tg_l'], df['tg_u'] = TG, TL, TU

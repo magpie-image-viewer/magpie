@@ -55,9 +55,7 @@ log = logging.getLogger(__name__)
 # analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
 # -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
 # scale with no reach line) and the mismatch is logged once.
-REACH_V = (
-    'merged12p'  # MODEL_V the REACH numbers were computed for (merged12p changed only the p, not the logit they bound)
-)
+REACH_V = 'merged13'  # MODEL_V the REACH numbers were computed for (merged12p and merged13 changed only the shown p, not the logit they bound)
 REACH = {
     'afbox': (-1.3, 1.28),
     'edgewidth': (-2.7, 2.47),

@@ -708,8 +708,8 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
     # merged12: the frame alone (a burst of one, C = 0); a no-edge or over-noise frame is capped at likely, never withheld
     withheld = False
     ungated = (
-        merged.LEVELS[int(merged.level_index([ex['uhat']], [ex['airy']], [False])[0])]
-        if ex['uhat'] is not None
+        merged.LEVELS[int(merged.level_index([ex['score']], [False])[0])]
+        if ex.get('score') is not None
         else ex['level']
     )
     over = merged.over_noise(dict(sn_ref=sref))

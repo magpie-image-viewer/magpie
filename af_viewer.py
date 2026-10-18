@@ -259,6 +259,9 @@ FRAME_COLS = [
     'mg_p',
     'mg_rank',
     'mg_p_blur3',
+    'mg_p_lvl',
+    'mg_e',
+    'mg_uabs',
     'mg_model',
     'mg_why',
     'mg_uhat',
@@ -284,7 +287,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_p: the absolute score S / 100 (merged13), mg_p_lvl the chance of the Sharp level, mg_uhat: the blur estimate in log2 sensor px, mg_uabs the burst-anchored one, mg_e its log2 distance over the system limit, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -2931,6 +2934,9 @@ class Store:
         'precap',
         'mg_airy',
         'mg_uhat',
+        'mg_p_lvl',
+        'mg_e',
+        'mg_uabs',
         'raw_gate',
         'raw_why',
         'fa_tile75',
@@ -4914,9 +4920,7 @@ class H(BaseHTTPRequestHandler):
                 out['levels'] = list(
                     merged.LEVELS
                 )  # the four levels of the Fusion Score, best first (unsure: errored, no score)
-                out['level_set'] = (
-                    merged.LEVEL_SET
-                )  # the level option in force (merged.LEVEL_SETS): its relative steps and absolute caps
+                out['bands'] = list(merged.BANDS)  # the fixed score cuts Sharp / Probably sharp / Soft (merged.BANDS)
                 out['noise_max'] = merged.noise_max()  # the Noise Ceiling (fa_sn)
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
@@ -6603,6 +6607,9 @@ class H(BaseHTTPRequestHandler):
                 'mg_model',
                 'mg_why',
                 'mg_uhat',
+                'mg_p_lvl',
+                'mg_e',
+                'mg_uabs',
                 'mg_level',
                 'mg_cap',
                 'mg_airy',
@@ -6626,7 +6633,7 @@ class H(BaseHTTPRequestHandler):
         readings['af_meta'] = debugpack.tags_clean(tags)
         readings['selected_subject'] = None if not lb['sel'] else dict(subject, entry=list(lb['sel']))
         bkeys = (
-            'file level mg_p mg_p_base mg_model mg_why mg_uhat mg_level mg_cap rank n_ranked rank_raw rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term '
+            'file level mg_p mg_p_base mg_model mg_why mg_uhat mg_uabs mg_e mg_p_lvl mg_level mg_cap rank n_ranked rank_raw rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term '
             'raw_a_used raw_step raw_ew_x rb_noise_sigma rb_sn_ref iso af_mode box_kind burst i t_ms'
         ).split()
         peers = sorted(
@@ -7790,8 +7797,9 @@ class H(BaseHTTPRequestHandler):
             main=main,
             j5=j5,
             levels=list(merged.LEVELS),
-            level_set=merged.LEVEL_SET,
-            level_sets={k: dict(d=list(v['d']), caps=list(v['caps'])) for k, v in merged.LEVEL_SETS.items()},
+            bands=list(merged.BANDS),
+            d_pix=merged.D_PIX,
+            beta=merged.BETA,
             j5_cuts=list(merged.J5_CUTS),
             airy_um=merged.AIRY_UM,
             noise_max=merged.noise_max(),
