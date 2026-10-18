@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps4'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps5'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
@@ -120,7 +120,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
     (an unregistered frame has no crop, all its columns are None); noise: per frame (a, b) noise line or None (then the
     frame's own, framenoise.measure_file, the burst's median where a frame has none, as pairs.prepare); say(text): progress. Returns dict(frames: a dict of KEYS per frame (None for a
     missing reading), af_box: per frame the AF box (JPEG px) or None, ms: wall time)"""
-    from field import bandladder, framenoise, rawcrop, regdetail
+    from field import bandladder, framenoise, rawcrop, rawgate, regdetail
 
     t0 = time.perf_counter()
     say = say or (lambda s: None)
@@ -163,10 +163,16 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
         m = _read(p, jpg, row, (sx - cl, sy - ct, sx - cl + side, sy - ct + side), ro)
         if m is not None:
             es = _num(ro.get('rb_es_n50'))
+            sn_ref = _num(m.get('sn_ref'))
+            if (
+                sn_ref is None and noise[k] is not None
+            ):  # the crop's own slope is too short: the frame's line (or the burst's)
+                b_g = _num(ro.get('raw_bg'))
+                sn_ref = _num(rawgate.sn_ref_of(noise[k][0], noise[k][1] if b_g is None else b_g, ro.get('raw_full')))
             feats[k] = dict(
                 fa_p=_num(m.get('lib_p')),
                 fa_tile75=_num(m.get('fa_tile75')),
-                sn_ref=_num(m.get('sn_ref')),
+                sn_ref=sn_ref,
                 es_n50=_num(m.get('es_n50')),
                 x_E=_num(m.get('x_E')),
                 airy=_num(m.get('airy')) or 0.0,
@@ -181,7 +187,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 lum_z2_log10=_num(m.get('lum_z2_log10')),
                 x_E=_num(m.get('x_E')),
                 rb_sn=_num(m.get('rb_sn')),
-                sn_ref=_num(m.get('sn_ref')),
+                sn_ref=sn_ref,
             )
         try:  # Green Detail and the Band Ladder features on the same crop
             inf = rawcrop.info(p)

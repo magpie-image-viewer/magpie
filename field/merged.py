@@ -690,7 +690,7 @@ def score(features, uw=None):
 
 def why_j5(features, rawf, why_raw=None):
     """why a frame is scored with J5: it has no RAW box reading (why_raw: not a CR3, the decode failed, the box is under 32 px,
-    or the row predates the RAW step), or the RAW noise is unknown"""
+    or the row predates the RAW step), or it has no reference-exposure noise (no Frame Noise line, not even its own)"""
     if why_raw:
         return why_raw
-    return 'the RAW noise of the box is unknown'
+    return 'no reference-exposure noise: the frame has no noise line'

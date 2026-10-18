@@ -50,6 +50,7 @@ from field import imgapi
 CONTAM_MIN = 0.97  # step 1: smallest texture reading (NoiseFrame.contam); below it texture has reached the quartile
 SE_MAX = 0.05  # step 1: largest relative standard error of the predicted variance at the window mean
 MIN_BINS = 3  # step 1: fewest mean bins in the fit
+LINE_SE_MAX = 0.25  # line_ok: largest a_se / a of the own slope that still gives the reference-exposure noise when the chain has no slope (the frames that need it measure 0.04 to 0.11)
 EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
 STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_NONE = 1, 2, 3, 4  # stored as raw_step: a number keeps its meaning
 STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_NONE: 'none'}
@@ -197,6 +198,19 @@ def own_ok(r):
             and float(r['contam']) >= CONTAM_MIN  # NaN fails
             and rel_se(r) <= SE_MAX
         )
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def line_ok(r):
+    """the frame's own slope is good enough for the reference-exposure noise (rawgate.sn_ref_of), a scalar that follows sqrt(a m + b_G):
+    a finite and above 0, at least MIN_BINS mean bins, a_se / a at most LINE_SE_MAX. It does not ask for own_ok's texture and
+    window-mean tests, which guard the edge and detail readings. r: dict with a, a_se, n_bins"""
+    try:
+        a = float(r['a'])
+        return bool(
+            math.isfinite(a) and a > 0 and int(r['n_bins']) >= MIN_BINS and float(r['a_se']) / a <= LINE_SE_MAX
+        )  # NaN a_se fails
     except (KeyError, TypeError, ValueError):
         return False
 

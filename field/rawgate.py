@@ -30,8 +30,8 @@ log = logging.getLogger(__name__)
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g16' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
-)  # g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g17' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+)  # g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -122,10 +122,18 @@ def sn_ref_of(a, b_g, full):
 
 
 def row_sn_ref(row):
-    """sn_ref of a stored row: the frame's resolved noise slope (noise_of: the Frame Noise chain, else its own slope) with its
-    Dark Strip variance (raw_bg) and raw_full; NaN when the row has no RAW reading, no usable slope, or was analysed before the
-    column existed (GATE_V g16)"""
+    """sn_ref of a stored row: the frame's resolved noise slope (noise_of: the Frame Noise chain, which includes the folder pool
+    and the model slope), else, when the chain has none, the frame's own measured slope if framenoise.line_ok passes (the own_ok
+    texture and window tests are for the edge and detail readings; sn_ref follows sqrt(a m + b_G), so a slope with a few percent
+    error moves it by half of that); with its Dark Strip variance (raw_bg) and raw_full. NaN when the row has no RAW reading, no
+    usable slope at all, or was analysed before the column existed (GATE_V g16)"""
+    from field import framenoise
+
     a, _st = noise_of(row)
+    if not math.isfinite(a):
+        own = dict(a=_f(row.get('raw_a')), a_se=_f(row.get('raw_a_se')), n_bins=_f(row.get('raw_bins')))
+        if framenoise.line_ok(own):
+            a = own['a']
     return sn_ref_of(a, _f(row.get('raw_bg')), _f(row.get('raw_full')))
 
 

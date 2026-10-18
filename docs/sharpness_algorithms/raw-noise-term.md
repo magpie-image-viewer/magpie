@@ -1,6 +1,6 @@
 # RAW Noise (`sn_ref`, `Ln`)
 
-[Index](README.md) · code: `field/rawgate.py` (`box_features`, columns `rb_sn`, `rb_sn_ref`; `sn_ref_of`), `field/merged.py` (`noise_term`, `ln`), `field/framenoise.py` · version constants `GATE_V` = `g16`, `MODEL_V` = `merged12n`
+[Index](README.md) · code: `field/rawgate.py` (`box_features`, columns `rb_sn`, `rb_sn_ref`; `sn_ref_of`), `field/merged.py` (`noise_term`, `ln`), `field/framenoise.py` · version constants `GATE_V` = `g17`, `MODEL_V` = `merged12n`
 
 ## Current input: `merged12n` (2026-10-18)
 
@@ -24,6 +24,7 @@ Three ways ([fusion-score.md](fusion-score.md), `field/merged.py:220-256`, `merg
 - **Its value is in the interactions.** Noise shifts the weight between the edge readings and the burst-relative ladder (see the refit weights in [fusion-score.md](fusion-score.md)).
 - **The direct term and the intercept cannot be learned from pairs.** A pair fit sees only within-burst differences, so the intercept and the direct `Ln` weight of stage B are not identified by the owner's pairs; the pair-based check of the absolute level is open ([blur-scale-and-levels.md](blur-scale-and-levels.md)).
 - **No box, no noise.** A box under 32 px, a failed RAW decode, or a non-CR3 file has no `rb_sn`, and the JPEG fallback (J5) scores the frame.
+- **No chain slope, own slope.** `sn_ref` needs `a`. The Frame Noise chain gives none for a folder in which no frame passes `own_ok` (no pool, no model slope); three validation bursts (park1-b144, park30sep-b095, park30sep-b099, 31 frames, ISO 640 to 1000) were such folders, and had the main model on `merged12` (`rb_sn` needs no `a`) but fell to J5 on `merged12n`. `rawgate.row_sn_ref` now takes the frame's own measured slope when `framenoise.line_ok` passes (a finite and above 0, 3 bins or more, a_se / a at most `LINE_SE_MAX` 0.25; the three bursts measure 0.04 to 0.11, `own_ok` failed on contamination 0.954 to 0.969 against 0.97 and on a_se / a above 0.05). Only a frame with no line at all falls to J5, and `mg_why` then reads "no reference-exposure noise: the frame has no noise line".
 
 ## By set
 
