@@ -2,7 +2,7 @@
 """Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
 its weight at the frame's noise, its contribution to the Fusion Score's logit, its state and the image area it evaluates
 (display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Edge Width, Edge
-Steepness, RAW Noise, Green Detail, Band Ladder; RAW Detail is listed as off, it has no weight since merged12), the rules that
+Steepness, RAW Noise, Green Detail, Band Ladder), the rules that
 cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored and ranked) and the
 display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels).
 
@@ -20,9 +20,7 @@ import math
 
 from field import bandladder, cppmodel, libview, merged, rawcrop, rawfeat, rawgate, regdetail
 
-EDGE_ZONE_MARGIN = (
-    16  # sensor px the RAW Edge Width zone lies inside the RAW Detail window (rawedge.ZONE_MARGIN half px)
-)
+EDGE_ZONE_MARGIN = 16  # sensor px the RAW Edge Width zone lies inside the RAW window (rawedge.ZONE_MARGIN half px)
 ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Band Ladder zone side (288)
 LAYER_OF = dict(
     tiles='tiles',
@@ -32,7 +30,6 @@ LAYER_OF = dict(
     band='band',
     tex='tex2',
     alias='alias',
-    raw_mask='raw_mask',
 )  # map row id -> Library View layer id
 # Weak-edge warning of the No-Edge Rule row (display only, no score or cache change): an AF box whose tile steepness (fa_tile75)
 # is at most this value. Human check against the user's grades (854 set, 833 rows): <= 0.16 flags 17.5 % of the rows and 97 % of those are
@@ -51,7 +48,6 @@ MAP_SCALE = dict(
     band=('Band detail hf_n', 0.0, 5.0),
     tex=('Texture tx', 0.2, 0.65),
     alias=('share of tiles with a reading', 0.0, 1.0),
-    raw_mask=('RAW edge coverage fraction', 0.0, 1.0),
 )
 log = logging.getLogger(__name__)
 # The reach of each score term row on the page's shared contribution bars: the 1st and 99th percentile of the row's contribution
@@ -113,7 +109,7 @@ def regions(box, geom):
     None. geom: dict(img (W, H) or None, crop (left, top, W, H) or None, sensor (W, H) or None). box: the AF box as measured. raw_box:
     the RAW Box (rawgate.box_region: the box clipped to the image, measured on the Scoring Tone grey). shrink: the sensor window
     the Box Shrink decodes for that box (rawcrop.shrink_box, with the demosaic pad and the shrink margin). window: the RAW
-    Detail window (rawfeat.box_window: the box plus MARGIN, the pixels the RAW Detail sums read). edge: the RAW Edge Width zone
+    window (rawfeat.box_window: the box plus MARGIN, the pixels the RAW readings read). edge: the RAW Edge Width zone
     (the window less EDGE_ZONE_MARGIN px: about the box plus 16 px). crop: the Library View's crop of the AF box (libview.region:
     the box plus the library's margin, which every library layer of the box mode covers). Without geom['crop'] (a file that is not a CR3) only box and crop are given, on geom['img']"""
     img, crop, sensor = geom.get('img'), geom.get('crop'), geom.get('sensor')
@@ -203,9 +199,6 @@ TERMS = (
     ('edgewidth', 'RAW Edge Width', ('x_E',), 'edge'),
     ('edgesteep', 'Edge Steepness', ('les',), 'raw_box'),
 )
-RAWDETAIL_WHY = (
-    'not in the score since merged12: the stored RAW Detail reading carries no weight'  # the off row of RAW Detail
-)
 
 
 def _off_row(rid, name, area, why):
@@ -266,7 +259,7 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
 def map_value(rid, v):
     """(value, value_txt, bar) of a display-map row from the number its Library View card shows (band: hf_n, tex: tx, alias: the
     share of tiles drawn, grain: the grain sigma, tiles: es_c50, edges: es_n50,
-    points: ob_med, raw_mask: raw_gamma), or (None, '', None) when v is missing. bar is the position on the card's own scale, 0..1, the good end at 1"""
+    points: ob_med), or (None, '', None) when v is missing. bar is the position on the card's own scale, 0..1, the good end at 1"""
     v = _num(v)
     if v is None:
         return None, '', None
@@ -277,7 +270,7 @@ def map_value(rid, v):
         t = (v - lo) / (hi - lo)
     txt = (
         f'{100 * v:.0f} %'
-        if rid in ('alias', 'raw_mask')
+        if rid == 'alias'
         else f'σ {v:.2f}'
         if rid == 'grain'
         else f'{v:.2f} px'
@@ -451,7 +444,6 @@ def build(
             rows.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
         if rid == 'afbox' and A('shrink') and raw_box:
             rows[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
-    rows.append(_off_row('rawdetail', 'RAW Detail', A('window') or A('box'), RAWDETAIL_WHY))
     # RAW noise: the noise weight x Ln of the reference-exposure noise sn_ref, part of the logit's bias
     nz = ex['noise'] if ex else None
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
@@ -578,12 +570,9 @@ def build(
         ('band', 'Band Detail'),
         ('tex', 'Texture Map'),
         ('alias', 'Alias Map'),
-        ('raw_mask', 'RAW Mask'),
     ):
-        if rid == 'raw_mask' and not rawgate.GATED_CROSS:
-            continue  # the layer exists only with MAGPIE_RAW_GATED_CROSS=1 (libview.layers_for): no row without it
         mv, mtxt, mbar = map_value(rid, None if maps_why else (maps or {}).get(rid))
-        raw_only = rid in ('alias', 'raw_mask')
+        raw_only = rid == 'alias'
         state = 'off' if (raw_only and not is_raw) else ('ok' if (box or zone is not None) and not maps_why else 'off')
         why = (
             'CR3 RAW only'

@@ -271,10 +271,6 @@ FRAME_COLS = [
     'raw_why',
     'raw_a_used',
     'raw_step',
-    'raw_gated',
-    'raw_gamma',
-    'lum_r2post',
-    'lum_z2_log10',
     'raw_ew_x',
     'raw_ew_state',
     'raw_ew_s',
@@ -285,7 +281,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -2924,7 +2920,6 @@ class Store:
         'mg_airy',
         'mg_uhat',
         'raw_gate',
-        'raw_gated',
         'raw_why',
         'fa_tile75',
         *BLUR_COLS,
@@ -6189,7 +6184,7 @@ class H(BaseHTTPRequestHandler):
         JPEG (the reply's dec is then jpeg); when a CR3's RAW cannot be decoded (no rawpy) the reply says so instead of
         falling back.
         Every reply with a view (scores shown) carries merged: the headline score, the merged model's P(sharp) of
-        the frame's AF box (the RAW Box and RAW Detail features, field/merged.py; the JPEG-only J5 without a RAW
+        the frame's AF box (the RAW Box features, field/merged.py; the JPEG-only J5 without a RAW
         reading, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
         library's own p on the decode shown.
         GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&sel=1][&dec=raw]: one layer as PNG of
@@ -6461,7 +6456,7 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             gaps.append(f'readings.rows: {type(e).__name__}: {e}')
         heat = {}
-        for rid in ('afbox', 'rawdetail', 'edgewidth', 'rawnoise', 'greendetail', 'bandladder'):
+        for rid in ('afbox', 'edgewidth', 'rawnoise', 'greendetail', 'bandladder'):
             try:
                 heat[rid] = self.debug_capture(type(self).get_libview_heat, dict(qq, path=p, row=rid))
             except Exception as e:  # noqa: BLE001
@@ -6596,7 +6591,7 @@ class H(BaseHTTPRequestHandler):
     def get_libview_heat(self, q):
         """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
         panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
-        (afbox, rawdetail, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles', 'smooth',
+        (afbox, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles',
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
         blind mode, or the reading's reason). p= is accepted as path=. With a selected subject (mode=subject|afsub) the maps read the
@@ -6825,7 +6820,7 @@ class H(BaseHTTPRequestHandler):
         """the numbers of the display-map rows of GET /api/libview/rows, from what is already computed (nothing is analysed here):
         band hf_n, tex tx, grain noise_sigma, tiles es_c50, edges es_n50, and points ob_med are the features the Library
         View cards show, from the frame's cached Library View result (a CR3 is measured on its RAW by default: the key libview's
-        lk() builds); alias (the share of tiles drawn) from the same result once its Alias Map was made; raw_mask (edge coverage γ). A missing number
+        lk() builds); alias (the share of tiles drawn) from the same result once its Alias Map was made. A missing number
         is left out (the row then says to open the layer)"""
         out = {}
         _num = librows._num
@@ -6864,13 +6859,6 @@ class H(BaseHTTPRequestHandler):
             v = _num(row.get('lib_ob_med') if row else None) or _num(fr.get('fa_ob') if fr else None)
             if v is not None:
                 out['points'] = v
-
-        # RAW Edge Mask coverage gamma:
-        gamma = _num(row.get('raw_gamma') if row else None)
-        if gamma is None and fr:
-            gamma = _num(fr.get('raw_gamma'))
-        if gamma is not None:
-            out['raw_mask'] = gamma
 
         return out
 

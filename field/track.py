@@ -1956,7 +1956,7 @@ ROW_KEYS = (
 
 def measure(path, jpg, row, box, row_out=None):
     """the AF analysis of the cpp box backend on box instead of the AF box: the library's box features of the JPEG (the
-    Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Detail, RAW Edge Width), the box-only p
+    Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Edge Width), the box-only p
     of the box the score reads (cppmodel.scoring_box) and the merged P(sharp) with its level (field/merged.py). row: the
     frame's stored row (iso, Model). Display only: nothing is stored.
     -> dict(box, lib_p, lib_level, p, level, model, logit (the Fusion logit, None when the frame has no score), es_n50, airy, fa_sn (JPEG noise), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, blur, ms) or dict(box, error). blur: the Blur
@@ -2006,7 +2006,7 @@ def measure(path, jpg, row, box, row_out=None):
     t2 = time.perf_counter()
     rawgate.add_to_row(
         path, r
-    )  # the RAW readings of every CR3 frame (RAW Box, RAW Detail, RAW Edge Width); a file that is not a CR3 is off
+    )  # the RAW readings of every CR3 frame (RAW Box, RAW Edge Width); a file that is not a CR3 is off
     rawf = None
     if (
         r.get('raw_gate') == 'on'
@@ -2034,7 +2034,6 @@ def measure(path, jpg, row, box, row_out=None):
         rf, _ = rawgate.stored(r)
         if rf:
             rawf = rf
-            r.update(lum_r2post=rf['lum_r2post'], lum_z2_log10=rf['lum_z2_log10'])
     t3 = time.perf_counter()
     if row_out is not None:
         row_out.update({k: v for k, v in r.items() if k not in ROW_KEYS})
@@ -2055,8 +2054,6 @@ def measure(path, jpg, row, box, row_out=None):
         rb_sn=num(sn),
         sn_ref=num(feats.get('sn_ref')),
         fa_tile75=num(tile),
-        lum_r2post=num(r.get('lum_r2post')),
-        lum_z2_log10=num(r.get('lum_z2_log10')),
         x_E=num(r.get('raw_ew_x')),
         blur=blur,
     )
@@ -2100,13 +2097,12 @@ def json_row(r):
 
 def measure_zone(path, jpg, row, zone):
     """the Fusion Score of the Subject-mode zone (Subject Fusion): measure() on the zone rectangle in place of the
-    AF box, with the same inputs (the RAW Box of the zone, RAW Detail, RAW Edge Width) and the same J5 fallback (a zone with
+    AF box, with the same inputs (the RAW Box of the zone, RAW Edge Width) and the same J5 fallback (a zone with
     no RAW reading). zone: the Subject-mode zone 'x0,y0,x1,y1' in full-image px
     (subject_cpu sm_zone; '' or None: no zone); row as in measure(). The RAW window of the zone is decoded
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'), fa_sm_level (its merged12 level),
-    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_lum_r2post,
-    fa_sm_lum_z2_log10 (stored readings, not scored), fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
+    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
     fa_sm_row (the zone's measured row, measure()'s row_out as JSON values: scored as the frame's box when the frame has several AF
     points and no single box, field/subject_target.py; absent when the zone is not measured)"""
     from field import merged
@@ -2134,8 +2130,6 @@ def measure_zone(path, jpg, row, zone):
         fa_sm_es_n50=m.get('es_n50'),
         fa_sm_airy=m.get('airy'),
         fa_sm_raw_gate=m['raw_gate'],
-        fa_sm_lum_r2post=m['lum_r2post'],
-        fa_sm_lum_z2_log10=m['lum_z2_log10'],
         fa_sm_ms=m['ms'],
         fa_sm_blur=m.get('blur'),
     )
