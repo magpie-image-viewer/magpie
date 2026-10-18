@@ -440,7 +440,7 @@ def build(
         off_why = 'no AF box reading'
     if off_why is not None:
         ex = None
-    elif zone is not None or ex is None:
+    elif ex is None:
         ex = merged.explain(feats, uw)
     L = ex['noise']['ln'] if ex and ex['noise'] else None
     j5 = bool(ex and ex['model'] == 'J5')

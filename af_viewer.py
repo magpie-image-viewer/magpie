@@ -2698,6 +2698,22 @@ class Store:
         rg['state'] = 'done'
 
     def _rgd_pass(self, d, st):
+        """pass 2 of the folder, repeated while the applied selections change under it (zones_changed bumps st['zgen']): the zone
+        generation st['zdone'] is the one a pass that started on the current zones has finished and the scored table has been
+        published for; zone_merged and the Library View rows treat the zones as out of date until then. See _rgd_pass_once"""
+        while True:
+            zg = st.get('zgen', 0)
+            self._rgd_pass_once(d, st)
+            if st.get('zgen', 0) != zg and not self.closing and not st.get('cancel'):
+                continue  # the zones changed while it ran: it read the old ones
+            if st.get('dirty'):
+                self._score(
+                    st
+                )  # a pass that registered nothing (off, no rows): the table still has to read the new zones
+            st['zdone'] = st.get('zgen', 0)
+            return
+
+    def _rgd_pass_once(self, d, st):
         """pass 2: Burst Registration of the folder's bursts on the box pool, after the first pass, the backfill, the blur
         fill and the re-analysis (the boxes and the base mg_p that picks each burst's reference are final). The scored
         table is rebuilt from the cached rows (the page's frames carry no box centre or noise line); a burst that the cache
@@ -2756,9 +2772,8 @@ class Store:
                 self.rgd.pop(k, None)
         rg['total'] = len(jobs)
         if not jobs:
-            rg['done'] = rg['total'] = int(
-                fr.loc[(fr['af_mode'] == 'single') | (fr['zone_box'] != ''), 'burst'].nunique()
-            )  # all from the cache
+            on = ((fr['af_mode'] == 'single') | (fr['zone_box'] != '')).to_numpy()
+            rg['done'] = rg['total'] = int(len(np.unique(rawgate.burst_keys(fr)[on])))  # all from the cache
             cache.save()
             reg = cache.registrations(keys)
             self.rgd.update(regdetail.settle(fr, keys, reg, jobs))
@@ -2867,8 +2882,11 @@ class Store:
         if not st or not st.get('fmap'):
             return
         st['dirty'] = True
+        st['zgen'] = (
+            st.get('zgen', 0) + 1
+        )  # the zones the table was scored on are out of date until a pass that started after this ends
         if st.get('state') != 'done' or (st.get('rgd') or {}).get('state') in ('running', 'waiting'):
-            return  # the folder's first pass reads the zones when it gets to Burst Registration
+            return  # the folder's first pass reads the zones when it gets to Burst Registration (_rgd_pass runs again if it began before)
         threading.Thread(target=self._rgd_again, args=(d, st), daemon=True).start()
 
     def _rgd_again(self, d, st):
@@ -2990,9 +3008,12 @@ class Store:
         ok = (fr.af_mode == 'single') & rp.notna()
         fr['rank'] = np.nan
         key = rp - (fr.level == 'wrongpart')
-        fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
-        fr['n_ranked'] = fr.burst.map(fr[ok].groupby('burst').size()).fillna(0)
-        best = fr[fr['rank'] == 1].set_index('burst').file
+        gk = pd.Series(
+            rawgate.burst_keys(fr), index=fr.index
+        )  # a burst with a subject zone ranks its zone frames apart from the frames without one
+        fr.loc[ok, 'rank'] = key[ok].groupby(gk[ok]).rank(ascending=False, method='first')
+        fr['n_ranked'] = gk.map(gk[ok].value_counts()).fillna(0)
+        best = fr[(fr['rank'] == 1) & (gk == fr.burst)].set_index('burst').file
         # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
         # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
         lost = (fr.af_mode != 'single').to_numpy()
@@ -4073,6 +4094,99 @@ def tracked_overlay(out, burst, fmap):
     )
 
 
+def zone_merged(d, ov):
+    """the selection ov (tracked_folder's overlay of folder d) with the Subject Fusion score of the whole zone burst, for display. The
+    stored overlay holds each frame's zone measured alone (track.measure_zone: a burst of one, no Green Detail, no Band Ladder, no
+    burst-centred term); the scored folder holds the same zones as one burst (zone_rows, Burst Registration on the zone crops,
+    rawgate.score_frames: the full merged12 score with the burst terms). Once every zone frame of the burst has its registration
+    entry, each frame's p, level, rank and the fusion dict take the folder's values (fa_sm_mg_p, fa_sm_level, fa_sm_du, fa_sm_lone_p the zone scored alone, fa_sm_burst the zone burst's counts); the frames the subject is not in stay
+    out of it (nosubject, as stored). Nothing stored is changed: the copy is returned. Until then, or when the folder does not hold
+    the zones (scored before the selection was applied), ov is returned as stored; the copy then carries zone_pending True while the
+    folder's scoring or Burst Registration is still to reach the zones, so that /api/tracked asks the page to look again.
+    Returns ov or its copy"""
+    st = STORE.folders.get(d) or {}
+    fmap, mgx = st.get('fmap') or {}, st.get('mgx') or {}
+    ents = ov.get('frames') or {}
+    want = [
+        n
+        for n, e in ents.items()
+        if e[5] is not None
+        and len(e) > 8
+        and e[8]
+        and ((e[8].get('fusion') or {}).get('fa_sm_row') or e[8].get('box_row'))
+    ]  # the frames zone_rows can score on a zone
+    if not want or ov.get('stale'):
+        return ov
+    stale = st.get('zdone', 0) < st.get('zgen', 0)  # the selections changed after the table was scored on its zones
+    busy = stale or bool(st.get('dirty')) or (st.get('rgd') or {}).get('state') in ('running', 'waiting')
+    on = [n for n in want if (fmap.get(n) or {}).get('zone_box')]
+    peers = [f for f in fmap.values() if f.get('burst') == ov.get('burst') and f.get('zone_box')]
+    open_ = (
+        stale
+        or len(on) < len(want)
+        or (
+            regdetail.enabled()
+            and any(not isinstance(f.get('rgd_ok'), (int, float)) or not math.isfinite(f['rgd_ok']) for f in peers)
+        )
+        or any(n not in mgx for n in on)
+    )  # every zone frame needs its registration verdict (0 or 1) in the table, and the table must be of the current zones
+    if open_:
+        return dict(ov, zone_pending=busy) if busy else ov
+    fin = lambda v: isinstance(v, (int, float)) and math.isfinite(v)
+    sc = {n: fmap[n].get('mg_p') for n in on}
+    ok = [n for n in on if fin(sc[n])]
+    key = lambda n: sc[n] - (fmap[n].get('level') == 'wrongpart')
+    order = sorted(ok, key=key, reverse=True)
+    rank = {n: i + 1 for i, n in enumerate(order)}
+    nreg = sum(1 for n in on if fmap[n].get('rgd_ok') == 1 and fin(fmap[n].get('gd_z')))
+    frames, cnt = {}, dict(sharp=0, likely=0, soft=0, verysoft=0, wrong=0)
+    for n, e in ents.items():
+        if n in sc and fin(sc[n]):
+            e = list(e)
+            sj = dict(e[8])
+            fu = dict(sj.get('fusion') or {})
+            m = mgx[n]  # the frame's explain dict (merged.burst_explain)
+            fu.update(
+                fa_sm_lone_p=fu.get('fa_sm_mg_p'),
+                fa_sm_mg_p=sc[n],
+                fa_sm_level=fmap[n].get('level'),
+                fa_sm_du=m.get('du'),
+                fa_sm_burst=dict(n=len(on), reg=nreg, left_out=len(ents) - len(on)),
+            )
+            sj['fusion'] = fu
+            e[0], e[1], e[2], e[3], e[8] = sc[n], fmap[n].get('level') or 'nodata', rank.get(n), len(ok), sj
+        frames[n] = e
+        b = e[1]
+        cnt['sharp'] += b == 'sharp'
+        cnt['likely'] += b == 'likely'
+        cnt['soft'] += b == 'soft'
+        cnt['verysoft'] += b == 'verysoft'
+        cnt['wrong'] += b == 'wrongpart'
+    return dict(
+        ov,
+        frames=frames,
+        best=order[0] if order else ov.get('best'),
+        zone_burst=nreg
+        >= regdetail.MIN_REG,  # false: the zone burst is scored but not registered, no burst term reads it
+        zone_burst_reg=nreg,
+        **cnt,
+    )
+
+
+def zone_head(fusion, zoned):
+    """the Library View header's note on the zone burst (' · burst of N zone frames, K without the subject left out'), or ''. fusion:
+    the frame's fusion dict (zone_merged adds fa_sm_burst); zoned: the rows read the zone burst's score"""
+    zb = (fusion or {}).get('fa_sm_burst') if zoned else None
+    if not zb:
+        return ''
+    head = (
+        f", burst of {zb['n']} zone frames"
+        if zb.get('reg', zb['n']) >= regdetail.MIN_REG
+        else f", {zb.get('reg', 0)} of {zb['n']} zone frames registered: scored without the burst terms"
+    )
+    return head + (f", {zb['left_out']} without the subject left out" if zb.get('left_out') else '')
+
+
 def selected_frame(p, auto=True, tracked=None):
     """(the frame's entry of its burst's applied subject selection [p, level, rank, n, how, box, af_level, af_p,
     subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
@@ -4087,6 +4201,8 @@ def selected_frame(p, auto=True, tracked=None):
         with TRACKED_LOCK:
             tracked = tracked_load()
     ov = tracked_folder(tracked, d).get(str(b))
+    if ov and (auto or not ov.get('auto')):
+        ov = zone_merged(d, ov)  # the zone burst's score, once Burst Registration has reached the zones
     ent = ov and (auto or not ov.get('auto')) and (ov.get('frames') or {}).get(name)
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
@@ -4912,8 +5028,11 @@ class H(BaseHTTPRequestHandler):
                 with TRACKED_LOCK:
                     t = tracked_load()
                     cur = tracked_folder(t, d)
+                cur = {b: zone_merged(d, ov) for b, ov in cur.items()}  # the zone burst's Fusion Score, once registered
                 # while the folder loads, its bursts may still change: the page asks again (pending)
-                busy = tracked_queue(d, cur) if st['state'] == 'done' else bool(t.get(d))
+                busy = (tracked_queue(d, cur) if st['state'] == 'done' else bool(t.get(d))) or any(
+                    ov.get('zone_pending') for ov in cur.values()
+                )
                 fail = {
                     ov['burst']: v
                     for ov in cur.values()
@@ -6841,6 +6960,10 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return self.json(dict(unavailable='the frame is not scored yet', retry=True))
+        if st.get('zdone', 0) < st.get(
+            'zgen', 0
+        ):  # the selections changed: the table is of the old zones until it is scored again
+            return self.json(dict(unavailable='the subject zones are being scored again', retry=True))
         geom = dict(img=None, crop=None, sensor=None)
         if p.lower().endswith('.cr3'):
             try:
@@ -6852,22 +6975,44 @@ class H(BaseHTTPRequestHandler):
         lb = libview_basis(p, q.get('mode'))
         sel, box, basis = lb['sel'], lb['box'], lb['basis']
         scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
+        ex_arg = None if sel else (st.get('mgx') or {}).get(os.path.basename(p))
         if sel:
             maps_why = 'display map reads the AF box: no number for the subject, the layer shows the subject'
             if basis in ('fusion', 'box') and lb.get('box'):
                 zone = lb['fusion']
-                burst_why = (
-                    'the zone is scored on its own: the burst terms read the AF box registration and are not part of it'
-                )
-                p_val = zone.get('fa_sm_mg_p') if basis == 'fusion' else (zone.get('mg_p') or sel[0])
-                fr_in = dict(
-                    fr,
-                    af_mode='single',
-                    mg_p=p_val,
-                    mg_model=zone.get('fa_sm_mg_model') or zone.get('mg_model') or 'main',
-                    mg_why=zone.get('fa_sm_mg_why') or zone.get('mg_why') or '',
-                    level=sel[1],
-                )
+                ex_z = (st.get('mgx') or {}).get(os.path.basename(p)) if fr.get('zone_box') else None
+                if ex_z is not None and ((sel[8] or {}).get('fusion') or {}).get('fa_sm_burst'):
+                    # the zone burst is scored (zone_merged): the frame's own merged12 explain dict, with the burst terms
+                    ex_arg = ex_z
+                    fr_in = dict(fr, af_mode='single', level=sel[1])
+                    if (
+                        basis == 'box'
+                    ):  # a tracked box stands in for the zone: its inputs are the scored row's, as the model read them
+                        zf = rawgate.merged_inputs(fr)[0]
+                        zone = dict(
+                            fa_sm_fa_p=zf['fa_p'],
+                            fa_sm_fa_tile75=zf['fa_tile75'],
+                            fa_sm_sn_ref=zf['sn_ref'],
+                            fa_sm_x_E=zf['x_E'],
+                            fa_sm_es_n50=zf['es_n50'],
+                            fa_sm_airy=zf['airy'],
+                            fa_sm_mg_why=fr.get('mg_why') or '',
+                        )
+                else:
+                    burst_why = 'the zone is scored on its own: ' + (
+                        'Burst Registration has not reached the zones of this burst yet'
+                        if basis == 'fusion' and not fr.get('zone_box')
+                        else 'the burst terms need the zone burst, which is not scored for this frame'
+                    )
+                    p_val = zone.get('fa_sm_mg_p') if basis == 'fusion' else (zone.get('mg_p') or sel[0])
+                    fr_in = dict(
+                        fr,
+                        af_mode='single',
+                        mg_p=p_val,
+                        mg_model=zone.get('fa_sm_mg_model') or zone.get('mg_model') or 'main',
+                        mg_why=zone.get('fa_sm_mg_why') or zone.get('mg_why') or '',
+                        level=sel[1],
+                    )
                 if isinstance(zone.get('fa_sm_blur'), dict):
                     fr_in.update(zone['fa_sm_blur'])
             else:
@@ -6875,7 +7020,12 @@ class H(BaseHTTPRequestHandler):
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
         reg = dict(STORE.rgd).get(regdetail.key_of(p))
-        peers = [f for f in (st.get('fmap') or {}).values() if f.get('burst') == fr.get('burst')]  # the frame's burst
+        zoned = bool(zone is not None and ex_arg is not None and fr_in.get('zone_box'))  # scored in the zone burst
+        peers = [
+            f
+            for f in (st.get('fmap') or {}).values()
+            if f.get('burst') == fr.get('burst') and (not zoned or f.get('zone_box'))
+        ]  # the frame's burst (a zone frame's: the frames with a zone)
 
         def fin(v):
             try:
@@ -6909,7 +7059,7 @@ class H(BaseHTTPRequestHandler):
             burst_why=burst_why,
             maps_why=maps_why,
             map_box=lb['subj_box'],
-            ex=(st.get('mgx') or {}).get(os.path.basename(p)) if zone is None and scored else None,
+            ex=ex_arg if scored else None,
         )
         if sel and basis != 'fusion' and q.get('blind') != '1':  # the Subject Score (or the tracked box's p) stands
             out.update(p=sel[0], level=sel[1])
@@ -6925,7 +7075,8 @@ class H(BaseHTTPRequestHandler):
             basis=basis,
             header=dict(
                 af='AF box',
-                fusion='Subject zone (Subject Fusion)',
+                fusion='Subject zone (Subject Fusion)'
+                + zone_head((sel[8] or {}).get('fusion') if sel else None, zoned),
                 subject_score='Subject mask box (Subject Score)',
                 box='Tracked box (no subject mask)',
             )[basis],

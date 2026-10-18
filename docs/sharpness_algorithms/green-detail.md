@@ -18,6 +18,8 @@ As an input of the [Fusion Score](fusion-score.md) (`merged12n`), not as a logit
 
 The weights of `merged12` were fitted on the owner's pair picks (set R and earlier sets), so the Fusion Score is in-sample there.
 
+In Subject mode the same registration runs on the subject zone crops (Target ROI): each zone frame's crop is centred on its own zone, up to 480 px or the zone's size, the reference is the zone frame with the highest p, the thresholds are the same, and the readings are cached under their own zone key, so the AF-box readings are kept. The numbers on this page are AF-box numbers; the zone readings are not evaluated separately here.
+
 ## Strengths and weaknesses
 
 - **Steady everywhere, never the best.** 73.8 % to 78.1 % in the three ISO bands (all sets 75.2 %); it does not lead on stacks (Band Ladder does: 93.7 % on H against 76.1 %).
