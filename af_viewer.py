@@ -510,6 +510,9 @@ RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
 # the id of the user's fusion weight set in force when the frame was rated (field/fusion_user.py), empty when off;
 # appended after those, so an existing file again only gets a longer header line
 RATE_COLS += ['weights_set']
+# 'auto' when the page's rating mode was Auto (the mode column then holds the source that frame showed, box or sub), else empty;
+# appended last, so an existing file only gets a longer header line
+RATE_COLS += ['rmode']
 
 
 def set_state_dir(d):
@@ -780,6 +783,7 @@ def rate_snapshot(fr, row, q):
             out['p_' + k], out['band_' + k] = v[0], v[1]
     m, src = q.get('mode'), q.get('source')
     out['mode'] = m if m in ('box', 'sub', 'mix') else ''
+    out['rmode'] = 'auto' if q.get('rmode') == 'auto' else ''
     out['source'] = src if src in SOURCES else ''
     return out
 
@@ -3158,6 +3162,9 @@ ANCHORED = {}  # Registered follow: subject-anchored registrations (GET /api/lin
 ANCHORED_MAX = 24  # kept registrations (oldest dropped)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
+SJ_REAL = frozenset(
+    ('sharp', 'likely', 'soft', 'verysoft', 'unsure', 'noedge', 'overnoise', 'wrongpart')
+)  # the levels of a measured Subject reading; Auto shows the Subject only on these (lost, nodata, nosubject are not readings), page: SJ_REAL
 MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
 MOTION_SEEDED = LRU(24)  # Motion Seed answers (targets, info) of windows: (frame keys, seed key)
 MOTION_ANCHORED = LRU(24)  # Detector Anchor answers (targets, info) of windows: (frame keys, seed key, chain hash)
@@ -3521,25 +3528,16 @@ def log_roi(rev, old, fmap, changed):
 
 
 RATE_MODE = dict(
-    mode='sub'
-)  # the page's rating mode, 'box' (AF box target) or 'sub' (Subject target): POST /api/ratemode
-
-
-def tracking_paused():
-    """True while the page rates the AF box target: the Subject target's own work (AutoSubject, the burst track it posts,
-    the re-measurement of stale selections) waits and resumes when the page is back on the Subject target. Pausing never
-    deletes or changes tracked.json or the subject set -> bool"""
-    return RATE_MODE['mode'] == 'box'
+    mode='auto'
+)  # the page's rating mode, 'box' (AF box target), 'sub' (Subject target) or 'auto' (per frame): POST /api/ratemode. Information
+# only: both readings are measured whatever the mode, and a request that needs a target names it (target_of)
 
 
 def tracked_queue(d, cur):
     """queue the re-measurement of folder d's stale selections (cur: tracked_folder's reply) on one background
-    thread; a selection that failed is not retried until the server restarts; nothing is queued while the page rates the
-    AF box target (tracking_paused), and the stale selections are queued by the next call after it is back on the
-    Subject target -> True while any of d's are queued or running"""
+    thread; a selection that failed is not retried until the server restarts; the rating mode does not pause it (both readings
+    are kept current whatever the page rates) -> True while any of d's are queued or running"""
     for ov in cur.values():
-        if tracking_paused():
-            break
         k = (d, ov['key'])
         if ov.get('stale') and k not in TRACKED_JOBS:
             TRACKED_JOBS[k] = 'queued'
@@ -3553,10 +3551,6 @@ TRACKED_PEAK = {}  # folder -> most stale selections queued at once, for the pag
 
 def _tracked_job(d, key):
     with _TRACKED_RUN:  # one re-measurement at a time
-        if tracking_paused():  # a queued job waits for the Subject target: dropped, the next poll queues it again
-            if TRACKED_JOBS.get((d, key)) == 'queued':
-                TRACKED_JOBS.pop((d, key), None)
-            return
         if TRACKED_JOBS.get((d, key)) == 'queued':
             TRACKED_JOBS[(d, key)] = 'running'
             tracked_remeasure(d, key)
@@ -4207,7 +4201,8 @@ def selected_frame(p, auto=True, tracked=None):
 def target_of(q, default='af'):
     """the reading target a request names -> 'af' (the camera AF box's reading) or 'sj' (the Subject's). q: the query dict. An explicit
     target=af|sj wins; else the page's rating mode names it: mode=box|af is the AF box, mode=subject|afsub the Subject (rmode=box|sub
-    likewise); anything else (no mode, centre) is `default`. Every reader of a per-frame reading takes the target this way, so that
+    likewise); anything else (no mode, centre) is `default`. The Auto rating mode is resolved per frame by the page, which sends the
+    box or subject it resolved, never 'auto'. Every reader of a per-frame reading takes the target this way, so that
     neither reading is taken by accident"""
     t = q.get('target')
     if t in (af_target.KIND, subject_target.KIND):
@@ -5866,8 +5861,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad JSON'), 400)
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
-        if tracking_paused():
-            return self.json(dict(paused=True, pick=None, error='paused: the page rates the AF box target'), 409)
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
@@ -5982,8 +5975,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad JSON'), 400)
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
-        if q.get('auto') and tracking_paused():  # AutoSubject's burst track waits; the user's own track is not paused
-            return self.json(dict(paused=True, error='paused: the page rates the AF box target'), 409)
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
@@ -6305,9 +6296,9 @@ class H(BaseHTTPRequestHandler):
         sees in the frame's AF box (a multi-point frame: its in-focus points' bounding box), in Subject mode on
         source SOURCE's subject mask, or in AF+Subject mode on the part of that mask near the AF box (JSON; the
         layers by URL). When the asked mode has nothing to show, the next one that has is used, and the reply
-        says so: mode (the one shown), asked, fallback {to, why}. Subject: then the AF box. AF box: then the
-        subject. AF+Subject: the AF box when the source found no subject, else the subject. Last, for every mode:
-        the square at the image centre (mode centre), so the view is never empty while the library can run.
+        says so: mode (the one shown), asked, fallback {to, why}. Subject (mode=subject|afsub, a frame on the subject): no
+        fallback, the reply is empty with a reason when there is no subject reading. AF box: then the subject; last, the
+        square at the image centre (mode centre), so the AF box view is never empty while the library can run.
         The RAW is measured by default (the Scoring Tone grey of the RAW Box, rawcrop.box_grey, no JPEG pixel); dec=jpeg
         asks for the embedded JPEG's crop instead (no page button does). A file that is not a CR3 is always read as its
         JPEG (the reply's dec is then jpeg); when a CR3's RAW cannot be decoded (no rawpy) the reply says so instead of
@@ -6392,16 +6383,19 @@ class H(BaseHTTPRequestHandler):
             'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw, path=p),
             'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw, path=p),
         }
+        # a Subject frame never falls back to the AF box or the frame centre
+        on_subject = target_of(q) == subject_target.KIND
         if path != '/api/libview' or asked == 'centre':
             chain = [asked]  # the layers of the mode the JSON reply named, never a fallback
         elif asked == 'box':
             chain = ['box', 'subject'] if src else ['box']
         elif asked == 'subject':
-            chain = ['subject', 'box']
+            # the Subject reading stops at the subject: no AF box, no image centre (empty with a reason)
+            chain = ['subject']
         else:
-            chain = ['afsub', 'subject', 'box'] if (row.get('masks') or {}).get(src) else ['afsub', 'box', 'subject']
-        if path == '/api/libview' and asked != 'centre':
-            chain.append('centre')  # last: the image centre, so the view is never empty
+            chain = ['afsub']
+        if path == '/api/libview' and asked != 'centre' and not on_subject:
+            chain.append('centre')  # last: the image centre, so the AF box view is never empty
 
         def lk(m):
             """the LIBVIEW / ATLAS key of mode m's result for this frame, mask and decode"""
@@ -6427,7 +6421,12 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/libview/img':
                 return self.send(404, str(first), 'text/plain')
             return self.json(
-                dict(unavailable=str(first), backend=backend, asked=asked, library=libview.library_status()[0])
+                dict(
+                    unavailable=('no subject reading: ' if on_subject else '') + str(first),
+                    backend=backend,
+                    asked=asked,
+                    library=libview.library_status()[0],
+                )
             )
         if path == '/api/libview/img':
             if q['l'] == 'denoise':
@@ -6724,7 +6723,8 @@ class H(BaseHTTPRequestHandler):
 
     def get_libview_heat(self, q):
         """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
-        panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
+        panel (field/libheat.py; display only, no version bump, no score or cache changes). The page asks for it the moment a row is
+        selected (there is no Heat switch) and never keeps it across a reload. row is a row id of /api/libview/rows
         (afbox, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles',
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
@@ -6885,6 +6885,8 @@ class H(BaseHTTPRequestHandler):
                 pass
         lb = libview_basis(p, target_of(q))
         sel, box, basis = lb['sel'], lb['box'], lb['basis']
+        if box is None and target_of(q) == subject_target.KIND:
+            box = ()  # a Subject frame draws no AF box areas: no subject, no areas
         scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
         sjs = st.get('sj') or {}
         sfr = (sjs.get('fmap') or {}).get(
@@ -6995,7 +6997,7 @@ class H(BaseHTTPRequestHandler):
             mode='subject' if sel else 'box',
             basis=basis,
             header=dict(
-                af='AF box',
+                af='Subject: no reading on this frame' if target_of(q) == subject_target.KIND else 'AF box',
                 fusion='Subject zone (Subject Fusion)'
                 + zone_head((sel[8] or {}).get('fusion') if sel else None, zoned),
                 subject_score='Subject mask box (Subject Score)',
@@ -7642,7 +7644,7 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
 
     def get_weightsview(self, q):
-        """GET /api/weightsview?p=FILE[&rmode=box|sub]: the Model Weights page's data for the burst of FILE (read only, nothing
+        """GET /api/weightsview?p=FILE[&rmode=box|sub|auto]: the Model Weights page's data for the burst of FILE (read only, nothing
         is stored). -> dict(file, burst, model, consts (the fitted constants: MAIN with the stage-A / stage-B weights, J5, levels and
         the level options, noise_max, band edges, the slider ranges, the input groups and labels), limits (the Blur Scale's Sharp / Slight / Soft limits, px), active
         (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, sn_ref (the Reference-Exposure Noise), level
@@ -7672,6 +7674,8 @@ class H(BaseHTTPRequestHandler):
         act = FUSION.active()
         uw = act[1] if act else None
         sub_mode = q.get('rmode') == 'sub'
+        # the Auto rating mode: the Subject reading of a frame that has one, else the AF box
+        auto_mode = q.get('rmode') == 'auto'
         with TRACKED_LOCK:
             ov = tracked_folder(tracked_load(), d).get(str(burst)) if burst is not None else None
         lim = SCALE.settings()['limits']
@@ -7689,6 +7693,11 @@ class H(BaseHTTPRequestHandler):
             du=m['du'],
             level=m['level'],
             capped=m['capped'],
+        )
+        # Auto: an AutoSubject selection whose trace misses a frame of the burst uses the AF box on every frame of it
+        ovf = (ov or {}).get('frames') or {}
+        auto_partial = bool(
+            auto_mode and ov and ov.get('auto') and any(not (ovf.get(m) and ovf[m][1] in SJ_REAL) for m in names)
         )
         pre = {}
         for n in names:
@@ -7736,7 +7745,7 @@ class H(BaseHTTPRequestHandler):
             ent = ((ov or {}).get('frames') or {}).get(n)
             sj = ent[8] if ent and ent[8] else None
             uses = 'box'
-            if ent and ent[5] is not None and (sub_mode or not ov.get('auto')):
+            if ent and ent[5] is not None and (sub_mode or (auto_mode and not auto_partial and ent[1] in SJ_REAL)):
                 uses = 'subject'
             e['uses'] = uses
             e['subject'] = None
@@ -7835,10 +7844,10 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(ok=True, **RATES.tools()))
 
     def post_ratemode(self):
-        """POST /api/ratemode {mode: 'box' | 'sub'}: tell the server which target the page rates. 'box' (the AF box) pauses the
-        Subject target's own background work (AutoSubject: POST /api/autoseed and the auto POST /api/track answer 409 paused, and the
-        re-measurement of stale selections in GET /api/tracked is not queued); 'sub' resumes it. Nothing is deleted or changed:
-        tracked.json and the subject set stay byte-identical across a toggle. -> {mode, paused}"""
+        """POST /api/ratemode {mode: 'box' | 'sub' | 'auto'}: tell the server which target the page rates ('auto': the Subject
+        reading of a frame that has one, else the AF box). Nothing is paused or changed by it: both readings are measured
+        whatever the mode (AutoSubject, the burst track and the re-measurement of stale selections run in every mode), so no value
+        jumps on a switch. The mode is kept for information; a request that needs a target names it itself. -> {mode}"""
         n = self.clen(4096)
         if n is None:
             return
@@ -7847,11 +7856,11 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             return self.json(dict(error='bad JSON'), 400)
         m = q.get('mode') if isinstance(q, dict) else None
-        if m not in ('box', 'sub'):
-            return self.json(dict(error="mode must be 'box' or 'sub'"), 400)
+        if m not in ('box', 'sub', 'auto'):
+            return self.json(dict(error="mode must be 'box', 'sub' or 'auto'"), 400)
         sessionlog.event('ratemode', mode=m, prev=RATE_MODE['mode'])
         RATE_MODE['mode'] = m
-        return self.json(dict(mode=m, paused=tracking_paused()))
+        return self.json(dict(mode=m))
 
     def post_autoseedset(self):
         """POST /api/autoseedset {on}: switch AutoSubject (the Subject mode selecting a subject in every burst by itself) on or

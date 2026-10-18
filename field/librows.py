@@ -390,7 +390,8 @@ def build(
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
     (merged.WSet) or None; geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
     sensor px) or None; bm: Motion measurements on; blind: hide values; box: the box the areas and the Library View crop are
-    taken from (image px; default the AF box of the row, None when the frame has none); scored False (a selected subject has its
+    taken from (image px; default the AF box of the row, None when the frame has none; an empty tuple: no areas, as a Subject
+     frame with no subject must not fall back to the AF box); scored False (a selected subject has its
     own score): the score rows are off with scored_why. burst: dict(n, reg, pending) of the frame's burst (frames, registered frames
     with a Green Detail reading, single-box frames the registration has not reached) or None: the burst terms are then taken as
     applied for a registered frame, else off when the burst is a single frame, incomplete or below regdetail.MIN_REG. maps: the numbers of the display-map rows the caller took from its caches
@@ -402,6 +403,9 @@ def build(
     burst's scoring (the viewer keeps them, st['mgx']), the rows then show the in-burst terms; None: the frame is explained alone
     (merged.explain: a burst of one, C = 0). -> dict as the endpoint returns it (model, p, level, logit, bias, noise, blur, status,
     rows, img, crop_left, crop_top)"""
+    no_area = (
+        box is not None and len(box) == 0
+    )  # a Subject frame with no subject: no areas at all, the burst terms' crops included
     if box is None:
         try:
             box = libview.af_box(row)
@@ -473,7 +477,7 @@ def build(
         )
     rows.append(nrow)
     # the burst terms (Green Detail, Burst Octaves): the frame's registration readings against its burst, centred in the score
-    ga, ba = (None, None) if burst_why else green_areas(reg, geom)
+    ga, ba = (None, None) if burst_why or no_area else green_areas(reg, geom)
     no_score = ex is None or (zone is None and _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None)
     base_why = None
     if burst_why:

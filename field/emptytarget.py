@@ -35,8 +35,8 @@ C_MIN = 0.010  # modulation floor, RMS shared structure over the mean level: sky
 MIN_PLANE = 32  # green-plane px a side below which the rule abstains (too few bins)
 NBANDS = 3  # coarse, mid, fine
 STATE_EMPTY, STATE_NOISY = 'empty', 'noisy'  # the unrated states (the column tg_state; '' = rated)
-EMPTY_WHY = 'No detail in the target (sky or blank surface): run subject detection'  # why of an empty target
-NOISY_WHY = 'Too noisy to find detail in the target: run subject detection'  # why of an undetermined target
+EMPTY_WHY = 'No detail in the target (sky or blank surface)'  # why of an empty target; no advice here: whether a subject is already selected is the page's to say
+NOISY_WHY = 'Too noisy to find detail in the target'  # why of an undetermined target
 WHY = {STATE_EMPTY: EMPTY_WHY, STATE_NOISY: NOISY_WHY}
 
 
