@@ -262,6 +262,9 @@ FRAME_COLS = [
     'mg_uhat',
     'mg_level',
     'mg_cap',
+    'tg_state',
+    'tg_l',
+    'tg_u',
     'mg_airy',
     'rb_noise_sigma',
     'rb_sn_ref',
@@ -283,7 +286,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_uhat: the blur estimate in log2 sensor px, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_gated, raw_gamma, lum_r2post, lum_z2_log10: the Edge Gated rows of the AF panel (filled only when MAGPIE_RAW_GATED_CROSS=1); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -7111,8 +7114,11 @@ class H(BaseHTTPRequestHandler):
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
             return None, 'the frame is not scored yet'
+        if fr.get('tg_state') and fr.get('mg_why'):  # Empty Target: the frame is unrated, with its own reason
+            return None, fr['mg_why']
         if fr.get('af_mode') != 'single' and not fr.get('zone_box'):
-            return None, 'the merged model scores the AF box of single-box frames or the target zone'
+            why = 'the merged model scores the AF box of single-box frames or the target zone'
+            return None, fr.get('mg_why') or why
 
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None

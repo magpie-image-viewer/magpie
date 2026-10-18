@@ -94,6 +94,10 @@ def rescore(df):
             ]
             for i, r in zip(np.nonzero(cpp)[0], df.loc[cpp, cols].to_dict('records')):
                 pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
+    for i in np.nonzero(B.unrated(df))[
+        0
+    ]:  # Empty Target: a frame with no detail in its target has no box-only score either
+        pb[i] = (np.nan, 'nodata')
     df['fa_p'] = [p for p, _ in pb]
     df['fa_level'] = [b for _, b in pb]
     source_levels(df, pb)
@@ -106,7 +110,7 @@ def source_levels(df, pb_yolo):
     get the box-only level in the AF-box and AF+Subject modes and nodata in the Subject mode; frames without a
     single AF box get nodata in all three."""
     n = len(df)
-    single = (df.af_mode == 'single').to_numpy()
+    single = (df.af_mode == 'single').to_numpy() & ~B.unrated(df)  # an Empty Target frame is lost in every level
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
     need = [
         c
@@ -175,7 +179,7 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
     rp = pd.to_numeric(fr['mg_rank'], errors='coerce') if 'mg_rank' in fr else pd.Series(np.nan, index=fr.index)
     rp = rp.where(rp.notna(), fr.fa_p)
     fr['rank_raw'] = rp.notna() & fr.fa_p.isna()  # ranked while the level is withheld
-    ok = (fr.af_mode == 'single') & rp.notna()
+    ok = (fr.af_mode == 'single') & rp.notna() & ~B.unrated(fr)  # an Empty Target frame is not ranked
     fr['rank'] = np.nan
     key = rp - (fr.level == 'wrongpart')
     gk = pd.Series(rawgate.burst_keys(fr), index=fr.index)  # the burst of the table (one target's frames)
@@ -184,7 +188,7 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
     best = fr[fr['rank'] == 1].set_index('burst').file
     # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
     # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
-    lost = (fr.af_mode != 'single').to_numpy()
+    lost = B.lost(fr)
     kb, kbest, kcnt = {}, {}, {}
     for k in LEVEL_KEYS:
         pk = pd.to_numeric(fr['p_' + k], errors='coerce')

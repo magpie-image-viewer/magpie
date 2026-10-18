@@ -23,6 +23,7 @@ import math
 import os
 import time
 
+from field import emptytarget
 from field import rawcrop as _rawcrop  # BOX_SHRINK and shrink_tag for GATE_V (rawcrop does not import rawgate)
 
 log = logging.getLogger(__name__)
@@ -30,8 +31,8 @@ log = logging.getLogger(__name__)
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = (
-    'g17' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
-)  # g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g18' + ('+gx2' if GATED_CROSS else '') + _rawcrop.shrink_tag()
+)  # g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -79,6 +80,7 @@ RAW_COLS = (
     'raw_contam',
     'raw_nbits',
     'raw_sums',
+    'raw_td',
     'raw_a_used',
     'raw_step',
     'raw_gated',
@@ -457,6 +459,10 @@ def features(path, row, threads=0, window=None):
     if any(k not in f for k in SUMS_KEYS):  # the library found the window too small: it returns no sums
         raise Unavailable('the AF box window is too small for the RAW Detail reading')
     sums = {k: f[k] for k in SUMS_KEYS}  # the sums do not depend on a; lum_from_sums puts the slope in
+    try:  # Empty Target: the shared green-pair structure of the window (a failed reading leaves the rule undecided)
+        td = emptytarget.measure(win, inf['ph'], (sx0, sy0), inf['black'])
+    except Exception:
+        td = None
     noise = dict(
         iso=_f(row.get('iso')),
         a=est['a'],
@@ -506,6 +512,7 @@ def features(path, row, threads=0, window=None):
         full=float(inf['white']) - float(inf['black'][1]),
         noise=noise,
         sums=sums,
+        td=td,
         ms=dict(
             decode=rd['ms_decode'],
             noise=rd['ms_noise'],
@@ -535,7 +542,7 @@ def add_to_row(path, row, window=None):
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
-    out.update(rb_rc=nan, rb_ms=nan, raw_full=nan, rb_sn_ref=nan, **{f'rb_{k}': nan for k in RB_KEYS})
+    out.update(raw_td='', rb_rc=nan, rb_ms=nan, raw_full=nan, rb_sn_ref=nan, **{f'rb_{k}': nan for k in RB_KEYS})
     on, why = gate(row)
     if not str(path).lower().endswith('.cr3'):
         on, why = False, 'not a CR3 (the RAW readings decode CR3 only)'
@@ -561,6 +568,7 @@ def add_to_row(path, row, window=None):
                 raw_contam=nz['contam'],
                 raw_nbits=nz['nbits'],
                 raw_sums=pack_sums(f['sums']),
+                raw_td=emptytarget.pack(f['td']),
             )
             out.update(f['rb'])
             out.update({k: f[k] for k in ('raw_gated', 'raw_gamma', 'raw_mask_px') if k in f})  # only when GATED_CROSS
@@ -596,6 +604,17 @@ def unpack_sums(text):
     if len(v) != 13:
         return None
     return dict(S_B2=v[0], S_REF=v[1], n_B2=v[2], n_REF=v[3], w2=v[4], mean=v[5:9], ob=v[9:13])
+
+
+def target_state(row, a=None):
+    """(state, L, U) of the Empty Target rule for a row: state '' (detail, or the rule cannot decide: no reading, no Frame Noise
+    slope), 'empty' or 'noisy' (emptytarget.decide). a: the frame's resolved Frame Noise slope (NaN or None: noise_of(row))"""
+    td = emptytarget.unpack(row.get('raw_td', ''))
+    if td is None:
+        return '', math.nan, math.nan
+    if a is None or not math.isfinite(a):
+        a = noise_of(row)[0]
+    return emptytarget.decide(td, a, _f(row.get('raw_bg')))
 
 
 def noise_of(row):
@@ -767,6 +786,8 @@ def score_frames(df, uw=None):
     one burst when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
     Only cpp rows of single-box frames get a score (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with
     a Subject Fusion zone counts as a single-box frame: field/subject_target.py gives its row the zone's measurements and af_mode 'single'.
+    A frame whose target has no detail (Empty Target, field/emptytarget.py: tg_state 'empty', or 'noisy' when the noise hides it, with tg_l / tg_u the bounds) is unrated: no score,
+    mg_why says why, and it does not join its burst's statistics.
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
     gave no steepness) is errored: no score, level 'unsure'. uw: the user's fusion balance per RAW-noise band or a WSet
     (field/fusion_user.py) or None; it enters mg_p, mg_rank and the levels, not J5. The columns mg_gd (Green Detail the model reads)
@@ -778,6 +799,7 @@ def score_frames(df, uw=None):
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
     UH, LV, CAP, AIRY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
     EX = np.full(n, None, object)
+    TG, TL, TU = np.full(n, '', object), np.full(n, np.nan), np.full(n, np.nan)  # Empty Target state, L, U
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [
@@ -820,6 +842,12 @@ def score_frames(df, uw=None):
         if cppmodel.scoring_box(r)[1] == 'nodata':  # the library gave no steepness for the box: errored, no score
             WHY[i], LV[i] = 'no box data (the library read nothing in the box)', 'unsure'
             continue
+        tg, TL[i], TU[i] = target_state(
+            r, A[i]
+        )  # Empty Target: no detail (or too noisy to tell) in the target: unrated
+        if tg:
+            WHY[i], TG[i] = emptytarget.WHY[tg], tg
+            continue
         feats, rawf, why = merged_inputs(r)
         groups.setdefault(burst[i], []).append((i, feats, why))
     for g in groups.values():
@@ -836,4 +864,5 @@ def score_frames(df, uw=None):
     df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, P.copy()
     df['mg_uhat'], df['mg_level'], df['mg_cap'], df['mg_airy'] = UH, LV, CAP, AIRY
     df['mg_ex'] = EX
+    df['tg_state'], df['tg_l'], df['tg_u'] = TG, TL, TU
     return df

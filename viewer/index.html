@@ -7959,6 +7959,7 @@
       else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
       else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
+      else if (fr.tg_state && fr.mg_why) warn = `<div class="note">${esc(fr.mg_why)}</div>`;
       else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
       if (r.zone_box) warn = `<div class="note">Target: scored on ${r.zone_src === 'box' ? 'the box of the selected subject (no subject mask)' : 'the mask of the selected subject (its Subject Fusion zone)'}${r.cam_box ? '; the camera AF box is the thin dotted outline' : ''}.</div>` + warn;
@@ -8171,6 +8172,10 @@
           return `<span class="note" title="${esc(who + ' reading: ' + why)}">—</span>`;
         }
         const pc = lvPct(n.level, fr, t);
+        if (n.level === 'lost') {   // a 'No target' pill gets the reading's own reason (Empty Target, or the no-target text) as its tip and a short note
+          const why = r.mg_why || (t === 'af' ? fr.zone_why || '' : '');
+          return verdictPill('lost', '', why, 0, !act) + (why && r.tg_state ? ` <span class="note" title="${esc(why)}">${r.tg_state === 'empty' ? 'no detail in the target' : 'too noisy to tell'}</span>` : '');
+        }
         return act ? verdictPill(n.level, pc, `Rating mode (M). score ${fmt(n.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + extrapNote(fr)
           : verdictPill(n.level, pc, `The ${who} reading, not the rating target (M switches). score ${fmt(n.fa_p, 3)}`, 0, true);
       };
@@ -11663,13 +11668,25 @@
       if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not refitted on the zone.`;
       return `Subject Score of the selected subject (T), the score that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the zone: ' + f.fa_sm_mg_why : ''}`;
     }
+    // whether the frame's active reading (AF box or Subject, M) has a target; a frame with none shows its no-target reason, not a library score
+    function lvTargetRead(d) {
+      const f = S.view[S.sel];
+      if (!f) return true;
+      return !(levelOf(rd(f)) === 'lost' || (S.rmode === 'sub' && !f.sj));
+    }
+    function lvNoTargetWhy(d) {
+      const f = S.view[S.sel], r = rd(f);
+      return r.mg_why || (S.rmode === 'sub' ? f.zone_why : f.zone_why || f.af_note) || d.merged_why || 'No target on this frame';
+    }
     function lvVerdict(d) {
       const mg = d.merged, sel = d.selected, sc = d.score;
       let p, th, src, lev = null;
       if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = lvSelSrc(sel); lev = sel.level; }
       else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); }
+      else if (!lvTargetRead(d)) return !scoresOn() ? `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>` : `<div class="lvv"><span class="dim">${esc(lvNoTargetWhy(d))}</span></div>`;
       else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
-      else return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
+      else if (!scoresOn()) return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
+      else return `<div class="lvv"><span class="dim">${esc(d.merged_why || 'No score for this frame')}</span></div>`;   // unrated: the frame's own reason (Empty Target, no target)
       const b = VNAME[lev] ? lev : p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : 'soft';
       // merged12 levels come from burst-relative and absolute rules, not p cuts: the bar is a smooth ramp, not banded at cuts
       const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');
