@@ -26,14 +26,17 @@ logit = k (log2 3 - u_hat), p = P(D < 3 px) = 1 / (1 + exp(-logit)). The median 
 reading (the frames burst_explain scores with the main model); a frame alone or in an unregistered burst is its own median
 (explain: C = 0, the frame's own z).
 
-Levels (two rules, the frame takes the worse; LEVEL_SET, env MAGPIE_LEVELS: 'B' default, 'A'):
-  relative  du = u_hat - min u_hat over the burst; sharp du <= d1, likely <= d2, soft <= d3, else very soft
-  absolute  D = 2^u_hat against hypot(L_k, airy) for k = 1..3: the level of the first cap D fits under; airy = 0.958 um x N /
-            pitch (the diffraction disc of the frame's own aperture on its own pixel pitch, from EXIF; 0 when N or the pitch is unknown)
-  caps      a frame with no measurable edge tile (fa_tile75 missing) or a noise above SN_MAX is ranked and its level is at most
-            likely (it is no longer withheld; the Noise Ceiling marks it "extrapolated")
-  option A  d 0 / 0.15 / 0.70 log2 px, caps 3 / 6 / 12 px (the prototype's shares 5 / 15 / 35 / 45 % on the validation set)
-  option B  d 0.25 / 0.75 / 1.5 log2 px, caps 1.5 / 3 / 6 px
+Score and levels (merged13, 2026-10-19; spec notes/eagle/2026-10-19-target-roi-score-spec.md section 3). The shown number is the
+absolute score S, 0 to 100; 100 is the best this body and lens can do at the frame's aperture and noise.
+  u_full    u_hat of burst_explain: the burst-centred estimate (the ranking and p_blur3 stay on it)
+  u_abs     u_one(b) + (u_hat - u_hat(b)): b is the burst's best frame, u_one(b) the u_hat of b ALONE with Green Detail and Burst
+            Octaves left out (a burst of one: C = 0, its own z for the medians). Exactly invariant to the other frames of the burst;
+            the spread below the best frame is the in-burst one. A burst of one frame: u_abs = u_hat
+  limit     u_lim = log2 hypot(D_PIX, airy) + BETA Ln, airy = 0.958 um x N / pitch (EXIF f-number, focal-plane tags; 0 when unknown)
+  e, S      e = u_abs - u_lim; S = 100 x 2^-max(0, e): 100 at or past the limit, 50 at twice the limit blur
+  levels    fixed BANDS on S: sharp >= 74, likely >= 45, soft >= 28, else very soft (no relative rule, no caps); a frame with no
+            measurable edge tile (fa_tile75 missing) or a noise above SN_MAX is ranked and its level is at most likely (it is no
+            longer withheld; the Noise Ceiling marks it "extrapolated"); its S is not clipped
 A frame with no RAW reading (not a CR3, a failed decode, a box under 32 px) is scored by the JPEG-only model J5 (p only, its level
 from J5_CUTS: sharp, likely, else soft); a frame with no score at all is unsure (errored), done by the callers.
 
@@ -131,11 +134,12 @@ There is no ISO floor: the ISO does not enter the model.
 Gate. There is none since merged10: field/rawgate.py reads the RAW of every CR3 single-box frame (GATE_V g8). The Noise Anchor
 calibration that decided it per camera setting is retired.
 
-Levels. Since merged12 LEVELS are four (sharp, likely, soft, verysoft), set by level_index() from the burst-relative margins and the absolute caps of
-LEVEL_SETS, not by p cuts; unsure is only an errored frame. Since merged12p the p of a frame with a u_hat is p_level(): the chance that the
-frame is at the Sharp level, the logistic of K_SLOPE times the smaller of the two margins that level_index tests against its first
-threshold (d1 - du, log2 hypot(L1, airy) - u_hat), clipped to just under 0.5 for a capped frame; p > 0.5 exactly when the level is sharp. The
-former p = P(D < 3 px) is kept as p_blur3 (the logit and the ranking stay on it). What follows is the history of the p cuts up to merged11z (sharp >= 0.82, likely >= 0.45,
+Levels. Since merged12 LEVELS are four (sharp, likely, soft, verysoft); unsure is only an errored frame. Since merged13 they are cut from the
+fixed BANDS of the absolute score S (see the module head) by level_index(); the relative rule (du over the burst's best frame) and the absolute
+caps of merged12 are gone. The p of an explain dict is S / 100 (the shown score on a 0-1 scale; the name is kept because the viewer's rows,
+overlays and API carry it as `p`); p_lvl is the chance of the Sharp level, p_level(): sigmoid(K_SLOPE x (log2(100 / BANDS[0]) - e)), above 0.5
+exactly when the level is sharp, a diagnostic. The former p = P(D < 3 px) is kept as p_blur3 (the logit and the ranking stay on it), and
+merged12p's p (a chance of the Sharp level from the relative rule and the caps) is gone. What follows is the history of the p cuts up to merged11z (sharp >= 0.82, likely >= 0.45,
 else unsure; the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft). The cuts were
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
 by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
@@ -192,21 +196,20 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged12p'  # merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged13'  # merged13: the shown number is the absolute 0-100 score S (u_abs: the burst anchored at its best frame alone, without Green Detail and Burst Octaves, against the system limit hypot(D_PIX, airy) + BETA Ln) and the level is cut from the fixed BANDS 74 / 45 / 28; the relative rule and the caps of the old level sets are gone; p of the explain dict is S / 100 and p_lvl (the chance of the Sharp level) a diagnostic; u_hat, the ranking and p_blur3 unchanged; merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
     'soft',
     'verysoft',
 )  # the focus levels of a frame with a merged12 score, best first (unsure: errored, no score)
-LEVEL_SETS = dict(
-    A=dict(d=(0.0, 0.15, 0.70), caps=(3.0, 6.0, 12.0)),
-    B=dict(d=(0.25, 0.75, 1.5), caps=(1.5, 3.0, 6.0)),
-)  # the two level options: relative margins d1..d3 (log2 px over the burst's best frame), absolute caps L1..L3 (px, before the diffraction floor)
-LEVEL_SET = os.environ.get('MAGPIE_LEVELS', 'B').strip().upper()  # switch MAGPIE_LEVELS: 'B' (default) or 'A'
-if LEVEL_SET not in LEVEL_SETS:
-    log.warning('MAGPIE_LEVELS=%r is not A or B: using B', LEVEL_SET)
-    LEVEL_SET = 'B'
+D_PIX = 0.9  # sensor px: pixel aperture + low-pass filter + lens at focus as an equal-disc diameter (median in-focus floor F of the owner's through-focus stacks, human-derived geometry fit; the limit is in the camera's own px, so no body table)
+BETA = 0.12  # log2 px per Ln unit: the noise term of the system limit (slope of the best frame of 507 field bursts on Ln, no labels; bootstrap 95 % CI 0.04 to 0.21)
+BANDS = (
+    74,
+    45,
+    28,
+)  # the fixed score cuts Sharp / Probably sharp / Soft (the owner's decision 2026-10-19, eagle's spec 3.4 set H); below the last is Very soft
 AIRY_UM = 0.958  # equal-disc diameter of the diffraction blur in um per unit of f-number (2.18 px at f/10 on 4.39 um)
 SN_MAX = 13.1123  # sn_ref above which no labelled frame exists (the maximum over the 1223 frames of the owner's pair sets H, C, P, R, V, ISO 51200 stacks included; p99.5 13.0871): a frame above it is capped at likely and marked extrapolated
 P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
@@ -478,30 +481,31 @@ def centre(P):
     return np.where(ok, P - med, 0.0), med
 
 
-def level_index(uhat, airy, capped, level_set=None):
-    """the level index 0..3 (sharp .. very soft) of each frame of one burst: the worse of the relative rule (du over the burst's
-    best u_hat against d1..d3) and the absolute caps (2^u_hat against hypot(L_k, airy)); a capped frame (no edge tile, noise above
-    SN_MAX) is at least 1 (likely). uhat, airy: (n,) arrays; capped: (n,) bool; level_set: 'A' or 'B', else LEVEL_SET"""
-    s = LEVEL_SETS[level_set or LEVEL_SET]
-    uhat, airy = np.asarray(uhat, float), np.asarray(airy, float)
-    du = uhat - uhat.min()
-    rel = sum((du > d).astype(int) for d in s['d'])
-    D = 2.0**uhat
-    ab = sum((D > np.hypot(c, airy)).astype(int) for c in s['caps'])
-    return np.where(np.asarray(capped, bool), np.maximum(np.maximum(rel, ab), 1), np.maximum(rel, ab))
+def u_limit(airy, ln):
+    """log2 of the system limit of a frame, the sharpest blur this body and lens can show at the frame's aperture and noise:
+    log2 hypot(D_PIX, airy) + BETA Ln (airy: the diffraction disc in sensor px, 0 when unknown; ln: the frame's Ln). Arrays or floats"""
+    return np.log2(np.hypot(D_PIX, airy)) + BETA * np.asarray(ln, float)
 
 
-def p_level(uhat, airy, capped, level_set=None):
-    """the chance that each frame of one burst is at the Sharp level, as the same rule that sets the level (level_index) puts it:
-    sigmoid(K_SLOPE x the smaller of d1 - du, the room under the first relative threshold, and log2 hypot(L1, airy) - u_hat, the room
-    under the first absolute cap), with d1, L1 of the active level set and du = u_hat over the burst's best. It is above 0.5 exactly
-    when the frame's relative and absolute rules both pass Sharp. A capped frame (no edge tile, noise above SN_MAX) has its level at
-    most likely, so its p stays under 0.5 (the largest float below it). uhat, airy: (n,) arrays; capped: (n,) bool; level_set: 'A' or
-    'B', else LEVEL_SET. Returns an (n,) array in [0, 1]"""
-    s = LEVEL_SETS[level_set or LEVEL_SET]
-    uhat, airy = np.asarray(uhat, float), np.asarray(airy, float)
-    du = uhat - uhat.min()
-    room = np.minimum(s['d'][0] - du, np.log2(np.hypot(s['caps'][0], airy)) - uhat)
+def score_of(e):
+    """the absolute score S = 100 x 2^-max(0, e) of the blur e (log2 of the estimated blur over the system limit): 100 at or past the
+    limit, 50 at twice the limit blur, 25 at four times. e: float or array"""
+    return 100.0 * 2.0 ** -np.maximum(0.0, np.asarray(e, float))
+
+
+def level_index(score, capped, bands=None):
+    """the level index 0..3 (sharp .. very soft) of each frame from its score S against the fixed BANDS (S >= 74 sharp, >= 45 likely,
+    >= 28 soft, else very soft); a capped frame (no edge tile, noise above SN_MAX) is at least 1 (likely). score: (n,) array; capped: (n,) bool"""
+    bands = BANDS if bands is None else bands
+    lv = sum((np.asarray(score, float) < c).astype(int) for c in bands)
+    return np.where(np.asarray(capped, bool), np.maximum(lv, 1), lv)
+
+
+def p_level(e, capped):
+    """the chance that each frame is at the Sharp level, a diagnostic since merged13: sigmoid(K_SLOPE x (log2(100 / BANDS[0]) - e)),
+    above 0.5 exactly when S >= BANDS[0]; a capped frame stays under 0.5 (the largest float below it). e: (n,) array of u_abs minus
+    the limit; capped: (n,) bool. Returns an (n,) array in [0, 1]"""
+    room = math.log2(100.0 / BANDS[0]) - np.asarray(e, float)
     p = 1.0 / (1.0 + np.exp(-np.clip(K_SLOPE * room, -700, 700)))
     return np.where(np.asarray(capped, bool), np.minimum(p, np.nextafter(0.5, 0.0)), p)
 
@@ -532,13 +536,14 @@ def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), gd_z (Green
     Detail), bl_rel (Burst Octaves) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
-    NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the chance of the Sharp level, p_level: above 0.5
-    exactly when the level is sharp; for J5 its own p), p_blur3 (P(D < 3 px), sigmoid of logit, the burst ranking's input; equals p for J5), logit (of p_blur3), bias (the logit without the
+    NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the shown absolute score S / 100; for J5 its own p, a probability),
+    score (S, 0 to 100, None for J5), p_lvl (the chance of the Sharp level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2
+    px: the burst-anchored estimate, the system limit, their difference; None for J5), p_blur3 (P(D < 3 px), sigmoid of logit, the burst ranking's input; equals p for J5), logit (of p_blur3), bias (the logit without the
     box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
     xrel / bl / les), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
     logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
     clipped, w, w0, term) or None), uhat (log2 sensor px, None for J5), px (2^uhat), c (the burst-centred term C), du (u_hat over
-    the burst's best), level ('sharp'..'verysoft'), capped (the cap reason or ''), airy. The level needs the whole burst (the best
+    the burst's best), level ('sharp'..'verysoft', from the fixed bands of S), capped (the cap reason or ''), airy. u_abs needs the whole burst (the best
     frame); frames of J5 take no part in it. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
     (fa_p, fa_tile75, x_E, les) enter through the median over the burst's frames (v2): a direct term's term is its weight times its
     `centre` (the burst median of its z), not times the frame's own z, so the frame's z is shown for reference and ranks nothing"""
@@ -574,9 +579,17 @@ def burst_explain(feats, uw=None):
     p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))  # P(D < P_PX): p_blur3, the ranking and the logit's p
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
     capped = np.array([bool(cap_why(f)) for f in mf])
-    lv = level_index(uhat, airy, capped)
-    pl = p_level(uhat, airy, capped)
     du = uhat - uhat.min()
+    b0 = int(np.argmin(uhat))  # the burst's best frame (ties: the first)
+    u_one = (
+        float(burst_explain([dict(mf[b0], gd_z=None, bl_rel=None)], uw)[0]['uhat']) if len(mf) > 1 else float(uhat[b0])
+    )
+    u_abs = u_one + (uhat - uhat[b0])  # the absolute anchor: the best frame alone, the in-burst spread below it
+    u_lim = np.array([float(u_limit(a, l)) for a, l in zip(airy, L)])
+    e_rel = u_abs - u_lim  # log2 of the estimated blur over the system limit
+    sc = score_of(e_rel)
+    lv = level_index(sc, capped)
+    pl = p_level(e_rel, capped)
     for k, i in enumerate(mi):
         f = feats[i]
         raw_ln = math.log2(float(f['sn_ref']) / MAIN['s0'])
@@ -633,7 +646,12 @@ def burst_explain(feats, uw=None):
             )
         out[i] = dict(
             model='main',
-            p=float(pl[k]),
+            p=float(sc[k]) / 100.0,
+            score=float(sc[k]),
+            p_lvl=float(pl[k]),
+            u_abs=float(u_abs[k]),
+            u_lim=float(u_lim[k]),
+            e=float(e_rel[k]),
             p_blur3=float(p[k]),
             logit=float(logit[k]),
             bias=float(bias),
@@ -678,6 +696,11 @@ def _j5(features):
     return dict(
         model='J5',
         p=p,
+        score=None,
+        p_lvl=p,
+        u_abs=None,
+        u_lim=None,
+        e=None,
         p_blur3=p,
         logit=s,
         bias=J5['bias'],
@@ -695,7 +718,7 @@ def _j5(features):
 
 
 def explain(features, uw=None):
-    """burst_explain() of a frame alone (a burst of one: C = 0, so its level is the absolute caps and the likely cap only); the
+    """burst_explain() of a frame alone (a burst of one: C = 0, u_abs = u_hat, so its score and level read the system limit and the likely cap only); the
     dict of burst_explain, for a display or a frame measured on its own"""
     return burst_explain([features], uw)[0]
 
@@ -706,7 +729,7 @@ def logit(features, uw=None):
 
 
 def score(features, uw=None):
-    """the chance of the Sharp level in [0, 1] of a frame alone (explain, p of burst_explain; a burst of one has du = 0): features as burst_explain; uw the user's balance per noise band or None"""
+    """the absolute score S / 100 in [0, 1] of a frame alone (explain, p of burst_explain; a burst of one has u_abs = u_hat): features as burst_explain; uw the user's balance per noise band or None"""
     return explain(features, uw)['p']
 
 
