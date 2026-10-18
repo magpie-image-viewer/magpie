@@ -6847,7 +6847,7 @@
         const st = await getJSON('/api/status?d=' + encodeURIComponent(d));
         if (S.dir !== d) return;
         if (S.boot && st.boot && st.boot !== S.boot || st.rev < S.rev) return openDir(d, S.view[S.sel]?.file);   // the server restarted
-        if (fuWatch(st)) pollDir(d);
+        if (fuWatch(st) || st.rev !== S.rev) pollDir(d);   // a rev the page lacks: the folder was re-scored after polling stopped (the Subject pass publishes its table late)
       } catch (e) { /* next check retries */ }
     }
     setInterval(fuIdle, 4000);
@@ -7896,7 +7896,7 @@
       let b = blurAct(fr), where = '';
       const ic = bare ? '' : iconBlur(11);
       if (S.rmode === 'sub') {     // Subject mode: the Subject reading's zone (fr.sj, no request)
-        if (!fr.sj) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur: not measured (no subject selected: T)</span></div>`;
+        if (!fr.sj) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur: not measured (${taShown(fr.burst) ? 'Subject reading not ready' : 'no subject selected: T'})</span></div>`;
         where = ' <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">subject zone</span>';
       }
       if (!b) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated${where ? ' ·' : ''}</span>${where}</div>`;
@@ -7945,11 +7945,18 @@
     }
     // the note under the levels that says why the active reading's level is what it is (no subject, no edge, wrong part, ...); v:
     // the level, sub: the active reading is the Subject. '' when there is nothing to add
+    // why a frame has no Subject reading (fr.sj): one text for the Rating note, the Subject cell and the motion rows. A burst with a
+    // selection applied is selected: its reading only is not there yet (Burst Registration has not reached it), never 'no subject'
+    function noSjWhy(fr) {
+      if (fr.zone_why) return fr.zone_why;
+      return taShown(fr.burst) ? 'The subject of this burst is selected; the Subject reading of this frame is not ready yet (Burst Registration is still working on it).'
+        : 'No subject is selected on this frame: no Subject reading. Press T to select the subject of this burst.';
+    }
     function warnOf(fr, v, sub) {
       let warn = '';
       const r = rd(fr);
       if (sub) {
-        if (!fr.sj) warn = `<div class="note">${esc(fr.zone_why || 'No subject is selected on this frame: no Subject reading. Press T to select the subject of this burst.')}</div>`;
+        if (!fr.sj) warn = `<div class="note">${esc(noSjWhy(fr))}</div>`;
         else if (v === 'nodata') warn = `<div class="note">${esc(r.mg_why || 'The Subject reading of this frame is unrated.')}</div>`;
         else if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
@@ -8139,7 +8146,7 @@
       let b = blurAct(fr), where = '';
       const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
       if (onSub) {
-        if (!fr.sj) return un('motion blur: not measured (no subject selected: T)');
+        if (!fr.sj) return un(`motion blur: not measured (${taShown(fr.burst) ? 'Subject reading not ready' : 'no subject selected: T'})`);
         where = ' <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">subject zone</span>';
       }
       if (!b) return un('motion blur not rated');
@@ -8168,7 +8175,7 @@
       const cell = t => {
         const r = rdOf(fr, t), n = rdNum(fr, t), act = (t === 'sj') === sub, who = t === 'sj' ? 'Subject' : 'AF box';
         if (!scoresOn()) return '';
-        if (t === 'sj' && !fr.sj) return `<span class="note" title="${esc(fr.zone_why || 'No subject is selected on this frame: T selects the subject of this burst')}">—</span>`;
+        if (t === 'sj' && !fr.sj) return `<span class="note" title="${esc(noSjWhy(fr))}">—</span>`;
         if (!VNAME[n.level] || n.level === 'nodata') {
           const why = r.mg_why || (t === 'af' ? fr.zone_why || fr.af_note || '' : '') || 'unrated';
           return `<span class="note" title="${esc(who + ' reading: ' + why)}">—</span>`;
@@ -10672,10 +10679,11 @@
     }
     setInterval(tkInd, 250);
     // the level and P(sharp) the subject chip and the note show: the frame's Subject reading (fr.sj, once Burst Registration has
-    // reached the zones) when it has one, else the track's own row (the seed result)
+    // reached the zones), the one number the Rating shows too. Without it there is none: the tracker row's own level and p
+    // (the detector seed, 'Subject box level') measure another box and never stand in for the Subject reading
     function tkScore(fr, t) {
       const n = fr && fr._sjn;
-      return n && fin(n.fa_p) ? { level: n.level, p: n.fa_p } : { level: t.level, p: t.p };
+      return n && fin(n.fa_p) ? { level: n.level, p: n.fa_p } : { level: null, p: null };
     }
     function tkHud(fr) {
       const c = `<span style="color:${TK_COL}">`;
@@ -10691,7 +10699,7 @@
       if (!t.box) return `  ·  ${c}subject: ${tkGone(t)}, no level</span>`;
       if (!scoresOn()) return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
       const n = v => fin(v) ? (+v).toFixed(2) : '–', sc = tkScore(fr, t);
-      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[sc.level] || sc.level || '–')} ${n(sc.p)} (library ${n(t.lib_p)})</span>` +
+      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${sc.level ? esc(VSHORT[sc.level] || sc.level) + ' ' + n(sc.p) : 'reading not ready'} (library ${n(t.lib_p)})</span>` +
         ` · AF box ${esc(VSHORT[t.af_level] || t.af_level || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
     }
     // The subject state of the frame as top-bar chips: with levels shown, a subject chip and an AF box chip (level and P(sharp), the
@@ -10705,7 +10713,7 @@
         const n = v => fin(v) ? (+v).toFixed(2) : '–', ap = taShown(fr.burst), sc = tkScore(fr, t);
         const lv = x => esc(VSHORT[x] || x || '–');
         return [
-          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${VSHORT[sc.level] || sc.level || '–'} ${n(sc.p)} (library ${n(t.lib_p)})`)}">subject ${lv(sc.level)} ${n(sc.p)} ⓘ</span>`,
+          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${sc.level ? (VSHORT[sc.level] || sc.level) + ' ' + n(sc.p) : 'Subject reading not ready'} (library ${n(t.lib_p)})`)}">subject ${sc.level ? lv(sc.level) + ' ' + n(sc.p) : '–'} ⓘ</span>`,
           `<span class="vc pill" title="${esc(`AF box ${VSHORT[t.af_level] || t.af_level || '–'} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`)}">AF box ${lv(t.af_level)} ${n(t.af_p)} ⓘ</span>`
         ];
       }
