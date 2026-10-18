@@ -1457,6 +1457,27 @@ Picks **human**; stage-B target u = pair-fit blur (**human**-derived).
   between-burst level and the interactions, not the within-burst order.
 - Recommendation: replace Ln's input by sn_ref with its own s0/lo/hi and a stage-B refit; do not drop the term.
 
+## 5ai. Stack refit against a geometric blur target (eagle 2026-10-18; `notes/eagle/2026-10-18-stack-refit.md`, protos `2026-10-18-stack-*.py`)
+
+Picks **human**. Level words on stack 9641-9670 (9655/56 sharp, 54 likely, 53/57/58+ soft or worse) are **human**.
+u_geo (fitted from picks + anchors + sweep geometry) is **human**-derived.
+- Geometry D = hypot(A_side |i - x0|, hypot(airy, F)) per stack, anchors fix px. beta 12 (H), 24 (C). u_geo agrees 95.4 %
+  (H) / 99.4 % (C) in-sample. Median A 2.9 px per step. Floor D0 1.40-1.55 px on 12 of 20 H stacks at f/5.6 (predicted
+  hypot(airy 1.22, pixel 1.20) = 1.71). 8 H stacks D0 4-12 px. Fit stacks: 20 H + 6 C (b118-b122, b223), all ISO >= 2000.
+  B0187-B0193 and stack0929 have no owner pairs.
+- Stage A refit on u_geo loses pairs (H+C LOSO -2.2 [-3.7, -0.9], C -6.1). Absolute refits are unidentified: stacks span
+  ISO >= 2000 only, and C is median-centred (a stack's median frame is defocused). Leaving one ISO band out explodes them;
+  on the validation set they give 98.6-100 % very soft.
+- The inverse calibration C = alpha_b + g u_geo near focus gives b_C = 1/g = -0.330 (shipped -0.260). M6 (merged12b with
+  that b_C) has pairs +0.0 / +0.1 [+0.0, +0.3] and geometric-level exact 79.1 % vs 75.2 % (option B, no floor). With
+  bands 0.5 / 1.25 / 2.0 it matches the owner's 6 level words; the likely/soft edge sits at du 1.21-1.26 (knife edge).
+- The airy floor (merged12c) is wrong: stack sharp share 13.4 % vs geometric 6.9 %, exact 66.7 %. Under geometry the owner's
+  likely frame is 4.1 px, so the caps need a physical absolute stage. merged12b u_hat is 3x below u_geo near focus on H
+  (bias -1.67 log2).
+- p = sigmoid(k (log2 3 - u_hat)) disagrees with the level (M6: 9654/57 p 0.68-0.71 at likely/soft). p_lvl =
+  sigmoid(k min(d1 - du, log2 hypot(L1, airy) - u_hat)) gives 0.08-0.09 there and 0.58-0.65 on the sharp frames.
+- Burst terms (GD + BL) swing the stack-crop logit by a median of 2.15 (p90 6.4, max 14.7).
+
 ## 6. Open questions
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
