@@ -666,6 +666,23 @@ def merged_inputs(r, rawf=None):
     return feats, rawf, why
 
 
+def burst_keys(df):
+    """the scoring group of every row of a scored table, as a float array: the burst id, except that in a burst where some frame has a
+    Subject Fusion zone (column zone_box, af_viewer.zone_rows) the frames with no zone (the subject is not in them, so they keep their
+    own camera AF box) get the id plus 0.5. The zone frames are scored, registered and ranked as one burst on the zone crops; the
+    others form a group of their own, scored as a lone AF-box burst, so the two readings never mix in one burst median or one
+    reference. Rows of a table with no zone column keep their burst id. df: the table (columns burst, zone_box optional)"""
+    import numpy as np
+
+    n = len(df)
+    key = df['burst'].to_numpy(float) if 'burst' in df else np.zeros(n)
+    if 'zone_box' not in df:
+        return key
+    z = (df['zone_box'] != '').to_numpy()
+    zb = np.unique(key[z])
+    return np.where(z | ~np.isin(key, zb), key, key + 0.5)
+
+
 def score_frames(df, uw=None):
     """the merged12 Fusion Score of the frames of a scored table (after burst.analyse: the burst ids are known), as the columns
     mg_p (P(sharp), the score), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
@@ -674,8 +691,8 @@ def score_frames(df, uw=None):
     frame that is not scored here), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
     fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
     Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame depends on its burst (the
-    burst-centred term and the level against the burst's best frame), so the frames are scored per burst (df['burst']; one burst
-    when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
+    burst-centred term and the level against the burst's best frame), so the frames are scored per burst (burst_keys: df['burst'], where
+    a burst with a subject zone scores its zone frames apart from its frames without one; one burst when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
     Only cpp rows of single-box frames get a score (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with
     a Subject Fusion zone counts as a single-box frame: af_viewer.zone_rows gives its row the zone's measurements and af_mode 'single'.
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
@@ -728,7 +745,7 @@ def score_frames(df, uw=None):
         A[i], STEP[i] = a_used[k], (step[k] if math.isfinite(a_used[k]) else 0)
         recs[i]['raw_a_used'], recs[i]['raw_step'] = A[i], STEP[i]
     df['raw_a_used'], df['raw_step'] = A, STEP
-    burst = df['burst'].to_numpy() if 'burst' in df else np.zeros(n, int)
+    burst = burst_keys(df)
     groups = {}  # burst id -> [(row index, features, why)]
     for i in range(n):
         if not single[i]:

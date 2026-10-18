@@ -16,6 +16,8 @@ The RAW Bayer window of the registered crop; the frame noise model; the burst's 
 
 As a burst term added to the logit of the [Fusion Score](fusion-score.md): `2.19 * x_rel` (`regdetail.W_TERM`). A frame that does not register, a burst with fewer than two registered frames, and a burst not yet fully registered keep the Fusion Score alone. The weight was fitted on the owner's pair picks of 2026-10-15 (1219 pairs in 39 bursts, ISO 400 to 12800; [../../notes/2026-10-15-registered-green-detail-spec.md](../../notes/2026-10-15-registered-green-detail-spec.md)), and those picks include the pairs of set R.
 
+In Subject mode the same registration runs on the subject zone crops (Target ROI): each zone frame's crop is centred on its own zone, up to 480 px or the zone's size, the reference is the zone frame with the highest p, the thresholds are the same, and the readings are cached under their own zone key, so the AF-box readings are kept. The numbers on this page are AF-box numbers; the zone readings are not evaluated separately here.
+
 ## Strengths and weaknesses
 
 - **Robust everywhere, never the best.** Between 73.6 % and 100 % on every set with enough pairs; it never leads on stacks (Band Ladder does).

@@ -10419,7 +10419,7 @@
       }
       TK.res = j;
       for (const f of j.frames || []) TK.map.set(f.file, f);
-      if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
+      if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); taPoll(dir, 0); }   // the zone burst's score follows once the server has registered it
       const ms = j.ms || {};
       const done = `Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''}`;
       const sw = AU.tk === tok;
@@ -10564,7 +10564,7 @@
         if (mine) { delete TA.b[String(b)]; taRefresh(b); }
         throw new Error('tracker: ' + ((k && k.error) || 'HTTP ' + t2));
       }
-      TA.dir = dir; TA.b[String(b)] = k.applied;
+      TA.dir = dir; TA.b[String(b)] = k.applied; taPoll(dir, 0);
       const fr = curFrame();
       if (fr && fr.burst === b && !TK.sel && !TK.busy) {       // the burst on screen shows the tracked box as after T
         TK.dir = dir; TK.burst = b; TK.res = k; TK.box = j.pick.box.map(v => Math.round(v)); TK.map.clear(); TK.err = '';

@@ -63,6 +63,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 - Detector: YOLO11m-seg. It runs only on demand (T, AutoSubject), never in the default pass. The viewer default mode is `fast` (ncnn fp16 on a GPU, else the INT8 model on the CPU); `af_field.py` and the module default to `exact` when unset.
 - Fast against exact (exact is a model, not human labels): fast keeps the subject on 99.5 % of frames but changes the Subject level on 8.6 %, and a 1 px mask change alone moves 4.2 to 4.7 %. Decision: keep fast. Parked: [../notes/2026-10-17-parked-subject-level-stability.md](../notes/2026-10-17-parked-subject-level-stability.md).
 - Trackers: Detector Tracker (`combined`) with the networks on, else Template Tracker (`classic`). Landmark and Pan Diff are experimental; Crawl is deprecated and hidden. Nearest Subject picks the instance, Anchor Zone picks the zone.
+- Subject mode scores the zone as a burst: the headline, level, rank and the Library View rows are the full Fusion Score over the registered zone crops (Green Detail, Band Ladder, burst terms), merged at read time by `zone_merged`; frames without the subject are left out and counted. Not yet measured against pair ratings (the pair sets hold AF-box frames).
 
 ## Speed
 

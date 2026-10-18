@@ -14,6 +14,8 @@ The RAW Bayer window of the judged zone. The pair tables on this page score `bl_
 
 As a burst term added to the logit of the [Fusion Score](fusion-score.md): `bl_term = clip(bl_rel / 5, -0.6, 0.5)` (`TERM_SCALE` 5.0), times the weight 5.27 (`bandladder.W_TERM`). It is gated by noise: ramped from 0 at `Ln` 0.60 (`GATE_LN0`) to full weight at `Ln` 0.85 (`GATE_LNW` 0.25), so below `Ln` 0.60 the score is exactly the one without the term. The weight was fitted on the owner's pair picks of 2026-10-15 (1219 pairs, 39 bursts, ISO 400 to 12800; of those, the high-ISO series at ISO 6400 to 51200 gave 340 picks). Those picks overlap sets H and R, so **H and R are in-sample for this term**; and the tile size was chosen partly on H. Notes: [../../notes/2026-10-15-bl-weight-fit.md](../../notes/2026-10-15-bl-weight-fit.md), [../../notes/2026-10-15-bl-weight-refit.md](../../notes/2026-10-15-bl-weight-refit.md).
 
+In Subject mode the ladder is read on the registered zone crops of the burst's frames (the registration of Green Detail, centred on each frame's own zone) with each frame's noise line, and the burst median is taken over the frames that have a zone reading; frames the subject is not in are left out. The numbers on this page are AF-box numbers; the zone readings are not evaluated separately here.
+
 ## Strengths and weaknesses
 
 - **The best reading on every static focus stack.** 93.7 % on set H, 94.5 % on C-full, 100.0 % on C-range and P-range, 87.5 % on C-sharp. Two caveats, both in the biases of the sets: H is partly in-sample, and the C-gap and P gap pairs were chosen by Band Ladder itself.

@@ -71,7 +71,7 @@ from collections import deque
 
 import numpy as np
 
-from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, rgdlib
+from field import bandladder, framenoise, pairs, rawcrop, rawfeat_cpp, rawgate, rgdlib
 
 RGD_V = 'rgd7'  # version of the Green Detail reading, Burst Registration and Band Ladder features (regdetail.json); rgd7: Band Ladder stores per-tile features (Region-Balanced, bandladder.BL_V rb1; a bl1 entry never mixes in); rgd6: a frame with no noise line is measured from its own file, no body constants
 CACHE_FILE = 'regdetail.json'  # the burst cache in the viewer's state folder (af_field: its --out folder)
@@ -450,7 +450,7 @@ def pass_jobs(fr, cache, sigs):
         (fr['af_mode'] == 'single').to_numpy() if hasattr(fr['af_mode'], 'isin') else np.isin(fr['af_mode'], ['single'])
     )
     target_ok = mode_ok | has_zone | has_box
-    bursts = fr['burst'].to_numpy()
+    bursts = rawgate.burst_keys(fr)
     path = fr['path'].to_numpy()
     p = fr['mg_p'].to_numpy(float)
     nan = np.full(len(fr), np.nan)  # a folder with no single-box frame has no raw_bg column (add_to_row never ran)
@@ -482,7 +482,7 @@ def pass_jobs(fr, cache, sigs):
         if ref is None or todo or done:
             jobs.append(
                 dict(
-                    burst=int(bid),
+                    burst=float(bid),
                     specs=specs,
                     sigs=ss,
                     ref=ref,
@@ -506,7 +506,7 @@ def settle(fr, keys, reg, jobs):
     for j in jobs:
         plan = j.get('plan')
         if isinstance(plan, dict) and 'error' in plan:
-            failed[j['burst']] = plan['error']
+            failed[float(j['burst'])] = plan['error']
     out = {}
     has_zone = (fr['zone_box'] != '').to_numpy() if 'zone_box' in fr else np.zeros(len(fr), bool)
     has_box = (
@@ -519,16 +519,17 @@ def settle(fr, keys, reg, jobs):
     )
     target_ok = mode_ok | has_zone | has_box
     covered = set()  # bursts where the cache holds an entry of some single-box frame: missing frames wait for a retry
-    for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
+    bk = rawgate.burst_keys(fr)  # the job's burst key: a zone burst and its frames without a zone are two jobs
+    for i, (p, b) in enumerate(zip(fr['path'], bk)):
         if target_ok[i] and key_of(p) in reg:
-            covered.add(int(b))
-    for i, (p, b) in enumerate(zip(fr['path'], fr['burst'])):
+            covered.add(float(b))
+    for i, (p, b) in enumerate(zip(fr['path'], bk)):
         k = key_of(p)
-        if not target_ok[i] or k not in keys or k in reg or int(b) in covered:
+        if not target_ok[i] or k not in keys or k in reg or float(b) in covered:
             continue
         why = (
-            f'burst registration failed ({failed[int(b)]})'
-            if int(b) in failed
+            f'burst registration failed ({failed[float(b)]})'
+            if float(b) in failed
             else 'no reference candidate in the burst'
         )
         out[k] = dict(ok=0, why=why, gd_z=None, ref=0)
@@ -728,8 +729,6 @@ def apply(fr, reg, uw=None):
     (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
     if not enabled() or not reg or 'mg_p' not in fr:
         return fr
-    from field import rawgate
-
     n = len(fr)
     keys = [key_of(p) for p in fr['path']]
     has_zone = (fr['zone_box'] != '').to_numpy() if 'zone_box' in fr else np.zeros(len(fr), bool)
@@ -748,7 +747,7 @@ def apply(fr, reg, uw=None):
     pb, rb = fr['mg_p'].to_numpy(float), fr['mg_rank'].to_numpy(float)
     rel = np.zeros(n)
     use = np.full(n, np.nan)  # the Green Detail the model reads
-    bursts = fr['burst'].to_numpy()
+    bursts = rawgate.burst_keys(fr)
     pending = np.array([e is None for e in ent]) & target_ok
     for b in np.unique(bursts):
         idx = np.flatnonzero(bursts == b)
@@ -785,7 +784,7 @@ def apply_bl(fr, ent, ok, pending):
         a = fr['raw_a_used'].to_numpy(float) if 'raw_a_used' in fr else nan
         b = fr['raw_bg'].to_numpy(float) if 'raw_bg' in fr else nan
         path = fr['path'].to_numpy()
-        bursts = fr['burst'].to_numpy()
+        bursts = rawgate.burst_keys(fr)
         for bid in np.unique(bursts):
             idx = np.flatnonzero(bursts == bid)
             if pending[idx].any():
