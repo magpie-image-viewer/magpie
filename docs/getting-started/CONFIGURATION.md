@@ -85,7 +85,6 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `MAGPIE_ORF_CACHE` | Folder for the developed ORF images (JPEG, quality 93). The viewer sets it to `<state-dir>/orf`; `af_field.py` keeps them in memory unless it is set. | |
 | `MAGPIE_CANON_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 2. | |
 | `MAGPIE_GATE_CALIB` | Retired (2026-10-11, `GATE_V` `g8`): the noise gate and its Noise Anchor calibration are gone, so the variable and an old `gate_calib.json` are ignored. | – |
-| `MAGPIE_LENS_FLOOR` | The Lens Floor calibration file (`field/lensfloor.py`): the in-focus blur floor of the Defocus map per camera, lens, f-number and picture style, measured from frames the analysis rates sharp in the folders opened. `0` or `off` turns it off; the Defocus map then shows no mm readout. Delete the file to calibrate again. | `lens_floor.json` in the viewer's state folder |
 | `MAGPIE_CANON_RAW_THREADS` | crxfast threads per RAW window decode in each analysis worker (the merged model's RAW features, `field/rawgate.py`). The worker pool already fills the cores, so more than 1 rarely helps. | `1` |
 
 ## Subject detector

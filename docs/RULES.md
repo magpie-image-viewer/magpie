@@ -53,7 +53,6 @@ The one rule set for people and agents working in this repository. These are har
 | `MODEL_V` | `field/focus_abs.py`, `field/cppmodel.py`, `field/merged.py`, `field/subject.py` |
 | `SM_V` | `field/subject_cpu.py` |
 | `GATE_V` | `field/rawgate.py` |
-| `CAL_V` | `field/lensfloor.py` |
 | `VERSION` | `field/track.py`, `field/pairs.py` |
 | `RGD_V`, `BL_V` | `field/regdetail.py`, `field/bandladder.py` |
 
