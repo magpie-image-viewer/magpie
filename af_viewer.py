@@ -6178,9 +6178,9 @@ class H(BaseHTTPRequestHandler):
         sees in the frame's AF box (a multi-point frame: its in-focus points' bounding box), in Subject mode on
         source SOURCE's subject mask, or in AF+Subject mode on the part of that mask near the AF box (JSON; the
         layers by URL). When the asked mode has nothing to show, the next one that has is used, and the reply
-        says so: mode (the one shown), asked, fallback {to, why}. Subject: then the AF box. AF box: then the
-        subject. AF+Subject: the AF box when the source found no subject, else the subject. Last, for every mode:
-        the square at the image centre (mode centre), so the view is never empty while the library can run.
+        says so: mode (the one shown), asked, fallback {to, why}. Subject (mode=subject|afsub, a frame on the subject): no
+        fallback, the reply is empty with a reason when there is no subject reading. AF box: then the subject; last, the
+        square at the image centre (mode centre), so the AF box view is never empty while the library can run.
         The RAW is measured by default (the Scoring Tone grey of the RAW Box, rawcrop.box_grey, no JPEG pixel); dec=jpeg
         asks for the embedded JPEG's crop instead (no page button does). A file that is not a CR3 is always read as its
         JPEG (the reply's dec is then jpeg); when a CR3's RAW cannot be decoded (no rawpy) the reply says so instead of
@@ -6265,16 +6265,19 @@ class H(BaseHTTPRequestHandler):
             'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw, path=p),
             'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw, path=p),
         }
+        # a Subject frame never falls back to the AF box or the frame centre
+        on_subject = target_of(q) == subject_target.KIND
         if path != '/api/libview' or asked == 'centre':
             chain = [asked]  # the layers of the mode the JSON reply named, never a fallback
         elif asked == 'box':
             chain = ['box', 'subject'] if src else ['box']
         elif asked == 'subject':
-            chain = ['subject', 'box']
+            # the Subject reading stops at the subject: no AF box, no image centre (empty with a reason)
+            chain = ['subject']
         else:
-            chain = ['afsub', 'subject', 'box'] if (row.get('masks') or {}).get(src) else ['afsub', 'box', 'subject']
-        if path == '/api/libview' and asked != 'centre':
-            chain.append('centre')  # last: the image centre, so the view is never empty
+            chain = ['afsub']
+        if path == '/api/libview' and asked != 'centre' and not on_subject:
+            chain.append('centre')  # last: the image centre, so the AF box view is never empty
 
         def lk(m):
             """the LIBVIEW / ATLAS key of mode m's result for this frame, mask and decode"""
@@ -6300,7 +6303,12 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/libview/img':
                 return self.send(404, str(first), 'text/plain')
             return self.json(
-                dict(unavailable=str(first), backend=backend, asked=asked, library=libview.library_status()[0])
+                dict(
+                    unavailable=('no subject reading: ' if on_subject else '') + str(first),
+                    backend=backend,
+                    asked=asked,
+                    library=libview.library_status()[0],
+                )
             )
         if path == '/api/libview/img':
             if q['l'] == 'denoise':
@@ -6592,7 +6600,8 @@ class H(BaseHTTPRequestHandler):
 
     def get_libview_heat(self, q):
         """GET /api/libview/heat?path=FILE&row=ROWID[&mode=subject|afsub][&blind=1]: the measurement map behind one row of the Library View's algorithm
-        panel (field/libheat.py; display only, no version bump, no score or cache changes). row is a row id of /api/libview/rows
+        panel (field/libheat.py; display only, no version bump, no score or cache changes). The page asks for it the moment a row is
+        selected (there is no Heat switch) and never keeps it across a reload. row is a row id of /api/libview/rows
         (afbox, edgewidth, rawnoise, greendetail, bandladder). JSON: ok, and with ok true id, kind ('tiles',
         'dots', 'flat', 'delta', 'outline'), the map in image px of the embedded JPEG (unrotated, the frame of the row areas), info and
         ms; with ok false why (a row without heat, 'export missing' when the sharplib build lacks the heat exports, 'hidden' in
@@ -6753,6 +6762,8 @@ class H(BaseHTTPRequestHandler):
                 pass
         lb = libview_basis(p, target_of(q))
         sel, box, basis = lb['sel'], lb['box'], lb['basis']
+        if box is None and target_of(q) == subject_target.KIND:
+            box = ()  # a Subject frame draws no AF box areas: no subject, no areas
         scored, scored_why, zone, burst_why, maps_why, fr_in = True, None, None, None, None, fr
         sjs = st.get('sj') or {}
         sfr = (sjs.get('fmap') or {}).get(
@@ -7611,7 +7622,7 @@ class H(BaseHTTPRequestHandler):
             ent = ((ov or {}).get('frames') or {}).get(n)
             sj = ent[8] if ent and ent[8] else None
             uses = 'box'
-            if ent and ent[5] is not None and (sub_mode or (auto_mode and not auto_partial) or not ov.get('auto')):
+            if ent and ent[5] is not None and (sub_mode or (auto_mode and not auto_partial)):
                 uses = 'subject'
             e['uses'] = uses
             e['subject'] = None

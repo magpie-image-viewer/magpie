@@ -390,7 +390,8 @@ def build(
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
     (merged.WSet) or None; geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
     sensor px) or None; bm: Motion measurements on; blind: hide values; box: the box the areas and the Library View crop are
-    taken from (image px; default the AF box of the row, None when the frame has none); scored False (a selected subject has its
+    taken from (image px; default the AF box of the row, None when the frame has none; an empty tuple: no areas, as a Subject
+     frame with no subject must not fall back to the AF box); scored False (a selected subject has its
     own score): the score rows are off with scored_why. burst: dict(n, reg, pending) of the frame's burst (frames, registered frames
     with a Green Detail reading, single-box frames the registration has not reached) or None: the burst terms are then taken as
     applied for a registered frame, else off when the burst is a single frame, incomplete or below regdetail.MIN_REG. maps: the numbers of the display-map rows the caller took from its caches

@@ -3,7 +3,7 @@
 a frame in sensor px of its own camera, its P(sharp) and its focus level (sharp / likely / soft / very soft), from the RAW
 alone. Source: notes/eagle/2026-10-18-merged12-spec.md (the fit and its prototypes are in notes/eagle/proto/2026-10-18-*.py).
 
-Inputs of the measured region (the AF box, the zone or the user's box or mask; every algorithm runs on the target the user gives):
+Inputs of the measured region (the target the user gives: a box or a mask, else the camera's one AF box; every algorithm runs on that target and none picks another):
   z_fa_p, z_fa_tile75, z_x_E   the box p, the steepness of the sharpest tiles and the RAW Edge Width, standardised with the
                                MAIN constants (clip +-6, a missing value at its median); these three come from the one box
   Ln                           clip(log2(sn_ref / s0), lo, hi): the reference-exposure noise of the frame (Frame Noise at a fixed exposure)
