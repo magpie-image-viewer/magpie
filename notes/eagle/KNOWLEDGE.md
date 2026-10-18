@@ -1436,6 +1436,27 @@ and 31 R others).
 - Proposed, untested: a Content Stability tile mask for the burst terms; mask-weighted tiles; per-plane (R, B) detail; a
   lapse-rate pair likelihood (eps from test-retest: about 0.02 for H and C, 0.2 for R).
 
+## 5ah. RAW Noise rb_sn vs black-strip Ln (eagle 2026-10-18; `notes/eagle/2026-10-18-rawnoise-blackstrip.md`, protos `2026-10-18-blackstrip-*.py`)
+
+Picks **human**; stage-B target u = pair-fit blur (**human**-derived).
+- rb_sn (sharplib noise_sigma: median sd(Y - G1 Y)/0.62 of the flattest quarter of 16 px blocks of the Scoring-Tone grey)
+  is NOT texture-contaminated on burst R52_9494..9510 (ISO 640/800). The flat-field prediction at the used blocks' grey
+  is 0.64-1.21x the measured value. It moves 2.0-2.1 stops inside the burst because the AF box moves (192-1941 px) between
+  a black starling (m_G 47-108 DN) and bird + sky (371-554 DN). tone_m puts the box median at 0.18, so a dark box is
+  amplified, and the flattest blocks sit in shadow (sRGB slope 3.3-4.8x mid grey) or on sky (0.4x).
+- sn_pred (the runtime chain on a flat synthetic mosaic at the box's per-plane median, var a m + b_strip) reproduces rb_sn
+  within -0.21..+0.53 log2: noise at the box's own signal is content (exposure) dependent too. sn_ref (same quantity at
+  m_ref = 0.0826 (white - black), K 30.33) is flat in the burst (0.04-0.05 stop) and monotone in ISO (log-log slope about
+  0.5); rb_sn / sn_pred are non-monotone in ISO across shoots.
+- Pairs (validate.py rules, burst bootstrap), paired vs merged12b:
+  - crops, 2382 pairs: sn_pred +0.1, burst medians +0.0, sn_ref -0.0 [-0.4, +0.4], no noise -0.7 [-1.3, +0.0];
+  - AF box (no GD/BL), 1274 pairs: sn_pred +1.0 [+0.0, +2.2] (R +1.5 [+0.2, +3.1]), sn_ref +0.3, no noise -1.7; at ISO
+    >= 6400 no noise is -7.2 [-14.7, -0.5].
+  Crop Ln barely moves in a burst (median sd <= 0.056).
+- Stage-B LOBO Spearman (283 R rows): rb_sn 0.661, sn_ref 0.658 (b_Ln 0.457), no noise 0.618. Ln carries the
+  between-burst level and the interactions, not the within-burst order.
+- Recommendation: replace Ln's input by sn_ref with its own s0/lo/hi and a stage-B refit; do not drop the term.
+
 ## 6. Open questions
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
