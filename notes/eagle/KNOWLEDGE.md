@@ -1566,6 +1566,33 @@ Outside AI output. Its headline numbers (84-89 % single-shot pair accuracy, rho 
 - Our limit's airy 0.958 um N / pitch is about 4 sigma of the Airy Gaussian (an equal-disc diameter), not a first-zero
   diameter.
 
+## 5am. RAW Detail history and its normal-ISO record (eagle 2026-10-19; `notes/eagle/2026-10-19-raw-detail-history.md`, protos `2026-10-19-rawdetail-*.py`)
+
+Picks and grades **human**; the stack ordering by `logit_crop` is a model proxy.
+- No code change broke it at normal ISO. The definition was fixed from 2026-09-28 to its retirement:
+  - Frame Noise a: `lum_r2post` +-0.002;
+  - Diffraction shift: constant inside a burst;
+  - Edge Gated Cross (`768284c`, Gemini co-author): reverted after 3 days (`f576df5`).
+- Scope history: the main model ran only at ISO >= 1600 (J5 below) until merged10 (`971db56`, 2026-10-11). merged10
+  put RAW Detail into every CR3 frame, with the fit still on ISO >= 1600 rows. The 854 set below ISO 1600 was 50 frames,
+  all sharp; round 3 below ISO 1600 gave v1 0.07, JPEG 0.93 (n 14).
+- `lum_r2post` is U-shaped in defocus (C and H stacks; synthetic check). Two causes: the posterior pulls a noise-level
+  fine band to the prior -1.5, inside the sharp-outline range; and the defocus disc's MTF side lobes lift the
+  fine/coarse ratio past the first zero (raw r2 -2.52 at d 8 px to -1.88 at d 16, ISO 200). A floor prior of -3 does
+  not make it monotone. `lum_z2_log10` is monotone.
+- Pair re-cut (2026-10-18 cache, burst bootstrap):
+  - `lum_r2post`: C gap rows ISO < 3200 76.7-83.3 %; field P+V ISO <= 3200 80-88 %; C classic full-sweep rows ISO
+    1600-3200 38.6 % (3 bursts); H 48.3 %.
+  - `lum_z2_log10`: C gap rows 91.7-95.3 %; C classic 88.4 %.
+- Compression (EXIF): C is all C-RAW, H all lossless RAW, so compression does not explain H against C.
+- Coverage: on crops, RAW Detail needs `own_ok`. It is missing on 43 % of C frames below ISO 800 and 1 % at ISO >= 6400
+  (a pair-scoring artifact; the runtime used the folder chain).
+- Add-on to the shipped crop logit, burst-centred, one weight per held-out burst (1550 pairs): z2 -0.6 [-1.9, +0.0]
+  below ISO 1600, -0.3 overall; r2post +0.0. The retirement holds. It rested on H, the full-sweep rows and redundancy,
+  not on a normal-ISO drop.
+- Open: J5 against the shipped score on ISO < 1600 pairs (merged10 replaced J5 untested); z2 as a single-frame reading
+  against u_geo.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
