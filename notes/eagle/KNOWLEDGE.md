@@ -2049,3 +2049,23 @@ Picks, N / G grades (G = 854 local part, supplementary) and stack words W **huma
 - Not-in-focus test: the relative DEFOCUS class never fires on a uniformly blurred target (0 of 3177 frames); the absolute count (fewer than k(n) = max(4, 0.01 n + 3.1 sqrt(0.01 n) + 1) EDGE + TEXTURE tiles narrower than 3 px, at least k(n) tiles proven >= 3 px) fires on <= 1.3 % of frames.
 - Local park frames (758, AF box, shipped weights) shares: merged14n 29.8 / 29.6 / 18.5 / 22.2, bias 33.6 / 29.8 / 18.3 / 18.2, Subject ROI 35.4 / 27.3 / 17.2 / 20.2 (owner's expectation about 30 / 41 / 14 / 15).
 - Verdict: no tile-selection bias ships on either target; the Subject ROI is the reading that removes the background. Kill rules for a re-test in the note, section 7.
+
+## 5bb. Pair Rating: ranking whole bursts (eagle 2026-10-21; `notes/eagle/2026-10-21-pair-ranking-design.md`, protos `2026-10-21-pr-*.py`)
+
+Picks **human** (scratch copies of H, C, P, R; low-ISO picks not read); simulated answers come from an owner model fitted on them.
+- Owner consistency (in force, owner exclusions applied): triad cycles H 6/418 (1.4 %), C 0/90, P 0/10, R 57/798 (7.1 %);
+  repeated frame pairs same/flip/decided-vs-tie/tie-tie H 42/1/4/2, C 149/3/6/1 (mostly across the bulk rerate), R 49/14/18/7
+  (classic MAX_PAIR repeats of close pairs). Ties H 4.0, C 6.5, P 15.2, R 13.2 %.
+- Owner model (Laplace evidence, strengths free per burst): Davidson **nu 0.6** (runtime NU 1.0), **lapse 0**. PPC: cycles 5.2 % sim
+  vs 4.8 % obs, flips of decided repeats 19 vs 14 %, ties 11.8 vs 9.3 %; a 3-6 % lapse fits worse. Visible gap (owner picks the
+  sharper frame with P 0.8) d = 2.52. 47 dense bursts: strength sd median 3.7, adjacent gaps quartiles 0.21 / 0.61 / 1.37.
+- Hybrid-MST (read in full): GM EIG below one standard trial n(n-1)/2, MST batches only after it; our budgets are 0.3-0.7 standard
+  trial, so Hybrid-MST = plain EIG there; coverage must be added. ASAP: sorting not clearly worse on SROCC in its own simulations.
+- Rank mode (proposed): random spanning path, then max EIG (3-outcome I(y; d) by Gauss-Hermite) over never-asked, non-implied
+  (P < 0.95) pairs; stop when every adjacent pair is P >= 0.9 or answered, cap n log2 n. Simulated answers per burst: n 3 2.7, 5 7.5,
+  8 16.1, 12 32.1, 20 76.5, 30 144, 45 248, 60 355; visible pairs misordered per burst 0.26-0.45 (n 8-30), 1.37 at 60. Merge sort
+  with a similar budget: 0.61, 1.38, 4.7, 11.2, 42 (n 8, 12, 20, 30, 60). Gap Pairs (6 answers): 2.8 / 6.8 / 17 and 2.6 / 6.7 / 15
+  frames never shown (n 8 / 12 / 20). Coverage path, 5 % repeats, a lapse in the fit: no gain; fit NU 1.0: worse.
+- Low-ISO set (real t2 design, simulated owner): full ranking (about 1410 answers) gives CI half-width 1.21-1.32 points vs 1.17-1.21
+  for the 370 listed HT asks; discordant pairs are close and stay undecided. Amendment 1: listed pairs first, HT primary unchanged,
+  full-order (P >= 0.9 labels) as a secondary, rerate refused, tranche-1 answers kept.
