@@ -2084,7 +2084,7 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
         in_fa_tile75=num(feats.get('fa_tile75')),
         tdm=num(feats.get('tdm')),
         tdf=num(feats.get('tdf')),
-    )  # merged14: the box inputs the score read (the JPEG box's below ISO 1600) and the Detail SNR
+    )  # merged14: the box inputs the score read (the JPEG box's when sn_ref is below 1.70) and the Detail SNR
     out['logit'] = None  # the Fusion logit
     tg, out['tg_l'], out['tg_u'] = rawgate.target_state(
         r, num(r.get('raw_a_used')) or math.nan
@@ -2138,7 +2138,7 @@ def measure_zone(path, jpg, row, zone, mask=None, kind='', src=''):
     (subject_cpu sm_zone; '' or None: no zone); row as in measure(). The RAW window of the zone is decoded
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'), fa_sm_level (its merged12 level),
-    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75 (these two the box inputs the score read: the JPEG box's below ISO 1600), fa_sm_box_src, fa_sm_tdm, fa_sm_tdf (merged14), fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
+    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75 (these two the box inputs the score read: the JPEG box's when sn_ref is below 1.70), fa_sm_box_src, fa_sm_tdm, fa_sm_tdf (merged14), fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
     fa_sm_roi_kind, fa_sm_roi_src (the Subject ROI kind 'eye', 'head' or 'subject', and 'own', 'between <file> and <file>', 'held from <file>' or 'fallback subject'), fa_sm_roi_mask (0: the RAW Box stays on the ROI bounding box), fa_sm_tg_state (the Empty Target state of the ROI: '' detail, else the rule's state),
     fa_sm_row (the zone's measured row, measure()'s row_out as JSON values: scored as the frame's box when the frame has several AF
     points and no single box, field/subject_target.py; absent when the zone is not measured)"""
