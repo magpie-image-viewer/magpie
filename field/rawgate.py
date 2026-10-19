@@ -760,7 +760,7 @@ def score_frames(df, uw=None):
     mg_p (the absolute score S / 100, the shown score: the page shows 100 x mg_p without a % sign), mg_p_lvl (the chance of the Sharp level, a diagnostic), mg_e and mg_uabs (log2 px: the estimate over the system limit, the burst-anchored blur estimate u_abs), mg_p_blur3 (P(D < 3 px), the old p), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
     mg_rank (the burst ranking's input: mg_p_blur3, kept because mg_p saturates at 100 for every frame at or past the system limit), mg_uhat (the blur estimate in log2 sensor px, NaN for J5 and unscored frames),
     mg_level ('sharp' / 'likely' / 'soft' / 'verysoft' from merged.burst_explain, 'unsure' for a frame that errored, '' for a
-    frame that is not scored here), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
+    frame that is not scored here), mg_box_src ('jpeg' when the box inputs came from the embedded JPEG below EXIF ISO 1600, else 'raw'), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
     fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
     Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame depends on its burst (the
     burst-centred term and the level against the burst's best frame), so the frames are scored per burst (burst_keys: df['burst'], where
@@ -782,6 +782,7 @@ def score_frames(df, uw=None):
     PL, EE, UA = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)  # p_lvl, e, u_abs
     UH, LV, CAP, AIRY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
     EX = np.full(n, None, object)
+    BS = np.full(n, '', object)  # box_src of the inputs the score read ('raw' / 'jpeg'; '' unscored)
     TG, TL, TU = np.full(n, '', object), np.full(n, np.nan), np.full(n, np.nan)  # Empty Target state, L, U
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
@@ -837,6 +838,7 @@ def score_frames(df, uw=None):
         res = merged.burst_explain([f for _, f, _ in g], uw)
         for (i, feats, why), m in zip(g, res):
             P[i], PB[i], MOD[i], LV[i], EX[i] = m['p'], m['p_blur3'], m['model'], m['level'], m
+            BS[i] = feats.get('box_src') or 'raw'
             if m['uhat'] is not None:
                 UH[i], AIRY[i] = m['uhat'], m['airy']
                 PL[i], EE[i], UA[i] = m['p_lvl'], m['e'], m['u_abs']
@@ -850,5 +852,6 @@ def score_frames(df, uw=None):
     df['mg_p_lvl'], df['mg_e'], df['mg_uabs'] = PL, EE, UA
     df['mg_uhat'], df['mg_level'], df['mg_cap'], df['mg_airy'] = UH, LV, CAP, AIRY
     df['mg_ex'] = EX
+    df['mg_box_src'] = BS
     df['tg_state'], df['tg_l'], df['tg_u'] = TG, TL, TU
     return df

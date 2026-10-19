@@ -664,6 +664,9 @@ def build(
         logit=lg,
         bias=bias,
         noise=dict(ln=L, sn_ref=sn),
+        box_src=(feats.get('box_src') or 'raw')
+        if ex
+        else None,  # 'jpeg': box inputs from the embedded JPEG (below ISO 1600)
         scorer=ex['model'] if ex else None,
         blur=blur,
         status=status_of(fr, bm),

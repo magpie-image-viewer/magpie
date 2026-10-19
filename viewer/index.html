@@ -3733,6 +3733,30 @@
       width: auto;
     }
 
+    /* a burst advisory row: the name line, with its label under it (the bars of the score rows do not apply) */
+    #libview .alr .ar.adv {
+      display: block;
+      height: auto;
+      padding: 2px 3px 3px;
+    }
+
+    #libview .alr .ar.adv .al {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 16px;
+    }
+
+    #libview .alr .ar.adv .an {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    #libview .alr .ar.adv .av {
+      flex: 0 1 auto;
+      max-width: 60%;
+    }
+
     #libview .alr .ab u {
       position: absolute;
       top: 3.5px;
@@ -8012,9 +8036,12 @@
       if (k === 0) return `<div class="pcap press" title="${esc('Press frame: the first frame taken after the full press (\u00b11 frame). ' + rule)}">${PRE_ICON}<span class="ptag">press</span></div>`;
       return `<div class="pcap after" title="${esc(`Pre-capture on. Taken ${k} frame${k === 1 ? '' : 's'} after the full press (press frame: ${p.press_idx + 1} of this press). ` + rule)}">${PRE_ICON}</div>`;
     }
+    // where the box inputs of a Fusion Score came from: 'JPEG box' below ISO 1600 (merged14, box_src 'jpeg'), else 'RAW'
+    const BOX_SRC_TIP = 'Below ISO 1600 the box inputs are read from the embedded JPEG (merged14); noise, edge width and Detail SNR stay RAW';
+    const boxWord = src => src === 'jpeg' ? 'JPEG box' : 'RAW';
     // the name of the method behind the active reading's score, for the Sharpness summary and the tip: {name, tip}
     function methodOf(fr) {
-      const r = rd(fr), main = r.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)';
+      const r = rd(fr), main = r.mg_model === 'main' ? boxWord(r.mg_box_src) : 'JPEG only (no RAW reading)';
       if (isSub(fr)) return fin(r.mg_p) ? { name: 'Subject Fusion', more: main } : { name: 'Subject Score', more: '' };
       return fin(r.mg_p) ? { name: 'Fusion Score', more: main } : { name: 'Detail Contrast', more: '' };
     }
@@ -10812,7 +10839,7 @@
       const n = v => fmt(v, 3);
       const zs = fr && fr._sjn && fin(fr._sjn.fa_p) ? fr._sjn : null, zl = zs ? zs.level : null, zp = zs ? zs.fa_p : null;   // the Subject reading (fr.sj)
       const fusRows = [
-        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the zone` : 'reading not ready, zone'} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
+        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the zone` : 'reading not ready, zone'} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
         sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · score ${n(av[8].sp)}`] : null,
         sc && av && av[8] && av[8].parts ? ['Part Stage', ['eye', 'head', 'body'].map(k => { const v = av[8].parts[k]; return v ? `${k} ${fin(v.conf) ? (+v.conf).toFixed(2) : ''}${av[8].part === k ? ' (measured)' : ''}` : `${k} –`; }).join(' · ') + ` · ${esc(av[8].parts.src || '')}${fin(av[8].parts.ms) ? ', ' + av[8].parts.ms + ' ms' : ''}${av[8].parts.why ? ' · ' + esc(av[8].parts.why) : ''}`] : null
       ];
@@ -11608,7 +11635,7 @@
     // the selected subject's headline: the Fusion Score of its zone (Subject Fusion), else the Subject Score
     function lvSelSrc(sel) {
       const f = sel.fusion;
-      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' zone' : 'zone') + ' · ' + (f.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)');
+      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' zone' : 'zone') + ' · ' + (f.fa_sm_mg_model === 'main' ? boxWord(f.fa_sm_box_src) : 'JPEG only (no RAW reading)');
       return 'Subject Score' + (f && f.fa_sm_mg_why ? ' · no Fusion Score: ' + f.fa_sm_mg_why : '');
     }
     function lvSelTitle(sel) {
@@ -11628,9 +11655,9 @@
     }
     function lvVerdict(d) {
       const mg = d.merged, sel = d.selected;
-      let p, src, lev = null;
-      if (sel && fin(sel.p)) { p = sel.p; src = lvSelSrc(sel); lev = sel.level; }
-      else if (mg && fin(mg.p)) { p = mg.p; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); }
+      let p, src, lev = null, jpg = false;
+      if (sel && fin(sel.p)) { p = sel.p; src = lvSelSrc(sel); lev = sel.level; jpg = sel.how_p === 'fusion' && sel.fusion && sel.fusion.fa_sm_box_src === 'jpeg'; }
+      else if (mg && fin(mg.p)) { p = mg.p; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? boxWord(mg.box_src) : 'JPEG only (no RAW reading)'); jpg = mg.model === 'main' && mg.box_src === 'jpeg'; }
       else if (!lvTargetRead(d)) return !scoresOn() ? `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>` : `<div class="lvv"><span class="dim">${esc(lvNoTargetWhy(d))}</span></div>`;
       else if (!scoresOn()) return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
       else return `<div class="lvv"><span class="dim">${esc(d.merged_why || 'No score for this frame')}</span></div>`;   // unrated: the frame's own reason (Empty Target, no target)
@@ -11640,7 +11667,7 @@
       const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');
       return `<div class="lvv">${verdictPill(b, !scoresOn() || (mg && mg.model === 'J5' && !(sel && fin(sel.p))) ? '' : scNum(p), 'Level and its sharpness score, 0 to 100 (' + lvF(100 * p, 1) + ')')}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
-        `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
+        `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span${jpg ? ` title="${esc(BOX_SRC_TIP)}"` : ''}>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
     const LV_LAYNOTE = 'A row is selected: Esc to use layers';
@@ -11935,18 +11962,18 @@
     function mergedTag(fr) {
       const r = rd(fr);
       if (!fin(r.mg_p)) return '';
-      const t = r.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)';
-      return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? 'subject zone' : 'AF box') + (r.mg_why ? ': ' + r.mg_why : ''))}">merged · ${t}</span>`;
+      const t = r.mg_model === 'main' ? boxWord(r.mg_box_src) : 'JPEG only (no RAW reading)';
+      return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? 'subject zone' : 'AF box') + (r.mg_why ? ': ' + r.mg_why : '') + (r.mg_model === 'main' && r.mg_box_src === 'jpeg' ? '. ' + BOX_SRC_TIP : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
-      return `Fusion Score of the AF box: ${m.model === 'main' ? 'RAW Box features (the merged model with the RAW noise term)' : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
+      return `Fusion Score of the AF box: ${m.model === 'main' ? (m.box_src === 'jpeg' ? 'JPEG box inputs below ISO 1600, RAW noise, edge width and Detail SNR (the merged model). ' + BOX_SRC_TIP : 'RAW Box features (the merged model with the RAW noise term)') : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
     }
     function lvMerged(d) {
       const m = d.merged;
       if (!m) return d.merged_why ? `<h4>Fusion Score · merged model</h4><div class="dim">No merged score: ${esc(d.merged_why)}. The library score below is the only one.</div>` : '';
       const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(t.term, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
       const advRows = (m.advisory || []).map(a => `<tr class="dim" title="${esc(a.label + ': burst advisory, not in the score. ' + (LV_MF[a.name] || ''))}"><td>${esc(a.label)}</td><td class="r">${a.value == null ? 'no reading' : lvF(a.value, 3)}</td><td class="r"></td><td>burst advisory, not in the score</td></tr>`).join('');
-      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">${lvPill(m.p, m.level, m.model === 'J5')}<span class="dim">${m.model === 'main' ? (m.mine ? 'RAW · my weights' : 'RAW') : 'JPEG only (no RAW reading)'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
+      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">${lvPill(m.p, m.level, m.model === 'J5')}<span class="dim"${m.model === 'main' && m.box_src === 'jpeg' ? ` title="${esc(BOX_SRC_TIP)}"` : ''}>${m.model === 'main' ? (boxWord(m.box_src) + (m.mine ? ' · my weights' : '')) : 'JPEG only (no RAW reading)'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
       if (m.noise?.clipped === 'high') h += `<div class="note" title="${esc(extrapTip({ rb_sn_ref: m.noise.value }))}">Extrapolated: the reference-exposure noise σ ${lvF(m.noise.value, 2)} is above the noise the Fusion Score was fitted on (≤ ${lvF(S.noiseMax, 1)}); the model reads it at that limit.</div>`;
       const noiseRow = m.noise ? `<tr title="${esc('Reference-exposure noise level of the frame (Ln): it moves the blur size u_hat and the weight of every term')}"><td>RAW noise</td><td class="r">σ ${lvF(m.noise.value, 2)}</td><td class="r">${lvF(m.noise.term, 2)}</td><td>Ln ${lvF(m.noise.ln, 2)}</td></tr>` : '';
@@ -12328,8 +12355,9 @@
       }
       if (advs.length) h += `<h4 title="${esc('Burst readings shown for the owner: the frame against its burst, outside the score and its bars.')}">Burst advisories (not in the score)</h4>`;
       for (const r of advs) {
-        h += `<div class="${cls(r)}"${att(r)} title="${tip(r, blind ? '' : r.why || '')}"><span class="an">${esc(r.name)}</span><span class="aw"></span><span class="ab map"></span>` +
-          `<span class="av">${!blind && r.state !== 'off' && r.value_txt ? esc(r.value_txt) : !blind && r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>${hr(r)}`;
+        h += `<div class="${cls(r)} adv"${att(r)} title="${tip(r, blind ? '' : r.why || '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
+          `<span class="av">${!blind && r.state !== 'off' && r.value_txt ? esc(r.value_txt) : !blind && r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>` +
+          `<div class="dim">burst advisory, not in the score</div></div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
@@ -12598,7 +12626,7 @@
       const r = lrSelRow();
       if (!r) return '';
       if (!scoresOn()) return '<div class="aleg"><span class="note">The row maps are hidden with the scores (h).</span></div>';
-      if (r.group !== 'term' || !LH_ROWS[r.id]) {   // a rule or a display-map row: no request, the outline stays
+      if ((r.group !== 'term' && r.group !== 'advisory') || !LH_ROWS[r.id]) {   // a rule or a display-map row: no request, the outline stays
         const why = r.group === 'rule' ? 'it is a rule, not a measurement' : r.group === 'map' ? 'the map layer is the picture itself' : 'it has no measurement map';
         return `<div class="aleg"><span class="note">No measurement map for this row: ${why}.</span></div>`;
       }
