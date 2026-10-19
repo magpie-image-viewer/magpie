@@ -55,15 +55,14 @@ log = logging.getLogger(__name__)
 # analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
 # -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
 # scale with no reach line) and the mismatch is logged once.
-REACH_V = 'merged13'  # MODEL_V the REACH numbers were computed for (merged12p and merged13 changed only the shown p, not the logit they bound)
+REACH_V = 'merged14'  # MODEL_V the REACH numbers were computed for
 REACH = {
-    'afbox': (-1.3, 1.28),
-    'edgewidth': (-2.7, 2.47),
-    'edgesteep': (-0.82, 0.45),
-    'greendetail': (-5.35, 3.64),
-    'bandladder': (-7.93, 6.19),
+    'afbox': (-2.42, 2.38),
+    'edgewidth': (-1.91, 2.01),
+    'edgesteep': (-2.76, 1.54),
+    'detailsnr': (-7.96, 6.39),
     'rawnoise': (-2.3, 0.23),
-}  # row id -> (low, high); 2026-10-18, 1678 values per row (1315 for the two burst rows): the 697 frames of the 40 validation bursts and the 981 pair-set frames with a Frame Noise line or own slope
+}  # row id -> (low, high); 2026-10-19, merged14, 1477 values per row: the 697 frames of the 40 validation bursts (viewer rows) and the 780 scored frames of the pair sets H, C, P (R not mounted: its frames are not in the pool); Green Detail and Burst Octaves are advisories with no bar
 REACH_MAX = 8.0
 _reach_warned = []
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
@@ -151,7 +150,7 @@ def green_areas(reg, geom):
 
 def inputs(fr, row, rawf):
     """the merged model's inputs of a frame (rawgate.merged_inputs reads them as the scoring does) -> (features dict, raw_box bool,
-    the merged row); the features carry fa_p, fa_tile75, sn_ref, es_n50, x_E, gd_z (Green Detail), bl_rel (Burst Octaves) and airy.
+    the merged row); the features carry fa_p, fa_tile75, sn_ref, es_n50, x_E, tdf, tdm (Detail SNR), airy, and the burst advisories gd_z (Green Detail) and bl_rel (Burst Octaves), not in the score.
     fr: the scored frame row (its mg_gd and bl_rel are the registration's), row: the stored analysis row, rawf: rawgate.stored() /
     libview.raw_for_view() or None (its RAW Box columns rb are read)"""
     r = {**fr, **row}
@@ -174,6 +173,9 @@ def zone_inputs(zone):
         x_E=_num(zone.get('fa_sm_x_E')),
         es_n50=_num(zone.get('fa_sm_es_n50')),
         airy=_num(zone.get('fa_sm_airy')) or 0.0,
+        box_src=zone.get('fa_sm_box_src') or 'raw',
+        tdm=_num(zone.get('fa_sm_tdm')),
+        tdf=_num(zone.get('fa_sm_tdf')),
     )
     return f, f['sn_ref'] is not None
 
@@ -198,6 +200,7 @@ TERMS = (
     ('afbox', 'Box Edges', ('fa_p', 'fa_tile75'), 'raw_box'),
     ('edgewidth', 'RAW Edge Width', ('x_E',), 'edge'),
     ('edgesteep', 'Edge Steepness', ('les',), 'raw_box'),
+    ('detailsnr', 'Detail SNR', ('tdf', 'tdm'), 'raw_box'),
 )
 
 
@@ -256,6 +259,42 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
     )
 
 
+def _adv_why(why, g, *keys):
+    """the reason a burst advisory row is off: why when given, else a missing reading of g (the registration readings)"""
+    if why:
+        return why
+    if any(g.get(k) is None for k in keys):
+        return 'no reading for this frame'
+    return None
+
+
+def _advisory_row(rid, name, area, off_why, g, keys):
+    """a burst advisory row (Green Detail, Burst Octaves): the frame's registration reading against its burst, shown for the
+    owner but not in the score (no weight, no contribution; group 'advisory'). keys: the readings of g it shows, the first the value"""
+    row = dict(
+        id=rid,
+        name=name,
+        group='advisory',
+        weight=None,
+        weight_why='burst advisory, not in the score',
+        contrib=None,
+        value=None,
+        value_txt='',
+        z=None,
+        state='off',
+        why=off_why or '',
+        area=area,
+        layer=None,
+    )
+    if off_why:
+        return row
+    row['state'] = 'ok'
+    row['value'] = g[keys[0]]
+    row['value_txt'] = ' · '.join(f'{k} {g[k]:+.3f}' for k in keys if g.get(k) is not None)
+    row['z'] = g.get('gd_z') if rid == 'greendetail' else None
+    return row
+
+
 def map_value(rid, v):
     """(value, value_txt, bar) of a display-map row from the number its Library View card shows (band: hf_n, tex: tx, alias: the
     share of tiles drawn, grain: the grain sigma, tiles: es_c50, edges: es_n50,
@@ -293,6 +332,7 @@ def _blind(row):
     if row['group'] in (
         'term',
         'rule',
+        'advisory',
     ):  # the state, the reason and the badge would show which rows fired, scored or are off
         row['state'] = None
         row['why'] = ''
@@ -497,26 +537,16 @@ def build(
             if burst.get('n', 0) <= 1
             else f"the burst has {burst.get('reg', 0)} registered frame(s) with a reading, fewer than {regdetail.MIN_REG}: no burst term"
         )
-    gd = _term_row(
-        'greendetail', 'Green Detail', ('xrel',), ex, L, ga, blind, gd_why, 'no Green Detail reading for this frame'
+    # the two burst advisories: shown with their readings, not in the score (the owner's decision, merged14)
+    rows.append(
+        _advisory_row('greendetail', 'Green Detail', ga, _adv_why(gd_why, g, 'gd_z', 'x_rel'), g, ('x_rel', 'gd_z'))
     )
-    if gd['state'] == 'ok':
-        gd['value'] = g['x_rel']
-        gd['value_txt'] = f"x_rel {g['x_rel']:+.3f}" + (f" · z {g['gd_z']:.2f}" if g['gd_z'] is not None else '')
-        gd['z'] = g['gd_z']
-        gd['why'] = ''
-    rows.append(gd)
-    bl = _term_row(
-        'bandladder', 'Burst Octaves', ('bl',), ex, L, ba, blind, base_why, 'no Burst Octaves reading for this frame'
+    adv = _advisory_row(
+        'bandladder', 'Burst Octaves', ba, _adv_why(base_why, g, 'bl_rel', 'bl_rel'), g, ('bl_rel', 'bl_term')
     )
     if ga:
-        bl['area_crop'] = ga
-    if bl['state'] == 'ok':
-        bl['value_txt'] = (
-            f"bl_rel {g['bl_rel']:+.3f} · term {g['bl_term']:+.3f}" if g['bl_rel'] is not None else bl['value_txt']
-        )
-        bl['why'] = ''
-    rows.append(bl)
+        adv['area_crop'] = ga
+    rows.append(adv)
     # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
     if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
         rows.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))

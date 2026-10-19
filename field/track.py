@@ -77,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't26'  # t26: the p of a tracked box and of a zone is the absolute score S / 100 and its level comes from the fixed score bands (merged13, field/merged.py); t25: Empty Target (field/emptytarget.py): a box or zone with no detail in its target (or too noisy to tell) has no score, tg_state, and its why says so; t24: a box or zone with no trusted slope and no folder line takes its own measured slope for sn_ref (framenoise.line_ok) and keeps the main model; t23: a tracked box and a zone carry sn_ref (the Reference-Exposure Noise the merged12n Fusion Score reads, field/rawgate.py sn_ref_of) beside rb_sn, and their score moves with it; t22: the Fusion Score of a tracked box and of a Subject Fusion zone is merged12 (field/merged.py: the box alone is a burst of one, so no burst term and the level from the absolute caps; no frame is withheld for a missing edge tile or high noise, it is capped at likely; unsure = errored), the zone carries es_n50 and the diffraction disc; t21: a frame with no usable noise slope has no RAW reading, no sensor ISO slope fallback (Frame Noise, GATE_V g14); t20: seed frame evaluation box normalizes to detected subject instance bbox, dynamic box scaling across burst frames; t19: measure_zone resolves noise slope via zone estimate, folder pool or ISO fallback slope and passes raw_a_used, raw_step and rawf directly to merged_inputs; Subject Fusion zones keep full RAW detail readings and score with MAIN model; t18: the tracked box's Fusion Score reads the RAW Box (RAW-only scoring, merged10): track.measure carries rb_sn and the reason a frame has no RAW reading; t17: every tracked box and Subject-mode zone carries its Blur Meter reading (track.measure blur), so the page's motion-blur row needs no request; t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+VERSION = 't27'  # t27: the Fusion Score of a tracked box and of a zone is merged14 (Green Detail and Burst Octaves out of the score, the Detail SNR terms tdm and tdf in, the embedded JPEG box inputs below EXIF ISO 1600); the result carries box_src, tdm, tdf and the box inputs the score read (in_fa_p, in_fa_tile75); t26: the p of a tracked box and of a zone is the absolute score S / 100 and its level comes from the fixed score bands (merged13, field/merged.py); t25: Empty Target (field/emptytarget.py): a box or zone with no detail in its target (or too noisy to tell) has no score, tg_state, and its why says so; t24: a box or zone with no trusted slope and no folder line takes its own measured slope for sn_ref (framenoise.line_ok) and keeps the main model; t23: a tracked box and a zone carry sn_ref (the Reference-Exposure Noise the merged12n Fusion Score reads, field/rawgate.py sn_ref_of) beside rb_sn, and their score moves with it; t22: the Fusion Score of a tracked box and of a Subject Fusion zone is merged12 (field/merged.py: the box alone is a burst of one, so no burst term and the level from the absolute caps; no frame is withheld for a missing edge tile or high noise, it is capped at likely; unsure = errored), the zone carries es_n50 and the diffraction disc; t21: a frame with no usable noise slope has no RAW reading, no sensor ISO slope fallback (Frame Noise, GATE_V g14); t20: seed frame evaluation box normalizes to detected subject instance bbox, dynamic box scaling across burst frames; t19: measure_zone resolves noise slope via zone estimate, folder pool or ISO fallback slope and passes raw_a_used, raw_step and rawf directly to merged_inputs; Subject Fusion zones keep full RAW detail readings and score with MAIN model; t18: the tracked box's Fusion Score reads the RAW Box (RAW-only scoring, merged10): track.measure carries rb_sn and the reason a frame has no RAW reading; t17: every tracked box and Subject-mode zone carries its Blur Meter reading (track.measure blur), so the page's motion-blur row needs no request; t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -1959,7 +1959,7 @@ def measure(path, jpg, row, box, row_out=None):
     Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Edge Width), the box-only p
     of the box the score reads (cppmodel.scoring_box) and the merged P(sharp) with its level (field/merged.py). row: the
     frame's stored row (iso, Model). Display only: nothing is stored.
-    -> dict(box, lib_p, lib_level, p, level, model, logit (the Fusion logit, None when the frame has no score), es_n50, airy, fa_sn (JPEG noise), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, blur, ms) or dict(box, error). blur: the Blur
+    -> dict(box, lib_p, lib_level, p, level, model, logit (the Fusion logit, None when the frame has no score), es_n50, airy, fa_sn (JPEG noise), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, box_src ('raw' or 'jpeg'), in_fa_p, in_fa_tile75, tdm, tdf (the box inputs and the Detail SNR the score read), blur, ms) or dict(box, error). blur: the Blur
     Meter of the box (blurmeter.row_cols: blur_px, blur_dir, blur_lvl, ..., rated on the crop the sharpness decodes; None
     when it failed), so the page's motion-blur row reads the zone the focus measure rates. row_out: a dict, or None; a dict is
     filled with the measured row's own columns (the library's box features, the RAW readings and the frame's noise line: what
@@ -2058,6 +2058,13 @@ def measure(path, jpg, row, box, row_out=None):
         blur=blur,
     )
     out['es_n50'], out['airy'] = num(feats.get('es_n50')), num(feats.get('airy'))
+    out.update(
+        box_src=feats.get('box_src'),
+        in_fa_p=num(feats.get('fa_p')),
+        in_fa_tile75=num(feats.get('fa_tile75')),
+        tdm=num(feats.get('tdm')),
+        tdf=num(feats.get('tdf')),
+    )  # merged14: the box inputs the score read (the JPEG box's below ISO 1600) and the Detail SNR
     out['logit'] = None  # the Fusion logit
     tg, out['tg_l'], out['tg_u'] = rawgate.target_state(
         r, num(r.get('raw_a_used')) or math.nan
@@ -2111,7 +2118,7 @@ def measure_zone(path, jpg, row, zone):
     (subject_cpu sm_zone; '' or None: no zone); row as in measure(). The RAW window of the zone is decoded
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'), fa_sm_level (its merged12 level),
-    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75, fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
+    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75 (these two the box inputs the score read: the JPEG box's below ISO 1600), fa_sm_box_src, fa_sm_tdm, fa_sm_tdf (merged14), fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
     fa_sm_row (the zone's measured row, measure()'s row_out as JSON values: scored as the frame's box when the frame has several AF
     points and no single box, field/subject_target.py; absent when the zone is not measured)"""
     from field import merged
@@ -2131,8 +2138,11 @@ def measure_zone(path, jpg, row, zone):
         return out
     out.update(
         fa_sm_row=json_row(zr),
-        fa_sm_fa_p=m['lib_p'],
-        fa_sm_fa_tile75=m.get('fa_tile75'),
+        fa_sm_fa_p=m.get('in_fa_p'),
+        fa_sm_fa_tile75=m.get('in_fa_tile75'),
+        fa_sm_box_src=m.get('box_src'),
+        fa_sm_tdm=m.get('tdm'),
+        fa_sm_tdf=m.get('tdf'),
         fa_sm_rb_sn=m.get('rb_sn'),
         fa_sm_sn_ref=m.get('sn_ref'),
         fa_sm_x_E=m.get('x_E'),

@@ -1,20 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Merged sharpness model (Fusion Score), merged12n (2026-10-18; merged12 owner decision: "New model replaces the old one"): the blur of
+"""Merged sharpness model (Fusion Score), merged14 (2026-10-19; merged12 owner decision: "New model replaces the old one"): the blur of
 a frame in sensor px of its own camera, its P(sharp) and its focus level (sharp / likely / soft / very soft), from the RAW
-alone. Source: notes/eagle/2026-10-18-merged12-spec.md (the fit and its prototypes are in notes/eagle/proto/2026-10-18-*.py).
+alone. Source: notes/eagle/2026-10-19-merged14-design.md (merged14; the prototypes are notes/eagle/proto/2026-10-19-m14-*.py), notes/eagle/2026-10-18-merged12-spec.md (the model form).
 
 Inputs of the measured region (the target the user gives: a box or a mask, else the camera's one AF box; every algorithm runs on that target and none picks another):
   z_fa_p, z_fa_tile75, z_x_E   the box p, the steepness of the sharpest tiles and the RAW Edge Width, standardised with the
                                MAIN constants (clip +-6, a missing value at its median); these three come from the one box
   Ln                           clip(log2(sn_ref / s0), lo, hi): the reference-exposure noise of the frame (Frame Noise at a fixed exposure)
-  xrel                         ln(max(gd_z, 0) + 0.1): Registered Green Detail (burst registration, field/regdetail.py), unclipped
-  bl                           bl_rel / 5: the Burst Octaves score of the burst (field/bandladder.py, Region-Balanced), unclipped, ungated
-  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50)
+  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50; the JPEG box's lib_es_n50 below ISO 1600)
+  tdf, tdm                     the Detail SNR: log10(max(z, 0.3)) of the detection SNR of the structure the two green planes share in the fine [0.08, 0.25]
+                               and mid [0.03, 0.08) bands (field/emptytarget.py detail_snr, from the stored Empty Target reading raw_td and the noise line)
+Green Detail (xrel = ln(max(gd_z, 0) + 0.1)) and the Burst Octaves (bl = bl_rel / 5) are burst advisories since merged14: measured and
+shown (advisory()), no weight in the score. Below EXIF ISO JPEG_ISO_MAX the box inputs fa_p, fa_tile75 and es_n50 are those of the embedded
+JPEG box (box_src 'jpeg'; z against J5's own mean and sd), sn_ref, x_E and the Detail SNR stay RAW.
 RAW Detail (lum_r2post, lum_z2_log10) has no weight in the score any more (2026-10-18 lum study: no variant earns a place); the
 readings are still stored by the RAW step.
 
-Stage A, burst-centred term: C = sum_j w_j (phi_j(f) - median over the burst of phi_j) over the 11 terms PHI (the three z, the
-three z x Ln, xrel, bl, bl x Ln, les, les x Ln). A missing xrel, bl or les (no registration, no Burst Octaves, no es) gives that
+Stage A, burst-centred term: C = sum_j w_j (phi_j(f) - median over the burst of phi_j) over the 12 terms PHI (the three z, the
+three z x Ln, les, les x Ln, tdf, tdf x Ln, tdm, tdm x Ln). A missing les, tdf or tdm (no es, no Empty Target reading or noise line) gives that
 term 0; the median is over the frames with a reading; a burst of one frame has C = 0. The Edges terms always give a C, so a
 frame whose burst is not registered still has one: it is the Fusion Score's own burst-centred part.
 Stage B, blur: u_hat = [1, Ln, C, med z_fa_p, med z_fa_tile75, med z_x_E, med les] . STAGE_B, log2 of the blur disc in sensor px,
@@ -29,8 +32,8 @@ reading (the frames burst_explain scores with the main model); a frame alone or 
 Score and levels (merged13, 2026-10-19; spec notes/eagle/2026-10-19-target-roi-score-spec.md section 3). The shown number is the
 absolute score S, 0 to 100; 100 is the best this body and lens can do at the frame's aperture and noise.
   u_full    u_hat of burst_explain: the burst-centred estimate (the ranking and p_blur3 stay on it)
-  u_abs     u_one(b) + (u_hat - u_hat(b)): b is the burst's best frame, u_one(b) the u_hat of b ALONE with Green Detail and Burst
-            Octaves left out (a burst of one: C = 0, its own z for the medians). Exactly invariant to the other frames of the burst;
+  u_abs     u_one(b) + (u_hat - u_hat(b)): b is the burst's best frame, u_one(b) the u_hat of b ALONE
+            (a burst of one: C = 0, its own z for the medians). Exactly invariant to the other frames of the burst;
             the spread below the best frame is the in-burst one. A burst of one frame: u_abs = u_hat
   limit     u_lim = log2 hypot(D_PIX, airy) + BETA Ln, airy = 0.958 um x N / pitch (EXIF f-number, focal-plane tags; 0 when unknown)
   e, S      e = u_abs - u_lim; S = 100 x 2^-max(0, e): 100 at or past the limit, 50 at twice the limit blur
@@ -41,10 +44,22 @@ A frame with no RAW reading (not a CR3, a failed decode, a box under 32 px) is s
 from J5_CUTS: sharp, likely, else soft); a frame with no score at all is unsure (errored), done by the callers.
 
 User overlay. The user's Edges / Detail balance b (uw, field/fusion_user.py) multiplies the weight of every Edges input (fa_p,
-fa_tile75, x_E, les) by 2^-b and of every Detail input (xrel, bl) by 2^+b, on both the C terms and the absolute terms, at the
+fa_tile75, x_E, les) by 2^-b and of every Detail input (tdf, tdm) by 2^+b, on both the C terms and the absolute terms, at the
 frame's own Ln (balance_at). A WSet also carries w (log2 multiplier per input), c (a shift of the logit), n (the Ln weight of
 u_hat scaled by 1 + n), h (the Ln x z_fa_tile75 weight scaled by 1 + h) and cuts, which merged12 ignores (levels are not p cuts).
 uw=None is the shipped model.
+
+merged14 (2026-10-19, owner decision: Green Detail and Burst Octaves become burst advisories; design and held-out numbers in
+notes/eagle/2026-10-19-merged14-design.md). Dropping them with no replacement failed the bar, so the Detail SNR (tdf, tdm) joins stage A;
+stage A and stage B are refitted on the owner's pair picks (1 / sqrt(pairs per burst) row weights; stage B on the 285 R frames in 38
+bursts: leave-one-burst-out sd 0.7191, K 2.522, Spearman 0.685, within-burst slope 0.932). Held out (leave-one-burst-out, scene-level
+bootstrap 95 % CI, pair agreement against arm B, the eight-term model without GD and BO): +18.7 [+14.0, +23.5] on 2381 pairs in 112 bursts;
+V +5.6 [-2.7, +13.9]; by ISO band below 1600 +6.9 [+2.1, +11.5], 1600 to 5000 +5.9 [+1.9, +10.8], 6400 and above +25.3 [+18.9, +31.2]
+(sub-band 3201 to 6399 -0.9, a tie). Against merged13 it costs -6.0 [-7.9, -3.9] overall (H -10.5, C -2.2, P -2.1, R -2.1, ISO 6400 and
+above -8.8): the price of making GD and BO advisories. Agreement with the owner's picks, held out: all 80.3 %, H 82.9, C 91.0, P 95.7,
+R 72.4. Levels sharp / likely / soft / very soft 31.6 / 27.5 / 16.4 / 24.5 %. Below EXIF ISO 1600 the JPEG box in place of the RAW Box
+shrink: +2.3 [-0.8, +5.5] on 262 pairs (a point gain, the interval touches 0, kept for ISO below 1600 only; sweeps Spearman +0.007).
+The score form, D_PIX, BETA, BANDS, SN_MAX, the caps and J5 are unchanged.
 
 History. The text below is the merged11z documentation, kept as history: the five-input p model, its p cuts and the withheld levels
 (noedge, overnoise, nodata) no longer exist. s0, lo, hi and the standardisation of fa_p, fa_tile75 and x_E are still those of merged11.
@@ -196,7 +211,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged13'  # merged13: the shown number is the absolute 0-100 score S (u_abs: the burst anchored at its best frame alone, without Green Detail and Burst Octaves, against the system limit hypot(D_PIX, airy) + BETA Ln) and the level is cut from the fixed BANDS 74 / 45 / 28; the relative rule and the caps of the old level sets are gone; p of the explain dict is S / 100 and p_lvl (the chance of the Sharp level) a diagnostic; u_hat, the ranking and p_blur3 unchanged; merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged14'  # merged14: Green Detail and Burst Octaves leave the score (burst advisories, still computed and shown), the Detail SNR terms tdm and tdf (field/emptytarget.py detail_snr) join stage A, stage A and stage B refitted on the owner's pair picks, and below EXIF ISO 1600 the box inputs come from the embedded JPEG box (JPEG_ISO_MAX); the absolute score, the bands and the caps are unchanged; merged13: the shown number is the absolute 0-100 score S (u_abs: the burst anchored at its best frame alone, without Green Detail and Burst Octaves, against the system limit hypot(D_PIX, airy) + BETA Ln) and the level is cut from the fixed BANDS 74 / 45 / 28; the relative rule and the caps of the old level sets are gone; p of the explain dict is S / 100 and p_lvl (the chance of the Sharp level) a diagnostic; u_hat, the ranking and p_blur3 unchanged; merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -215,6 +230,7 @@ SN_MAX = 13.1123  # sn_ref above which no labelled frame exists (the maximum ove
 P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
 J5_CUTS = (0.82, 0.45)  # level cuts of the JPEG-only fallback p: sharp, likely, else soft
 
+JPEG_ISO_MAX = 1600  # EXIF ISO below this: the box inputs fa_p and fa_tile75 are those of the embedded JPEG box (z of J5's own mu and sd), es_n50 its lib_es_n50; sn_ref, x_E and the Detail SNR stay RAW
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ()  # RAW Detail readings have no weight in merged12; the stored readings stay
 EDGE = ('x_E',)  # RAW Edge Width (field/rawedge.py): an input of the main model; missing = median, not a J5 trigger
@@ -242,37 +258,39 @@ PHI = (
     'Lx_z_fa_p',
     'Lx_z_fa_tile75',
     'Lx_z_x_E',
-    'xrel',
-    'bl',
-    'Lx_bl',
     'les',
     'Lx_les',
-)  # the 11 stage-A terms in the fit's order ("Lx_" = times Ln)
+    'tdf',
+    'Lx_tdf',
+    'tdm',
+    'Lx_tdm',
+)  # the 12 stage-A terms in the fit's order ("Lx_" = times Ln); tdf and tdm: the Detail SNR of the fine and mid band (emptytarget.detail_snr)
 STAGE_A = np.array(
     [
-        -0.13351172838285755,
-        0.8363280109914796,
-        -0.4461372981268206,
-        0.0546087156955873,
-        -0.05331399337925225,
-        0.3211603484825715,
-        2.901825934151587,
-        3.940592390059606,
-        0.4205359027843744,
-        1.3779107415416054,
-        -0.7969411853804411,
+        0.118275163344096,
+        0.9967567509197369,
+        -0.01485877086193905,
+        -0.14583832690149462,
+        -0.32511711012482036,
+        -0.03615350234809596,
+        3.343913080160574,
+        -1.7336143849902974,
+        2.567441871868113,
+        -0.5820573675910928,
+        2.967161409259038,
+        -0.1198516829206174,
     ]
-)  # stage-A weights, raw units (pair fit on the owner's picks, ridge lambda 1; merged12_coef.json)
+)  # stage-A weights, raw units (pair fit on the owner's picks, ridge, 1 / sqrt(pairs per burst) row weights; notes/eagle/2026-10-19-merged14-design.md section 8)
 STAGE_B = (
-    1.4117364889550303,
-    0.45688488152091733,
-    -0.27732926921308254,
+    1.4704298903366864,
+    0.4354692920030345,
+    -0.3684312233548974,
     0.0,
-    -0.20063641751552203,
-    -0.33837905326507367,
+    -0.3478517617387973,
+    -0.2628011677007488,
     0.0,
-)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp med z_fa_p + b_zt med z_fa_tile75 + b_zx med z_x_E + b_les med les (log2 sensor px; med = the burst median; merged12n: refitted on sn_ref, notes/eagle/proto/2026-10-18-blackstrip-eval.py V4 B refit; z_fa_p and les dropped)
-K_SLOPE = 2.404746943841584  # k = pi / (sqrt 3 s), s = 0.7542578934882325 the stage-B residual sd (leave one burst out): logit = K_SLOPE (log2 P_PX - u_hat)
+)  # u_hat = b0 + b_Ln Ln + b_C C + b_zp med z_fa_p + b_zt med z_fa_tile75 + b_zx med z_x_E + b_les med les (log2 sensor px; med = the burst median; merged14: refitted on the 285 R frames, z_fa_p and les stay 0)
+K_SLOPE = 2.5222947846108834  # k = pi / (sqrt 3 s), s = 0.7191068130896661 the stage-B residual sd (leave one burst out): logit = K_SLOPE (log2 P_PX - u_hat)
 
 # J5, the JPEG-only fallback (feature, w, median, mu, sd): p only
 J5 = dict(
@@ -286,8 +304,8 @@ J5 = dict(
 # the user's fusion weights (field/fusion_user.py), a runtime overlay on the model: one balance b in [-1, +1] per RAW-noise band,
 # the band's Edges group scaled by 2^-b and its Detail group by 2^+b. The shipped model is not changed
 GROUP = dict(
-    fa_p='edges', fa_tile75='edges', x_E='edges', les='edges', xrel='detail', bl='detail'
-)  # input -> group (Edges: the box steepness readings; Detail: Green Detail and the Burst Octaves)
+    fa_p='edges', fa_tile75='edges', x_E='edges', les='edges', tdf='detail', tdm='detail'
+)  # input -> group (Edges: the box steepness readings; Detail: the Detail SNR bands; Green Detail and Burst Octaves are advisories since merged14)
 INPUT_OF = tuple(
     n[2:] if n.startswith('z_') else n for n in (m[3:] if m.startswith('Lx_') else m for m in PHI)
 )  # the GROUP input of each stage-A term
@@ -446,32 +464,57 @@ def which(features):
     return 'J5' if noise_term(features) is None else 'main'
 
 
+def _box_z(features):
+    """the three standardised box inputs (z_fa_p, z_fa_tile75, z_x_E) of one frame. A frame with box_src 'jpeg' (the embedded JPEG
+    box, EXIF ISO below JPEG_ISO_MAX; rawgate.merged_inputs) has fa_p and fa_tile75 read against J5's own mean and sd,
+    z = clip((x - mu_J5) / sd_J5, -6, 6), the same as moving x onto the RAW Box scale of MAIN; a missing reading stands at the MAIN
+    median in both cases"""
+    jp = features.get('box_src') == 'jpeg'
+    j5 = {k: (mu, sd) for k, _w, _med, mu, sd in J5['terms']}
+    z = []
+    for k, med, mu, sd in MAIN['z']:
+        if jp and k in j5 and _num(features.get(k)) is not None:
+            z.append(min(6.0, max(-6.0, (_num(features.get(k)) - j5[k][0]) / j5[k][1])))
+        else:
+            z.append(_z(features.get(k), med, mu, sd))
+    return z
+
+
 def _inputs(features):
-    """the model inputs of one main-model frame: (Ln, z (the three standardised box inputs), xrel, bl, les); the last three are
-    NaN where the frame has no reading"""
-    z = [_z(features.get(k), med, mu, sd) for k, med, mu, sd in MAIN['z']]
-    g, b, e = _num(features.get('gd_z')), _num(features.get('bl_rel')), _num(features.get('es_n50'))
-    xrel = math.nan if g is None else math.log(max(g, 0.0) + 0.1)
-    bl = math.nan if b is None else b / 5.0
+    """the model inputs of one main-model frame: (Ln, z (the three standardised box inputs), les, tdf, tdm); the last three are
+    NaN where the frame has no reading. Green Detail and Burst Octaves are not inputs since merged14 (advisories, see advisory())"""
+    z = _box_z(features)
+    e, f, m = _num(features.get('es_n50')), _num(features.get('tdf')), _num(features.get('tdm'))
     les = math.nan if e is None or e <= 0 else math.log(e)
-    return noise_term(features), z, xrel, bl, les
+    return noise_term(features), z, les, math.nan if f is None else f, math.nan if m is None else m
+
+
+def advisory(features):
+    """the burst advisories of one frame: [dict(name, label, value (None: missing), z)] for Green Detail ('xrel': ln(gd_z + 0.1)) and
+    Burst Octaves ('bl': bl_rel / 5), still measured and shown but with no weight in the score since merged14. z is the term value the
+    merged12 / 13 fit used (None: missing)"""
+    g, b = _num(features.get('gd_z')), _num(features.get('bl_rel'))
+    return [
+        dict(name='xrel', label='Green Detail', value=g, z=None if g is None else math.log(max(g, 0.0) + 0.1)),
+        dict(name='bl', label='Burst Octaves', value=b, z=None if b is None else b / 5.0),
+    ]
 
 
 def phi_matrix(feats):
-    """the (n, 11) stage-A term matrix PHI of the main-model frames (a list of feature dicts), NaN where a burst-relative reading
-    (xrel, bl, les) is missing, with Ln and the (n,) Ln and (n,) les-or-NaN arrays used by the stage B"""
+    """the (n, 12) stage-A term matrix PHI of the main-model frames (a list of feature dicts), NaN where a burst-relative reading
+    (les, tdf, tdm) is missing, with Ln and the (n,) Ln and (n,) les-or-NaN arrays used by the stage B"""
     ins = [_inputs(f) for f in feats]
     L = np.array([i[0] for i in ins], float)
     Z = np.array([i[1] for i in ins], float).reshape(-1, 3)
-    xr, bl, les = (np.array([i[k] for i in ins], float) for k in (2, 3, 4))
+    les, tf, tm = (np.array([i[k] for i in ins], float) for k in (2, 3, 4))
     P = np.column_stack(
-        [Z[:, 0], Z[:, 1], Z[:, 2], L * Z[:, 0], L * Z[:, 1], L * Z[:, 2], xr, bl, L * bl, les, L * les]
+        [Z[:, 0], Z[:, 1], Z[:, 2], L * Z[:, 0], L * Z[:, 1], L * Z[:, 2], les, L * les, tf, L * tf, tm, L * tm]
     )
     return P, L, Z, les
 
 
 def centre(P):
-    """the burst-centred differences of the term matrix P (n, 11): P minus the median of each column over the frames with a
+    """the burst-centred differences of the term matrix P (n, 12): P minus the median of each column over the frames with a
     reading, 0 where the reading is missing (and for a column with no reading at all)"""
     ok = np.isfinite(P)
     med = np.zeros(P.shape[1])
@@ -511,7 +554,7 @@ def p_level(e, capped):
 
 
 def weight_at(name, ln):
-    """the shipped total linear weight of the input `name` (a GROUP key: fa_p, fa_tile75, x_E, les, xrel, bl) at noise level ln, in
+    """the shipped total linear weight of the input `name` (a GROUP key: fa_p, fa_tile75, x_E, les, tdf, tdm) at noise level ln, in
     logit units per unit of its standardised value: its own absolute stage-B weight plus its share of the burst-centred term (the
     terms times Ln weigh Ln of their input). It is what a frame's explain term w0 reports; the Model Weights card shows it per band"""
     cols = [j for j, m in enumerate(INPUT_OF) if m == name]
@@ -534,16 +577,17 @@ def _factors(uw, L):
 
 def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
-    region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), gd_z (Green
-    Detail), bl_rel (Burst Octaves) and airy (the diffraction disc in sensor px, 0 or absent when unknown); a missing reading is None or
-    NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the shown absolute score S / 100; for J5 its own p, a probability),
+    region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), tdf and tdm
+    (the Detail SNR, log10 units), box_src ('jpeg' for the embedded JPEG box inputs, else the RAW Box), airy (the diffraction disc in
+    sensor px, 0 or absent when unknown) and, for display only, gd_z (Green Detail) and bl_rel (Burst Octaves; advisories, no weight); a
+    missing reading is None or NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the shown absolute score S / 100; for J5 its own p, a probability),
     score (S, 0 to 100, None for J5), p_lvl (the chance of the Sharp level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2
     px: the burst-anchored estimate, the system limit, their difference; None for J5), p_blur3 (P(D < 3 px), sigmoid of logit, the burst ranking's input; equals p for J5), logit (of p_blur3), bias (the logit without the
     box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
-    xrel / bl / les), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
+    les / tdf / tdm), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
     logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
     clipped, w, w0, term) or None), uhat (log2 sensor px, None for J5), px (2^uhat), c (the burst-centred term C), du (u_hat over
-    the burst's best), level ('sharp'..'verysoft', from the fixed bands of S), capped (the cap reason or ''), airy. u_abs needs the whole burst (the best
+    the burst's best), level ('sharp'..'verysoft', from the fixed bands of S), capped (the cap reason or ''), airy, advisory (Green Detail and Burst Octaves: name, label, value, z; not in the score). u_abs needs the whole burst (the best
     frame); frames of J5 take no part in it. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
     (fa_p, fa_tile75, x_E, les) enter through the median over the burst's frames (v2): a direct term's term is its weight times its
     `centre` (the burst median of its z), not times the frame's own z, so the frame's z is shown for reference and ranks nothing"""
@@ -567,7 +611,7 @@ def burst_explain(feats, uw=None):
         if eh:
             wA[:, PHI.index('Lx_z_fa_tile75')] *= 1.0 + eh
         wA = wA * np.column_stack([fac[k] for k in INPUT_OF])
-    contrib = D * wA  # (n, 11): the frame's share of C per term
+    contrib = D * wA  # (n, 12): the frame's share of C per term
     C = contrib.sum(axis=1) if fac is not None else D @ STAGE_A
     names = ('fa_p', 'fa_tile75', 'x_E')
     zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mi), 3))
@@ -581,9 +625,7 @@ def burst_explain(feats, uw=None):
     capped = np.array([bool(cap_why(f)) for f in mf])
     du = uhat - uhat.min()
     b0 = int(np.argmin(uhat))  # the burst's best frame (ties: the first)
-    u_one = (
-        float(burst_explain([dict(mf[b0], gd_z=None, bl_rel=None)], uw)[0]['uhat']) if len(mf) > 1 else float(uhat[b0])
-    )
+    u_one = float(burst_explain([mf[b0]], uw)[0]['uhat']) if len(mf) > 1 else float(uhat[b0])
     u_abs = u_one + (uhat - uhat[b0])  # the absolute anchor: the best frame alone, the in-burst spread below it
     u_lim = np.array([float(u_limit(a, l)) for a, l in zip(airy, L)])
     e_rel = u_abs - u_lim  # log2 of the estimated blur over the system limit
@@ -605,7 +647,7 @@ def burst_explain(feats, uw=None):
         intercept = K_SLOPE * (math.log2(P_PX) - STAGE_B[0]) + ec
         bias = intercept + noise['term']
         terms = []
-        for name in ('fa_p', 'fa_tile75', 'x_E', 'xrel', 'bl', 'les'):
+        for name in ('fa_p', 'fa_tile75', 'x_E', 'les', 'tdf', 'tdm'):
             cols = [j for j, m in enumerate(INPUT_OF) if m == name]
             zi = names.index(name) if name in names else None
             direct = 0.0
@@ -625,9 +667,9 @@ def burst_explain(feats, uw=None):
                 z, (_nm, mdn, mu, sd) = float(Z[k, zi]), MAIN['z'][zi]
                 v = _num(f.get(name))
             else:
-                z = {'xrel': P[k, 6], 'bl': P[k, 7], 'les': P[k, 9]}[name]
+                z = P[k, PHI.index(name)]  # les is ln(es_n50); tdf and tdm are log10 of the band's detection SNR
                 z, mdn, mu, sd = (None if not math.isfinite(z) else float(z)), None, None, None
-                v = _num(f.get({'xrel': 'gd_z', 'bl': 'bl_rel', 'les': 'es_n50'}[name]))
+                v = _num(f.get({'les': 'es_n50'}.get(name, name)))
             terms.append(
                 dict(
                     name=name,
@@ -665,6 +707,7 @@ def burst_explain(feats, uw=None):
             level=LEVELS[int(lv[k])],
             capped=cap_why(f),
             airy=float(airy[k]),
+            advisory=advisory(f),
         )
     return out
 
@@ -714,6 +757,7 @@ def _j5(features):
         level='sharp' if p >= J5_CUTS[0] else 'likely' if p >= J5_CUTS[1] else 'soft',
         capped='',
         airy=0.0,
+        advisory=advisory(features),
     )
 
 

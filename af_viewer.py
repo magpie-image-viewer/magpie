@@ -6924,6 +6924,9 @@ class H(BaseHTTPRequestHandler):
                             fa_sm_x_E=zf['x_E'],
                             fa_sm_es_n50=zf['es_n50'],
                             fa_sm_airy=zf['airy'],
+                            fa_sm_box_src=zf.get('box_src'),
+                            fa_sm_tdm=zf.get('tdm'),
+                            fa_sm_tdf=zf.get('tdf'),
                             fa_sm_mg_why=sfr.get('mg_why') or '',
                         )
                 else:
@@ -7766,6 +7769,9 @@ class H(BaseHTTPRequestHandler):
                         x_E=fu.get('fa_sm_x_E'),
                         es_n50=fu.get('fa_sm_es_n50'),
                         airy=fu.get('fa_sm_airy'),
+                        box_src=fu.get('fa_sm_box_src') or 'raw',
+                        tdm=fu.get('fa_sm_tdm'),
+                        tdf=fu.get('fa_sm_tdf'),
                     )
                     if 'fa_sm_fa_tile75' in fu
                     else None

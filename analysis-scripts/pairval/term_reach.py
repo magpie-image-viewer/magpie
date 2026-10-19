@@ -31,15 +31,20 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-ROWS = ('afbox', 'edgewidth', 'edgesteep', 'greendetail', 'bandladder', 'rawnoise')
+ROWS = (
+    'afbox',
+    'edgewidth',
+    'edgesteep',
+    'detailsnr',
+    'rawnoise',
+)  # merged14: Green Detail and Burst Octaves are advisories, not in the score
 TERM_OF = {  # row id -> the burst_explain terms it sums
     'afbox': ('fa_p', 'fa_tile75'),
     'edgewidth': ('x_E',),
     'edgesteep': ('les',),
-    'greendetail': ('xrel',),
-    'bandladder': ('bl',),
+    'detailsnr': ('tdf', 'tdm'),
 }
-BURST_ROWS = ('greendetail', 'bandladder')  # off for a frame with no reading
+BURST_ROWS = ()  # merged14 has no burst-centred row in the bars (a missing reading adds 0 and stays in the pool)
 
 
 def get(url, tries=1):
@@ -100,8 +105,9 @@ def pairs_pool(scores):
                     x_E=fr.get('x_E'),
                     sn_ref=fr.get('sn_ref'),
                     es_n50=fr.get('es_n50'),
-                    gd_z=fr.get('gd_z'),
-                    bl_rel=fr.get('bl_rel'),
+                    tdm=fr.get('tdm'),
+                    tdf=fr.get('tdf'),
+                    box_src=fr.get('box_src'),
                     airy=0.0,
                 )
             )

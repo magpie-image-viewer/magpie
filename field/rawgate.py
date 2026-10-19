@@ -644,6 +644,26 @@ def raw_box_why(r):
     return 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
 
 
+def detail_snr_of(row, a=None, b=None):
+    """(tdm, tdf) the Detail SNR of a row (emptytarget.detail_snr): its stored Empty Target reading raw_td over the noise line var = a m + b
+    of the frame, a = raw_a_used (a: the caller's line, as the Pair Rating passes the frame's), b = raw_bg (b: the caller's). NaN for a
+    band when the row has no reading or no usable noise line"""
+    td = emptytarget.unpack(row.get('raw_td', ''))
+    if td is None:
+        return math.nan, math.nan
+    if a is None or not math.isfinite(a):
+        a = noise_of(row)[0]
+    return emptytarget.detail_snr(td, a, _f(row.get('raw_bg')) if b is None else b)
+
+
+def jpeg_box(iso):
+    """True when a frame of this EXIF ISO takes its box inputs from the embedded JPEG box (merged.JPEG_ISO_MAX); False for an unknown ISO"""
+    from field import merged
+
+    v = _f(iso)
+    return math.isfinite(v) and 0 < v < merged.JPEG_ISO_MAX
+
+
 def merged_inputs(r, rawf=None):
     """(features, RAW features or None, why): the merged model's inputs of one cpp row, read from the row's columns. With a RAW Box
     (cppmodel.has_raw_box) fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the
@@ -656,7 +676,10 @@ def merged_inputs(r, rawf=None):
     (EXIF: fnum, sensor_diag, img_w, img_h). A frame with no box p or no measurable edge tile (the No-Edge Rule) or beyond the Noise
     Ceiling is still scored and ranked: the missing inputs stand at the training medians (merged._z), why holds the cap reason and
     the level is at most likely (merged.cap_why). rawf is returned as passed (RAW Detail has no weight in merged12, so the stored
-    RAW features are not read)"""
+    RAW features are not read). merged14: tdm and tdf (the Detail SNR, detail_snr_of) from raw_td and the frame's noise line; below EXIF
+    ISO merged.JPEG_ISO_MAX a frame with a RAW Box takes fa_p (cppmodel.lib_level), fa_tile75 (diffraction.tile75) and es_n50
+    (lib_es_n50) from the embedded JPEG box and is marked box_src 'jpeg' (merged._box_z reads them against J5's mu and sd); sn_ref, x_E
+    and the Detail SNR stay RAW"""
     from field import cppmodel, merged
 
     lp, _, tile, _sn = cppmodel.scoring_box(r)
@@ -668,8 +691,15 @@ def merged_inputs(r, rawf=None):
     es = _f(r.get('rb_es_n50')) if raw_box else math.nan
     if not math.isfinite(es):
         es = _f(r.get('lib_es_n50'))
+    feats['box_src'] = 'raw'
+    if raw_box and jpeg_box(r.get('iso')):  # merged14: the JPEG box below ISO JPEG_ISO_MAX
+        from field import diffraction
+
+        feats.update(fa_p=cppmodel.lib_level(r)[0], fa_tile75=diffraction.tile75(r), box_src='jpeg')
+        es = _f(r.get('lib_es_n50'))
     feats['es_n50'] = es if math.isfinite(es) else None
     feats['x_E'] = _f(r.get('raw_ew_x'))
+    feats['tdm'], feats['tdf'] = (v if math.isfinite(v) else None for v in detail_snr_of(r))
     feats['gd_z'] = _f(r.get('mg_gd'))
     feats['bl_rel'] = _f(r.get('bl_rel'))
     feats['airy'] = merged.airy_px(r.get('fnum'), r.get('sensor_diag'), r.get('img_w'), r.get('img_h'))

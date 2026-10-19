@@ -484,7 +484,7 @@
     const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject', nodata: 'no data' };
     const GNAME = { sharp: 'Sharp', slight: 'Slight', soft: 'Soft', verysoft: 'Very soft' };
     const GCOL = { sharp: '#3fb950', slight: '#a3d65c', soft: '#e3c341', verysoft: '#e5534b' };
-    const INPUT_NAME = { fa_p: 'Box p (fa_p)', fa_tile75: 'Edge tile steepness (fa_tile75)', lum_r2post: 'RAW detail (lum_r2post)', lum_z2_log10: 'RAW detail z2 (lum_z2_log10)', x_E: 'Edge width (x_E)' };
+    const INPUT_NAME = { fa_p: 'Box p (fa_p)', fa_tile75: 'Edge tile steepness (fa_tile75)', lum_r2post: 'RAW detail (lum_r2post)', lum_z2_log10: 'RAW detail z2 (lum_z2_log10)', x_E: 'Edge width (x_E)', les: 'Edge steepness (es_n50)', tdf: 'Detail SNR fine (tdf)', tdm: 'Detail SNR mid (tdm)' };
     const state = { data: null, sets: null, sel: PATH.split(/[\\/]/).pop(), grades: {}, blind: false, T: null, rmode: 'auto', busy: 0 };
     let C = null;   // the fitted constants of the server (data.consts)
 
@@ -697,12 +697,12 @@
         mk(esc(INPUT_NAME[t.name] || t.name), t.missing ? '<span class="warn" title="missing: the fit median is used">missing</span>' : fx(t.value, 4), fx(t.z, 2) + (t.clip ? ' (clip)' : ''), fx(f0.w, 3), fx(t.w, 3), fx(f0.term), fx(t.term), 'effective weight w + w\' Ln of the fitted model, and with the sliders; term = weight x z');
       });
       const g = fr.rgd;
-      if (g && g.state === 'registered') mk('Registered Green Detail', `x_rel ${fx(g.x_rel, 2)}`, '', '', fx(g.w, 2), fx(g.shift), fx(g.shift), RGD_TIP + (g.ref ? ' This frame is the burst reference.' : '') + (g.gd_z == null ? ' No Green Detail reading for this frame.' : ' Green Detail ' + fx(g.gd_z, 2) + '.'));
-      if (g && g.state === 'registered' && g.bl_rel != null) mk('Burst Octaves', `bl_rel ${fx(g.bl_rel, 2)}`, '', '', fx(g.bl_w, 2), fx(g.bl_shift), fx(g.bl_shift), 'Burst Octaves: burst-relative blur reading for high ISO, term ' + fx(g.bl_term, 2) + ' x weight (0 until a fit supports it).');
-      else if (g) mk('Registered Green Detail', '', '', '', '', '0', '0', RGD_TIP);
+      const ADV = 'Burst advisory, not in the score (merged14): shown for the burst, it adds nothing to the logit and the sliders do not change it.';
+      if (g && g.state === 'registered') mk('Green Detail (advisory)', `x_rel ${fx(g.x_rel, 2)}`, '', '', '', '', '', ADV + (g.ref ? ' This frame is the burst reference.' : '') + (g.gd_z == null ? ' No Green Detail reading for this frame.' : ' Green Detail ' + fx(g.gd_z, 2) + '.'));
+      if (g && g.state === 'registered' && g.bl_rel != null) mk('Burst Octaves (advisory)', `bl_rel ${fx(g.bl_rel, 2)}`, '', '', '', '', '', ADV);
       rows.push(`<tr class="tot"><td>Logit</td><td></td><td></td><td></td><td></td><td>${fx(ft.logit)}</td><td>${fx(pv.logit)}</td><td class="${cl(pv.logit - ft.logit)}">${sgn(pv.logit - ft.logit)}</td></tr>`);
       rows.push(`<tr class="tot"><td>P(D &lt; 3 px)</td><td></td><td></td><td></td><td></td><td>${fx(ft.p)}</td><td>${fx(pv.p)}</td><td class="${cl(pv.p - ft.p)}">${sgn(pv.p - ft.p)}</td></tr>`);
-      const gn = g && g.state !== 'registered' ? `<div class="note" title="${esc(RGD_TIP)}">Registered Green Detail: ${g.state === 'off' ? 'off' : g.state === 'pending' ? 'pending' : 'not registered'}, ${esc(g.why)}. The p is the model p.</div>` : '';
+      const gn = g && g.state !== 'registered' ? `<div class="note" title="${esc(RGD_TIP)}">Burst advisories (Green Detail, Burst Octaves): ${g.state === 'off' ? 'off' : g.state === 'pending' ? 'pending' : 'not registered'}, ${esc(g.why)}. They are not in the score.</div>` : '';
       return `<table><tr><th>Input</th><th>raw value</th><th>z</th><th>fitted weight</th><th>weight now</th><th>fitted term</th><th>term now</th><th>change</th></tr>${rows.join('')}</table>${gn}`;
     }
 

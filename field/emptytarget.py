@@ -156,3 +156,21 @@ def decide(td, a, b):
             U = max(U, math.sqrt(max(S + K_SD * sd, 0.0)) / m)
     state = '' if L >= C_MIN else (STATE_EMPTY if U < C_MIN else STATE_NOISY)
     return state, L, U
+
+
+Z_FLOOR = 0.3  # the floor of a band's detection SNR before the logarithm (tdm, tdf: log10 of at least 0.3)
+
+
+def detail_snr(td, a, b):
+    """(tdm, tdf) the Detail SNR of a measured target (merged14 terms): log10 of the detection SNR of the structure the two green planes
+    share in the mid [0.03, 0.08) and fine [0.08, 0.25] bands, z_k = S_k / SD_k with the noise-only SD of decide
+    (kappa sigma^2 sqrt(nb_k) / N, sigma^2 = a max(m, 0) + b), floored at Z_FLOOR. td: unpack()'s dict or None; a, b: the frame's
+    noise line (Frame Noise slope, green read-noise variance raw_bg). NaN for each band without a reading or with no usable noise line"""
+    if not td or a is None or b is None or not (math.isfinite(a) and math.isfinite(b)):
+        return math.nan, math.nan
+    sigma2 = a * max(td['m'], 0.0) + b
+    out = []
+    for S, nb in list(zip(td['S'], td['nb']))[1:]:
+        sd = td['kappa'] * sigma2 * math.sqrt(max(nb, 1)) / td['N']
+        out.append(math.log10(max(S / sd, Z_FLOOR)) if sd > 0 and math.isfinite(S) else math.nan)
+    return out[0], out[1]
