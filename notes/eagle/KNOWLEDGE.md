@@ -2010,7 +2010,7 @@ only the pooled ranking, the levels and the calibration.
 - `optics.n_eff` returns None when the magnification is unknown, which drops any N_eff-based term. At bird distances
   m is about 0.03, so N_eff = N with a flag is better (proposal in the diffraction plan).
 
-## 5aw. Cutoff integration review (eagle 2026-10-20; `notes/eagle/2026-10-20-cutoff-integration-review.md`, proto `2026-10-20-cutoff-spec-ref.py`)
+## 5ay. Cutoff integration review (eagle 2026-10-20; `notes/eagle/2026-10-20-cutoff-integration-review.md`, proto `2026-10-20-cutoff-spec-ref.py`)
 
 Synthetic checks only; pair numbers cited from 5ao, 5ap, 5as (picks **human**).
 - Shipped variant = cut_i: half plane, 40 bins to 0.25, Tukey 0.25, plane detrend, z = sum Re X / sqrt(sum Im^2 X) >= 3 from bin 2, linear crossing, 0.25 when the run reaches bin 40, fallback fc[2]/2 = 0.0078125; x = log2 f. No noise line needed. Reference vectors (ISO 100 d 0 -> 0.25000; ISO 1600 d 8 -> 0.13760; ISO 12800 d 8 -> 0.11209).
