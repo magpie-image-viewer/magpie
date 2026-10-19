@@ -8164,8 +8164,16 @@
       if (!c) PF.set(file, c = new AbortController());
       return c.signal;
     }
+    // Direction of travel: +1 forwards, -1 backwards, from the last two selected rows. The previews ahead (PF_AHEAD frames) and the one
+    // behind are prefetched, so a held key finds the next frames decoded; the full-size images stay at the next frame and the one behind.
+    const PF_AHEAD = 2;
+    const TRAVEL = { sel: -1, d: 1 };
+    function travel() {
+      if (S.sel !== TRAVEL.sel) { if (TRAVEL.sel >= 0) TRAVEL.d = S.sel > TRAVEL.sel ? 1 : -1; TRAVEL.sel = S.sel; }
+      return TRAVEL.d;
+    }
     function prefetchCull() {      // fast key repeat: abort the prefetches of frames no longer next to the selection
-      const near = new Set([-1, 0, 1].map(d => S.view[S.sel + d]?.file));
+      const d = travel(), near = new Set([0, ...Array.from({ length: PF_AHEAD }, (_, i) => d * (i + 1)), -d].map(o => S.view[S.sel + o]?.file));
       for (const [f, c] of PF) if (!near.has(f)) { c.abort(); PF.delete(f); }
     }
 
@@ -9432,14 +9440,17 @@
           V.bmp = b; V.full = true; V.fsrc = S.fullSrc; busyOff(); render(); bmcTrim();
         }).catch(() => { if (V.fullJob === job && V.bmpKey === key) busyOff(); });
       }
+      const d = travel();
       if (!want) {
-        prefetch(S.sel + 1); prefetch(S.sel - 1);
+        for (let i = 1; i <= PF_AHEAD; i++) prefetch(S.sel + d * i);
+        prefetch(S.sel - d);
         // the full-size blob ahead of a later zoom-in (no 45 MP decode until a view needs it)
         setTimeout(() => { if (tok === V.tok && S.mode === 'view') fetchBlob(url('full', key), 6).catch(() => { }); }, 180);
       } else {
         // zoomed: the full images of the next and then the previous frame are fetched and decoded ahead, one after the other
-        prefetchFull(S.sel + 1).then(() => tok === V.tok && S.mode === 'view' ? prefetchFull(S.sel - 1) : null);
-        prefetch(S.sel + 1); prefetch(S.sel - 1);
+        prefetchFull(S.sel + d).then(() => tok === V.tok && S.mode === 'view' ? prefetchFull(S.sel - d) : null);
+        for (let i = 1; i <= PF_AHEAD; i++) prefetch(S.sel + d * i);
+        prefetch(S.sel - d);
       }
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
