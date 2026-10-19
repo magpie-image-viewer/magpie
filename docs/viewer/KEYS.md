@@ -193,7 +193,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Focus map* | Same as `g`. |
 | *Follow: Registered* | Same as Shift+G.|
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject display, rejected tiles, in-focus mark), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the three analysis cards (*Subject detector*, *Burst tracker*, *Performance*), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
-| Loading light (left of *?*) | Status only, no key: green check = idle, yellow ring = something has loaded for over 0.3 s; hover for the list. |
+| Loading light (left of *?*) | Status only, no key, the one loading indicator (no activity line in the top bar, no bar over the filmstrip): green check = idle, yellow ring = something has loaded for over 0.3 s, red ! = the analysis failed; hover for the list of jobs with their counts (`analysing 120/297`) and the last message. |
 | *?* | Same as `?`. Click the help table to close it. |
 
 ## Differences from the built-in help
