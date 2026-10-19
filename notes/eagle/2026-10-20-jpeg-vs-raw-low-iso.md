@@ -25,7 +25,7 @@ the camera exposed it), on the shipped shrunk decode. Frozen merged14, 299 pairs
 
 The cost is under 1 ms per frame on top of today's grey: it replaces `tone_m`, with no extra decode.
 
-Geometry is not a problem on the owner's data. Every frame of his own shooting (22,000 CR3 files, all lenses) has
+Geometry is not a problem on the owner's data. Every frame of the owner's own shooting (22,000 CR3 files, all lenses) has
 Distortion Correction, Digital Lens Optimizer, Peripheral Illumination and CA correction Off. On the pair crops the
 JPEG-to-RAW shift is 0.02 px median and 0.17 px at most. When Distortion Correction is On (only body samples: RF28-70mm F2 L
 on the R5, RF24-70mm F2.8 L on the R1), the JPEG content moves 15-18 px at mid-field and 35-55 px in the corners at 24-28 mm.

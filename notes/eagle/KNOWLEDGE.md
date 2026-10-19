@@ -1666,7 +1666,7 @@ shifts, gains, tags **agent-derived**, label-free. Frozen merged14 (shipped weig
   +6.4] vs S; field +5.9 [+2.1, +10.5] vs S. 0.9 ms / 544^2 window (tone_m 4.0 ms). Acceptance: held-out m14 lowiso refit,
   kill rules in the note (not yet run). Multiple-comparison caveat: about 20 pipelines on one pair set.
 - Owner's settings (22,030 CR3, exiftool): Fine Detail 4/1/1 on 21,952; High ISO NR Off; C-RAW 21,262; Distortion / DLO /
-  Peripheral / CA correction Off on every frame of his own shooting. Embedded JPEG is full resolution (R5 Mark II 8192 x 5464 =
+  Peripheral / CA correction Off on every frame of the owner's own shooting. Embedded JPEG is full resolution (R5 Mark II 8192 x 5464 =
   RAW crop area, origin 272, 176; R1 6000 x 4000).
 - Geometry (runtime map JPEG px = sensor px - crop origin, no warp): pair crops 0.02 px median, 0.17 max. Distortion
   Correction On (body samples only): RF28-70mm F2 L at 28 mm 17 px mid-field, 26-30 edge, 48-55 corner; 35-38 mm 4-10 / 7-18
