@@ -1774,24 +1774,24 @@ def full_bytes(path):
     return jpeg_upright_tag(open(path, 'rb').read())
 
 
-def raw_full(path, view_pass=False):
+def raw_full(path, view_pass=False, tone='exp'):
     """(JPEG bytes, reason) of the experimental RAW view of a frame (rawrender.full_jpeg, the full decode;
-    view_pass: with the view pass, field/viewpass.py).
+    view_pass: with the view pass, field/viewpass.py; tone: 'exp' Exposure Tone or 'std' Matched Tone).
     A file that cannot be rendered gives the display JPEG and the reason (str of rawcrop.Unavailable), sent to the
     page as X-Raw-Fallback; the reason is '' when the RAW view was made."""
     try:
-        return rawrender.full_jpeg(path, False, view_pass), ''
+        return rawrender.full_jpeg(path, False, view_pass, tone), ''
     except rawcrop.Unavailable as e:
         why = ' '.join(str(e).split()).encode('ascii', 'replace').decode()[:200]  # one header line, ASCII
         return display_bytes(path), why or 'RAW unavailable'
 
 
-def raw_full_rgba(path, view_pass=False):
+def raw_full_rgba(path, view_pass=False, tone='exp'):
     """(RGBA bytes, width, height) of the RAW view of a frame, for GET /api/full?fmt=rgba (the same render as raw_full,
     uncompressed, with an opaque alpha channel so the page builds an ImageData from it without a conversion loop), or
     None when the frame has no RAW view (rawcrop.Unavailable: the caller then serves raw_full's JPEG fallback)"""
     try:
-        rgb = rawrender.render(os.fspath(path), False, view_pass)
+        rgb = rawrender.render(os.fspath(path), False, view_pass, tone)
     except rawcrop.Unavailable:
         return None
     h, w = rgb.shape[:2]
@@ -1818,7 +1818,7 @@ def display_bytes(path):
     return full_bytes(path)
 
 
-IMAGE_V = 'img3'  # img3: full JPEGs upright-tagged (jpeg_upright_tag). Bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
+IMAGE_V = 'img4'  # img4: the RAW views render in the Exposure Tone (rawrender.lut_exposure), not the Matched Tone; img3: full JPEGs upright-tagged (jpeg_upright_tag). Bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
 
 
 class LRU:
@@ -3146,10 +3146,10 @@ PRVWS = LRUOnce(300)  # the previews of GET /api/prvw: a prefetch and the reques
 RAW_VIEWS = ('raw', 'rawv')
 RAWFULLS = LRUOnce(
     4
-)  # the RAW-view JPEGs sent by GET /api/full?r=raw|rawv, keyed (sig, r): (bytes, fallback reason or ''); rendering has its own lock (rawrender.RENDER_LOCK)
+)  # the RAW-view JPEGs sent by GET /api/full?r=raw|rawv, keyed (sig, r, tone): (bytes, fallback reason or ''); rendering has its own lock (rawrender.RENDER_LOCK)
 RAWPIX = LRUOnce(
     2
-)  # the uncompressed RAW views sent by GET /api/full?r=raw|rawv&fmt=rgba, keyed (sig, r): (RGBA bytes, width, height) or None when the frame has no RAW view (about 179 MB each for 45 MP, so two); its own lock like RAWFULLS, rendering shares rawrender.RENDER_LOCK
+)  # the uncompressed RAW views sent by GET /api/full?r=raw|rawv&fmt=rgba, keyed (sig, r, tone): (RGBA bytes, width, height) or None when the frame has no RAW view (about 179 MB each for 45 MP, so two); its own lock like RAWFULLS, rendering shares rawrender.RENDER_LOCK
 FULLS = LRUOnce(
     6
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
@@ -5054,11 +5054,13 @@ class H(BaseHTTPRequestHandler):
                     raw = q.get('r') if u.path == '/api/full' and q.get('r') in RAW_VIEWS else None
                     # fmt=rgba: the RAW view as uncompressed pixels, for a browser on this computer only (179 MB per frame)
                     want_px = bool(raw) and q.get('fmt') == 'rgba'
+                    # the RAW view's tone: Exposure Tone unless tone=std asks for the older Matched Tone
+                    tone = q.get('tone') if q.get('tone') in rawrender.TONES else 'exp'
                     px = want_px and self.local()
                     etag = (
                         '"%s"'
                         % hashlib.sha1(
-                            (s + u.path + IMAGE_V + (raw or '') + ('rgba' if px else '')).encode()
+                            (s + u.path + IMAGE_V + (raw and raw + tone or '') + ('rgba' if px else '')).encode()
                         ).hexdigest()[:16]
                     )
                     if etag in (self.headers.get('If-None-Match') or ''):
@@ -5070,7 +5072,7 @@ class H(BaseHTTPRequestHandler):
                         body = THUMBS.get(s, lambda: thumb_bytes(p))
                     elif u.path == '/api/prvw':
                         body = PRVWS.get(s, lambda: preview_bytes(p))
-                    elif px and (pix := RAWPIX.get((s, raw), lambda: raw_full_rgba(p, raw == 'rawv'))):
+                    elif px and (pix := RAWPIX.get((s, raw, tone), lambda: raw_full_rgba(p, raw == 'rawv', tone))):
                         data, w, h = pix  # no-store: the browser must not keep 179 MB in its disk cache
                         return self.send(
                             200,
@@ -5081,7 +5083,7 @@ class H(BaseHTTPRequestHandler):
                             headers={'X-Pixel-Format': 'rgba', 'X-Image-Width': str(w), 'X-Image-Height': str(h)},
                         )
                     elif raw:  # the experimental RAW view: (JPEG bytes, why it is the camera JPEG instead or '')
-                        body, why = RAWFULLS.get((s, raw), lambda: raw_full(p, raw == 'rawv'))
+                        body, why = RAWFULLS.get((s, raw, tone), lambda: raw_full(p, raw == 'rawv', tone))
                         if why:  # a fallback is not cached by the browser: the page reads the header on each load
                             return self.send(200, body, 'image/jpeg', 'no-store', None, headers={'X-Raw-Fallback': why})
                         if want_px and not px:  # a client on another computer never gets the pixels: the JPEG, and why
