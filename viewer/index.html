@@ -5726,9 +5726,9 @@
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <span class="subjgrp" id="t-subj"><button id="t-aseed"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject.">AutoSubject</button><button
+          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject.">AutoSubject</button><button
           id="t-detail"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject."
+          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject."
           role="checkbox" aria-checked="false">Detailed <span class="cb"></span></button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
@@ -6014,10 +6014,11 @@
         </div>
         <div class="hmore"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
           camera's box;
-          <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still
-          pass.
+          <b>Subject</b> rates the subject's eye, else its head, else its whole mask (the Subject ROI), wherever the box
+          is,
+          so a frame whose box lagged behind can still pass.
           It needs a selected subject: T selects one by hand, and with the <i>AutoSubject</i> button on the Subject mode
-          selects one in every burst by itself (the detected subject closest to the AF box). Without a selection a frame
+          selects one in every burst by itself (the most confident detected subject). Without a selection a frame
           shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
           crosses the subject are left out and hatched red.
           Levels in Subject mode: sharp / likely / unsure, "no edge" (no measurable tile, or every tile
@@ -6730,7 +6731,7 @@
       b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
       const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
       b.dataset.tip = ({
-        sub: 'Rating mode, Subject, fixed (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
+        sub: 'Rating mode, Subject, fixed (M): the eye of the subject, else its head, else its whole mask, wherever the AF box is, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
         auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press to fix the AF box.`,
         box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press to switch to Subject.",
       }[m]) + sp;
@@ -8218,7 +8219,7 @@
         else if (v === 'nodata') warn = `<div class="note">${esc(r.mg_why || 'The Subject reading of this frame is unrated.')}</div>`;
         else if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
-        else if (fin(r.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
+        else if (fin(r.fa_p)) warn = `<div class="note">Subject mode: the subject's eye, else its head, else its whole mask (the Subject ROI)${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
       } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
         ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (Subject score ${scNum(fr.fa_p)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
         : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
@@ -8502,7 +8503,7 @@
         warnOf(fr, v, sub) +
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Library view</button>`;
       const name = VNAME[v] || v, pc = lvPct(v, fr);
-      return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}">${esc(pc ? pc + ' · ' + name : name)} · ${src}</span>${spOf(fr) ? ` <span class="note">· ${SP_TXT}</span>` : ''}`, true);
+      return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}"${sub && SUBJECT_PROVISIONAL && VSHORT[v] ? ` title="${esc(PROV_TIP)}"` : ''}>${esc(verdictText(v, pc, sub))} · ${src}</span>${spOf(fr) ? ` <span class="note">· ${SP_TXT}</span>` : ''}`, true);
     }
     // The burst position bar of the panel head: one tick per frame of the burst (ticks before this frame grey, this frame
     // white, the rest dim), "frame k of lo…hi" and a short state. Bursts over BPOS_TICKS_MAX frames use a continuous fill bar
@@ -9014,6 +9015,11 @@
     // Burst Registration off, follows its AF box.
     const FT_NAME = { af: 'AF box', subj: 'Subject', reg: 'Registered' };
     const ftWant = fr => V.ft === 'reg' ? 'reg' : (V.ft === 'trk' ? 'subj' : V.ft) || (fr && isSub(fr) ? 'subj' : 'af');
+    // the frame's Subject ROI (eye, head or subject zone) in sensor pixels, or null without one
+    function roiBox(fr) {
+      const b = fr && fr.sj ? parseBoxes(fr.sj.zone_box)[0] : null;
+      return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
+    }
     function trkBox(fr) {
       const t = tkShown(fr), b = t && t.box;
       return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
@@ -9029,7 +9035,7 @@
       if (fr && w === 'reg') return rgEff(fr);
       const hold = (t, note, keep) => keep ? { t, b: null, note, hold: true } : { t: 'af', b: null, note };
       if (fr && w === 'subj') {
-        const b = trkBox(fr) || subjBox(fr);
+        const b = roiBox(fr) || trkBox(fr) || subjBox(fr);   // the Subject ROI first: zoom and follow centre on what is scored
         if (b) return { t: 'subj', b, note: '' };
         const busy = TK.busy && tkHere(fr), t = tkOf(fr), pend = subjPending(fr), trk = !!TK.res && tkHere(fr);
         const note = busy ? 'tracking' : t && trk ? tkGone(t) : pend ? 'subject loading' : trk ? 'not in the track' : 'no subject';
@@ -9040,7 +9046,7 @@
     // the targets that exist on this frame, in cycle order
     function ftAvail(fr) {
       const o = ['af'];
-      if (fr && (trkBox(fr) || subjBox(fr) || subjPending(fr))) o.push('subj');
+      if (fr && (roiBox(fr) || trkBox(fr) || subjBox(fr) || subjPending(fr))) o.push('subj');
       return o;
     }
     function zoomTarget(fr) {
@@ -10377,7 +10383,7 @@
       const m = new Map();
       for (const v of S.view) {
         if (v.burst !== fr.burst) continue;
-        const f = S.frames.get(v.file) || v, b = trkBox(f) || subjBox(f);
+        const f = S.frames.get(v.file) || v, b = roiBox(f) || trkBox(f) || subjBox(f);
         if (b) m.set(f.file, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
       }
       return m;
@@ -10779,8 +10785,8 @@
       }
     }
     // ---------- AutoSubject: Subject mode selects a subject in every burst by itself ----------
-    // With AutoSubject on, every burst without a selection gets one, in any rating mode (the server keeps both readings current): POST /api/autoseed picks the detected subject closest to
-    // the burst's AF box on a seed frame and measures it there (shown at once as a one-frame selection), then
+    // With AutoSubject on, every burst without a selection gets one, in any rating mode (the server keeps both readings current): POST /api/autoseed picks the most confident detected subject
+    // on a seed frame and measures it there (shown at once as a one-frame selection), then
     // POST /api/track (auto: true) tracks it through the burst. One burst at a time, the burst on screen first, then the
     // rest of the folder in order. A burst already selected (T or an earlier run) is skipped, a manual T takes over its
     // burst, a burst that was cleared (Shift+T) or found no subject is not tried again until the mode is switched back
@@ -11084,7 +11090,7 @@
     }
     function tkPanel(fr, sc) {
       const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
-      const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (AutoSubject: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)}, seed ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
+      const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (AutoSubject: the most confident detected subject) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)}, seed ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
         (sc && av ? `${av[8] && av[8].src === 'mask' ? ' · mask' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
       const hint = t && !t.box ? 'lost' : t && t.how === 'seed' ? 'seed' : ap || t ? 'selected' : 'none';
       const n = v => fmt(v, 3);
@@ -11100,7 +11106,7 @@
         ...fusRows,
         ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
         ['Subject box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
-        ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
+        ...(S.rmode === 'box' ? [['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–']] : []),   // an AF-box fact: Subject and Auto modes rate the ROI
       ]), hint);
     }
     function bsPath() { const fr = curFrame(); return fr && fr.file && S.dir ? S.dir + '/' + fr.file : null; }
@@ -11539,7 +11545,7 @@
       $('#lvtools').innerHTML = lvTools().map(btn).join('');
       $('#libview .lvh').innerHTML =
         `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${d?.dec === 'raw' ? ' · RAW' : d?.dec === 'jpeg' ? ' · JPEG' : ''}</b>` +
-        (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="${esc(lvSelTitle(d.selected))}">${lvPill(d.selected.p, d.selected.level, d.selected.model === 'J5')}</span>` : '') +
+        (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="${esc(lvSelTitle(d.selected))}">${lvPill(d.selected.p, d.selected.level, d.selected.model === 'J5', true)}</span>` : '') +
         (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">${lvPill(mg.p, mg.level, mg.model === 'J5')}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
         '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
@@ -11674,9 +11680,9 @@
     }
     // the server's level lv as the verdict pill with its score p x 100 (the absolute sharpness score S, 0 to 100); no level, no pill: the page
     // cuts no level from p itself
-    function lvPill(p, lv, lvJ5) {
+    function lvPill(p, lv, lvJ5, prov) {
       if (!fin(p) || !VNAME[lv]) return '';
-      return verdictPill(lv, scoresOn() && !lvJ5 ? scNum(p) : '', 'Level and its sharpness score, 0 to 100 (' + (100 * p).toFixed(1) + ')');
+      return verdictPill(lv, scoresOn() && !lvJ5 ? scNum(p) : '', 'Level and its sharpness score, 0 to 100 (' + (100 * p).toFixed(1) + ')', 0, false, prov);
     }
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
     function lvTiles(n) {
@@ -11891,7 +11897,7 @@
     }
     function lvSelTitle(sel) {
       const f = sel.fusion, sc = fin(sel.sp) ? `; Subject Score ${(+sel.sp).toFixed(2)} (secondary)` : '';
-      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not refitted on the zone.`;
+      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not yet refitted on the Subject ROI (eye, head or mask): the level is marked provisional.`;
       return `Subject Score of the selected subject (T), the score that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the zone: ' + f.fa_sm_mg_why : ''}`;
     }
     // whether the frame's active reading (AF box or Subject, M) has a target; a frame with none shows its no-target reason, not a library score
@@ -11916,7 +11922,7 @@
       const b = lev;
       // merged13 levels come from fixed cuts of the score (74, 45, 28), the bar is a smooth 0 to 100 ramp, not banded at cuts
       const stops = ['verysoft', 'soft', 'likely', 'sharp'].map(n => VCOL[n]).join(',');
-      return `<div class="lvv">${verdictPill(b, !scoresOn() || (mg && mg.model === 'J5' && !(sel && fin(sel.p))) ? '' : scNum(p), 'Level and its sharpness score, 0 to 100 (' + lvF(100 * p, 1) + ')')}</div>` +
+      return `<div class="lvv">${verdictPill(b, !scoresOn() || (mg && mg.model === 'J5' && !(sel && fin(sel.p))) ? '' : scNum(p), 'Level and its sharpness score, 0 to 100 (' + lvF(100 * p, 1) + ')', 0, false, !!(sel && fin(sel.p)))}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
         `<div class="lvsub"><span>${esc(VNAME.verysoft)}</span><span${jpg ? ` title="${esc(BOX_SRC_TIP)}"` : ''}>${esc(src)}</span><span>${esc(VNAME.sharp)}</span></div>`;
     }
@@ -14540,7 +14546,7 @@
     // target the frame lacks falls back to the next one (Subject, AF zone, Centre).
     function cmpTarget(fr, kind, bmp) {
       const d = viewDims(fr, bmp);
-      const sj = () => { const b = trkBox(fr) || subjBox(fr), q = b && rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr)); return q ? [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2] : null; };
+      const sj = () => { const b = roiBox(fr) || trkBox(fr) || subjBox(fr), q = b && rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr)); return q ? [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2] : null; };
       const order = kind === 'subj' ? [['subj', sj], ['af', () => afCenter(fr)]] : kind === 'af' ? [['af', () => afCenter(fr)]] : [];
       for (const [t, f] of order) { const c = f(); if (c) return { c, t }; }
       return { c: [d[0] / 2, d[1] / 2], t: 'ctr' };
