@@ -1644,6 +1644,37 @@ tag, thin lens, c0 = the owner's favoured window frame); content words **agent**
 - Card sweeps (agent target): merged14 u_hat Spearman with geometric u 0.93 below ISO 1600; best-frame e model minus
   geometry median +0.09 log2.
 
+## 5aq. JPEG vs RAW Box below ISO 1600: the tone, not the detail (eagle 2026-10-20; `notes/eagle/2026-10-20-jpeg-vs-raw-low-iso.md`, protos `2026-10-20-jl-*.py`)
+
+Pairs **human** (owner picks, 299 decided below ISO 1600: C 113, R 137, V 49; 40 bursts; P has none); curves, kernels,
+shifts, gains, tags **agent-derived**, label-free. Frozen merged14 (shipped weights), burst bootstrap.
+- Gap reproduced: JPEG box 85.3 vs shipped RAW Box (shrink, Scoring Tone) 80.9, +4.3 [+1.8, +7.2]; field (R+V) +6.5; C (static
+  cards) +0.9. Univariate J vs S: fa_p +0.3, tile75 +3.3, es_n50 +2.0.
+- Cause: the Scoring Tone (window median -> 0.18, clip, sRGB). 22 % of low-ISO frames have > 10 % of the box at 255 (JPEG 2 %).
+  Bursts where it lifts the crop >= 0.5 stop over the camera exposure (log2((0.18 / median) / 2.18)): J - S +11.1 (11 bursts,
+  72 pairs); elsewhere +2.2. Synthetic edge (dark 0.012 / sky 0.45): 10-90 rise 1.48 / 2.55 / 3.73 px for true 2.56 / 5.13 /
+  7.69 (clipped); exposure-anchored 2.58 / 4.74 / 7.10.
+- Ablation (minus S, model): oracle JPEG tone on our RAW +3.7 (gap -0.7 vs J); JPEG through our tone -2.3 vs J; any absolute-
+  exposure curve +0.7..+3.7 (17 variants); any window / burst median normalisation -0.3..+0.7 (10: burst-constant gain -0.3,
+  so not in-burst jitter; soft shoulder +0.7, so not the clip alone); USM +0.3; JPEG-fitted 7x7 kernel adds 0 over tone;
+  bilinear demosaic -2.7; full decode vs shrink 0 with the Scoring Tone, but with the Exposure Tone the shrink is needed
+  (F_tN +0.7 vs S_tN +3.7).
+- Canon Fine Detail (Sharpness 4, Fineness 1, Threshold 1) is NOT a sharpening advantage: least-squares RAW -> JPEG kernel is
+  a blur core (0.37 centre, 0.17-0.20 neighbours) with a -0.02..-0.04 ring at 2 px; the best-fit USM amount is negative.
+- Exposure Tone (proposed): grey = 275 v / (v + 1), v = (y / 0.1058)^1.10, y the absolute linear luma (1.0 = white after WB);
+  log-logistic fit of the pooled Canon curve, rms 2.5 grey. On the shrunk decode: 84.6, -0.7 [-2.8, +1.3] vs J, +3.7 [+1.2,
+  +6.4] vs S; field +5.9 [+2.1, +10.5] vs S. 0.9 ms / 544^2 window (tone_m 4.0 ms). Acceptance: held-out m14 lowiso refit,
+  kill rules in the note (not yet run). Multiple-comparison caveat: about 20 pipelines on one pair set.
+- Owner's settings (22,030 CR3, exiftool): Fine Detail 4/1/1 on 21,952; High ISO NR Off; C-RAW 21,262; Distortion / DLO /
+  Peripheral / CA correction Off on every frame of his own shooting. Embedded JPEG is full resolution (R5 Mark II 8192 x 5464 =
+  RAW crop area, origin 272, 176; R1 6000 x 4000).
+- Geometry (runtime map JPEG px = sensor px - crop origin, no warp): pair crops 0.02 px median, 0.17 max. Distortion
+  Correction On (body samples only): RF28-70mm F2 L at 28 mm 17 px mid-field, 26-30 edge, 48-55 corner; 35-38 mm 4-10 / 7-18
+  / 12-36; RF24-70mm F2.8 at 24 mm 16 / 23 / 35, at 42 mm 19-23 everywhere off-centre. DLO or peripheral only: <= 0.2 px.
+  Peripheral illumination: JPEG corners +0.1..+0.7 stop (rough). No RF 28-70mm F2.8 IS STM frame on any root.
+- The runtime never reads DistortionCorrectionSetting; AF boxes are scaled maker-note areas in JPEG px. AF coordinates are
+  presumably uncorrected sensor coordinates (inferred), so with correction On the JPEG box is the misplaced one.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
