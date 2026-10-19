@@ -677,10 +677,15 @@ def detail_snr_of(row, a=None, b=None):
     return emptytarget.detail_snr(td, a, _f(row.get('raw_bg')) if b is None else b)
 
 
-def jpeg_box(iso):
-    """True when a frame of this EXIF ISO takes its box inputs from the embedded JPEG box (merged.JPEG_ISO_MAX); False for an unknown ISO"""
+def jpeg_box(sn_ref, iso):
+    """True when a frame takes its box inputs from the embedded JPEG box (merged14n): when its Reference-Exposure Noise sn_ref is finite
+    and positive, sn_ref < merged.SN_JPEG_MAX (the noise rule, about ISO 1600 on the R5 Mark II); else the old EXIF ISO rule, ISO <
+    merged.JPEG_ISO_MAX, False for an unknown ISO. Decided per frame"""
     from field import merged
 
+    s = _f(sn_ref)
+    if math.isfinite(s) and s > 0:
+        return s < merged.SN_JPEG_MAX
     v = _f(iso)
     return math.isfinite(v) and 0 < v < merged.JPEG_ISO_MAX
 
@@ -697,8 +702,8 @@ def merged_inputs(r, rawf=None):
     (EXIF: fnum, sensor_diag, img_w, img_h). A frame with no box p or no measurable edge tile (the No-Edge Rule) or beyond the Noise
     Ceiling is still scored and ranked: the missing inputs stand at the training medians (merged._z), why holds the cap reason and
     the level is at most likely (merged.cap_why). rawf is returned as passed (RAW Detail has no weight in merged12, so the stored
-    RAW features are not read). merged14: tdm and tdf (the Detail SNR, detail_snr_of) from raw_td and the frame's noise line; below EXIF
-    ISO merged.JPEG_ISO_MAX a frame with a RAW Box takes fa_p (cppmodel.lib_level), fa_tile75 (diffraction.tile75) and es_n50
+    RAW features are not read). merged14: tdm and tdf (the Detail SNR, detail_snr_of) from raw_td and the frame's noise line; merged14n: when
+    the frame's sn_ref is below merged.SN_JPEG_MAX (the ISO rule, ISO below merged.JPEG_ISO_MAX, when sn_ref is missing; jpeg_box) a frame with a RAW Box takes fa_p (cppmodel.lib_level), fa_tile75 (diffraction.tile75) and es_n50
     (lib_es_n50) from the embedded JPEG box and is marked box_src 'jpeg' (merged._box_z reads them against J5's mu and sd); sn_ref, x_E
     and the Detail SNR stay RAW"""
     from field import cppmodel, merged
@@ -713,7 +718,7 @@ def merged_inputs(r, rawf=None):
     if not math.isfinite(es):
         es = _f(r.get('lib_es_n50'))
     feats['box_src'] = 'raw'
-    if raw_box and jpeg_box(r.get('iso')):  # merged14: the JPEG box below ISO JPEG_ISO_MAX
+    if raw_box and jpeg_box(sn, r.get('iso')):  # merged14n: the JPEG box when sn_ref < SN_JPEG_MAX
         from field import diffraction
 
         feats.update(fa_p=cppmodel.lib_level(r)[0], fa_tile75=diffraction.tile75(r), box_src='jpeg')
@@ -781,7 +786,7 @@ def score_frames(df, uw=None):
     mg_p (the absolute score S / 100, the shown score: the page shows 100 x mg_p without a % sign), mg_p_lvl (the chance of the Sharp level, a diagnostic), mg_e and mg_uabs (log2 px: the estimate over the system limit, the burst-anchored blur estimate u_abs), mg_p_blur3 (P(D < 3 px), the old p), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
     mg_rank (the burst ranking's input: mg_p_blur3, kept because mg_p saturates at 100 for every frame at or past the system limit), mg_uhat (the blur estimate in log2 sensor px, NaN for J5 and unscored frames),
     mg_level ('sharp' / 'likely' / 'soft' / 'verysoft' from merged.burst_explain, 'unsure' for a frame that errored, '' for a
-    frame that is not scored here), mg_box_src ('jpeg' when the box inputs came from the embedded JPEG below EXIF ISO 1600, else 'raw'), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
+    frame that is not scored here), mg_box_src ('jpeg' when the box inputs came from the embedded JPEG because the frame's Reference-Exposure Noise is below 1.70 (about ISO 1600 on the R5 Mark II), else 'raw'), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
     fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
     Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame depends on its burst (the
     burst-centred term and the level against the burst's best frame), so the frames are scored per burst (burst_keys: df['burst'], where

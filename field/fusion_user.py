@@ -2,7 +2,7 @@
 """The user's fusion weights: a runtime overlay on the merged model's weights (field/merged.py), kept per viewer state.
 
 The shipped model (merged14, field/merged.py) weighs six inputs in two groups. Edges: the box inputs fa_p and fa_tile75 (the
-library's features of the RAW Box, the JPEG box's below EXIF ISO 1600), the RAW Edge Width x_E and the edge steepness es_n50 (ln). Detail: the
+library's features of the RAW Box, the JPEG box's when the frame's Reference-Exposure Noise is below 1.70 (about ISO 1600 on the R5 Mark II)), the RAW Edge Width x_E and the edge steepness es_n50 (ln). Detail: the
 Detail SNR, the fine and mid band readings tdf and tdm of the Empty Target bands over the frame's noise. Green Detail and Burst Octaves are
 burst advisories since merged14 and have no weight here. The user steers the balance between the two groups per noise band with one slider each. A
 band is a range of the model's own noise input Ln = clip(log2(sn_ref / s0), lo, hi) (the reference-exposure noise of the

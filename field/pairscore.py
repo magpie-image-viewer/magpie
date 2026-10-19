@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps9'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's below EXIF ISO 1600); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps9'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
@@ -57,7 +57,7 @@ KEYS = (
     'bl_rel',
 )  # the per-frame columns: the Fusion logit and p on the pair crop, on the AF box, then the Fusion
 # inputs and the other algorithms' readings on the pair crop: fa_p (Detail Contrast, the library's box p), fa_tile75, es_n50
-# (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), tdm and tdf (the Detail SNR of the mid and fine bands, from the crop's Empty Target bands over the frame's noise line), box_src ('raw', or 'jpeg' below EXIF ISO 1600: fa_p, fa_tile75 and es_n50 are then the embedded JPEG box's), gd_z (Green Detail) and bl_rel (Burst Octaves, burst-relative), burst advisories not in the score since merged14
+# (the RAW Box's edge steepness at its median tile, lib_es_n50 when the RAW Box has none), x_E (RAW Edge Width), rb_sn (RAW noise of the crop, display), sn_ref (the Reference-Exposure Noise of the frame, the Fusion Score's noise input), tdm and tdf (the Detail SNR of the mid and fine bands, from the crop's Empty Target bands over the frame's noise line), box_src ('raw', or 'jpeg' when sn_ref is below 1.70 (merged14n): fa_p, fa_tile75 and es_n50 are then the embedded JPEG box's), gd_z (Green Detail) and bl_rel (Burst Octaves, burst-relative), burst advisories not in the score since merged14
 
 
 def version():
@@ -184,7 +184,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             ):  # no slope of the crop's own: Empty Target reads the frame's (or the burst's) line
                 tg, tl, tu = rawgate.target_state(ro, noise[k][0])
                 tl, tu = _num(tl), _num(tu)
-            jpeg = m.get('box_src') == 'jpeg'  # merged14: below EXIF ISO 1600 the box inputs are the JPEG box's
+            jpeg = m.get('box_src') == 'jpeg'  # merged14n: sn_ref below 1.70: the JPEG box's inputs
             es_in = _num(ro.get('lib_es_n50')) if jpeg else _num(m.get('es_n50'))
             nz = noise[k] if noise[k] is not None else (None, None)
             tdm, tdf = (

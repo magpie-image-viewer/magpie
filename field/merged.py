@@ -7,11 +7,11 @@ Inputs of the measured region (the target the user gives: a box or a mask, else 
   z_fa_p, z_fa_tile75, z_x_E   the box p, the steepness of the sharpest tiles and the RAW Edge Width, standardised with the
                                MAIN constants (clip +-6, a missing value at its median); these three come from the one box
   Ln                           clip(log2(sn_ref / s0), lo, hi): the reference-exposure noise of the frame (Frame Noise at a fixed exposure)
-  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50; the JPEG box's lib_es_n50 below ISO 1600)
+  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50; the JPEG box's lib_es_n50 when sn_ref < 1.70)
   tdf, tdm                     the Detail SNR: log10(max(z, 0.3)) of the detection SNR of the structure the two green planes share in the fine [0.08, 0.25]
                                and mid [0.03, 0.08) bands (field/emptytarget.py detail_snr, from the stored Empty Target reading raw_td and the noise line)
 Green Detail (xrel = ln(max(gd_z, 0) + 0.1)) and the Burst Octaves (bl = bl_rel / 5) are burst advisories since merged14: measured and
-shown (advisory()), no weight in the score. Below EXIF ISO JPEG_ISO_MAX the box inputs fa_p, fa_tile75 and es_n50 are those of the embedded
+shown (advisory()), no weight in the score. When the frame's sn_ref is below SN_JPEG_MAX (about ISO 1600 on the R5 Mark II) the box inputs fa_p, fa_tile75 and es_n50 are those of the embedded
 JPEG box (box_src 'jpeg'; z against J5's own mean and sd), sn_ref, x_E and the Detail SNR stay RAW.
 RAW Detail (lum_r2post, lum_z2_log10) has no weight in the score any more (2026-10-18 lum study: no variant earns a place); the
 readings are still stored by the RAW step.
@@ -57,9 +57,14 @@ bootstrap 95 % CI, pair agreement against arm B, the eight-term model without GD
 V +5.6 [-2.7, +13.9]; by ISO band below 1600 +6.9 [+2.1, +11.5], 1600 to 5000 +5.9 [+1.9, +10.8], 6400 and above +25.3 [+18.9, +31.2]
 (sub-band 3201 to 6399 -0.9, a tie). Against merged13 it costs -6.0 [-7.9, -3.9] overall (H -10.5, C -2.2, P -2.1, R -2.1, ISO 6400 and
 above -8.8): the price of making GD and BO advisories. Agreement with the owner's picks, held out: all 80.3 %, H 82.9, C 91.0, P 95.7,
-R 72.4. Levels sharp / likely / soft / very soft 31.6 / 27.5 / 16.4 / 24.5 %. Below EXIF ISO 1600 the JPEG box in place of the RAW Box
+R 72.4. Levels sharp / likely / soft / very soft 31.6 / 27.5 / 16.4 / 24.5 %. Below EXIF ISO 1600 (merged14n: below sn_ref 1.70) the JPEG box in place of the RAW Box
 shrink: +2.3 [-0.8, +5.5] on 262 pairs (a point gain, the interval touches 0, kept for ISO below 1600 only; sweeps Spearman +0.007).
 The score form, D_PIX, BETA, BANDS, SN_MAX, the caps and J5 are unchanged.
+
+merged14n (2026-10-20, eagle's spec notes/eagle/2026-10-20-noise-switch.md, KNOWLEDGE 5ax): the JPEG box / RAW Box switch is keyed on the frame's
+Reference-Exposure Noise, sn_ref < SN_JPEG_MAX 1.70 (about ISO 1600 on the R5 Mark II), instead of EXIF ISO < 1600; ISO stays the fallback when
+sn_ref is missing. Decided per frame, not per burst. Of 12,012 local frames one differs (park30sep R52_1065, ISO 1000, sn_ref 1.748, now RAW).
+Stage A, stage B and K_SLOPE are unchanged; no GATE_V or CACHE_V bump.
 
 History. The text below is the merged11z documentation, kept as history: the five-input p model, its p cuts and the withheld levels
 (noedge, overnoise, nodata) no longer exist. s0, lo, hi and the standardisation of fa_p, fa_tile75 and x_E are still those of merged11.
@@ -211,7 +216,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged14'  # merged14: Green Detail and Burst Octaves leave the score (burst advisories, still computed and shown), the Detail SNR terms tdm and tdf (field/emptytarget.py detail_snr) join stage A, stage A and stage B refitted on the owner's pair picks, and below EXIF ISO 1600 the box inputs come from the embedded JPEG box (JPEG_ISO_MAX); the absolute score, the bands and the caps are unchanged; merged13: the shown number is the absolute 0-100 score S (u_abs: the burst anchored at its best frame alone, without Green Detail and Burst Octaves, against the system limit hypot(D_PIX, airy) + BETA Ln) and the level is cut from the fixed BANDS 74 / 45 / 28; the relative rule and the caps of the old level sets are gone; p of the explain dict is S / 100 and p_lvl (the chance of the Sharp level) a diagnostic; u_hat, the ranking and p_blur3 unchanged; merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged14n'  # merged14n: the JPEG-box switch keys on sn_ref < SN_JPEG_MAX instead of EXIF ISO < 1600 (one local frame changes). merged14 was: merged14: Green Detail and Burst Octaves leave the score (burst advisories, still computed and shown), the Detail SNR terms tdm and tdf (field/emptytarget.py detail_snr) join stage A, stage A and stage B refitted on the owner's pair picks, and below EXIF ISO 1600 the box inputs come from the embedded JPEG box (JPEG_ISO_MAX); the absolute score, the bands and the caps are unchanged; merged13: the shown number is the absolute 0-100 score S (u_abs: the burst anchored at its best frame alone, without Green Detail and Burst Octaves, against the system limit hypot(D_PIX, airy) + BETA Ln) and the level is cut from the fixed BANDS 74 / 45 / 28; the relative rule and the caps of the old level sets are gone; p of the explain dict is S / 100 and p_lvl (the chance of the Sharp level) a diagnostic; u_hat, the ranking and p_blur3 unchanged; merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
 LEVELS = (
     'sharp',
     'likely',
@@ -230,7 +235,8 @@ SN_MAX = 13.1123  # sn_ref above which no labelled frame exists (the maximum ove
 P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
 J5_CUTS = (0.82, 0.45)  # level cuts of the JPEG-only fallback p: sharp, likely, else soft
 
-JPEG_ISO_MAX = 1600  # EXIF ISO below this: the box inputs fa_p and fa_tile75 are those of the embedded JPEG box (z of J5's own mu and sd), es_n50 its lib_es_n50; sn_ref, x_E and the Detail SNR stay RAW
+SN_JPEG_MAX = 1.70  # Reference-Exposure Noise sn_ref in 8-bit rb_sn units; equals EXIF ISO < 1600 on the R5 Mark II (1 of 12,012 frames differ). A frame with sn_ref below this takes the JPEG box; decided per frame (merged14n)
+JPEG_ISO_MAX = 1600  # fallback when sn_ref is missing: EXIF ISO below this: the box inputs fa_p and fa_tile75 are those of the embedded JPEG box (z of J5's own mu and sd), es_n50 its lib_es_n50; sn_ref, x_E and the Detail SNR stay RAW
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ()  # RAW Detail readings have no weight in merged12; the stored readings stay
 EDGE = ('x_E',)  # RAW Edge Width (field/rawedge.py): an input of the main model; missing = median, not a J5 trigger
@@ -466,7 +472,7 @@ def which(features):
 
 def _box_z(features):
     """the three standardised box inputs (z_fa_p, z_fa_tile75, z_x_E) of one frame. A frame with box_src 'jpeg' (the embedded JPEG
-    box, EXIF ISO below JPEG_ISO_MAX; rawgate.merged_inputs) has fa_p and fa_tile75 read against J5's own mean and sd,
+    box, sn_ref below SN_JPEG_MAX; rawgate.merged_inputs) has fa_p and fa_tile75 read against J5's own mean and sd,
     z = clip((x - mu_J5) / sd_J5, -6, 6), the same as moving x onto the RAW Box scale of MAIN; a missing reading stands at the MAIN
     median in both cases"""
     jp = features.get('box_src') == 'jpeg'
