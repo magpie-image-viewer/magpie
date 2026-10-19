@@ -1712,6 +1712,22 @@ shifts, gains, tags **agent-derived**, label-free. Frozen merged14 (shipped weig
 - The runtime never reads DistortionCorrectionSetting; AF boxes are scaled maker-note areas in JPEG px. AF coordinates are
   presumably uncorrected sensor coordinates (inferred), so with correction On the JPEG box is the misplaced one.
 
+## 5ar. Cutoff vs Green Detail / Burst Octaves, in-burst, static vs moving (eagle 2026-10-20; `notes/eagle/2026-10-20-cutoff-vs-gdbo.md`, protos `2026-10-20-cgd-*.py`)
+
+Pairs **human** (H, C, P, R, V1 + V2: 2453 pairs, 132 bursts); Content Stability (NCC >= 0.9 static) **agent-made**, label free.
+- NCC labels all 21 H and 10 of 38 C tripod stacks "moving" (defocus and noise lower it): motion is meaningful only on R, V.
+- Single readings, R+V moving (35 bursts, 533 pairs), paired on pairs both order: cut_run - gd_z -5.1 [-10.9, +0.4], - bl_rel
+  +4.5 [-7.5, +14.5], - merged14 -4.8. R+V static: - gd_z -10.0 [-15.4, -3.5]. Static -> moving fall: GD 11.7, cutoff 6.6,
+  merged14 7.1, BO 6.0 points. Cutoff vs Detail SNR overall -1.0 [-3.3, +0.9] (same spectrum).
+- The 40-bin first-run cutoff ties 25 % of pairs (R 44 %: pinned at the green Nyquist); z = 3 crossing interpolated 18 %.
+- Add-ons, held out (LOSO, refit base 80.0): +cut +1.2 [+0.0, +2.3] (H +2.3 [+0.8, +3.7], >= 6400 +2.0, R+V moving +0.9
+  [-1.9, +4.2], V +2.8 [-2.7, +7.9], no CI below 0); +gdbo +4.4 [+2.7, +6.1] (H +8.1, R+V moving +1.3, V -4.2 [-8.7, +0.0]).
+  +cut - +gdbo: R+V moving -0.6 [-4.9, +3.4], V +6.9 [+0.0, +12.9]. GD/BO's gain sits on H and R, both partly in their fits.
+- Cost, one core, decode excluded: 8.6 ms at 490 px, 2.7 at 300, 1.3 at 240, 0.6 at 160; the Empty Target FFTs already hold
+  the spectrum (40-bin binning 0.03-0.2 ms).
+- Verdict: cutoff = Stage-A candidate for the next refit (kill: CI below 0 in any set or band on the grown V, or gain < +0.5);
+  it does not beat GD on moving content, it matches GD/BO there and beats them on never-fitted V.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
