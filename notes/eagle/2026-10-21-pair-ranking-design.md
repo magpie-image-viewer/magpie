@@ -231,7 +231,7 @@ answers, vis_err 1.6 and 3.0, against the sort's 18 and 42.
 - Coverage of the truth-sign difference: 0.90 to 0.97.
 - **Full ranking costs about 4 times the answers for no gain in precision on the arm difference.** The discordant pairs are
   close pairs. The HT design asks them directly; a ranking leaves most of them undecided (P < 0.9).
-- Hence the recommendation: if the owner rates the low-ISO set in Rank mode (for consistency of his own work, or because the
+- Hence the recommendation: if the owner rates the low-ISO set in Rank mode (for consistency of the owner's own work, or because the
   page is one mode), keep the listed pairs first and the HT primary unchanged.
 
 ### Amendment 1 to the pre-registration (2026-10-20-lowiso-pairset.md, section 4)
