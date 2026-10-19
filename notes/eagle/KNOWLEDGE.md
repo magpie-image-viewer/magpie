@@ -1742,6 +1742,30 @@ Pairs **human** (H, C, P, R, V1 + V2: 2453 pairs, 132 bursts); Content Stability
 - Verdict: cutoff = Stage-A candidate for the next refit (kill: CI below 0 in any set or band on the grown V, or gain < +0.5);
   it does not beat GD on moving content, it matches GD/BO there and beats them on never-fitted V.
 
+## 5at. Own JPEG / JPEG XL / AVIF encode of the RAW Box grey below ISO 1600 (eagle 2026-10-20; `notes/eagle/2026-10-20-own-jpeg-encode.md`, protos `2026-10-20-oj-*.py`)
+
+Picks **human**; R pair-fit u **human-derived**; sweep u **agent-derived**. 5ar harness (T8+td, sqrt, LOSO refit; V all-rows
+fit), local roots; reproduces 5ar exactly (262 fit pairs / 29 bursts below 1600, V 49 / 13, 17 sweeps).
+- Canon embedded full-size JPEG: ONE fixed table on 124 files (R1, R5, R5 Mark II, R8; RAW and C-RAW; ISO 100-65535); 4:2:2,
+  baseline. Luma = Annex K x 0.3725 (IJG Q81.4): best IJG fit Q82 (sum |err| 44, max 5; Q81 62 / 4), ImageMagick %Q 82; chroma
+  Q82 (err 7). Owner's "81": approximately right, no earlier note held it. Grid: 8 x 8 at JPEG px (0, 0); re-quantising the
+  camera grey on that grid changes it 0.015 grey (off-grid 0.92) on 529 crops. R8 lossless RAW: reader returns only the
+  1620 x 1080 preview (Q98-like table), not investigated.
+- 44 RAW-only arms (shrink S or Exposure Tone E grey through Canon-table numpy DCT, IJG q 50-95, DCT soft-threshold NR, JPEG XL
+  d 0.5-3, AVIF q 50-90 with and without CDEF / denoise+grain; fixed pooled Canon curve P): fit < 1600 84.0-87.8, V 59.2-71.4;
+  no trend with bpp or rms change for any codec. E arms beat S arms on V (median 67.3 vs 63.3); codec choice moves V by 1-2
+  pairs. 2 arms pass all 4 rules (E_jx2: +1.9 / -0.4 / V -2.0; E_av90: +1.5 / -0.8 / V -2.0), isolated, neighbours fail rule
+  3, pass by one V pair: chance level for 44 arms. Canon DCT on E: fit -0.4, V +1 pair; on S +0.8, V +2 pairs; on the oracle
+  tone -0.3, V -1 pair.
+- Oracle per-window tone O (reads the JPEG): fit 86.6 (+1.5 vs shrink, -0.8 vs JPEG), V 69.4: the best RAW-based input; fixed
+  curves (P 84.0, E 86.3) are below it, so the unexplained rest is local tone and V noise (49 pairs, CI +-10).
+- Frozen merged14 numbers on V favour JPEG-like inputs (O_dC frozen 75.5 -> refit 67.3; E 71.4 -> 67.3): never accept on a
+  frozen model.
+- Synthetic: Canon table on an Exposure-Tone edge leaves the 10-90 rise unchanged; removes 25 % of flat noise sd at low-ISO noise
+  (4.5 -> 3.4 grey), none at 16 grey.
+- Cost per 544 px crop: numpy DCT 12.7 ms, Pillow JPEG 1 ms, cjxl+djxl 62-79 ms, avifenc+avifdec 107-141 ms (Pillow AVIF 38).
+- Decision: JPEG box stays below 1600; no codec dependency; next candidate is a RAW local tone operator, after V grows.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
