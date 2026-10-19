@@ -1610,11 +1610,49 @@ Detection and kinds are **agent**; pick counts are **human** (owner's Pair Ratin
   2-6 frame bursts. B0187-B0193 = card bursts 187-193 (101 R52_0174-0351), brackets on a walking crow; 193 pans.
 - Open: tag lag 2.5 stills was measured at 30 fps; unchecked at 8-12 fps.
 
+## 5ao. merged14: no Green Detail / Burst Octaves in the score (eagle 2026-10-19; `notes/eagle/2026-10-19-merged14-design.md`, protos `2026-10-19-m14-*.py`)
+
+Picks and N grades **human**; u_geo and the R pair-fit u **human-derived**; card-sweep geometric u **agent-derived** (0x4058
+tag, thin lens, c0 = the owner's favoured window frame); content words **agent**.
+- R is not lost: park1 / park30sep raws are on the offload SSD; scoped roots score all 44 R bursts (903 pairs, 285 stage-B
+  rows). Sparrow's spike (4 R bursts) missed this. The 11-term refit then reproduces merged13 (A_ho 85.5 vs A 86.3).
+- Held out (LOSO, 2381 pairs, 112 bursts), vs B (merged13 with GD/BO zeroed, 61.6): 8 single-frame terms (T8) +3.3 [-1.6,
+  +8.2] (C -9.0, cross-stack 51.7); T8 + Detail SNR from the Empty Target reading (tdf, tdm: log10 max(z, 0.3) of the
+  G1 x G2 shared power in [0.08, 0.25] / [0.03, 0.08] cycles per sensor px over kappa sigma^2 sqrt(nb) / N) +18.0; with
+  1/sqrt(pairs per burst) row weights +18.4, C +4.3 [+1.1, +8.0]. Adding the coarse band wins H but loses ISO 3201-6399
+  (-4.2..-7.4) and puts 37-39 % of park frames at very soft. z2 on top +0.8 (V +6.9, CI spans 0).
+- merged14 (T8 + td, sqrt, JPEG box below ISO 1600): vs B +18.7 [+14.0, +23.5]; < 1600 +6.9, 1600-5000 +5.9, >= 6400 +25.3,
+  3201-6399 -0.9 [-3.7, +2.9]; V (never fitted) +5.6 [-2.7, +13.9]. vs merged13 -6.0 (H -10.5). Cross-stack 80.7 (A 85.8).
+  Stage B 1.4704 + 0.4355 Ln - 0.3684 C - 0.3479 med z_t - 0.2628 med z_x, LOBO sd 0.719 (K 2.522), Spearman 0.685;
+  within-burst slope on R crops 0.932.
+- Levels, park AF boxes (7958 frames): 31.6 / 27.5 / 16.4 / 24.5 (merged13 29.8 / 41.2 / 13.6 / 15.3). N: AUC 0.757 (A 0.765),
+  but 11 of 129 human-sharp frames at very soft (A 1): the Detail SNR swings when the subject moves inside a fixed AF box.
+  A level-only spread factor of 0.8 gives 36 / 30 / 16 / 18 and 2 of 129 (an option, fitted on 7 bursts).
+- Low-ISO box input (merged14, held out, vs shrink): pruned decode -4.2 [-7.9, -0.4] below 1600 (killed); JPEG box in the main
+  model +2.3 [-0.8, +5.5] below 1600 (+V +3.9 [+0.7, +7.2]; field bursts R +5.1, V +12.2; C flat), -1.7 at 1600-3200; J5
+  alone +1.9 on pairs but sweeps Spearman -0.10 (0.83 vs 0.93), no u_hat. The JPEG z-map uses J5's mu / sd.
+- Item 1b (RAW Detail fold): the raw lum_r2post is anti-monotone over full sweeps (rho -0.44 below ISO 1600, 26 sweeps) and
+  U-shaped on 17 of 26 u_geo stacks. Gated or reflected on the far side of the fine-band disc zero, it rises to +0.38..+0.47
+  (cross-spectrum cutoff side detector). As an add-on: +1.2 [+0.1, +2.2] in-burst, -2.0 cross-stack, and it needs the
+  retired RAW Detail sums. Killed.
+- **Cross-spectrum cutoff frequency** (the highest f with G1 x G2 bin z >= 2, single frame): median rho +0.88 with u_geo,
+  monotone on 26 of 26 stacks (z2 +0.43, x_E -0.21, r2post -0.18). It adds nothing as a stage-A term over td. It is the
+  candidate reading for the absolute stage (open question 1).
+- GD/BO by Content Stability (registered-crop NCC >= 0.9 = static): all 9 scored P bursts have static or perched content
+  (agent look). The 11-term model minus T8 gives R static +3.6, R moving +7.1 [+1.3, +12.9] (R partly in GD/BO's fit), V
+  static +3.2, V moving -9.8 [-23.5, +2.9] (never fitted).
+- Card sweeps (agent target): merged14 u_hat Spearman with geometric u 0.93 below ISO 1600; best-frame e model minus
+  geometry median +0.09 log2.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
   through-focus stacks at ISO < 1600 and outdoor scenes, and a subject-ROI pair set (eye / head) to calibrate the ROI offset.
   The card has them (5an): 27 sweeps at ISO <= 1600 in ~7 scenes, rated only as 12-frame gap windows; full-sweep pairs needed.
+  Candidate reading: the G1 x G2 cross-spectrum cutoff frequency (5ao), monotone on 26 of 26 stacks; its across-stack
+  placement of the best frame is untested.
+- merged14 (5ao): does the AF-box very-soft excess (11 of 129 human-sharp N frames) come from subject motion inside the box?
+  Does V, once larger, confirm z2 or the spread factor? Do GD/BO lose on moving field bursts (V says maybe)?
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
   stability gate recover it? Does the F4 refit hold on the validation set? Absolute stage needs anchored sharp-end frames.
