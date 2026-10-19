@@ -1785,6 +1785,11 @@ Picks **human** (V1, V2, R copies, sizing only); arm orders, discordance, box pr
 - The b560 scene (owner-excluded from C, two subjects) also spoils its new sweep: foreground branch sharp, bird soft.
 - Pre-registered (note section 4): A = E, B = E_jx2, C = E_pj50; rule 3 on this set with the HT estimator; replace needs the
   98.3 % CI lower bound > -3; A already fails 5ar rule 2 on the fit sets (+1.1 < +1.5).
+- Tranche 2 (2026-10-19, note section 10): 1684 frames (42 GB) copied from the offload SSD and the 10-14..17 card; 236
+  candidates, 16 gated, 209 registered (74 % of window frames), seeded draw of 150 -> 148 items, 362 asks (196 random, 166
+  discordant stratum). Frozen discordance on all 2215 t2 pairs: E 6.3, E_jx2 7.0, E_pj50 6.4, any 9.4 %. Simulated on the real
+  design (t1 + t2, 370 asks): 95 % CI +-1.15-1.34, 98.3 % +-1.40-1.64 points (proto `2026-10-19-lp-t2-ci.py`). The card mounted
+  as EOS_DIGITAL1 on 10-19 is another card (ISO >= 2000, no sweep); 196 names repeat with other capture times.
 
 ## 5av. Probabilistic score: Timestral-123M and an ordered-probit baseline (eagle 2026-10-20; `notes/eagle/2026-10-20-prob-score-proto.md`, protos `2026-10-20-prob-*.py`)
 

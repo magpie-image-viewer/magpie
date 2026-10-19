@@ -291,3 +291,63 @@ build_lowiso_set.py register --work W
 build_lowiso_set.py select --work W
 build_lowiso_set.py write --work W --out <set>
 ```
+
+## 10. Tranche 2 (eagle, 2026-10-19)
+
+Same pre-registration (the `prereg` block of the t2 file is identical to tranche 1's). Labels: none read. The tranche-1
+answers in the state folder were not opened; the arm orders and discordance flags are machine output, burst and pair choice
+agent selection.
+
+**Copy (owner-authorised, add-only, `<magpie-data>/eagle-lowiso/copy_t2.py`, run with `python -I`, one stream, ionice -c3).**
+- Every source was matched to its table row by folder, name, byte size and EXIF SubSecDateTimeOriginal (names repeat across
+  shoots and cards); every copy was created exclusively, read back, sha256-compared and set to mode 444.
+- Tranche-2 list: 1684 frames, 41.98 GB, all `copied-verified`: offload SSD park1 267 frames, 6.78 GB; park30sep 168, 3.94 GB;
+  the 2026-10-14..17 card (now mounted as EOS_DIGITAL; the manifests say EOS_DIGITAL1) 1249, 31.26 GB, into `shoots/card-<N>EOSR5`.
+- The 355 card-only stack frames of the 2026-10-19 copy: 346 copied (14.40 GB), 9 already present (equal sha256).
+- `testsets/_copies/MANIFEST.csv`: 2039 rows appended (backup `MANIFEST.backup-2026-10-19.csv`); `ROOTS.md` updated.
+- The card mounted as EOS_DIGITAL1 on 2026-10-19 is another card: 1273 CR3, R52_8101-9373, 2026-10-15..19, ISO 2000-25600,
+  no focus bracketing; `find_stacks.py` finds 2 short AF hops (ISO 16000-25600) and no sweep. Nothing below ISO 1600 and no
+  through-focus sweep: nothing copied. 196 of its names repeat names on the other card with other capture times.
+
+**Builder (`--tranche 2`).** Work folder `<magpie-data>/eagle-lowiso/t2/`.
+- `candidates --prior <t1 set>,<t1 candidates.json>`: every frame of a tranche-1 item or candidate window is left out; new ids
+  `t2:<folder>:<first>:<path>` do not depend on the burst numbering (the added files renumber bursts).
+- 236 candidates (card 174, park1 31, park30sep 31), no new low-ISO sweep (all card sweeps below 1600 are rated or in tranche 1).
+- `register`: 16 refused by the content gate (no detail), 209 with at least 2 registered frames; 1096 of 1472 window frames
+  registered (74 %).
+- `select --max-items 150`: a seeded draw over the 209 registered items (seed [20261020, 2, 150], no score read), 59 in
+  `t2/reserve.json` for a later tranche; 2 drawn items have fewer than 2 frames every arm scores: **148 items**.
+- `write --base <t1 set>`: the 7 tranche-1 items first, byte-identical as JSON objects, then the 148 items `lo2-*`
+  (`"tranche": 2`). The write step refuses two items with the same id or the same picks key.
+
+**Why the answered tranche-1 pairs are not asked again.** The viewer files picks under `pair_key` (first frame's real folder
+and name, frame count) and replays the rows of that key with the same crop and part; a re-judge item asks the first listed
+pair with no judgement (`Burst.gap_next`, `pair_n`). The tranche-1 items are unchanged, so the keys, crops and parts match. No
+tranche-2 item shares a key with another item.
+
+**Tranche 2 by ISO (all below 1600, EXIF ISO of the item median).**
+
+| ISO | items | asked pairs |
+|---|---|---|
+| 100-400 | 63 | 137 |
+| 500-640 | 31 | 95 |
+| 800-1250 | 54 | 130 |
+| all | 148 | 362 (196 random, 166 discordant stratum) |
+
+- Frozen-weight discordance with J over all 2215 tranche-2 pairs: E 6.3 %, E_jx2 7.0 %, E_pj50 6.4 %, any 9.4 % (sizing: 5.4,
+  5.6, 5.9, 7.5 %). Asked X-discordant: E 137, E_jx2 150, E_pj50 139.
+- The random share of the asks is 54 %, above the nominal 30 %: the rule draws at least one random pair per item, and most items
+  have 0 or 1 discordant pair. Rule unchanged from tranche 1.
+
+**Expected CI on this design** (`proto/2026-10-19-lp-t2-ci.py` on the real selection table, simulated answers with the
+sizing note's tie rates and burst sd 0.5; 154 field items of both tranches, 370 asks, about 110-120 decided X-discordant pairs
+per arm): primary HT estimator 95 % CI half-width 1.15-1.34 points, Bonferroni 98.3 % 1.40-1.64, coverage 1.00 (conservative).
+The sweep item is analysed apart and is not in these numbers.
+
+**Smoke test** (agent port 8118, worktree, `taskset -c 0-3`, scratch copy of the state, no other agent viewer listening):
+155 items listed, all ratable; 6 tranche-2 items (park1 x2, park30sep, card 100/101/102EOSR5) ready in 0-6 s, part `af`, pinned
+crop reused, first pair 960 x 480 PNG with content in both halves (grey sd 14-58). No pick was sent. Viewer stopped by PID
+(SIGINT), scratch state deleted.
+
+**Files.** Set `<magpie-data>/pair-sets/lowiso-raw-2026-10-20-t2.json`; selection table (both tranches, `tranche` column)
+`lowiso-raw-2026-10-20-t2.selection.csv` next to it; the tranche-1 files are unchanged. `LAUNCH.txt` names the t2 file.
