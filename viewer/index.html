@@ -6609,7 +6609,7 @@
       if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
       return fr.rank === 1 ? 'BEST' : fr.rank <= 3 ? 'TOP 3' : '';
     }
-    async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+    async function getJSON(u, signal) { const r = await fetch(u, signal ? { signal } : undefined); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 
     // ---------- rating mode ----------
     // the server also sends the combined AF+Subject levels (mix.<source>, field/cppmodel.py combine); the page no
@@ -7673,6 +7673,7 @@
         if (S.mode === 'view') closeViewer();          // nothing to show: the viewer does not stay open on a stale frame
         return;
       }
+      evCancel();                                      // the evidence of the frame left is not wanted: abort it
       cellEl(S.sel)?.classList.remove('sel');
       S.sel = k;
       const el = cellEl(k);
@@ -8163,12 +8164,20 @@
       if (!c) PF.set(file, c = new AbortController());
       return c.signal;
     }
+    // Direction of travel: +1 forwards, -1 backwards, from the last two selected rows. The previews ahead (PF_AHEAD frames) and the one
+    // behind are prefetched, so a held key finds the next frames decoded; the full-size images stay at the next frame and the one behind.
+    const PF_AHEAD = 2;
+    const TRAVEL = { sel: -1, d: 1 };
+    function travel() {
+      if (S.sel !== TRAVEL.sel) { if (TRAVEL.sel >= 0) TRAVEL.d = S.sel > TRAVEL.sel ? 1 : -1; TRAVEL.sel = S.sel; }
+      return TRAVEL.d;
+    }
     function prefetchCull() {      // fast key repeat: abort the prefetches of frames no longer next to the selection
-      const near = new Set([-1, 0, 1].map(d => S.view[S.sel + d]?.file));
+      const d = travel(), near = new Set([0, ...Array.from({ length: PF_AHEAD }, (_, i) => d * (i + 1)), -d].map(o => S.view[S.sel + o]?.file));
       for (const [f, c] of PF) if (!near.has(f)) { c.abort(); PF.delete(f); }
     }
 
-    let prevTok = 0, prevBmp = null;
+    let prevTok = 0, prevBmp = null, prevFile = '';   // prevFile: the frame whose preview is on the browse canvas
     async function drawPreview() {
       const cv = $('#pcanvas');
       const fr0 = S.view[S.sel];
@@ -8182,9 +8191,9 @@
       try {
         const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
         if (tok !== prevTok) { bmp.close(); return; }
-        prevBmp?.close(); prevBmp = bmp;
+        prevBmp?.close(); prevBmp = bmp; prevFile = fr.file;
         drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: cssv('--stage'), labels: true });
-      } catch (e) { if (tok === prevTok) drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: cssv('--stage') }); }
+      } catch (e) { if (tok === prevTok) { prevFile = fr.file; drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: cssv('--stage') }); } }
     }
 
     // ---------- info ----------
@@ -8322,39 +8331,80 @@
     // repaint both panels that hold the cards: in the image view the viewer's panel (afPanel) and the info card (renderInfo, #pinfo) each
     // build an evidence block of their own from the same cache entry, so both repaint when the data arrives
     const evRedraw = () => { if (S.mode === 'view') afPanel(vFrame()); renderInfo(curFrame()); };
-    // the entry of frame fr: { d: rows reply, pics: {card id: data URL}, heat: heat reply of Box Edges }, or null while it loads
+    // the entry of frame fr: { d: rows reply, pics: {card id: data URL}, heat: heat reply of Box Edges }, or null while it loads.
+    // The fetch is deferred: it starts only once the frame is painted and the selection has stood still for EV_IDLE ms, so a held key
+    // never queues rows or heat behind the images; the next switch aborts what is in flight (evCancel). Nothing is asked while no
+    // card is on screen (Info hidden, compact or off-screen), and the heat is asked only for the Cards layout, which is the only one that draws it.
+    const EV_IDLE = 150;   // ms the selection must stand still before the evidence is asked
+    const EVQ = { k: '', t: 0, ctl: null };   // k: key of the frame waiting for the timer; t: the timer; ctl: AbortController of the request in flight
+    const evShown = () => S.mode === 'view' ? (!$('#viewer').classList.contains('noinfo') || $('#viewer').classList.contains('infoov')) : true;
+    function evCancel() {      // the selection moved: stop the timer and abort the request in flight (its entry is dropped, so the frame asks again later)
+      clearTimeout(EVQ.t); EVQ.t = 0; EVQ.k = '';
+      if (EVQ.ctl) { EVQ.ctl.abort(); EVQ.ctl = null; act.clear('evid'); }
+    }
+    // the shown frame's picture is on the canvas (view) or in the preview (browse)
+    const evPainted = fr => S.mode === 'view' ? V.bmpKey === fr.file : prevFile === fr.file;
+    // the heat of the Box Edges card is wanted when the Cards layout shows it and it has not been asked yet
+    const evHeatRow = e => !!e.d && !e.d.error && !e.d.unavailable && (e.d.rows || []).some(r => r.id === 'afbox' && r.state !== 'off');
+    const evHeatWanted = e => EV.mode === 'cards' && !e.hq && evHeatRow(e);
     function evEnsure(fr, tries) {
       const k = evKey(fr);
+      const e = EV.c.get(k);
+      if (e && e.d && !evHeatWanted(e)) return e;
+      if (e && !e.d) return null;           // the rows are on their way
+      if (!evShown()) return null;
+      if (EVQ.k !== k) { evCancel(); EVQ.k = k; evArm(fr, tries, EV_IDLE); }
+      return e && e.d ? e : null;           // with the rows in hand the cards show now; the heat follows when idle
+    }
+    function evArm(fr, tries, ms) {
+      clearTimeout(EVQ.t);
+      EVQ.t = setTimeout(() => {
+        EVQ.t = 0;
+        const same = curFrame()?.file === fr.file || (S.mode === 'view' && vFrame()?.file === fr.file);
+        if (!same || !scoresOn() || !evShown()) { EVQ.k = ''; return; }
+        if (!evPainted(fr) && (tries || 0) < 100) { evArm(fr, (tries || 0) + 1, 100); return; }   // the picture first
+        evRun(fr, tries);
+      }, ms);
+    }
+    function evRun(fr, tries) {
+      const k = evKey(fr);
       let e = EV.c.get(k);
-      if (e) return e.d ? e : null;
-      EV.c.set(k, e = { d: null, pics: {}, heat: null });
-      while (EV.c.size > EV_MAX) EV.c.delete(EV.c.keys().next().value);
+      const ctl = EVQ.ctl = new AbortController(), sg = ctl.signal;
       const p = S.dir + '/' + fr.file, ms = isSub(fr) ? `&mode=subject&src=${S.src}` : '';
       const same = () => curFrame()?.file === fr.file || (S.mode === 'view' && vFrame()?.file === fr.file);   // the frame is still the selected or the shown one
+      const done = () => { if (EVQ.ctl === ctl) { EVQ.ctl = null; EVQ.k = ''; } act.clear('evid'); };
+      const drop = whole => { if (whole && EV.c.get(k) === e) EV.c.delete(k); if (e) e.hq = false; done(); };   // aborted: the next visit asks again (the heat alone, or the whole entry)
       act.set('evid', 'Evidence cards', null, 4);
       (async () => {
-        let d;
-        try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=0${ms}`); } catch (x) { d = { error: x.message }; }
-        if (EV.c.get(k) !== e) return;
-        if (d.retry && (tries || 0) < 8) { EV.c.delete(k); act.clear('evid'); setTimeout(() => { if (same() && scoresOn()) evEnsure(fr, (tries || 0) + 1); }, 1500); return; }
-        e.d = d;
-        try { await evPics(fr, e); } catch (x) { /* cards without pictures */ }
-        act.clear('evid');
-        if (same()) evRedraw();
-        const hr = !d.error && !d.unavailable && (d.rows || []).find(r => r.id === 'afbox' && r.state !== 'off');
-        if (!hr) return;
-        try { e.heat = await getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=afbox&blind=0${isSub(fr) ? '&mode=subject' : ''}`); } catch (x) { return; }
-        if (!e.heat || !e.heat.ok || EV.c.get(k) !== e) return;
-        try { await evPics(fr, e); } catch (x) { return; }
-        if (same()) evRedraw();
+        try {
+          if (!e) {
+            EV.c.set(k, e = { d: null, pics: {}, heat: null, hq: false });
+            while (EV.c.size > EV_MAX) EV.c.delete(EV.c.keys().next().value);
+            let d;
+            try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=0${ms}`, sg); } catch (x) { if (sg.aborted) return drop(true); d = { error: x.message }; }
+            if (EV.c.get(k) !== e) return done();
+            if (d.retry && (tries || 0) < 8) { EV.c.delete(k); done(); setTimeout(() => { if (same() && scoresOn()) { EVQ.k = k; evArm(fr, (tries || 0) + 1, 0); } }, 1500); return; }
+            e.d = d;
+            try { await evPics(fr, e, sg); } catch (x) { if (sg.aborted) return drop(true); /* cards without pictures */ }
+            if (same()) evRedraw();
+          }
+          if (!evHeatWanted(e) || EV.c.get(k) !== e) return done();
+          e.hq = true;
+          try { e.heat = await getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=afbox&blind=0${isSub(fr) ? '&mode=subject' : ''}`, sg); } catch (x) { return sg.aborted ? drop(false) : done(); }
+          if (!e.heat || !e.heat.ok || EV.c.get(k) !== e) return done();
+          try { await evPics(fr, e, sg); } catch (x) { return sg.aborted ? drop(false) : done(); }
+          if (same()) evRedraw();
+          done();
+        } catch (x) { drop(sg.aborted); }
       })();
-      return null;
     }
     // the 64 px crops of the cards: the row's area of the preview image (Box Edges with its heat once it has arrived)
-    async function evPics(fr, e) {
+    async function evPics(fr, e, signal) {
       const d = e.d;
       if (!d || d.error || d.unavailable || !d.rows || !d.img) return;
-      const bmp = await decode(await fetchBlob(url('prvw', fr.file), 60));
+      const pu = url('prvw', fr.file), cached = BMC.get(pu);   // the viewer's decoded preview when it has one: no second decode
+      const bmp = cached ? await cached.p : await decode(await fetchBlob(pu, 60));
+      if (signal && signal.aborted) { if (!cached) bmp.close?.(); throw new Error('aborted'); }
       try {
         const sx = bmp.width / d.img[0], sy = bmp.height / d.img[1];
         for (const c of EV_CARDS) {
@@ -8378,7 +8428,7 @@
           }
           e.pics[c.id] = cv.toDataURL('image/png');
         }
-      } finally { bmp.close?.(); }
+      } finally { if (!cached) bmp.close?.(); }
     }
     // the cards of one frame: [{ head, sent, band, pic }]
     function evCards(fr, e) {
@@ -8403,11 +8453,11 @@
       }
       return out;
     }
-    function evBlock(fr) {
+    function evBlock(fr, info) {      // info: the browse card (#pinfo), which is hidden while the viewer is open: it asks for nothing then
       if (!scoresOn() || !fr || !fr.file || !S.frames.has(fr.file)) return '';
       const v = levelOf(fr);
       if (!['sharp', 'likely', 'unsure', 'wrongpart'].includes(v)) return '';
-      const e = evEnsure(fr);
+      const e = info && S.mode === 'view' ? (EV.c.get(evKey(fr))?.d ? EV.c.get(evKey(fr)) : null) : evEnsure(fr);
       const sw = '<div class="evsw">' + ['cards', 'rows'].map(m => `<button type="button" data-evm="${m}" class="${EV.mode === m ? 'on' : ''}" title="Show the evidence behind the level as ${m}. No hotkey">${m === 'cards' ? 'Cards' : 'Rows'}</button>`).join('') + '</div>';
       if (!e) return `<div class="ev">${sw}<div class="note"><span class="ispin" role="img" aria-label="loading"></span></div></div>`;
       if (e.d.error || e.d.unavailable) return `<div class="ev">${sw}<div class="note">${esc(e.d.error || 'Evidence: ' + e.d.unavailable)}</div></div>`;
@@ -8444,7 +8494,7 @@
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
       if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} sharpness rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rd(fr).rank_raw ? '<span class="dim">ranked by the RAW model within the burst; level withheld: beyond calibrated noise</span>' : ''}</div>`);
-      return `<div class="sblk">${lines.join('')}</div>${evBlock(fr)}${warnOf(fr, v, sub)}${fr.file ? rateBar(fr) : ''}`;
+      return `<div class="sblk">${lines.join('')}</div>${evBlock(fr, true)}${warnOf(fr, v, sub)}${fr.file ? rateBar(fr) : ''}`;
     }
     // The four-step indicator shared by the sharpness and the motion rows of the Rating section: four segments, the best
     // `filled` of them lit in the level colour (the best level lights all four), then the level word and a number.
@@ -9237,7 +9287,6 @@
     // not in bitmap pixels, so the preview and the full image of a frame draw at the same place: when the full size
     // arrives after a preview commit, only the sharpness changes.
     const PRVW_W = 1620;           // long side of /api/prvw (preview_bytes in af_viewer.py)
-    const FULL_WAIT_MS = 800;      // a frame switch waits this long for the full-size image, then shows the preview at the same geometry
     const SUBJ_WAIT_MS = 800;      // a zoomed frame switch waits this long for the new frame's subject, then holds the view
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const needFull = (fr, z) => S.fullSrc !== 'jpeg' || z * (fr.img_w || 8192) > PRVW_W * 1.05;   // the RAW view always uses the full image, so what is on screen is the chosen source
@@ -9360,45 +9409,60 @@
       V.req = { view, manual };
       const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp && (!V.full || V.fsrc === S.fullSrc);   // not the shown bitmap when it is a full image of another source
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
-      busyOn(`loading ${key}${want ? ' (full size)' : ''}…`);
+      const frameSwitch = V.bmpKey !== key;
+      busyOn(`loading ${key}${want && !frameSwitch ? ' (full size)' : ''}…`);
       let bmp = null, full = false, job = null;
       try {
         const prvP = same ? Promise.resolve(V.bmp) : loadBmp(url('prvw', key), 120);
         prvP.catch(() => { });
         if (want) {
           job = ensureFull(key);
-          // a zoom-in on the shown frame waits for the full size; a frame switch shows the preview after FULL_WAIT_MS
-          const b = await (same || S.fullSrc !== 'jpeg' ? job.p.catch(() => null)
-            : Promise.race([job.p.catch(() => null), sleep(FULL_WAIT_MS).then(() => undefined)]));
-          if (tok !== V.tok) { return; }
-          if (b) { bmp = b; full = true; }
+          // a zoom-in (or a source change) on the shown frame waits for the full size, the old picture staying; a frame switch
+          // takes the full size only when it is already decoded, else it paints the cached preview at once and swaps the full size in below
+          const hit = BMC.get(url('full', key))?.bmp;
+          if (hit) { bmp = hit; full = true; }
+          else if (!frameSwitch) {
+            const b = await job.p.catch(() => null);
+            if (tok !== V.tok) { return; }
+            if (b) { bmp = b; full = true; }
+          }
         }
         if (!bmp) { bmp = await prvP; if (tok !== V.tok) return; }
       } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } return; }
       commit(fr, bmp, full, view);
-      if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry
+      if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry (all geometry is in image pixels)
+        busyOn(`${key}: full size…`);
         job.p.then(b => {
+          // a frame left meanwhile (V.bmpKey, V.fullJob) or a newer full image (V.full): the late decode is dropped, it stays in the cache only
           if (!b || b === V.bmp) return;
           if (V.fullJob !== job || V.bmpKey !== key || V.full || S.mode !== 'view') return;
           V.fullJob = null;
-          V.bmp = b; V.full = true; V.fsrc = S.fullSrc; render(); bmcTrim();
-        }).catch(() => { });
+          V.bmp = b; V.full = true; V.fsrc = S.fullSrc; busyOff(); render(); bmcTrim();
+        }).catch(() => { if (V.fullJob === job && V.bmpKey === key) busyOff(); });
       }
+      const d = travel();
       if (!want) {
-        prefetch(S.sel + 1); prefetch(S.sel - 1);
+        for (let i = 1; i <= PF_AHEAD; i++) prefetch(S.sel + d * i);
+        prefetch(S.sel - d);
         // the full-size blob ahead of a later zoom-in (no 45 MP decode until a view needs it)
         setTimeout(() => { if (tok === V.tok && S.mode === 'view') fetchBlob(url('full', key), 6).catch(() => { }); }, 180);
       } else {
         // zoomed: the full images of the next and then the previous frame are fetched and decoded ahead, one after the other
-        prefetchFull(S.sel + 1).then(() => tok === V.tok && S.mode === 'view' ? prefetchFull(S.sel - 1) : null);
-        prefetch(S.sel + 1); prefetch(S.sel - 1);
+        prefetchFull(S.sel + d).then(() => tok === V.tok && S.mode === 'view' ? prefetchFull(S.sel - d) : null);
+        for (let i = 1; i <= PF_AHEAD; i++) prefetch(S.sel + d * i);
+        prefetch(S.sel - d);
       }
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
       subjFetch(curFrame());
       subjAhead();
-      drawStrip();
       present();
+      stripSoon();
+    }
+    let stripRaf = 0;
+    function stripSoon() {         // the filmstrip redraws after the frame's paint, once per animation frame however many keys came
+      if (stripRaf) return;
+      stripRaf = requestAnimationFrame(() => { stripRaf = 0; drawStrip(); });
     }
     const baseView = () => (V.req ? V.req.view : V.view);   // the view the next zoom or pan starts from
     const viewFrame = () => (V.req ? curFrame() : shownFrame());   // the frame baseView() is a view of
