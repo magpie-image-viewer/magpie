@@ -38,7 +38,8 @@ file (G1 x G2 cross spectrum), and `field/rawfeat.py` / `field/rawedge.py` for t
   that we got from the pair ratings"): the 854 set is no longer ground truth. No new fit, limit, prior or acceptance rule
   may use its grades (or its frames); merged11 (an 854 fit) stays only as the comparison arm. Ground truth now: the
   user's pair picks (field set P, high-ISO stacks H, new stacks), plus checks on the R52_0012..0024 labels. Numbers
-  below that rest on the 854 set are history. C3 fit design on pairs: section 5ad.
+  below that rest on the 854 set are history. 2026-10-20 (owner): the 854 set may be revived as supplementary labels
+  while the drives are away (5av); only 96 of its frames are local, none below ISO 1600. C3 fit design on pairs: section 5ad.
 - Main test set until 2026-10-17 ("854 set"): 854 frames graded by the user (**human**), 839 usable; target `a` = sharp
   (515) vs soft (324). Bodies mostly R5 Mark II; ISO up to 12800+.
 - Metric: univariate AUC, burst-bootstrap 95 % CI (resample bursts, not frames, because frames in a burst are
@@ -1785,6 +1786,27 @@ Picks **human** (V1, V2, R copies, sizing only); arm orders, discordance, box pr
 - Pre-registered (note section 4): A = E, B = E_jx2, C = E_pj50; rule 3 on this set with the HT estimator; replace needs the
   98.3 % CI lower bound > -3; A already fails 5ar rule 2 on the fit sets (+1.1 < +1.5).
 
+## 5av. Low-ISO INTERIM on local labels; 854 set revived as supplementary (eagle 2026-10-20; `notes/eagle/2026-10-20-lowiso-interim.md`, protos `2026-10-20-li-*.py`)
+
+Picks, grades (854 set G, near-miss N) and stack level words (W) **human**; R pair-fit u **human-derived**. Owner decision
+2026-10-20: the 854 set may be used as supplementary labels ("Revive the old 854 image set if required"). INTERIM, not the
+5au pre-registered test; tranche-1 answers not read. 5at harness reproduced exactly (2452 pick pairs).
+- Local labels below ISO 1600 beyond V: 9 grade pairs (N, park1 b246 / b251, ISO 400), all concordant for every arm.
+  G has 0 pairs below 1600 even on the drive (its 50 low-ISO frames, 4 bursts, are all sharp); G is 96 of 854 frames local
+  (all >= 1600). Rater round 5 has 2 low-ISO grade pairs on zone crops (not scored).
+- Pooled V + N below 1600 (58 / 15): A - J -5.2 [-14.3, +2.1], B -1.7 [-10.9, +4.7], C -5.2 [-14.8, +2.1], S -10.3 [-20.0,
+  -1.9]: V diluted, discordant pairs are V's only (A +1/-4, B +1/-2, C +1/-4). The interim moves nothing.
+- Grade pairs are easy pairs: 95-100 % agreement for every arm (picks at the same ISO 87 %), discordant 0-4 % (picks 5-8 %).
+- Grade pairs in fit scenes are scored with the fit that leaves out every fit scene of the same shoot in the burst's frame
+  range (18 of 20 windows; 13 extra fits per arm).
+- Switch point, arms applied up to 3200 and refit (not pre-registered), ISO 1600-3200: fit sets S - J -0.6 [-2.5, +1.9],
+  A -1.2, B -2.0, C -1.4 (346 / 26); grade pairs (104 / 5) S, A, B, C beat J by 3-4 discordant pairs, lose 0 (3 bursts).
+  No JPEG-box advantage at 1600-3200; RAW-only arms = shrink there. It does not transfer below 1600 (5aq tone regime).
+- Full 854 set after a drive copy: 0 pairs below 1600; at 1600-3200 at most about 660 scored grade pairs, about 25
+  discordant: a switch-point check only (+-4 points).
+- File names repeat across shoots: stack 9641-9670 (owner's words) is C's b118 window on the 10-16 card (ISO 2000, f/5.6);
+  namesakes in cam0929-card1 (ISO 8000, f/14), park1 and validation park1-b160 are other shoots. Resolve by shoot, check EXIF.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
@@ -1948,6 +1970,8 @@ only the pooled ranking, the levels and the calibration.
 - n4 numbers before and after the grid fix are both in notes.
 - M1 band comments in code vs the bands the code uses (REF 0.0625-0.1125, B2 0.1625-0.25 cyc/px in code).
 - The v2 spike says "no human labels locally"; the 854 set and the round picks are human.
+- 2026-10-17 retirement vs 2026-10-20 owner decision: the 854 set is retired as ground truth, but may be used as
+  supplementary labels (5av). It still gives no pair below ISO 1600.
 - The problem statement asks for "a few ms" per zone; the user dropped the CPU budget on 2026-10-07 (results first,
   optimisation later).
 - `optics.n_eff` returns None when the magnification is unknown, which drops any N_eff-based term. At bird distances
