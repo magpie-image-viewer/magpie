@@ -55,7 +55,7 @@ def rows(fr, overlays_of):
     (tracked_folder: the frames' entries [p, level, rank, n, how, box, af_level, af_p, subject]); the caller holds the lock of
     tracked.json while it reads it. A frame whose entry has a box is a Subject frame: its row takes the measured columns of the zone
     (the Subject ROI the tracker measured, fa_sm_row of the subject's fusion dict; no tracked-box stand-in), and af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its
-    geometry, zone_box the zone 'x0,y0,x1,y1', zone_src the Subject ROI's kind ('eye', 'head' or 'subject'), roi_src its source ('own', 'moved from <file>') and roi_mask 1 / 0 (the reading used the ROI's mask, or only its bounding box; field/roi.py) and cam_box
+    geometry, zone_box the zone 'x0,y0,x1,y1', zone_src the Subject ROI's kind ('eye', 'head' or 'subject'), roi_src its source ('own', 'between <file> and <file>', 'held from <file>', 'fallback subject') and roi_mask 1 / 0 (the reading used the ROI's mask, or only its bounding box; field/roi.py) and cam_box
     the frame's own camera AF box when it had one ('' otherwise). A selected frame the subject is not in, or whose selection has no
     measured row, has no Subject target and is left out. Returns the table of the Subject frames only (index reset), empty when
     there is no selection"""

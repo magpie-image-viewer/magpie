@@ -41,7 +41,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 | `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |
 | `subject.MODEL_V` | `s4` (plus the model and `+fast` tag) | `field/subject.py` |
 | `SM_V` | `m7` | `field/subject_cpu.py` |
-| track `VERSION` | `t28` | `field/track.py` |
+| track `VERSION` | `t29` | `field/track.py` |
 | `RGD_V` | `rgd7` | `field/regdetail.py` |
 | `BL_V` | `rb1` | `field/bandladder.py` |
 | pairs `VERSION` | `pr7-png` | `field/pairs.py` |

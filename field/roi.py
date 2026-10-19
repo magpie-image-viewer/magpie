@@ -11,8 +11,9 @@ Md is the detector's subject mask dilated by ROI_DILATE px. A kind's geometry pa
 least ROI_MIN px a side and the ROI covers at least ROI_AREA_PART (eye, head) or ROI_AREA_SUBJECT (subject) x ROI_MIN^2 px. The
 burst takes the first kind whose geometry passes on at least ROI_GEOM_SHARE of the frames that have a subject mask and that is
 readable on at least max(READ_MIN, READ_SHARE) of them (readable: no empty-target state, and a box tile or an edge / texture
-reading, see readable). A frame that fails geometry borrows the ROI of the nearest frame that passes (borrow), moved by the change of
-the tracked box's centre, its size unchanged.
+reading, see readable). A frame that fails geometry is placed from the own-ROI frames within BORROW_REACH frames (borrow): between two of
+them its ROI centre is interpolated, with one it is held there, the ROI's size unchanged; with none within reach (or when the moved ROI fails its floors) the frame is scored on
+its own Subject-mask ROI. The tracked box is no input to the placement.
 
 An ROI is a dict(kind, box [x0, y0, x1, y1] (its bounding box, image px), mask (x0, y0, x1, y1, bool array of the box's size), area (px)).
 Everything here is numpy; it holds no state."""
@@ -27,6 +28,9 @@ ROI_EYE_SCALE = 3.0  # the eye square's side as a multiple of the eye box's long
 ROI_GEOM_SHARE = 0.6  # a kind needs its geometry on this share of a burst's subject frames
 READ_SHARE = 0.25  # ... and a reading on this share of them
 READ_MIN = 2  # ... or on this many, whichever is more
+BORROW_REACH = (
+    2  # a frame without an ROI of the burst's kind is placed from own-ROI frames at most this many frames away (borrow)
+)
 KINDS = ('eye', 'head', 'subject')  # the order a burst tries them
 KIND_NAME = {'eye': 'Eye', 'head': 'Head', 'subject': 'Subject mask'}  # the page's wording of a kind
 _DIL_STEP = 4  # the dilation runs on a grid of this many px (the mask's own cells are far coarser)
@@ -122,22 +126,45 @@ def move(roi, dx, dy, W, H):
     return dict(kind=roi['kind'], box=[t[0], t[1], t[2], t[3]], mask=t, area=area)
 
 
-def borrow(rois, centres, size):
-    """give each frame without an ROI the nearest frame's ROI, moved. rois: list (one per frame) of ROI or None; centres: list of the
-    frames' tracked-box centres (x, y) or None; size: list of the frames' (W, H) or None -> (list of ROI or None, list of src), src 'own'
-    (the frame's) or 'moved from <i>' (the index i of the frame it came from; the caller turns it into a file name), '' for none.
-    The nearest is by frame order; a tie goes to the earlier frame. A frame with no tracked box, or whose moved ROI fails, stays None"""
+def _centre(r):
+    """the centre (x, y) of an ROI's bounding box"""
+    return np.array([(r['box'][0] + r['box'][2]) / 2, (r['box'][1] + r['box'][3]) / 2])
+
+
+def borrow(rois, size, fallback=None, reach=BORROW_REACH):
+    """give each frame without an ROI of the burst's kind a placed one. rois: list (one per frame) of ROI or None; size: list of the
+    frames' (W, H) or None; fallback: list of each frame's Subject-mask ROI or None (None: no fallback). The tracked box plays no part
+    (on a flapping bird its centre follows the wings, not the head). A frame with an own-ROI frame on each side within `reach` frames
+    takes the ROI centre interpolated by frame number between the two ('between'); with one side only, that frame's ROI centre ('hold');
+    the ROI moved is the nearer own frame's (a tie goes to the earlier), its size unchanged. A frame with no own frame within `reach`
+    takes its own Subject-mask ROI ('fallback'; the frame's kind is then 'subject'), also when the moved ROI fails its floors, or stays None. -> (list of ROI or None, list of
+    (how, i, j)): how 'own', 'between' (i, j the frames it lies between), 'hold' (i the frame it was held from), 'fallback' or '' for
+    none; the caller turns the indices into file names"""
     own = [i for i, r in enumerate(rois) if r is not None]
-    out, src = list(rois), ['own' if r is not None else '' for r in rois]
+    out, src = list(rois), [('own', i, i) if r is not None else ('', -1, -1) for i, r in enumerate(rois)]
     for i, r in enumerate(rois):
-        if r is not None or not own or centres[i] is None or size[i] is None:
+        if r is not None:
             continue
-        j = min(own, key=lambda k: (abs(k - i), k))
-        if centres[j] is None:
-            continue
-        m = move(rois[j], centres[i][0] - centres[j][0], centres[i][1] - centres[j][1], *size[i])
-        if m is not None:
-            out[i], src[i] = m, 'moved from %d' % j
+        p = [k for k in own if i - reach <= k < i]
+        q = [k for k in own if i < k <= i + reach]
+        m = None
+        if (p or q) and size[i] is not None:
+            a, b = (max(p) if p else None), (min(q) if q else None)
+            if a is not None and b is not None:
+                t = (i - a) / (b - a)
+                c = (1 - t) * _centre(rois[a]) + t * _centre(rois[b])
+                j = a if i - a <= b - i else b
+                how = ('between', a, b)
+            else:
+                j = a if a is not None else b
+                c, how = _centre(rois[j]), ('hold', j, j)
+            d = c - _centre(rois[j])
+            m = move(rois[j], d[0], d[1], *size[i])
+            if m is not None:
+                out[i], src[i] = m, how
+                continue
+        if fallback is not None and fallback[i] is not None:
+            out[i], src[i] = fallback[i], ('fallback', i, i)
     return out, src
 
 

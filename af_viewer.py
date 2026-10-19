@@ -4273,8 +4273,8 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
     frame's measurement with its 'subj' dict: mask, eye, head, geom, wh); stamp: tracked_stamp() and the nn flag; read(i): (jpeg bytes, W,
     H); ex: a ThreadPoolExecutor the measurements run on. The subject frames are those with a detector mask. A kind is taken when its
     geometry passes on ROI_GEOM_SHARE of them and its own-ROI frames give readable readings on max(READ_MIN, READ_SHARE) of them, tried in
-    the order eye, head, subject (field/roi.py); the other frames then borrow the nearest frame's ROI, moved by the tracked box's centre
-    change. Only the kinds whose geometry passes are measured. -> dict(kind (None: no Subject target), why, n (subject frames), geom
+    the order eye, head, subject (field/roi.py); the other frames are placed from the own-ROI frames within roi.BORROW_REACH (roi.borrow: interpolated, held,
+    or the frame's own subject mask) Only the kinds whose geometry passes are measured. -> dict(kind (None: no Subject target), why, n (subject frames), geom
     {kind: frames passing}, read {kind: readable frames}, frames {i: the ROI's fa_sm_ dict, with fa_sm_roi_kind and fa_sm_roi_src}); nothing
     is stored"""
     from field import roi
@@ -4335,24 +4335,22 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
         out['read'][kind] = ok
         if ok < roi.need_read(len(sub)):
             continue
-        # the kind is taken: the other frames borrow the nearest frame's ROI, moved by the tracked boxes' centre change
+        # the kind is taken: the other frames are placed from the own-ROI frames within roi.BORROW_REACH, or fall back to the subject mask
         rois = [own.get(i) for i in range(n)]
-        cen = [
-            None
-            if res[i]['box'] is None
-            else ((res[i]['box'][0] + res[i]['box'][2]) / 2, (res[i]['box'][1] + res[i]['box'][3]) / 2)
-            for i in range(n)
-        ]
         wh = [tuple(sj[i]['wh']) if sj[i].get('wh') else None for i in range(n)]
         for i in range(n):  # a frame without a mask has no size: the nearest subject frame's
             if wh[i] is None and sub:
                 wh[i] = tuple(sj[min(sub, key=lambda k: abs(k - i))]['wh'])
-        moved, src = roi.borrow(rois, cen, wh)
-        todo = {
-            i: ex.submit(one, i, r, 'moved from ' + names[int(src[i].split()[-1])])
-            for i, r in enumerate(moved)
-            if r is not None and i not in own
-        }
+        subj = [cands(i)['subject'] if i in sub and i not in own else None for i in range(n)]
+        moved, src = roi.borrow(rois, wh, subj)
+
+        def how(i):  # the frame's roi_src wording
+            h, a, b = src[i]
+            if h == 'between':
+                return 'between %s and %s' % (names[a], names[b])
+            return {'hold': 'held from ', 'fallback': 'fallback subject'}[h] + (names[a] if h == 'hold' else '')
+
+        todo = {i: ex.submit(one, i, r, how(i)) for i, r in enumerate(moved) if r is not None and i not in own}
         fus.update({i: f.result() for i, f in todo.items()})
         out.update(kind=kind, frames=fus)
         return out
