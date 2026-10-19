@@ -490,7 +490,6 @@
       }
     }
 
-    /* the one activity area: a spinner and one short text line for whatever is running (act.set / act.clear); the other jobs are in its tip */
     #fw-badge {
       flex: none;
       margin-left: 6px;
@@ -509,65 +508,10 @@
       display: none;
     }
 
-    #act {
+    /* the top bar's free space: pushes Levels ... Help to the right (its jobs list in #ldind's tip) */
+    #tgrow {
       flex: 1 1 0;
       min-width: 0;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-left: 6px;
-      overflow: hidden;
-      color: var(--dim);
-      font-size: 12px;
-    }
-
-    #act .at {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    #act.busy .at {
-      color: var(--text);
-    }
-
-    #act.err .at {
-      color: var(--bad, #e5534b);
-    }
-
-    #act .ab {
-      display: none;
-      flex: none;
-      width: 90px;
-      height: 6px;
-      background: var(--panel2);
-      border-radius: 3px;
-      overflow: hidden;
-    }
-
-    #act.det .ab {
-      display: block;
-    }
-
-    #act .ab>div {
-      height: 100%;
-      width: 0;
-      background: var(--sel);
-      transition: width .3s;
-    }
-
-    #act .an {
-      display: none;
-      flex: none;
-      padding: 0 5px;
-      border-radius: 8px;
-      background: var(--panel2);
-      font-size: 11px;
-    }
-
-    #act.more .an {
-      display: block;
     }
 
     /* the loading indicator next to the Help button (ldTick): green with a check when nothing is loading, yellow with a spinner
@@ -607,6 +551,25 @@
       background: #e0b020;
     }
 
+    #ldind.err {
+      background: #c0392b;
+    }
+
+    #ldind.err svg {
+      display: none;
+    }
+
+    #ldind.err::after {
+      content: '!';
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    #ldind.busy::after {
+      content: none;
+    }
+
     #ldind.busy svg {
       display: none;
     }
@@ -622,8 +585,8 @@
       }
     }
 
-    /* in-place waiting marks, from the same jobs as the activity area (act.draw -> spinUpdate): a spinner over the image while
-       the shown frame waits for something, a spinner and a progress line on the burst strip, a small spinner in a panel
+    /* in-place waiting marks, from the same jobs as the loading light (act.draw -> spinUpdate): a spinner over the image while
+       the shown frame waits for something, a small spinner in a panel
        whose reading is computing. All are absolute or inline-sized, so none moves the layout; none takes the pointer. */
     .ispin {
       display: inline-block;
@@ -660,8 +623,7 @@
       opacity: .92;
     }
 
-    #vspin .ispin,
-    #sspin .ispin {
+    #vspin .ispin {
       border-color: var(--dim);
       border-top-color: var(--sel);
     }
@@ -671,73 +633,13 @@
       height: 16px;
     }
 
-    #sspin {
-      position: absolute;
-      left: 10px;
-      top: 8px;
-      width: 26px;
-      height: 26px;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      background: var(--panel);
-      border: 1px solid var(--edge);
-      pointer-events: none;
-      z-index: 5;
-    }
-
-    #sspin.on {
-      display: flex;
-    }
-
-    #sbar {
-      position: absolute;
-      left: 0;
-      top: 0;
-      height: 3px;
-      width: 0;
-      background: var(--sel);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 5;
-      transition: width .3s, opacity .15s;
-    }
-
-    #sbar.on {
-      opacity: 1;
-    }
-
-    #sbar.ind {
-      width: 30%;
-      animation: sbarind 1.4s ease-in-out infinite alternate;
-    }
-
-    @keyframes sbarind {
-      from {
-        left: 0;
-      }
-
-      to {
-        left: 70%;
-      }
-    }
-
     @media (prefers-reduced-motion: reduce) {
 
       .ispin,
-      #vspin .ispin,
-      #sspin .ispin {
+      #vspin .ispin {
         animation: none;
         border-top-color: var(--dim);
         border-left-color: var(--sel);
-      }
-
-      #sbar.ind {
-        animation: none;
-        left: 0;
-        width: 100%;
-        opacity: .5;
       }
 
       #vspin {
@@ -756,7 +658,7 @@
       display: none !important;
     }
 
-    /* the image view's top bar: back, the file and its place in the burst, the activity area, a few icon-sized toggles */
+    /* the image view's top bar: back, the file and its place in the burst, a few icon-sized toggles */
     #vtitle {
       display: inline-flex;
       align-items: baseline;
@@ -826,10 +728,6 @@
       color: var(--trk, #ff7ab8);
     }
 
-    html.inview #act {
-      justify-content: center;
-    }
-
     @media (max-width: 1250px) {
 
       #vchips .vc.pill {
@@ -850,12 +748,6 @@
 
       #toolbar {
         gap: 4px;
-      }
-    }
-
-    @media (max-width: 1000px) {
-      #act .ab {
-        width: 50px;
       }
     }
 
@@ -2031,7 +1923,7 @@
     .si .rc {
       position: absolute;
       right: 3px;
-      top: 3px;
+      top: 23px;
       font-size: 9px;
       font-style: normal;
     }
@@ -2068,8 +1960,8 @@
       text-shadow: 0 0 2px #000, 0 0 2px #000;
     }
 
-    /* one row under the thumbnail, outside the image: a 17 px circle (the frame's rating, see sbBars) and, with the Blur Meter on,
-       the 7 px motion-blur bar to its right (its own colours, grey hatching = unrated or too few tiles). The number is in the
+    /* one row under the thumbnail, outside the image: a 17 px circle (the frame's rating, see sbBars; the film strip draws it on the
+       thumbnail's upper right instead) and, with the Blur Meter on, the 7 px motion-blur bar to its right (its own colours, grey hatching = unrated or too few tiles). The number is in the
        tooltip. */
     .sb {
       width: 100%;
@@ -2090,7 +1982,8 @@
       margin-top: 3px;
     }
 
-    .sb .dot {
+    .sb .dot,
+    .si .so .dot {
       flex: none;
       box-sizing: border-box;
       width: 17px;
@@ -2101,18 +1994,31 @@
       justify-content: center;
     }
 
-    .sb .dot svg {
+    /* on the film strip the circle overlays the thumbnail: a dark ring and halo keep it readable on light and dark pictures; it
+       takes the pointer back (the layer .so has none) for its tooltip */
+    .si .so .dot {
+      position: absolute;
+      right: 3px;
+      top: 3px;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), 0 0 4px 1px rgba(0, 0, 0, .5);
+      pointer-events: auto;
+    }
+
+    .sb .dot svg,
+    .si .so .dot svg {
       width: 11px;
       height: 11px;
       display: block;
     }
 
-    .sb .dot.pat svg {
+    .sb .dot.pat svg,
+    .si .so .dot.pat svg {
       filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
     }
 
     /* the other target's reading, shown because the rating target has none */
-    .sb .dot.oth {
+    .sb .dot.oth,
+    .si .so .dot.oth {
       opacity: .5;
       filter: saturate(.35);
       outline: 1px dashed currentColor;
@@ -4837,7 +4743,7 @@
     }
 
     /* full screen (F, the Full button): the top bar floats over the image, every bar fades after about 2 s without
-       a mouse move or key and comes back on the next one; the top bar stays while the activity area is busy */
+       a mouse move or key and comes back on the next one; the top bar stays while the loading light is busy */
     html.full #viewer {
       inset: 0;
     }
@@ -4885,7 +4791,7 @@
       transition: opacity .35s;
     }
 
-    html.full.idle #toolbar:not(:hover):not(:has(#act.busy)),
+    html.full.idle #toolbar:not(:hover):not(:has(#ldind.busy)),
     html.full.idle #afpanel,
     html.full.idle #strip,
     html.full.idle #ticks,
@@ -5263,6 +5169,18 @@
       color: #cfe0ff;
     }
 
+    /* Light: the selected card's fill is the strong blue, so the caption goes white (the title and the values) and a pale blue (the
+       dim words); the dark ink of the theme read only about 3:1 on it */
+    html[data-theme="light"] .sk.sel .ttl,
+    html[data-theme="light"] .sk.sel .kv>span:nth-child(even) {
+      color: #fff;
+    }
+
+    html[data-theme="light"] .sk.sel .ttl span,
+    html[data-theme="light"] .sk.sel .kv>span:nth-child(odd) {
+      color: #e6efff;
+    }
+
     .sk .kv {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -5311,11 +5229,18 @@
     }
 
     .cell .mk,
-    #strip .mk,
     .sk .im .mk {
       position: absolute;
       top: 2px;
       right: 2px;
+    }
+
+    /* the film strip's upper-right corner, right to left: the rating circle (.dot), the pick or reject badge to its left, the
+       user's rating chips under it */
+    #strip .mk {
+      position: absolute;
+      top: 3px;
+      right: 23px;
     }
 
     .cell.rjd .im img,
@@ -5829,9 +5754,7 @@
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
         weights</button>
-      <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="at"></span><span class="ab">
-          <div></div>
-        </span><span class="an"></span></div>
+      <div id="tgrow" aria-hidden="true"></div>
       <button id="t-scores" aria-pressed="false" title="Show / hide the focus levels (h). Hide them to rate blind."><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-levels" />
@@ -6011,8 +5934,6 @@
     <div id="afpanel"></div>
     <div id="strip">
       <div id="strack"></div>
-      <div id="sbar" aria-hidden="true"></div>
-      <div id="sspin" aria-hidden="true"><span class="ispin"></span></div>
     </div>
     <div id="ticks"></div>
     <div id="dock"></div>
@@ -6360,7 +6281,7 @@
       }
     }
     // The loading indicator by the Help button: one tracker of work in flight. Page fetches in flight (this wrapper; the log
-    // flush and the status and delta polls, which answer at once, are not counted) and the jobs of the activity area (act: the
+    // flush and the status and delta polls, which answer at once, are not counted) and the jobs of the page (act: the
     // folder pass, registration, tracking, AutoSubject, stored selections, re-scoring, the view's own waits). Yellow with a
     // spinner once any of them has run LD_MS, green with a check at once when none is left; the tip lists them.
     const LD = { fl: new Map(), n: 0, tip: null };
@@ -7055,11 +6976,12 @@
     // a background re-analysis of cached frames of a removed box backend or an older library model (st.box)
     const reboxing = st => !!(st.box && st.box.state === 'running');
     // holdPoll: after a setting that re-scores the folder, keep polling until the new rev arrives
-    // ---------- the activity area (toolbar): one spinner, one short line, the other jobs in its tip ----------
+    // ---------- the jobs of the page: one list, shown only in the loading light's tip (#ldind, see ldTick) ----------
     // act.set(id, label, frac|null, prio) starts or updates a job (frac 0..1 is a determinate one), act.clear(id) ends it.
-    // The shown job is the one with the lowest prio (foreground first), then the oldest.
+    // The tip lists the jobs with the lowest prio first (foreground first), then the oldest. act.idle holds the last message
+    // (a result, or the failure of the analysis) and the standing notes; the tip shows them under the jobs.
     const act = {
-      jobs: new Map(), seq: 0, idle: { text: '', err: false, tip: '' }, lastTip: null,
+      jobs: new Map(), seq: 0, idle: { text: '', err: false, tip: '' },
       set(id, label, frac = null, prio = 5) {
         let j = this.jobs.get(id), ch = !j || j.label !== label || j.frac !== frac;
         if (!j) { j = { id, t0: performance.now(), n: ++this.seq }; this.jobs.set(id, j); }
@@ -7067,65 +6989,46 @@
         if (ch) this.draw();
       },
       clear(id) { if (this.jobs.delete(id)) this.draw(); },
+      // a job's line: its label, then its share when the label has no n/m count of its own, else the seconds it has run
+      txt(j, now) {
+        const sec = Math.floor((now - j.t0) / 1000), cnt = /\d+\s*(\/|of)\s*\d+/.test(j.label);
+        return j.label + (j.frac != null ? (cnt ? '' : ' · ' + Math.round(100 * Math.max(0, Math.min(1, j.frac))) + ' %') : sec >= 1 ? ' · ' + sec + ' s' : '');
+      },
       draw() {
-        const el = document.getElementById('act'); if (!el) return;
-        const js = [...this.jobs.values()].sort((a, b) => a.prio - b.prio || a.n - b.n), now = performance.now();
-        const txt = j => {
-          const sec = Math.floor((now - j.t0) / 1000);
-          return j.label + (j.frac != null ? ' · ' + Math.round(100 * j.frac) + ' %' : sec >= 1 ? ' · ' + sec + ' s' : '');
-        };
-        const top = js[0];
-        el.classList.toggle('busy', !!top);
-        el.classList.toggle('det', !!top && top.frac != null);
-        el.classList.toggle('more', js.length > 1);
-        el.classList.toggle('err', !top && this.idle.err);
-        const at = el.querySelector('.at'), t = top ? txt(top) : this.idle.text;
-        if (at.textContent !== t) at.textContent = t;
-        if (top && top.frac != null) el.querySelector('.ab > div').style.width = (100 * Math.max(0, Math.min(1, top.frac))) + '%';
-        const an = el.querySelector('.an'), n = js.length > 1 ? '+' + (js.length - 1) : '';
-        if (an.textContent !== n) an.textContent = n;
-        const tip = js.length ? js.map(txt).join('\n') + (this.idle.tip ? '\n\n' + this.idle.tip : '') : (this.idle.tip || 'Nothing is running.');
-        el.dataset.tip = tip;
-        if (tip !== this.lastTip) { this.lastTip = tip; if (TIP.tgt === el) tipShow(el); }
-        spinUpdate(js, now);
+        spinUpdate([...this.jobs.values()], performance.now());
         ldTick();
       },
     };
     // the indicator: busy when any tracked job (act jobs, fetches in flight) is older than LD_MS; its tip lists them all
+    // (act jobs with their count or share, the fetches counted by name) and, under them, the idle message and notes
     function ldTick() {
       const el = document.getElementById('ldind'); if (!el) return;
-      const now = performance.now(), js = [...act.jobs.values(), ...LD.fl.values()], on = js.some(j => now - j.t0 >= LD_MS);
+      const now = performance.now(), aj = [...act.jobs.values()].sort((a, b) => a.prio - b.prio || a.n - b.n), js = [...aj, ...LD.fl.values()], on = js.some(j => now - j.t0 >= LD_MS);
       el.classList.toggle('busy', on);
+      el.classList.toggle('err', !on && !!act.idle.err);
       const cnt = new Map();
-      if (on) for (const j of js) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
-      const tip = on ? 'Loading:\n' + [...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : '')).join('\n') : 'Nothing is loading.';
+      if (on) for (const j of LD.fl.values()) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
+      const lines = on ? [...aj.map(j => '· ' + act.txt(j, now)), ...[...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : ''))] : [];
+      const note = [act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
+      const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '');
       if (tip === LD.tip) return;
-      LD.tip = tip; el.dataset.tip = tip; el.setAttribute('aria-label', on ? 'Loading' : 'Nothing is loading');
+      LD.tip = tip; el.dataset.tip = tip; el.setAttribute('aria-label', on ? 'Loading' : act.idle.err ? 'Error' : 'Nothing is loading');
       if (TIP.tgt === el) tipShow(el);
     }
     setInterval(ldTick, 100);
     // The in-place marks follow the same jobs. The image spinner waits for a job that has run SPIN_MS (a fast frame switch
-    // never flashes it; the 'view' job is itself set only after that delay); the strip mark and its progress line show for the
-    // burst-wide jobs; both only in the image view.
+    // never flashes it; the 'view' job is itself set only after that delay); only in the image view.
+    // The burst-wide jobs have no mark of their own: they are in the loading light's tip.
     const SPIN_MS = 150;
     const SPIN_VIEW = new Set(['view', 'cmp', 'tk-cand', 'tk-seed', 'tk-track', 'fmap', 'subject', 'libview', 'lvmaps', 'bscale']);   // the waits of the shown frame
-    const SPIN_STRIP = new Set(['autoseed', 'tk-track', 'tk-seed', 'rgd', 'regfollow', 'motion', 'motion-anchor', 'pass1', 'rebox']);   // the burst-wide waits
     let spinT = 0;
     function spinUpdate(js, now) {
       const inView = typeof S !== 'undefined' && S.mode === 'view';
       const old = j => j.id === 'view' || now - j.t0 >= SPIN_MS;
       const v = inView && js.some(j => SPIN_VIEW.has(j.id) && old(j));
-      const sj = inView ? js.filter(j => SPIN_STRIP.has(j.id)) : [], st = sj.some(old);
-      const q = (id, on) => { const e = document.getElementById(id); if (e) e.classList.toggle('on', on); return e; };
-      q('vspin', v); q('sspin', st);
-      const bar = q('sbar', st);
-      if (bar) {
-        const d = sj.find(j => j.frac != null);
-        bar.classList.toggle('ind', st && !d);
-        bar.style.width = st && d ? (100 * Math.max(0, Math.min(1, d.frac))) + '%' : '';
-      }
+      const e = document.getElementById('vspin'); if (e) e.classList.toggle('on', v);
       // a job younger than SPIN_MS: draw again when it comes of age
-      const young = js.filter(j => (SPIN_VIEW.has(j.id) || SPIN_STRIP.has(j.id)) && !old(j));
+      const young = js.filter(j => SPIN_VIEW.has(j.id) && !old(j));
       clearTimeout(spinT);
       if (inView && young.length) spinT = setTimeout(() => act.draw(), SPIN_MS - Math.min(...young.map(j => now - j.t0)) + 5);
     }
@@ -7183,7 +7086,7 @@
         if (S.dir === d && (busy(st) || (st.bmeter && st.bmeter.fill > 0))) pollDir(d); else if (S.dir === d) asKick();
       }, 700);
     }
-    // pass 1 and the box re-run go straight into the activity area (act)
+    // pass 1 and the box re-run go straight into the job list (act)
     function progress(st) {
       if (st.state === 'running') act.set('pass1', st.phase || `analysing ${st.done}/${st.total}`, st.done / Math.max(1, st.total), 2);
       else act.clear('pass1');
@@ -9309,7 +9212,7 @@
     // (size, rotation, boxes) is there, the target view is computed (a zoomed view waits briefly for the subject the
     // follow target needs), and the bitmap the view needs is decoded (the full size one when the view magnifies the
     // 1620 px preview). Until then the old frame and zoom stay on screen, every overlay is drawn for that old frame
-    // (shownFrame), and the activity area says what is awaited. Every change restarts present() with a new token, so
+    // (shownFrame), and the loading light's tip says what is awaited. Every change restarts present() with a new token, so
     // only the latest request commits. All geometry is in display-space image pixels (img_w x img_h rotated by rot()),
     // not in bitmap pixels, so the preview and the full image of a frame draw at the same place: when the full size
     // arrives after a preview commit, only the sharpness changes.
@@ -9551,7 +9454,7 @@
       const chip = (cls, h, tip) => `<span class="vc ${cls}"${tip ? ` title="${esc(tip)}"` : ''}>${h}</span>`;
       const prvw = V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full;
       const cps = copiedTo(fr.file);
-      const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the activity area, not here
+      const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the loading light's tip, not here
       box.innerHTML = [
         chip('z', `${zoomName(V.view) === '100%' ? '100%' : zoomName(V.view) ? zoomName(V.view) + ' ' + pc + '%' : pc + '%'}${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. Z cycles fit, target fit and 100 %; the wheel and X zoom.'),
         ...tkChips(fr), note(fmHud(fr)),
@@ -9979,14 +9882,19 @@
       const why = src === 'sub' ? noSjWhy(f) : f.zone_why || f.af_note || f.mg_why || 'no AF box to rate';
       return { k: 'none', lvl: null, sym: 'rs-none', tip: `${MODE_NAME[src]} · no target: ${cut(why)}` };
     }
-    function sbBars(f, strip) {
-      const d = dotOf(f), bm = scoresOn() && bmOn() ? blurAct(f) : null;
+    // dotHTML: the rating circle of a frame (see dotOf); in the film strip (strip true) it sits on the thumbnail, in its own colours
+    function dotHTML(f, strip) {
+      const d = dotOf(f);
       const grey = d.k === 'blind' || d.k === 'pend' || d.k === 'none';
       let st = '';
       if (grey) st = `background:${strip ? VCOL_D.nodata : VCOL.nodata};color:${strip ? '#e6e8ec' : '#fff'}`;
-      else if (d.lvl === 'unsure') st = `background:transparent;border:2px dashed ${(strip ? VCOL_D : VCOL).unsure};color:${strip ? '#e6e8ec' : 'var(--text)'}`;
+      else if (d.lvl === 'unsure') st = `background:${strip ? 'rgba(20,22,26,.6)' : 'transparent'};border:2px dashed ${(strip ? VCOL_D : VCOL).unsure};color:${strip ? '#e6e8ec' : 'var(--text)'}`;
       else st = `${lvFill(d.lvl, strip)};color:${strip ? '#111' : VINK}`;
-      const dot = `<div class="dot ${d.k}${!grey && (d.lvl === 'noedge' || d.lvl === 'overnoise') ? ' pat' : ''}" style="${st}" title="${esc(d.tip)}"><svg aria-hidden="true"><use href="#${d.sym}"/></svg></div>`;
+      return `<div class="dot ${d.k}${!grey && (d.lvl === 'noedge' || d.lvl === 'overnoise') ? ' pat' : ''}" style="${st}" title="${esc(d.tip)}"><svg aria-hidden="true"><use href="#${d.sym}"/></svg></div>`;
+    }
+    // sbBars: the row under a thumbnail: the rating circle (grid cards only; the strip draws it on the thumbnail) and the blur bar
+    function sbBars(f, strip) {
+      const bm = scoresOn() && bmOn() ? blurAct(f) : null, dot = strip ? '' : dotHTML(f, false);
       const bl = scoresOn() && bmOn() ? `<div class="bt" title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}</div>` : '';
       return `<div class="sb">${dot}${bl}</div>`;
     }
@@ -9994,7 +9902,7 @@
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
       const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] step it; Alt+click or middle click on another thumbnail sets it)">B</i>' : '';
-      const so = ab + (st ? `<i class="st">${st}</i>` : '') + mkHTML(f) +
+      const so = ab + (st ? `<i class="st">${st}</i>` : '') + dotHTML(f, true) + mkHTML(f) +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
@@ -10294,7 +10202,7 @@
     }
     // ---------- Copy picks (Shift+P): every picked frame of the folder, in one background batch ----------
     // The copy dialog above chooses the folder; then POST /api/cull/batch {files, dest} -> {id, n} starts the batch on the
-    // server and GET /api/cull/batch/status?id= is read every 500 ms: the progress shows in the activity area only, the
+    // server and GET /api/cull/batch/status?id= is read every 500 ms: the progress shows in the loading light's tip only, the
     // result is one summary line. Esc (or the dock's Cancel copy button) posts /api/cull/batch/cancel {id}. Frames that are
     // already in the folder are skipped. The raws are only read.
     const CB_POLL_MS = 500;   // the batch status is read this often
@@ -10521,7 +10429,7 @@
     // under the toolbars or the info bars; it moves out of the way of the zoom navigator. A dotted empty bar is a frame the
     // registration pass has not reached yet. The levels switch (h) hides the bars. P(sharp), the level, the crop shift against the
     // reference, the anchor and why a frame did not register are the hover text of a bar. A crop that is still loading says
-    // so in the activity area.
+    // so in the loading light's tip.
     function rgPaint(fr, on) {
       const box = $('#rgov'), e = on && fr ? ftEff(fr) : null;
       const show = !!e && e.t === 'reg' && !!V.view && !V.view.fit;
@@ -12151,7 +12059,7 @@
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
       await fwLoad();
     }
-    function fwSettle(st) {   // pollDir: the re-scoring after a change shows in the activity area until the frames moved
+    function fwSettle(st) {   // pollDir: the re-scoring after a change shows in the loading light's tip until the frames moved
       if (FW.rev0 === null) return;
       if (S.rev !== FW.rev0 || Date.now() - FW.t0 > 10000) { FW.rev0 = null; act.clear('fw'); if (FW.open) fwLoad(); }
     }
@@ -13343,7 +13251,7 @@
     // green, held cyan, lost grey dashed, reacq orange) with a short trail of its centres over the last frames; the
     // pan of the step is an arrow with px per frame. Shift+N adds the residual map of the frame as an inset. View
     // only: it changes no level, no rating and no tracker. The burst is requested once; the server answers state run
-    // with done / total until its window is ready (shown in the activity area), and the page keeps the last few windows.
+    // with done / total until its window is ready (shown in the loading light's tip), and the page keeps the last few windows.
     // User Anchors: Ctrl+click or Ctrl+drag on a frame posts a box or point to /api/motion/anchor (the server snaps a click
     // to a blob or subject box); the window is then asked again and the target follows the anchors both ways. u / Shift+U clear.
     const MV = { on: false, map: store.get('mvmap', false), res: [], key: '', run: 0, err: '', timer: 0, drag: null };
@@ -13842,9 +13750,9 @@
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     // Settings, Caches (GET /api/caches, POST /api/caches/reset): what the server keeps, where and how big, one reset per
-    // section; the progress and the result show in the activity area
+    // section; the progress and the result show in the loading light's tip
     // Options > Debug package: GET /api/debug/package builds the zip of the frame on screen (same key as the Library rows);
-    // the browser saves it. Progress, result and errors show in the activity area only.
+    // the browser saves it. Progress, result and errors show in the loading light's tip only.
     const DP = { busy: false };
     function dpNote(msg, bad) {
       act.idle = { text: msg, err: !!bad, tip: '' }; act.draw();
@@ -14754,7 +14662,7 @@
       h.classList.remove('idle'); clearTimeout(FSC.tm);
       if (!h.classList.contains('full')) return;
       FSC.tm = setTimeout(function again() {
-        // the menu stays while it is open; a busy activity area is kept by the CSS
+        // the menu stays while it is open; a busy loading light is kept by the CSS
         if ($('#tmore').classList.contains('open')) FSC.tm = setTimeout(again, 500);
         else document.documentElement.classList.add('idle');
       }, FULL_IDLE_MS);
