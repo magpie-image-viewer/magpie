@@ -1644,13 +1644,52 @@ tag, thin lens, c0 = the owner's favoured window frame); content words **agent**
 - Card sweeps (agent target): merged14 u_hat Spearman with geometric u 0.93 below ISO 1600; best-frame e model minus
   geometry median +0.09 log2.
 
+## 5ap. Cross-spectrum cutoff as a single-shot absolute reading (eagle 2026-10-20; `notes/eagle/2026-10-20-spectral-cutoff-research.md`, protos `2026-10-20-cutoff-*.py`)
+
+U = 26 fit stacks, u_geo **human-derived** (633 frames, ISO 2000-51200); S = 36 card sweeps, u_geo **agent-derived** (1076
+frames, 19 sweeps at ISO <= 1600, all C-RAW); owner pick rows **human**; semi-synthetic = known added blur, no labels.
+- Estimator facts: on the half plane (fx > 0, axis lines out) z = sum Re X / sqrt(sum Im X^2) needs no noise model
+  (Var Re = E Im^2 for a fixed scene; null z sd 1.075, checked). The m14 code summed both Hermitian halves: its z was
+  sqrt(2) high.
+- **Killed as u_abs.** Near focus (u <= 3), LOSO-calibrated cut_run residual sd = sd(u) (U 0.73 vs 0.71, S 0.77-0.79 vs
+  0.78-0.82); cross-stack pairs 47.5 % (U, 3328 pairs), 52-59 % (S); fit and curvature variants the same or worse. All
+  frames: U cross-stack 77.1 [63.5, 88.1] vs u_abs 85.8 (5ak); best-frame Spearman +0.23 (u_hat +0.31). After a global
+  calibration no near-focus frame lands sharp or likely.
+- Relative use holds: within-stack Spearman +0.92 (U, 26 of 26 > 0.5), near focus +0.90 (9 stacks); agreement with the
+  owner's decided picks 69-82 % at du < 0.5, 95-100 % at du >= 1.
+- Why: (1) at ISO <= 400 the cutoff sits at the green Nyquist 0.25 cycles per px for any added disc below about 3.5 px
+  (semi-synthetic 0 vs 2.5 px order 51-56 %); (2) real defocus has no disc zero. Within a sweep the MTF^2 ratio
+  S_D / S_0 keeps a flat 1-3 % pedestal to Nyquist at D 16-36 px, 2-3x higher on the c > c0 side. Its main lobe fits a
+  disc of about half the agent D. The cause (spherical aberration or other depths in the crop) is not separated.
+- Content (semi-synthetic, 17 in-focus sources, ~7 scenes): cut_run is content-robust from 2.5 vs 5 px up at ISO <= 1600
+  (92-100 % across content), not at ISO >= 12800 (68-75 %). With an exact disc the alpha-free spectral fit is
+  content-robust (across-source sd 0.05-0.14 log2 at d >= 3.5; 0 vs 2.5 px 80-91 %). On real stacks it fails (within
+  +0.55), because the disc is the wrong PSF. Scene exponent at focus: alpha 1.0-4.0 (10-90 % 1.8-3.25, 32 frames). The
+  sharp / likely split needs about 0.3 (derived).
+- Uncertainty: the parametric bootstrap SE of x_cut matches the two-seed repeatability at ISO >= 6400 (0.05-0.09 log2)
+  and under-reads at low ISO. The tile jackknife SE does not predict the absolute error (Spearman -0.29..+0.11; median SE
+  0.04-0.12 vs median abs error 0.5-2.0 log2). Owner ties follow |du|, not the cutoff (1314 rows).
+- ROI: the relative order holds to 160 sensor px at ISO <= 6400; at 12800-25600 a 160 px window loses 6-20 points and the
+  repeatability sd doubles (0.07 -> 0.15). Absolute thresholds must be set per window size.
+- Motion: sector-cutoff anisotropy, line vs disc AUC 0.58-0.62 (ISO 100, L 5-12 px), 0.64-0.79 (ISO 1600). The real
+  static near-focus content anisotropy p90 is 0.41 / 0.58 / 1.10 (ISO <= 1600 / 2000-12800 / >= 25600), as large as the
+  motion signal. Direction found in 49-68 % (chance 25 %). It does not separate motion from defocus on one frame.
+- C-RAW: noise-only spectrum ratio rho (measured Var Im over the noise-line expectation) at 0.15-0.25 cycles per px is
+  0.96-1.05 for C-RAW and lossless alike (>= 25600: 0.98 / 0.96 vs 0.96 / 0.94). No dead-zone suppression is visible.
+  This also checks the Frame Noise line. No paired lossless / C-RAW scene exists on the card.
+- Candidate, low priority: Not-Sharp Cap *(proposed)*: ISO <= 12800 and f_cut < 0.10 means at most soft. It fires on 2 of
+  60 geometric sharp or likely frames (agent labels) and 601 of 1152 very soft frames. At 0.15 it fires on 7 of 60 (4
+  human-derived, low-contrast H crops). Not valid at ISO >= 25600. Validation plan in the note, section 9.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
   through-focus stacks at ISO < 1600 and outdoor scenes, and a subject-ROI pair set (eye / head) to calibrate the ROI offset.
   The card has them (5an): 27 sweeps at ISO <= 1600 in ~7 scenes, rated only as 12-frame gap windows; full-sweep pairs needed.
-  Candidate reading: the G1 x G2 cross-spectrum cutoff frequency (5ao), monotone on 26 of 26 stacks; its across-stack
-  placement of the best frame is untested.
+  The G1 x G2 cross-spectrum cutoff (5ao) was tested and killed for this (5ap): relative only, chance across stacks near
+  focus. Next candidate: a per-lens defocus PSF family (main lobe plus the measured pedestal, both sides of focus) with a
+  scene-spectrum prior, on stacks from a second lens. Open: is the pedestal lens aberration or depth structure? Is the
+  agent sweep D about 2x high near focus?
 - merged14 (5ao): does the AF-box very-soft excess (11 of 129 human-sharp N frames) come from subject motion inside the box?
   Does V, once larger, confirm z2 or the spread factor? Do GD/BO lose on moving field bursts (V says maybe)?
 
