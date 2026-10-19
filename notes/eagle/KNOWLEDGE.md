@@ -1712,6 +1712,20 @@ shifts, gains, tags **agent-derived**, label-free. Frozen merged14 (shipped weig
 - The runtime never reads DistortionCorrectionSetting; AF boxes are scaled maker-note areas in JPEG px. AF coordinates are
   presumably uncorrected sensor coordinates (inferred), so with correction On the JPEG box is the misplaced one.
 
+## 5ar. Exposure Tone acceptance test: killed (eagle 2026-10-20; `notes/eagle/2026-10-20-exposure-tone-acceptance.md`, protos `2026-10-20-et-*.py`)
+
+Picks **human**; R pair-fit u and u_geo **human-derived**; sweep u **agent-derived**. merged14 harness (T8+td, sqrt weights),
+held out by scene with stage A and B refit; V scored with the all-rows fit; burst bootstrap.
+- Harness reproduces merged14: JPEG box minus shrink below ISO 1600 +2.3 [-0.5, +5.0], V +12.2, sweeps 0.933.
+- Exposure Tone (5aq) below 1600, J5 z-map: minus JPEG -1.1 [-3.7, +1.2] (rule 1 pass); minus shrink +1.1 [-0.8, +2.9]
+  (rule 2 FAIL, bar +1.5); V below 1600 minus JPEG -6.1 [-16.7, +2.4] (rule 3 FAIL, bar -3); sweeps +0.004 (pass).
+  V below 1600 (49 pairs): shrink 61.2, Exposure Tone 67.3, JPEG 73.5. The frozen-model +3.7 (5aq) shrank to +1.1 once refit.
+- Post-hoc MAIN z-map arm: +1.9 vs shrink, -0.4 vs JPEG, V -4.1: still fails rule 3; not adoptable (chosen after the fact).
+- At every ISO: ISO 3201-6399 -4.2 [-7.0, -1.1], other bands flat: do not extend above 1600.
+- Measurement trap: since merged14, track.measure returns the JPEG's es_n50 below ISO 1600; a RAW-only arm built from its
+  output carries a JPEG input.
+- Decision: keep the JPEG box below 1600; add the fallback to the RAW Box when DistortionCorrectionSetting is On.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
