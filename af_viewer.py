@@ -4108,15 +4108,15 @@ def zone_merged(d, ov):
 
 
 def zone_head(fusion, zoned):
-    """the Library View header's note on the zone burst (' · burst of N zone frames, K without the subject left out'), or ''. fusion:
+    """the Library View header's note on the zone burst (' · burst of N frames, K without the subject left out'), or ''. fusion:
     the frame's fusion dict (zone_merged adds fa_sm_burst); zoned: the rows read the zone burst's score"""
     zb = (fusion or {}).get('fa_sm_burst') if zoned else None
     if not zb:
         return ''
     head = (
-        f", burst of {zb['n']} zone frames"
+        f", burst of {zb['n']} frames"
         if zb.get('reg', zb['n']) >= regdetail.MIN_REG
-        else f", {zb.get('reg', 0)} of {zb['n']} zone frames registered: scored without the burst terms"
+        else f", {zb.get('reg', 0)} of {zb['n']} frames registered: scored without the burst terms"
     )
     return head + (f", {zb['left_out']} without the subject left out" if zb.get('left_out') else '')
 
@@ -4184,7 +4184,7 @@ def libview_basis(p, target):
             basis='subject_score',
             box=rnd(sj.get('sbox') or sel[5]),
             fusion=fu,
-            why=(fu.get('fa_sm_mg_why') or 'the subject zone has no Fusion inputs') + ' · Subject Score stands',
+            why=(fu.get('fa_sm_mg_why') or 'the subject mask has no Fusion inputs') + ' · Subject Score stands',
         )
     elif sj.get('box_row') or not fu:
         brow = sj.get('box_row') or {}
@@ -6417,7 +6417,7 @@ class H(BaseHTTPRequestHandler):
             out['merged'], out['merged_why'] = (
                 None,
                 (
-                    'the selected subject has its own Fusion Score on its zone (Subject Fusion)'
+                    'the selected subject has its own Fusion Score on its subject mask (Subject Fusion)'
                     if sj.get('how_p') == 'fusion'
                     else 'the selected subject has its own Subject Score'
                 ),
@@ -6853,7 +6853,7 @@ class H(BaseHTTPRequestHandler):
         if st.get('zdone', 0) < st.get(
             'zgen', 0
         ):  # the selections changed: the table is of the old zones until it is scored again
-            return self.json(dict(unavailable='the subject zones are being scored again', retry=True))
+            return self.json(dict(unavailable='the subject masks are being scored again', retry=True))
         geom = dict(img=None, crop=None, sensor=None)
         if p.lower().endswith('.cr3'):
             try:
@@ -6980,7 +6980,7 @@ class H(BaseHTTPRequestHandler):
             basis=basis,
             header=dict(
                 af='Subject: no reading on this frame' if target_of(q) == subject_target.KIND else 'AF box',
-                fusion='Subject zone (Subject Fusion)'
+                fusion='Subject mask (Subject Fusion)'
                 + zone_head((sel[8] or {}).get('fusion') if sel else None, zoned),
                 subject_score='Subject mask box (Subject Score)',
                 box='Tracked box (no subject mask)',

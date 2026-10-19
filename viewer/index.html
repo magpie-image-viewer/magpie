@@ -6510,8 +6510,7 @@
     }
     // the Subject ROI's name on a frame row: Subject mask (zone_src is the ROI kind the server chose for the burst)
     function roiName(fr) {
-      const r = rd(fr);
-      return { eye: 'Eye', head: 'Head', subject: 'Subject mask' }[r && r.zone_src] || 'Subject mask';
+      return 'Subject mask';   // old cached rows may carry zone_src eye or head: the ROI is the subject mask now
     }
     function kindLabel(fr) {
       const r = rd(fr);
@@ -8890,10 +8889,10 @@
           (si => si ? ['Camera shot', `<span title="${esc(shotTip(si))}">${esc(si.text)}</span>`] : null)(shotInfo(fr)),
           ['Length', `${fmt(b.dur_ms, 0, ' ms')} · ${fmt(b.fps, 1)} fps`],
           sc ? ['Sharp / likely / soft / very soft', `${b.level_sharp ?? 0} / ${b.level_likely ?? 0} / ${b.level_soft ?? 0} / ${b.level_verysoft ?? 0} of ${b.n - (b.lost || 0)} tracked`] : null,
-          ['Head/eye box share', fin(b.head_share) ? fmt(100 * b.head_share, 0, ' %') : '–'],
+          isSub(fr) ? null : ['Head/eye box share', fin(b.head_share) ? fmt(100 * b.head_share, 0, ' %') : '–'],
           ['Lost / frozen / jumps', `${b.lost} / ${b.frozen} / ${b.jumps}`],
           ['First lost', fin(b.first_lost_ms) ? fmt(b.first_lost_ms, 0, ' ms') : '–'],
-          ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
+          isSub(fr) ? null : ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
           sc && b.best ? ['Best frame', SVGI('ic-star') + ' ' + esc(b.best)] : null,
         ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc);
@@ -11067,7 +11066,7 @@
       const n = v => fmt(v, 3);
       const zs = fr && fr._sjn && fin(fr._sjn.fa_p) ? fr._sjn : null, zl = zs ? zs.level : null, zp = zs ? zs.fa_p : null;   // the Subject reading (fr.sj)
       const fusRows = [
-        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the zone` : 'reading not ready, zone'} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
+        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the subject mask` : 'reading not ready, subject mask'} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the subject mask` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
         sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · score ${n(av[8].sp)}`] : null,
       ];
       if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
@@ -12555,7 +12554,7 @@
       };
       const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
-      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion zone (or the Subject Score\'s mask box when the zone has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
+      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion mask ROI (or the Subject Score\'s mask box when the mask has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
       for (const r of terms) {
         const show = !blind && r.state !== 'off' && fin(r.contrib);
         const w = show ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
