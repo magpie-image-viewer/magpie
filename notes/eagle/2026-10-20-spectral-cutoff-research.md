@@ -134,7 +134,7 @@ crop, bins with S_0 z >= 20; D agent-derived):
   sweeps would be one lens (400 mm f/5.6 class) and one side-asymmetry: not a general model.
 - The fitted scene exponent at focus (fit_free alpha, 32 sweep frames with D < 1 px) spans 1.0-4.0 (10-90 % 1.8-3.25,
   median 2.75); fixing alpha at 2 (fit_a2) or a prior 2.2 +- 0.5 changed nothing that matters (U near focus 54-62 %).
-- The Gaussian curvature variant (log-domain, alpha + sigma^2) is anti-monotone over full sweeps (within -0.30 S, +0.18 U):
+- The Gaussian curvature variant (log-domain, alpha + sigma^2) is anti-monotone over full sweeps (within-stack median -0.48 S, +0.21 U; cross-stack U 47.6 %):
   the significant band shrinks with blur and alpha absorbs the curvature. Killed.
 
 ## 5. Question 3: noise, ISO 100 to 25600, and per-frame uncertainty

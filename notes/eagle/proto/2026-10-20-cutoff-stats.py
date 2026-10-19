@@ -58,6 +58,7 @@ READERS = {
     'fit_a2 (no slope norm.)': lambda r: x_fit(r, r['fit_a2']),
     'fit_prior (alpha 2.2+-0.5)': lambda r: x_fit(r, r['fit_prior']),
     'fit_free (slope norm.)': lambda r: x_fit(r, r['fit_free']),
+    'curvature (Gaussian fall-off)': lambda r: x_curv(r),
 }
 
 
