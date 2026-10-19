@@ -1815,6 +1815,31 @@ Picks, grades (854 set G, near-miss N) and stack level words (W) **human**; R pa
 - File names repeat across shoots: stack 9641-9670 (owner's words) is C's b118 window on the 10-16 card (ISO 2000, f/5.6);
   namesakes in cam0929-card1 (ISO 8000, f/14), park1 and validation park1-b160 are other shoots. Resolve by shoot, check EXIF.
 
+## 5ax. JPEG-box switch on sn_ref instead of EXIF ISO (eagle 2026-10-20; `notes/eagle/2026-10-20-noise-switch.md`, protos `2026-10-20-ns-*.py`)
+
+Picks **human**; R pair-fit u **human-derived**; sweep u **agent-derived**; sn_ref / EXIF / body numbers no label. Local roots.
+- Quantity: sn_ref (Ln's input; K sqrt(a m + b_G) / m at m = 8.26 % of white - black_G1): sensor state only, bit depth and
+  levels cancel, per-pixel (not per-area). Missing sn_ref = J5 anyway (merged.which), so the switch is moot there.
+- R5 Mark II, 12,012 frames (pair sets + park1 / park30sep af_field rb_sn_ref): medians ISO 1250 1.625 (max 1.685), 1600
+  1.853 (min 1.721); CV 1-2.4 % at ISO >= 1600, 3-7 % below (adjacent ISOs overlap there). Cut SN_JPEG_MAX = 1.70 (range
+  1.685-1.721) changes 1 frame (park30sep R52_1065, ISO 1000, own slope outlier a 3.80 -> 1.748); pair sets 0 frames. Per-
+  burst-median rule would move 67 frames, all in auto-ISO bursts straddling 1250/1600 (ISO rule mixes sources there today).
+- Equivalent cuts (per frame, fewest flips): ISO 800 1.189 (16 flips), 1250 1.482 (21), 1600 1.703 (1), 2000 1.952 (11),
+  3200 2.495 (0).
+- Held out (5ar harness, T8+td sqrt, LOSO refit, V all-rows fit, 2452 pairs, 131 bursts; reproduces 5ar exactly): sn<1.70 =
+  iso<1600 on every pair (0 bursts change side). Sweep vs iso<1600: 800-eq fit +0.1, V -5.6 [-12.0, +0.0]; 1250-eq fit +0.0,
+  V -1.4; 2000-eq identical; 3200-eq fit -0.1, fit ISO 1600-3200 -1.4 [-4.3, +0.8], V +1.4 (1 pair), sweeps +0.007. Same
+  pattern for ISO cuts. Keep 1600-eq; the data cannot separate 1600 / 2000 / 3200 better than about +-2 points.
+- Dark Strip variance / ISO^2 steps down at ISO 200, 400, 800, 1600, then flat (~55e-6 DN^2): ISO 1600 is the R5 Mark II's
+  ISO-invariance point (inferred). Read noise is 3-10 % of the variance at m_ref.
+- Bodies (single-file sn_ref via measure_file, 0.4-0.6 % from stored rb_sn_ref; crossing ISO extrapolated, inferred): R5 1080-
+  1355 (ISO 1250 near the cut), R1 2400-2800, R8 about 2350 (1 file), RP no noise line (slope fit fails at ISO 100). No R6-
+  family file local. 24 MP bodies cross about 0.8 stop above 45 MP ones (pixel area predicts 0.9).
+- Caveat: 5aq puts the low-ISO JPEG lead in the tone regime; if it follows exposure, not noise, ISO is the better key on
+  the low side. Single-body pairs cannot tell.
+- Constants: merged.SN_JPEG_MAX 1.70, ISO 1600 fallback when sn_ref missing, per frame in rawgate.merged_inputs, MODEL_V bump
+  (merged14n proposed), weights unchanged.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
