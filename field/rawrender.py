@@ -2,7 +2,7 @@
 """The RAW view of a CR3 frame (experimental): the whole JPEG area rendered from the sensor data instead of the
 embedded camera JPEG, for the viewer's full-image source switch (GET /api/full?r=raw|rawp|rawv|rawpv).
 
-full_jpeg(path, pruned, view_pass=False) -> JPEG bytes (quality JPEG_QUALITY): the RAW over the JPEG's area (the
+full_jpeg(path, pruned, view_pass=False, tone='exp') -> JPEG bytes (quality JPEG_QUALITY): the RAW over the JPEG's area (the
 sensor crop of rawcrop.info), same pixel size and orientation as the camera JPEG. Raises rawcrop.Unavailable (str()
 says why) for a file that is not a CR3 or that rawcrop cannot read.
 
@@ -14,10 +14,13 @@ The pipeline (docs/viewer/ALGORITHMS.md, "RAW view render"):
   2. highlight clip: the white-balanced mosaic is clipped to 1.0 before the demosaic, so a channel that saturated
      does not leave a coloured fringe, and the result is clamped to 0..1 after the matrix;
   3. Malvar-He-Cutler demosaic (rawcrop._demosaic), camera RGB -> linear sRGB matrix (rawcrop info rgb_cam);
-  4. one fixed tone curve (lut()): a global exposure gain EXPOSURE_K, a soft highlight shoulder that reaches 1.0 at
-     the white level, then the sRGB gamma. The curve does not look at the frame and does not use the camera JPEG;
-     EXPOSURE_K was fitted once so that the median grey of the render matches the camera JPEG's across the noise
-     bands (analysis-scripts/rawview/calib_k.py).
+  4. one fixed tone curve, applied to each linear channel through a LUT. The default is the Exposure Tone
+     (lut_exposure(), tone 'exp'): grey = 275 v / (v + 1), v = (y / 0.1058) ** 1.10, with y the linear level (1.0 = the
+     white level after white balance), so the frame is as bright as the camera exposed it: a dark subject stays dark and a
+     bright sky does not clip. The older Matched Tone (lut(), tone 'std') is a global gain EXPOSURE_K, a soft highlight
+     shoulder that reaches 1.0 at the white level, then the sRGB gamma; EXPOSURE_K was fitted once so that the median grey
+     of the render matches the camera JPEG's across the noise bands (analysis-scripts/rawview/calib_k.py). Neither curve
+     looks at the frame or uses the camera JPEG; both are display only (no score or box reading uses them).
 
 No lens correction (vignetting, distortion, chromatic aberration), no colour grading. No denoise and no sharpening,
 unless view_pass is set: then the finished RGB8 frame goes through the view pass (field/viewpass.py, "View Pass" in the
@@ -46,6 +49,10 @@ from field import cpus, imgapi, rawcrop, viewpass
 
 LUT_N = 16384  # CRXFAST_RENDER_LUT_N: entries of the tone LUT (linear 0..1 -> sRGB 8 bit)
 EXPOSURE_K = 1.74  # global exposure gain in front of the shoulder (set by analysis-scripts/rawview/calib_k.py)
+N_EXP = 1.10  # Exposure Tone: contrast of the log-logistic curve (notes/eagle/proto/2026-10-20-jl-exposure-tone.py)
+C_EXP = 0.1058  # Exposure Tone: linear level that lands at TOP_EXP / 2
+TOP_EXP = 275.0  # Exposure Tone: asymptote in grey levels; 255 is reached at y = 1.07, above the white level
+TONES = ('exp', 'std')  # the tones of render(): the Exposure Tone (default) and the older Matched Tone
 KNEE = 0.8  # linear level (after the gain) where the highlight shoulder starts
 JPEG_QUALITY = 92  # quality of the JPEG the viewer receives
 STRIP = 256  # rows per strip of the numpy fallback (bounds its memory)
@@ -85,6 +92,15 @@ def lut(k=None):
     t = np.clip(t, 0.0, 1.0)
     v = np.where(t <= 0.0031308, 12.92 * t, 1.055 * np.power(t, 1 / 2.4) - 0.055)
     return np.clip(np.rint(255 * v), 0, 255).astype(np.uint8)
+
+
+def lut_exposure():
+    """the Exposure Tone LUT: LUT_N uint8 entries, entry i = grey of the linear level y = i / (LUT_N - 1) by
+    grey = TOP_EXP v / (v + 1), v = (y / C_EXP) ** N_EXP, rounded and clipped to 0..255. It reads no statistic of the
+    frame: a level is as bright as the camera exposed it. It is applied to each colour channel."""
+    y = np.arange(LUT_N, dtype=np.float64) / (LUT_N - 1)
+    v = np.power(y / C_EXP, N_EXP)
+    return np.clip(np.rint(TOP_EXP * v / (v + 1.0)), 0, 255).astype(np.uint8)
 
 
 def _binding(lib):
@@ -177,12 +193,12 @@ def _render_crx(f, lib, tone, pruned):
     return out
 
 
-def render(path, pruned, view_pass=False):
-    """RGB8 array (JPEG height x width x 3) of the RAW view of path, with view_pass through the view pass; raises
-    rawcrop.Unavailable"""
+def render(path, pruned, view_pass=False, tone='exp'):
+    """RGB8 array (JPEG height x width x 3) of the RAW view of path, with view_pass through the view pass, in the tone
+    'exp' (Exposure Tone, the default) or 'std' (the older Matched Tone); raises rawcrop.Unavailable"""
     if not path.lower().endswith('.cr3'):
         raise rawcrop.Unavailable('not a CR3 file')
-    tone = lut()
+    tone = lut_exposure() if tone == 'exp' else lut()
     with RENDER_LOCK:
         f = rawcrop._frame(path)
         lib = rawcrop._crxfast()
@@ -228,11 +244,11 @@ def _encode_crx(lib, rgb):
         lib.crxfast_free(buf)
 
 
-def full_jpeg(path, pruned, view_pass=False):
+def full_jpeg(path, pruned, view_pass=False, tone='exp'):
     """JPEG bytes (quality JPEG_QUALITY) of the RAW view of path: the full decode, or with pruned the pruned one, with
     view_pass after the view pass.
     Raises rawcrop.Unavailable when the file is not a CR3 or cannot be rendered (str() says why)."""
-    rgb = render(os.fspath(path), bool(pruned), bool(view_pass))
+    rgb = render(os.fspath(path), bool(pruned), bool(view_pass), tone)
     lib = rawcrop._crxfast()
     if lib is not None and _jpeg_binding(lib):
         jpg = _encode_crx(lib, rgb)
