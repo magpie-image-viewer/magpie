@@ -2009,3 +2009,12 @@ only the pooled ranking, the levels and the calibration.
   optimisation later).
 - `optics.n_eff` returns None when the magnification is unknown, which drops any N_eff-based term. At bird distances
   m is about 0.03, so N_eff = N with a flag is better (proposal in the diffraction plan).
+
+## 5aw. Cutoff integration review (eagle 2026-10-20; `notes/eagle/2026-10-20-cutoff-integration-review.md`, proto `2026-10-20-cutoff-spec-ref.py`)
+
+Synthetic checks only; pair numbers cited from 5ao, 5ap, 5as (picks **human**).
+- Shipped variant = cut_i: half plane, 40 bins to 0.25, Tukey 0.25, plane detrend, z = sum Re X / sqrt(sum Im^2 X) >= 3 from bin 2, linear crossing, 0.25 when the run reaches bin 40, fallback fc[2]/2 = 0.0078125; x = log2 f. No noise line needed. Reference vectors (ISO 100 d 0 -> 0.25000; ISO 1600 d 8 -> 0.13760; ISO 12800 d 8 -> 0.11209).
+- Correction to 5as: the Empty Target does not store the spectrum (three band sums only; band edges 0.03 / 0.08 are not 40-bin edges). Sharing the FFT is possible; a new stored field (S, V per bin) and GATE_V / CACHE_V bumps are needed.
+- m14 harness (cut_m14, z >= 2 both halves): T8 + td + cutoff 79.8 vs 80.1 without; cgd harness (cut_run): +1.2 [+0.0, +2.3]. Variant versus harness not separated (control arm requested).
+- Window: all tests are 480 px square crops; relative reading holds to 160 px at ISO <= 6400, 240 px above; synthetic ISO 1600 d 8 reads -0.04 log2 at 240 px. Mask ROI untested.
+- Open: no-Ln arm never run; tdf / tdm redundancy unmeasured (single-reading tie -1.0 [-3.3, +0.9]).
