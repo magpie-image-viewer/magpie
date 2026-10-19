@@ -14,7 +14,14 @@ import os
 from field import rawgate, regdetail
 
 KIND = 'af'  # the target's name in the viewer's per-target stores
-ZONE_COLS = ('zone_box', 'zone_src', 'zone_why', 'cam_box')  # the Subject target's columns: blank on every AF row
+ZONE_COLS = (
+    'zone_box',
+    'zone_src',
+    'roi_src',
+    'roi_mask',
+    'zone_why',
+    'cam_box',
+)  # the Subject target's columns: blank on every AF row
 
 
 def rgd_path(state_dir, folder):
@@ -31,6 +38,8 @@ def rows(fr):
     Returns fr"""
     fr['zone_box'] = ''
     fr['zone_src'] = ''
+    fr['roi_src'] = ''
+    fr['roi_mask'] = float('nan')
     fr['zone_why'] = ''
     fr['cam_box'] = ''
     if len(fr):

@@ -62,6 +62,8 @@ def rows(fr, overlays_of):
     fr = fr.copy()
     fr['zone_box'] = ''
     fr['zone_src'] = ''
+    fr['roi_src'] = ''
+    fr['roi_mask'] = float('nan')
     fr['zone_why'] = ''
     fr['cam_box'] = ''
     if not len(fr):

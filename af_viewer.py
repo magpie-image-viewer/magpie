@@ -169,6 +169,8 @@ FRAME_COLS = [
     'af_boxes',
     'zone_box',
     'zone_src',
+    'roi_src',
+    'roi_mask',
     'zone_why',
     'cam_box',
     'focus_pts',
