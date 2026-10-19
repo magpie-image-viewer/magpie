@@ -1766,6 +1766,25 @@ fit), local roots; reproduces 5ar exactly (262 fit pairs / 29 bursts below 1600,
 - Cost per 544 px crop: numpy DCT 12.7 ms, Pillow JPEG 1 ms, cjxl+djxl 62-79 ms, avifenc+avifdec 107-141 ms (Pillow AVIF 38).
 - Decision: JPEG box stays below 1600; no codec dependency; next candidate is a RAW local tone operator, after V grows.
 
+## 5au. Low-ISO RAW-path pair set: sizing and freshness (eagle 2026-10-20; `notes/eagle/2026-10-20-lowiso-pairset.md`, `analysis-scripts/pairval/build_lowiso_set.py`, proto `2026-10-20-lp-sizing.py`)
+
+Picks **human** (V1, V2, R copies, sizing only); arm orders, discordance, box proxy **no label**; burst / pair choice **agent**.
+- Only discordant pairs move an arm difference: d_X = q_X (1 - 2 pi_J), |d_X| <= q_X. Frozen-weight discordance with J on
+  the judged frames of V+R below ISO 1600 (21 bursts, 373 pairs): E 5.4 %, E_jx2 5.6 %, E_pj50 5.9 %, any 7.5 %; on the 182
+  decided pairs 7.1 / 7.7 / 8.2 / 10.4 %. Owner cannot-tell: 21 % on discordant, 13 % on concordant pairs. Frozen agreement
+  on the 182: J 80.2, S 73.6, E 78.6, E_jx2 79.1, E_pj50 78.6.
+- Sizing (derived, DE 1.5 assumed): 80 % power at |d| = 3 needs 41 decided X-discordant pairs enriched vs 732 random decided
+  pairs. Simulated HT-ratio + burst bootstrap: 60 bursts -> 94 asks, +-2.0; 150 -> 238, +-1.4; 250 -> 370, +-1.1 points.
+  A fresh burst holds about 0.4 discordant pairs: about 150 fresh low-ISO bursts are needed.
+- Local roots (5146 CR3) hold almost no fresh low-ISO field bursts: every low-ISO burst is in a set, picks, N or the 854 path
+  list; fresh are 6 small bursts (2026-10-02 review copies, 2 cam0929), f300 b467 and a 9-frame burst that do not register
+  (1/12, 1/9), one card sweep (b619 scene). 3 discordant pairs in all. Tranche 1 = 7 items, 16 asks.
+- Off the local disk (tables, no drive read): park1 31, park30sep 31, card 10-16/17 190 fresh low-ISO bursts, 1684 window
+  frames, about 42 GB: the decisive tranche, owner copy needed.
+- The b560 scene (owner-excluded from C, two subjects) also spoils its new sweep: foreground branch sharp, bird soft.
+- Pre-registered (note section 4): A = E, B = E_jx2, C = E_pj50; rule 3 on this set with the HT estimator; replace needs the
+  98.3 % CI lower bound > -3; A already fails 5ar rule 2 on the fit sets (+1.1 < +1.5).
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
