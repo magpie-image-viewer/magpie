@@ -30,6 +30,17 @@ usage: build_lowiso_set.py inventory --work DIR
        build_lowiso_set.py register --work DIR
        build_lowiso_set.py select --work DIR [--seed N]
        build_lowiso_set.py write --work DIR --out SET.json
+
+A later tranche (pre-registration section 4: "a burst added after this note is a new tranche with the same rules; its draws do
+not change the earlier ones") runs the same steps in a work folder of its own with --tranche N and --prior: the frames of
+every earlier tranche (its set file and its candidates.json, every candidate window, registered or not) are left out of the
+candidates, the new items get ids that do not depend on the burst numbering (adding files renumbers bursts), select may cap
+the field items at --max-items by a seeded draw over the registered items (no reading of the scores), and write puts the
+earlier set's items first, verbatim (same frames, crop, part and ask: the viewer keys a burst's picks by its first frame,
+frame count, crop and part, so the answered pairs replay and are not asked again):
+       build_lowiso_set.py candidates --work DIR2 --tranche 2 --prior SET1.json,DIR1/candidates.json
+       build_lowiso_set.py select --work DIR2 --tranche 2 --max-items 150
+       build_lowiso_set.py write --work DIR2 --tranche 2 --base SET1.json --out SET2.json
 """
 
 import argparse
@@ -489,6 +500,24 @@ def box_proxy(path, box):
     return float(e[-max(1, e.size // 50) :].mean()) if e.size else 0.0
 
 
+def prior_frames(spec):
+    """identities of every frame of the earlier tranches: spec is a comma list of set files (their bursts' frames) and
+    candidates.json files (every candidate's frames, the whole burst, registered or not) -> set"""
+    out = set()
+    for f in [x for x in (spec or '').split(',') if x]:
+        j = json.load(open(f, encoding='utf-8'))
+        if isinstance(j, dict):
+            for b in j.get('bursts') or []:
+                for x in b.get('frames') or []:
+                    p = x['path'] if os.path.isabs(x['path']) else os.path.join(RAWS, x['path'])
+                    out.add(ident(p))
+        else:
+            for c in j:
+                for p in c['paths']:
+                    out.add(ident(p))
+    return out
+
+
 def cmd_candidates(a):
     """the fresh bursts below ISO 1600 (no frame named by any set; its frames below ISO 1600 with a single AF box, at least
     MIN_FRAMES of them) and the fresh low-ISO card sweeps (stacks.csv status 'new', kind 'sweep'); a window of at most WIN
@@ -498,17 +527,22 @@ def cmd_candidates(a):
 
     inv = pd.read_csv(os.path.join(a.work, 'inventory.csv'), low_memory=False)
     inv['rel'] = inv.path_dir.str.replace(RAWS.rstrip('/') + '/', '', regex=False)
+    prior = prior_frames(a.prior)
+    inv['prior'] = [ident(p) in prior for p in inv.path]
     out = []
     for bk, g in inv.groupby('bkey', sort=False):
         g = g.sort_values('ts')
         if g.used.any():  # a burst any set names is not fresh, whichever of its frames the set holds
+            continue
+        if g.prior.any():  # a burst an earlier tranche holds or tried (a candidate window), registered or not
             continue
         g = g[(g.iso < ISO_MAX) & (g.af_mode == 'single')]
         if len(g) < MIN_FRAMES:
             continue
         if any(g.rel.iloc[0].startswith(s) for s in NOT_OWNER):
             continue
-        out.append(dict(id=bk, kind='field', paths=list(g.path), boxes=list(g.box), iso=float(g.iso.median())))
+        cid = bk if a.tranche == 1 else f't{a.tranche}:{g.folder.iloc[0]}:{g.file.iloc[0][:-4]}:{g.rel.iloc[0]}'
+        out.append(dict(id=cid, kind='field', paths=list(g.path), boxes=list(g.box), iso=float(g.iso.median())))
     st = pd.read_csv(os.path.join(DATA, *STACKS), low_memory=False)
     sys.path.insert(0, os.path.join(REPO, 'analysis-scripts', 'pairval'))
     import validate as V
@@ -525,7 +559,11 @@ def cmd_candidates(a):
     for s in st.itertuples():
         a0, a1 = int(s.first[4:8]), int(s.last[4:8])
         rows = [by_name.get((s.folder, f'R52_{k:04d}.CR3')) for k in range(a0, a1 + 1)]
-        rows = [r for r in rows if r is not None and not r.used and r.af_mode == 'single' and r.iso < ISO_MAX]
+        rows = [
+            r
+            for r in rows
+            if r is not None and not r.used and not r.prior and r.af_mode == 'single' and r.iso < ISO_MAX
+        ]
         if len(rows) < MIN_FRAMES:
             continue
         out.append(
@@ -718,7 +756,19 @@ def cmd_select(a):
     import zlib
 
     out = {}
-    for cid in sorted(set(sc) & set(cands)):  # the scores cache may hold candidates of an earlier run
+    ids = sorted(set(sc) & set(cands))  # the scores cache may hold candidates of an earlier run
+    field_ids = [c for c in ids if cands[c]['kind'] == 'field' and len(sc[c]['frames']) >= 2]
+    if a.max_items and len(field_ids) > a.max_items:
+        # a later tranche capped at a target size: a seeded draw over the registered field items (no score is read; the rest
+        # stays a reserve for a later tranche, its draws unchanged because every item draws with its own seed)
+        keep = set(np.random.default_rng([a.seed, a.tranche, 150]).permutation(field_ids)[: a.max_items].tolist())
+        reserve = [c for c in field_ids if c not in keep]
+        json.dump(reserve, open(os.path.join(a.work, 'reserve.json'), 'w'), indent=1)
+        print(
+            f'{len(field_ids)} registered field items, {a.max_items} drawn, {len(reserve)} in reserve.json', flush=True
+        )
+        ids = [c for c in ids if c in keep or cands[c]['kind'] != 'field']
+    for cid in ids:
         e, c, r = sc[cid], cands[cid], reg[cid]
         rng = np.random.default_rng(
             [a.seed, zlib.crc32(cid.encode())]
@@ -784,10 +834,31 @@ def es_rel(proxy, ref):
     return v
 
 
+def pair_key(paths):
+    """the key the viewer files a burst's picks under (af_viewer.pair_key): the first frame's real folder and name, and the frame
+    count"""
+    real = os.path.realpath(paths[0])
+    return f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(paths)}'
+
+
+def item_id(s, names, tranche):
+    """the set item id: tranche 1 'lo-<shoot>-<first>' (as written on 2026-10-20), later tranches 'lo<N>-<shoot>-<folder>-<first>'
+    (park1 holds two camera folders with repeated names)"""
+    rel = os.path.relpath(s['paths'][0], RAWS).split(os.sep)
+    tag = rel[1] if rel[0] in ('shoots', 'review', 'testsets') and len(rel) > 2 else rel[0]
+    if tranche == 1:
+        return f'lo-{tag}-{names[0][:-4]}' + ('-sweep' if s['kind'] != 'field' else '')
+    sub = rel[2] + '-' if rel[0] == 'shoots' and len(rel) > 3 else ''
+    return f'lo{tranche}-{tag}-{sub}{names[0][:-4]}' + ('-sweep' if s['kind'] != 'field' else '')
+
+
 def cmd_write(a):
-    """the set file (re-judge items: ask pairs, crop pinned on the reference's AF box, part 'af') and selection.csv"""
+    """the set file (re-judge items: ask pairs, crop pinned on the reference's AF box, part 'af') and selection.csv; a later
+    tranche (--base) puts the earlier set's items first, verbatim, and its selection rows (tranche column)"""
     sel = json.load(open(os.path.join(a.work, 'selection.json')))
     items, table = [], []
+    base = json.load(open(a.base, encoding='utf-8')) if a.base else None
+    base_items = list(base['bursts']) if base else []
     for cid, s in sel.items():
         names = s['names']
         ref = s['paths'].index(s['reg_ref']) if s['reg_ref'] in s['paths'] else None
@@ -798,11 +869,10 @@ def cmd_write(a):
         if not ask:
             continue
         kind = 'lowiso-field' if s['kind'] == 'field' else 'lowiso-sweep'
-        rel = os.path.relpath(s['paths'][0], RAWS).split(os.sep)
-        tag = rel[1] if rel[0] in ('shoots', 'review', 'testsets') and len(rel) > 2 else rel[0]
         items.append(
             dict(
-                id=f'lo-{tag}-{names[0][:-4]}' + ('-sweep' if s['kind'] != 'field' else ''),
+                id=item_id(s, names, a.tranche),
+                **({'tranche': a.tranche} if a.tranche > 1 else {}),
                 iso=s['iso'],
                 band='iso-lt1600',
                 kind=kind,
@@ -823,6 +893,7 @@ def cmd_write(a):
         for r in s['rows']:
             table.append(
                 dict(
+                    **({'tranche': a.tranche} if a.tranche > 1 else {}),
                     item=items[-1]['id'],
                     a=names[r['i']],
                     b=names[r['j']],
@@ -844,12 +915,34 @@ def cmd_write(a):
         'Laplacian of the camera JPEG inside the AF box over the item maximum (a reference-frame pick, no label). '
         'The arm orders are machine output; agent selection, not a user label.'
     )
-    out = dict(about=about, prereg=PREREG, bursts=items)
+    if base:
+        about = base['about'] + (
+            f' Tranche {a.tranche} (added later, same rules and pre-registration; its draws do not change the earlier ones): '
+            'fresh low-ISO field bursts copied from the offload SSD (park1, park30sep) and the 2026-10-16/17 card; items '
+            f'lo{a.tranche}-*, "tranche": {a.tranche}. The earlier items come first, unchanged.'
+        )
+        if os.path.isfile(a.base[:-5] + '.selection.csv'):  # the earlier tranche's selection rows, tranche 1
+            with open(a.base[:-5] + '.selection.csv', newline='', encoding='utf-8') as f:
+                old = [dict(tranche=r.pop('tranche', 1), **r) for r in csv.DictReader(f)]
+            table = old + table
+    paths_of = lambda b: [x['path'] if os.path.isabs(x['path']) else os.path.join(RAWS, x['path']) for x in b['frames']]
+    all_items = base_items + items
+    ids = [b['id'] for b in all_items]
+    keys = [(pair_key(paths_of(b)), b.get('crop'), b.get('part')) for b in all_items]
+    if len(set(ids)) != len(ids) or len({k[0] for k in keys}) != len(keys):
+        raise SystemExit('two items share an id or a picks key (first frame folder/name + count): fix before writing')
+    out = dict(about=about, prereg=PREREG, bursts=all_items)
     json.dump(out, open(a.out, 'w'), indent=1)
     with open(os.path.join(a.work, 'selection.csv'), 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(table[0]))
+        w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for r in table for k in r)))
         w.writeheader()
         w.writerows(table)
+    if base:  # next to the set file, as tranche 1's
+        with open(a.out[:-5] + '.selection.csv', 'w', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for r in table for k in r)))
+            w.writeheader()
+            w.writerows(table)
+    print(f'{len(base_items)} earlier items kept first, verbatim', flush=True)
     n_ask = sum(len(i['ask']) for i in items)
     print(
         f'{len(items)} items ({len(field)} field), {n_ask} pairs asked; selection table {len(table)} rows', flush=True
@@ -952,6 +1045,12 @@ def main():
     ap.add_argument('--out', default=None)
     ap.add_argument('--seed', type=int, default=20261020)
     ap.add_argument('--extra-roots', default='', help='comma-separated MAGPIE_RAWS-relative roots added to ROOTS')
+    ap.add_argument('--tranche', type=int, default=1, help='tranche number (1: the 2026-10-20 set)')
+    ap.add_argument(
+        '--prior', default='', help='candidates: comma list of earlier set files and candidates.json to leave out'
+    )
+    ap.add_argument('--max-items', type=int, default=0, help='select: field items at most (a seeded draw), 0 all')
+    ap.add_argument('--base', default='', help='write: the earlier tranche set file, its items put first verbatim')
     ap.add_argument('--set', action='append', default=[], help='sizing: SET=picks.csv (a copy of the owner picks)')
     ap.add_argument('--root', action='append', default=[], help='sizing: [SET=]DIR as validate.py')
     a = ap.parse_args()
