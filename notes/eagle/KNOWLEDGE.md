@@ -1593,10 +1593,28 @@ Picks and grades **human**; the stack ordering by `logit_crop` is a model proxy.
 - Open: J5 against the shipped score on ISO < 1600 pairs (merged10 replaced J5 untested); z2 as a single-frame reading
   against u_geo.
 
+## 5an. Through-focus stacks on the owner's card (eagle 2026-10-19; `notes/eagle/2026-10-19-card-stacks.md`, `analysis-scripts/stacks/find_stacks.py`)
+
+Detection and kinds are **agent**; pick counts are **human** (owner's Pair Rating rows).
+- Signal: Canon 0x4058 word 1 float32 (fd_mm, field/meta.py). Moves every 2nd frame, 1-20 mm steps at 6-50 m, steady
+  through a sweep. FocusDistanceUpper/Lower are ~20 % bins (8.4 / 10.03 / 12.37 m): useless for stacks. Brackets also
+  carry FocusBracketing On. As blur coordinate c = K/d (K = f^2/(N pitch), EXIF), bracket steps are 4.3-5.6 px/frame
+  at f/5.6 and 4.6-4.7 at f/16 (2026-10-16), 5.2-7.6 at f/5.6 (2026-10-14): step in blur nearly constant with N (measured).
+- Tag jitter up to 1.2 px against 5 px steps: run tolerance must be relative (0.35 x median step), a fixed 0.6 px split runs.
+- Card (9,900 CR3, 3 folders): 80 sweeps (>= 10 frames, >= 30 px), 31 short AF hops (>= 12 px). Sweeps: 26 fit (reproduced
+  exactly by >= 30 picks rows), 41 rated (12-frame gap windows, ~11 rows / 6 decided pairs each), 13 new.
+- At ISO <= 1600: 27 sweeps (21 high confidence), 24 rated + 3 new, none in the fit; ~7 outdoor scenes, all 400 mm f/5.6,
+  6-50 m. They were found on 2026-10-17 (card set C) but rated too thinly for the geometric fit.
+- Viewer burst numbers = field/burst.group over the opened root (a folder change starts a burst). "b302-310" = 101EOSR5
+  opened alone = card-set b460-b468 (R52_2429-2828, ISO 100-25600, all away, 80-162 px). In 100+101 numbering b302-310 are
+  2-6 frame bursts. B0187-B0193 = card bursts 187-193 (101 R52_0174-0351), brackets on a walking crow; 193 pans.
+- Open: tag lag 2.5 stills was measured at 30 fps; unchecked at 8-12 fps.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
   through-focus stacks at ISO < 1600 and outdoor scenes, and a subject-ROI pair set (eye / head) to calibrate the ROI offset.
+  The card has them (5an): 27 sweeps at ISO <= 1600 in ~7 scenes, rated only as 12-frame gap windows; full-sweep pairs needed.
 
 - Refit (5af): why does BL lose on field bursts (registration, subject motion, eye crop vs 288 px zone)? Does a label-free
   stability gate recover it? Does the F4 refit hold on the validation set? Absolute stage needs anchored sharp-end frames.
