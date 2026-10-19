@@ -389,10 +389,11 @@ def status_of(fr, bm=True):
         )
     if _num(fr.get('mg_p')) is not None:
         raw = fr.get('mg_model') == 'main'
+        word = 'JPEG box' if fr.get('mg_box_src') == 'jpeg' else 'RAW'
         mod = dict(
-            short='Fusion Score · ' + ('RAW' if raw else 'J5'),
+            short='Fusion Score · ' + (word if raw else 'J5'),
             detail='Fusion Score · '
-            + ('RAW' if raw else 'JPEG only (no RAW reading)')
+            + (word if raw else 'JPEG only (no RAW reading)')
             + (f" ({fr['mg_why']})" if fr.get('mg_why') else ''),
         )
     else:
