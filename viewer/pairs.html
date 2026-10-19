@@ -944,15 +944,19 @@
       next();
     }
 
+    const nAns = n => `${n} answer${n === 1 ? '' : 's'}`;
     function showProg(s) {
       if (s.gap) S.gap = s.gap;
       if (s.prereg !== undefined) S.prereg = !!s.prereg;
+      $('prog').title = '';
       syncGap();
       if (s.gap && s.gap.on) {
         const g = s.gap, rk = s.rank;
         if (g.rank && rk) {  // Rank mode: how far the frames are covered and how many answers can still come; no order, no score
-          const lst = rk.listed && rk.listed[1] ? `, listed pairs ${rk.listed[0]} of ${rk.listed[1]}` : '';
-          $('prog').textContent = (s.done ? `rank: ${rk.answers} answers, frames seen ${rk.seen} of ${rk.n}` : `Frames seen ${rk.seen} of ${rk.n}, then answers ${rk.answers} of at most ${rk.cap}`) + lst + (s.skipped ? ` · ${s.skipped} skipped` : '') + (S.part ? ` · crop: ${PARTS[S.part] || S.part}` : '');
+          const lst = rk.listed && rk.listed[1] ? ` · listed ${rk.listed[0]}/${rk.listed[1]}` : '';
+          const rvw = rk.review ? ` · review ${rk.review}` : '';
+          $('prog').textContent = `Frames ${rk.seen}/${rk.n} · answers ${rk.answers}${s.done ? '' : '/≤' + rk.cap}` + lst + rvw + (s.skipped ? ` · ${s.skipped} skipped` : '');
+          $('prog').title = `Frames seen ${rk.seen} of ${rk.n}; answers ${rk.answers} of at most ${rk.cap} (path and information pairs count against the cap); listed pairs and review pairs are counted apart, you gave ${rk.given} in all` + (S.part ? `; crop: ${PARTS[S.part] || S.part}` : '');
           $('undo').disabled = !s.can_undo;
           return;
         }
@@ -998,14 +1002,14 @@
           S.revNote = 'Re-review: no replacement pair is needed among the frames left, the judgements you gave already cover what the gap rules ask. Enter or Esc goes on.';
         }
         if (r.gap && r.gap.rank && S.canRev && !r.reviewed && !S.noAuto) {  // Rank mode: a Burst done screen first, the review on Enter
-          $('msg').textContent = `Burst done: ${r.rank ? r.rank.answers : r.gap.n} answers over ${r.rank ? r.rank.n : ''} frames. Enter (or V) opens the review of the crops in your order.`;
+          $('msg').textContent = `Burst done: ${r.rank ? nAns(r.rank.given) : nAns(r.gap.n)} over ${r.rank ? r.rank.n : ''} frames. Enter (or V) opens the review of the crops in your order.`;
           S.rankDone = true;
           return;
         }
         if (S.canRev && !r.reviewed && !S.noAuto && await openReview(true)) return;
         S.revNote = '';
         if (r.gap && r.gap.on && r.gap.rank) {
-          $('msg').textContent = `Burst done: ${r.rank ? r.rank.answers : r.gap.n} answers logged (mode rank). V (Review) opens the review of the crops in your order.`;
+          $('msg').textContent = `Burst done: ${r.rank ? nAns(r.rank.given) : nAns(r.gap.n)} logged (mode rank). V (Review) opens the review of the crops in your order.`;
           return;
         }
         if (r.gap && r.gap.on && r.gap.ask) {
@@ -1124,7 +1128,7 @@
     async function showRes(force) {
       const box = $('res');
       if (!S.k) return;
-      if (S.gap && S.gap.rank && !S.done) { act('Rank mode shows no order or score while you rate: the review follows the last pair.'); return; }
+      if (S.gap && S.gap.rank && !S.done) { act('Rank mode: no order while you rate'); return; }
       if (!force && !box.hidden) { box.hidden = true; return; }
       const names = S.names;  // the file names come only after the burst (S.names is set then) or on request
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
@@ -1214,7 +1218,7 @@
     async function showStrip(force) {
       const box = $('sstrip'), lg = $('slg');
       if (!S.k) return;
-      if (S.gap && S.gap.rank && !S.done) { act('Rank mode shows no order or score while you rate: the review follows the last pair.'); return; }
+      if (S.gap && S.gap.rank && !S.done) { act('Rank mode: no order while you rate'); return; }
       if (!force && !box.hidden) { box.hidden = lg.hidden = true; syncStrip(); return; }
       const resp = await fetch('/api/pair/strip?k=' + encodeURIComponent(S.k) + (S.names ? '&names=1' : ''));
       if (resp.status === 404) { box.hidden = lg.hidden = true; syncStrip(); return; } // a stale key (the burst was closed or reopened): drop it quietly
@@ -1271,7 +1275,7 @@
     }
     // the Gap pairs toggle (G): turns Gap pairs on or off for the open burst and for the bursts opened later
     async function toggleGap() {
-      if (S.gap && S.gap.rank) { act('Rank mode ranks the burst by pairs: Gap pairs is not used.'); return; }
+      if (S.gap && S.gap.rank) { act('Rank mode: Gap pairs is not used'); return; }
       if (S.gap && S.gap.ask) { act('A re-judge item asks its listed pairs: Gap pairs stays on.'); return; }
       if (S.fully === S.k) { S.fully = null; gapPref = true; } else gapPref = !gapPref;
       localStorage.setItem('pair.gap', gapPref ? '1' : '0');
@@ -1337,6 +1341,7 @@
     }
     // the sentence for card i: what you and the algorithms said about the crop
     function revSay(i) {
+      if (i < 0) return `${bigF(i).name} is skipped (not comparable): it is out of the order. Space or a click closes.`;
       const R = rv(), f = R.fr[i];
       if (R.rank) return f.you == null ? `Your picks have not placed ${f.name}.` : `You ranked ${f.name} ${ord(f.you)} of ${R.nyou}${f.tie != null ? ': about equal to the frames with the same colour bar, your answers do not separate them' : ''}. D marks it out of place.`;
       let t;
