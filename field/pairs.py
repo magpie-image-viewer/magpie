@@ -66,18 +66,20 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-VERSION = 'pr7-png'  # pipeline version recorded with every pick: bump when a crop, an anchor or the fit changes; '-png' is the lossless transport
+VERSION = 'pr8-png'  # pipeline version recorded with every pick: bump when a crop, an anchor, the fit or the pairing changes (pr8: Rank mode); '-png' is the lossless transport
 SAME_CROPS = (
     'pr5-png',
     'pr6-png',
     'pr7-png',
-)  # versions with the same crops and anchors (pr6 changes the fit and the stop only; pr7 registers drifted frames too, so a burst with such frames may take another base frame and anchors): their anchor picks are the burst's own anchors
+    'pr8-png',
+)  # versions with the same crops and anchors (pr6 changes the fit and the stop only; pr7 registers drifted frames too, so a burst with such frames may take another base frame and anchors; pr8 changes the pairing only): their anchor picks are the burst's own anchors
 TRUSTED = (
     'pr3-png',
     'pr4-png',
     'pr5-png',
     'pr6-png',
     'pr7-png',
+    'pr8-png',
 )  # the versions whose picks the fit uses; pr2-png (per-crop stretch) is not trusted. The picks of the older ones join the fit through their own anchor items (see Manager._replay)
 CS = 480  # comparison crop side, sensor px (shown 1:1, two side by side)
 PAD_R = 24  # margin around the crop of a frame's decoded window, sensor px (the anchors' blur and the machine reading need it)
@@ -199,6 +201,18 @@ GAP_VAL2 = 'gapval2'  # the mode column of a pick of a validation set of the sec
 VAL_MODES = (GAP_VAL, GAP_VAL2)  # the validation modes: three scorers (VAL_COLS), the gd_ columns
 GAP_MODES = (GAP_MODE, GAP_VAL, GAP_VAL2)  # the modes Gap Pairs writes and replays
 GAP_ASK = 'rejudge'  # the mode column (and the note column) of a pick of a re-judge set: the pairs the set item lists ("ask") are asked once each, nothing orders them (Burst.ask); the frames are scored in the background for the review, but the row's score columns are blank
+RANK_MODE = 'rank'  # the mode column of a pick of Rank mode (a set file's "gap": {"mode": "rank"}): the owner puts a whole burst in order, a random spanning path first, then the pair of the largest expected information gain; no score orders or hides anything (the score columns of the row are blank), see Burst.rank_next
+RANK_NU = 0.6  # Davidson tie parameter of Rank mode's fit (fitted on the owner's picks: ties are rarer than the runtime NU of 1.0 says)
+P_IMPLY = 0.95  # a pair the fit puts one way with at least this probability is implied: Rank mode does not ask it
+P_RESOLVED = 0.9  # an adjacent pair of the current order is resolved at this probability (or when it was answered directly); every adjacent pair resolved stops the burst
+EIG_MIN = 0.02  # expected information gain (nats) under which no pair is worth asking: Rank mode stops
+RANK_CAP_A = 1.0  # the answers of a Rank burst are at most max(n, ceil(RANK_CAP_A n log2 n)) for n usable frames (a set file's "gap": {"cap_a": x} changes it; the listed and review pairs do not count)
+RANK_GH = 24  # Gauss-Hermite nodes of the expected information gain
+RANK_COVER = 'cover'  # role (note column) of a pair of Rank mode's spanning path
+RANK_EIG = 'eig'  # role (note column) of a pair chosen by expected information gain
+RANK_REVIEW_PAIRS = (
+    2  # pairs of the largest information gain a frame marked in a Rank burst's review gets (only pairs that involve it)
+)
 GAP_TOP = 3  # frames of the sharp end whose pairs are asked (the best three by the ordering score); a set file's "gap": {"top": N} changes it (gap_config)
 GAP_RANGE_VAL = 2  # range pairs of a validation burst (best against worst, best against the median by the mean rank)
 GAP_DEC_TOP = 3  # a validation burst's decision pairs are drawn from the union of each scorer's best this many frames
@@ -221,7 +235,9 @@ GAP_ROLES = (
     GAP_TOPROLE,
     GAP_REPEAT,
     GAP_ASK,
-)  # the values of a Gap Pairs row's note column (the pair's role; 'review' for the extra pairs of marked frames; 'decision' for the pairs of a validation burst drawn from the scorers' top frames; 'top' and 'repeat' of mode gapval2: a pair among the owner's top three, and the repeated pair; 'rejudge' for a pair a re-judge set lists)
+    RANK_COVER,
+    RANK_EIG,
+)  # the values of a Gap Pairs row's note column (the pair's role; 'cover' and 'eig' of Rank mode: a pair of the spanning path, a pair of the largest information gain; 'review' for the extra pairs of marked frames; 'decision' for the pairs of a validation burst drawn from the scorers' top frames; 'top' and 'repeat' of mode gapval2: a pair among the owner's top three, and the repeated pair; 'rejudge' for a pair a re-judge set lists)
 SHARP_PAIRS = (
     (0, 1),
     (1, 2),
@@ -239,7 +255,9 @@ TB = 400  # the page waits at most this long for a render, s
 def gap_config(d):
     """the Gap Pairs settings of a pair set, from the set file's "gap" key (any value that is not a dict gives the defaults):
     {"top": frames of the sharp end (default GAP_TOP, 2 to 8), "cap": judgements per burst (default GAP_CAP; GAP_RANGE or
-    more, at most 40), "mode": GAP_MODE, GAP_VAL or GAP_VAL2}. A set without the key behaves as before. -> dict(mode, top, cap)"""
+    more, at most 40), "mode": GAP_MODE, GAP_VAL, GAP_VAL2 or RANK_MODE, "cap_a": RANK_CAP_A of Rank mode (0.5 to 3), "prereg": the set
+    is pre-registered (the pass-through of the set file's prereg block: rerate and the review's other sort bases are refused)}.
+    A set without the key behaves as before. -> dict(mode, top, cap, cap_a, prereg)"""
     d = d if isinstance(d, dict) else {}
 
     def num(k, dflt, lo, hi):
@@ -248,8 +266,18 @@ def gap_config(d):
         except (TypeError, ValueError):
             return dflt
 
-    mode = d.get('mode') if d.get('mode') in GAP_MODES else GAP_MODE
-    return dict(mode=mode, top=num('top', GAP_TOP, 2, 8), cap=num('cap', GAP_CAP, GAP_RANGE, 40))
+    mode = d.get('mode') if d.get('mode') in GAP_MODES + (RANK_MODE,) else GAP_MODE
+    try:
+        cap_a = min(3.0, max(0.5, float(d.get('cap_a', RANK_CAP_A))))
+    except (TypeError, ValueError):
+        cap_a = RANK_CAP_A
+    return dict(
+        mode=mode,
+        top=num('top', GAP_TOP, 2, 8),
+        cap=num('cap', GAP_CAP, GAP_RANGE, 40),
+        cap_a=cap_a,
+        prereg=bool(d.get('prereg')),
+    )
 
 
 B3 = np.array([1, 4, 6, 4, 1], float) / 16.0
@@ -615,6 +643,83 @@ def fit_bt(n, comps, nu=NU, iters=50):
     return t, np.linalg.inv(-H)
 
 
+def fit_bt_vec(n, comps, nu=NU, iters=50):
+    """the same fit as fit_bt, vectorised over the judgements (the same Newton steps, the same stop, so the two agree to
+    rounding): comps a list of (i, j, outcome), outcome 1 (i sharper), 0 (j sharper) or 0.5 (tie). Returns t (n,) and cov (n, n),
+    the inverse of the negative Hessian"""
+    t = np.zeros(n)
+    H = -np.eye(n) / PRIOR_SD**2
+    if not comps:
+        return t, np.linalg.inv(-H)
+    I = np.array([c[0] for c in comps], int)
+    J = np.array([c[1] for c in comps], int)
+    O = np.array([c[2] for c in comps], float)
+    for _ in range(iters):
+        pi, pt, pj = davidson(t[I] - t[J], nu)
+        ei = pi + 0.5 * pt  # the expected score of i (a tie scores half)
+        var = pi + 0.25 * pt - ei**2  # the variance of that score: the information about d = t_i - t_j
+        gd = O - ei
+        g = -t / PRIOR_SD**2
+        np.add.at(g, I, gd)
+        np.add.at(g, J, -gd)
+        H = -np.eye(n) / PRIOR_SD**2
+        np.add.at(H, (I, I), -var)
+        np.add.at(H, (J, J), -var)
+        np.add.at(H, (I, J), var)
+        np.add.at(H, (J, I), var)
+        step = np.linalg.solve(H, -g)
+        t += step
+        if np.max(np.abs(step)) < 1e-8:
+            break
+    return t, np.linalg.inv(-H)
+
+
+def davidson(d, nu=RANK_NU):
+    """the Davidson outcome probabilities for the strength difference d = t_i - t_j (array or float): P(i sharper), P(cannot
+    tell), P(j sharper), three arrays. Computed from exp(-|d| / 2), so a large |d| does not overflow"""
+    d = np.asarray(d, float)
+    e = np.exp(-np.abs(d) / 2)
+    big = 1.0 / (1.0 + e * e + nu * e)  # the frame with the larger strength wins
+    small = e * e * big
+    tie = nu * e * big
+    return np.where(d >= 0, big, small), tie, np.where(d >= 0, small, big)
+
+
+def pair_moments(t, cov):
+    """the posterior mean and sd of d_ij = t_i - t_j for every pair, from the fit's strengths t (n,) and covariance cov
+    (n, n) -> (M, S), two arrays (n, n)"""
+    M = t[:, None] - t[None, :]
+    dv = np.diag(cov)
+    return M, np.sqrt(np.maximum(dv[:, None] + dv[None, :] - 2 * cov, 1e-12))
+
+
+def p_order(t, cov):
+    """P(t_i > t_j) under the Laplace posterior (normal in d_ij) for every pair -> array (n, n)"""
+    M, S = pair_moments(t, cov)
+    return 0.5 * (1 + np.vectorize(math.erf)(M / S / math.sqrt(2)))
+
+
+_GH_X, _GH_W = np.polynomial.hermite_e.hermegauss(RANK_GH)  # probabilists' Gauss-Hermite nodes and weights
+_GH_W = _GH_W / math.sqrt(2 * math.pi)  # sum(_GH_W f(_GH_X)) is E f(N(0, 1))
+
+
+def eig_pairs(t, cov, nu=RANK_NU):
+    """the expected information gain (nats) of asking each pair, from the fit's strengths t (n,) and covariance cov (n, n): the
+    answer y depends on the strengths only through d = t_i - t_j ~ N(m, s^2) (pair_moments), so EIG = I(y; d) = H(E_d p(y | d)) -
+    E_d H(p(y | d)) over the three outcomes (Davidson, no lapse), by RANK_GH-node Gauss-Hermite quadrature in d (Hybrid-MST eq. 6,
+    extended to ties). Large for close frames or frames the answers barely touch, 0 when |m| >> s (the answer is implied).
+    -> array (n, n), symmetric, 0 on the diagonal"""
+    M, S = pair_moments(t, cov)
+    pi, pt, pj = davidson(M[..., None] + S[..., None] * _GH_X, nu)
+    P = np.stack([pi, pt, pj], -1)  # (n, n, nodes, 3)
+    Pbar = np.einsum('ijqk,q->ijk', P, _GH_W)  # the marginal outcome probabilities
+    h_marg = -np.sum(Pbar * np.log(np.maximum(Pbar, 1e-300)), -1)
+    h_cond = -np.einsum('ijq,q->ij', np.sum(P * np.log(np.maximum(P, 1e-300)), -1), _GH_W)
+    E = np.maximum(h_marg - h_cond, 0.0)
+    np.fill_diagonal(E, 0.0)
+    return E
+
+
 def anchor_scale(t, cov, anchors):
     """anchors: dict item -> log2 D_eff. Weighted fit t = c0 - c1 log2 D (weights 1 / var t). Returns (c0, c1, cov of
     (c0, c1))"""
@@ -751,6 +856,9 @@ class Burst:
             GAP_CAP,
         )  # the set's Gap Pairs settings (gap_config)
         self.ask = None  # a re-judge burst: the pairs (i, j) asked, in the order the set lists them (open(ask=)); None for any other burst
+        self.prereg = False  # the set is pre-registered (gap_config 'prereg'): rerate and the review's other sort bases are refused
+        self.rank_cap_a = RANK_CAP_A  # Rank mode's cap factor (gap_config 'cap_a')
+        self._rank_fit = None  # Rank mode's fit cache: (the live judgements it was made from, t, cov)
         self.pin = None  # a re-judge burst's pinned crop: dict(crop 'x,y,size', part, reused) (open(pin=)); reused: the crop the burst got is the pinned one
         self.gaplog = []  # per Gap Pairs judgement still in force: (index into comps, dict(i, j, pick, gap, choice, agree))
         self.rev_rows = 0  # review rows in force (after the last rerate)
@@ -824,8 +932,8 @@ class Burst:
         fb the Fusion logits, ga, gb the Green Detail scores (None for a missing one; recorded only in a validation set), role
         the pair's role ('range', 'sharp', 'decision' or 'review', stored in the note column) -> dict"""
         if (
-            self.ask
-        ):  # a re-judge pair carries no score: blind while asked, blank in the row (the review reads the scores itself)
+            self.ask or self.rank
+        ):  # a re-judge pair carries no score (Rank mode neither): blind while asked, blank in the row (the review reads the scores itself)
             return dict(la=None, lb=None, gap=None, fa=None, fb=None, ga=None, gb=None, role=role)
         bl, fu, gd = self.gap_scores(), self.gap_scores('logit_crop'), self.gap_scores('gd_z')
         gap = None if bl[i] is None or bl[j] is None else abs(bl[i] - bl[j])
@@ -834,8 +942,8 @@ class Burst:
     def gap_ready(self):
         """whether Gap Pairs can rate the burst: the scores are in, at least 3 frames have a Burst Octaves score (a validation
         burst: at least 3 frames have two of its three scorers' readings), and no judgement but Gap Pairs' is in force (a burst
-        rated the classic way goes on that way). A re-judge burst (ask) needs no score: it is always ready"""
-        if self.ask:
+        rated the classic way goes on that way). A re-judge burst (ask) and a Rank burst need no score: always ready"""
+        if self.ask or self.rank:
             return True
         if self.score_state != 'ready' or len(self.live_comps()) != len(self.live_gaplog()):
             return False
@@ -859,7 +967,12 @@ class Burst:
 
     def gap_stop(self):
         """why Gap Pairs of this burst ends: 'cap' (the set's cap, GAP_CAP by default, judgements; the review's extra pairs do
-        not count), 'out' (fewer than the cap, and no pair is left that no answer settles), else '' -> str"""
+        not count), 'out' (fewer than the cap, and no pair is left that no answer settles), else ''. A Rank burst: 'cap' (its
+        cap of answers), 'rank' (rank_done: the order is settled or nothing is worth asking), else '' -> str"""
+        if self.rank:
+            if not self.rank_done():
+                return ''
+            return 'cap' if self.rank_answers() >= self.rank_cap() else 'rank'
         if self.gap_asked() >= self.gap_cap:
             return 'cap'
         return 'out' if self.gap_next() is None else ''
@@ -1107,6 +1220,164 @@ class Burst:
             return i, j, lg[i] - lg[j], 'sharp'
         return None
 
+    # -- Rank mode ---------------------------------------------------------------------------------------------------
+    def rank_ids(self):
+        """the frames Rank mode ranks: registered and not skipped, in capture order -> list of frame indices"""
+        return [k for k in range(self.nf) if self.usable(k)]
+
+    def rank_cap(self):
+        """the most answers a Rank burst takes (listed and review pairs not counted): max(n, ceil(RANK_CAP_A n log2 n)) for the n
+        frames ranked -> int"""
+        n = len(self.rank_ids())
+        return max(n, int(math.ceil(self.rank_cap_a * n * math.log2(max(n, 2)))))
+
+    def rank_answers(self):
+        """the answers in force that count against the cap: the spanning-path and the information-gain pairs -> int"""
+        return sum(1 for _c, e in self.live_gaplog() if e.get('role') in (RANK_COVER, RANK_EIG))
+
+    def rank_cover(self):
+        """Rank mode's spanning path over the frames ranked: a shuffle of all the frames seeded from crc32(key + ':rank') (so the
+        same burst gives the same path in every session and after a reopen, whatever model scores exist; a random order, never a
+        model's), the unusable frames dropped, frame k against frame k + 1 -> list of (i, j), n - 1 pairs"""
+        perm = np.random.default_rng(zlib.crc32((self.key + ':rank').encode())).permutation(self.nf)
+        ids = [int(k) for k in perm if self.usable(int(k))]
+        return [(ids[k], ids[k + 1]) for k in range(len(ids) - 1)]
+
+    def rank_fit(self):
+        """Rank mode's fit: the Davidson posterior (RANK_NU, N(0, PRIOR_SD^2) prior, Laplace) over the frames from the
+        judgements in force between two frames (live_comps), by fit_bt_vec; cached until a judgement is added, dropped or
+        changed (the cache key is the judgements themselves, so an undo then another answer cannot return a stale fit)
+        -> (t, cov): strengths (nf,) and covariance (nf, nf)"""
+        comps = tuple((i, j, o) for i, j, o, _l in self.live_comps() if i < self.nf and j < self.nf)
+        if self._rank_fit is None or self._rank_fit[0] != comps:
+            t, cov = fit_bt_vec(self.nf, list(comps), RANK_NU)
+            self._rank_fit = (comps, t, cov)
+        return self._rank_fit[1], self._rank_fit[2]
+
+    def rank_cands(self, held=()):
+        """the pairs Rank mode may ask with the expected information gain of each: both frames ranked, no judgement yet (pair_n),
+        not in held (queued: they count as asked) and not implied (the fit puts one way with probability P_IMPLY or more)
+        -> list of (eig, i, j), i < j"""
+        t, cov = self.rank_fit()
+        E, P = eig_pairs(t, cov), p_order(t, cov)
+        used = {(min(i, j), max(i, j)) for i, j in held}
+        ids = self.rank_ids()
+        return [
+            (float(E[i, j]), i, j)
+            for a, i in enumerate(ids)
+            for j in ids[a + 1 :]
+            if not self.pair_n.get((i, j), 0) and (i, j) not in used and max(P[i, j], P[j, i]) < P_IMPLY
+        ]
+
+    def rank_order(self):
+        """the frames ranked, sharpest first (posterior mean strength, ties by frame index), with the posterior probability that
+        each frame is sharper than the next one -> (list of frames, list of P, one fewer)"""
+        t, cov = self.rank_fit()
+        o = sorted(self.rank_ids(), key=lambda k: (-t[k], k))
+        P = p_order(t, cov)
+        return o, [float(P[o[k], o[k + 1]]) for k in range(len(o) - 1)]
+
+    def rank_settled(self):
+        """every adjacent pair of the current order has the posterior P_RESOLVED or more, or was answered directly -> bool"""
+        o, p = self.rank_order()
+        return all(
+            p[k] >= P_RESOLVED or self.pair_n.get((min(o[k], o[k + 1]), max(o[k], o[k + 1])), 0) for k in range(len(p))
+        )
+
+    def rank_ties(self):
+        """the tied groups of the order for the review: adjacent frames of the order that the owner could not separate (an adjacent
+        pair is linked when the posterior P is under P_RESOLVED and no direct answer exists, or when every direct answer was a
+        cannot-tell) -> (frames in order, group number per frame, from 0; a frame alone in its group is not tied)"""
+        o, p = self.rank_order()
+        ans = {}
+        for i, j, out, _l in self.live_comps():
+            ans.setdefault((min(i, j), max(i, j)), []).append(out)
+        grp, g = [0] * len(o), 0
+        for k in range(1, len(o)):
+            a = ans.get((min(o[k - 1], o[k]), max(o[k - 1], o[k])))
+            link = all(x == 0.5 for x in a) if a else p[k - 1] < P_RESOLVED
+            g += 0 if link else 1
+            grp[k] = g
+        return o, grp
+
+    def rank_listed_left(self):
+        """(listed pairs of the set not yet judged, listed pairs of the set whose frames are ranked) -> (int, int)"""
+        ps = [(min(i, j), max(i, j)) for i, j in (self.ask or ()) if self.usable(i) and self.usable(j)]
+        return sum(1 for k in ps if not self.pair_n.get(k, 0)), len(ps)
+
+    def rank_next(self, held=()):
+        """the next pair of Rank mode (i, j, role), None when nothing is to be asked. held: the pairs (i, j) already queued: they
+        count as asked. In this order: 1. the first pair the set lists (ask) with no judgement, role GAP_ASK; 2. the first pair of
+        the spanning path (rank_cover) with no judgement, role RANK_COVER; 3. the pair of the largest expected information gain
+        (rank_cands, ties by (i, j)), role RANK_EIG, unless the answers (and the held pairs) reached the cap, the order is
+        settled (rank_settled, only with nothing held) or no pair has EIG_MIN. A listed pair is asked even when the answers imply it"""
+        used = {(min(i, j), max(i, j)) for i, j in held}
+        for ps, role in ((self.ask or (), GAP_ASK), (self.rank_cover(), RANK_COVER)):
+            for i, j in ps:
+                k = (min(i, j), max(i, j))
+                if self.usable(i) and self.usable(j) and not self.pair_n.get(k, 0) and k not in used:
+                    return i, j, role
+        listed = {(min(i, j), max(i, j)) for i, j in (self.ask or ())}
+        if self.rank_answers() + len(used - listed) >= self.rank_cap() or (not used and self.rank_settled()):
+            return None
+        c = self.rank_cands(held)
+        if not c:
+            return None
+        e, i, j = min(c, key=lambda x: (-round(x[0], 12), x[1], x[2]))
+        return (i, j, RANK_EIG) if e >= EIG_MIN else None
+
+    def rank_done(self):
+        """the burst is finished: the listed pairs and the path are judged, and (the order is settled, or no pair has EIG_MIN, or
+        the answers are at the cap); fewer than two frames ranked is finished -> bool"""
+        if len(self.rank_ids()) < 2:
+            return True
+        if self.rank_listed_left()[0] or any(
+            not self.pair_n.get((min(i, j), max(i, j)), 0) for i, j in self.rank_cover()
+        ):
+            return False
+        if self.rank_answers() >= self.rank_cap() or self.rank_settled():
+            return True
+        c = self.rank_cands()
+        return not c or max(c)[0] < EIG_MIN
+
+    def rank_review_pairs(self, flagged, order=None):
+        """the extra pairs for the frames marked out of place in a Rank burst's review: per marked frame (in the order shown) the
+        RANK_REVIEW_PAIRS pairs of the largest expected information gain (EIG_MIN or more) among the pairs that involve it, with
+        no judgement and not implied -> list of (other frame, marked frame)"""
+        t, cov = self.rank_fit()
+        E, P = eig_pairs(t, cov), p_order(t, cov)
+        pos = {k: r for r, k in enumerate(order or [])}
+        out, seen = [], set()
+        for f in sorted((k for k in flagged if self.usable(k)), key=lambda k: (pos.get(k, 1e9), k)):
+            c = sorted(
+                (-round(float(E[f, g]), 12), g)
+                for g in self.rank_ids()
+                if g != f
+                and not self.pair_n.get((min(f, g), max(f, g)), 0)
+                and (min(f, g), max(f, g)) not in seen
+                and max(P[f, g], P[g, f]) < P_IMPLY
+                and E[f, g] >= EIG_MIN
+            )
+            for _e, g in c[:RANK_REVIEW_PAIRS]:
+                seen.add((min(f, g), max(f, g)))
+                out.append((g, f))
+        return out
+
+    def rank_view(self):
+        """the progress of a Rank burst for the page: dict(seen (frames in at least one answer), n (frames ranked), answers (the
+        ones that count against the cap), cap, done (rank_done), listed ([judged, listed] pairs of the set, [0, 0] without a
+        list)) -> dict"""
+        inn = {k for i, j, _o, _l in self.live_comps() for k in (i, j) if k < self.nf}
+        left, tot = self.rank_listed_left()
+        return dict(
+            seen=len(inn & set(self.rank_ids())),
+            n=len(self.rank_ids()),
+            answers=self.rank_answers(),
+            cap=self.rank_cap(),
+            done=self.rank_done(),
+            listed=[tot - left, tot],
+        )
+
     def review_table(self):
         """what the review shows per frame: dict(ok, key, placed, you, bl, fu, bls, fus, px, pm, n, scale, mid) over the burst's
         frames. ok: the frame is registered (has a crop). key: the strength your fit gives it (minus log2 of the blur diameter
@@ -1115,7 +1386,12 @@ class Burst:
         the Fusion Score (None without a score; ranks run over every registered frame, not only the shown ones). bls, fus: the
         two scores. px, pm: the blur in px and half its 95 % band (None while the scale is not fixed or the frame is not
         placed). n: the judgements of the frame. scale: whether the anchors fix the px scale -> dict"""
-        sol, cnt = self.solve(), self.counts()
+        if self.rank:  # Rank mode: the strengths of its own fit (RANK_NU), no anchors, so no blur scale
+            t, cov = self.rank_fit()
+            sol = dict(t=t, cov=cov, ok_scale=False)
+        else:
+            sol = self.solve()
+        cnt = self.counts()
         nf = self.nf
         t = sol['t'][:nf]
         sd = np.sqrt(np.diag(sol['cov'])[:nf])
@@ -1166,6 +1442,8 @@ class Burst:
         """the registered frames (indices) in the order of the sort basis by ('you', 'bl' or 'fu'), sharpest first: the frames
         the basis has no rank for follow, in your order (placed frames, then Burst Octaves, then Fusion Score, then capture
         order) -> list"""
+        if self.rank and by == 'you':  # Rank mode: the order of the fit's posterior means
+            return self.rank_order()[0]
         tab = tab or self.review_table()
         nf = self.nf
 
@@ -1198,7 +1476,9 @@ class Burst:
         """the extra pairs for the frames marked out of place in the review: each marked frame against the frame one
         place above and the frame one place below it in the order shown (order, a list of frame indices; Burst Octaves order
         by default; the marked frames in that order), a pair skipped when it has a judgement or the judgements imply it
-        (gap_known) -> list of (neighbour, marked frame)"""
+        (gap_known) -> list of (neighbour, marked frame). A Rank burst: rank_review_pairs"""
+        if self.rank:
+            return self.rank_review_pairs(flagged, order)
         if order is None:
             lg = self.gap_scores()
             order = sorted((k for k in range(self.nf) if lg[k] is not None), key=lambda k: -lg[k])
@@ -1234,15 +1514,18 @@ class Burst:
             rated=len(self.live_comps()) > len(self.live_gaplog()),
             ask=bool(self.ask),
             settle=GAP_SETTLE if self.gap_mode == GAP_VAL2 else 0,
+            rank=self.rank,
         )
+        if self.rank:
+            out['cap'] = self.rank_cap()
         if not (
-            self.gap_on and self.pending is not None
-        ):  # while pairs are asked no agreement shows: it would give the verdict of the last answer
+            self.gap_on and (self.pending is not None or self.rank)
+        ):  # while pairs are asked no agreement shows: it would give the verdict of the last answer; Rank mode has no model to agree with
             out.update(agree=ag, disagree=dis, tie=tie)
         if self.gap_on:
             out.update(
                 stop=self.gap_stop(),
-                est=self.gap_cap,
+                est=self.rank_cap() if self.rank else self.gap_cap,
                 extra=self.rev_extra is not None and not self.reviewed,
                 reviewed=self.reviewed,
             )
@@ -1252,6 +1535,11 @@ class Burst:
     def pending(self):
         """the pair shown (the head of the queue), or None"""
         return self.queue[0] if self.queue else None
+
+    @property
+    def rank(self):
+        """whether the burst is ranked in Rank mode"""
+        return self.gap_mode == RANK_MODE
 
     @property
     def nf(self):
@@ -2135,7 +2423,8 @@ class Manager:
     # -- bursts ------------------------------------------------------------------------------------------------------
     def open(self, key, label, paths, ref, part_fn, gap=None, ask=None, pin=None):
         """start (or return) the preparation of a burst in the background; the picks of the file are replayed. gap: the
-        pair set's Gap Pairs settings (gap_config: mode, top, cap), the defaults when None. ask: a re-judge item's pairs, a list
+        pair set's Gap Pairs settings (gap_config: mode, top, cap, cap_a, prereg), the defaults when None. Mode RANK_MODE ranks the burst
+        (Burst.rank_next; with ask: the listed pairs first). ask: a re-judge item's pairs, a list
         of (frame name, frame name) of the burst: the burst opens with all its frames, then asks exactly those pairs once each, in
         that order, the sides drawn at random, scores hidden and none computed (Gap Pairs on from the start, mode GAP_ASK, the
         cap the number of pairs); a name the burst does not have raises ValueError. pin: dict(crop 'x,y,size', part) the crop and the
@@ -2151,11 +2440,18 @@ class Manager:
             if b is not None and b.state != 'failed':
                 return b
             b = Burst(key, label, paths)
-            b.gap_mode, b.gap_top, b.gap_cap = (gap_config(gap)[k] for k in ('mode', 'top', 'cap'))
+            gc = gap_config(gap)
+            b.gap_mode, b.gap_top, b.gap_cap, b.rank_cap_a, b.prereg = (
+                gc[k] for k in ('mode', 'top', 'cap', 'cap_a', 'prereg')
+            )
             if ask:
                 idx = {nm: k for k, nm in enumerate(b.names)}
                 b.ask = [(idx[x], idx[y]) for x, y in ask if x != y]  # KeyError: a name the burst does not have
-                b.gap_on, b.gap_mode, b.gap_cap = True, GAP_ASK, len(b.ask)
+                b.gap_on = True
+                if not b.rank:  # in Rank mode the listed pairs come first, then the ranking (Burst.rank_next)
+                    b.gap_mode, b.gap_cap = GAP_ASK, len(b.ask)
+            if b.rank:
+                b.gap_on = True
             self.bursts[key] = b
             self.by_sid[b.sid] = b
 
@@ -2179,7 +2475,8 @@ class Manager:
                 b.state = 'ready'
                 with b.lock:
                     self._fill(b)
-                self._score(b)  # a re-judge burst too: the review shows the scores, the pairs stay blind (gap_info)
+                if not b.rank:  # a Rank burst needs no scores: its review shows your order only
+                    self._score(b)  # a re-judge burst too: the review shows the scores, the pairs stay blind (gap_info)
             except NotRatable as e:  # the content gate: nothing to judge in this burst
                 b.state, b.why = 'failed', f'Not ratable: {e}'
                 if not self.unratable(key):
@@ -2321,10 +2618,10 @@ class Manager:
 
     @staticmethod
     def _gap_of(r):
-        """the Gap Pairs record of a picks row (mode GAP_MODE or GAP_VAL): dict(gap, choice, agree) of Burst Octaves (the ordering
+        """the Gap Pairs record of a picks row (mode GAP_MODE, GAP_VAL, GAP_ASK or RANK_MODE): dict(gap, choice, agree) of Burst Octaves (the ordering
         model, agree is what the stop rule counts) and fgap, fchoice, fagree of the Fusion Score (and ggap, gchoice, gagree of
         Green Detail, blank in a gapbl row; every score field is blank in a rejudge row), or None for any other row"""
-        if r.get('mode') not in GAP_MODES + (GAP_ASK,):
+        if r.get('mode') not in GAP_MODES + (GAP_ASK, RANK_MODE):
             return None
 
         def num(v):
@@ -2396,6 +2693,8 @@ class Manager:
         """top the queue up to QUEUE pairs (each chosen by the current fit, the queued ones held out); the pairs queued
         whose frames are all finished since are dropped first, the shown one stays. In Gap Pairs the queue holds the one
         pair shown (the next pair depends on its answer: transitivity)"""
+        if b.rank and b.rev_extra is None:
+            return self._fill_rank(b)
         if b.gap_on:
             return self._fill_gap(b)
         if b.rev_extra is not None:  # the pairs next to the frames marked in the review of a classic burst
@@ -2430,7 +2729,7 @@ class Manager:
         if b.queue:
             return
         if b.rev_extra is not None:
-            known = b.gap_known()
+            known = b.gap_known() if not b.rank else (lambda P: np.maximum(P, P.T) >= P_IMPLY)(p_order(*b.rank_fit()))
             while b.rev_extra:
                 i, j = b.rev_extra.pop(0)
                 if known[i, j] or known[j, i] or b.pair_n.get((min(i, j), max(i, j)), 0):
@@ -2449,6 +2748,33 @@ class Manager:
         if role != GAP_REPEAT and b.rng.random() < 0.5:  # the repeat comes with its sides already swapped
             i, j = j, i
         self._queue(b, i, j, 0, b.gap_info(i, j, role))
+
+    def _fill_rank(self, b):
+        """Rank mode: the queue follows Burst.rank_next. The pairs the burst would ask now, one after the other with the queued
+        ones counted as asked (up to QUEUE; any number of listed and path pairs, but after the shown pair at most one pair
+        of the largest information gain), are compared with the queue: the queued pairs that are the same, in order, stay (their
+        pictures are rendered, the sides drawn), the rest of the queue is dropped unseen (an information-gain pair the last
+        answer implies, or any pair after the stop) and the missing pairs are queued. So the pair shown is always what the
+        answers in force give, after a reopen or an undo too"""
+        want, held = [], []
+        while len(want) < QUEUE:
+            nxt = b.rank_next(held)
+            if nxt is None:
+                break
+            if nxt[2] == RANK_EIG and any(w[2] == RANK_EIG for w in want[1:]):
+                break
+            want.append(nxt)
+            held.append(nxt[:2])
+        k = 0
+        while k < len(b.queue) and k < len(want) and {b.queue[k]['i'], b.queue[k]['j']} == set(want[k][:2]):
+            k += 1
+        for p in b.queue[k:]:
+            self.tokens.pop(p['token'], None)
+        b.queue = b.queue[:k]
+        for i, j, role in want[k:]:
+            if b.rng.random() < 0.5:
+                i, j = j, i
+            self._queue(b, i, j, 0, b.gap_info(i, j, role))
 
     def _score(self, b, after=None):
         """start the scores of the burst's frames on the pair crop in the background (pairscore.score_burst; the stored result
@@ -2494,6 +2820,8 @@ class Manager:
         with b.lock:
             if b.ask:
                 return dict(error='This burst asks the pairs its set lists: Gap Pairs stays on')
+            if b.rank:
+                return dict(error='This burst is ranked (Rank mode): the pairs follow the ranking')
             if on and not b.gap_ready():
                 return dict(error='Gap Pairs is not available for this burst')
             if bool(on) != b.gap_on:
@@ -2554,10 +2882,13 @@ class Manager:
                 top_total=b.top_left()[1],
                 can_undo=self._undo_ci(b) is not None,
                 gap=b.gap_view(),
+                prereg=b.prereg,
                 calib=b.calib_state(),
                 override=b.override,
                 gain=round(b.gain, 2),
             )
+            if b.rank:
+                out['rank'] = b.rank_view()
             if b.pin:  # a re-judge burst: the crop it was asked to reuse and whether it got it
                 out['pin'] = dict(b.pin)
         return out
@@ -2852,6 +3183,10 @@ class Manager:
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
+            if b.prereg:
+                return dict(
+                    error='This set is pre-registered: a burst is not rated again (undo goes back one answer at a time)'
+                )
             self._append(
                 dict(
                     time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
@@ -2895,11 +3230,11 @@ class Manager:
         your fit has not placed the frame), the judgements n and whether a judgement compared it. Frames skipped in the review
         are not in frames: they are listed in skipped (id, name), the tray of the page; rerev: a frame was skipped or unskipped
         since the last Re-review. Returns dict(frames, n (the registered frames that are not skipped), total (all frames), nyou, nbl, nfu (the frames with that rank), scale, by, reviewed, gap, scores (the
-        Burst Octaves scoring state)) or an error dict"""
+        Burst Octaves scoring state), rank, prereg) or an error dict. A Rank burst: every frame carries tie, the number of its tied group (None when it stands alone; Burst.rank_ties). A pre-registered set (prereg) offers only by 'you'"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
-        if by not in REVIEW_BY:
+        if by not in REVIEW_BY or (b.prereg and by != 'you'):
             return dict(error='bad sort basis')
         with b.lock:
             if b.queue:
@@ -2925,6 +3260,13 @@ class Manager:
                 )
                 for k in b.review_shown(by, tab)
             ]
+            if b.rank:  # tied groups of the owner's order: the frames the answers could not separate share a number
+                o, grp = b.rank_ties()
+                gid = dict(zip(o, grp))
+                size = {g: grp.count(g) for g in set(grp)}
+                for f in frames:
+                    k = b.fid.index(f['id'])
+                    f['tie'] = gid[k] if k in gid and size[gid[k]] > 1 else None
             return dict(
                 frames=frames,
                 n=sum(tab['ok']),
@@ -2937,6 +3279,8 @@ class Manager:
                 by=by,
                 reviewed=b.reviewed,
                 gap=b.gap_on,
+                rank=b.rank,
+                prereg=b.prereg,
                 scores=b.score_state,
                 total=b.nf,
             )
@@ -2950,7 +3294,7 @@ class Manager:
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
-        if how not in ('ok', 'skip', 'flag') or by not in REVIEW_BY:
+        if how not in ('ok', 'skip', 'flag') or by not in REVIEW_BY or (b.prereg and by != 'you'):
             return dict(error='bad review answer')
         with b.lock:
             if b.queue:

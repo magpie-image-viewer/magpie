@@ -4573,8 +4573,8 @@ def pair_set():
     """the burst list Pair Rating offers besides the loaded folders: the file named by MAGPIE_PAIR_SET (default
     <repo>/analysis-scripts/testsets/noise_bands.json when it exists), read as data (never imported): either
     {"near_miss": {"bursts": [...]}} or {"bursts": [...]}; each burst is {id, iso?, frames: [{path, es_rel?}]} with
-    paths relative to MAGPIE_RAWS or absolute. The file may carry a top-level "gap": {"top", "cap", "mode"} (pairs.gap_config:
-    the Gap Pairs settings of the whole set). A burst may carry "ask" (a re-judge item, pair_item_ask: frame-name pairs asked once
+    paths relative to MAGPIE_RAWS or absolute. The file may carry a top-level "gap": {"top", "cap", "mode", "cap_a"} (pairs.gap_config:
+    the Gap Pairs or Rank mode settings of the whole set) and a top-level "prereg" block (its presence only marks the set pre-registered). A burst may carry "ask" (a re-judge item, pair_item_ask: frame-name pairs asked once
     each, with "crop" and "part" of the first judgement to cut the same crop again). -> list of dict(id, files, ref, iso, gap, ask, pin)"""
     p = os.environ.get(PAIR_SET_ENV, '').strip()
     if not p and os.environ.get(PAIR_LOCAL_ENV, '').strip():
@@ -4589,7 +4589,10 @@ def pair_set():
     from field import paths as fpaths
 
     root = str(fpaths.raws() or '')
-    gap = pairs.gap_config(j.get('gap') if isinstance(j, dict) else None)
+    gcfg = dict(j.get('gap')) if isinstance(j, dict) and isinstance(j.get('gap'), dict) else {}
+    if isinstance(j, dict) and j.get('prereg'):
+        gcfg['prereg'] = True  # a pre-registered set: no rerate, the review sorts by the owner's order only
+    gap = pairs.gap_config(gcfg)
     out = []
     for b in bl or []:
         try:
