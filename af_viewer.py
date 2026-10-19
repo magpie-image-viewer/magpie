@@ -105,7 +105,7 @@ from field import blurmeter, blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
 from field import cpus, denoise, framenoise, libheat, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import stackmap  # noqa: E402
-from field import parts, subject, subject_cpu  # noqa: E402
+from field import parts, roi, subject, subject_cpu  # noqa: E402
 from field import bandladder, fusion_user, merged, regdetail  # noqa: E402
 from field import debugpack, pairscore, sessionlog  # noqa: E402
 from field import trackjob  # noqa: E402
@@ -2918,6 +2918,8 @@ class Store:
         'mg_why',
         'zone_box',
         'zone_src',
+        'roi_src',
+        'roi_mask',
         'cam_box',
         'rgd_ok',
         'rgd_ref',
@@ -3477,7 +3479,7 @@ def roi_record(f, tgt):
         one = f.get('af_mode') == 'single'
         src, rect = ('af box', f.get('af_boxes')) if one else ('none', '')
     else:
-        src = {'zone': 'mask', 'box': 'tracked box'}.get(r.get('zone_src'), r.get('zone_src') or 'none')
+        src = roi.KIND_NAME.get(r.get('zone_src'), 'none').lower()
         rect = r.get('zone_box') or ''
     gates = []  # the gates in force: Empty Target, a RAW gate that is off or failed, the level cap's text
     if r.get('tg_state'):
@@ -3933,67 +3935,14 @@ def track_candidates(p, nn, af=None, motion_blobs=False):
     return cands, err
 
 
-AUTOSEED_NEST = 0.8  # a smaller box counts as nested in a larger one when this share of its area lies inside it
-AUTOSEED_COVER_MIN = 0.25  # a mask counts under the AF box when it covers at least this share of the AF box
-AUTOSEED_COVER_TIE = 0.1  # masks within this share of the best coverage tie, and the box rule decides among them
-
-
-def _box_area(b):
-    return max(b[2] - b[0], 0) * max(b[3] - b[1], 0)
-
-
-def _nested_in(small, big):
-    """True when at least AUTOSEED_NEST of the area of box small lies inside box big"""
-    iw = min(small[2], big[2]) - max(small[0], big[0])
-    ih = min(small[3], big[3]) - max(small[1], big[1])
-    a = _box_area(small)
-    return a > 0 and iw > 0 and ih > 0 and iw * ih >= AUTOSEED_NEST * a
-
-
-def _box_rule(pool):
-    """the box rule of autoseed_pick among the candidates in pool: drop every candidate that has a smaller one
-    nested in it (AUTOSEED_NEST), then the most confident of the rest (ties: the smaller box, the lower id)"""
-    inner = [
-        c
-        for c in pool
-        if not any(
-            o is not c and _box_area(o['box']) < _box_area(c['box']) and _nested_in(o['box'], c['box']) for o in pool
-        )
-    ]
-    return min(inner, key=lambda c: (-(c.get('conf') or 0.0), _box_area(c['box']), c['id']))
-
-
-def autoseed_pick(cands, af):
-    """AutoSubject's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
-    with how, or None. Without an AF box, the most confident candidate. Else three rules, in this order:
-    1. Mask (candidates with cover, the share of the AF box under their instance mask; segmentation model only):
-       when one covers at least AUTOSEED_COVER_MIN, the best coverage wins; candidates within AUTOSEED_COVER_TIE of
-       the best tie, and the box rule decides among them (how 'mask under AF box').
-    2. Box: candidates whose box holds the AF box centre; among them the box rule (_box_rule): drop any that has a
-       smaller holder nested in it (at least AUTOSEED_NEST of the smaller box inside it; the subject inside a
-       scene-level box wins, a cat inside a car box), then the most confident wins (ties: the smaller box, the
-       lower id), so overlapping subjects that are not nested go to the more confident one (how 'holds AF centre').
-    3. Else the smallest distance from the AF centre to the candidate's centre, in units of the candidate's long side"""
+def autoseed_pick(cands, af=None):
+    """AutoSubject's pick among the candidates -> the most confident candidate with how 'confidence' (ties: the
+    lower id), or None when there are none. The AF box is not an input (the Subject target never uses it): af is
+    accepted and ignored"""
     if not cands:
         return None
-    if af is None:
-        c = max(cands, key=lambda c: (c.get('conf') or 0.0, -c['id']))
-        return dict(c, how='confidence')
-    cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
-    covered = [c for c in cands if (c.get('cover') or 0.0) >= AUTOSEED_COVER_MIN]
-    if covered:
-        top = max(c['cover'] for c in covered)
-        tied = [c for c in covered if c['cover'] >= top - AUTOSEED_COVER_TIE]
-        return dict(_box_rule(tied), how='mask under AF box')
-    hold = [c for c in cands if c['box'][0] <= cx <= c['box'][2] and c['box'][1] <= cy <= c['box'][3]]
-    if hold:
-        return dict(_box_rule(hold), how='holds AF centre')
-
-    def dist(c):
-        b = c['box']
-        return math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy) / max(b[2] - b[0], b[3] - b[1], 1)
-
-    return dict(min(cands, key=dist), how='nearest to AF centre')
+    c = max(cands, key=lambda c: (c.get('conf') or 0.0, -c['id']))
+    return dict(c, how='confidence')
 
 
 def autoseed_order(n, start=0, share=0.3):
@@ -4107,10 +4056,7 @@ def zone_merged(d, ov):
     want = [
         n
         for n, e in ents.items()
-        if e[5] is not None
-        and len(e) > 8
-        and e[8]
-        and ((e[8].get('fusion') or {}).get('fa_sm_row') or e[8].get('box_row'))
+        if e[5] is not None and len(e) > 8 and e[8] and (e[8].get('fusion') or {}).get('fa_sm_row')
     ]  # the frames subject_target.rows can score on a zone
     if not want or ov.get('stale'):
         return ov
@@ -4268,63 +4214,146 @@ def libview_basis(p, target):
     return out
 
 
-def anchor_of(fr, box):
-    """the anchor of a tracked frame for Nearest Subject and Anchor Zone -> (anchor box, single). The frame's single
-    AF box when its centre lies inside the tracked box, so that the anchor is where the camera aimed (the eye or
-    head of a box_kind head / eye frame); for a frame with several AF boxes the bounding box of the in-focus ones
-    (the row's mbox); else the tracked box. single: True when the frame has exactly one AF box (Anchor Zone then
-    takes the zone that overlaps the anchor), False for several or none"""
-    parts = [p for p in str(fr.get('af_boxes') or '').split(';') if p.strip()]
-    af = parse_box(parts[0]) if len(parts) == 1 else None
-    if af is not None:
-        cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
-        if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]:
-            return tuple(af), True
-    elif fr.get('af_mode') == 'multi':
-        mb = parse_box(fr.get('mbox') or '')
-        if mb is not None:
-            return tuple(mb), False
-    return tuple(box), af is not None
-
-
-def track_detect(jpg, W, H, box, cls=None, anchor=None):
+def track_detect(jpg, W, H, box, cls=None):
     """the detector half of track_subject: the network's mask on a tight crop around box (subject.segment_box) and the Part Stage
-    on it. -> (seg, pinfo): seg None when no mask is found; pinfo None without the Part Stage (parts.ENABLED and a class), else
-    dict(brief, part) as trackjob.subject_cpu reads it. Everything that needs the detector session runs here, in the
-    viewer process"""
+    on it. -> (seg, pinfo): seg None when no mask is found; pinfo None without the Part Stage (parts.available() and a class), else
+    dict(brief, part, eye, head) as trackjob.subject_cpu reads it (eye, head: parts.confident's boxes, the Subject ROI's inputs).
+    The camera's AF box is no input (no anchor: the mask nearest the tracked box's overlap, the eye by confidence). Everything that
+    needs the detector session runs here, in the viewer process"""
     seg = None
     if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
-        seg = subject.segment_box(jpg, box, W, H, cls, anchor=anchor[0] if anchor else None)
+        seg = subject.segment_box(jpg, box, W, H, cls)
     if seg is None or seg.get('mask') is None:
         return None, None
     pinfo = None
-    if parts.ENABLED and seg.get('cls') is not None:
-        # Part Stage: the Fusion zone is the eye, else the head, else the upper body when found; else the zone above
-        pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor and anchor[1] else None)
+    if (
+        parts.available() and seg.get('cls') is not None
+    ):  # Part Stage: the Subject ROI's eye and head (always on when its models exist)
+        pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'])
         zs = parts.zones(pr)
-        pinfo = dict(brief=parts.brief(pr), part=zs[0] if zs else None)
+        pinfo = dict(brief=parts.brief(pr), part=zs[0] if zs else None, **parts.confident(pr))
     return seg, pinfo
 
 
-def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
+def track_subject(jpg, W, H, box, iso, cls=None, frame_row=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, level, mask, sbox, conf). src: 'mask' (a mask was
     found and gave a level), 'box' (no mask found, or the mask's level is not a Subject level: the frame keeps the box
     measurement, p and level None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
-    class (None: unknown), passed to subject.segment_box with the anchor box (Nearest Subject); the reply carries the class of the detection used.
-    anchor: (anchor box, single) of anchor_of, or None; Anchor Zone: with single True the zone (the reply's zone)
-    is the sharpest one that overlaps the anchor box (subject_cpu.anchor_zone), else the sharpest of all.
+    class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used and the geometry of the
+    Subject ROI of each kind (trackjob.subject_cpu: geom). No AF anchor reaches the Subject path.
     frame_row: the frame's row, whose aperture and sensor columns (diffraction.INPUTS) give the Subject Score
     its Diffraction Correction (None: not corrected). The detector half is track_detect, the rest is
     trackjob.subject_cpu (which a pool worker can run)"""
-    seg, pinfo = track_detect(jpg, W, H, box, cls, anchor)
+    seg, pinfo = track_detect(jpg, W, H, box, cls)
     if seg is None:
         return dict(src='box')
     ins = {k: frame_row.get(k) for k in diffraction.INPUTS} if frame_row else {}
-    return trackjob.subject_cpu(
-        jpg, box, seg, W, H, iso, anchor[0] if anchor and anchor[1] else None, ins, pinfo, SUBJ_LEVELS
-    )
+    return trackjob.subject_cpu(jpg, box, seg, W, H, iso, ins, pinfo, SUBJ_LEVELS)
+
+
+ROI_MEAS = LRU(
+    256
+)  # the Fusion Score of a frame's Subject ROI (track_roi): key (file signature, kind, box, mask hash, stored inputs, stamp) -> track.measure_zone's dict; display only
+
+
+def roi_name(kind):
+    """the page's wording of a Subject ROI kind (field/roi.py KIND_NAME): 'Eye', 'Head', 'Subject mask' for none"""
+    return roi.KIND_NAME.get(kind, 'Subject mask')
+
+
+def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
+    """the second stage of a tracked burst: which Subject ROI kind the burst uses, and each frame's ROI measured (field/roi.py). names, paths:
+    the burst's frames; fmap: name -> the frame's row; res: the track's per-frame results (box, how); meas: frame -> (stored inputs, the
+    frame's measurement with its 'subj' dict: mask, eye, head, geom, wh); stamp: tracked_stamp() and the nn flag; read(i): (jpeg bytes, W,
+    H); ex: a ThreadPoolExecutor the measurements run on. The subject frames are those with a detector mask. A kind is taken when its
+    geometry passes on ROI_GEOM_SHARE of them and its own-ROI frames give readable readings on max(READ_MIN, READ_SHARE) of them, tried in
+    the order eye, head, subject (field/roi.py); the other frames then borrow the nearest frame's ROI, moved by the tracked box's centre
+    change. Only the kinds whose geometry passes are measured. -> dict(kind (None: no Subject target), why, n (subject frames), geom
+    {kind: frames passing}, read {kind: readable frames}, frames {i: the ROI's fa_sm_ dict, with fa_sm_roi_kind and fa_sm_roi_src}); nothing
+    is stored"""
+    from field import roi
+
+    n = len(paths)
+    sj = {i: ((meas.get(i) or (None, {}))[1] or {}).get('subj') or {} for i in range(n)}
+    sub = [i for i in range(n) if sj[i].get('mask')]
+    out = dict(kind=None, why='', n=len(sub), geom={}, read={}, frames={})
+    if not sub:
+        out['why'] = 'no subject mask was found in any frame of the burst'
+        return out
+    cand = {}  # frame -> {kind: ROI}, built when some kind's geometry passed on it
+
+    def cands(i):
+        if i not in cand:
+            s = sj[i]
+            W, H = s.get('wh') or (0, 0)
+            cand[i] = roi.candidates(subject_cpu.unpack_mask(s['mask']), W, H, s.get('eye'), s.get('head'))
+        return cand[i]
+
+    pool = track_pool()
+    flags = trackjob.job_flags()
+
+    def one(i, r, src):  # the ROI r of frame i measured (the cache key leaves src out: it is the same measurement)
+        key = (
+            sig(paths[i]),
+            r['kind'],
+            tuple(r['box']),
+            hashlib.md5(np.packbits(r['mask'][4]).tobytes()).hexdigest(),
+            meas[i][0],
+            stamp,
+        )
+        hit = ROI_MEAS.peek(key)
+        if hit is None:
+            fr = fmap.get(names[i]) or {}
+            jpg = read(i)[0]
+            hit = None
+            if pool is not None:
+                try:
+                    hit = pool.submit(trackjob.roi_job, paths[i], jpg, fr, r, 'own', flags).result()
+                except Exception as e:  # not the frame's own error: it is measured in this thread below
+                    track_pool_failed(e)
+            if hit is None:
+                hit = trackjob.roi_job(paths[i], jpg, fr, r, 'own')
+            ROI_MEAS.put(key, copy.deepcopy(hit))
+        v = copy.deepcopy(hit)
+        v['fa_sm_roi_src'] = src
+        return v
+
+    for kind in roi.KINDS:
+        own = {i: cands(i)[kind] for i in sub if any((sj[i].get('geom') or {}).values())}
+        own = {i: r for i, r in own.items() if r is not None}
+        out['geom'][kind] = len(own)
+        if len(own) < roi.need_geom(len(sub)):
+            continue
+        fus = {i: f.result() for i, f in [(i, ex.submit(one, i, r, 'own')) for i, r in own.items()]}
+        ok = sum(1 for v in fus.values() if roi.readable(v))
+        out['read'][kind] = ok
+        if ok < roi.need_read(len(sub)):
+            continue
+        # the kind is taken: the other frames borrow the nearest frame's ROI, moved by the tracked boxes' centre change
+        rois = [own.get(i) for i in range(n)]
+        cen = [
+            None
+            if res[i]['box'] is None
+            else ((res[i]['box'][0] + res[i]['box'][2]) / 2, (res[i]['box'][1] + res[i]['box'][3]) / 2)
+            for i in range(n)
+        ]
+        wh = [tuple(sj[i]['wh']) if sj[i].get('wh') else None for i in range(n)]
+        for i in range(n):  # a frame without a mask has no size: the nearest subject frame's
+            if wh[i] is None and sub:
+                wh[i] = tuple(sj[min(sub, key=lambda k: abs(k - i))]['wh'])
+        moved, src = roi.borrow(rois, cen, wh)
+        todo = {
+            i: ex.submit(one, i, r, 'moved from ' + names[int(src[i].split()[-1])])
+            for i, r in enumerate(moved)
+            if r is not None and i not in own
+        }
+        fus.update({i: f.result() for i, f in todo.items()})
+        out.update(kind=kind, frames=fus)
+        return out
+    out['why'] = 'no Subject ROI kind (eye, head, subject mask) has a usable geometry and reading on this burst'
+    return out
 
 
 def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
@@ -4353,21 +4382,21 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fr = fmap.get(names[i]) or {}
         mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS)
         try:
-            fk = (sig(paths[i]), tuple(float(v) for v in bx), cls_, mk, anchor_of(fr, bx), stamp)
+            fk = (sig(paths[i]), tuple(float(v) for v in bx), cls_, mk, stamp)
         except (OSError, TypeError, ValueError):
             fk = None
         return mk, fk
 
     def subj(jpg, W, H, fr, box_i, cls_):  # track_subject; its errors leave the box measurement standing
         try:
-            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i), fr)
+            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, fr)
         except Exception as e:
             return dict(src='box', why=f'{type(e).__name__}: {e}')
 
     def meas_pool(pool, i, box_i, cls_):
         """meas on the analysis pool's worker processes: the viewer's thread reads the JPEG and runs the detector (the
         mask and the Part Stage, one session in this process); the box measurement and the subject's CPU half (Subject
-        mode features, Subject Score, Subject Fusion) run in workers, off the GIL. -> the frame's measurement. Any
+        mode features, Subject Score, ROI geometry) run in workers, off the GIL. -> the frame's measurement. Any
         failure of the pool (a worker died, the pool was shut down) raises: the caller measures the frame in threads"""
         fr = fmap.get(names[i]) or {}
         jpg, W, H = read(i)
@@ -4376,26 +4405,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fs = None
         if nn:
             iso = float(fr.get('iso') or math.nan)
-            anchor = anchor_of(fr, box_i)
-            seg, pinfo = track_detect(jpg, W, H, box_i, cls_, anchor)
+            seg, pinfo = track_detect(jpg, W, H, box_i, cls_)
             if seg is not None:
                 ins = {k: fr.get(k) for k in diffraction.INPUTS}
-                fs = pool.submit(
-                    trackjob.subject_job,
-                    paths[i],
-                    jpg,
-                    fr,
-                    box_i,
-                    seg,
-                    W,
-                    H,
-                    iso,
-                    anchor[0] if anchor and anchor[1] else None,
-                    ins,
-                    pinfo,
-                    SUBJ_LEVELS,
-                    flags,
-                )
+                fs = pool.submit(trackjob.subject_cpu, jpg, box_i, seg, W, H, iso, ins, pinfo, SUBJ_LEVELS, flags)
         m, br = fm.result()
         if nn and 'error' not in m:
             m['subj'] = fs.result() if fs is not None else dict(src='box')
@@ -4426,10 +4439,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
                 m['subj'] = sj
-                if sj.get('src') == 'mask':
-                    trackjob.subject_fusion(
-                        paths[i], jpg, fr, sj
-                    )  # Subject Fusion (the Subject Score stands where the zone gives no p)
             if br and 'error' not in m:
                 m['box_row'] = track.json_row(br)
             return m
@@ -4513,6 +4522,19 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 FRAME_MEAS.put(fk, copy.deepcopy(m))
     finally:
         ex.shutdown(wait=True, cancel_futures=True)
+    t1b = time.perf_counter()
+    rx = ThreadPoolExecutor(
+        TRACK_POOL_FRAMES if track_pool() is not None else TRACK_MEASURE_JOBS, thread_name_prefix='track-roi'
+    )
+    try:  # stage two: the burst's Subject ROI kind and each frame's ROI measurement (nn only: no detector, no mask, no Subject target)
+        rr = (
+            track_roi(names, paths, fmap, ent['res'], ent['meas'], stamp, read, rx)
+            if nn
+            else dict(kind=None, why='the neural networks are off: no subject mask', n=0, geom={}, read={}, frames={})
+        )
+    finally:
+        rx.shutdown(wait=True, cancel_futures=True)
+    t1c = time.perf_counter()
     rows = []
     for i, (n, r) in enumerate(zip(names, ent['res'])):
         fr = fmap.get(n) or {}
@@ -4527,10 +4549,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         m = m or {}
         sj = m.get('subj') or {}
         onmask = sj.get('src') == 'mask'
-        fu = (sj.get('fusion') or {}) if onmask else {}
+        fu = rr['frames'].get(i) or {}  # the burst's Subject ROI of this frame (None: it has no Subject target)
         zp = fu.get('fa_sm_mg_p')
         zfu = isinstance(zp, (int, float)) and math.isfinite(zp)  # the zone's Fusion Score is the headline
-        zblur = fu.get('fa_sm_blur')  # the Blur Meter of the zone the Subject mode rates, else of the tracked box
+        zblur = fu.get('fa_sm_blur')  # the Blur Meter of the ROI the Subject target rates, else of the tracked box
         rd = dict(
             file=n,
             box=r['box'],
@@ -4548,8 +4570,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             box_row=m.get('box_row'),
             parts=sj.get('parts') if onmask else None,
             part=sj.get('part') if onmask else None,
+            roi_kind=fu.get('fa_sm_roi_kind') or None,
+            roi_src=fu.get('fa_sm_roi_src') or None,
             blur=zblur or m.get('blur'),
-            blur_zone='subject zone' if zblur else 'tracked box',
+            blur_zone=roi_name(fu.get('fa_sm_roi_kind')) if zblur else 'tracked box',
             how_p='fusion' if zfu else 'subject' if onmask else 'box',
             subj_mask=sj.get('mask'),
             crawl_mask=crawl_pack(r.get('mask'), r.get('crawl_box')) if tracker == 'crawl' else '',
@@ -4569,7 +4593,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         if r.get('user_box') is not None:
             rd['user_box'] = r['user_box']
         rows.append(rd)
-    t2 = time.perf_counter()
     return track_clean(
         dict(
             file=names[seed_i],
@@ -4578,7 +4601,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             tracker=tracker or ('combined' if nn else 'classic'),
             version=track.VERSION,
             frames=rows,
-            ms=dict(track=ent['ms'], measure=1e3 * (t2 - t1), n=len(paths)),
+            ms=dict(track=ent['ms'], measure=1e3 * (t1b - t1), roi=1e3 * (t1c - t1b), n=len(paths)),
+            roi=dict(kind=rr['kind'], why=rr['why'], n=rr['n'], geom=rr['geom'], read=rr['read']),
         )
     )
 
@@ -4681,7 +4705,7 @@ def pair_key(files):
     return f'{os.path.basename(os.path.dirname(real))}/{os.path.basename(real)}+{len(files)}'
 
 
-PAIR_PART_V = 'pp1'  # version of the stored Pair Rating parts: bump when the choice of the boxes changes
+PAIR_PART_V = 'pp2'  # version of the stored Pair Rating parts: bump when the choice of the boxes changes; pp2: no AF anchor in the subject pick or the Part Stage
 _PAIR_PARTS = {}  # 'path|size|mtime|version' -> dict(name -> box or None); the store is <state>/pair_parts.json
 _PAIR_PARTS_LOCK = threading.Lock()
 
@@ -4708,7 +4732,7 @@ def pair_cands(path):
     read from the file's maker notes, never from the viewer's own frame row, so the folder and the set routes agree.
     -> dict(head, eye, zone, af): each a box (x0, y0, x1, y1) in JPEG px of the frame, or None when not found (no AF box:
     all None). head, eye: the Part Stage's, on the subject the network finds around the AF box (whether or not the Detailed
-    switch is on); zone: the subject's Anchor Zone; af: the AF box. When the subject network is installed but does not
+    switch is on); zone: the subject's library zone (no AF anchor: pp2); af: the AF box. When the subject network is installed but does not
     open, or a model run fails, this raises: nothing is stored and no weaker part stands in (a viewer without any network
     installed gives the AF box, and that is stored too)."""
     from field import meta as fmeta
@@ -4736,17 +4760,14 @@ def pair_cands(path):
     if box is not None and subject.installed():
         if not subject.available():  # opens the network now, or says it cannot
             raise RuntimeError('the subject network is installed but does not open')
-        anchor = anchor_of(fr, box)
-        seg = subject.segment_box(jpg, box, W, H, None, anchor=anchor[0])
+        seg = subject.segment_box(jpg, box, W, H, None)
         if seg is not None and seg.get('mask') is not None:
             if parts.available() and seg.get('cls') is not None:
-                pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'], anchor[0] if anchor[1] else None)
+                pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'])
                 for nm, z in parts.zones(pr):
                     if nm in ('eye', 'head'):
                         out[nm] = tuple(z)
-            cols = frame.subject_sources(
-                jpg, box, seg, W, H, float(fr.get('iso') or math.nan), anchor=anchor[0] if anchor[1] else None
-            )
+            cols = frame.subject_sources(jpg, box, seg, W, H, float(fr.get('iso') or math.nan))
             z = parse_box(cols.get('fa_sm_zone') or '')
             if z is not None and z[2] - z[0] >= 32:
                 out['zone'] = tuple(z)
@@ -5849,9 +5870,8 @@ class H(BaseHTTPRequestHandler):
         burst's first frame with one, else the burst's first frame; when that frame has no candidates, further
         frames spread evenly through the burst are tried (autoseed_order), at most ceil(30%) of the burst, and the
         first frame with candidates is the seed (file). Candidates: the detector's whole-frame
-        detections (as GET /api/trackcands); the pick is the candidate closest to the frame's AF box
-        (autoseed_pick: the mask under the AF box, else among those holding the AF centre the most confident that has no nested
-        smaller holder). With a segmentation model each candidate carries cover, the share of the AF box under its mask. The picked box is detected and measured on the seed frame alone (track_burst on one frame,
+        detections (as GET /api/trackcands); the pick is the most confident one (autoseed_pick; the AF box is not an input).
+        The picked box is detected and measured on the seed frame alone (track_burst on one frame,
         the same measurement the burst track gives that frame) so the page can show it at once; the page then
         POSTs /api/track with the box and auto=true for the burst. No candidates (neural networks off, no
         detection): pick is null and nothing is stored. With box [x0, y0, x1, y1] (the user's own selection, T)
@@ -5917,9 +5937,9 @@ class H(BaseHTTPRequestHandler):
             if mine:
                 pick = dict(id=None, box=ubox, how='selected by hand')
                 break
-            cands, err = track_candidates(sp, nn, af)
+            cands, err = track_candidates(sp, nn)
             out.update(candidates=cands, error=err)
-            pick = autoseed_pick(cands, af)
+            pick = autoseed_pick(cands, None)
             if pick is not None or err or not nn:  # found, or the detector cannot run: more frames would fail alike
                 break
         if pick is None:

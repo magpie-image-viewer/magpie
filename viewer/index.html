@@ -5719,9 +5719,9 @@
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <span class="subjgrp" id="t-subj"><button id="t-aseed"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode).">AutoSubject</button><button
+          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject.">AutoSubject</button><button
           id="t-detail"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): measure the subject's eye, or its head when no eye is found, instead of the whole subject. More accurate when the AF point missed the head; slower, because a second detector runs on every selected subject. Works with AutoSubject on or off, and on subjects selected by T (Subject mode)."
+          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst). On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject."
           role="checkbox" aria-checked="false">Detailed <span class="cb"></span></button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
@@ -6499,9 +6499,14 @@
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : '?';
       return `${fr.ServoAFCharacteristics ?? ''} · TS ${sgn(fr.AFTrackingSensitivity)} · A/D ${sgn(fr.AFAccelDecelTracking)}`;
     }
+    // the Subject ROI's name on a frame row: Eye, Head or Subject mask (zone_src is the ROI kind the server chose for the burst)
+    function roiName(fr) {
+      const r = rd(fr);
+      return { eye: 'Eye', head: 'Head', subject: 'Subject mask' }[r && r.zone_src] || 'Subject mask';
+    }
     function kindLabel(fr) {
       const r = rd(fr);
-      if (r && r.zone_box) return r.zone_src === 'zone' ? 'SUBJECT ZONE' : 'SUBJECT BOX';
+      if (r && r.zone_box) return roiName(fr).toUpperCase();
       if (!fr || fr.af_mode !== 'single') return fr && fr.af_mode === 'multi' ? 'POINTS' : 'NO AF';
       return fr.box_kind === 'head' ? 'HEAD/EYE' : fr.box_kind === 'body' ? 'BODY' : (fr.box_kind || 'BOX').toUpperCase();
     }
@@ -6627,7 +6632,7 @@
     // readers that only need those four (filmstrip, filters, sorts); every other value of the active reading goes through rd(fr).
     // A burst has the same pair: b._af and b._sj hold the counts and the best frame, b mirrors the active one.
     const NO_RD = { fa_p: null, level: 'nodata', rank: null, n_ranked: 0 };
-    const NO_SJ = { level: 'nodata', fa_p: null, rank: null, n_ranked: 0, mg_p: null, mg_why: '', mg_cap: '', zone_box: '', zone_src: '', cam_box: '', levels: {} };
+    const NO_SJ = { level: 'nodata', fa_p: null, rank: null, n_ranked: 0, mg_p: null, mg_why: '', mg_cap: '', zone_box: '', zone_src: '', roi_src: '', roi_mask: null, cam_box: '', levels: {} };
     const NO_CNT = { best: null, level_sharp: 0, level_likely: 0, level_soft: 0, level_verysoft: 0, level_wrong: 0 };
     // the displayed numbers of reading r at the source key; o: the reading's own columns (keep: use them whatever the key)
     function rdNums(r, o, keep) {
@@ -8117,7 +8122,7 @@
       const ic = bare ? '' : iconBlur(11);
       if (isSub(fr)) {     // the frame shows the Subject: the Subject reading's zone (fr.sj, no request)
         if (!fr.sj) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur: not measured (${SJ_NOT[noSjState(fr)]})</span></div>`;
-        where = ' <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">subject zone</span>';
+        where = ' <span class="note" title="Blur Meter on the Subject ROI the Subject mode rates, measured with the selection">' + roiName(fr) + '</span>';
       }
       if (!b) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated${where ? ' ·' : ''}</span>${where}</div>`;
       const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
@@ -8206,7 +8211,7 @@
       else if (fr.tg_state && fr.mg_why) warn = `<div class="note">${esc(fr.mg_why)}</div>`;
       else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-      if (r.zone_box) warn = `<div class="note">Subject: scored on ${r.zone_src === 'box' ? 'the box of the selected subject (no subject mask)' : 'the mask of the selected subject (its Subject Fusion zone)'}.</div>` + warn;
+      if (r.zone_box) warn = `<div class="note">Subject: scored on the ${roiName(fr).toLowerCase()} ROI${r.roi_src && r.roi_src !== 'own' ? ' (' + esc(r.roi_src) + ')' : ''}${r.roi_mask === 0 ? '; box readings use its bounding box' : ''}.</div>` + warn;
       return warn;
     }
     // ---------- evidence cards of the info panel (GET /api/libview/rows, /api/libview/heat; display only) ----------
@@ -8423,7 +8428,7 @@
       const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
       if (onSub) {
         if (!fr.sj) return un(`motion blur: not measured (${SJ_NOT[noSjState(fr)]})`);
-        where = ' <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">subject zone</span>';
+        where = ' <span class="note" title="Blur Meter on the Subject ROI the Subject mode rates, measured with the selection">' + roiName(fr) + '</span>';
       }
       if (!b) return un('motion blur not rated');
       const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
@@ -8874,7 +8879,7 @@
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
         sect('box', 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
-          ['Mode', rd(fr).zone_box ? (rd(fr).zone_src === 'zone' ? 'subject zone' : 'subject box') : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
+          ['Mode', rd(fr).zone_box ? roiName(fr) : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
           fr.af_note ? ['Note', esc(fr.af_note)] : null,
           ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
           ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
@@ -9084,7 +9089,7 @@
       if (S.mode === 'view') { refollow(); rgUpdate(); }
     }
     // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
-    // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
+    // its Subject ROI (eye, head or subject mask)) plus the YOLO boxes of the row (z null)
     function subjects(fr) {
       if (!fr) return [];
       const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
@@ -9114,7 +9119,7 @@
     //   bird's head stays on the head as the box moves and resizes. It works for a tracked, a subject and an AF box;
     // - {k: 'subj', ...}: the point is on a subject (the smallest subject box holding it), so follow keeps the
     //   point's offset from that subject in each frame: a punch-in on a bird next to an AF box on a leaf stays on the
-    //   bird. The offset is taken from the source's Subject zone (d, from the zone centre z; src the source), which
+    //   bird. The offset is taken from the source's Subject ROI (d, from the ROI centre z; src the source), which
     //   stays on the subject's core when a box grows or shrinks with the wings or tail, and from the row's YOLO box
     //   (yd, from its centre yc) for frames whose subjects are still loading; w is the subject's larger side;
     // - {k: 'pt'}: anywhere else, follow keeps the image position.
@@ -9154,7 +9159,7 @@
       return c;
     }
     // when zoomed, re-centre on the frame's followed target (a new frame, a rating-mode switch), or follow the
-    // subject the user zoomed onto (anchorAt): by its Subject zone, else by the row's YOLO box while the frame's
+    // subject the user zoomed onto (anchorAt): by its Subject ROI, else by the row's YOLO box while the frame's
     // subjects load (V.sw then re-applies the zone when they arrive); without either the view stays. A box anchor
     // puts the centre at the frame's box origin plus (fx, fy) times its size; a frame without a box centres on its target.
     function followTarget(fr, v = V.view) {
@@ -10531,7 +10536,7 @@
           `, step to next ${st(sk.next)}, to previous ${st(sk.prev)}, ${sk.sharp_shot} sharp chunks here, ${Math.round(100 * (sk.covered || 0))} % of the frame sharp somewhere in the stack`;
       }
       if (sk && sk.error) return `  ·  <span style="color:var(--errtxt)">Stack Map: ${esc(sk.error)}</span>`;
-      if (isSub(fr)) {   // a frame on the subject: the chunk of the subject zone's centre and its distance to the sharpest chunk, not the AF box's
+      if (isSub(fr)) {   // a frame on the subject: the chunk of the Subject ROI's centre and its distance to the sharpest chunk, not the AF box's
         const zb = String(rd(fr).zone_box || '').split(',').map(Number), d = FM.d;
         const cx = (zb[0] + zb[2]) / 2, cy = (zb[1] + zb[3]) / 2, ci = d.xs.findIndex((x, i) => i < d.cols && x <= cx && cx < d.xs[i + 1]), cj = d.ys.findIndex((y, j) => j < d.rows && y <= cy && cy < d.ys[j + 1]);
         const pz = ci < 0 || cj < 0 || zb.length < 4 ? null : d.p[cj * d.cols + ci], im = f.i_max;
@@ -12191,7 +12196,7 @@
       const r = rd(fr);
       if (!fin(r.mg_p)) return '';
       const t = r.mg_model === 'main' ? boxWord(r.mg_box_src) : 'JPEG only (no RAW reading)';
-      return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? 'subject zone' : 'AF box') + (r.mg_why ? ': ' + r.mg_why : '') + (r.mg_model === 'main' && r.mg_box_src === 'jpeg' ? '. ' + BOX_SRC_TIP : ''))}">merged · ${t}</span>`;
+      return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? roiName(fr) : 'AF box') + (r.mg_why ? ': ' + r.mg_why : '') + (r.mg_model === 'main' && r.mg_box_src === 'jpeg' ? '. ' + BOX_SRC_TIP : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
       return `Fusion Score of the AF box: ${m.model === 'main' ? (m.box_src === 'jpeg' ? 'JPEG box inputs below ISO 1600, RAW noise, edge width and Detail SNR (the merged model). ' + BOX_SRC_TIP : 'RAW Box features (the merged model with the RAW noise term)') : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
@@ -13925,8 +13930,8 @@
       const [code, j] = await postJSON('/api/parts', { on });
       if (code !== 200 || !j.ok) return toast(j.error || `Detailed subject: HTTP ${code}`, true);
       setParts(j);
-      toast(on ? 'Detailed subject on: press T on a burst again to measure its subject at the eye'
-        : 'Detailed subject off: the subject is measured on its own zone again');
+      toast(on ? 'Detailed on (kept for old settings: the Subject ROI always tries eye, head, then the mask)'
+        : 'Detailed off (no effect: the Subject ROI always tries eye, head, then the mask)');
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     // the server's Neural networks state (/api/folder, /api/status)

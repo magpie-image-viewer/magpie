@@ -19,7 +19,9 @@ L_B = sqrt(max(S - 3 SD, 0)) / m and above by U_B = sqrt(max(S + 3 SD, 0)) / m. 
 has detail when L >= C_MIN (1.0 %); it is empty when U < C_MIN; otherwise it is undetermined (too noisy to tell: a small target at
 a high ISO). An empty or undetermined frame is unrated, each with its own reason text, and leaves the burst statistics.
 
-A target under MIN_PLANE green-plane px on a side is not tested (the rule abstains and the frame is rated as before). Any
+A target under MIN_PLANE green-plane px on a side is not tested (the rule abstains and the frame is rated as before). A mask ROI
+(the Subject target) also needs MIN_PLANE^2 covered green-plane px; its window is the Tukey window times the ROI mask blurred by
+a MASK_BLUR box, the plane and the mean level are fitted with that weight, and kappa is that of the actual window. Any
 change of a constant or of the reading bumps rawgate.GATE_V and af_field.CACHE_V. numpy only."""
 
 import math
@@ -33,6 +35,7 @@ TUKEY_ALPHA = 0.25  # taper share of the analysis window (Hann would give the ou
 K_SD = 3.0  # noise standard deviations taken off (L) or added (U) before the modulation is read
 C_MIN = 0.010  # modulation floor, RMS shared structure over the mean level: sky reads L <= 0.80 % (320 boxes, ISO 100-25600), real AF boxes L >= 1.23 % (288), real judged crops L >= 0.88 % (869; 1 below 1 %); eagle's note section 3
 MIN_PLANE = 32  # green-plane px a side below which the rule abstains (too few bins)
+MASK_BLUR = 4  # a mask ROI is blurred by a box of this many green-plane px before it weights the window (Target ROI)
 NBANDS = 3  # coarse, mid, fine
 STATE_EMPTY, STATE_NOISY = 'empty', 'noisy'  # the unrated states (the column tg_state; '' = rated)
 EMPTY_WHY = 'No detail in the target (sky or blank surface)'  # why of an empty target; no advice here: whether a subject is already selected is the page's to say
@@ -50,6 +53,39 @@ def _detrend(P):
     cy = float((P.sum(1) * yc).sum() / (w * (yc * yc).sum())) if h > 1 else 0.0
     cx = float((P.sum(0) * xc).sum() / (h * (xc * xc).sum())) if w > 1 else 0.0
     return P - (mean + cy * yc[:, None] + cx * xc[None, :]), mean
+
+
+def _detrend_w(P, w):
+    """_detrend with the weight w (same shape): P minus its weighted least-squares plane -> (residual, weighted mean of P). The
+    weighted normal equations of a + b y + c x are solved for the window's weights, so the plane follows the pixels the
+    window keeps (a bird against a sky gradient does not tilt the plane)"""
+    h, w_ = P.shape
+    yc = (np.arange(h, dtype=float) - (h - 1) / 2.0)[:, None] * np.ones((1, w_))
+    xc = (np.arange(w_, dtype=float) - (w_ - 1) / 2.0)[None, :] * np.ones((h, 1))
+    s = float(w.sum())
+    A = np.array(
+        [
+            [s, (w * yc).sum(), (w * xc).sum()],
+            [0, (w * yc * yc).sum(), (w * yc * xc).sum()],
+            [0, 0, (w * xc * xc).sum()],
+        ]
+    )
+    A = np.triu(A) + np.triu(A, 1).T
+    r = np.array([(w * P).sum(), (w * P * yc).sum(), (w * P * xc).sum()])
+    try:
+        c = np.linalg.solve(A, r)
+    except np.linalg.LinAlgError:
+        c = np.array([r[0] / max(s, 1e-12), 0.0, 0.0])
+    return P - (c[0] + c[1] * yc + c[2] * xc), float((w * P).sum() / max(s, 1e-12))
+
+
+def _box_blur(m, k):
+    """the mean of the bool or float image m over a k x k box (edges clamped to the image), same shape: the soft edge of a mask ROI"""
+    f = np.asarray(m, float)
+    a, b = k // 2, k - k // 2 - 1
+    P = np.pad(f, ((a, b), (a, b)), mode='edge')
+    c = np.cumsum(np.cumsum(np.pad(P, ((1, 0), (1, 0))), axis=0), axis=1)
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
 
 
 def _tukey(n, alpha):
@@ -80,11 +116,14 @@ def _masks(h, w):
     return [off & (fr >= e[k]) & (fr < e[k + 1]) for k in range(NBANDS)]
 
 
-def measure(win, ph, origin, black):
+def measure(win, ph, origin, black, mask=None):
     """the Empty Target reading of one target window: dict(S (band sums, DN^2, coarse mid fine), nb (bins per band), N (plane px),
     kappa, m (mean level above black, DN)), or None when the window is under MIN_PLANE green-plane px a side or the Bayer phase
     is not RGGB-like. win: the mosaic window (rows, cols; sensor px); ph: the 2 x 2 colour phase of the sensor
-    (rawcrop.info()['ph']); origin: the window's (x, y) on the sensor; black: the black levels in plane order R, G1, G2, B"""
+    (rawcrop.info()['ph']); origin: the window's (x, y) on the sensor; black: the black levels in plane order R, G1, G2, B.
+    mask: bool image on the green-plane grid (rows // 2, cols // 2) of a mask ROI (rawgate.plane_mask), or None. With a mask
+    the window is the Tukey window times the mask blurred by a MASK_BLUR box, the plane and the level are fitted with that
+    weight, kappa is that of the actual window, and the target needs MIN_PLANE^2 covered plane px (else None)"""
     from field import rawfeat
 
     try:
@@ -98,9 +137,17 @@ def measure(win, ph, origin, black):
     G1 = np.asarray(win[r1 : 2 * H2 : 2, c1 : 2 * W2 : 2], float) - float(black[1])
     G2 = np.asarray(win[r2 : 2 * H2 : 2, c2 : 2 * W2 : 2], float) - float(black[2])
     dy, dx = (r2 - r1) / 2.0, (c2 - c1) / 2.0  # G2 against G1 in plane px
-    d1, m1 = _detrend(G1)
-    d2, m2 = _detrend(G2)
     win2 = np.outer(_tukey(H2, TUKEY_ALPHA), _tukey(W2, TUKEY_ALPHA))
+    if mask is None:
+        d1, m1 = _detrend(G1)
+        d2, m2 = _detrend(G2)
+    else:
+        mk = np.asarray(mask, bool)[:H2, :W2]
+        if mk.shape != (H2, W2) or int(mk.sum()) < MIN_PLANE**2:
+            return None
+        win2 = win2 * _box_blur(mk, MASK_BLUR)
+        d1, m1 = _detrend_w(G1, win2)
+        d2, m2 = _detrend_w(G2, win2)
     F1 = np.fft.fft2(d1 * win2)
     F2 = np.fft.fft2(d2 * win2)
     # G2[i] samples the scene at G1 position i + (dy, dx), so F2 = S exp(+2 pi i f.off): multiply by exp(-2 pi i f.off) to put G2

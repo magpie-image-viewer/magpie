@@ -189,7 +189,7 @@ def available_sources():
     return tuple(s for s in focus_abs.SOURCES if s not in why), why
 
 
-def subject_sources(jpg, box, sub, W, H, iso=float('nan'), context=False, anchor=None):
+def subject_sources(jpg, box, sub, W, H, iso=float('nan'), context=False):
     """features of the selected subject in one frame -> dict
 
     sub: the subject (a subject.segment_box / find_subject dict: box, conf, cls, mask) or None (no subject in
@@ -198,9 +198,8 @@ def subject_sources(jpg, box, sub, W, H, iso=float('nan'), context=False, anchor
     the Subject-mode features (field/subject_cpu.mask_features on the packed mask, so the library view
     reproduces them: fa_sm_*). No subject: focus_abs.subject_empty (conf 0) and NaN Subject-mode features.
     Also masks {'yolo': packed mask ('' for none)}, sources, src_v {source: version}, ms {source: ms spent}.
-    One grey decode of the union of both crops. context: also '_ctx' for evaluation scripts. anchor: (x0, y0, x1,
-    y1) full-res px or None; Anchor Zone: the Subject-mode zone (fa_sm_zone) is then the sharpest one that overlaps
-    it (subject_cpu.anchor_zone), not the library's global one."""
+    One grey decode of the union of both crops. context: also '_ctx' for evaluation scripts. The Subject-mode zone
+    (fa_sm_zone) is the library's; the Subject target is the mask ROI (field/roi.py), not an AF-anchored zone."""
     import time
     from field import subject_cpu
 
@@ -232,7 +231,7 @@ def subject_sources(jpg, box, sub, W, H, iso=float('nan'), context=False, anchor
         if full is not None:
             c = crops[1]
             if c[2] > c[0] and c[3] > c[1]:
-                sm = subject_cpu.mask_features(cut(c), c[:2], full, iso, anchor=anchor)
+                sm = subject_cpu.mask_features(cut(c), c[:2], full, iso)
     for k, col in cols.items():
         out[col] = d.get(k, '' if k == 'subj_box' else float('nan'))
     for k, col in smc.items():
