@@ -9421,7 +9421,7 @@
           // takes the full size only when it is already decoded, else it paints the cached preview at once and swaps the full size in below
           const hit = BMC.get(url('full', key))?.bmp;
           if (hit) { bmp = hit; full = true; }
-          else if (!frameSwitch || S.fullSrc !== 'jpeg') {
+          else if (!frameSwitch) {
             const b = await job.p.catch(() => null);
             if (tok !== V.tok) { return; }
             if (b) { bmp = b; full = true; }
