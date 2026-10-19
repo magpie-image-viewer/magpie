@@ -204,6 +204,30 @@ def af_boxes(e, img_w=None, img_h=None):
     return out
 
 
+def box_ok(b, W, H):
+    """True when AF box b (x0, y0, x1, y1 image px) is a usable box in a W x H image: positive width and height and a
+    centre inside the image. The R5 Mark II writes a zero-size point far off the image (x=-4096, w=h=0) for a Flexible
+    Zone AF 1 frame without a placed point; that is no AF box."""
+    if not (b[2] > b[0] and b[3] > b[1]):
+        return False
+    if W and H:
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        return 0 <= cx <= W and 0 <= cy <= H
+    return True
+
+
+def af_mode_use(boxes, focus_pts, W, H):
+    """(mode, use) of a frame from its AF boxes (af_boxes, one per AF point, in point order) and the indices of its
+    in-focus points: degenerate boxes (box_ok) are dropped first; one valid box is 'single' (use = [it]), several are
+    'multi' (use = the in-focus valid ones), none is 'none' (the frame has no AF target)"""
+    ok = [i for i, b in enumerate(boxes) if box_ok(b, W, H)]
+    if len(ok) == 1:
+        return 'single', [boxes[ok[0]]]
+    if ok:
+        return 'multi', [boxes[i] for i in focus_pts if i in ok]
+    return 'none', []
+
+
 def settings_key(e):
     g = lambda k: str(e.get(k, '?'))
     if 'auto' in g('ServoAFCharacteristics').lower():

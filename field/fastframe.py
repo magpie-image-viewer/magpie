@@ -89,13 +89,7 @@ def _use_box(boxes, focus_pts, W, H):
     """(mode, use, mbox) of a frame from its AF boxes and the indices of its in-focus points: mode 'single' (one box),
     'multi' (the in-focus boxes, use) or 'none'; mbox the box that is measured (the single box, or the union of the
     in-focus boxes) clipped to the image, None when absent or smaller than 16 px"""
-    if len(boxes) == 1:
-        mode, use = 'single', boxes
-    elif boxes:
-        mode = 'multi'
-        use = [boxes[i] for i in focus_pts if i < len(boxes)]
-    else:
-        mode, use = 'none', []
+    mode, use = meta.af_mode_use(boxes, focus_pts, W, H)
     mbox = None
     if use:
         mbox = (min(b[0] for b in use), min(b[1] for b in use), max(b[2] for b in use), max(b[3] for b in use))

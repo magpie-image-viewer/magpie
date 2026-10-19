@@ -197,10 +197,11 @@ def meta_row(path, err):
     fmt = lambda bs: ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in bs)
     row['img_w'], row['img_h'] = W, H
     row['af_in_focus'] = len(pts)
-    if len(boxes) == 1:
-        row.update(af_mode='single', af_boxes=fmt(boxes), focus_pts='')
-    elif boxes:
-        row.update(af_mode='multi', af_boxes='', focus_pts=fmt([boxes[i] for i in pts if i < len(boxes)]))
+    mode, use = meta.af_mode_use(boxes, pts, W, H)
+    if mode == 'single':
+        row.update(af_mode='single', af_boxes=fmt(use), focus_pts='')
+    elif mode == 'multi':
+        row.update(af_mode='multi', af_boxes='', focus_pts=fmt(use))
     else:
         row.update(af_mode='none', af_boxes='', focus_pts='')
     return row

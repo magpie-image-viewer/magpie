@@ -115,15 +115,9 @@ def analyse(path, tile_dir=None):
         row.update(precap.read(path, head))
     focus_pts = _in_focus_points(e)
     row['af_in_focus'] = len(focus_pts)
-    if len(boxes) == 1:
-        mode, use = 'single', boxes
-    elif boxes:
-        mode = 'multi'
-        use = [boxes[i] for i in focus_pts if i < len(boxes)]
-    else:
-        mode, use = 'none', []
+    mode, use = meta.af_mode_use(boxes, focus_pts, W, H)
     row['af_mode'] = mode
-    row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else ''
+    row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use) if mode == 'single' else ''
     row['focus_pts'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use) if mode == 'multi' else ''
     # measured box: the single AF box, or the bounding box of the in-focus points
     mbox = None

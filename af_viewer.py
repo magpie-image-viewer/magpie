@@ -1136,10 +1136,10 @@ class BlurScale:
 
 
 def parse_box(s):
-    """first box of an af_boxes string 'x0,y0,x1,y1;...' as floats, or None"""
+    """first box of an af_boxes string 'x0,y0,x1,y1;...' as floats, or None (also for a box with no area)"""
     try:
         v = [float(x) for x in str(s).split(';')[0].split(',')]
-        return v if len(v) == 4 else None
+        return v if len(v) == 4 and v[2] > v[0] and v[3] > v[1] else None
     except ValueError:
         return None
 
@@ -3141,7 +3141,7 @@ TREE_DIRS = 3000  # folder tree: folders scanned per request,
 TREE_SECONDS = 0.8  # time spent scanning per request,
 TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
-PRVWS = LRU(300)
+PRVWS = LRUOnce(300)  # the previews of GET /api/prvw: a prefetch and the request after it share one compute
 # the r values of GET /api/full: the RAW view, and the RAW view + view pass
 RAW_VIEWS = ('raw', 'rawv')
 RAWFULLS = LRUOnce(
@@ -5389,12 +5389,12 @@ class H(BaseHTTPRequestHandler):
         'pending', 'off'), why, ref, x0, y0 (the registered crop's origin, sensor px), ix0, iy0 (the same in image px, the
         page's frame), dx, dy (the shift of that crop against the reference's, sensor px), ncc, score, mg_p, level, gd_z,
         bl_x, bl_rel, bl_term (Burst Octaves, null when none),
-        x_rel, shift (the logit the registration adds, regdetail.describe) and orient. The crops are those of the scoring
+        x_rel (regdetail.describe) and orient. The crops are those of the scoring
         registration (anchor 'af': the reference's single AF box). With anchor=subj and c (the subject box centres of the
         burst's frames in image px, FILE:CX:CY joined by |) and a subject centre for the scoring reference, the burst is
         registered again with the reference crop centred on that subject (regdetail.register_anchored, once per burst and
         anchor, kept in memory in ANCHORED, never in the scoring cache): the answer is the AF-box crops with prog set until it
-        is done, then the subject-anchored ones with anchor 'subj'. mg_p, level, x_rel and shift always come from the scoring"""
+        is done, then the subject-anchored ones with anchor 'subj'. mg_p, level and x_rel always come from the scoring"""
         d = STORE.allowed(q.get('d'), want_dir=True)
         name = q.get('file') or ''
         if not d:
@@ -5456,7 +5456,6 @@ class H(BaseHTTPRequestHandler):
                     bl_rel=num(r.get('bl_rel')),
                     bl_term=num(r.get('bl_term')),
                     x_rel=ds['x_rel'],
-                    shift=ds['shift'],
                     orient=r.get('Orientation') or '',
                 )
             )
