@@ -1546,6 +1546,26 @@ Picks, N grades and the stack level words are **human**; u_geo is **human-derive
   unset avoid the card collision; N EXIF dates 2026:09:24 / 09:30.
 - Runtime on 3 workers: park1 7318 files about 11 files/s.
 
+## 5al. Single-shot deep-research report, checks (eagle 2026-10-19; `notes/eagle/2026-10-19-single-shot-research-review.md`, proto `2026-10-19-ssr-checks.py`)
+
+Outside AI output. Its headline numbers (84-89 % single-shot pair accuracy, rho 0.78-0.86 vs u_geo) have no source or experiment.
+- Edge-width CRLB SD >= 2 pi^(1/4) sigma_n sqrt(sigma) / (A sqrt(L)) (A, B, x0 known) is right (checked). With A, B, x0
+  unknown on a +-8 px window: x1.08 at sigma 1 px, x1.25 at 2 px. R5 II sigma_n at m 1000 DN (lines of 4, 5u): 137 / 209 / 320
+  DN at ISO 6400 / 12800 / 25600. A 100 DN, L 50 px, sigma 1: bound 0.56 / 0.85 / 1.31 px (the report used sigma_n 14-40,
+  10x low).
+- Integrated DoG energy of a step goes as (sigma^2 + s^2)^-1/2. The inversion sigma^2 = (s2^2 - R s1^2)/(R - 1) (peak law)
+  reads true 0.7 / 1.0 / 2.5 px as 1.64 / 1.94 / 3.77 (s 0.8 / 2.0 px); the sqrt law reads 0.68 / 0.98 / 2.46. Lines break
+  both (content exponent: the x_E p guard).
+- Cross structure tensor (G1 x G2, 16 x 16 plane-px tiles, isotropic 1/f^2 texture sd 60 DN, no motion): median anisotropy
+  0.21 noise-free, 0.76 at sigma_n 137, 1.00 at 326; lambda2 < 0 on 84 / 188 of 256 tiles. The eigenvalues are noise-biased
+  (false motion); the expectation of the tensor is not.
+- Facts (cited): DPRAW on the R5 II arrived with firmware 1.3.0 (May 2026); 1.3.2 (Sept 2026) fixes a restart with DPRAW on.
+  ExifTool: AFConfig is 0x4028; FocusDistanceUpper/Lower are CanonShotInfo 19/20. The LPC-SI table is from Hassen, Wang and
+  Salama (TIP 2013). RealBlur-Tele and OMoBlur (CVPR 2026, 20,000 pairs, programmable-sensor blur) exist; DP5K was not found.
+  Canon states the 16-point OLPF for the 1D X III and the R5; nothing found for the R5 II.
+- Our limit's airy 0.958 um N / pitch is about 4 sigma of the Airy Gaussian (an equal-disc diameter), not a first-zero
+  diameter.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
