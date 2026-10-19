@@ -250,6 +250,8 @@ loss cannot be excluded without paired frames (inferred: unlikely, since signal 
     the cap as not worth a rule.
 - **What the cutoff is good for:** a relative in-burst reading (within-stack +0.92, near focus +0.90 on human-derived
   stacks). As a stage-A term it added nothing over Detail SNR (5ao); no change proposed.
+  Follow-up with the half-plane z fix (`2026-10-20-cutoff-vs-gdbo.md`): as a held-out add-on to merged14 it gives +1.2
+  [+0.0, +2.3], and it matches Green Detail / Burst Octaves on moving field bursts without beating them.
 - **What would make an absolute single-shot reading possible:** a defocus PSF family measured per lens (main lobe plus
   the pedestal, both sides of focus) together with a scene-spectrum prior, tested on stacks from more than one lens. The
   simulation shows the slope-normalised fit works when the PSF family is right (sd 0.05-0.14 log2 at d >= 3.5). Near
