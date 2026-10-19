@@ -493,6 +493,26 @@
       border-color: var(--warn);
     }
 
+    .rc.tie {
+      box-shadow: inset 0 -8px 0 #e8a33d;
+    }
+
+    .rc.tie.t1 {
+      box-shadow: inset 0 -8px 0 #6c6;
+    }
+
+    .rc.tie.t2 {
+      box-shadow: inset 0 -8px 0 #c6c;
+    }
+
+    .rc.tie.t3 {
+      box-shadow: inset 0 -8px 0 #6cc;
+    }
+
+    .rc .eq {
+      font-weight: 600;
+    }
+
     .rp {
       position: relative;
       margin: 0 auto;
@@ -727,13 +747,14 @@
       <span id="zv">1x</span></label>
     <button id="undo" disabled title="Undo the last pick (U or Backspace)">Undo</button>
     <button id="gapb" aria-pressed="false"
-      title="Gap pairs (G): rate a burst with a fixed number of judgements (6 or 9, as the pair set says; the tip shows the open set's count): range pairs that check the whole order, then close pairs among the sharpest frames that decide the keeper (a validation set draws them from the top frames of three scorers; the newest one asks 2 range pairs, then puts your top 3 in order, then repeats one pair, up to 12). Burst Octaves's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. On by default; remembered">Gap
+      title="Gap pairs (G): rate a burst with a fixed number of judgements (6 or 9, as the pair set says; the tip shows the open set's count): range pairs that check the whole order, then close pairs among the sharpest frames that decide the keeper (a validation set draws them from the top frames of three scorers; the newest one asks 2 range pairs, then puts your top 3 in order, then repeats one pair, up to 12). Burst Octaves's choice stays hidden while you rate (it shows in Results, with the Fusion Score's); a review of all the crops follows. Needs the burst's frame scores (shown in the activity area) and no classic judgement yet. Not used in Rank mode (a set file's \"
+      gap\": {\"mode\": \"rank\"}), which ranks the burst by pairs and needs no scores. On by default; remembered">Gap
       pairs</button>
     <button id="fullb" hidden
       title="Rate fully: leave gap pairs for this burst and rate it the classic way (the frames against the anchors); your gap answers stay in the fit. No hotkey">Rate
       fully</button>
     <button id="rer" disabled
-      title="Rerate this burst: your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it, the button then reads Confirm?). No hotkey">Rerate</button>
+      title="Rerate this burst (hidden for a pre-registered set): your picks stay in the log as superseded rows, the pairs start again from zero and the strip clears. Click twice within 4 s (the first click arms it, the button then reads Confirm?). No hotkey">Rerate</button>
     <button id="revb" hidden
       title="Review the burst's crops with your rank, Burst Octaves's and the Fusion Score's on each: click a crop to zoom it, D marks a frame out of place, Enter when the order looks right (V)">Review</button>
     <button id="stb" disabled aria-pressed="false"
@@ -842,7 +863,9 @@
     function syncGap() {
       const on = gapPref && S.fully !== S.k;  // Rate fully turns Gap pairs off for the open burst
       $('gapb').classList.toggle('on', on); $('gapb').setAttribute('aria-pressed', on ? 'true' : 'false');
-      $('fullb').hidden = !(S.ready && S.gap && S.gap.on && !S.gap.ask);
+      $('fullb').hidden = !(S.ready && S.gap && S.gap.on && !S.gap.ask && !S.gap.rank);
+      $('gapb').disabled = !!(S.gap && S.gap.rank);  // Rank mode ranks by pairs: the toggle has no use
+      $('rer').hidden = !!S.prereg;  // a pre-registered set keeps its answers: no rerate
       // the tip names the judgement count of the open set (the set's cap), not a default
       const n = S.k && S.gap && S.gap.cap;
       const tip = n ? (S.gap.settle ? `settle the top 3 (up to ${n})` : `(${n} for this set)`) : "(6 or 9, as the pair set says; the tip shows the open set's count)";
@@ -899,14 +922,14 @@
 
     function stopRating() {
       S.fully = null; S.ready = false; S.done = false; S.token = null; S.names = false; clearTimeout(S.poll); closeReview(); $('revb').hidden = true; S.canRev = false;
-      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; S.gap = null; syncGap(); syncStrip(); disarmRerate(); $('prog').textContent = '';
+      $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true; S.arm = false; $('res').hidden = true; $('sstrip').hidden = true; $('slg').hidden = true; $('cal').hidden = true; $('undo').disabled = true; $('rer').disabled = true; $('stb').disabled = true; S.gap = null; S.prereg = false; S.rankDone = false; syncGap(); syncStrip(); disarmRerate(); $('prog').textContent = '';
     }
 
     async function pollStatus() {
       const s = await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json();
       if (s.state === 'failed') { act('Failed: ' + s.why); return; }
       if (s.state !== 'ready') { act('Preparing: ' + s.progress); S.poll = setTimeout(pollStatus, 500); return; }
-      S.gap = s.gap || null;
+      S.gap = s.gap || null; S.prereg = !!s.prereg;
       // Gap pairs wait for the frame scores of the burst (a few seconds); a burst without scores is rated the classic way
       if ((gapPref || S.reNote) && S.gap && S.gap.state === 'scoring') { act('Scoring the frames: ' + (S.gap.progress || 'queued')); S.poll = setTimeout(pollStatus, 500); return; }
       S.ready = true; S.part = s.part || '';
@@ -921,11 +944,22 @@
       next();
     }
 
+    const nAns = n => `${n} answer${n === 1 ? '' : 's'}`;
     function showProg(s) {
       if (s.gap) S.gap = s.gap;
+      if (s.prereg !== undefined) S.prereg = !!s.prereg;
+      $('prog').title = '';
       syncGap();
       if (s.gap && s.gap.on) {
-        const g = s.gap;
+        const g = s.gap, rk = s.rank;
+        if (g.rank && rk) {  // Rank mode: how far the frames are covered and how many answers can still come; no order, no score
+          const lst = rk.listed && rk.listed[1] ? ` · listed ${rk.listed[0]}/${rk.listed[1]}` : '';
+          const rvw = rk.review ? ` · review ${rk.review}` : '';
+          $('prog').textContent = `Frames ${rk.seen}/${rk.n} · answers ${rk.answers}${s.done ? '' : '/≤' + rk.cap}` + lst + rvw + (s.skipped ? ` · ${s.skipped} skipped` : '');
+          $('prog').title = `Frames seen ${rk.seen} of ${rk.n}; answers ${rk.answers} of at most ${rk.cap} (path and information pairs count against the cap); listed pairs and review pairs are counted apart, you gave ${rk.given} in all` + (S.part ? `; crop: ${PARTS[S.part] || S.part}` : '');
+          $('undo').disabled = !s.can_undo;
+          return;
+        }
         if (g.ask) {  // a re-judge item: the listed pairs, no model
           $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + (s.done ? `re-judge: ${g.n} of ${Math.max(g.n, g.est)} answered` : `re-judge: pair ${g.n + 1} of ${g.est}`) + (s.skipped ? ` · ${s.skipped} skipped` : '');
           $('undo').disabled = !s.can_undo;
@@ -967,8 +1001,17 @@
           S.reNote = false;
           S.revNote = 'Re-review: no replacement pair is needed among the frames left, the judgements you gave already cover what the gap rules ask. Enter or Esc goes on.';
         }
+        if (r.gap && r.gap.rank && S.canRev && !r.reviewed && !S.noAuto) {  // Rank mode: a Burst done screen first, the review on Enter
+          $('msg').textContent = `Burst done: ${r.rank ? nAns(r.rank.given) : nAns(r.gap.n)} over ${r.rank ? r.rank.n : ''} frames. Enter (or V) opens the review of the crops in your order.`;
+          S.rankDone = true;
+          return;
+        }
         if (S.canRev && !r.reviewed && !S.noAuto && await openReview(true)) return;
         S.revNote = '';
+        if (r.gap && r.gap.on && r.gap.rank) {
+          $('msg').textContent = `Burst done: ${r.rank ? nAns(r.rank.given) : nAns(r.gap.n)} logged (mode rank). V (Review) opens the review of the crops in your order.`;
+          return;
+        }
         if (r.gap && r.gap.on && r.gap.ask) {
           $('msg').textContent = `Re-judge finished: ${r.gap.n} answers logged (mode rejudge, next to the old ones). V (Review) opens the review of the crops.`;
           showRes(true);
@@ -987,10 +1030,11 @@
         return;
       }
       if (S.rev) closeReview();  // a pair is shown: a stale review would take the pick keys
-      S.token = r.token; S.busy = true; $('revb').hidden = true; S.reNote = false;
+      S.token = r.token; S.busy = true; $('revb').hidden = true; S.reNote = false; S.rankDone = false;
       const base = 'Which crop is sharper? Left / Right arrow, or Down for "cannot tell". U undoes.';
       if (r.top_left > 0) $('msg').textContent = `Top-frames round: ${r.top_left} of ${r.top_total} left. ${base}`;
       else if (r.gap && r.gap.on && r.gap.extra) $('msg').textContent = base + ' Review: a pair next to a frame you marked out of place.';
+      else if (r.gap && r.gap.on && r.gap.rank) $('msg').textContent = base + ' Rank: the pairs that put the frames in order, blind; the order shows in the review after the last pair.';
       else if (r.gap && r.gap.on && r.gap.ask) $('msg').textContent = base + ' Re-judge: the pairs you are asked again, blind.';
       else if (r.gap && r.gap.on) $('msg').textContent = base + (r.gap.settle ? ` Gap pairs: settle the top 3 (up to ${r.gap.est}): two range pairs, then the pairs that put your top 3 in order, then one repeat; the models' choice shows in Results.` : ` Gap pairs: ${r.gap.est} judgements, range pairs over the whole order then close pairs among the sharpest frames; the models' choice shows in Results.`);
       else $('msg').textContent = base + ' M then 1 or 2 marks a frame as motion blur.';
@@ -1084,6 +1128,7 @@
     async function showRes(force) {
       const box = $('res');
       if (!S.k) return;
+      if (S.gap && S.gap.rank && !S.done) { act('Rank mode: no order while you rate'); return; }
       if (!force && !box.hidden) { box.hidden = true; return; }
       const names = S.names;  // the file names come only after the burst (S.names is set then) or on request
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
@@ -1118,7 +1163,7 @@
       $('rer').classList.remove('arm'); $('rer').textContent = 'Rerate';
     }
     async function rerate() {
-      if (!S.ready || S.busy) return;
+      if (!S.ready || S.busy || S.prereg) return;
       if (!S.rerA) {
         S.rerA = true; $('rer').classList.add('arm'); $('rer').textContent = 'Confirm?';
         S.rerT = setTimeout(disarmRerate, 4000);
@@ -1173,6 +1218,7 @@
     async function showStrip(force) {
       const box = $('sstrip'), lg = $('slg');
       if (!S.k) return;
+      if (S.gap && S.gap.rank && !S.done) { act('Rank mode: no order while you rate'); return; }
       if (!force && !box.hidden) { box.hidden = lg.hidden = true; syncStrip(); return; }
       const resp = await fetch('/api/pair/strip?k=' + encodeURIComponent(S.k) + (S.names ? '&names=1' : ''));
       if (resp.status === 404) { box.hidden = lg.hidden = true; syncStrip(); return; } // a stale key (the burst was closed or reopened): drop it quietly
@@ -1229,6 +1275,7 @@
     }
     // the Gap pairs toggle (G): turns Gap pairs on or off for the open burst and for the bursts opened later
     async function toggleGap() {
+      if (S.gap && S.gap.rank) { act('Rank mode: Gap pairs is not used'); return; }
       if (S.gap && S.gap.ask) { act('A re-judge item asks its listed pairs: Gap pairs stays on.'); return; }
       if (S.fully === S.k) { S.fully = null; gapPref = true; } else gapPref = !gapPref;
       localStorage.setItem('pair.gap', gapPref ? '1' : '0');
@@ -1294,7 +1341,9 @@
     }
     // the sentence for card i: what you and the algorithms said about the crop
     function revSay(i) {
+      if (i < 0) return `${bigF(i).name} is skipped (not comparable): it is out of the order. Space or a click closes.`;
       const R = rv(), f = R.fr[i];
+      if (R.rank) return f.you == null ? `Your picks have not placed ${f.name}.` : `You ranked ${f.name} ${ord(f.you)} of ${R.nyou}${f.tie != null ? ': about equal to the frames with the same colour bar, your answers do not separate them' : ''}. D marks it out of place.`;
       let t;
       if (f.you == null) t = `Your picks have not placed ${f.name}: no judgement of it decides its place.`;
       else {
@@ -1311,6 +1360,14 @@
       const [a, b] = revGap(f);
       const warn = (x, who) => x >= RWARN ? ` <span class="w" role="img" aria-label="${who} rank differs from yours by ${x} places" title="${who} rank differs from yours by ${x} places">⚠</span>` : '';
       const ns = noScore();
+      if (rv().rank) {  // Rank mode: your order only, tied frames marked
+        const eq = f.tie != null ? ` <span class="eq" title="Your answers do not separate this frame from the others of group ${f.tie + 1}: about equal">about equal</span>` : '';
+        return `<div class="rc${f.compared ? ' cmp' : ''}${f.tie != null ? ' tie t' + (f.tie % 4) : ''}" data-i="${i}" title="${esc(f.name)}${f.compared ? ' (compared in a pair)' : ''}">` +
+          `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
+          `<div class="rt"><div class="ry" title="${f.you == null ? 'Your picks have not placed this frame' : 'Your rank in the fit of your picks, sharpest = 1st'}">You: ${f.you == null ? 'not placed' : ord(f.you)}${eq}</div></div>` +
+          `<div class="rb"><button class="rd" aria-pressed="false" title="Mark this frame as out of place in the order: after Enter up to two pairs next to it are asked (D)">disagree <kbd>D</kbd></button>` +
+          `<button class="rk" title="Skip this frame: its crop shows other content than the rest of the burst, so you cannot rank it with them (K)">skip <kbd>K</kbd></button></div></div>`;
+      }
       return `<div class="rc${f.compared ? ' cmp' : ''}" data-i="${i}" title="${esc(f.name)}${f.compared ? ' (compared in a pair)' : ''}">` +
         `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
         `<div class="rt"><div class="ry" title="${f.you == null ? 'Your picks have not placed this frame' : 'Your rank in the fit of your picks, sharpest = 1st'}">You: ${f.you == null ? 'not placed' : ord(f.you)}</div>` +
@@ -1336,9 +1393,9 @@
       S.rev = {
         fr: j.frames, n: j.n, total: j.total, nyou: j.nyou, nbl: j.nbl, nfu: j.nfu, scale: j.scale, scores: j.scores, by,
         out: old ? old.out : new Set(), auto: old ? old.auto : auto, big: -1, sel: selId ? j.frames.findIndex(f => f.id === selId) : -1,
-        saved: old ? old.saved : null, cols: 1, sk: j.skipped || [], skSel: -1, rerev: !!j.rerev, note: S.revNote || ''
+        rank: !!j.rank, prereg: !!j.prereg, saved: old ? old.saved : null, cols: 1, sk: j.skipped || [], skSel: -1, rerev: !!j.rerev, note: S.revNote || ''
       };
-      S.revNote = '';
+      S.revNote = ''; S.rankDone = false;
       for (const id of ['msg', 'imgwrap', 'picks', 'mot', 'cal', 'res', 'sstrip', 'slg']) $(id).hidden = true;
       $('revbig').hidden = true;
       document.documentElement.classList.add('reviewing'); document.body.classList.add('reviewing');
@@ -1354,7 +1411,7 @@
         c.querySelector('.rk').onclick = () => revSkip(S.rev.sk[i].id, false);
         c.onmouseenter = () => { if (S.rev) { S.rev.sel = -1; S.rev.skSel = i; revSync(); } };
       });
-      $('revs').querySelectorAll('button').forEach(b => { const on = b.dataset.by === by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      $('revs').querySelectorAll('button').forEach(b => { const on = b.dataset.by === by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.hidden = !!(j.rank && b.dataset.by !== 'you'); });
       const k = encodeURIComponent(S.k);
       $('revg').innerHTML = j.frames.map((f, i) => revCard(f, i, k)).join('');
       const R0 = S.rev;
@@ -1580,7 +1637,8 @@
         e.preventDefault();
         return;
       }
-      if (S.arm && (k === 'ArrowLeft' || k === '1')) motion('L');
+      if (S.done && S.rankDone && k === 'Enter') manualReview();
+      else if (S.arm && (k === 'ArrowLeft' || k === '1')) motion('L');
       else if (S.arm && (k === 'ArrowRight' || k === '2')) motion('R');
       else if (S.arm && (k === 'Escape' || k === 'm' || k === 'M')) armMotion(false);
       else if (S.arm) return;

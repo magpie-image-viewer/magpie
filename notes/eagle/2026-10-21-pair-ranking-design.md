@@ -368,7 +368,12 @@ How to read it:
   - `RANK_NU = 0.6`, `P_IMPLY = 0.95`, `P_RESOLVED = 0.9`, `EIG_MIN = 0.02`, `RANK_CAP_A = 1.0` (cap = max(n, ceil(RANK_CAP_A n
     log2 n)));
   - `RANK_GH = 24` (Gauss-Hermite nodes);
-  - roles in the note column: `cover`, `eig`, `review`; listed pairs keep `rejudge`.
+  - roles in the note column: `cover`, `eig`, `review`; listed pairs keep `rejudge`. (As built: the mode column of every Rank row
+    is `rank`, except a listed pair, whose row says `rejudge` in both columns. `analysis-scripts/pairval/fullorder.py`
+    (`comps_of_rows`) counts the `rejudge` rows as the item's listed answers next to `cover`, `eig` and `review`.)
+  - (As built, sparrow 2026-10-21, on the coordinator's request:) a path pair is not asked when the fit puts it one way with
+    `P_IMPLY` or more AND both of its frames are already in an answered pair, so every frame still sits in at least one asked
+    pair. With no listed pairs the rule never fires (each path pair brings a new frame).
 - **New module functions** (port from `proto/2026-10-21-pr-lib.py`, numpy only):
   - `davidson(d, nu)`, `pair_moments(t, cov)`, `p_order(t, cov)`, `eig_pairs(t, cov, nu)`.
   - Optionally `fit_bt_vec(n, comps, nu)`, a vectorised `fit_bt` (equal to 1e-12; test below). `fit_bt` itself is unchanged.
