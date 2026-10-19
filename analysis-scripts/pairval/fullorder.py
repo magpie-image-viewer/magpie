@@ -5,7 +5,7 @@
 research-tool rule: it is not imported by the runtime.
 
 For each field item that reached the Rank-mode stop it fits the Davidson posterior (field/pairs.py: RANK_NU, the prior, no lapse)
-on ALL the answers of the item in force (listed, tranche-1, Rank-mode). A scored pair of the selection table is DECIDED when
+on ALL the answers of the item in force (listed, tranche-1, Rank-mode; the listed pairs keep the role rejudge in the note column of picks.csv, comps_of_rows counts them as answers). A scored pair of the selection table is DECIDED when
 max(p, 1 - p) >= P_RESOLVED (0.9), labelled with the more probable side; the rest are undecided and dropped from both arms (as a
 cannot-tell is). Per decided pair the arm X is right (a_X = 1) when its score orders the pair the labelled way, 0 when it orders it
 the other way; a pair an arm cannot order (a_X or a_J missing) is dropped from both, so the two arms are paired on the pairs both
@@ -31,7 +31,39 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from field import pairs  # noqa: E402
 
+ANSWER_MODES = ('rank', 'rejudge')  # mode column of a Rank-mode answer, and of a listed pair answered in a re-judge set
+ANSWER_ROLES = (
+    'cover',
+    'eig',
+    'review',
+    'rejudge',
+)  # note column: the path, information-gain and review pairs of Rank mode, and the listed pairs (these keep the role rejudge)
 CIS = ((95.0, 2.5, 97.5), (98.3, 0.85, 99.15))  # level %, lower and upper percentile of the item bootstrap
+
+
+def comps_of_rows(rows, names):
+    """the answers in force of one item from its picks rows (dicts with pick, a, b, mode, note, in file order; the caller has
+    selected the item's rows, this module never reads a picks file): every row of mode rank or rejudge whose note is one of
+    ANSWER_ROLES counts, so the LISTED pairs (role rejudge) are answers like the path, information-gain and review pairs. An
+    undo row takes the last answer back, a rerate row drops all before it, any other row (review, motion, skip) is no answer.
+    names: the item's frame names in index order -> list of (i, j, o), o = 1 when a (the left crop) was the sharper one, 0 when b,
+    0.5 cannot tell"""
+    idx = {nm: k for k, nm in enumerate(names)}
+    out = []
+    for r in rows:
+        if r.get('pick') == 'rerate':
+            out = []
+        elif r.get('pick') == 'undo':
+            out = out[:-1]
+        elif (
+            r.get('mode') in ANSWER_MODES
+            and r.get('note') in ANSWER_ROLES
+            and r.get('pick') in ('L', 'R', 'T')
+            and r.get('a') in idx
+            and r.get('b') in idx
+        ):
+            out.append((idx[r['a']], idx[r['b']], {'L': 1.0, 'R': 0.0, 'T': 0.5}[r['pick']]))
+    return out
 
 
 def item_terms(it):
@@ -157,6 +189,19 @@ def selftest():
         'an item whose Rank stop did not fire is skipped',
     )
     chk(item_terms(dict(id='e', n=3, comps=[], pairs=[(0, 1, 1, -1)]))[1] == 0, 'with no answer no pair is decided')
+    rows = [
+        dict(pick='L', a='x', b='y', mode='rejudge', note='rejudge'),  # a listed pair: an answer
+        dict(pick='R', a='x', b='z', mode='rank', note='cover'),
+        dict(pick='T', a='y', b='z', mode='rank', note='eig'),
+        dict(pick='undo', mode='rank'),  # takes the last one back
+        dict(pick='L', a='z', b='y', mode='rank', note='review'),
+        dict(pick='review', a='x y z', b='', mode='review', note='ok=1;by=you'),  # no answer
+        dict(pick='L', a='x', b='y', mode='gap', note='range'),  # another mode: not counted
+    ]
+    chk(
+        comps_of_rows(rows, ['x', 'y', 'z']) == [(0, 1, 1.0), (0, 2, 0.0), (2, 1, 1.0)],
+        'rejudge rows are listed answers next to cover, eig and review rows; undo and other rows are handled',
+    )
     print('all checks passed' if ok else 'FAILED')
     return ok
 
