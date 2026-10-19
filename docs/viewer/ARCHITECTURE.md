@@ -46,7 +46,7 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- LIBVIEW   library-view results of the last 6 frames (field/libview.py, the library's debug call)
    |-- ATLAS     rendered library-view atlases, last 12 frames or 48 MB (field/libview.py)
    |-- RAWFEAT   RAW features computed on demand for rows the analysis pass has no RAW step for (libview.raw_for_view), last 64
-   |-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
+   |-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews, computed once under concurrency)
    |-- RAWPIX    /api/full?r=raw|rawv&fmt=rgba uncompressed RGBA of the last 2 frames (about 179 MB each; LRUOnce, own lock)
    '-- FULLS     /api/full response bytes of the last 6 frames (LRUOnce: a second request waits for the first instead of running read_cr3 again)
 ```

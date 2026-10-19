@@ -3139,7 +3139,7 @@ TREE_DIRS = 3000  # folder tree: folders scanned per request,
 TREE_SECONDS = 0.8  # time spent scanning per request,
 TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
-PRVWS = LRU(300)
+PRVWS = LRUOnce(300)  # the previews of GET /api/prvw: a prefetch and the request after it share one compute
 # the r values of GET /api/full: the RAW view, and the RAW view + view pass
 RAW_VIEWS = ('raw', 'rawv')
 RAWFULLS = LRUOnce(
