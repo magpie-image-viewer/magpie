@@ -344,6 +344,52 @@ def review_checks(tmp):
     check(any(g[0] > 0 for g in got), 'a marked frame the answers leave unsettled gets extra pairs')
 
 
+def replay_review(tmp):
+    """a finished burst, its review with a marked frame and the extra pairs: after every step a reopen (Manager._replay) gives
+    the live state back (the pair shown, the progress, done, the extra pairs still to ask)"""
+    bad, steps, extras = [], 0, 0
+    for seed in range(8):
+        d = tempfile.mkdtemp(dir=tmp)
+        m = pairs.Manager(d)
+        b = make(m, f'rr{seed}', 8)
+        rng = np.random.default_rng(seed)
+        truth = rng.normal(0, SPREAD, 8)
+        run(m, b, truth, rng)
+
+        def state(x):
+            return (
+                x.pending and frozenset((x.pending['i'], x.pending['j'])),
+                x.rank_view(),
+                x.reviewed,
+                frozenset(frozenset(e) for e in (x.rev_extra or ())),
+            )
+
+        def same(label):
+            nonlocal steps
+            br = make(pairs.Manager(d), f'rr{seed}', 8)
+            steps += 1
+            if state(br) != state(b):
+                bad.append((seed, label, state(b), state(br)))
+
+        same('done')
+        fid = m.review(b.sid, 'you')['frames'][3]['id']
+        m.review_done(b.sid, 'flag', [fid], 'you')
+        same('after the mark')
+        while b.pending is not None:
+            p = b.pending
+            extras += 1
+            m.pick(b.sid, p['token'], owner(truth, rng, p['i'], p['j']))
+            same('after an extra pair')
+        if extras:
+            m.undo(b.sid)
+            same('after an undo of an extra pair')
+    check(
+        not bad,
+        f'a reopen after the review, its mark and its extra pairs gives the live state ({steps} states; {bad[:1]})',
+    )
+    check(extras > 0, f'the replay check had extra pairs to replay ({extras})')
+
+
 def config_checks():
     c = pairs.gap_config(dict(mode='rank', cap_a=1.5, prereg=True))
     check(
@@ -365,6 +411,7 @@ def main():
         determinism(tmp)
         listed(tmp)
         review_checks(tmp)
+        replay_review(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all checks passed')

@@ -2540,6 +2540,18 @@ class Manager:
         - the rows before the burst's last 'rerate' row are superseded: their judgements and undos are skipped (their motion
           marks still count)"""
         idx = {nm: i for i, nm in enumerate(b.items)}
+        rq = [
+            None
+        ]  # a Rank burst's review: the extra pair queued (taken off Burst.rev_extra) as the live viewer had it
+
+        def adv():
+            """queue the next extra pair of the review as Manager._fill_gap does: the head of rev_extra that no answer settles"""
+            known = (lambda P: np.maximum(P, P.T) >= P_IMPLY)(p_order(*b.rank_fit()))
+            while b.rev_extra and rq[0] is None:
+                i, j = b.rev_extra.pop(0)
+                if not (known[i, j] or known[j, i] or b.pair_n.get((min(i, j), max(i, j)), 0)):
+                    rq[0] = (i, j)
+
         seq = []  # per pick row of the burst: (its comps index or None when it was not replayed, the names of its two items)
         last_re = max(
             (n for n, r in enumerate(self.rows) if r.get('burst') == b.key and r.get('pick') == RERATE), default=-1
@@ -2557,6 +2569,15 @@ class Manager:
                 if n > last_re:
                     b.rev_rows += 1
                     b.reviewed = not r.get('note', '').startswith('ok=0')
+                    b.rev_extra, rq[0] = None, None
+                    if (
+                        b.rank and not b.reviewed
+                    ):  # the extra pairs of the marked frames, from the fit as it stood at the review
+                        nm = {x: k for k, x in enumerate(b.names)}
+                        order = [nm[x] for x in r.get('a', '').split() if x in nm]
+                        fl = [nm[x] for x in r.get('b', '').split() if x in nm]
+                        b.rev_extra = b.review_pairs(fl, order)
+                        adv()
                 continue
             if (
                 r['pick'] in SKIPS
@@ -2565,6 +2586,7 @@ class Manager:
                     (b.gone.add if r['pick'] == SKIP else b.gone.discard)(b.names.index(r['a']))
                     b.regone, b.reviewed = True, False
                     b.streak, b.last_grade = 0, None
+                    b.rev_extra, rq[0] = None, None
                 continue
             if (
                 r['pick'] == MOTION
@@ -2580,6 +2602,14 @@ class Manager:
                 if at is not None:
                     ci = seq.pop(at)[0]
                     if ci is not None:
+                        role = next((e.get('role', '') for c, e in b.gaplog if c == ci), '')
+                        if (
+                            b.rev_extra is not None and role == REVIEW
+                        ):  # the queued extra goes back, the undone pair is asked again
+                            b.rev_extra = ([rq[0]] if rq[0] else []) + b.rev_extra
+                            rq[0] = tuple(b.comps[ci][:2])
+                        elif role != REVIEW:
+                            b.rev_extra, rq[0] = None, None
                         b.done_stack.remove(ci)
                         self._drop(b, ci)
                         seq = [((c - (c > ci)) if c is not None else None, nm) for c, nm in seq]
@@ -2596,6 +2626,18 @@ class Manager:
                 self._add(
                     b, ia, ib, r["pick"], r.get("note") == TOP_NOTE and r.get('mode') not in GAP_MODES, self._gap_of(r)
                 )
+            if (
+                b.rev_extra is not None
+            ):  # an extra pair of the review answered: the next one is queued (any other pair ends that phase)
+                if r.get('note') == REVIEW:
+                    rq[0] = None
+                    adv()
+                else:
+                    b.rev_extra, rq[0] = None, None
+        if (
+            rq[0] is not None and b.rev_extra is not None
+        ):  # the extra pair queued when the viewer closed is the next one again
+            b.rev_extra.insert(0, rq[0])
 
     @staticmethod
     def _item(b, idx, name, ver):
