@@ -1785,6 +1785,14 @@ Picks **human** (V1, V2, R copies, sizing only); arm orders, discordance, box pr
 - Pre-registered (note section 4): A = E, B = E_jx2, C = E_pj50; rule 3 on this set with the HT estimator; replace needs the
   98.3 % CI lower bound > -3; A already fails 5ar rule 2 on the fit sets (+1.1 < +1.5).
 
+## 5av. Probabilistic score: Timestral-123M and an ordered-probit baseline (eagle 2026-10-20; `notes/eagle/2026-10-20-prob-score-proto.md`, protos `2026-10-20-prob-*.py`)
+
+- Labels: owner pair picks (HUMAN); held out by scene on the merged14 harness (131 bursts, 2733 pairs, 281 cannot-tell).
+- Ordered probit on the latent difference with per-frame spread (numpy, Nelder-Mead): same ordering as merged14, so identical pair agreement (all 80.3 %); EXIF mean term a = 0.014 log2 px. Adds calibrated pair probabilities (3-class log loss 0.703).
+- Owner "cannot tell" (10.3 %) follows |du| (18-22 % in the lowest tercile, 0-5 % in the highest). Interval width alone is anti-predictive (AUC 0.412); z = |du|/sigma adds +0.005 AUC over |du|. Abstaining by |du| at the same share matches the model (85.8 vs 86.3 % agreement on the rest; cross-stack 85.0 vs 84.9 at 71 % coverage).
+- Timestral-123M (README sizes 5M, 28M, 123M, 209M) as a leave-one-frame-out burst forecast: prior covers 69 % at nominal 80 %, median error 0.60 vs 0.53 log2 px for the neighbour mean, and lowers pair agreement by 8.2 points (V -18). Not shipped; needs torch and 490 MB. 144 ms per forecast, about 288 ms per frame under 4 cores.
+- Circularity: a forecast of a score from its own inputs measures consistency, not error against the truth.
+
 ## 6. Open questions
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
