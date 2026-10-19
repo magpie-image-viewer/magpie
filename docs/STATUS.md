@@ -44,7 +44,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 | track `VERSION` | `t30` | `field/track.py` |
 | `RGD_V` | `rgd7` | `field/regdetail.py` |
 | `BL_V` | `rb1` | `field/bandladder.py` |
-| pairs `VERSION` | `pr7-png` | `field/pairs.py` |
+| pairs `VERSION` | `pr8-png` | `field/pairs.py` |
 
 `CACHE_V` and `GATE_V` carry a tag for a non-default `MAGPIE_RAW_BOX_SHRINK`. ABI numbers: sharplib 4, crxfast 2.
 
