@@ -141,6 +141,106 @@ def borrow(rois, centres, size):
     return out, src
 
 
+OUTLINE_CELLS = 48  # the outline is traced on a grid of at most this many cells across the ROI's longer side
+OUTLINE_TOL = 0.7  # the outline's simplification tolerance, in grid cells
+
+
+def _dp(pts, tol):
+    """Douglas-Peucker simplification of the closed polygon pts (list of (x, y)) -> the kept vertices (numpy, recursion on index ranges)"""
+    a = np.asarray(pts, float)
+    n = len(a)
+    if n <= 4:
+        return a
+    keep = np.zeros(n, bool)
+    keep[0] = keep[n // 2] = True
+    stack = [
+        (0, n // 2),
+        (n // 2, n),
+    ]  # the closed loop: split at its first and middle vertex, the last closes to the first
+    while stack:
+        i, j = stack.pop()
+        b = a[j % n]
+        d = b - a[i]
+        seg = a[i + 1 : j]
+        if not len(seg):
+            continue
+        L = np.hypot(*d)
+        dist = (
+            np.hypot(*(seg - a[i]).T)
+            if L == 0
+            else np.abs(d[0] * (seg[:, 1] - a[i][1]) - d[1] * (seg[:, 0] - a[i][0])) / L
+        )
+        k = int(np.argmax(dist))
+        if dist[k] > tol:
+            keep[i + 1 + k] = True
+            stack += [(i, i + 1 + k), (i + 1 + k, j)]
+    return a[keep]
+
+
+def outline(r, cells=OUTLINE_CELLS, tol=OUTLINE_TOL):
+    """the page's outline of the ROI r (dict(box, mask, ...)): the outer contour of its largest connected part, traced on a coarse grid
+    (at most `cells` cells along the longer side) and simplified to tol cells -> 'x,y;x,y;...' in image px (clipped to the ROI's box), or ''
+    when there is no part. The page draws it instead of the bounding box"""
+    x0, y0, x1, y1, m = r['mask']
+    h, w = m.shape
+    s = max(1, int(np.ceil(max(h, w) / cells)))
+    gh, gw = -(-h // s), -(-w // s)
+    pad = np.zeros((gh * s, gw * s), bool)
+    pad[:h, :w] = m
+    g = pad.reshape(gh, s, gw, s).mean(axis=(1, 3)) >= 0.25
+    if not g.any():
+        return ''
+    lab = np.zeros(g.shape, int)  # connected parts (4-neighbour), the biggest kept
+    n = 0
+    sizes = [0]
+    for sy, sx in zip(*np.nonzero(g)):
+        if lab[sy, sx]:
+            continue
+        n += 1
+        lab[sy, sx] = n
+        q, cnt = [(sy, sx)], 0
+        while q:
+            cy, cx = q.pop()
+            cnt += 1
+            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                if 0 <= ny < gh and 0 <= nx < gw and g[ny, nx] and not lab[ny, nx]:
+                    lab[ny, nx] = n
+                    q.append((ny, nx))
+        sizes.append(cnt)
+    c = lab == int(np.argmax(sizes))
+    e = np.pad(c, 1)
+    edges = {}  # clockwise unit edges of the part's cells that touch no cell of it: start vertex -> end vertices
+    for cy, cx in zip(*np.nonzero(c)):
+        for dy, dx, a, b in (
+            (-1, 0, (cx, cy), (cx + 1, cy)),
+            (0, 1, (cx + 1, cy), (cx + 1, cy + 1)),
+            (1, 0, (cx + 1, cy + 1), (cx, cy + 1)),
+            (0, -1, (cx, cy + 1), (cx, cy)),
+        ):
+            if not e[cy + 1 + dy, cx + 1 + dx]:
+                edges.setdefault(a, []).append(b)
+    loops = []
+    while edges:
+        a0 = next(iter(edges))
+        loop, a = [a0], a0
+        while True:
+            nxt = edges.get(a)
+            if not nxt:
+                break
+            b = nxt.pop()
+            if not nxt:
+                del edges[a]
+            if b == a0:
+                break
+            loop.append(b)
+            a = b
+        loops.append(loop)
+    loop = max(loops, key=len)
+    v = _dp(loop, tol)
+    px = np.clip(v * s + np.array([x0, y0]), [x0, y0], [x1, y1])
+    return ';'.join('%d,%d' % (int(round(a)), int(round(b))) for a, b in px)
+
+
 def readable(fu):
     """True when the ROI reading in fu (track.measure_zone's dict of the ROI) is usable: the Empty Target gives no empty or too-noisy
     state, and the ROI has a box tile (fa_sm_fa_tile75) or a RAW Edge Width reading in the edge or texture state"""

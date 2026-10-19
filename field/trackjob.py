@@ -83,13 +83,15 @@ def subject_cpu(jpg, box, seg, W, H, iso, ins, pinfo, subj_levels, flags=None):
 
 def roi_job(path, jpg, row, r, src, flags=None):
     """a pool job: the Fusion Score of one frame's Subject ROI r (field/roi.py: kind, box, mask) -> track.measure_zone's dict of fa_sm_
-    columns (the ROI's bounding box as fa_sm_zone, the kind and src 'own' / 'moved from <file>'); an error becomes fa_sm_mg_why"""
+    columns (the ROI's bounding box as fa_sm_zone, the kind and src 'own' / 'moved from <file>', its contour as fa_sm_roi_poly); an error becomes fa_sm_mg_why"""
     _apply(flags)
-    from field import track
+    from field import roi, track
 
     zone = '%d,%d,%d,%d' % tuple(r['box'])
     try:
-        return track.measure_zone(path, jpg, row, zone, mask=r['mask'], kind=r['kind'], src=src)
+        out = track.measure_zone(path, jpg, row, zone, mask=r['mask'], kind=r['kind'], src=src)
+        out['fa_sm_roi_poly'] = roi.outline(r)  # the ROI's contour, for the page's overlay
+        return out
     except Exception as e:
         return dict(
             fa_sm_zone=zone,

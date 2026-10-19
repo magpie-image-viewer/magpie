@@ -19,6 +19,7 @@ ZONE_COLS = (
     'zone_src',
     'roi_src',
     'roi_mask',
+    'roi_poly',
     'zone_why',
     'cam_box',
 )  # the Subject target's columns: blank on every AF row
@@ -40,6 +41,7 @@ def rows(fr):
     fr['zone_src'] = ''
     fr['roi_src'] = ''
     fr['roi_mask'] = float('nan')
+    fr['roi_poly'] = ''
     fr['zone_why'] = ''
     fr['cam_box'] = ''
     if len(fr):
