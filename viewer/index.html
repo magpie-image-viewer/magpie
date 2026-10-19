@@ -5819,7 +5819,7 @@
       <div id="ltools" role="toolbar" aria-label="Main image controls">
         <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
           id="lt-trk" data-tipt="Select subject"
-          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection. From the AF box rating mode the mode switches to Subject when the track is done (M cancels that)."
+          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection. From the AF box rating mode the mode switches to Auto when the track is done (M cancels that)."
           aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
@@ -6731,7 +6731,7 @@
       b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
       const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
       b.dataset.tip = ({
-        sub: 'Rating mode, Subject, fixed (M): the eye of the subject, else its head, else its whole mask, wherever the AF box is, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
+        sub: 'Rating mode, Subject, fixed (M): the eye of the subject, else its head, else its whole mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
         auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press to fix the AF box.`,
         box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press to switch to Subject.",
       }[m]) + sp;
@@ -8618,7 +8618,7 @@
         ['h', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
       ]],
       ['Subject', '', [
-        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, score, ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Subject when the track is done (M, Esc or a failed track cancels that).'],
+        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, score, ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Auto when the track is done (M, Esc or a failed track cancels that).'],
         ['K', 'Burst tracker for the next T', '', 'Automatic (the first tracker left on), then Detector Tracker, Template Tracker. Only the trackers on under Burst tracker in Settings take part.'],
         ['M', 'Rating mode: AF box, Subject, Auto', '', 'Cycles the three modes. Auto rates a frame on its Subject reading when it has one, else on the AF box. Finishing T from the AF box mode switches to Auto; M cancels a switch that waits for the track. In Subject mode the tiles something else crosses are hatched red; zoom and follow go to the mode\'s target.'],
       ]],
@@ -8896,7 +8896,7 @@
         sect('exp', 'Exposure & lens', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
         ratingSect(fr) +
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
-        sect('box', 'AF box', kv([
+        sect('box', isSub(fr) ? 'Target' : 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
           ['Mode', rd(fr).zone_box ? roiName(fr) : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
           fr.af_note ? ['Note', esc(fr.af_note)] : null,
@@ -11892,13 +11892,13 @@
     // the selected subject's headline: the Fusion Score of its zone (Subject Fusion), else the Subject Score
     function lvSelSrc(sel) {
       const f = sel.fusion;
-      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' zone' : 'zone') + ' · ' + (f.fa_sm_mg_model === 'main' ? boxWord(f.fa_sm_box_src) : 'JPEG only (no RAW reading)');
+      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' ROI' : 'ROI') + ' · ' + (f.fa_sm_mg_model === 'main' ? boxWord(f.fa_sm_box_src) : 'JPEG only (no RAW reading)');
       return 'Subject Score' + (f && f.fa_sm_mg_why ? ' · no Fusion Score: ' + f.fa_sm_mg_why : '');
     }
     function lvSelTitle(sel) {
       const f = sel.fusion, sc = fin(sel.sp) ? `; Subject Score ${(+sel.sp).toFixed(2)} (secondary)` : '';
-      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not yet refitted on the Subject ROI (eye, head or mask): the level is marked provisional.`;
-      return `Subject Score of the selected subject (T), the score that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the zone: ' + f.fa_sm_mg_why : ''}`;
+      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's ROI (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not yet refitted on the Subject ROI (eye, head or mask): the level is marked provisional.`;
+      return `Subject Score of the selected subject (T), the score that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the ROI: ' + f.fa_sm_mg_why : ''}`;
     }
     // whether the frame's active reading (AF box or Subject, M) has a target; a frame with none shows its no-target reason, not a library score
     function lvTargetRead(d) {
@@ -13650,7 +13650,7 @@
       b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">YOLO subject masks for T. Off: boxes only, nothing loaded</span>', '',
         `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
       b += engRows(['det_mode', 'det_model'], 'det');
-      const pt = 'Subject mode (T): a second detection on the selected subject finds its eye, then its head, then its upper body (RTMPose for people and mammals, the Bird Eye Pose model for birds), draws them on the image and sets the Fusion zone to the first one found, so the sharpness is read at the eye. Needs the part models (python launch.py --get-part-models); the Subject Score stays on its own zone. Switching it measures the selected subjects again when asked for; saved in the viewer config';
+      const pt = 'Subject mode (T): a second detection on the selected subject finds its eye, then its head, then its upper body (RTMPose for people and mammals, the Bird Eye Pose model for birds), draws them on the image and sets the Subject ROI to the first one found, so the sharpness is read at the eye. Needs the part models (python launch.py --get-part-models); the Subject Score is kept as a secondary reading. Switching it measures the selected subjects again when asked for; saved in the viewer config';
       b += row('Eye / head / body parts · Subject', '', sw(`data-parts="${S.parts.on ? 0 : 1}"`, S.parts.on, pt), pt);
       b += '<h4>Burst tracker</h4>';
       b += engRows(['tracker'], 'trk');
