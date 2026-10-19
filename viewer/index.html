@@ -9456,8 +9456,13 @@
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
       subjFetch(curFrame());
       subjAhead();
-      drawStrip();
       present();
+      stripSoon();
+    }
+    let stripRaf = 0;
+    function stripSoon() {         // the filmstrip redraws after the frame's paint, once per animation frame however many keys came
+      if (stripRaf) return;
+      stripRaf = requestAnimationFrame(() => { stripRaf = 0; drawStrip(); });
     }
     const baseView = () => (V.req ? V.req.view : V.view);   // the view the next zoom or pan starts from
     const viewFrame = () => (V.req ? curFrame() : shownFrame());   // the frame baseView() is a view of
