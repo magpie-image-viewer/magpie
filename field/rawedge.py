@@ -56,6 +56,9 @@ SAT_R = 3.0 * SCALES[2]  # exclusion radius around a saturated sample: 3 SC, hal
 ZONE_MARGIN = 8  # half px (16 sensor px, the rating pass margin)
 STRIP = 48  # rows per strip of the separable filter (cache size, not a result)
 MIN_SE = 0.03  # floor of the jackknife standard error of log2 s
+TILE_COVER = (
+    0.5  # a 16 px block counts for a mask ROI when at least this share of its area lies in the mask (Target ROI)
+)
 
 # plane positions in G1-grid coordinates (half px), the geometry the step table was built with
 OFFSET = {'R': (0.0, -0.5), 'G1': (0.0, 0.0), 'G2': (0.5, -0.5), 'B': (0.5, 0.0)}
@@ -180,11 +183,26 @@ def sat_mask(planes, white_minus_black, a, b):
     return dilate(sat, SAT_R) if sat.any() else sat
 
 
-def edge_mask(planes, a, b, off=OFFSET, excl=None):
+def block_cover(mask, share=TILE_COVER):
+    """the pixels of the 16 px blocks (BLOCK, the jackknife blocks) that the bool image mask covers by at least `share` of their
+    area -> bool image of mask's shape. A block cut by the image edge is judged by its own area"""
+    H, W = mask.shape
+    out = np.zeros((H, W), bool)
+    for i0 in range(0, H, BLOCK):
+        for j0 in range(0, W, BLOCK):
+            if mask[i0 : i0 + BLOCK, j0 : j0 + BLOCK].mean() >= share:
+                out[i0 : i0 + BLOCK, j0 : j0 + BLOCK] = True
+    return out
+
+
+def edge_mask(planes, a, b, off=OFFSET, excl=None, mask=None):
     """the confirmed edge core and its band (bool images), the state and the counts: dict(core, band, t, n_core, n_op,
     fdr, state ('none', 'texture', 'edge'), share (core share of the zone), zone_px, and grad: the detection-scale gradients of G1 and G2, g1y, g1x, g2y, g2x, for
     cross_energy_maps). excl: bool image of the pixels left
-    out of the zone (saturation rule). The zone is the window less ZONE_MARGIN half px on every side"""
+    out of the zone (saturation rule). The zone is the window less ZONE_MARGIN half px on every side. mask: bool image
+    (the planes' shape) of a mask ROI, or None: the zone is also cut to the mask, and the confirmed core and its band keep
+    only the 16 px blocks the mask covers by TILE_COVER, so every pixel and every jackknife block the reading uses lies in
+    the ROI (the counts, the share and the state follow the cut core)"""
     G1, G2 = planes['G1'], planes['G2']
     g1y, g1x, k = gradient(G1, 'G1', SD, off)
     g2y, g2x, _ = gradient(G2, 'G2', SD, off)
@@ -198,6 +216,8 @@ def edge_mask(planes, a, b, off=OFFSET, excl=None):
     zone[ZONE_MARGIN:-ZONE_MARGIN, ZONE_MARGIN:-ZONE_MARGIN] = True
     if excl is not None:
         zone &= ~excl
+    if mask is not None:
+        zone &= mask
     zpx = int(zone.sum())
     counts = []
     chosen = None
@@ -216,12 +236,17 @@ def edge_mask(planes, a, b, off=OFFSET, excl=None):
         )  # fmt: skip
     t, n_al, n_op, fdr = chosen
     core = (z1 >= t) & (z2 >= t) & (cos >= COS_MIN) & zone
+    if mask is not None:  # the blocks the ROI covers by less than TILE_COVER give no pixel
+        core &= block_cover(mask)
+        n_al = int(core.sum())
     share = n_al / max(zpx, 1)
     if n_al < MIN_CORE:
         state, band = 'none', None
     else:
         state = 'texture' if share > MAX_CORE_SHARE else 'edge'
         band = dilate(core, BAND) & zone
+        if mask is not None:
+            band &= block_cover(mask)
     return dict(
         core=core, band=band, t=t, n_core=n_al, n_op=n_op, fdr=fdr, state=state, share=share, zone_px=zpx,
         grad=(g1y, g1x, g2y, g2x),
@@ -329,18 +354,22 @@ def planes_of(win, ph, origin, black):
     return planes, offsets_from_plane_offsets(offs)
 
 
-def read_numpy(win, ph, origin, a, obv, black, white):
+def read_numpy(win, ph, origin, a, obv, black, white, mask=None):
     """the RAW Edge Width reading of a mosaic window: dict(x_E (the Fusion input, minus the shrunk log2 s; None for the
     states none and lowsnr), s_hat (sensor px, the unshrunk reading; None likewise), se (jackknife standard error of
     log2 s; None likewise), state ('none', 'texture', 'edge', 'lowsnr'), core (confirmed core px), share (core share of
     the zone), zone (zone px), sat (saturation-excluded px)). win: sensor window (rows, cols); ph, origin: as planes_of;
     a: the frame's shot slope (DN^2 per DN above black); obv: the read variances of the four planes (R, G1, G2, B, Dark
-    Strip); black: the black levels in the same order; white: the white level"""
+    Strip); black: the black levels in the same order; white: the white level. mask: bool image on the G1 grid of the
+    window, (rows // 2, cols // 2), of a mask ROI (rawgate.plane_mask), or None: the reading is taken inside the mask only
+    (edge_mask)"""
     planes, off = planes_of(win, ph, origin, black)
+    if mask is not None:
+        mask = np.asarray(mask, bool)[: planes['G1'].shape[0], : planes['G1'].shape[1]]
     bd = {nm: float(obv[q]) for q, nm in enumerate(NAMES)}
     wmb = {nm: float(white) - float(black[q]) for q, nm in enumerate(NAMES)}
     excl = sat_mask(planes, wmb, a, bd)
-    mk = edge_mask(planes, a, bd, off, excl)
+    mk = edge_mask(planes, a, bd, off, excl, mask)
     out = dict(
         x_E=None, s_hat=None, se=None, state=mk['state'], core=mk['n_core'], share=mk['share'], zone=mk['zone_px'],
         sat=int(excl.sum()),
@@ -462,8 +491,11 @@ def read_cpp(win, ph, origin, a, obv, black, white):
     )
 
 
-def read(win, ph, origin, a, obv, black, white):
+def read(win, ph, origin, a, obv, black, white, mask=None):
     """the RAW Edge Width reading (same arguments and result as read_numpy): the C++ port when the library has it, else
-    the numpy reference"""
+    the numpy reference. A mask ROI (mask, see read_numpy) is read by the numpy reference: the library has no masked
+    export yet (the C++ port takes the whole window), and the two agree where both run"""
+    if mask is not None:
+        return read_numpy(win, ph, origin, a, obv, black, white, mask)
     r = read_cpp(win, ph, origin, a, obv, black, white)
     return r if r is not None else read_numpy(win, ph, origin, a, obv, black, white)

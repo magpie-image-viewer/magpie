@@ -3,7 +3,8 @@
 
 The burst tracker (af_viewer.track_burst) measures every tracked frame: the box measurement (track.measure), the
 subject's mask (the detector, subject.segment_box) with the Part Stage, the Subject-mode features of the mask
-(frame.subject_sources), the Subject Score and the Subject Fusion zone (track.measure_zone). The detector and the
+(frame.subject_sources), the Subject Score and the geometry of the Subject ROI of each kind (field/roi.py); the burst's ROI is measured
+afterwards (roi_job, track.measure_zone). The detector and the
 Part Stage share one inference session and stay in the viewer process. Everything else is Python and numpy
 code that holds the GIL for most of its time, so the viewer runs it in the analysis pool's worker processes: the
 functions here take and return only plain data (bytes, dicts, numpy arrays) and are called by name, so that they
@@ -44,60 +45,52 @@ def measure_box(path, jpg, row, box, flags=None):
     return m, br
 
 
-def subject_cpu(jpg, box, seg, W, H, iso, anchor_box, ins, pinfo, subj_levels):
-    """the Subject-mode half of a tracked frame's subject, after the detector's mask seg (subject.segment_box) and the Part
-    Stage's result pinfo (None: no Part Stage; else dict(brief, part): parts.brief of its result and its first zone as
-    (name, [x0, y0, x1, y1]) or None) -> dict(src, p, level, mask, sbox, conf, cls, zone[, parts, part, why]), as
-    af_viewer.track_subject describes. anchor_box: the Anchor Zone's box or None. ins: the frame row's Diffraction
-    Correction inputs. subj_levels: the Subject Score levels that replace the box's"""
-    from field import cppmodel, frame
+def subject_cpu(jpg, box, seg, W, H, iso, ins, subj_levels, flags=None):
+    """the Subject-mode half of a tracked frame's subject, after the detector's mask seg (subject.segment_box) -> dict(src, p, level, mask, sbox,
+    conf, cls, zone, geom, wh[, why]), as af_viewer.track_subject describes. ins: the frame row's Diffraction Correction inputs.
+    subj_levels: the Subject Score levels that replace the box's. geom: {'subject': the Subject ROI's bounding box [x0, y0, x1, y1] on this frame,
+    or None where its geometry fails} (field/roi.py candidates); the frame's ROI is measured later, once the burst has been checked.
+    flags: job_flags, set before the job runs (a pool worker)"""
+    _apply(flags)
+    from field import cppmodel, frame, roi, subject_cpu as sc
 
-    cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor_box)
+    cols = frame.subject_sources(jpg, box, seg, W, H, iso)
     p, level = cppmodel.classify_subject(dict(cols, **ins), 'yolo')
+    cand = roi.candidates(sc.unpack_mask(cols['masks']['yolo']), W, H)
     keep = dict(
         mask=cols['masks']['yolo'],
         sbox=list(seg['box']),
         conf=seg['conf'],
         cls=seg.get('cls'),
         zone=cols.get('fa_sm_zone') or '',
+        geom={k: (v['box'] if v else None) for k, v in cand.items()},
+        wh=[int(W), int(H)],
     )
-    if pinfo is not None:  # Part Stage: the Fusion zone is the eye, else the head, else the upper body when found
-        keep['parts'] = pinfo['brief']
-        if pinfo['part'] is not None:
-            keep['part'], z = pinfo['part']
-            keep['zone'] = ','.join(str(v) for v in z)
     if level not in subj_levels:
         return dict(src='box', why=level, **keep)
     return dict(src='mask', p=p, level=level, **keep)
 
 
-def subject_fusion(path, jpg, row, sj):
-    """Subject Fusion: the Fusion Score on the Subject-mode zone of sj (a subject_cpu result with src 'mask') is the
-    frame's P(sharp); sj gains 'fusion' (track.measure_zone, with the Part Stage's part when there is one). Where
-    the zone gives no p, the Subject Score stands"""
-    from field import track
+def roi_job(path, jpg, row, r, src, flags=None):
+    """a pool job: the Fusion Score of one frame's Subject ROI r (field/roi.py: kind, box, mask) -> track.measure_zone's dict of fa_sm_
+    columns (the ROI's bounding box as fa_sm_zone, the kind and src 'own', its contour as fa_sm_roi_poly); an error becomes fa_sm_mg_why"""
+    _apply(flags)
+    from field import roi, track
 
+    zone = '%d,%d,%d,%d' % tuple(r['box'])
     try:
-        sj['fusion'] = track.measure_zone(path, jpg, row, sj.get('zone'))
-        if sj.get('part'):
-            sj['fusion']['part'] = sj['part']
+        out = track.measure_zone(path, jpg, row, zone, mask=r['mask'], kind=r['kind'], src=src)
+        out['fa_sm_roi_poly'] = roi.outline(r)  # the ROI's contour, for the page's overlay
+        return out
     except Exception as e:
-        sj['fusion'] = dict(
-            fa_sm_zone=sj.get('zone') or '',
+        return dict(
+            fa_sm_zone=zone,
             fa_sm_mg_p=None,
             fa_sm_mg_model=None,
             fa_sm_mg_why=f'{type(e).__name__}: {e}',
+            fa_sm_roi_kind=r['kind'],
+            fa_sm_roi_src=src,
         )
-    return sj
-
-
-def subject_job(path, jpg, row, box, seg, W, H, iso, anchor_box, ins, pinfo, subj_levels, flags=None):
-    """a pool job: subject_cpu, then subject_fusion when the subject has a mask level -> the frame's 'subj' dict"""
-    _apply(flags)
-    sj = subject_cpu(jpg, box, seg, W, H, iso, anchor_box, ins, pinfo, subj_levels)
-    if sj.get('src') == 'mask':
-        subject_fusion(path, jpg, row, sj)
-    return sj
 
 
 def pid():

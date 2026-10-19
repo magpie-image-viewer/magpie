@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Part Stage (the Detailed subject button): a second detection on the tracked subject, eye then head then body, like the Canon cameras.
+"""Part Stage (feeds the Subject ROI: eye, then head): a second detection on the tracked subject, eye then head then body, like the Canon cameras.
 
 Stage 1 is the detector and tracker: a box and a mask of the subject (field/subject.py, field/track.py). Stage 2 crops
 that box from the full-size JPEG, routes the crop by the subject's COCO class to a part model and returns where the
@@ -17,9 +17,8 @@ eye, the head and the upper body are, in full-resolution image px:
 The models run through onnxruntime on the CPU, preprocessing and decoding are numpy and Pillow, and the calls are
 serialised by one lock (the measuring threads share the sessions). Everything is optional: without onnxruntime, or
 without the model files in the models folder (launch.py --get-part-models), run() returns None and the callers behave as
-before. The switch is ENABLED (the viewer's Detailed subject button, also in Settings; kept in config.json; off by
-default, it is slow); version() goes into the stamp of a stored selection so that flipping the switch, or changing a
-model file, measures it again.
+before. Since track t30 only Pair Rating's crop centring (af_viewer.pair_parts) runs it: the Subject ROI is the subject mask, and the
+old Detailed switch (ENABLED) is gone from the page and config. version() keys the stored pair parts.
 
 Mappings follow the brief of the part-stage job: eye = the person's COCO keypoints 1 / 2 (the one with the higher
 confidence), the animal's AP-10K keypoints 0 / 1; head = the box of the head keypoints, padded; body = shoulders and hips
@@ -39,7 +38,7 @@ from PIL import Image
 from field import paths, tjdec
 
 PV = 'pt3'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
-ENABLED = False  # the Detailed subject switch (af_viewer sets it from config.json)
+ENABLED = False  # the old Detailed subject switch; vestigial, nothing sets or reads it
 PERSON = (0,)  # COCO class ids routed to each model
 BIRD = (14,)
 MAMMAL = tuple(range(15, 24))
@@ -105,9 +104,10 @@ def available():
 
 
 def version():
-    """the stamp of the part stage for a stored selection: 'off', or PV and the installed model files (name and size,
-    so that a replaced model measures a selection again)"""
-    if not ENABLED:
+    """the stamp of the part stage for a stored selection: 'off' when it cannot run (available), else PV and the installed model files
+    (name and size, so that a replaced model measures a selection again). The Subject ROI always runs it (the Detailed switch ENABLED no
+    longer gates it)"""
+    if not available():
         return 'off'
     bits = []
     for k in FILES:
@@ -607,6 +607,21 @@ def zones(parts, min_side=32):
     if b and b['conf'] >= BODY_CONF:
         out.append(('body', b['box']))
     return [(n, z) for n, z in out if z[2] - z[0] >= min_side and z[3] - z[1] >= min_side]
+
+
+def confident(parts):
+    """run()'s result cut to the boxes the Subject ROI (field/roi.py) uses -> dict(eye, head): the eye's and the head's own box
+    [x0, y0, x1, y1] (not the Parts zone) when the part is confident (the thresholds of zones), else None"""
+    out = dict(eye=None, head=None)
+    if not parts:
+        return out
+    e = parts.get('eye')
+    if e and e['conf'] >= (EYE_CONF if e['src'] != 'sharplib-eye' else BIRD_SCORE):
+        out['eye'] = [int(v) for v in e['box']]
+    h = parts.get('head')
+    if h and h['conf'] >= (HEAD_CONF if h['src'] != 'sharplib-eye' else BIRD_SCORE):
+        out['head'] = [int(v) for v in h['box']]
+    return out
 
 
 def brief(parts):

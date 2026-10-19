@@ -23,7 +23,7 @@ flowchart LR
 4. **Burst advisories** (Burst Registration, on by default; since `merged14` not in the score): Green Detail (`xrel`) and Burst Octaves (`bl`) are computed when a burst is registered and shown in the Details as advisories. `MAGPIE_RGD=0` and `MAGPIE_BL=0` turn them off.
 5. **Level and score.** Four levels, *sharp*, *likely*, *soft*, *very soft*, cut from fixed bands of an absolute score S, 0 to 100 (`merged13`, 2026-10-19): sharp at S 74 or more, likely at 45, soft at 28. $S = 100 \cdot 2^{-\max(0, e)}$, $e = u_{abs} - u_{lim}$: $u_{abs}$ anchors the burst's best frame by its own one-frame $\hat u$ and adds the in-burst differences (no move with burst composition); $u_{lim}$ is the body and lens limit, $\log_2\sqrt{0.9^2 + a^2} + 0.12 L_n$ ($a$ the Airy width from EXIF). The relative rule, the caps and the level sets are gone. A frame with no edge tile or Exposure Noise (`sn_ref`) above `SN_MAX` 13.11 is ranked and capped at *likely*. *Unsure* is only an errored frame; *nodata* stays. The shown number is S (no % sign); the chance of the Sharp level (`p_lvl`), `p_blur3` and the burst ranking `mg_rank` stay in the Details. J5 frames show no number. Until the registered-ROI work lands S reads the current target ROI.
 
-In Subject mode (M) with a selected subject, the headline is the Fusion Score on the Subject Fusion zone (the sharpest 3x3-tile zone overlapping the anchor box, Anchor Zone), same model and cuts. The Subject Score (cuts 0.80 / 0.50) is the fallback.
+In Subject mode (M) with a selected subject, the headline is the Fusion Score on the Subject ROI (the whole subject mask; the AF box is not an input; Subject ROI, `subject-roi` branch; the eye and head parts were dropped on 2026-10-19: 265 of 283 own ROIs on the part by agent label, but whole bursts sat on the wrong part), same model and cuts. The Subject Score (cuts 0.80 / 0.50) is the fallback.
 
 The `merged12` weights were fitted on the owner's pair ratings (spec `notes/eagle/2026-10-18-merged12-spec.md`).
 
@@ -33,15 +33,15 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c18` | `af_field.py` |
-| `GATE_V` | `g18` | `field/rawgate.py` |
+| `CACHE_V` | `c20` | `af_field.py` |
+| `GATE_V` | `g19` | `field/rawgate.py` |
 | merged `MODEL_V` | `merged14` | `field/merged.py` |
 | pairscore `SCORE_V` | `ps9` | `field/pairscore.py` |
 | `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
 | `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |
 | `subject.MODEL_V` | `s4` (plus the model and `+fast` tag) | `field/subject.py` |
-| `SM_V` | `m6` | `field/subject_cpu.py` |
-| track `VERSION` | `t27` | `field/track.py` |
+| `SM_V` | `m7` | `field/subject_cpu.py` |
+| track `VERSION` | `t30` | `field/track.py` |
 | `RGD_V` | `rgd7` | `field/regdetail.py` |
 | `BL_V` | `rb1` | `field/bandladder.py` |
 | pairs `VERSION` | `pr7-png` | `field/pairs.py` |
@@ -73,7 +73,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 ## Off by default and experimental
 
-- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Occluder Rejection, Part Stage, Blur Meter, AutoSubject, Defocus Cue.
+- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Occluder Rejection, Blur Meter, AutoSubject, Defocus Cue.
 - Experimental pages: Model Weights and Pair Rating (Settings, Experimental).
 - Names approved 2026-10-18: Burst Registration, Burst Octaves (the Region-Balanced reading since rb1), Green Detail, Target ROI. Noise Ceiling stays *(proposed)*: it is under review in the refit.
 

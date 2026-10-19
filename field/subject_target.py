@@ -54,15 +54,17 @@ def rows(fr, overlays_of):
     changed and returned, fr itself is not. overlays_of(folder) -> dict burst id (str) -> the applied selection overlay of that burst
     (tracked_folder: the frames' entries [p, level, rank, n, how, box, af_level, af_p, subject]); the caller holds the lock of
     tracked.json while it reads it. A frame whose entry has a box is a Subject frame: its row takes the measured columns of the zone
-    (the Subject Fusion zone the tracker measured, fa_sm_row of the subject's fusion dict) or, where the subject has no mask, of the
-    tracked box (box_row of the subject dict), and af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its
-    geometry, zone_box the zone 'x0,y0,x1,y1', zone_src 'zone' (the mask's zone) or 'box' (the tracked box that stands in) and cam_box
+    (the Subject ROI the tracker measured, fa_sm_row of the subject's fusion dict; no tracked-box stand-in), and af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its
+    geometry, zone_box the zone 'x0,y0,x1,y1', zone_src the Subject ROI's kind ('eye', 'head' or 'subject'), roi_src its source ('own', 'between <file> and <file>', 'held from <file>', 'fallback subject') and roi_mask 1 / 0 (the reading used the ROI's mask, or only its bounding box; field/roi.py) and cam_box
     the frame's own camera AF box when it had one ('' otherwise). A selected frame the subject is not in, or whose selection has no
     measured row, has no Subject target and is left out. Returns the table of the Subject frames only (index reset), empty when
     there is no selection"""
     fr = fr.copy()
     fr['zone_box'] = ''
     fr['zone_src'] = ''
+    fr['roi_src'] = ''
+    fr['roi_mask'] = float('nan')
+    fr['roi_poly'] = ''
     fr['zone_why'] = ''
     fr['cam_box'] = ''
     if not len(fr):
@@ -74,7 +76,7 @@ def rows(fr, overlays_of):
         if d not in ovs:
             ovs[d] = overlays_of(d)
         ov = ovs[d].get(str(fr['burst'].iat[i]))
-        row, zone, src, blur = None, None, 'zone', None
+        row, zone, blur, roi = None, None, None, ('', '', None, '')
         if ov:
             ent = (ov.get('frames') or {}).get(os.path.basename(p))
             if ent and ent[5] is not None:
@@ -82,14 +84,14 @@ def rows(fr, overlays_of):
                 fu = sj.get('fusion') or {}
                 zone = _box(fu.get('fa_sm_zone') or '')
                 if zone:
-                    row = fu.get('fa_sm_row') or sj.get('box_row')
-                    src = 'zone'
+                    row = fu.get('fa_sm_row')
                     blur = fu.get('fa_sm_blur')
-                elif isinstance(sj.get('box_row'), dict):
-                    zone = ent[5]
-                    row = sj['box_row']
-                    src = 'box'
-                    blur = sj.get('blur')
+                    roi = (
+                        fu.get('fa_sm_roi_kind') or '',
+                        fu.get('fa_sm_roi_src') or '',
+                        fu.get('fa_sm_roi_mask'),
+                        fu.get('fa_sm_roi_poly') or '',
+                    )
         if row is None:
             continue
         z = [int(round(v)) for v in zone]
@@ -107,7 +109,10 @@ def rows(fr, overlays_of):
             af_boxes=zs,
             mbox=zs,
             zone_box=zs,
-            zone_src=src,
+            zone_src=roi[0],
+            roi_src=roi[1],
+            roi_mask=np.nan if roi[2] is None else roi[2],
+            roi_poly=roi[3],
             box_cx=(z[0] + z[2]) / 2,
             box_cy=(z[1] + z[3]) / 2,
             box_w=z[2] - z[0],
