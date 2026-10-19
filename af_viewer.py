@@ -6920,6 +6920,14 @@ class H(BaseHTTPRequestHandler):
                     fr_in.update(zone['fa_sm_blur'])
             else:
                 scored, scored_why = False, lb['why']
+        cutoff = None  # the Spectral Cutoff row reads the active target's own reading: None = the AF box's analysis row
+        if target_of(q) == subject_target.KIND:
+            if not sel:
+                cutoff = (None, scored_why)
+            else:
+                sfu = ((sel[8] or {}).get('fusion') or {}) if len(sel) > 8 else {}
+                zrow = sfu.get('fa_sm_row') or (lb['fusion'] if basis == 'box' else None) or {}
+                cutoff = (zrow.get('raw_cx'), None)
         rawf, why = self.rawf_of(p, s, row, fr)
         uw = FUSION.active() if FUSION else None
         zoned = bool(zone is not None and ex_arg is not None and fr_in.get('zone_box'))  # scored in the zone burst
@@ -6963,6 +6971,7 @@ class H(BaseHTTPRequestHandler):
             maps_why=maps_why,
             map_box=lb['subj_box'],
             ex=ex_arg if scored else None,
+            cutoff=cutoff,
         )
         if sel and basis != 'fusion' and q.get('blind') != '1':  # the Subject Score (or the tracked box's p) stands
             out.update(p=sel[0], level=sel[1])

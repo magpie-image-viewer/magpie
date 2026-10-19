@@ -96,13 +96,18 @@ def available():
     return _load() is not None
 
 
+def min_side(iso):
+    """the smallest window side, sensor px, for a frame of that ISO (NaN or None: the larger minimum)"""
+    ok = isinstance(iso, (int, float)) and math.isfinite(iso) and iso <= ISO_SPLIT
+    return MIN_SIDE_LO if ok else MIN_SIDE_HI
+
+
 def square(h, w, iso):
     """(side, oy, ox) of the cutoff window inside a RAW window of h x w sensor px, or None when it is under the minimum side.
     side: min(MAX_SIDE, the shorter side rounded down to even); oy, ox: the even offset of the centred square (even, so the
     Bayer phase of the square is that of the window). iso: the frame's ISO (NaN or None: the larger minimum)"""
     side = min(MAX_SIDE, 2 * (min(h, w) // 2))
-    ok = isinstance(iso, (int, float)) and math.isfinite(iso) and iso <= ISO_SPLIT
-    if side < (MIN_SIDE_LO if ok else MIN_SIDE_HI):
+    if side < min_side(iso):
         return None
     return side, 2 * ((h - side) // 4), 2 * ((w - side) // 4)
 

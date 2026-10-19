@@ -12589,7 +12589,7 @@
       for (const r of advs) {
         h += `<div class="${cls(r)} adv"${att(r)} title="${tip(r, blind ? '' : r.why || '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
           `<span class="av">${!blind && r.state !== 'off' && r.value_txt ? esc(r.value_txt) : !blind && r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>` +
-          `<div class="dim">${r.id === 'cutoff' ? 'advisory reading, not in the score' : 'burst advisory, not in the score'}</div></div>${hr(r)}`;
+          `<div class="dim">${r.id === 'cutoff' ? r.sub || 'advisory reading, not in the score' : 'burst advisory, not in the score'}</div></div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
