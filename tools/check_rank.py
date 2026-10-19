@@ -390,6 +390,34 @@ def replay_review(tmp):
     check(extras > 0, f'the replay check had extra pairs to replay ({extras})')
 
 
+def cover_skip(tmp):
+    """a path pair the listed answers already imply is not asked, and every frame is still in an asked pair: six frames, the set
+    lists five of the six pairs among four of them (all but one pair of the path), the owner is sure, so the sixth is implied"""
+    skipped = covered = tried = 0
+    for seed in range(60):
+        n = 6
+        key = f'cs{seed}'
+        path = make(pairs.Manager(tempfile.mkdtemp(dir=tmp)), key, n).rank_cover()
+        four = next(((a, b) for a, b in path if a < 4 and b < 4), None)  # a path pair inside frames 0-3
+        if four is None:
+            continue
+        tried += 1
+        top, bot = four
+        mid = [k for k in range(4) if k not in four]
+        truth = np.array([0.0] * n)
+        truth[top], truth[mid[0]], truth[mid[1]], truth[bot] = 6.0, 2.0, -2.0, -6.0
+        truth[4], truth[5] = -9.0, -12.0
+        ask = [(x, y) for x in range(4) for y in range(x + 1, 4) if {x, y} != set(four)]
+        m = pairs.Manager(tempfile.mkdtemp(dir=tmp))
+        b = make(m, key, n, ask=ask)
+        asked = run(m, b, truth, np.random.default_rng(seed))
+        inn = {k for a in asked for k in a[:2]}
+        skipped += frozenset(four) not in {frozenset(a[:2]) for a in asked}
+        covered += inn == set(range(n))
+    check(tried > 5 and skipped > 0, f'a path pair implied by the answers is left out ({skipped} of {tried} bursts)')
+    check(covered == tried, f'every frame is in an asked pair when a path pair is left out ({covered} of {tried})')
+
+
 def config_checks():
     c = pairs.gap_config(dict(mode='rank', cap_a=1.5, prereg=True))
     check(
@@ -412,6 +440,7 @@ def main():
         listed(tmp)
         review_checks(tmp)
         replay_review(tmp)
+        cover_skip(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('FAILED: %d' % len(FAIL) if FAIL else 'all checks passed')

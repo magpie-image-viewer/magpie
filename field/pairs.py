@@ -1254,6 +1254,25 @@ class Burst:
             self._rank_fit = (comps, t, cov)
         return self._rank_fit[1], self._rank_fit[2]
 
+    def rank_cover_todo(self, held=()):
+        """the pairs of the spanning path Rank mode still asks: usable frames, no judgement, not in held (queued: they count as
+        asked), and not implied. A path pair is left out when the fit already puts it one way with P_IMPLY or more AND both of
+        its frames are in an answered (or held) pair, so every frame stays in at least one asked pair
+        -> list of (i, j) in path order"""
+        t, cov = self.rank_fit()
+        P = p_order(t, cov)
+        used = {(min(i, j), max(i, j)) for i, j in held}
+        inn = {k for i, j, _o, _l in self.live_comps() for k in (i, j)} | {k for pr in held for k in pr}
+        out = []
+        for i, j in self.rank_cover():
+            k = (min(i, j), max(i, j))
+            if not (self.usable(i) and self.usable(j)) or self.pair_n.get(k, 0) or k in used:
+                continue
+            if i in inn and j in inn and max(P[i, j], P[j, i]) >= P_IMPLY:
+                continue
+            out.append((i, j))
+        return out
+
     def rank_cands(self, held=()):
         """the pairs Rank mode may ask with the expected information gain of each: both frames ranked, no judgement yet (pair_n),
         not in held (queued: they count as asked) and not implied (the fit puts one way with probability P_IMPLY or more)
@@ -1308,15 +1327,17 @@ class Burst:
     def rank_next(self, held=()):
         """the next pair of Rank mode (i, j, role), None when nothing is to be asked. held: the pairs (i, j) already queued: they
         count as asked. In this order: 1. the first pair the set lists (ask) with no judgement, role GAP_ASK; 2. the first pair of
-        the spanning path (rank_cover) with no judgement, role RANK_COVER; 3. the pair of the largest expected information gain
+        the spanning path (rank_cover_todo: no judgement, not implied while both frames are covered), role RANK_COVER; 3. the pair of the largest expected information gain
         (rank_cands, ties by (i, j)), role RANK_EIG, unless the answers (and the held pairs) reached the cap, the order is
         settled (rank_settled, only with nothing held) or no pair has EIG_MIN. A listed pair is asked even when the answers imply it"""
         used = {(min(i, j), max(i, j)) for i, j in held}
-        for ps, role in ((self.ask or (), GAP_ASK), (self.rank_cover(), RANK_COVER)):
-            for i, j in ps:
-                k = (min(i, j), max(i, j))
-                if self.usable(i) and self.usable(j) and not self.pair_n.get(k, 0) and k not in used:
-                    return i, j, role
+        for i, j in self.ask or ():
+            k = (min(i, j), max(i, j))
+            if self.usable(i) and self.usable(j) and not self.pair_n.get(k, 0) and k not in used:
+                return i, j, GAP_ASK
+        todo = self.rank_cover_todo(held)
+        if todo:
+            return todo[0][0], todo[0][1], RANK_COVER
         listed = {(min(i, j), max(i, j)) for i, j in (self.ask or ())}
         if self.rank_answers() + len(used - listed) >= self.rank_cap() or (not used and self.rank_settled()):
             return None
@@ -1331,9 +1352,7 @@ class Burst:
         the answers are at the cap); fewer than two frames ranked is finished -> bool"""
         if len(self.rank_ids()) < 2:
             return True
-        if self.rank_listed_left()[0] or any(
-            not self.pair_n.get((min(i, j), max(i, j)), 0) for i, j in self.rank_cover()
-        ):
+        if self.rank_listed_left()[0] or self.rank_cover_todo():
             return False
         if self.rank_answers() >= self.rank_cap() or self.rank_settled():
             return True
@@ -1365,14 +1384,17 @@ class Burst:
 
     def rank_view(self):
         """the progress of a Rank burst for the page: dict(seen (frames in at least one answer), n (frames ranked), answers (the
-        ones that count against the cap), cap, done (rank_done), listed ([judged, listed] pairs of the set, [0, 0] without a
-        list)) -> dict"""
+        ones that count against the cap), given (every answer in force: listed, path, information-gain and review pairs),
+        review (the review pairs among them), cap, done (rank_done), listed ([judged, listed] pairs of the set, [0, 0] without
+        a list)) -> dict"""
         inn = {k for i, j, _o, _l in self.live_comps() for k in (i, j) if k < self.nf}
         left, tot = self.rank_listed_left()
         return dict(
             seen=len(inn & set(self.rank_ids())),
             n=len(self.rank_ids()),
             answers=self.rank_answers(),
+            given=len(self.live_comps()),
+            review=sum(1 for _c, e in self.live_gaplog() if e.get('role') == REVIEW),
             cap=self.rank_cap(),
             done=self.rank_done(),
             listed=[tot - left, tot],
