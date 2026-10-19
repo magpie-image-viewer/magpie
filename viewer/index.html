@@ -9279,7 +9279,6 @@
     // not in bitmap pixels, so the preview and the full image of a frame draw at the same place: when the full size
     // arrives after a preview commit, only the sharpness changes.
     const PRVW_W = 1620;           // long side of /api/prvw (preview_bytes in af_viewer.py)
-    const FULL_WAIT_MS = 800;      // a frame switch waits this long for the full-size image, then shows the preview at the same geometry
     const SUBJ_WAIT_MS = 800;      // a zoomed frame switch waits this long for the new frame's subject, then holds the view
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const needFull = (fr, z) => S.fullSrc !== 'jpeg' || z * (fr.img_w || 8192) > PRVW_W * 1.05;   // the RAW view always uses the full image, so what is on screen is the chosen source
@@ -9402,29 +9401,36 @@
       V.req = { view, manual };
       const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp && (!V.full || V.fsrc === S.fullSrc);   // not the shown bitmap when it is a full image of another source
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
-      busyOn(`loading ${key}${want ? ' (full size)' : ''}…`);
+      const frameSwitch = V.bmpKey !== key;
+      busyOn(`loading ${key}${want && !frameSwitch ? ' (full size)' : ''}…`);
       let bmp = null, full = false, job = null;
       try {
         const prvP = same ? Promise.resolve(V.bmp) : loadBmp(url('prvw', key), 120);
         prvP.catch(() => { });
         if (want) {
           job = ensureFull(key);
-          // a zoom-in on the shown frame waits for the full size; a frame switch shows the preview after FULL_WAIT_MS
-          const b = await (same || S.fullSrc !== 'jpeg' ? job.p.catch(() => null)
-            : Promise.race([job.p.catch(() => null), sleep(FULL_WAIT_MS).then(() => undefined)]));
-          if (tok !== V.tok) { return; }
-          if (b) { bmp = b; full = true; }
+          // a zoom-in (or a source change) on the shown frame waits for the full size, the old picture staying; a frame switch
+          // takes the full size only when it is already decoded, else it paints the cached preview at once and swaps the full size in below
+          const hit = BMC.get(url('full', key))?.bmp;
+          if (hit) { bmp = hit; full = true; }
+          else if (!frameSwitch || S.fullSrc !== 'jpeg') {
+            const b = await job.p.catch(() => null);
+            if (tok !== V.tok) { return; }
+            if (b) { bmp = b; full = true; }
+          }
         }
         if (!bmp) { bmp = await prvP; if (tok !== V.tok) return; }
       } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } return; }
       commit(fr, bmp, full, view);
-      if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry
+      if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry (all geometry is in image pixels)
+        busyOn(`${key}: full size…`);
         job.p.then(b => {
+          // a frame left meanwhile (V.bmpKey, V.fullJob) or a newer full image (V.full): the late decode is dropped, it stays in the cache only
           if (!b || b === V.bmp) return;
           if (V.fullJob !== job || V.bmpKey !== key || V.full || S.mode !== 'view') return;
           V.fullJob = null;
-          V.bmp = b; V.full = true; V.fsrc = S.fullSrc; render(); bmcTrim();
-        }).catch(() => { });
+          V.bmp = b; V.full = true; V.fsrc = S.fullSrc; busyOff(); render(); bmcTrim();
+        }).catch(() => { if (V.fullJob === job && V.bmpKey === key) busyOff(); });
       }
       if (!want) {
         prefetch(S.sel + 1); prefetch(S.sel - 1);
