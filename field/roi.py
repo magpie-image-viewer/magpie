@@ -1,38 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Subject ROI: where the Subject target is scored, and which kind of ROI a burst uses (spec: notes/eagle/2026-10-19-target-roi-score-spec.md
-section 1). The AF box is not an input. The three kinds, in the order a burst tries them, are the eye, the head and the whole
-subject mask:
+"""The Subject ROI: where the Subject target is scored (spec: notes/eagle/2026-10-19-target-roi-score-spec.md section 1). The AF box is not an
+input. The ROI is the whole subject mask, Md: the detector's mask dilated by ROI_DILATE px. The eye and head ROIs of the first design
+(the Part Stage's boxes) are gone: on the validation bursts, the crow and the cam0929 frames they sat on the wrong part in whole bursts
+(a back, a wing root) and wandered by more than an ROI side, so no part is ever the target (notes/eagle/2026-10-19-roi-eye-head-judgement.md is
+not kept; the numbers are in docs/STATUS.md).
 
-  eye      a square of side max(ROI_MIN, ROI_EYE_SCALE x the eye box's long side) centred on the Part Stage's eye, cut to Md
-  head     the Part Stage's head box, cut to Md
-  subject  Md
+A frame's ROI passes its geometry when the ROI's bounding box is at least ROI_MIN px a side and it covers at least ROI_AREA_SUBJECT x
+ROI_MIN^2 px. The burst has a Subject target when the geometry passes on at least ROI_GEOM_SHARE of the frames that have a subject mask and
+the ROI is readable on at least max(READ_MIN, READ_SHARE) of them (readable: no empty-target state, and a box tile or an edge / texture
+reading, see readable). A frame without a passing ROI is unrated.
 
-Md is the detector's subject mask dilated by ROI_DILATE px. A kind's geometry passes on a frame when the ROI's bounding box is at
-least ROI_MIN px a side and the ROI covers at least ROI_AREA_PART (eye, head) or ROI_AREA_SUBJECT (subject) x ROI_MIN^2 px. The
-burst takes the first kind whose geometry passes on at least ROI_GEOM_SHARE of the frames that have a subject mask and that is
-readable on at least max(READ_MIN, READ_SHARE) of them (readable: no empty-target state, and a box tile or an edge / texture
-reading, see readable). A frame that fails geometry is placed from the own-ROI frames within BORROW_REACH frames (borrow): between two of
-them its ROI centre is interpolated, with one it is held there, the ROI's size unchanged; with none within reach (or when the moved ROI fails its floors) the frame is scored on
-its own Subject-mask ROI. The tracked box is no input to the placement.
-
-An ROI is a dict(kind, box [x0, y0, x1, y1] (its bounding box, image px), mask (x0, y0, x1, y1, bool array of the box's size), area (px)).
+An ROI is a dict(kind ('subject'), box [x0, y0, x1, y1] (its bounding box, image px), mask (x0, y0, x1, y1, bool array of the box's size), area (px)).
 Everything here is numpy; it holds no state."""
 
 import numpy as np
 
 ROI_DILATE = 16  # px the detector's mask is dilated by (Md): the mask is cell-limited and its edge is loose
 ROI_MIN = 160  # smallest side of an ROI's bounding box, px; also the eye square's smallest side
-ROI_AREA_PART = 0.5  # the covered area an eye or head ROI needs, as a share of ROI_MIN^2
-ROI_AREA_SUBJECT = 1.0  # the same for the subject mask, as a multiple of ROI_MIN^2
-ROI_EYE_SCALE = 3.0  # the eye square's side as a multiple of the eye box's long side (at least ROI_MIN)
-ROI_GEOM_SHARE = 0.6  # a kind needs its geometry on this share of a burst's subject frames
+ROI_AREA_SUBJECT = 1.0  # the covered area the subject mask needs, as a multiple of ROI_MIN^2
+ROI_GEOM_SHARE = 0.6  # the ROI's geometry must pass on this share of a burst's subject frames
 READ_SHARE = 0.25  # ... and a reading on this share of them
 READ_MIN = 2  # ... or on this many, whichever is more
-BORROW_REACH = (
-    2  # a frame without an ROI of the burst's kind is placed from own-ROI frames at most this many frames away (borrow)
-)
-KINDS = ('eye', 'head', 'subject')  # the order a burst tries them
-KIND_NAME = {'eye': 'Eye', 'head': 'Head', 'subject': 'Subject mask'}  # the page's wording of a kind
+KINDS = ('subject',)  # the ROI kinds (the column roi_kind stays; it is always 'subject')
+KIND_NAME = {'subject': 'Subject mask'}  # the page's wording of a kind
 _DIL_STEP = 4  # the dilation runs on a grid of this many px (the mask's own cells are far coarser)
 
 
@@ -81,91 +71,23 @@ def _cut(md, rect):
     )
 
 
-def make(kind, md, eye=None, head=None):
-    """the ROI of one kind on one frame, or None when its geometry fails. kind: 'eye', 'head' or 'subject'; md: Md (dilate); eye, head:
-    the Part Stage's confident eye and head boxes [x0, y0, x1, y1] (image px) or None. -> dict(kind, box, mask, area) (module docstring)"""
+def make(md):
+    """the Subject ROI of one frame, or None when its geometry fails. md: Md (dilate) -> dict(kind, box, mask, area) (module docstring)"""
     if md is None:
         return None
-    if kind == 'eye':
-        if eye is None:
-            return None
-        cx, cy = (eye[0] + eye[2]) / 2, (eye[1] + eye[3]) / 2
-        h = max(ROI_MIN, ROI_EYE_SCALE * max(eye[2] - eye[0], eye[3] - eye[1])) / 2
-        t = _cut(md, (cx - h, cy - h, cx + h, cy + h))
-    elif kind == 'head':
-        t = None if head is None else _cut(md, head)
-    else:
-        t = _cut(md, md[:4])
+    t = _cut(md, md[:4])
     if t is None:
         return None
     area = int(t[4].sum())
-    need = (ROI_AREA_SUBJECT if kind == 'subject' else ROI_AREA_PART) * ROI_MIN**2
-    if t[2] - t[0] < ROI_MIN or t[3] - t[1] < ROI_MIN or area < need:
+    if t[2] - t[0] < ROI_MIN or t[3] - t[1] < ROI_MIN or area < ROI_AREA_SUBJECT * ROI_MIN**2:
         return None
-    return dict(kind=kind, box=[t[0], t[1], t[2], t[3]], mask=t, area=area)
+    return dict(kind='subject', box=[t[0], t[1], t[2], t[3]], mask=t, area=area)
 
 
-def candidates(full, W, H, eye=None, head=None):
-    """every kind's ROI of one frame -> {kind: ROI or None}. full: the frame's subject mask ((x0, y0, x1, y1, bool), None for none)"""
+def candidates(full, W, H):
+    """the ROI of one frame -> {'subject': ROI or None}. full: the frame's subject mask ((x0, y0, x1, y1, bool), None for none)"""
     md = None if full is None else dilate(full, ROI_DILATE, W, H)
-    return {k: make(k, md, eye, head) for k in KINDS}
-
-
-def move(roi, dx, dy, W, H):
-    """roi moved by (dx, dy) px (its size unchanged), cut to the image (0, 0, W, H) -> the moved ROI, or None when too little of it is left
-    for its kind (make's floors)"""
-    x0, y0, x1, y1, m = roi['mask']
-    dx, dy = int(round(dx)), int(round(dy))
-    t = _cut((x0 + dx, y0 + dy, x1 + dx, y1 + dy, m), (0, 0, W, H))
-    if t is None:
-        return None
-    area = int(t[4].sum())
-    need = (ROI_AREA_SUBJECT if roi['kind'] == 'subject' else ROI_AREA_PART) * ROI_MIN**2
-    if t[2] - t[0] < ROI_MIN or t[3] - t[1] < ROI_MIN or area < need:
-        return None
-    return dict(kind=roi['kind'], box=[t[0], t[1], t[2], t[3]], mask=t, area=area)
-
-
-def _centre(r):
-    """the centre (x, y) of an ROI's bounding box"""
-    return np.array([(r['box'][0] + r['box'][2]) / 2, (r['box'][1] + r['box'][3]) / 2])
-
-
-def borrow(rois, size, fallback=None, reach=BORROW_REACH):
-    """give each frame without an ROI of the burst's kind a placed one. rois: list (one per frame) of ROI or None; size: list of the
-    frames' (W, H) or None; fallback: list of each frame's Subject-mask ROI or None (None: no fallback). The tracked box plays no part
-    (on a flapping bird its centre follows the wings, not the head). A frame with an own-ROI frame on each side within `reach` frames
-    takes the ROI centre interpolated by frame number between the two ('between'); with one side only, that frame's ROI centre ('hold');
-    the ROI moved is the nearer own frame's (a tie goes to the earlier), its size unchanged. A frame with no own frame within `reach`
-    takes its own Subject-mask ROI ('fallback'; the frame's kind is then 'subject'), also when the moved ROI fails its floors, or stays None. -> (list of ROI or None, list of
-    (how, i, j)): how 'own', 'between' (i, j the frames it lies between), 'hold' (i the frame it was held from), 'fallback' or '' for
-    none; the caller turns the indices into file names"""
-    own = [i for i, r in enumerate(rois) if r is not None]
-    out, src = list(rois), [('own', i, i) if r is not None else ('', -1, -1) for i, r in enumerate(rois)]
-    for i, r in enumerate(rois):
-        if r is not None:
-            continue
-        p = [k for k in own if i - reach <= k < i]
-        q = [k for k in own if i < k <= i + reach]
-        m = None
-        if (p or q) and size[i] is not None:
-            a, b = (max(p) if p else None), (min(q) if q else None)
-            if a is not None and b is not None:
-                t = (i - a) / (b - a)
-                c = (1 - t) * _centre(rois[a]) + t * _centre(rois[b])
-                j = a if i - a <= b - i else b
-                how = ('between', a, b)
-            else:
-                j = a if a is not None else b
-                c, how = _centre(rois[j]), ('hold', j, j)
-            d = c - _centre(rois[j])
-            m = move(rois[j], d[0], d[1], *size[i])
-            if m is not None:
-                out[i], src[i] = m, how
-                continue
-        if fallback is not None and fallback[i] is not None:
-            out[i], src[i] = fallback[i], ('fallback', i, i)
-    return out, src
+    return {'subject': make(md)}
 
 
 OUTLINE_CELLS = 48  # the outline is traced on a grid of at most this many cells across the ROI's longer side
@@ -280,10 +202,10 @@ def readable(fu):
 
 
 def need_read(n):
-    """readable frames a kind needs among n subject frames: max(READ_MIN, READ_SHARE x n), rounded up"""
+    """readable frames the ROI needs among n subject frames: max(READ_MIN, READ_SHARE x n), rounded up"""
     return max(READ_MIN, int(np.ceil(READ_SHARE * n)))
 
 
 def need_geom(n):
-    """frames a kind's geometry must pass among n subject frames: at least ROI_GEOM_SHARE x n, rounded up"""
+    """frames the ROI's geometry must pass among n subject frames: at least ROI_GEOM_SHARE x n, rounded up"""
     return int(np.ceil(ROI_GEOM_SHARE * n - 1e-9))

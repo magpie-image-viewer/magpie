@@ -266,7 +266,7 @@
       border-color: var(--sel);
     }
 
-    /* AutoSubject and its Detailed checkbox: two joined buttons that read as one control */
+    /* AutoSubject group */
     .subjgrp {
       display: inline-flex;
       flex: none;
@@ -5726,10 +5726,7 @@
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <span class="subjgrp" id="t-subj"><button id="t-aseed"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject.">AutoSubject</button><button
-          id="t-detail"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. Detailed (the checkbox, right part): kept for old settings, it no longer changes anything. The Subject ROI always tries the eye, then the head, then the whole subject mask, and the Part Stage always runs on a selected subject."
-          role="checkbox" aria-checked="false">Detailed <span class="cb"></span></button></span>
+          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. The Subject ROI is the whole subject mask.">AutoSubject</button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
         data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
@@ -6014,7 +6011,7 @@
         </div>
         <div class="hmore"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
           camera's box;
-          <b>Subject</b> rates the subject's eye, else its head, else its whole mask (the Subject ROI), wherever the box
+          <b>Subject</b> rates the subject's whole mask (the Subject ROI), wherever the box
           is,
           so a frame whose box lagged behind can still pass.
           It needs a selected subject: T selects one by hand, and with the <i>AutoSubject</i> button on the Subject mode
@@ -6087,11 +6084,11 @@
       if (k === 'noedge' || k === 'overnoise') return `${lvFill(k)};color:${VINK}`;
       return `background:${c};color:${VINK}`;
     }
-    // Subject-sourced levels and scores are provisional until a per-kind offset (eye, head, subject mask) is fitted on the owner's pair ratings
+    // Subject-sourced levels and scores are provisional until an offset for the subject mask is fitted on the owner's pair ratings
     // (spec 1.4): the Subject ROI's reading sits about 0.6 log2 off the AF box's on the same frame. One switch; the AF box reading never carries it.
     const SUBJECT_PROVISIONAL = true;
     const PROV_WORD = 'provisional';
-    const PROV_TIP = 'Provisional: the Subject reading (eye, head or subject mask) is not calibrated yet. Its score can sit about half a level away from the AF box reading of the same frame; a per-kind offset is still to be fitted on your pair ratings.';
+    const PROV_TIP = 'Provisional: the Subject reading (the subject mask) is not calibrated yet. Its score can sit about half a level away from the AF box reading of the same frame; an offset is still to be fitted on your pair ratings.';
     // Plain words of the levels, one table for every pill, legend, filter, tip and label (the internal ids and the API keep the old names)
     const VNAME = { sharp: 'Sharp', likely: 'Probably sharp', soft: 'Soft', verysoft: 'Very soft', unsure: 'Not sure', noedge: 'Nothing to judge', overnoise: 'Too noisy to judge', wrongpart: 'Wrong part is sharp', nosubject: 'No subject found', lost: 'No target', nodata: 'No data' };
     // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
@@ -6189,8 +6186,6 @@
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
-      // the Part Stage (server, POST /api/parts): eye, head and body boxes of the subject, the Fusion zone on the first found; ok: a part model is installed
-      parts: { on: false, ok: false },
       // the automatic wrong part sharp level (server, MAGPIE_WRONGPART=1); off: no frame has it, no filter or legend entry
       wrongpart: false,
       // the largest reference-exposure noise the Fusion Score was fitted on (server, field/merged.py noise_max): above it a level is extrapolated
@@ -6513,7 +6508,7 @@
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : '?';
       return `${fr.ServoAFCharacteristics ?? ''} · TS ${sgn(fr.AFTrackingSensitivity)} · A/D ${sgn(fr.AFAccelDecelTracking)}`;
     }
-    // the Subject ROI's name on a frame row: Eye, Head or Subject mask (zone_src is the ROI kind the server chose for the burst)
+    // the Subject ROI's name on a frame row: Subject mask (zone_src is the ROI kind the server chose for the burst)
     function roiName(fr) {
       const r = rd(fr);
       return { eye: 'Eye', head: 'Head', subject: 'Subject mask' }[r && r.zone_src] || 'Subject mask';
@@ -6731,7 +6726,7 @@
       b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
       const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
       b.dataset.tip = ({
-        sub: 'Rating mode, Subject, fixed (M): the eye of the subject, else its head, else its whole mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
+        sub: 'Rating mode, Subject, fixed (M): the whole subject mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
         auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press to fix the AF box.`,
         box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press to switch to Subject.",
       }[m]) + sp;
@@ -7064,7 +7059,7 @@
         if (S.dir !== d) return;
         if (S.boot && st.boot && st.boot !== S.boot || st.rev < S.rev) return openDir(d, S.view[S.sel]?.file);   // the server restarted: its rev numbering began again, a delta would be empty
         S.state = st.state; S.det = st.det;
-        setBmeter(st.bmeter); setOcc(st.occ); setParts(st.parts); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
+        setBmeter(st.bmeter); setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         const nf = st.state === 'running' || reboxing(st) || rgdBusy(st);
         if (nf !== S.nf) { S.nf = nf; if (S.mode === 'view') stripRender(true); }   // the strip markers of frames without a reading show pending while it runs
         progress(st);
@@ -7109,7 +7104,7 @@
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
       S.boot = r.boot || '';
-      setBmeter(r.bmeter); setOcc(r.occ); setParts(r.parts); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
+      setBmeter(r.bmeter); setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
       progress(r);
       if (r.fusion) fwSetBadge(!!r.fusion.active);
       S.fuKey = fuKey(r);
@@ -7657,29 +7652,6 @@
     // and dropped when the frame's analysis changes (applyDelta) or the selection changes (taRefresh)
     const SJ = new Map();
     const SJP = new Map();   // key -> promise that settles when that frame's subject request ends (present() waits on it for a zoomed switch)
-    // Part Stage: the eye, head and body boxes of the selected subject (stored with the selection), each labelled with its
-    // confidence; the part whose zone sets the Fusion Score is drawn thicker. Boxes are full-res px: the caller's tx / ty / view.z map them.
-    const PART_COL = { eye: '#ffd400', head: '#2ee6c8', body: '#c18cff' };
-    function partsDraw(ctx, dpr, W, H, r, fr, tx, ty, z, cw, ch, labels) {
-      const a = S.parts.on && isSub(fr) ? taShownOf(fr) : null, pr = a && a[8] && a[8].parts;
-      if (!pr) return;
-      for (const k of ['body', 'head', 'eye']) {
-        const v = pr[k];
-        if (!v || !v.box) continue;
-        const q = rotBox(v.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * z, h = (q[3] - q[1]) * z;
-        const used = a[8].part === k;
-        ctx.setLineDash(used ? [] : [4 * dpr, 3 * dpr]);
-        ctx.lineWidth = Math.max(2, (used ? 4.5 : 3.5) * dpr); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeRect(x0, y0, w, h);
-        ctx.lineWidth = Math.max(1.5, (used ? 2.5 : 1.5) * dpr); ctx.strokeStyle = PART_COL[k]; ctx.strokeRect(x0, y0, w, h);
-        ctx.setLineDash([]);
-        if (!labels) continue;
-        const t = `${k.toUpperCase()} ${scoresOn() && fin(v.conf) ? (+v.conf).toFixed(2) : ''}${used ? ' · measured' : ''}`;
-        ctx.font = `600 ${10 * dpr}px Segoe UI, Tahoma, sans-serif`;
-        const tw = ctx.measureText(t).width + 8 * dpr, th = 14 * dpr, ly = y0 - th - 2 * dpr < 0 ? y0 + h + 2 * dpr : y0 - th - 2 * dpr;
-        ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
-        ctx.fillStyle = PART_COL[k]; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 10.5 * dpr);
-      }
-    }
     function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
     // refresh: the frame's data changed (a selection or a row): the old entry stays on screen until the new one lands, so the
     // outline and box of the open frame never vanish in between; a stale request that lands later is dropped (SJV)
@@ -7898,7 +7870,6 @@
           ctx.fillStyle = VCOL_D[fr.level] || '#ffffff'; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 12 * dpr);
         }
       }
-      partsDraw(ctx, dpr, W, H, r, fr, tx, ty, view.z, cw, ch, S.ov.lab && opts.labels !== false);
       // poly: the Subject ROI's contour ('x,y;x,y;...', image px, fr.sj.roi_poly): drawn in place of the box frame, the label stays on its bounding box
       const roiPoly = String(fr.sj && fr.sj.roi_poly || '').split(';').map(t => t.split(',').map(Number)).filter(t => t.length === 2 && fin(t[0]) && fin(t[1]));
       const targetBox = (box, poly) => {
@@ -8219,7 +8190,7 @@
         else if (v === 'nodata') warn = `<div class="note">${esc(r.mg_why || 'The Subject reading of this frame is unrated.')}</div>`;
         else if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
-        else if (fin(r.fa_p)) warn = `<div class="note">Subject mode: the subject's eye, else its head, else its whole mask (the Subject ROI)${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
+        else if (fin(r.fa_p)) warn = `<div class="note">Subject mode: the subject's whole mask (the Subject ROI)${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
       } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
         ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (Subject score ${scNum(fr.fa_p)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
         : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
@@ -9015,7 +8986,7 @@
     // Burst Registration off, follows its AF box.
     const FT_NAME = { af: 'AF box', subj: 'Subject', reg: 'Registered' };
     const ftWant = fr => V.ft === 'reg' ? 'reg' : (V.ft === 'trk' ? 'subj' : V.ft) || (fr && isSub(fr) ? 'subj' : 'af');
-    // the frame's Subject ROI (eye, head or subject zone) in sensor pixels, or null without one
+    // the frame's Subject ROI (the subject mask) in sensor pixels, or null without one
     function roiBox(fr) {
       const b = fr && fr.sj ? parseBoxes(fr.sj.zone_box)[0] : null;
       return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
@@ -9113,7 +9084,7 @@
       if (S.mode === 'view') { refollow(); rgUpdate(); }
     }
     // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
-    // its Subject ROI (eye, head or subject mask)) plus the YOLO boxes of the row (z null)
+    // its Subject ROI (the subject mask)) plus the YOLO boxes of the row (z null)
     function subjects(fr) {
       if (!fr) return [];
       const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
@@ -11098,7 +11069,6 @@
       const fusRows = [
         sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the zone` : 'reading not ready, zone'} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
         sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · score ${n(av[8].sp)}`] : null,
-        sc && av && av[8] && av[8].parts ? ['Part Stage', ['eye', 'head', 'body'].map(k => { const v = av[8].parts[k]; return v ? `${k} ${fin(v.conf) ? (+v.conf).toFixed(2) : ''}${av[8].part === k ? ' (measured)' : ''}` : `${k} –`; }).join(' · ') + ` · ${esc(av[8].parts.src || '')}${fin(av[8].parts.ms) ? ', ' + av[8].parts.ms + ' ms' : ''}${av[8].parts.why ? ' · ' + esc(av[8].parts.why) : ''}`] : null
       ];
       if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
       return sect('trk', 'Subject', kv([
@@ -11897,7 +11867,7 @@
     }
     function lvSelTitle(sel) {
       const f = sel.fusion, sc = fin(sel.sp) ? `; Subject Score ${(+sel.sp).toFixed(2)} (secondary)` : '';
-      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's ROI (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not yet refitted on the Subject ROI (eye, head or mask): the level is marked provisional.`;
+      if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's ROI (Subject Fusion, T): the score that sets this frame's level${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not yet refitted on the Subject ROI (the subject mask): the level is marked provisional.`;
       return `Subject Score of the selected subject (T), the score that sets this frame's level${f && f.fa_sm_mg_why ? '; no Fusion Score on the ROI: ' + f.fa_sm_mg_why : ''}`;
     }
     // whether the frame's active reading (AF box or Subject, M) has a target; a frame with none shows its no-target reason, not a library score
@@ -13127,10 +13097,7 @@
         ob.dataset.tipt = 'Subject display: ' + S.subjMode;
         ob.dataset.tip = `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.');
       }
-      ratePaint(); on('t-aseed', ASET.on); on('t-detail', S.parts.on);
-      const dtb0 = document.getElementById('t-detail'); if (dtb0) dtb0.setAttribute('aria-checked', S.parts.on ? 'true' : 'false');
-      const dtb = document.getElementById('t-detail');   // greyed and disabled while no part model is installed
-      if (dtb) { hidTip(dtb, !S.parts.ok, 'No part model installed: run python launch.py --get-part-models first.'); dtb.disabled = !S.parts.ok; }
+      ratePaint(); on('t-aseed', ASET.on);
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) {
         const subjOk = ftAvail(fr).includes('subj') || burstSubj(fr), regOk = rgAvail(fr), can = subjOk || regOk, sub = fe.t === 'subj', ovr = !!V.ft;
@@ -13650,8 +13617,6 @@
       b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">YOLO subject masks for T. Off: boxes only, nothing loaded</span>', '',
         `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
       b += engRows(['det_mode', 'det_model'], 'det');
-      const pt = 'Subject mode (T): a second detection on the selected subject finds its eye, then its head, then its upper body (RTMPose for people and mammals, the Bird Eye Pose model for birds), draws them on the image and sets the Subject ROI to the first one found, so the sharpness is read at the eye. Needs the part models (python launch.py --get-part-models); the Subject Score is kept as a secondary reading. Switching it measures the selected subjects again when asked for; saved in the viewer config';
-      b += row('Eye / head / body parts · Subject', '', sw(`data-parts="${S.parts.on ? 0 : 1}"`, S.parts.on, pt), pt);
       b += '<h4>Burst tracker</h4>';
       b += engRows(['tracker'], 'trk');
       b += trackerRows();
@@ -13863,7 +13828,6 @@
         if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
         if (d.bmeter) return switchBmeter(d.bmeter === '1');
         if (d.occ) return switchOcc(d.occ === '1');
-        if (d.parts) return switchParts(d.parts === '1');
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
         if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
@@ -13942,21 +13906,6 @@
       if (!o || !!o.on === S.occ.on) return;
       S.occ = { on: !!o.on };
       setRender(); if (S.mode === 'view') render();
-    }
-    // the server's Part Stage state (/api/folder, /api/status)
-    function setParts(o) {
-      if (!o || (!!o.on === S.parts.on && !!o.ok === S.parts.ok)) return;
-      S.parts = { on: !!o.on, ok: !!o.ok };
-      tbSync();
-      setRender(); if (S.mode === 'view') render();
-    }
-    async function switchParts(on) {
-      const [code, j] = await postJSON('/api/parts', { on });
-      if (code !== 200 || !j.ok) return toast(j.error || `Detailed subject: HTTP ${code}`, true);
-      setParts(j);
-      toast(on ? 'Detailed on (kept for old settings: the Subject ROI always tries eye, head, then the mask)'
-        : 'Detailed off (no effect: the Subject ROI always tries eye, head, then the mask)');
-      if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     // the server's Neural networks state (/api/folder, /api/status)
     function setNN(n) {
@@ -14071,7 +14020,6 @@
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
       $('#t-forget').onclick = e => { e.currentTarget.blur(); forgetRecent(); };
-      $('#t-detail').onclick = e => { e.currentTarget.blur(); if (S.parts.ok) switchParts(!S.parts.on); };
       $('#t-aseed').onclick = e => {
         e.currentTarget.blur();
         if (ASET.busy) return;   // a confirmation is open or a switch is in flight: the clicks wait, one toggle per answer

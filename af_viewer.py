@@ -399,12 +399,6 @@ def set_blur_meter(on):
     blurmeter.ENABLED = bool(on)
 
 
-def set_parts(on):
-    """switch the Part Stage (field/parts.py: eye, head and body of the subject, the Subject Fusion zone
-    taken from the first of them found) in this process; its version is part of a selection's stamp (tracked_stamp)"""
-    parts.ENABLED = bool(on)
-
-
 LEVEL_KEYS = cppmodel.LEVEL_KEYS
 # ratings snapshot: the active mode and source, the three levels, and the Subject-mode features (appended last)
 RATE_SRC_COLS = list(focus_abs.sm_cols('yolo').values())
@@ -1938,8 +1932,6 @@ class Store:
         # Motion measurements (Blur Meter): experimental, off until switched on in the settings page (config.json blur_meter,
         # POST /api/blurmeter)
         set_blur_meter(bool(load_config().get('blur_meter', False)))
-        # Part Stage: off until switched on (the Detailed subject top-bar button, or the settings page; config.json part_stage)
-        set_parts(bool(load_config().get('part_stage', False)))
         t0 = time.time()
         cache, own, nseeds, self.index = self._seed_rows(self.roots)
         self.cache.update(cache)
@@ -3005,12 +2997,6 @@ class Store:
                 if st.get('state') == 'done':
                     threading.Thread(target=self._blur_fill, args=(d, st), daemon=True).start()
 
-    def set_parts(self, on):
-        """switch the Part Stage on or off (kept in config.json): its version is in the stamp of a
-        selection (tracked_stamp), so the selections made the other way are measured again when asked for"""
-        set_parts(on)
-        update_config(part_stage=parts.ENABLED)
-
     def score(self, rows, errs):
         """score the folder's rows for both targets -> (frames, bursts, mgx, sj). The AF target (af_target.rows) rates every frame
         on its camera AF box; the Subject target (subject_target.rows) the frames that have a selection, on their zone; each goes
@@ -3332,7 +3318,6 @@ def tracked_stamp():
             mods[0],
             subject.version(),
             subject_cpu.sm_version(),
-            parts.version(),
             cppmodel.MODEL_V,
             mods[1],
             rawgate.GATE_V,
@@ -4219,24 +4204,15 @@ def libview_basis(p, target):
 
 
 def track_detect(jpg, W, H, box, cls=None):
-    """the detector half of track_subject: the network's mask on a tight crop around box (subject.segment_box) and the Part Stage
-    on it. -> (seg, pinfo): seg None when no mask is found; pinfo None without the Part Stage (parts.available() and a class), else
-    dict(brief, part, eye, head) as trackjob.subject_cpu reads it (eye, head: parts.confident's boxes, the Subject ROI's inputs).
-    The camera's AF box is no input (no anchor: the mask nearest the tracked box's overlap, the eye by confidence). Everything that
-    needs the detector session runs here, in the viewer process"""
+    """the detector half of track_subject: the network's mask on a tight crop around box (subject.segment_box) -> seg, None when no mask
+    is found. The camera's AF box is no input (no anchor: the mask nearest the tracked box's overlap). The Part Stage does not run
+    here: the Subject ROI is the subject mask. Everything that needs the detector session runs here, in the viewer process"""
     seg = None
     if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
         seg = subject.segment_box(jpg, box, W, H, cls)
     if seg is None or seg.get('mask') is None:
-        return None, None
-    pinfo = None
-    if (
-        parts.available() and seg.get('cls') is not None
-    ):  # Part Stage: the Subject ROI's eye and head (always on when its models exist)
-        pr = parts.run(jpg, W, H, seg['box'], seg['cls'], seg['mask'])
-        zs = parts.zones(pr)
-        pinfo = dict(brief=parts.brief(pr), part=zs[0] if zs else None, **parts.confident(pr))
-    return seg, pinfo
+        return None
+    return seg
 
 
 def track_subject(jpg, W, H, box, iso, cls=None, frame_row=None):
@@ -4246,15 +4222,15 @@ def track_subject(jpg, W, H, box, iso, cls=None, frame_row=None):
     found and gave a level), 'box' (no mask found, or the mask's level is not a Subject level: the frame keeps the box
     measurement, p and level None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
     class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used and the geometry of the
-    Subject ROI of each kind (trackjob.subject_cpu: geom). No AF anchor reaches the Subject path.
+    Subject ROI (trackjob.subject_cpu: geom). No AF anchor reaches the Subject path.
     frame_row: the frame's row, whose aperture and sensor columns (diffraction.INPUTS) give the Subject Score
     its Diffraction Correction (None: not corrected). The detector half is track_detect, the rest is
     trackjob.subject_cpu (which a pool worker can run)"""
-    seg, pinfo = track_detect(jpg, W, H, box, cls)
+    seg = track_detect(jpg, W, H, box, cls)
     if seg is None:
         return dict(src='box')
     ins = {k: frame_row.get(k) for k in diffraction.INPUTS} if frame_row else {}
-    return trackjob.subject_cpu(jpg, box, seg, W, H, iso, ins, pinfo, SUBJ_LEVELS)
+    return trackjob.subject_cpu(jpg, box, seg, W, H, iso, ins, SUBJ_LEVELS)
 
 
 ROI_MEAS = LRU(
@@ -4263,20 +4239,19 @@ ROI_MEAS = LRU(
 
 
 def roi_name(kind):
-    """the page's wording of a Subject ROI kind (field/roi.py KIND_NAME): 'Eye', 'Head', 'Subject mask' for none"""
+    """the page's wording of a Subject ROI kind (field/roi.py KIND_NAME): 'Subject mask'"""
     return roi.KIND_NAME.get(kind, 'Subject mask')
 
 
 def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
-    """the second stage of a tracked burst: which Subject ROI kind the burst uses, and each frame's ROI measured (field/roi.py). names, paths:
-    the burst's frames; fmap: name -> the frame's row; res: the track's per-frame results (box, how); meas: frame -> (stored inputs, the
-    frame's measurement with its 'subj' dict: mask, eye, head, geom, wh); stamp: tracked_stamp() and the nn flag; read(i): (jpeg bytes, W,
-    H); ex: a ThreadPoolExecutor the measurements run on. The subject frames are those with a detector mask. A kind is taken when its
-    geometry passes on ROI_GEOM_SHARE of them and its own-ROI frames give readable readings on max(READ_MIN, READ_SHARE) of them, tried in
-    the order eye, head, subject (field/roi.py); the other frames are placed from the own-ROI frames within roi.BORROW_REACH (roi.borrow: interpolated, held,
-    or the frame's own subject mask) Only the kinds whose geometry passes are measured. -> dict(kind (None: no Subject target), why, n (subject frames), geom
-    {kind: frames passing}, read {kind: readable frames}, frames {i: the ROI's fa_sm_ dict, with fa_sm_roi_kind and fa_sm_roi_src}); nothing
-    is stored"""
+    """the second stage of a tracked burst: whether the burst has a Subject target, and each frame's Subject ROI measured (field/roi.py).
+    names, paths: the burst's frames; fmap: name -> the frame's row; res: the track's per-frame results (box, how); meas: frame -> (stored
+    inputs, the frame's measurement with its 'subj' dict: mask, geom, wh); stamp: tracked_stamp() and the nn flag; read(i): (jpeg bytes, W,
+    H); ex: a ThreadPoolExecutor the measurements run on. The subject frames are those with a detector mask. The burst has a target when
+    the ROI (the dilated subject mask) passes its geometry on ROI_GEOM_SHARE of them and gives readable readings on max(READ_MIN,
+    READ_SHARE) of them; a frame without a passing ROI is unrated. -> dict(kind ('subject', or None: no Subject target), why, n (subject
+    frames), geom {kind: frames passing}, read {kind: readable frames}, frames {i: the ROI's fa_sm_ dict, with fa_sm_roi_kind and
+    fa_sm_roi_src}); nothing is stored"""
     from field import roi
 
     n = len(paths)
@@ -4286,19 +4261,10 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
     if not sub:
         out['why'] = 'no subject mask was found in any frame of the burst'
         return out
-    cand = {}  # frame -> {kind: ROI}, built when some kind's geometry passed on it
-
-    def cands(i):
-        if i not in cand:
-            s = sj[i]
-            W, H = s.get('wh') or (0, 0)
-            cand[i] = roi.candidates(subject_cpu.unpack_mask(s['mask']), W, H, s.get('eye'), s.get('head'))
-        return cand[i]
-
     pool = track_pool()
     flags = trackjob.job_flags()
 
-    def one(i, r, src):  # the ROI r of frame i measured (the cache key leaves src out: it is the same measurement)
+    def one(i, r):  # the ROI r of frame i measured
         key = (
             sig(paths[i]),
             r['kind'],
@@ -4320,41 +4286,27 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
             if hit is None:
                 hit = trackjob.roi_job(paths[i], jpg, fr, r, 'own')
             ROI_MEAS.put(key, copy.deepcopy(hit))
-        v = copy.deepcopy(hit)
-        v['fa_sm_roi_src'] = src
-        return v
+        return copy.deepcopy(hit)
 
-    for kind in roi.KINDS:
-        own = {i: cands(i)[kind] for i in sub if any((sj[i].get('geom') or {}).values())}
-        own = {i: r for i, r in own.items() if r is not None}
-        out['geom'][kind] = len(own)
-        if len(own) < roi.need_geom(len(sub)):
+    own = {}
+    for i in sub:
+        if not any((sj[i].get('geom') or {}).values()):
             continue
-        fus = {i: f.result() for i, f in [(i, ex.submit(one, i, r, 'own')) for i, r in own.items()]}
-        ok = sum(1 for v in fus.values() if roi.readable(v))
-        out['read'][kind] = ok
-        if ok < roi.need_read(len(sub)):
-            continue
-        # the kind is taken: the other frames are placed from the own-ROI frames within roi.BORROW_REACH, or fall back to the subject mask
-        rois = [own.get(i) for i in range(n)]
-        wh = [tuple(sj[i]['wh']) if sj[i].get('wh') else None for i in range(n)]
-        for i in range(n):  # a frame without a mask has no size: the nearest subject frame's
-            if wh[i] is None and sub:
-                wh[i] = tuple(sj[min(sub, key=lambda k: abs(k - i))]['wh'])
-        subj = [cands(i)['subject'] if i in sub and i not in own else None for i in range(n)]
-        moved, src = roi.borrow(rois, wh, subj)
-
-        def how(i):  # the frame's roi_src wording
-            h, a, b = src[i]
-            if h == 'between':
-                return 'between %s and %s' % (names[a], names[b])
-            return {'hold': 'held from ', 'fallback': 'fallback subject'}[h] + (names[a] if h == 'hold' else '')
-
-        todo = {i: ex.submit(one, i, r, how(i)) for i, r in enumerate(moved) if r is not None and i not in own}
-        fus.update({i: f.result() for i, f in todo.items()})
-        out.update(kind=kind, frames=fus)
+        W, H = sj[i].get('wh') or (0, 0)
+        r = roi.candidates(subject_cpu.unpack_mask(sj[i]['mask']), W, H)['subject']
+        if r is not None:
+            own[i] = r
+    out['geom']['subject'] = len(own)
+    if len(own) < roi.need_geom(len(sub)):
+        out['why'] = 'the subject mask has no usable geometry on this burst'
         return out
-    out['why'] = 'no Subject ROI kind (eye, head, subject mask) has a usable geometry and reading on this burst'
+    fus = {i: f.result() for i, f in [(i, ex.submit(one, i, r)) for i, r in own.items()]}
+    ok = sum(1 for v in fus.values() if roi.readable(v))
+    out['read']['subject'] = ok
+    if ok < roi.need_read(len(sub)):
+        out['why'] = 'the subject mask has no usable reading on this burst'
+        return out
+    out.update(kind='subject', frames=fus)
     return out
 
 
@@ -4407,10 +4359,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fs = None
         if nn:
             iso = float(fr.get('iso') or math.nan)
-            seg, pinfo = track_detect(jpg, W, H, box_i, cls_)
+            seg = track_detect(jpg, W, H, box_i, cls_)
             if seg is not None:
                 ins = {k: fr.get(k) for k in diffraction.INPUTS}
-                fs = pool.submit(trackjob.subject_cpu, jpg, box_i, seg, W, H, iso, ins, pinfo, SUBJ_LEVELS, flags)
+                fs = pool.submit(trackjob.subject_cpu, jpg, box_i, seg, W, H, iso, ins, SUBJ_LEVELS, flags)
         m, br = fm.result()
         if nn and 'error' not in m:
             m['subj'] = fs.result() if fs is not None else dict(src='box')
@@ -4939,7 +4891,6 @@ class H(BaseHTTPRequestHandler):
                 out['bmeter'] = dict(
                     on=blurmeter.ENABLED, fill=(bf['total'] - bf['done']) if bf else 0, total=bf['total'] if bf else 0
                 )
-                out['parts'] = dict(on=parts.ENABLED, ok=parts.available(), models=parts.installed())
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
                 fu = FUSION.active() if FUSION else None
                 out['levels'] = list(
@@ -5163,8 +5114,6 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(ok=True, n=sessionlog.client(q.get('events') if isinstance(q, dict) else None)))
             if urlparse(self.path).path == '/api/occluder':
                 return self.post_occluder()
-            if urlparse(self.path).path == '/api/parts':
-                return self.post_parts()
             if urlparse(self.path).path == '/api/blurmeter':
                 return self.post_blurmeter()
             if urlparse(self.path).path == '/api/nn':
@@ -6047,7 +5996,6 @@ class H(BaseHTTPRequestHandler):
             subject.version(),
             cppmodel.MODEL_V,
             merge,
-            parts.version(),
         )
         try:
             with TRACK_LOCK:
@@ -6687,7 +6635,6 @@ class H(BaseHTTPRequestHandler):
             box_backend=box,
             subject_reject=subject_cpu.REJECT,
             blur_meter=blurmeter.ENABLED,
-            detailed_subject=parts.ENABLED,
             wrongpart=cppmodel.WRONGPART,
             fusion_weights=uw[0] if uw else None,
             auto_seed=auto_seed_setting(),
@@ -7943,29 +7890,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         STORE.set_blur(q['on'])
         return self.json(dict(ok=True, on=blurmeter.ENABLED))
-
-    def post_parts(self):
-        """POST /api/parts {on}: switch the Part Stage (eye, head, body of the subject) on or off; 409 when
-        it is asked on and cannot run here (no onnxruntime or no part model in the models folder)"""
-        n = self.clen(4096)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
-            return self.json(dict(error='on must be true or false'), 400)
-        if q['on'] and not parts.available():
-            return self.json(
-                dict(
-                    error='no part model in the models folder (python launch.py --get-part-models)',
-                    models=parts.installed(),
-                ),
-                409,
-            )
-        STORE.set_parts(q['on'])
-        return self.json(dict(ok=True, on=parts.ENABLED))
 
     def post_engine(self):
         """POST /api/engine {id, value}: choose a model or backend (Store.set_engine); 409 when it cannot run here

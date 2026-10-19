@@ -17,9 +17,8 @@ eye, the head and the upper body are, in full-resolution image px:
 The models run through onnxruntime on the CPU, preprocessing and decoding are numpy and Pillow, and the calls are
 serialised by one lock (the measuring threads share the sessions). Everything is optional: without onnxruntime, or
 without the model files in the models folder (launch.py --get-part-models), run() returns None and the callers behave as
-before. The Subject ROI (field/roi.py) always runs the Part Stage when its models exist; the old Detailed switch
-(ENABLED, kept in config.json) no longer gates it. version() goes into the stamp of a stored selection so that a changed
-model file measures it again.
+before. Since track t30 only Pair Rating's crop centring (af_viewer.pair_parts) runs it: the Subject ROI is the subject mask, and the
+old Detailed switch (ENABLED) is gone from the page and config. version() keys the stored pair parts.
 
 Mappings follow the brief of the part-stage job: eye = the person's COCO keypoints 1 / 2 (the one with the higher
 confidence), the animal's AP-10K keypoints 0 / 1; head = the box of the head keypoints, padded; body = shoulders and hips
@@ -39,7 +38,7 @@ from PIL import Image
 from field import paths, tjdec
 
 PV = 'pt3'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
-ENABLED = False  # the old Detailed subject switch (af_viewer sets it from config.json); vestigial: the Subject ROI always runs the Part Stage
+ENABLED = False  # the old Detailed subject switch; vestigial, nothing sets or reads it
 PERSON = (0,)  # COCO class ids routed to each model
 BIRD = (14,)
 MAMMAL = tuple(range(15, 24))
