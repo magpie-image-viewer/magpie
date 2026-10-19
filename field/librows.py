@@ -18,7 +18,7 @@ geometry), so field/ stays free of the server's state."""
 import logging
 import math
 
-from field import bandladder, cppmodel, libview, merged, rawcrop, rawfeat, rawgate, regdetail
+from field import bandladder, cppmodel, cutofflib, libview, merged, rawcrop, rawfeat, rawgate, regdetail
 
 EDGE_ZONE_MARGIN = 16  # sensor px the RAW Edge Width zone lies inside the RAW window (rawedge.ZONE_MARGIN half px)
 ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Burst Octaves zone side (288)
@@ -295,6 +295,70 @@ def _advisory_row(rid, name, area, off_why, g, keys):
     return row
 
 
+def cutoff_row(text, win, why=None, iso=None, gate=None):
+    """the Spectral Cutoff advisory row (cutofflib: the highest frequency the two green planes still share signal at; shown for the
+    owner, not in the score). text: the stored raw_cx of the ACTIVE target's reading (the AF box's analysis row, or the Subject
+    zone's fa_sm_row); win: the RAW window area (regions()['window']) the centred square lies in, or None; why: the reason the
+    row is off when the caller knows one (no subject); iso, gate: the frame's ISO and raw_gate, for the reason of a missing
+    reading. The value is cut_i in cycles per sensor px (Nyquist 0.5); value_txt is short ('0.094 c/px · 19 %', the share of
+    Nyquist); `sub` is the line under the name (the mask flag 'mask bbox, not masked': a Subject target is cut from the mask's
+    bounding box, the mask itself is not applied in the display); the hover (why) names the other flags: 'range limit' (the run
+    reached 0.25: a lower bound) and 'floor' (no shared signal in the first bins: half the second bin)"""
+    row = dict(
+        id='cutoff',
+        name='Spectral Cutoff',
+        group='advisory',
+        weight=None,
+        weight_why='advisory reading, not in the score',
+        contrib=None,
+        value=None,
+        value_txt='',
+        z=None,
+        state='off',
+        why=why or '',
+        area=None,
+        layer=None,
+        sub='advisory reading, not in the score',
+    )
+    if why:
+        return row
+    cx = cutofflib.unpack(text)
+    if cx is None:
+        if not cutofflib.available():
+            row['why'] = f'no reading: the library has no sharp_raw_cutoff ({cutofflib.reason})'
+        elif gate not in (None, 'on'):
+            row['why'] = f'no reading: this frame has no RAW step (raw_gate {gate})'
+        elif win and cutofflib.square(win['h'], win['w'], iso) is None:
+            row['why'] = (
+                f"no reading: the target window is {win['w']} x {win['h']} px, under the minimum side of "
+                f'{cutofflib.min_side(iso)} px at this ISO'
+            )
+        else:
+            row['why'] = (
+                'no reading stored for this frame (analysed before the Spectral Cutoff, or its RAW step failed): re-analyse the folder'
+            )
+        return row
+    cut, st = cutofflib.cut_of(cx['S'], cx['V'])
+    flag = {
+        'pinned': ' Range limit: the shared signal reaches 0.250, so this is a lower bound.',
+        'floor': ' Floor: no shared signal in the first bins.',
+    }.get(st, '')
+    row.update(
+        state='ok',
+        value=cut,
+        value_txt=f'{cut:.3f} c/px · {200 * cut:.0f} %',
+        why=f"cut_i {cut:.4f} cycles per sensor px, {200 * cut:.0f} % of Nyquist (0.5), read on the centred {cx['side']} px square of the target window.{flag}",
+    )
+    if cx['masked']:
+        row['sub'] += ' · mask bbox, not masked'
+    if win:
+        side = min(cx['side'], win['w'], win['h'])
+        row['area'] = dict(
+            kind='rect', x=win['x'] + (win['w'] - side) // 2, y=win['y'] + (win['h'] - side) // 2, w=side, h=side
+        )
+    return row
+
+
 def map_value(rid, v):
     """(value, value_txt, bar) of a display-map row from the number its Library View card shows (band: hf_n, tex: tx, alias: the
     share of tiles drawn, grain: the grain sigma, tiles: es_c50, edges: es_n50,
@@ -424,6 +488,7 @@ def build(
     maps_why=None,
     map_box=None,
     ex=None,
+    cutoff=None,
 ):
     """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
     the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
@@ -548,6 +613,11 @@ def build(
     if ga:
         adv['area_crop'] = ga
     rows.append(adv)
+    if cutoff is None:  # an AF box: its own analysis row
+        cutoff = (row.get('raw_cx') or fr.get('raw_cx'), None)
+    rows.append(
+        cutoff_row(cutoff[0], A('window'), cutoff[1], _num(row.get('iso')) or _num(fr.get('iso')), row.get('raw_gate'))
+    )
     # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
     if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
         rows.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))

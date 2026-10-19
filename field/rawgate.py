@@ -23,15 +23,15 @@ import math
 import os
 import time
 
-from field import emptytarget
+from field import cutofflib, emptytarget
 from field import rawcrop as _rawcrop  # BOX_SHRINK and shrink_tag for GATE_V (rawcrop does not import rawgate)
 
 log = logging.getLogger(__name__)
 
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATE_V = (
-    'g19' + _rawcrop.shrink_tag()
-)  # g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g20' + _rawcrop.shrink_tag()
+)  # g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -77,6 +77,8 @@ RAW_COLS = (
     'raw_contam',
     'raw_nbits',
     'raw_td',
+    'raw_cx',
+    'raw_cut',
     'raw_a_used',
     'raw_step',
     'raw_ew_x',
@@ -464,7 +466,7 @@ def plane_mask(mask, window, crop, shape):
 def features(path, row, window=None, mask=None):
     """the RAW readings of the frame's AF box: dict(edge fields, rb, backend, decoder, window, noise, td, ms); rb is the
     RAW Box (box_features: the library's features of the RAW grey image, keys rb_*; raises Unavailable when its window
-    cannot be decoded); td is the Empty Target reading; edge is the RAW Edge Width reading of the same window (field/rawedge.read, with the frame's own noise slope when it
+    cannot be decoded); td is the Empty Target reading; cx the Spectral Cutoff reading (cutofflib.read; None without the library export or under the minimum side); edge is the RAW Edge Width reading of the same window (field/rawedge.read, with the frame's own noise slope when it
     passes framenoise.own_ok; None when that is unusable or not trusted); raise Unavailable(why). One decode covers the analysis window and the optical-black
     strip (the same rows).
     window: _box's window (the zone of a multi-point frame; a mask ROI's bounding box). mask: a mask ROI (x0, y0, x1, y1, bool) in
@@ -489,6 +491,14 @@ def features(path, row, window=None, mask=None):
         td = emptytarget.measure(win, inf['ph'], (sx0, sy0), inf['black'], mask=pm)
     except Exception:
         td = None
+    cx = None
+    if (
+        cutofflib.available()
+    ):  # Spectral Cutoff: the centred square of the window (the mask's bounding box for a mask ROI)
+        try:
+            cx = cutofflib.read(win, inf['ph'], (sx0, sy0), inf['black'], _f(row.get('iso')))
+        except Exception:  # an advisory reading must not lose the row
+            cx = None
     noise = dict(
         iso=_f(row.get('iso')),
         a=est['a'],
@@ -517,6 +527,8 @@ def features(path, row, window=None, mask=None):
         full=float(inf['white']) - float(inf['black'][1]),
         noise=noise,
         td=td,
+        cx=cx,
+        masked=mask is not None,
         ms=dict(
             decode=rd['ms_decode'],
             noise=rd['ms_noise'],
@@ -539,13 +551,22 @@ def add_to_row(path, row, window=None, mask=None):
     as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; the rb_* columns NaN unless
     computed). The RAW Box (rb_*: the library's features of the RAW grey image, box_features) is what the Fusion Score reads.
     The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets the frame's own
-    noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits), the Empty Target reading (raw_td) and the
+    noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits), the Empty Target reading (raw_td), the Spectral Cutoff (raw_cx, raw_cut) and the
     RAW Edge Width reading made with that slope (raw_ew_*; the x_E, s and se columns stay NaN where the state is none or
     lowsnr). window, mask: as features (a mask ROI). No RAW Detail is computed (retired 2026-10-18: no weight in the score since merged12)."""
     nan = math.nan
     out = dict(raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
-    out.update(raw_td='', rb_rc=nan, rb_ms=nan, raw_full=nan, rb_sn_ref=nan, **{f'rb_{k}': nan for k in RB_KEYS})
+    out.update(
+        raw_td='',
+        raw_cx='',
+        raw_cut=nan,
+        rb_rc=nan,
+        rb_ms=nan,
+        raw_full=nan,
+        rb_sn_ref=nan,
+        **{f'rb_{k}': nan for k in RB_KEYS},
+    )
     on, why = gate(row)
     if not str(path).lower().endswith('.cr3'):
         on, why = False, 'not a CR3 (the RAW readings decode CR3 only)'
@@ -569,6 +590,8 @@ def add_to_row(path, row, window=None, mask=None):
                 raw_contam=nz['contam'],
                 raw_nbits=nz['nbits'],
                 raw_td=emptytarget.pack(f['td']),
+                raw_cx=cutofflib.pack(f['cx'], f['masked']),
+                raw_cut=cutofflib.cut_of(f['cx']['S'], f['cx']['V'])[0] if f['cx'] else nan,
             )
             out.update(f['rb'])
             out.update({col: f[k] for k, col in EDGE_KEYS if f[k] is not None and f[k] == f[k]})  # NaN stays unset
