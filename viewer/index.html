@@ -5136,6 +5136,12 @@
       color: #f7faff;
     }
 
+    /* Cobalt: white on the selection blue #0088ff is only 3.4:1, so the selected stack card takes a
+       darker blue of the same hue; the caption is white (>= 4.5:1) */
+    html[data-theme="cobalt"] .sk.sel {
+      background: #0066c8;
+    }
+
     /* Light: the selected card's fill is the strong blue, so the caption goes white (the title and the values) and a pale blue (the
        dim words); the dark ink of the theme read only about 3:1 on it */
     html[data-theme="light"] .sk.sel .ttl,
@@ -6253,18 +6259,28 @@
     const LD = { fl: new Map(), n: 0, tip: null };
     const LD_MS = 300;   // a wait shorter than this never shows
     const LD_NAME = { thumb: 'thumbnail', prvw: 'preview', raw: 'RAW image', exif: 'camera settings', blur: 'motion blur', libview: 'library view', subject: 'subject', trackcands: 'subject candidates', track: 'subject tracking', rate: 'saving the rating' };
+    const LD_FAIL = new Set(['thumb', 'prvw', 'full', 'raw', 'exif', 'rate', 'folder', 'trackcands', 'libview']);   // endpoints where any non-2xx is a failure (the others: 5xx only, a 404 is often an answer)
+    const LD_JOB = new Set(['track', 'autoseed']);   // the jobs that call these report their own failure (ldFail 'job:...')
     const ldQuiet = (ep, u) => ep === '/api/sessionlog' || ep === '/api/status' || (ep === '/api/folder' && /[?&]since=/.test(String(u)));
     window.fetch = (u, o) => {
       const ep0 = String(typeof u === 'string' ? u : u && u.url).split('?')[0], id = ++LD.n, nm = ep0.replace(/^.*\/api\//, '');
-      if (!ldQuiet(ep0, typeof u === 'string' ? u : u && u.url)) LD.fl.set(id, { label: LD_NAME[nm] || nm || 'data', t0: performance.now() });
+      const us = String(typeof u === 'string' ? u : u && u.url), pm = /[?&]p=([^&]*)/.exec(us), fn = pm ? decodeURIComponent(pm[1]).split('/').pop() : '';
+      // a full-size image names its file in the tip ("loading R52_0590.CR3 (full size)…"); the view's own job of the same text is not listed twice
+      if (!ldQuiet(ep0, us)) LD.fl.set(id, { label: nm === 'full' && fn ? `loading ${fn} (full size)…` : LD_NAME[nm] || nm || 'data', t0: performance.now() });
       const done = () => { if (LD.fl.delete(id)) ldTick(); };
+      const fid = 'req:' + ep0 + '|' + fn, what = (LD_NAME[nm] || nm) + (fn ? ' of ' + fn : '');
       return SLOG.fetch(u, o).then(r => {
         const ep = ep0;
+        if (!ldQuiet(ep, us) && ep !== '/api/debug/package' && !LD_JOB.has(nm)) {
+          if (r.ok) ldOk(fid);
+          else if (r.status >= 500 || LD_FAIL.has(nm)) r.clone().text().then(t => ldFail(fid, `${what} failed: HTTP ${r.status}${t ? ' ' + t.slice(0, 120) : ''}`), () => ldFail(fid, `${what} failed: HTTP ${r.status}`));
+        }
         if (!r.ok && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + r.status) || 0) > 5000) { SLOG.fails.set(ep + r.status, Date.now()); slog('fetch', { endpoint: ep, status: r.status }); }
         done();
         return r;
       }, e => {
         const ep = ep0;
+        if (e && e.name !== 'AbortError' && !ldQuiet(ep, us) && !LD_JOB.has(nm)) ldFail(fid, `${what} failed: ${String(e.message || e)}`);   // an aborted request (a frame switch) is no error
         if (e && e.name !== 'AbortError' && ep !== '/api/sessionlog' && Date.now() - (SLOG.fails.get(ep + 'x') || 0) > 5000) { SLOG.fails.set(ep + 'x', Date.now()); slog('fetch', { endpoint: ep, status: 0, error: String(e && e.message || e) }); }
         done();
         throw e;
@@ -6947,7 +6963,7 @@
     // The tip lists the jobs with the lowest prio first (foreground first), then the oldest. act.idle holds the last message
     // (a result, or the failure of the analysis) and the standing notes; the tip shows them under the jobs.
     const act = {
-      jobs: new Map(), seq: 0, idle: { text: '', err: false, tip: '' },
+      jobs: new Map(), seq: 0, idle: { text: '', err: false, tip: '' }, fails: new Map(),
       set(id, label, frac = null, prio = 5) {
         let j = this.jobs.get(id), ch = !j || j.label !== label || j.frac !== frac;
         if (!j) { j = { id, t0: performance.now(), n: ++this.seq }; this.jobs.set(id, j); }
@@ -6964,20 +6980,30 @@
         ldTick();
       },
     };
+    // Failures: the light turns red with a tip naming what failed (file and reason). One entry per cause (id); it clears
+    // when the same request or load next succeeds (ldOk), or after LD_ERR_MS. An aborted request is never a failure.
+    const LD_ERR_MS = 15000;
+    function ldFail(id, text) {
+      if (!act.fails.has(id)) act.fails.set(id, { text, t: performance.now() });
+      act.draw();
+    }
+    function ldOk(id) { if (act.fails.delete(id)) act.draw(); }
     // the indicator: busy when any tracked job (act jobs, fetches in flight) is older than LD_MS; its tip lists them all
     // (act jobs with their count or share, the fetches counted by name) and, under them, the idle message and notes
     function ldTick() {
       const el = document.getElementById('ldind'); if (!el) return;
       const now = performance.now(), aj = [...act.jobs.values()].sort((a, b) => a.prio - b.prio || a.n - b.n), js = [...aj, ...LD.fl.values()], on = js.some(j => now - j.t0 >= LD_MS);
       el.classList.toggle('busy', on);
-      el.classList.toggle('err', !on && !!act.idle.err);
-      const cnt = new Map();
-      if (on) for (const j of LD.fl.values()) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
+      for (const [k, f] of act.fails) if (now - f.t >= LD_ERR_MS) act.fails.delete(k);
+      const bad = [...act.fails.values()].map(f => f.text);
+      el.classList.toggle('err', !on && (!!act.idle.err || bad.length > 0));
+      const cnt = new Map(), own = new Set(aj.map(j => j.label));
+      if (on) for (const j of LD.fl.values()) if (!own.has(j.label)) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
       const lines = on ? [...aj.map(j => '· ' + act.txt(j, now)), ...[...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : ''))] : [];
-      const note = [act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
+      const note = [bad.length ? 'Failed:\n' + bad.map(t => '· ' + t).join('\n') : '', act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
       const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '');
       if (tip === LD.tip) return;
-      LD.tip = tip; el.dataset.tip = tip; el.setAttribute('aria-label', on ? 'Loading' : act.idle.err ? 'Error' : 'Nothing is loading');
+      LD.tip = tip; el.dataset.tip = tip; el.setAttribute('aria-label', on ? 'Loading' : act.idle.err || bad.length ? 'Error' : 'Nothing is loading');
       if (TIP.tgt === el) tipShow(el);
     }
     setInterval(ldTick, 100);
@@ -8006,7 +8032,14 @@
         if (BMC.get(u) !== n) { b.close(); throw new Error('evicted'); }
         n.bmp = b; return b;
       });
-      n.p.catch(() => { if (BMC.get(u) === n) BMC.delete(u); });
+      n.p.catch(e => {
+        if (BMC.get(u) === n) BMC.delete(u);
+        // a body the browser cannot decode (a failed request is reported by the fetch wrapper; an abort or an eviction is no error)
+        if (e && e.name !== 'AbortError' && e.message !== 'evicted' && !/^\d+$/.test(e.message)) {
+          const fn = decodeURIComponent((/[?&]p=([^&]*)/.exec(u) || [, ''])[1]).split('/').pop();
+          ldFail('img:' + fn, `${fn}: the image could not be decoded (${e.message || e.name})`);
+        }
+      });
       BMC.set(u, n);
       return n.p;
     }
@@ -9201,6 +9234,7 @@
       else clampView(view, fr, bmp, $('#vcanvas')); V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.fsrc = full ? S.fullSrc : null; V.view = view; V.req = null;
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
+      ldOk('img:' + fr.file);
       render();
       bmcTrim();
       afPanel(fr);
@@ -9261,6 +9295,7 @@
           return;
         }
         V.waitRow = null;                // no analysis will come: show the picture at its own size
+        if (fr.error) ldFail('row:' + key, `${key}: ${fr.note || fr.error}`);
         try {
           const b0 = await loadBmp(url('prvw', key), 120);
           if (tok !== V.tok) return;
@@ -9269,6 +9304,7 @@
         return;
       }
       V.waitRow = null;
+      if (fr.error) ldFail('row:' + key, `${key}: ${fr.note || fr.error}`);   // a file the analysis cannot read (the preview is the placeholder)
       const req = V.req, manual = !!(req && req.manual);
       if (!manual) {
         const b = req ? req.view : V.view;
@@ -9289,7 +9325,7 @@
       const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp && (!V.full || V.fsrc === S.fullSrc);   // not the shown bitmap when it is a full image of another source
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
       const frameSwitch = V.bmpKey !== key;
-      busyOn(`loading ${key}${want && !frameSwitch ? ' (full size)' : ''}…`);
+      busyOn(`loading ${key}${want ? ' (full size)' : ''}…`);
       let bmp = null, full = false, job = null;
       try {
         const prvP = same ? Promise.resolve(V.bmp) : loadBmp(url('prvw', key), 120);
@@ -9310,7 +9346,7 @@
       } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } return; }
       commit(fr, bmp, full, view);
       if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry (all geometry is in image pixels)
-        busyOn(`${key}: full size…`);
+        busyOn(`loading ${key} (full size)…`);
         job.p.then(b => {
           // a frame left meanwhile (V.bmpKey, V.fullJob) or a newer full image (V.full): the late decode is dropped, it stays in the cache only
           if (!b || b === V.bmp) return;
@@ -10698,13 +10734,13 @@
       }
       TK.busy = false;
       if (st !== 200 || !j || j.error) {
-        TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err + (AU.tk === tok ? '. The rating mode stays AF box.' : ''), true);
+        TK.err = (j && j.error) || 'HTTP ' + st; ldFail('job:track', `subject tracking failed on ${fr.file}: ${TK.err}`); toast('tracker: ' + TK.err + (AU.tk === tok ? '. The rating mode stays AF box.' : ''), true);
         if (AU.tk === tok) AU.tk = 0;
         if (mine && TA.b[String(burst)] === mine) { if (prev) TA.b[String(burst)] = prev; else delete TA.b[String(burst)]; taRefresh(burst); }
         spEnd(burst);
         render(); return;
       }
-      TK.res = j;
+      TK.res = j; ldOk('job:track');
       for (const f of j.frames || []) TK.map.set(f.file, f);
       if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); taPoll(dir, 0); spReturned(burst); }
       else spEnd(burst);   // the zone burst's score follows once the server has registered it
@@ -10791,7 +10827,7 @@
         AS.cur = b;
         updateStatus();
         try { await asOne(b, tok); }
-        catch (e) { if (tok === AS.tok && !AS.err) { AS.err = true; toast('Subject: ' + e.message, true); } }
+        catch (e) { if (tok === AS.tok && !AS.err) { AS.err = true; ldFail('job:autosubject', 'subject selection failed: ' + e.message); toast('Subject: ' + e.message, true); } }
         if (tok !== AS.tok) return;
         AS.done++;
       }
@@ -10821,7 +10857,7 @@
       if (st !== 200 || !j) throw new Error((j && j.error) || 'HTTP ' + st);
       if (!j.pick) {
         AS.none++;
-        if (j.error) { if (!AS.err) { AS.err = true; toast('Subject: ' + j.error, true); } }
+        if (j.error) { if (!AS.err) { AS.err = true; ldFail('job:autosubject', 'subject selection failed: ' + j.error); toast('Subject: ' + j.error, true); } }
         else { AS.nosub.add(asKey(b)); taRefresh(b); }       // the burst header and the AF panel say so
         return;
       }
