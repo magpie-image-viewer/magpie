@@ -12438,6 +12438,12 @@
         ec: [['ISO <1600', '74.1 %', 'm'], ['1600-5000', '71.4 %', 'm'], ['6400+', '86.2 %', 'g'], ['all', '81.4 %', 'g'], ['stacks H', '93.7 %', 'g'], ['field R', '62.9 %', 'b']],
         a: 'Registered bursts only, at every noise level (no noise gate since merged12). A moving subject or clutter that moves between frames can fool it.',
       },
+      cutoff: {
+        m: '(Advisory, not in the score.) The highest detail frequency at which the two green planes of the target still share signal above their noise, read on the centred square of the target window (up to 480 px). Cycles per sensor pixel; Nyquist is 0.5.',
+        e: 'Nothing yet: a proposed reading, shown to be judged beside the pairs.',
+        ec: [],
+        a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the mask\'s bounding box, not through the mask. A reading at 0.250 is only a lower bound.',
+      },
       rawnoise: {
         m: 'The frame\'s noise at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count.',
         e: 'Nothing on its own: as a ranking reading it is near chance, because both frames of a pair share the noise.',
@@ -12579,11 +12585,11 @@
         h += `<div class="${cls(r)} noarea" title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
           `<span class="abadge ${stCls}" title="${esc(r.why || '')}">${icon}${esc(txt)}</span>${hb(r)}</div>${hr(r)}`;
       }
-      if (advs.length) h += `<h4 title="${esc('Burst readings shown for the owner: the frame against its burst, outside the score and its bars.')}">Burst advisories (not in the score)</h4>`;
+      if (advs.length) h += `<h4 title="${esc('Readings shown for the owner, outside the score and its bars: the frame against its burst (Green Detail, Burst Octaves) and the frame\'s own Spectral Cutoff.')}">Advisories (not in the score)</h4>`;
       for (const r of advs) {
         h += `<div class="${cls(r)} adv"${att(r)} title="${tip(r, blind ? '' : r.why || '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
           `<span class="av">${!blind && r.state !== 'off' && r.value_txt ? esc(r.value_txt) : !blind && r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>` +
-          `<div class="dim">burst advisory, not in the score</div></div>${hr(r)}`;
+          `<div class="dim">${r.id === 'cutoff' ? 'advisory reading, not in the score' : 'burst advisory, not in the score'}</div></div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {
