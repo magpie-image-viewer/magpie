@@ -522,10 +522,6 @@
       position: relative;
     }
 
-    .rc.rd2 {
-      padding-bottom: 6px;
-    }
-
     .rc.rd2::after {
       content: '';
       position: absolute;
@@ -1582,7 +1578,7 @@
       const R = rv();
       if (!R) return;
       const n = R.fr.length, gap = 6, g = $('revg');
-      const W = document.documentElement.clientWidth - 24, TX = R.pv || R.vd ? RTXT_PV : RTXT;
+      const W = document.documentElement.clientWidth - 24, TX = (R.pv || R.vd ? RTXT_PV : RTXT) + 6;  // +6: the room of the rank-difference bar under every card
       const H = window.innerHeight - g.getBoundingClientRect().top - $('revx').offsetHeight - $('revf').offsetHeight - ($('revtray').hidden ? 0 : $('revtray').offsetHeight + 6) - 18;
       let best = null;
       const narrow = document.documentElement.clientWidth <= 700;  // see the media query: the rows are not capped
