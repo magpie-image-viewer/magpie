@@ -34,12 +34,13 @@ Output (<magpie-data>/pair-sets/):
   limit, stage 3), then tie (ps1 rows: sharp-soft the sharp frame, sharp-sharp tie).
 
 Regeneration (policy): items the owner rated (--picks, a SCRATCH COPY of picks.csv, key = first frame folder/name + frame
-count) are kept verbatim with their label rows and never re-asked; every unrated earlier item is rebuilt with the current design
-under its own id (kept verbatim when the pool no longer has it); sub-bursts no earlier item names are added after them. A rated
-sub-burst whose frames changed gets a NEW item `fdb-<sub_id>-v<k>`. Without --picks every earlier item counts as rated.
+count) or settled with a verdict (--verdicts, a SCRATCH COPY of verdicts.csv, item id) are kept verbatim with their label rows and never re-asked; every unrated earlier item is rebuilt with the current design
+under its own id (kept verbatim when the pool no longer has it, dropped when the owner excluded its sub-burst in overrides.csv:
+class owner-excluded; a rated excluded item stays and is logged); sub-bursts no earlier item names are added after them. A rated
+sub-burst whose frames changed gets a NEW item `fdb-<sub_id>-v<k>`. Without --picks and --verdicts every earlier item counts as rated.
 
   python analysis-scripts/focusdb/s8_pairset.py [--out DIR] [--sets DIR] [--date YYYY-MM-DD] [--name STEM] [--base SET.json]
-      [--picks COPY.csv] [--fresh]
+      [--picks COPY.csv] [--verdicts COPY.csv] [--fresh]
 """
 
 import argparse
@@ -218,7 +219,13 @@ def main():
         '--picks',
         default='',
         help='SCRATCH COPY of the owner picks.csv: its rated items stay verbatim, the unrated ones get the current design '
-        '(without it every earlier item is kept verbatim)',
+        '(without it and without --verdicts every earlier item is kept verbatim)',
+    )
+    ap.add_argument(
+        '--verdicts',
+        default='',
+        help='SCRATCH COPY of the owner verdicts.csv (only its item column is read): an item with a verdict row is settled '
+        'and stays verbatim like a rated one',
     )
     a = ap.parse_args()
     sets = a.sets or os.path.join(os.path.dirname(os.path.abspath(a.out)), 'pair-sets')
@@ -248,14 +255,22 @@ def main():
     base = json.load(open(base_path, encoding='utf-8')) if base_path else None
     old_items = list(base['bursts']) if base else []
     old_labels = read_csv_rows(base_path[:-5] + '-labels.csv') if base_path else []
-    rated_keys = {r['burst'] for r in read_csv_rows(a.picks) if r.get('b')} if a.picks else None
+    # rated = picked (picks key: first frame folder/name + count) or settled by a verdict (item id); neither file given:
+    # every earlier item counts as rated
+    know = bool(a.picks or a.verdicts)
+    rated_keys = {r['burst'] for r in read_csv_rows(a.picks) if r.get('b')} if a.picks else set()
+    verdict_ids = {r['item'] for r in read_csv_rows(a.verdicts) if r.get('item')} if a.verdicts else set()
     is_rated = {
-        b['id']: rated_keys is None or pair_key([x['path'] for x in b['frames']]) in rated_keys for b in old_items
+        b['id']: not know or b['id'] in verdict_ids or pair_key([x['path'] for x in b['frames']]) in rated_keys
+        for b in old_items
     }
     by_sub = {}  # sub_id -> list of (item id, frame path list, rated) of the earlier items
+    sub_of = {}  # item id -> sub_id
     for b in old_items:
         sid = b['id'][4:].split('-v')[0] if re.search(r'-v\d+$', b['id']) else b['id'][4:]
+        sub_of[b['id']] = sid
         by_sub.setdefault(sid, []).append((b['id'], [x['path'] for x in b['frames']], is_rated[b['id']]))
+    excluded = set(man.sub_id[man.cls == 'owner-excluded'])  # HUMAN: the owner took these out (overrides.csv)
 
     pool = man[man.cls.isin(KINDS)].sort_values(['band', 'sub_id'])
     built, built_labels, skipped = {}, {}, []  # item id -> item, label rows
@@ -328,7 +343,13 @@ def main():
     for r in old_labels:
         old_rows.setdefault(r['item'], []).append(r)
     all_items, rows, n_kept, n_rebuilt, n_stale = [], [], 0, 0, 0
+    dropped, kept_excluded = [], []
     for b in old_items:
+        if sub_of[b['id']] in excluded:
+            if not is_rated[b['id']]:
+                dropped.append(b['id'])  # the owner excluded it and it was never rated: out of the set
+                continue
+            kept_excluded.append(b['id'])  # rated answers are never dropped
         if not is_rated[b['id']] and b['id'] in built:
             all_items.append(built[b['id']])
             rows += built_labels[b['id']]
@@ -367,7 +388,8 @@ def main():
     # report
     tab = pd.DataFrame(rows)
     L.log(a.out, 's8', f'set {target} (base {base_path or "none"}): {len(all_items)} items ({n_kept} rated kept verbatim, '
-          f'{n_rebuilt} unrated rebuilt, {n_stale} unrated kept (not in the pool), {len(all_items) - n_old} new), '
+          f'{n_rebuilt} unrated rebuilt, {n_stale} unrated kept (not in the pool), {len(dropped)} unrated dropped (owner-excluded), '
+          f'{len(all_items) - n_old} new), '
           f'{len(tab)} pairs; labels {lab_path}')  # fmt: skip
     if len(tab):
         for b, g in tab.groupby('band'):
@@ -381,11 +403,18 @@ def main():
               + '; pairs per item: ' + str(tab.groupby('item').size().describe()[['mean', 'min', 'max']].round(1).to_dict()))  # fmt: skip
         L.log(a.out, 's8', '  pair kinds: ' + ', '.join(f'{k} {v}' for k, v in tab.pair_kind.value_counts().items())
               + f'; small-gap (dA < {SMALL_GAP}): {int((tab.small_gap.astype(int) == 1).sum())}')  # fmt: skip
+    for i in dropped:
+        L.log(a.out, 's8', f'  dropped {i}: owner-excluded, unrated')
+    for i in kept_excluded:
+        L.log(a.out, 's8', f'  kept {i}: owner-excluded but already rated (rated answers are never dropped)')
     for s, why in skipped:
         L.log(a.out, 's8', f'  skipped {s}: {why}')
     if a.picks:
         done = [b['id'] for b, k in zip(all_items, keys) if k in rated_keys]
         L.log(a.out, 's8', f'  rated in the picks copy: {len(done)} items ' + ' '.join(done[:20]))
+    if a.verdicts:
+        done = [b['id'] for b in all_items if b['id'] in verdict_ids]
+        L.log(a.out, 's8', f'  settled by a verdict: {len(done)} items ' + ' '.join(done[:20]))
 
 
 if __name__ == '__main__':
