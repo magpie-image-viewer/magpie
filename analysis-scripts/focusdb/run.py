@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""focusdb: run every stage in order (eagle 2026-10-22, research code). One command for a first build or a re-run:
+
+  python analysis-scripts/focusdb/run.py [--out DIR] [--roots /path/to/ssd1,/path/to/ssd2] [--jobs 8]
+                                         [--owner-set SET.json --owner-picks PICKS_COPY.csv --owner-bursts 34,55,56]
+
+Every stage caches per file or per burst and redoes only what its version constant or the files changed; an unreachable
+root is skipped with a log line and its cached frames keep their results. Roots: MAGPIE_RAWS plus --roots (read only).
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fdlib as L
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--out', default=L.default_out())
+    ap.add_argument('--roots', default='')
+    ap.add_argument('--jobs', type=int, default=8)
+    ap.add_argument('--owner-set', default='')
+    ap.add_argument('--owner-picks', default='')
+    ap.add_argument('--owner-bursts', default='')
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    py = sys.executable
+    steps = [
+        ['s1_inventory.py', '--out', a.out, '--roots', a.roots, '--jobs', str(a.jobs)],
+        ['s2_static.py', '--out', a.out, '--jobs', str(a.jobs)],
+        ['s3_profile.py', '--out', a.out],
+        ['s4_assemble.py', '--out', a.out],
+        ['s5_report.py', '--out', a.out, '--owner-set', a.owner_set, '--owner-picks', a.owner_picks,
+         '--owner-bursts', a.owner_bursts],
+    ]  # fmt: skip
+    t0 = time.time()
+    for s in steps:
+        t = time.time()
+        r = subprocess.run([py, '-W', 'ignore', os.path.join(HERE, s[0])] + s[1:], check=False)
+        L.log(a.out, 'run', f'{s[0]} exit {r.returncode} in {time.time() - t:.0f} s')
+        if r.returncode:
+            sys.exit(r.returncode)
+    L.log(a.out, 'run', f'all stages in {time.time() - t0:.0f} s')
+
+
+if __name__ == '__main__':
+    main()
