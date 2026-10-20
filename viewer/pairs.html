@@ -657,6 +657,21 @@
       padding: 2px 10px;
     }
 
+    .rc .vn {
+      display: inline-block;
+      min-width: 3.2em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rc .rb button.vm {
+      padding: 0 8px;
+    }
+
+    #revf button.on {
+      border-color: var(--acc);
+      background: var(--sel2);
+    }
+
     #revx {
       width: min(1100px, 96vw);
       text-align: center;
@@ -822,13 +837,31 @@
       </div>
       <div id="revx" class="dim"></div>
       <div id="revf">
-        <div id="revkeys">click a crop = zoom (Space) &middot; D = disagree &middot; K = skip the crop (not comparable)
+        <div id="revkeys">click a crop = zoom (Space) &middot; B / F = verdict &middot; D = disagree &middot; K = skip
+          the crop (not comparable)
           &middot; A =
           re-review &middot; arrows = move &middot; Enter = OK &middot; Esc = skip</div>
         <div>
           <button id="revok"
             title="The order looks right: store the review and go to the next burst. With frames marked disagree, the pairs next to them are asked first (Enter)">Order
             looks right <kbd>Enter</kbd></button>
+          <button id="revbl"
+            title="Burst Octaves is right (B): take its order of the whole burst as your order and settle the burst with no pair asked. A step follows where you can move the frames you disagree with; nothing is stored until you save the verdict">
+            Burst Octaves is right <kbd>B</kbd></button>
+          <button id="revfu"
+            title="Fusion is right (F): take the Fusion Score's order of the whole burst as your order and settle the burst with no pair asked. A step follows where you can move the frames you disagree with; nothing is stored until you save the verdict">
+            Fusion is right <kbd>F</kbd></button>
+          <button id="revno"
+            title="Neither is right: no verdict. In the review it goes on as before (D marks the frames out of place, Enter asks the pairs next to them); on the Preview it starts the pairs">
+            Neither is right</button>
+          <button id="vdsave" hidden
+            title="Save the verdict: one row with the order of the whole burst as shown, the frames you moved listed. The burst counts as finished and no pair is asked (Enter)">
+            Save verdict <kbd>Enter</kbd></button>
+          <button id="vdreset" hidden
+            title="Put the frames back in the chosen model's order and drop your moves (R)">Reset moves
+            <kbd>R</kbd></button>
+          <button id="vdback" hidden title="Back without a verdict: nothing is stored (Esc)">Back
+            <kbd>Esc</kbd></button>
           <button id="pvskip" hidden
             title="Skip the whole burst: it is marked not ratable (note preview), no pair is asked, the next burst opens. You can open it again and rate on anyway (X)">Skip
             burst <kbd>X</kbd></button>
@@ -899,8 +932,8 @@
       const j = await (await fetch('/api/pair/sets')).json();
       const o = [];
       S.set = j.near_miss;
-      const left = j.near_miss.filter(b => !b.picks && b.ratable !== false).length;
-      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.ratable === false ? 'not ratable' : b.picks ? b.picks + ' judgements' : 'not rated'})</option>`).join('') + '</optgroup>');
+      const left = j.near_miss.filter(b => !b.picks && !b.verdict && b.ratable !== false).length;
+      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement or verdict)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.ratable === false ? 'not ratable' : b.picks ? b.picks + ' judgements' : b.verdict ? 'verdict: ' + (VNAME[b.verdict] || 'neither') : 'not rated'})</option>`).join('') + '</optgroup>');
       for (const f of j.folders) o.push(`<optgroup label="${esc(f.name)}">` + f.bursts.filter(b => b.n > 1).map(b => `<option value="folder|${esc(f.dir)}|${b.burst}">burst ${b.burst} (${b.n} frames)</option>`).join('') + '</optgroup>');
       $('src').innerHTML = o.join('') || '<option value="">no burst available</option>';
       if (cur && [...$('src').options].some(x => x.value === cur)) $('src').value = cur;
@@ -916,8 +949,8 @@
       const set = S.set || [];
       if (!set.length) return false;
       const at = Math.max(0, set.findIndex(b => 'set|' + b.id === cur));
-      const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks && b.ratable !== false);
-      if (!pick) { act('Every ratable burst of the set has a judgement.'); return false; }
+      const pick = set.map((b, i) => set[(at + 1 + i) % set.length]).find(b => !b.picks && !b.verdict && b.ratable !== false);
+      if (!pick) { act('Every ratable burst of the set has a judgement or a verdict.'); return false; }
       $('src').value = 'set|' + pick.id;
       open();
       return true;
@@ -1002,6 +1035,10 @@
     }
 
     async function show(r) {
+      await showCore(r);
+      if (r && r.done && r.verdict && !S.rev && !$('msg').hidden) $('msg').textContent += ' ' + verdictMsg(r.verdict);  // the burst's verdict, plain
+    }
+    async function showCore(r) {
       if (r.error) { act(r.error); return; }
       showProg(r);
       if (r.done) {
@@ -1009,6 +1046,12 @@
         S.busy = false; act('');
         $('imgwrap').hidden = true; $('picks').hidden = true; $('mot').hidden = true;
         $('cal').hidden = true;
+        if (r.calib === 'skipped' && r.verdict) {  // settled by a verdict: no pair is asked unless the owner rates on
+          $('msg').textContent = 'No pair is asked: this burst has your verdict. Pick another burst, or use "Rate anyway" to ask its pairs too.';
+          $('prog').textContent = 'burst settled by a verdict';
+          $('cal').hidden = false; $('skipb').hidden = true; $('gob').hidden = false;
+          return;
+        }
         if (r.calib === 'skipped') {
           $('msg').textContent = 'This burst is marked not ratable. Pick another burst, or open this one again and use "Rate anyway".';
           $('prog').textContent = 'burst skipped (not ratable)';
@@ -1149,6 +1192,12 @@
       return h + '</table><hr style="border:0;border-top:1px solid var(--line)">';
     }
 
+    // the verdicts of the owner, a line of their own (the pair statistics above count the pair answers only)
+    function verdictHTML(v) {
+      if (!v || !v.total) return '';
+      return `<p><b>Verdicts:</b> ${v.total} burst${v.total === 1 ? '' : 's'} settled with a verdict of the whole order: Burst Octaves ${v.bl}, Fusion ${v.fu}` + (v.neither ? `, neither ${v.neither}` : '') + `; ${v.moved} frame${v.moved === 1 ? '' : 's'} placed by hand.</p>`;
+    }
+
     async function showRes(force) {
       const box = $('res');
       if (!S.k) return;
@@ -1158,7 +1207,7 @@
       const f = await (await fetch('/api/pair/fit?k=' + encodeURIComponent(S.k) + (names ? '&names=1' : ''))).json();
       if (f.error) { act(f.error); return; }
       const gj = await (await fetch('/api/pair/gapresults')).json();
-      const gh = ($('revb').hidden ? '' : '<p><button id="revb2" title="Review the burst\'s crops with the ranks of you, Burst Octaves and the Fusion Score (V)">Review the crops <kbd>V</kbd></button></p>') + gapHTML(gj);
+      const gh = ($('revb').hidden ? '' : '<p><button id="revb2" title="Review the burst\'s crops with the ranks of you, Burst Octaves and the Fusion Score (V)">Review the crops <kbd>V</kbd></button></p>') + gapHTML(gj) + verdictHTML(gj.verdicts);
       if (gh && !f.scale.ok) {  // Gap pairs asks too few pairs for the anchors to fix the scale: no fit table yet
         box.innerHTML = gh + '<p class="dim">The fit table (the blur of every frame in px) needs the anchors: "Rate fully" rates the burst the classic way.</p>';
         box.hidden = false; fitRes(); revBtn2();
@@ -1428,6 +1477,7 @@
       $('revbig').hidden = true;
       document.documentElement.classList.add('reviewing'); document.body.classList.add('reviewing');
       $('rev').hidden = false;
+      $('revs').hidden = false; $('revre').hidden = false; $('revskip').hidden = false; $('pvskip').hidden = true;
       const nk = S.rev.sk.length, nr = j.total - j.n - nk;
       $('revt').textContent = `Review — ${S.label || 'burst'} (${j.n} frames${j.frames.length < j.n ? `, ${j.frames.length} shown` : ''}${nk > 0 ? `, ${nk} skipped` : ''}${nr > 0 ? `, ${nr} not registered` : ''})`;
       $('revre').disabled = !j.rerev;
@@ -1468,6 +1518,7 @@
       $('msg').hidden = false;
       $('revs').hidden = false; $('revre').hidden = false; $('revskip').hidden = false; $('pvskip').hidden = true;  // the preview hides them
       $('revtt').textContent = 'Not comparable (different content): out of the fit, the gap pairs and the counts until unskipped';
+      vdBtns(false);
     }
     // the grid layout (1 to 3 rows) with the largest crop that fits what the window leaves under the header and above the
     // explanation and the buttons; cards are never narrower than RMINW
@@ -1475,7 +1526,7 @@
       const R = rv();
       if (!R) return;
       const n = R.fr.length, gap = 6, g = $('revg');
-      const W = document.documentElement.clientWidth - 24, TX = R.pv ? RTXT_PV : RTXT;
+      const W = document.documentElement.clientWidth - 24, TX = R.pv || R.vd ? RTXT_PV : RTXT;
       const H = window.innerHeight - g.getBoundingClientRect().top - $('revx').offsetHeight - $('revf').offsetHeight - ($('revtray').hidden ? 0 : $('revtray').offsetHeight + 6) - 18;
       let best = null;
       for (let rows = 1; rows <= 3; rows++) {
@@ -1495,6 +1546,8 @@
     function revSync() {
       const R = rv();
       if (!R) return;
+      if (R.vd) { vdSync(); return; }
+      vdBtns(false);
       $('revg').querySelectorAll('.rc').forEach(c => {
         const i = +c.dataset.i, on = R.out.has(R.fr[i].id);
         c.classList.toggle('sel', i === R.sel); c.classList.toggle('out', on);
@@ -1508,7 +1561,7 @@
       if (R.pv) {  // the preview: blind, nothing to mark; Enter starts the rating
         if (R.sel < 0 && R.skSel < 0) x.textContent = R.note || ('Blind preview: the crops of the burst in shot order, no rank and no score. Point at a crop: K skips a frame that shows other content, X skips the whole burst, Enter starts rating.');
         else if (R.skSel >= 0) x.textContent = `${R.sk[R.skSel].name} is skipped: its crop shows other content than the rest of the burst, so no pair asks about it. K (or unskip) brings it back.`;
-        $('revkeys').textContent = 'click a crop = zoom \u00b7 K = skip the frame \u00b7 arrows = move \u00b7 Enter = start rating \u00b7 X = skip burst';
+        $('revkeys').textContent = 'click a crop = zoom \u00b7 K = skip the frame \u00b7 arrows = move \u00b7 B / F = verdict \u00b7 Enter = start rating \u00b7 X = skip burst';
         $('revok').innerHTML = 'Start rating <kbd>Enter</kbd>';
         $('revok').title = 'Start the pairs of this burst (Enter or Space). Nothing is stored by the preview itself';
         return;
@@ -1642,6 +1695,132 @@
       return `<div class="rc sk" data-s="${i}" title="${esc(f.name)}: skipped, not comparable"><div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
         `<button class="rk" title="Bring this frame back into the pairs and the counts (K)">unskip <kbd>K</kbd></button></div>`;
     }
+    // The verdict step (B or F on the review or on the Preview): "Burst Octaves is right" or "Fusion is right" takes that model's
+    // order of the whole burst (every registered frame that is not skipped) as your order and settles the burst with no pair
+    // asked. The frames come in the model's order; you may place a frame you disagree with by hand: point at it (or move the
+    // selection with the arrows) and press Shift+Left or Shift+Right, or use the arrows on its card, to move it one place
+    // sharper or softer. Every frame you did not move keeps the model's order. Enter saves one verdict row (the whole final
+    // order, the moved frames listed); B or F switches the model (your moves are dropped), R drops the moves, Esc goes back.
+    const VNAME = { bl: 'Burst Octaves', fu: 'Fusion' };
+    const verdictMsg = v => `Verdict: ${VNAME[v.choice] || 'neither'} is right` + (v.moved ? `, ${v.moved} frame${v.moved === 1 ? '' : 's'} placed by hand` : '') + ` (${v.n} frames).`;
+    function vdBtns(on) {  // on: the verdict step's buttons; off: the review's or the Preview's own
+      for (const id of ['vdsave', 'vdreset', 'vdback']) $(id).hidden = !on;
+      if (on) for (const id of ['revok', 'revno', 'revskip', 'pvskip', 'revre', 'revs']) $(id).hidden = true;
+      else { $('revok').hidden = false; $('revno').hidden = false; $('revbl').classList.remove('on'); $('revfu').classList.remove('on'); }
+    }
+    function vdCard(f, i, k) {
+      return `<div class="rc" data-i="${i}" title="${esc(f.name)}">` +
+        `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
+        `<div class="rb"><button class="vm vl" title="Move this frame one place sharper (Shift+Left)">&#9664;</button><span class="vn"></span>` +
+        `<button class="vm vr" title="Move this frame one place softer (Shift+Right)">&#9654;</button></div></div>`;
+    }
+    function vdRender() {
+      const R = rv(), k = encodeURIComponent(S.k);
+      $('revg').innerHTML = R.fr.map((f, i) => vdCard(f, i, k)).join('');
+      $('revg').querySelectorAll('.rc').forEach(c => {
+        const i = +c.dataset.i;
+        c.querySelector('.rp').onclick = () => revBig(i);
+        c.querySelector('.vl').onclick = () => vdMove(i, -1);
+        c.querySelector('.vr').onclick = () => vdMove(i, 1);
+        c.onmouseenter = () => { if (S.rev) { S.rev.sel = i; revSync(); } };
+      });
+      sizeRev(); revSync();
+    }
+    function vdSync() {
+      const R = rv(), vd = R.vd, mv = vd.moved.size;
+      vdBtns(true);
+      $('revbl').classList.toggle('on', vd.by === 'bl'); $('revfu').classList.toggle('on', vd.by === 'fu');
+      $('vdreset').disabled = !mv;
+      $('revg').querySelectorAll('.rc').forEach(c => {
+        const i = +c.dataset.i, f = R.fr[i];
+        c.classList.toggle('sel', i === R.sel); c.classList.toggle('out', vd.moved.has(f.id));
+        c.querySelector('.vn').textContent = ord(i + 1);
+        c.querySelector('.vl').disabled = i === 0; c.querySelector('.vr').disabled = i === R.fr.length - 1;
+      });
+      if (R.big !== -1) $('revbig').classList.toggle('out', vd.moved.has(bigF(R.big).id));
+      $('revt').textContent = `Verdict — ${S.label || 'burst'}: ${VNAME[vd.by]}'s order, ${R.fr.length} frames` + (mv ? `, ${mv} placed by hand` : '');
+      const x = $('revx');
+      x.classList.toggle('dim', R.sel < 0);
+      if (R.sel >= 0) {
+        const f = R.fr[R.sel];
+        x.textContent = `${f.name}: place ${R.sel + 1} of ${R.fr.length}` + (vd.moved.has(f.id) ? ' (placed by you)' : '') + `. Burst Octaves ranks it ${f.bl == null ? '—' : ord(f.bl)}, Fusion ${f.fu == null ? '—' : ord(f.fu)}. Shift+Left or Shift+Right moves it one place.`;
+      } else x.textContent = `Every frame is in ${VNAME[vd.by]}'s order. Point at a frame you disagree with and press Shift+Left or Shift+Right to place it yourself; the others keep their order. Enter saves the verdict.`;
+      $('revkeys').textContent = 'click a crop = zoom · arrows = select · Shift+arrows = move the frame · B / F = other model · R = reset · Enter = save verdict · Esc = back';
+    }
+    async function vdOpen(by) {
+      const R = rv();
+      if (!R || S.busy || (R.vd && R.vd.by === by)) return;
+      S.busy = true; act(`${VNAME[by]}'s order...`);
+      const j = await (await fetch('/api/pair/verdictorder?k=' + encodeURIComponent(S.k) + '&by=' + by)).json();
+      S.busy = false;
+      if (j.error) { act('Verdict: ' + j.error + '.'); return; }
+      if (R.big !== -1) revBig(-1);
+      R.vd = { by, base: j.frames.map(f => f.id), moved: new Set() };
+      R.fr = j.frames; R.sk = []; R.sel = -1; R.skSel = -1; R.out = new Set();
+      $('revtray').hidden = true;
+      act(`${VNAME[by]}'s order of the whole burst. Move the frames you disagree with, then Enter saves the verdict.`);
+      vdRender();
+    }
+    function vdMove(i, d) {
+      const R = rv();
+      if (!R || !R.vd || i < 0 || i + d < 0 || i + d >= R.fr.length) return;
+      if (R.big !== -1) revBig(-1);
+      const f = R.fr[i];
+      R.fr[i] = R.fr[i + d]; R.fr[i + d] = f;
+      R.vd.moved.add(f.id);
+      if (R.fr.every((g, n) => g.id === R.vd.base[n])) R.vd.moved.clear();  // back in the model's order: nothing is placed by hand
+      R.sel = i + d;
+      vdRender();
+    }
+    function vdReset() {
+      const R = rv();
+      if (!R || !R.vd) return;
+      const by = R.fr.reduce((m, f) => ({ ...m, [f.id]: f }), {});
+      R.fr = R.vd.base.map(id => by[id]); R.vd.moved.clear(); R.sel = -1;
+      vdRender();
+    }
+    async function vdBack() {
+      const R = rv();
+      if (!R || !R.vd || S.busy) return;
+      if (R.big !== -1) { revBig(-1); return; }
+      act('');
+      if (R.pv) await openPreview(true); else await openReview(false, R.by);
+    }
+    async function vdSave() {
+      const R = rv();
+      if (!R || !R.vd || S.busy) return;
+      const auto = R.auto || R.pv, by = R.vd.by;
+      S.busy = true; act('Saving the verdict...');
+      const r = await post('/api/pair/verdict', { k: S.k, choice: by, order: R.fr.map(f => f.id), moved: [...R.vd.moved] });
+      S.busy = false;
+      if (r.error) { act(r.error); return; }
+      S.pvK = S.k; closeReview();
+      const note = `Verdict saved: ${VNAME[by]} is right` + (r.moved ? `, ${r.moved} frame${r.moved === 1 ? '' : 's'} placed by hand` : '') + '.';
+      act(note);
+      if (auto && await nextBurst()) { act(note); return; }
+      S.noAuto = true; S.done = false;
+      await show(await (await fetch('/api/pair/next?k=' + encodeURIComponent(S.k))).json());
+      S.noAuto = false;
+    }
+    // B or F: Burst Octaves or Fusion is right (the verdict step); Neither: the review goes on, on the Preview the pairs start
+    function vdKey(by) {
+      const R = rv();
+      if (!R || R.rank) { act('The verdict buttons are not offered in Rank mode: its order comes from your own answers.'); return; }
+      vdOpen(by);
+    }
+    function vdNeither() {
+      const R = rv();
+      if (!R) return;
+      if (R.vd) { vdBack(); return; }
+      if (R.pv) { pvStart(); return; }
+      act('Neither is right: the review goes on. D marks the frames out of place, Enter asks the pairs next to them.');
+    }
+    $('revbl').onclick = () => vdKey('bl');
+    $('revfu').onclick = () => vdKey('fu');
+    $('revno').onclick = vdNeither;
+    $('vdsave').onclick = vdSave;
+    $('vdreset').onclick = vdReset;
+    $('vdback').onclick = vdBack;
     async function openPreview(keep) {
       const j = await (await fetch('/api/pair/preview?k=' + encodeURIComponent(S.k))).json();
       if (j.error) { act(j.error); return false; }
@@ -1767,6 +1946,23 @@
       if (e.target.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return;
       const k = e.key;
       if (S.rev) {  // the review owns the keys
+        if (S.rev.vd) {  // the verdict step: Enter saves, Esc goes back, B or F picks the model, Shift+arrows move the frame, R drops the moves
+          if (k === 'Enter') vdSave();
+          else if (k === 'Escape') vdBack();
+          else if (k === 'b' || k === 'B') vdOpen('bl');
+          else if (k === 'f' || k === 'F') vdOpen('fu');
+          else if (k === 'r' || k === 'R') vdReset();
+          else if (k === ' ') revBig();
+          else if (e.shiftKey && k === 'ArrowLeft') vdMove(S.rev.sel, -1);
+          else if (e.shiftKey && k === 'ArrowRight') vdMove(S.rev.sel, 1);
+          else if (k === 'ArrowLeft') revMove(-1, 0);
+          else if (k === 'ArrowRight') revMove(1, 0);
+          else if (k === 'ArrowUp') revMove(0, -1);
+          else if (k === 'ArrowDown') revMove(0, 1);
+          else return;
+          e.preventDefault();
+          return;
+        }
         if (S.rev.pv) {  // the preview: Enter or Space starts, K skips a frame, X the burst, P the toggle; D, A and U do nothing
           if (k === 'Enter') revAnswer('ok');
           else if (k === 'Escape') revAnswer('skip');
@@ -1774,6 +1970,8 @@
           else if (k === 'k' || k === 'K') revKey();
           else if (k === 'x' || k === 'X') pvSkipBurst();
           else if (k === 'p' || k === 'P') togglePv();
+          else if (k === 'b' || k === 'B') vdKey('bl');
+          else if (k === 'f' || k === 'F') vdKey('fu');
           else if (k === 'ArrowLeft') revMove(-1, 0);
           else if (k === 'ArrowRight') revMove(1, 0);
           else if (k === 'ArrowUp') revMove(0, -1);
@@ -1788,6 +1986,8 @@
         else if (k === 'd' || k === 'D') revMark(S.rev.sel);
         else if (k === 'k' || k === 'K') revKey();
         else if (k === 'a' || k === 'A') reReview();
+        else if (k === 'b' || k === 'B') vdKey('bl');
+        else if (k === 'f' || k === 'F') vdKey('fu');
         else if (k === 'ArrowLeft') revMove(-1, 0);
         else if (k === 'ArrowRight') revMove(1, 0);
         else if (k === 'ArrowUp') revMove(0, -1);

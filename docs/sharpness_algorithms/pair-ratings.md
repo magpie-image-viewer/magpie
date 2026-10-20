@@ -29,6 +29,10 @@ Recomputed on 2026-10-18 from the picks as they stand that day: 2453 decided pai
 - Set C: items 36 to 40 are excluded by the owner; set P has owner exclusions as well. The full list is in [../../notes/2026-10-17-nn-training-data-handoff.md](../../notes/2026-10-17-nn-training-data-handoff.md).
 - On set R, items 23 and 26 are out; items 27 and 2 were kept in a sensitivity run (no material change in the results).
 
+## Verdict rows
+
+A burst can also be settled by one verdict of the whole order (`verdicts.csv` beside `picks.csv`: `time,item,burst,choice,moved,order,pipeline`; `choice` is `bl`, `fu` or `neither`, `moved` the frames the owner placed by hand, `order` the final order of the whole burst, sharpest first, file names separated by spaces; the last row of a burst wins). The row is the owner's order of that burst. It makes no pair answer and the pair statistics never include it. `field.pairs.verdict_orders(path_or_state_folder)` returns `{burst: {item, choice, order, moved, time}}` so analysis scripts can use verdict and pair-derived orders alike; `choice` records which model's order the owner took as the starting point.
+
 ## Scoring and statistics
 
 Every frame is scored on the 480 px crop the owner judged, with the runtime functions (`field/pairscore.py`, `merged12n`). Burst-relative terms are computed over the judged frames only. Agreement is the share of decided pairs where the higher score is the picked frame. Intervals: cluster bootstrap with 2000 draws, the cluster being the scene (the burst when a group has fewer than 6 scenes). With only 6 scenes in set H, an interval there can be narrow although the scene count is small; read set H with that in mind. Paired differences use the pairs both readings score. A shuffled-label control of the refit gives 50.3 [48.2, 52.0]. The owner's own repeat agreement: H 41 of 42, C 117 of 120, P 10 of 11, R 47 of 61 (77 %).

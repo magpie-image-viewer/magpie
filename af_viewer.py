@@ -7431,7 +7431,7 @@ class H(BaseHTTPRequestHandler):
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): preview?k (the blind frame list of a burst before its first pair), sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
         status?k=ID (with gap: the state of the Gap Pairs scores and counts), gapresults (the agreement of the Gap Pairs picks with the model), next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
-        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID[&by=you|bl|fu] (a finished burst: the frames in the order of the sort basis, per frame the file name, the ranks under your fit, Burst Octaves and the Fusion Score, the two scores and the blur in px), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
+        lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), verdictorder?k=ID&by=bl|fu (the whole burst in Burst Octaves's or the Fusion Score's order, for the verdict step; an error for a Rank burst or while the scores are not ready), review?k=ID[&by=you|bl|fu] (a finished burst: the frames in the order of the sort basis, per frame the file name, the ranks under your fit, Burst Octaves and the Fusion Score, the two scores and the blur in px), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
         the rating page holds a file name"""
         if what == 'sets':
@@ -7458,6 +7458,7 @@ class H(BaseHTTPRequestHandler):
                             iso=b.get('iso'),
                             picks=PAIRS.judged(b['key']),
                             ratable=not PAIRS.unratable(b['key']),
+                            verdict=PAIRS.verdict_choice(b['key']),
                         )
                         for b in ps
                     ],
@@ -7473,7 +7474,12 @@ class H(BaseHTTPRequestHandler):
         ):  # Gap Pairs: the agreement of the user's picks with the model, per burst, overall, by gap band
             lab = {pair_key(b['files']): b['id'] for b in pair_set()}
             lab.update({b['key']: b['id'] for b in pair_local()})
-            return self.json(PAIRS.gap_results(lab))
+            return self.json(
+                dict(PAIRS.gap_results(lab), verdicts=PAIRS.verdict_summary(lab))
+            )  # the verdicts apart from the pair statistics
+        if what == 'verdictorder':  # the whole order of a burst under a model, for the verdict step: ?k=ID&by=bl|fu
+            r = PAIRS.verdict_order(q.get('k', ''), q.get('by', ''))
+            return self.json(r, 404 if 'error' in r else 200)
         if what == 'next':
             r = PAIRS.next(q.get('k', ''))
             return self.json(r, 404 if 'error' in r else 200)
@@ -7557,9 +7563,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), skipframe {k, f: frame id, on} (take a frame out of the burst in the review, or back), rereview {k} (ask the pairs the gap rules want among the frames left), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), skipburst {k} (the preview: skip the whole burst before its first pair, marked not ratable with the note 'preview'), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), skipframe {k, f: frame id, on} (take a frame out of the burst in the review, or back), rereview {k} (ask the pairs the gap rules want among the frames left), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), verdict {k, choice: bl|fu|neither, order: [frame ids, sharpest first, the whole burst], moved: [frame ids placed by hand]} (the owner's verdict of the whole order: one row in verdicts.csv, the burst counts as finished and asks no pair; with bl or fu the order is that model's order except for the moved frames), skipburst {k} (the preview: skip the whole burst before its first pair, marked not ratable with the note 'preview'), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
         not ratable, or rate it anyway)"""
-        n = self.clen(4096)
+        n = self.clen(16384)
         if n is None:
             return
         try:
@@ -7586,6 +7592,17 @@ class H(BaseHTTPRequestHandler):
                 str(q.get('how')),
                 [str(x) for x in fl] if isinstance(fl, list) else [],
                 str(q.get('by', 'you')),
+            )
+            return self.json(r, 400 if 'error' in r else 200)
+        if (
+            what == 'verdict'
+        ):  # settle a burst with a verdict: {k, choice: bl|fu|neither, order: [frame ids, sharpest first], moved: [frame ids]}
+            od, mv = q.get('order'), q.get('moved')
+            r = PAIRS.verdict_done(
+                str(q.get('k')),
+                str(q.get('choice')),
+                [str(x) for x in od] if isinstance(od, list) else [],
+                [str(x) for x in mv] if isinstance(mv, list) else [],
             )
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'skipframe':  # take a frame out of the burst (or back in) in the review: {k, f: frame id, on}

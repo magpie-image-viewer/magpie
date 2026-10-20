@@ -154,6 +154,21 @@ REFINE = 488  # side of the window the coarse hit is refined in, sensor px (the 
 SCORE_MIN = 0.7  # registration content check: the correlation over the ceiling its noise allows (see match_part)
 NCC_MIN = 0.5  # and the correlation itself, so that a faint, noise-dominated match is not taken
 SLOPE = 3.1  # logistic slope per log2 unit for the machine seed of the pairing only (not the fit)
+VERDICT_FILE = 'verdicts.csv'  # in the viewer state folder beside picks.csv: one row per burst the owner settled with a verdict (Manager.verdict), append only, flushed and fsync'd
+VERDICT_COLS = (
+    'time',
+    'item',
+    'burst',
+    'choice',
+    'moved',
+    'order',
+    'pipeline',
+)  # item: the set item id; burst: the burst key (as in picks.csv); choice: bl (Burst Octaves), fu (Fusion) or neither; moved: the file names of the frames the owner placed by hand; order: the file names of the whole burst, sharpest first, the owner's final order
+VERDICTS = (
+    'bl',
+    'fu',
+    'neither',
+)  # the choices a verdict row can carry; the page writes bl and fu (its Neither button keeps the review going and writes no row)
 MARKS = ('unratable', 'ratable')  # rows of picks.csv that mark a burst, not a judgement
 REVIEW = 'review'  # a row of picks.csv (pick and mode column) that records the end-of-burst review of a burst (Gap Pairs or classic): column a the frames' file names in the order shown, sharpest first, column b the frames marked out of place, note 'ok=1' (order looks right), 'ok=' (review skipped) or 'ok=0' (frames marked: extra pairs follow), then ';by=you', ';by=bl' or ';by=fu' (the order shown: your fit, Burst Octaves, Fusion Score; rows before 2026-10-18 have no by and show Burst Octaves). The row is no judgement
 REVIEW_MAX = 12  # frames the review shows at most (a longer burst shows an even sample of its order)
@@ -835,6 +850,9 @@ class Burst:
         self.gate_how = ''  # which reading let the burst through: 'bins' or 'noise' (content_reading), or 'forced' (no detail measured at the window; prepare force=True)
         self.override = False  # the user went on after a failed calibration
         self.skipped = False  # the user skipped the burst after a failed calibration
+        self.verdict = (
+            None  # the burst's verdict row (dict of VERDICT_COLS) when the owner settled it with a verdict, else None
+        )
         self.streak = 0  # judgements in a row that changed no frame's most likely grade
         self.last_grade = None
         self.motion = (
@@ -2237,6 +2255,36 @@ def load_local(folder, key=None, label=None):
     return b
 
 
+def read_verdicts(path):
+    """the rows of a verdicts.csv in file order (dicts of VERDICT_COLS); a missing or unreadable file gives [] -> list"""
+    try:
+        with open(path, newline='', encoding='utf-8') as f:
+            return list(csv.DictReader(f))
+    except OSError:
+        return []
+
+
+def verdict_orders(path):
+    """the owner's final full order of every burst the owner settled with a verdict, for the analysis scripts (the pair-derived
+    orders come from the fit of picks.csv; the review rows with note ok=1 carry the order accepted with Enter). path: the
+    verdicts.csv file or the viewer state folder that holds it. The last row of a burst wins. -> dict burst key ->
+    dict(item, choice ('bl', 'fu' or 'neither'), order (file names, sharpest first, the whole burst), moved (file names
+    placed by hand, a subset of order), time)"""
+    if os.path.isdir(path):
+        path = os.path.join(path, VERDICT_FILE)
+    out = {}
+    for r in read_verdicts(path):
+        if r.get('burst') and r.get('choice') in VERDICTS:
+            out[r['burst']] = dict(
+                item=r.get('item', ''),
+                choice=r['choice'],
+                order=(r.get('order') or '').split(),
+                moved=(r.get('moved') or '').split(),
+                time=r.get('time', ''),
+            )
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # the manager: bursts, the pending pair with its prefetch render, the picks file
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2273,6 +2321,7 @@ class Manager:
 
     def __init__(self, state_dir):
         self.path = os.path.join(state_dir, 'picks.csv')
+        self.vpath = os.path.join(state_dir, VERDICT_FILE)
         self.bursts = {}  # burst key -> Burst
         self.by_sid = {}  # opaque id -> Burst
         self.lock = threading.RLock()
@@ -2284,6 +2333,9 @@ class Manager:
         self.store = pairscore.Store(state_dir)  # <state>/pair_scores.json
         self._migrate()
         self.rows = self._read()
+        self.verdicts = verdict_orders(
+            self.vpath
+        )  # burst key -> the last verdict of the burst (read again after a restart)
         self.tokens = {}
 
     def _read(self):
@@ -2433,6 +2485,137 @@ class Manager:
             last = [r for r in self.rows if r.get('burst') == key and r.get('pick') in MARKS]
         return bool(last) and last[-1]['pick'] == 'unratable' and last[-1].get('note') == PREVIEW
 
+    def verdict_choice(self, key):
+        """the choice of the burst's verdict ('bl', 'fu', 'neither') or None when it has none: such a burst is finished and is
+        not asked again -> str or None"""
+        with self.lock:
+            v = self.verdicts.get(key)
+        return v['choice'] if v else None
+
+    def verdict_summary(self, labels=None):
+        """the verdicts of the owner, apart from the pair answers (they never enter gap_results): dict(total, bl, fu, neither,
+        moved (frames placed by hand, all bursts), bursts=[dict(label, choice, n (frames), moved)]). labels: burst key -> the name
+        the page shows"""
+        labels = labels or {}
+        with self.lock:
+            vs = list(self.verdicts.items())
+        out = [
+            dict(label=labels.get(k) or v['item'] or k, choice=v['choice'], n=len(v['order']), moved=len(v['moved']))
+            for k, v in vs
+        ]
+        return dict(
+            total=len(out),
+            bl=sum(o['choice'] == 'bl' for o in out),
+            fu=sum(o['choice'] == 'fu' for o in out),
+            neither=sum(o['choice'] == 'neither' for o in out),
+            moved=sum(o['moved'] for o in out),
+            bursts=out,
+        )
+
+    def _load_verdict(self, b):
+        """a burst with a verdict and no judgement asks no pair after a restart (it opens like a skipped one; Rate anyway asks the
+        pairs): b.verdict is set from verdicts.csv, b.skipped too. Call after the replay"""
+        with self.lock:
+            b.verdict = self.verdicts.get(b.key)
+        if b.verdict and not b.comps:
+            b.skipped = True
+
+    def verdict_order(self, sid, by):
+        """the whole order of a burst under one model, for the verdict step: every registered frame that is not skipped, sharpest
+        first, in the rank of by ('bl' Burst Octaves, 'fu' Fusion, as the review table ranks them) -> dict(by, frames=[dict(id,
+        name, bl, fu)]) or an error dict (the scores are still being computed, or a frame has no rank under the model). The
+        burst needs no judgement and no finished pairs: it serves the Preview and the review alike"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        if by not in ('bl', 'fu'):
+            return dict(error='bad model')
+        with b.lock:
+            if b.rank:  # a Rank burst computes no scores; a re-judge burst (ask) has them for the review
+                return dict(error='a Rank burst has no model order to take')
+            if b.score_state != 'ready' or b.scored_gone != frozenset(b.gone):
+                return dict(
+                    error='the frames are still being scored'
+                    if b.score_state == 'scoring'
+                    else 'the burst has no scores'
+                )
+            tab = b.review_table()
+            ks = [k for k in range(b.nf) if tab['ok'][k]]
+            if len(ks) < 2:
+                return dict(error='fewer than 2 frames are registered')
+            if any(tab[by][k] is None for k in ks):
+                return dict(error='a frame has no score under that model')
+            ks.sort(key=lambda k: (tab[by][k], k))
+            return dict(
+                by=by,
+                frames=[dict(id=b.fid[k], name=b.names[k], bl=tab['bl'][k], fu=tab['fu'][k]) for k in ks],
+            )
+
+    def verdict_done(self, sid, choice, order, moved=()):
+        """record the owner's verdict on a burst: one row of verdicts.csv (flushed, fsync'd before the reply), no pair answer
+        written or implied. choice: 'bl' (Burst Octaves is right), 'fu' (Fusion is right) or 'neither'. order: the frame ids of
+        the whole burst (every registered frame that is not skipped) in the owner's final order, sharpest first; moved: the ids
+        of the frames the owner placed by hand. Every other frame keeps the rank the chosen model gave it: leave the moved frames
+        out of that model's order and of order and the rest must read the same (for 'neither' the owner's own order is the base, so
+        no check). The burst counts as finished: with no judgement it asks no pair after this (after a restart too). Returns
+        dict(ok, choice, moved, n) or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        if choice not in VERDICTS:
+            return dict(error='bad verdict')
+        with b.lock:
+            ks = sorted(k for k in range(b.nf) if b.usable(k))
+            ids = {b.fid[k]: k for k in ks}
+            if sorted(order) != sorted(ids) or len(set(order)) != len(order):
+                return dict(error='the order must list every frame of the burst once')
+            mv = [m for m in dict.fromkeys(moved)]
+            if any(m not in ids for m in mv):
+                return dict(error='unknown moved frame')
+            if choice != 'neither':
+                base = self.verdict_order(sid, choice)
+                if 'error' in base:
+                    return base
+                bo = [f['id'] for f in base['frames'] if f['id'] not in mv]
+                if bo != [i for i in order if i not in mv]:
+                    return dict(error='a frame not marked as moved is out of the model order')
+            row = dict(
+                time=time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z',
+                item=b.label,
+                burst=b.key,
+                choice=choice,
+                moved=' '.join(b.names[ids[m]] for m in order if m in mv),
+                order=' '.join(b.names[ids[i]] for i in order),
+                pipeline=VERSION,
+            )
+            self._append_verdict(row)
+            b.verdict = self.verdicts[b.key]
+            if not b.comps:  # nothing is asked: the burst opens like a skipped one until Rate anyway
+                b.skipped = True
+                for p in b.queue:
+                    self.tokens.pop(p['token'], None)
+                b.queue = []
+        return dict(ok=True, choice=choice, moved=len(mv), n=len(order))
+
+    def _append_verdict(self, row):
+        """append a row to verdicts.csv (header on a new file), flushed and fsync'd, and keep it in self.verdicts"""
+        new = not os.path.exists(self.vpath)
+        os.makedirs(os.path.dirname(self.vpath) or '.', exist_ok=True)
+        with self.lock, open(self.vpath, 'a', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(VERDICT_COLS)
+            w.writerow([row.get(c, '') for c in VERDICT_COLS])
+            f.flush()
+            os.fsync(f.fileno())
+            self.verdicts[row['burst']] = dict(
+                item=row['item'],
+                choice=row['choice'],
+                order=row['order'].split(),
+                moved=row['moved'].split(),
+                time=row['time'],
+            )
+
     def mark(self, key, how, why=''):
         """append the row 'unratable' (the content gate or the calibration says there is nothing to judge) or 'ratable'
         (the user rates on anyway); why: the reason, in the note column"""
@@ -2503,6 +2686,7 @@ class Manager:
                 self._lift_gate_mark(key, b)
                 self._replay(b)
                 b.skipped = b.skipped or self.preview_skipped(b.key)
+                self._load_verdict(b)
                 b.state = 'ready'
                 with b.lock:
                     if not b.skipped:  # skipped in the Preview: no pair is asked until Rate anyway
@@ -2552,6 +2736,7 @@ class Manager:
             try:
                 self._replay(b)
                 b.skipped = b.skipped or self.preview_skipped(b.key)
+                self._load_verdict(b)
                 b.state = 'ready'
                 with b.lock:
                     if not b.skipped:  # skipped in the Preview: no pair is asked until Rate anyway
@@ -2953,7 +3138,7 @@ class Manager:
                 skipped=len(b.gone),
                 rerev=b.regone,
                 done=b.pending is None,
-                reviewed=b.reviewed,
+                reviewed=b.reviewed or bool(b.verdict),
                 can_review=self._can_review(b),
                 top_left=b.top_left()[0],
                 top_total=b.top_left()[1],
@@ -2963,6 +3148,9 @@ class Manager:
                 calib=b.calib_state(),
                 override=b.override,
                 gain=round(b.gain, 2),
+                verdict=dict(choice=b.verdict['choice'], moved=len(b.verdict['moved']), n=len(b.verdict['order']))
+                if b.verdict
+                else None,
             )
             if b.rank:
                 out['rank'] = b.rank_view()
