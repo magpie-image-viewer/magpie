@@ -164,6 +164,7 @@ MOTION = 'motion'  # a row of picks.csv that marks a frame (column a) as motion 
 SKIP = 'skip'  # a row of picks.csv (pick column; column a the frame's file name, note 'review') that takes a frame out of the burst: the pair fit, Gap Pairs, the review and the agreement counts ignore it and every judgement that involves it; the row 'unskip' brings it back. The last row of a frame wins. The row is no judgement
 UNSKIP = 'unskip'  # the row that takes a SKIP back
 SKIPS = (SKIP, UNSKIP)
+PREVIEW = 'preview'  # the note of a skip row or an 'unratable' row made in the preview before the first pair (the review's skip rows carry REVIEW)
 TOP_FILE = 'top_round.json'  # in a local export's burst folder: {"frames": [k, ...]}, frame indices; a round of direct frame against frame pairs
 TOP_NOTE = 'top'  # note column of a pick of that round
 PICK_COLS = (
@@ -2606,7 +2607,8 @@ class Manager:
             ):  # a frame skipped in the review: kept whatever the pipeline version, the last row of a frame wins
                 if r.get('a') in b.names:
                     (b.gone.add if r['pick'] == SKIP else b.gone.discard)(b.names.index(r['a']))
-                    b.regone, b.reviewed = True, False
+                    b.reviewed = False
+                    b.regone = b.regone or r.get('note') != PREVIEW  # a preview skip is no business for a Re-review
                     b.streak, b.last_grade = 0, None
                     b.rev_extra, rq[0] = None, None
                 continue
@@ -2980,7 +2982,7 @@ class Manager:
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
-            if b.calib_state() not in ('fail', 'skipped'):
+            if b.calib_state() not in ('fail', 'skipped') and not self.unratable(b.key):
                 return dict(error='the calibration has not failed')
             b.override, b.skipped = True, False
             if self.unratable(b.key):
@@ -3095,13 +3097,18 @@ class Manager:
         review calls it for a crop that shows other content than its neighbours, so the owner cannot rank it with them. A row
         'skip' or 'unskip' (frame in column a, note 'review') is appended. The frame leaves the fit, Gap Pairs, the review order and
         the agreement counts, and every judgement that involves it is ignored (Burst.live_comps); the judgements stay in
-        the file and come back with an unskip. It needs a burst with no pair pending, a registered frame, and at least two other
-        frames left. The streak of the classic stop rule starts again. Returns dict(on, ...status) or an error dict"""
+        the file and come back with an unskip. It needs a registered frame and at least two other frames left, and either a burst
+        with no pair pending (the review) or a burst with no judgement yet (the preview before the first pair: note 'preview'). In
+        the preview case the queued pairs are dropped and the plan is built again over the frames left (a Rank set's listed
+        pairs and path pairs that touch the frame are not asked, an unskip asks them again; a scored burst is scored again over
+        the frames left first, the reply then has scoring true and the pairs follow when the scoring ended). The streak of the
+        classic stop rule starts again. Returns dict(on, ...status) or an error dict"""
         b = self.get(sid)
         if b is None or b.state != 'ready':
             return dict(error='burst not ready')
         with b.lock:
-            if b.queue:
+            fresh = bool(b.queue) and not b.comps  # the preview: nothing is answered yet
+            if b.queue and not fresh:
                 return dict(error='the burst is not finished')
             if fid not in b.fid:
                 return dict(error='unknown frame')
@@ -3122,13 +3129,71 @@ class Manager:
                     crop=b.crop,
                     part=b.part,
                     pipeline=VERSION,
-                    note=REVIEW,
+                    note=PREVIEW if fresh else REVIEW,
                 )
             )
             (b.gone.add if on else b.gone.discard)(k)
-            b.regone, b.reviewed, b.rev_extra = True, False, None
+            b.reviewed, b.rev_extra = False, None
             b.streak, b.last_grade = 0, None
+            if not fresh:
+                b.regone = True
+            else:
+                for p in b.queue:
+                    self.tokens.pop(p['token'], None)
+                b.queue = []  # the plan is built again now: there is nothing left for a Re-review to ask
+                if (
+                    b.score_state == 'ready'
+                    and b.scored_gone != frozenset(b.gone)
+                    and b.paths
+                    and os.path.isfile(b.paths[0])
+                ):
+                    self._score(b, after=lambda: self._fill(b))
+                    return dict(self.status(sid), on=on, scoring=True)
+                self._fill(b)
         return dict(self.status(sid), on=on)
+
+    def skip_burst(self, sid):
+        """the owner skips the whole burst in the preview, before the first pair: the burst is marked not ratable (a row
+        'unratable' with the note 'preview' in picks.csv, the set list shows it and the next-burst key leaves it out), the queued
+        pairs are dropped and none is asked. It needs a burst with no judgement. 'go' (Rate anyway, or Enter on the preview of
+        a marked burst) rates it after all. Returns the finished status (calib 'skipped') or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            if b.comps:
+                return dict(error='the burst has judgements: it cannot be skipped as a whole')
+            if not b.skipped:
+                b.skipped = True
+                if not self.unratable(b.key):
+                    self.mark(b.key, 'unratable', PREVIEW)
+            for p in b.queue:
+                self.tokens.pop(p['token'], None)
+            b.queue = []
+        return self.next(sid)
+
+    def preview(self, sid):
+        """the preview of a burst before its first pair: the registered frames that are not skipped, in shot order (at most
+        REVIEW_MAX: a longer burst gives an even sample of its shot order, the first and the last frame included), each with its
+        opaque id and file name and nothing else (no rank, no score, no planned pair), the frames skipped so far in skipped
+        (id, name), n (registered frames not skipped), total (all frames), marked (the burst is marked not ratable), prereg
+        and started (a judgement exists: the page shows no preview then). Returns dict or an error dict"""
+        b = self.get(sid)
+        if b is None or b.state != 'ready':
+            return dict(error='burst not ready')
+        with b.lock:
+            ks = [k for k in range(b.nf) if b.usable(k)]
+            if len(ks) > REVIEW_MAX:
+                ks = [ks[i] for i in np.linspace(0, len(ks) - 1, REVIEW_MAX).round().astype(int).tolist()]
+            return dict(
+                frames=[dict(id=b.fid[k], name=b.names[k]) for k in ks],
+                skipped=[dict(id=b.fid[k], name=b.names[k]) for k in sorted(b.gone)],
+                n=sum(b.usable(k) for k in range(b.nf)),
+                total=b.nf,
+                marked=bool(b.skipped or self.unratable(b.key)),
+                prereg=b.prereg,
+                started=bool(b.comps),
+            )
 
     def rereview(self, sid):
         """ask what the gap rules still want among the frames left after skips and unskips: the range pairs whose best, worst
