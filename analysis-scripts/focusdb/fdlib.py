@@ -33,8 +33,9 @@ NOISE_V = 'n1'  # stage 1 noise reading of a burst (framenoise.measure_file on o
 BAND_V = 'b1'  # band rule (cuts are recomputed from the noise distribution at every run; the rule is versioned)
 MEAS_V = 'm3'  # stage 2 per-burst measurement (registration and every per-frame reading)
 STATIC_V = 's2'  # stage 2 verdict rule (thresholds on the cached measurement: a change redoes no decode)
-PROFILE_V = 'p5'  # stage 3 focus-profile rule (thresholds on the cached measurement)
-ASM_V = 'a1'  # stage 4 manifest and folder layout
+PROFILE_V = 'p6'  # stage 3 focus-profile rule (thresholds on the cached measurement)
+ASM_V = 'a2'  # stage 4 manifest and folder layout (a2: owner overrides, subject-ROI classes)
+SROI_V = 'sr1'  # stage 6 subject-ROI rescreen (mask movement and the profile inside the subject mask)
 
 NOT_OWNER = ('review/r52-samples/downloads',)  # third-party sample files: not the owner's shooting
 SKIP_DIRS = ('$RECYCLE.BIN', 'System Volume Information', 'CANONMSC', 'MISC', 'XFVC', 'CRM')
@@ -235,15 +236,34 @@ def _tukey(n, alpha=TAPER):
     return t
 
 
-def _detrend(g):
+def _detrend(g, weight=None):
+    """subtract the least-squares plane a + b y + c x (DN), weighted by weight (same shape) when given"""
     h, w = g.shape
     yy, xx = np.mgrid[0:h, 0:w]
     A = np.column_stack([np.ones(h * w), yy.ravel(), xx.ravel()])
-    coef = np.linalg.lstsq(A, g.ravel().astype(float), rcond=None)[0]
+    if weight is None:
+        coef = np.linalg.lstsq(A, g.ravel().astype(float), rcond=None)[0]
+    else:
+        sw = np.sqrt(np.maximum(weight.ravel(), 0.0))
+        coef = np.linalg.lstsq(A * sw[:, None], g.ravel().astype(float) * sw, rcond=None)[0]
     return g - (A @ coef).reshape(h, w)
 
 
-def cross_readings(g1, g2, d12):
+def box_blur(a, r):
+    """mean over a (2 r + 1)^2 square, edges by reflection; three passes approximate a Gaussian of sigma ~ r"""
+    a = np.asarray(a, float)
+    for axis in (0, 1):
+        p = np.pad(a, [(r, r) if k == axis else (0, 0) for k in range(2)], mode='reflect')
+        c = np.cumsum(p, axis=axis)
+        c = np.concatenate([np.zeros_like(np.take(c, [0], axis=axis)), c], axis=axis)
+        n = a.shape[axis]
+        a = (np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=axis) - np.take(c, np.arange(n), axis=axis)) / (
+            2 * r + 1
+        )
+    return a
+
+
+def cross_readings(g1, g2, d12, weight=None):
     """G1 x G2 readings of one registered crop (the green-pair rule: the cross spectrum carries the signal only, its noise
     term has zero mean; the imaginary part of a fixed scene's cross spectrum estimates the noise of the real part, so no
     noise model is needed).
@@ -255,11 +275,14 @@ def cross_readings(g1, g2, d12):
                0.25 = pinned at the green Nyquist)
       det, det_v   sum of Re X and of Im^2 X over DETAIL_BAND (detail power and its noise variance)
       sect_s, sect_v  [len(SECT_BANDS)][N_SECT] sums of Re X and Im^2 X per radial band and orientation sector
+    weight: an optional window (same shape, 0..1, feathered) multiplied into the Tukey window (the subject-mask reading)
     """
     h, w = g1.shape
     win = np.outer(_tukey(h), _tukey(w))
-    F1 = np.fft.fft2(_detrend(g1) * win)
-    F2 = np.fft.fft2(_detrend(g2) * win)
+    if weight is not None:  # a feathered subject mask (s6): the window and the plane fit follow it
+        win = win * weight
+    F1 = np.fft.fft2(_detrend(g1, win if weight is not None else None) * win)
+    F2 = np.fft.fft2(_detrend(g2, win if weight is not None else None) * win)
     fy = np.fft.fftfreq(h)[:, None] * np.ones((1, w))
     fx = np.fft.fftfreq(w)[None, :] * np.ones((h, 1))
     X = F1 * np.conj(F2) * np.exp(2j * np.pi * (fy * d12[0] + fx * d12[1]))
@@ -330,3 +353,46 @@ def jpeg_detail(path, x0, y0, side, crop):
     lap = g[1:-1, :-2] + g[1:-1, 2:] + g[:-2, 1:-1] + g[2:, 1:-1] - 4 * g[1:-1, 1:-1]
     e = np.sort((lap * lap).ravel())
     return float(np.log10(max(e[-max(1, e.size // 50) :].mean(), 1e-9)))
+
+
+# ------------------------------------------------------------------------------------------------------------ overrides
+OVERRIDE_COLS = ('burst_or_frame', 'action', 'note')
+OVERRIDE_ACTIONS = ('exclude', 'subject-roi')
+
+
+def read_overrides(out):
+    """the owner's hand-edited <out>/overrides.csv (HUMAN decisions; created with its header when missing, never rewritten
+    by a script) -> list of dict(burst_or_frame, action, note, line). Blank lines and lines starting with '#' are skipped;
+    an unknown action is kept with action as written (the caller reports it)."""
+    p = os.path.join(out, 'overrides.csv')
+    if not os.path.isfile(p):
+        with open(p, 'w', newline='', encoding='utf-8') as f:
+            csv.writer(f).writerow(OVERRIDE_COLS)
+        return []
+    rows = []
+    with open(p, newline='', encoding='utf-8') as f:
+        for k, r in enumerate(csv.DictReader(f), 2):
+            t = (r.get('burst_or_frame') or '').strip()
+            if not t or t.startswith('#'):
+                continue
+            rows.append(dict(burst_or_frame=t, action=(r.get('action') or '').strip().lower(),
+                             note=(r.get('note') or '').strip(), line=k))  # fmt: skip
+    return rows
+
+
+def resolve_token(tok, frames):
+    """the bursts an override token names -> (set of burst_ids, set of (burst_id, file) or None for a whole burst).
+    tok: a burst id, a sub-burst id (<burst_id>__front / __back / __sroi...), or a frame name ('R52_4335', 'R52_4335.CR3',
+    '<folder>/R52_4335.CR3'). frames: frames.csv as a DataFrame. A frame name that repeats across shoots names every match
+    (the report lists them)."""
+    ids = set(frames.burst_id)
+    base = tok.split('__front')[0].split('__back')[0].split('__sroi')[0].split('__motion')[0]
+    if base in ids:
+        return {base}, None
+    folder, name = (tok.rsplit('/', 1) + [''])[:2] if '/' in tok else ('', tok)
+    if not name.lower().endswith('.cr3'):
+        name += '.CR3'
+    m = frames[frames.file.str.lower() == name.lower()]
+    if folder:
+        m = m[m.burst_id.str.startswith(canon_dir(folder + '/x') + '__') | m.path.str.contains('/' + folder + '/')]
+    return set(m.burst_id), {(b, f) for b, f in zip(m.burst_id, m.file)}

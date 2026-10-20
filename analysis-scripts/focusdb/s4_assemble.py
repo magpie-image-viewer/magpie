@@ -15,6 +15,14 @@ Classes (one per burst or sub-burst):
   rejected-other         too few static frames, no focus move
   not-screened           fewer than 4 frames with one camera AF box (no target: never rated); manifest only
   missing-source         a frame is unreachable and the burst has no cached measurement; manifest only, never a reject
+  owner-excluded         HUMAN: the owner excluded it in <out>/overrides.csv (was clean or clean-subject); label 'human'
+  subject-roi-candidates stage 6 proposal: a rejected burst whose subject moves little (all its frames, roles from the
+                         subject rescreen)
+  clean-subject          stage 6 rescreen inside the subject mask passed (agent, pending the owner's confirmation)
+  subject-roi-rejected-* stage 6 rescreen failed; manifest only
+Overrides (<out>/overrides.csv, columns burst_or_frame, action, note; hand-edited, read at every run, never written by a
+script except its header): exclude moves every clean / clean-subject sub-burst holding the burst or frame to
+owner-excluded; subject-roi adds the burst to the stage-6 candidates. <out>/overrides_applied.csv lists what each line hit.
 
 Tree: <out>/tree/<band>/<class>/<sub_id>/<NN>_<role>[-<side>]_<file>, NN the frame's position in its burst (shot order),
 rebuilt at every run (a burst whose band or class changed moves; symlinks only, no CR3 is copied). Mid frames (between
@@ -43,7 +51,7 @@ STAGE = 's4'
 
 def versions():
     return dict(inv=L.INV_V, noise=L.NOISE_V, band=L.BAND_V, meas=L.MEAS_V, static=L.STATIC_V, profile=L.PROFILE_V,
-                asm=L.ASM_V)  # fmt: skip
+                asm=L.ASM_V, sroi=L.SROI_V)  # fmt: skip
 
 
 def _num(v):
@@ -122,6 +130,74 @@ def main():
             subs.append(dict(base, sub_id=r['sub_id'], cls=r['cls'], reason=r['reason'], split=r['split'],
                              side_rule='fd_mm' if str(r['split']).startswith('fd_mm') else 'none',
                              static=st['static'], order=r['order'], scores=scores, frames=fr))  # fmt: skip
+    # ---- subject-ROI rescreen (stage 6, agent): proposals and rescreened sub-bursts; the AF-box rows above stay as they are
+    band_of = dict(zip(B.burst_id, B.band))
+    sm_p = os.path.join(out, 'subject_moves.csv')
+    if os.path.isfile(sm_p) and os.path.getsize(sm_p) > 1:
+        MV = pd.read_csv(sm_p)
+        SP = (
+            pd.read_csv(os.path.join(out, 'subject_profile.csv'))
+            if os.path.getsize(os.path.join(out, 'subject_profile.csv')) > 1
+            else None
+        )
+        SPF = pd.read_csv(os.path.join(out, 'subject_profile_frames.csv')) if SP is not None else None
+        for r in MV.to_dict('records'):
+            if not (r.get('proposed') in (True, 1, 'True') or r.get('listed') in (True, 1, 'True')):
+                continue
+            bid = r['burst_id']
+            g = F[F.burst_id == bid].sort_values('i')
+            roles = {}
+            if SPF is not None:
+                for x in SPF[(SPF.burst_id == bid) & ~SPF.sub_id.str.endswith('__back')].itertuples():
+                    roles[x.file] = x.role
+            fr = [frame(bid, f, roles.get(f, 'frame')) for f in g.file]
+            mv = {k: _num(r.get(k)) for k in ('det_share', 'iou_med', 'iou_min', 'size_ratio', 'move_raw', 'move_res')}
+            subs.append(dict(burst_id=bid, band=band_of.get(bid) if isinstance(band_of.get(bid), str) else '',
+                             sub_id=bid + '__sroi-candidate', cls='subject-roi-candidates',
+                             reason=('listed by the owner; ' if r.get('listed') in (True, 1, 'True') else '')
+                             + f"proposed: subject moves little (af class {r.get('af_class')})", method=L.SROI_V,
+                             det_v=r.get('det_v'), scores=mv, frames=fr))  # fmt: skip
+        if SP is not None:
+            for r in SP.to_dict('records'):
+                bid = r['burst_id']
+                pf = SPF[SPF.sub_id == r['sub_id']]
+                fr = [frame(bid, x.file, x.role, x.side if isinstance(x.side, str) else '', dA=x.dA, dC=x.dC, cut=x.cut,
+                            fd_mm=x.fd_mm) for x in pf.itertuples()]  # fmt: skip
+                scores = {k: _num(r.get(k)) for k in ('spread_A', 'cut_best', 'stepA', 'monoA_before', 'monoA_after', 'riseA',
+                                                        'pairs_decided', 'pairs_concordant')}  # fmt: skip
+                subs.append(dict(burst_id=bid, band=band_of.get(bid) if isinstance(band_of.get(bid), str) else '',
+                                 sub_id=r['sub_id'], cls=r['sroi_class'], reason=r['reason'], split=r['split'],
+                                 side_rule='fd_mm' if str(r['split']).startswith('fd_mm') else 'none', method=L.SROI_V,
+                                 det_v=r.get('det_v'), af_class=r.get('af_class'), scores=scores, frames=fr))  # fmt: skip
+    # ---- owner overrides (HUMAN decisions, <out>/overrides.csv): they beat the screens at every run
+    applied = []
+    for o in L.read_overrides(out):
+        ids, fset = L.resolve_token(o['burst_or_frame'], F)
+        hit = []
+        if o['action'] == 'exclude':
+            for r in subs:
+                if r['cls'] not in ('clean', 'clean-subject') or r['burst_id'] not in ids:
+                    continue
+                if fset is not None and not any((r['burst_id'], f['file']) in fset for f in r['frames']):
+                    continue
+                r.update(cls='owner-excluded', label='human', reason=f'owner: {o["note"]} (was {r["cls"]}; overrides.csv line '
+                         f'{o["line"]})')  # fmt: skip
+                hit.append(r['sub_id'])
+        elif o['action'] != 'subject-roi':
+            hit = ['unknown action']
+        applied.append(dict(o, bursts=';'.join(sorted(ids)), sub_bursts=';'.join(hit),
+                            status='no burst matches' if not ids else ('applied' if hit or o['action'] == 'subject-roi'
+                                                                      else 'no clean sub-burst holds it')))  # fmt: skip
+    if applied:
+        pd.DataFrame(applied).to_csv(os.path.join(out, 'overrides_applied.csv'), index=False)
+        for x in applied:
+            L.log(
+                out,
+                STAGE,
+                f'override line {x["line"]} {x["burst_or_frame"]} {x["action"]}: {x["status"]} -> {x["sub_bursts"] or "-"}',
+            )
+    for r in subs:
+        r.setdefault('label', 'agent')
     # ---- manifest (append only) and current tables
     ver = versions()
     mp = os.path.join(out, 'manifest.jsonl')
@@ -160,12 +236,16 @@ def main():
     shutil.rmtree(tmp, ignore_errors=True)
     n_links = 0
     for r in subs:
-        if r['cls'] in ('not-screened', 'missing-source') or not r['frames']:
+        if (
+            r['cls'] in ('not-screened', 'missing-source')
+            or r['cls'].startswith('subject-roi-rejected')
+            or not r['frames']
+        ):
             continue
         d = os.path.join(tmp, r['band'] or 'noband', r['cls'], r['sub_id'])
         os.makedirs(d, exist_ok=True)
         for f in r['frames']:
-            if f['role'] == 'mid' and r['cls'] == 'clean':
+            if f['role'] == 'mid' and r['cls'] in ('clean', 'clean-subject'):
                 continue
             if not f['path']:
                 continue

@@ -2115,3 +2115,9 @@ Classes, roles, flags **agent**; owner motion marks and verdicts on low-ISO list
   the end of long bursts (NaN tail).
 - First build: clean 70 sub-bursts (44 bursts, 26 fd splits), motion pool 257, low-contrast 132, pulsing 27, disagree 13, other 8,
   jumpy 4. 13.3 frames/s at 8 workers (decode + registration + readings).
+- Second request (2026-10-22): owner overrides file (`overrides.csv`, **human**: exclude R52_4335, R52_4355, R52_9558 -> 3
+  unsplit clean bursts to owner-excluded) and a subject-ROI rescreen (s6, YOLO11m-seg exact headless, 0.3 s/frame). 49 of 153
+  rejected bursts have a subject that moves little (mask IoU median >= 0.8, min >= 0.6, size ratio <= 1.3, residual move <= 0.25
+  of its size); the G1 x G2 readings inside the feathered mask turn 2 ISO 25600 sweeps with an empty AF box (Green Detail ~0) into
+  smooth profiles (masked z 6.7 -> 146 -> 6) and 4 clean-subject sub-bursts; 47 stay low-contrast (AF held). Smoothness must skip
+  steps between frames both deep on the noise floor (ln(z + 0.1) swings 1-3 units there).

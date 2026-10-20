@@ -131,6 +131,22 @@ def main():
             ['sub_id', 'band', 'stepA', 'riseA', 'monoA_before', 'monoA_after']
         ]
         lines += ['Largest neighbour steps among the clean ones:', '', md_table(w), '']
+    mvp = os.path.join(out, 'subject_moves.csv')
+    if os.path.isfile(mvp) and os.path.getsize(mvp) > 1:
+        MV = pd.read_csv(mvp)
+        lines += ['## 6. Subject-ROI rescreen (stage 6, agent)', '']
+        lines.append(
+            f'{len(MV)} rejected bursts screened for subject movement; proposals per band (subject moves little):'
+        )
+        lines.append('')
+        if 'proposed' in MV:
+            lines += [md_table(pd.crosstab(MV.band, MV.proposed.fillna(False).astype(bool)).reset_index()), '']
+        cs = M[M.cls.isin(['clean-subject', 'owner-excluded'])][['sub_id', 'band', 'cls', 'label', 'reason']]
+        if len(cs):
+            lines += ['Rescreen passes and owner exclusions:', '', md_table(cs), '']
+        ap_ = os.path.join(out, 'overrides_applied.csv')
+        if os.path.isfile(ap_):
+            lines += ['Owner overrides (HUMAN, overrides.csv):', '', md_table(pd.read_csv(ap_)), '']
     if a.owner_set and a.owner_picks:
         lines += owner_section(out, a)
     txt = '\n'.join(lines) + '\n'

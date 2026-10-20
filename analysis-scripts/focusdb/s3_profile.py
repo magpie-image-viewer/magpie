@@ -26,7 +26,8 @@ Rules, in order (the first that fires decides):
   plateau     the same in a stack (fd monotone, fine steps): the best 2 stay sharp, the rest become 'mid' (left out)
   no-focus-move the fd trace moves less than NO_MOVE_PX px over the burst while the image changes -> rejected-other
   jumpy       (owner hint 2026-10-22: defocus is slow) in focus order, a farther frame reads visibly sharper than a
-              nearer one in an arm (A rise >= VIS_A away from the peak), or the largest neighbour step of A is more than
+              nearer one in an arm (A rise >= VIS_A away from the peak; steps between two frames both more than DEEP_A
+              below the peak are not counted), or the largest neighbour step of A is more than
               JUMP_FRAC of the burst's A range with at least JUMP_N frames                  -> rejected-jumpy
   clean       otherwise. Split (owner rule 2026-10-22): when the fd trace is monotone (a stack, hysteresis as
               analysis-scripts/stacks/find_stacks.py), frames whose fd_mm is nearer than the sharp frame's are the front
@@ -56,6 +57,7 @@ STAGE = 's3'
 GD_FLOOR = 0.1
 SAME_A, VIS_A = 0.28, 0.63
 SAME_C, VIS_C = 0.25, 0.5
+DEEP_A, DEEP_C = 2.0, 1.5  # smoothness ignores steps between two frames this far below the peak (noise floor)
 PINNED = 0.245  # cycles per sensor px: cutoff at the green Nyquist (bin 40)
 CONC_MIN = 0.75  # share of the cutoff-decided sharp-soft pairs the cutoff must order as Green Detail does
 MIN_USE = 3
@@ -123,18 +125,24 @@ def fd_monotone(c):
     return ok, rev, rng, med
 
 
-def smooth_of(x, order, peak_pos, same):
+def smooth_of(x, order, peak_pos, same, deep=math.inf):
     """(largest neighbour step / range, monotone share of the arm before the peak, of the arm after it, largest rise away
-    from the peak) of x in the given order. A step away from the peak is monotone when x does not rise by more than same."""
+    from the peak) of x in the given order. A step away from the peak is monotone when x does not rise by more than same.
+    Steps between two frames both more than deep below the peak are not counted: far from focus both readings sit on the
+    noise floor (ln(z + 0.1) of a z near 0 swings by 1-3 units with no blur change), and two very soft frames are both
+    'soft' for the dataset whatever their order."""
     xs = np.asarray(x, float)[order]
     rng = float(xs.max() - xs.min())
     steps = np.abs(np.diff(xs))
     ratio = float(steps.max() / rng) if rng > 0 and len(steps) else math.nan
+    top = xs[peak_pos]
     rise = 0.0
     arms = []
     for ks, back in ((range(peak_pos - 1, -1, -1), 1), (range(peak_pos + 1, len(xs)), -1)):
         good = tot = 0
         for k in ks:
+            if top - xs[k] > deep and top - xs[k + back] > deep:
+                continue
             d = xs[k] - xs[k + back]
             tot += 1
             good += d <= same
@@ -194,8 +202,8 @@ def profile(bid, meas, sfr, fr):
     order = np.arange(len(use))  # stacks: time order = fd order (monotone); else time order
     pos = {int(o): p for p, o in enumerate(order)}
     rho = spearman(xA, xC)
-    sA = smooth_of(xA, order, pos[b], SAME_A)
-    sC = smooth_of(xC, order, pos[int(np.argmax(xC))], SAME_C)
+    sA = smooth_of(xA, order, pos[b], SAME_A, DEEP_A)
+    sC = smooth_of(xC, order, pos[int(np.argmax(xC))], SAME_C, DEEP_C)
     info = dict(
         base,
         best=use[b]['file'],
