@@ -3374,7 +3374,8 @@ class Manager:
     def preview(self, sid):
         """the preview of a burst before its first pair: the registered frames that are not skipped, in shot order (at most
         REVIEW_MAX: a longer burst gives an even sample of its shot order, the first and the last frame included), each with its
-        opaque id and file name and nothing else (no rank, no score, no planned pair), the frames skipped so far in skipped
+        opaque id and file name, and, once the burst's scores are ready, bl and fu (the Burst Octaves and Fusion ranks of the review table; for the page's
+        bar on frames the two rank differently; no score, no planned pair), the frames skipped so far in skipped
         (id, name), n (registered frames not skipped), total (all frames), marked (the burst is marked not ratable), prereg
         and started (a judgement exists: the page shows no preview then). Returns dict or an error dict"""
         b = self.get(sid)
@@ -3384,8 +3385,12 @@ class Manager:
             ks = [k for k in range(b.nf) if b.usable(k)]
             if len(ks) > REVIEW_MAX:
                 ks = [ks[i] for i in np.linspace(0, len(ks) - 1, REVIEW_MAX).round().astype(int).tolist()]
+            tab = b.review_table() if b.score_state == 'ready' and b.scored_gone == frozenset(b.gone) else None
             return dict(
-                frames=[dict(id=b.fid[k], name=b.names[k]) for k in ks],
+                frames=[
+                    dict(id=b.fid[k], name=b.names[k], **(dict(bl=tab['bl'][k], fu=tab['fu'][k]) if tab else {}))
+                    for k in ks
+                ],
                 skipped=[dict(id=b.fid[k], name=b.names[k]) for k in sorted(b.gone)],
                 n=sum(b.usable(k) for k in range(b.nf)),
                 total=b.nf,

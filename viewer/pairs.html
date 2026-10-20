@@ -29,6 +29,7 @@
       --ctl2: #2e2e2e;
       --strong: #fff;
       --warn: #ff6a4a;
+      --rdiff: #b388ff;
       --on-warn: #111;
     }
 
@@ -45,6 +46,7 @@
       --wedge: #1f1f22;
       --ctl2: #0e0e0f;
       --warn: #ff7a5c;
+      --rdiff: #c8a2ff;
       --on-warn: #111;
     }
 
@@ -64,6 +66,7 @@
       --ctl2: #eef0f3;
       --strong: #111418;
       --warn: #c0391f;
+      --rdiff: #7b3fc9;
       --on-warn: #fff;
     }
 
@@ -82,6 +85,7 @@
       --wedge: #0d3a58;
       --ctl2: #1f4662;
       --warn: #ff8a6a;
+      --rdiff: #d0a8ff;
       --on-warn: #111;
     }
 
@@ -514,6 +518,20 @@
       border-color: var(--warn);
     }
 
+    .rc {
+      position: relative;
+    }
+
+    .rc.rd2::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 6px;
+      background: var(--rdiff);
+    }
+
     .rc.tie {
       box-shadow: inset 0 -8px 0 #e8a33d;
     }
@@ -858,6 +876,7 @@
           <kbd>A</kbd></button>
       </div>
       <div id="revg"></div>
+      <div id="rdleg" class="dim" hidden>coloured bar = Burst Octaves and Fusion rank this frame differently</div>
       <div id="revtray" hidden>
         <div id="revtt"
           title="Frames you skipped because their crop shows other content than the rest of the burst, so they cannot be ranked with it. They are out of your fit, Gap Pairs, the review order and the Results counts until you unskip them (K on the card)">
@@ -1462,6 +1481,10 @@
       if (a >= RWARN || b >= RWARN) t += ` ⚠ ${a >= RWARN && b >= RWARN ? 'Both differ' : a >= RWARN ? 'Burst Octaves differs' : 'The Fusion Score differs'} from you by ${Math.max(a, b)} places or more.`;
       return t;
     }
+    // a frame the two models rank differently (any difference in the rank number): a coloured bar under its card and a tip
+    const rdDiff = f => f.bl != null && f.fu != null && f.bl !== f.fu;
+    const rdCls = f => rdDiff(f) ? ' rd2' : '';
+    const rdTip = f => rdDiff(f) ? ` (Burst Octaves rank ${f.bl}, Fusion rank ${f.fu})` : '';
     function revCard(f, i, k) {
       const [a, b] = revGap(f);
       const warn = (x, who) => x >= RWARN ? ` <span class="w" role="img" aria-label="${who} rank differs from yours by ${x} places" title="${who} rank differs from yours by ${x} places">⚠</span>` : '';
@@ -1474,7 +1497,7 @@
           `<div class="rb"><button class="rd" aria-pressed="false" title="Mark this frame as out of place in the order: after Enter up to two pairs next to it are asked (D)">disagree <kbd>D</kbd></button>` +
           `<button class="rk" title="Skip this frame: its crop shows other content than the rest of the burst, so you cannot rank it with them (K)">skip <kbd>K</kbd></button></div></div>`;
       }
-      return `<div class="rc${f.compared ? ' cmp' : ''}" data-i="${i}" title="${esc(f.name)}${f.compared ? ' (compared in a pair)' : ''}">` +
+      return `<div class="rc${f.compared ? ' cmp' : ''}${rdCls(f)}" data-i="${i}" title="${esc(f.name)}${f.compared ? ' (compared in a pair)' : ''}${rdTip(f)}">` +
         `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
         `<div class="rt"><div class="ry" title="${f.you == null ? 'Your picks have not placed this frame' : 'Your rank in the fit of your picks, sharpest = 1st'}">You: ${f.you == null ? 'not placed' : ord(f.you)}</div>` +
         `<div title="${f.bl == null ? 'No Burst Octaves rank: ' + ns : 'Burst Octaves rank, sharpest = 1st'}">Burst Octaves ${f.bl == null ? '—' : ord(f.bl)}${warn(a, 'Burst Octaves')}</div>` +
@@ -1555,7 +1578,7 @@
       const R = rv();
       if (!R) return;
       const n = R.fr.length, gap = 6, g = $('revg');
-      const W = document.documentElement.clientWidth - 24, TX = R.pv || R.vd ? RTXT_PV : RTXT;
+      const W = document.documentElement.clientWidth - 24, TX = (R.pv || R.vd ? RTXT_PV : RTXT) + 6;  // +6: the room of the rank-difference bar under every card
       const H = window.innerHeight - g.getBoundingClientRect().top - $('revx').offsetHeight - $('revf').offsetHeight - ($('revtray').hidden ? 0 : $('revtray').offsetHeight + 6) - 18;
       let best = null;
       const narrow = document.documentElement.clientWidth <= 700;  // see the media query: the rows are not capped
@@ -1577,6 +1600,7 @@
     function revSync() {
       const R = rv();
       if (!R) return;
+      $('rdleg').hidden = !R.fr.some(rdDiff);
       if (R.vd) { vdSync(); return; }
       vdBtns(false);
       $('revg').querySelectorAll('.rc').forEach(c => {
@@ -1590,7 +1614,7 @@
       x.classList.toggle('dim', R.sel < 0);
       x.textContent = R.sel >= 0 ? revSay(R.sel) : R.skSel >= 0 ? `${R.sk[R.skSel].name} is skipped: its crop shows other content than the rest of the burst, so it is out of your fit, the gap pairs and the counts. K (or unskip) brings it back.` : R.note || 'Point at a crop, or move with the arrow keys: this line says how you and the algorithms ranked it.';
       if (R.pv) {  // the preview: blind, nothing to mark; Enter starts the rating
-        if (R.sel < 0 && R.skSel < 0) x.textContent = R.note || ('Blind preview: the crops of the burst in shot order, no rank and no score. Point at a crop: K skips a frame that shows other content, X skips the whole burst, Enter starts rating.');
+        if (R.sel < 0 && R.skSel < 0) x.textContent = R.note || ('Blind preview: the crops of the burst in shot order, no rank number and no score (a coloured bar only marks a frame the two models rank differently). Point at a crop: K skips a frame that shows other content, X skips the whole burst, Enter starts rating.');
         else if (R.skSel >= 0) x.textContent = `${R.sk[R.skSel].name} is skipped: its crop shows other content than the rest of the burst, so no pair asks about it. K (or unskip) brings it back.`;
         $('revkeys').textContent = 'click a crop = zoom \u00b7 K = skip the frame \u00b7 arrows = move \u00b7 B / F = verdict \u00b7 Enter = start rating \u00b7 X = skip burst';
         $('revok').innerHTML = 'Start rating <kbd>Enter</kbd>';
@@ -1718,7 +1742,7 @@
     // the crop, no rank, no score, nothing of the planned pairs). K skips a frame (the review's route, note preview), X skips the
     // whole burst, Enter or Space starts rating, Esc changes nothing. It writes no row by itself.
     function pvCard(f, i, k) {
-      return `<div class="rc" data-i="${i}" title="${esc(f.name)}">` +
+      return `<div class="rc${rdCls(f)}" data-i="${i}" title="${esc(f.name)}${rdTip(f)}">` +
         `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
         `<div class="rb"><button class="rk" title="Skip this frame: its crop shows other content than the rest of the burst, so it is left out of the pairs and the counts (K)">skip <kbd>K</kbd></button></div></div>`;
     }
@@ -1740,7 +1764,7 @@
       else { $('revok').hidden = false; $('revno').hidden = false; $('revbl').classList.remove('on'); $('revfu').classList.remove('on'); }
     }
     function vdCard(f, i, k) {
-      return `<div class="rc" data-i="${i}" title="${esc(f.name)}">` +
+      return `<div class="rc${rdCls(f)}" data-i="${i}" title="${esc(f.name)}${rdTip(f)}">` +
         `<div class="rp" title="Click: zoom the crop (Space)"><img src="/api/pair/thumb?k=${k}&f=${encodeURIComponent(f.id)}&w=${CSIDE}" alt="${esc(f.name)}"><b>${esc(f.name)}</b></div>` +
         `<div class="rb"><button class="vm vl" title="Move this frame one place sharper (Shift+Left)">&#9664;</button><span class="vn"></span>` +
         `<button class="vm vr" title="Move this frame one place softer (Shift+Right)">&#9654;</button></div></div>`;
