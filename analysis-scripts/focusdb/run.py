@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """focusdb: run every stage in order (eagle 2026-10-22, research code). One command for a first build or a re-run:
 
-Order: s1 inventory, s2 static, s3 profile, s6 subject-ROI rescreen, s7 reread (owner read points), s4 assemble (reads overrides.csv), s5 report.
+Order: s1 inventory, s2 static, s3 profile, s6 subject-ROI rescreen, s7 reread (owner read points), s4 assemble (reads overrides.csv), s5 report,
+and with --pairset s8 (the Pair Rating set of the clean pool, extends the latest earlier focusdb set).
   python analysis-scripts/focusdb/run.py [--out DIR] [--roots /path/to/ssd1,/path/to/ssd2] [--jobs 8]
                                          [--owner-set SET.json --owner-picks PICKS_COPY.csv --owner-bursts 34,55,56]
+                                         [--pairset [--pairset-picks PICKS_COPY.csv]]
 
 Every stage caches per file or per burst and redoes only what its version constant or the files changed; an unreachable
 root is skipped with a log line and its cached frames keep their results. Roots: MAGPIE_RAWS plus --roots (read only).
@@ -29,6 +31,10 @@ def main():
     ap.add_argument('--owner-set', default='')
     ap.add_argument('--owner-picks', default='')
     ap.add_argument('--owner-bursts', default='')
+    ap.add_argument('--pairset', action='store_true', help='last stage: s8 Pair Rating set of the clean pool')
+    ap.add_argument(
+        '--pairset-picks', default='', help='scratch copy of the owner picks.csv (s8 reports the rated items)'
+    )
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     py = sys.executable
@@ -42,6 +48,8 @@ def main():
         ['s5_report.py', '--out', a.out, '--owner-set', a.owner_set, '--owner-picks', a.owner_picks,
          '--owner-bursts', a.owner_bursts],
     ]  # fmt: skip
+    if a.pairset:
+        steps.append(['s8_pairset.py', '--out', a.out] + (['--picks', a.pairset_picks] if a.pairset_picks else []))
     t0 = time.time()
     for s in steps:
         t = time.time()
