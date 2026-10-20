@@ -37,7 +37,7 @@ PROFILE_V = 'p7'  # stage 3 focus-profile rule (thresholds on the cached measure
 ASM_V = 'a3'  # stage 4 manifest and folder layout (a2: owner overrides, subject-ROI classes; a3: owner read methods, include)
 REREAD_V = 'rr1'  # stage 7 owner read points (roi-shift, roi-point-auto)
 SROI_V = 'sr1'  # stage 6 subject-ROI rescreen (mask movement and the profile inside the subject mask)
-PAIRSET_V = 'ps1'  # stage 8 Pair Rating set (pair choice, crop pins, labels side file)
+PAIRSET_V = 'ps2'  # stage 8 Pair Rating set (pair choice, crop pins, labels; ps2: dense top group, anchored soft chain)
 
 NOT_OWNER = ('review/r52-samples/downloads',)  # third-party sample files: not the owner's shooting
 SKIP_DIRS = ('$RECYCLE.BIN', 'System Volume Information', 'CANONMSC', 'MISC', 'XFVC', 'CRM')
