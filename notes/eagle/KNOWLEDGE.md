@@ -2087,3 +2087,45 @@ Picks **human** (owner, lowiso-raw-2026-10-20 t1 + t2, Rank mode, read once); ar
   (0.50). Strict pairs: GD - J -4.0 [-7.2, -1.1], BO - J -13.5 [-17.8, -9.4]; in J's smallest-gap tertile GD -7.4, BO -13.7. "J
   unless smallest J gap, then GD / BO": -2.2 / -4.0. Only 17 of 300 ties are ordered by the other answers (n too small). GD / BO
   as tie-breakers: not supported. Ties are pair information (sub-visibility difference), not model noise.
+
+## 5bd. focusdb: static-subject focus bursts per noise band (eagle 2026-10-22; `notes/eagle/2026-10-22-focusdb.md`, `analysis-scripts/focusdb/`, proto `2026-10-22-fd-smear-synth.py`)
+
+Classes, roles, flags **agent**; owner motion marks and verdicts on low-ISO list items 34 / 55 / 56 **human** (scratch copy of
+`pairs-lowiso-state/picks.csv`; the motion-screen variant was chosen while looking at them: not held out). Local roots only
+(SSDs away): 7538 unique frames, 773 bursts, 406 screenable (>= 4 one-box frames), all R5 Mark II.
+- Shipped Burst Registration alone (+-120 px search, NCC gate) registers < 75 % of frames in 217 of 406 bursts: hand-held framing
+  moves more, and strong defocus drops the template NCC under the gate (park b290: soft frames NCC 0.60 at < 30 px shift). A
+  camera-JPEG phase correlation at 1/4 scale over 2048 px as second centre and fallback placement fixes it (MEAS_V m3).
+- sn_ref bands (rule b1, PROVISIONAL): fixed cut 1.70, median split below, 3 equal-count above: 1.1 / 1.7 / 2.9 / 4.9 (125 / 114 /
+  53 / 61 / 53 bursts; ISO 100-640 / 400-1250 / 1250-3200 / 4000-10000 / 10000-25600). line_ok passes on 394 of 406 middle frames,
+  even at ISO 100; body slope R5 Mark II a / ISO 0.00264.
+- Burst-relative sector smear (G1 x G2 power per 8 sectors, log ratio fit c_band + p cos 2t + q sin 2t): synthetic 0 of 360
+  defocus frames flagged; L 12 px found at ISO 400 / 3200 (4/4, 3/4), not at 12800 (1/4); L 8 px never. Real tripod sweeps
+  (agent-static): burst-median reference floor 0.38 log2 (25 % flagged at 0.4); nearest-3-in-Green-Detail reference, bands
+  0.05-0.14 cyc/px: frame AUC vs owner marks 0.69 (sweeps) / 0.72 (unmarked set frames). Shipped s2 (amp >= 1.0, z >= 6, block
+  NCC < 0.80): 11 of 19 measured owner-marked frames flagged, 26 % of 718 unmarked set frames (mostly flying / turning birds).
+  The relative form beats the single-frame one (5ap) but stays weak.
+- Owner verdicts reproduced: 34 motion-pool (9/9), 56 motion-pool (flying bird, 10/12), 55 mixed with its static rest
+  rejected-low-contrast (cutoff median drop 0.07 log2).
+- Profile rules: Green Detail scale from W_TERM (dA <= 0.28 as sharp, >= 0.63 visibly soft); cutoff 0.25 / 0.5 log2. Spearman
+  over all frames is a bad agreement test (soft-frame order is noise, pinned cutoffs tie): 104 of 235 profiled bursts rejected on it at 0.5;
+  sharp-vs-soft pair concordance (>= 75 % of cutoff-decided pairs) leaves 13 disagreements.
+- fd_mm traces of in-camera brackets jitter back by up to ~1 step (5.3 px vs median 7): a strict monotone test fails them; near-
+  monotone = |Spearman| >= 0.9 and no fall-back beyond one median step (direction not flipped). The tag stops a few frames before
+  the end of long bursts (NaN tail).
+- First build: clean 70 sub-bursts (44 bursts, 26 fd splits), motion pool 257, low-contrast 132, pulsing 27, disagree 13, other 8,
+  jumpy 4. 13.3 frames/s at 8 workers (decode + registration + readings).
+- Second request (2026-10-22): owner overrides file (`overrides.csv`, **human**: exclude R52_4335, R52_4355, R52_9558 -> 3
+  unsplit clean bursts to owner-excluded) and a subject-ROI rescreen (s6, YOLO11m-seg exact headless, 0.3 s/frame). 49 of 153
+  rejected bursts have a subject that moves little (mask IoU median >= 0.8, min >= 0.6, size ratio <= 1.3, residual move <= 0.25
+  of its size); the G1 x G2 readings inside the feathered mask turn 2 ISO 25600 sweeps with an empty AF box (Green Detail ~0) into
+  smooth profiles (masked z 6.7 -> 146 -> 6) and 4 clean-subject sub-bursts; 47 stay low-contrast (AF held). Smoothness must skip
+  steps between frames both deep on the noise floor (ln(z + 0.1) swings 1-3 units there).
+- Owner review (2026-10-22, **human** verdicts in `overrides.csv`): the fd tag sits ~2 steps off on the first frames of card
+  sweeps (531 -> 543 -> 533 px): leaving the first 2 frames out of the near-monotone test turns 6 sweeps into stacks (p7). The
+  AF-box read of stack 101EOSR5 R52_3946 peaked on another object (fd 8346-8383 mm) while the subject peaks at 8064-8098 mm:
+  the owner's "back half has no sharp frame" was the read point, not the splitter (43 pairs, all anchored). A 240 px square
+  chosen by the largest through-burst range of the G1 x G2 detail z recovers 8 of 10 owner-named stacks at ISO 25600
+  (stack0929, mostly at the AF box centre: the 480 px crop diluted it); 2 have no square above z 10 in 1440 px. Forced
+  inclusions failing the unchanged rules: 4 of 9 (jumpy 2, low-contrast 2; one is a pinned cutoff, one a subject with no
+  visible change).
