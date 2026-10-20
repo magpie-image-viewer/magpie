@@ -6,7 +6,8 @@ Order: s1 inventory, s2 static, s3 profile, s6 subject-ROI rescreen, s7 reread (
 and with --pairset s8 (the Pair Rating set of the clean pool, extends the latest earlier focusdb set).
   python analysis-scripts/focusdb/run.py [--out DIR] [--roots /path/to/ssd1,/path/to/ssd2] [--jobs 8]
                                          [--owner-set SET.json --owner-picks PICKS_COPY.csv --owner-bursts 34,55,56]
-                                         [--pairset [--pairset-picks PICKS_COPY.csv]]
+                                         [--pairset [--pairset-picks PICKS_COPY.csv] [--pairset-verdicts VERDICTS_COPY.csv]
+                                          [--pairset-name STEM] [--pairset-base SET.json]]
 
 Every stage caches per file or per burst and redoes only what its version constant or the files changed; an unreachable
 root is skipped with a log line and its cached frames keep their results. Roots: MAGPIE_RAWS plus --roots (read only).
@@ -35,6 +36,11 @@ def main():
     ap.add_argument(
         '--pairset-picks', default='', help='scratch copy of the owner picks.csv (s8 reports the rated items)'
     )
+    ap.add_argument('--pairset-verdicts', default='', help='scratch copy of the owner verdicts.csv (s8 --verdicts)')
+    ap.add_argument('--pairset-name', default='', help='file stem of the set (s8 --name; default focusdb-<date>)')
+    ap.add_argument(
+        '--pairset-base', default='', help='earlier set to extend (s8 --base; default the newest focusdb set)'
+    )
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     py = sys.executable
@@ -49,7 +55,15 @@ def main():
          '--owner-bursts', a.owner_bursts],
     ]  # fmt: skip
     if a.pairset:
-        steps.append(['s8_pairset.py', '--out', a.out] + (['--picks', a.pairset_picks] if a.pairset_picks else []))
+        s8 = ['s8_pairset.py', '--out', a.out]
+        for flag, v in (
+            ('--picks', a.pairset_picks),
+            ('--verdicts', a.pairset_verdicts),
+            ('--name', a.pairset_name),
+            ('--base', a.pairset_base),
+        ):
+            s8 += [flag, v] if v else []
+        steps.append(s8)
     t0 = time.time()
     for s in steps:
         t = time.time()
