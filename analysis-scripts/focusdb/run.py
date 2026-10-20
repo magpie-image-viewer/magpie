@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """focusdb: run every stage in order (eagle 2026-10-22, research code). One command for a first build or a re-run:
 
-Order: s1 inventory, s2 static, s3 profile, s6 subject-ROI rescreen, s4 assemble (reads overrides.csv), s5 report.
+Order: s1 inventory, s2 static, s3 profile, s6 subject-ROI rescreen, s7 reread (owner read points), s4 assemble (reads overrides.csv), s5 report.
   python analysis-scripts/focusdb/run.py [--out DIR] [--roots /path/to/ssd1,/path/to/ssd2] [--jobs 8]
                                          [--owner-set SET.json --owner-picks PICKS_COPY.csv --owner-bursts 34,55,56]
 
@@ -37,6 +37,7 @@ def main():
         ['s2_static.py', '--out', a.out, '--jobs', str(a.jobs)],
         ['s3_profile.py', '--out', a.out],
         ['s6_subject.py', '--out', a.out, '--jobs', str(max(1, a.jobs // 2))],
+        ['s7_reread.py', '--out', a.out, '--jobs', str(max(1, a.jobs // 2))],
         ['s4_assemble.py', '--out', a.out],
         ['s5_report.py', '--out', a.out, '--owner-set', a.owner_set, '--owner-picks', a.owner_picks,
          '--owner-bursts', a.owner_bursts],

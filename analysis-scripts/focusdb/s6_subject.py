@@ -223,12 +223,8 @@ def main():
     B = pd.read_csv(os.path.join(out, 'bursts.csv'), low_memory=False)
     PR = pd.read_csv(os.path.join(out, 'profile.csv'))
     SF = pd.read_csv(os.path.join(out, 'static_frames.csv'))
-    ov = L.read_overrides(out)
-    listed = set()
-    for o in ov:
-        if o['action'] == 'subject-roi':
-            ids, _fr = L.resolve_token(o['burst_or_frame'], F)
-            listed |= ids
+    plan = L.owner_plan(out, F)
+    listed = {b for b, p in plan.items() if 'subject-roi' in p}
     cand = set(PR[PR.cls.isin(PROPOSE_FROM)].burst_id) | listed
     d = os.path.join(out, 'cache', 'subject')
     os.makedirs(d, exist_ok=True)
@@ -297,11 +293,12 @@ def main():
         mm['frames'] = [x if x['ok'] else dict(file=x['file'], ok=0) for x in mm['frames']]
         sfr = {x['file']: x for x in SF[SF.burst_id == bid].to_dict('records')}
         frr = {x['file']: x for x in F[F.burst_id == bid].to_dict('records')}
-        rows, frows = P3.profile(bid + '__sroi', mm, sfr, frr)
+        pl = plan.get(bid, {}) if bid in listed else {}
+        rows, frows = P3.profile(bid + '__sroi', mm, sfr, frr, force='include' in pl, force_split='force-split' in pl)
         for x in rows:
             x.update(burst_id=bid, band=band.get(bid), version=L.SROI_V, det_v=r.get('det_v'), listed=bid in listed,
                      proposed=r.get('proposed'), af_class=af_cls.get(bid, ''),
-                     sroi_class='clean-subject' if x['cls'] == 'clean' else 'subject-roi-' + x['cls'])  # fmt: skip
+                     sroi_class={'clean': 'clean-subject', 'owner-included': 'owner-included'}.get(x['cls'], 'subject-roi-' + x['cls']))  # fmt: skip
         for x in frows:
             x['burst_id'] = bid
         prows += rows

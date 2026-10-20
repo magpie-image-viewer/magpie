@@ -33,8 +33,9 @@ NOISE_V = 'n1'  # stage 1 noise reading of a burst (framenoise.measure_file on o
 BAND_V = 'b1'  # band rule (cuts are recomputed from the noise distribution at every run; the rule is versioned)
 MEAS_V = 'm3'  # stage 2 per-burst measurement (registration and every per-frame reading)
 STATIC_V = 's2'  # stage 2 verdict rule (thresholds on the cached measurement: a change redoes no decode)
-PROFILE_V = 'p6'  # stage 3 focus-profile rule (thresholds on the cached measurement)
-ASM_V = 'a2'  # stage 4 manifest and folder layout (a2: owner overrides, subject-ROI classes)
+PROFILE_V = 'p7'  # stage 3 focus-profile rule (thresholds on the cached measurement)
+ASM_V = 'a3'  # stage 4 manifest and folder layout (a2: owner overrides, subject-ROI classes; a3: owner read methods, include)
+REREAD_V = 'rr1'  # stage 7 owner read points (roi-shift, roi-point-auto)
 SROI_V = 'sr1'  # stage 6 subject-ROI rescreen (mask movement and the profile inside the subject mask)
 
 NOT_OWNER = ('review/r52-samples/downloads',)  # third-party sample files: not the owner's shooting
@@ -356,14 +357,27 @@ def jpeg_detail(path, x0, y0, side, crop):
 
 
 # ------------------------------------------------------------------------------------------------------------ overrides
-OVERRIDE_COLS = ('burst_or_frame', 'action', 'note')
-OVERRIDE_ACTIONS = ('exclude', 'subject-roi')
+OVERRIDE_COLS = ('burst_or_frame', 'action', 'note', 'params')
+OVERRIDE_ACTIONS = {
+    'exclude': 'move every clean / clean-subject sub-burst holding the burst or frame to owner-excluded',
+    'include': 'force the burst into the clean pool: every profile rule still runs; a failing one is recorded and the burst '
+    'becomes owner-included, flagged "owner-forced, profile fails"',
+    'force-split': 'split front / back by fd_mm even when the fd trace is not near-monotone',
+    'subject-roi': 'read the sharpness inside the subject mask (stage 6) instead of the camera AF box',
+    'roi-shift': 'read the sharpness on the AF crop moved by params dy=..;dx=.. (fractions of the AF box height / width, '
+    'positive down / right; several values, e.g. dy=0.5,1.0, are all tried and reported)',
+    'roi-point-auto': 'read the sharpness at the point of the AF neighbourhood (inside the subject when stage 6 found one) whose '
+    'local reading changes most through the burst (stage 7)',
+    'confirm': 'the owner confirms the current class (label human, class kept)',
+    'hold': 'no action yet (recorded only)',
+}
+READ_ORDER = ('roi-point-auto', 'roi-shift', 'subject-roi')  # which read method wins when a burst has several
 
 
 def read_overrides(out):
     """the owner's hand-edited <out>/overrides.csv (HUMAN decisions; created with its header when missing, never rewritten
-    by a script) -> list of dict(burst_or_frame, action, note, line). Blank lines and lines starting with '#' are skipped;
-    an unknown action is kept with action as written (the caller reports it)."""
+    by a script) -> list of dict(burst_or_frame, action, note, params, line). Blank lines and lines whose first field starts
+    with '#' are skipped; the params column is optional. An unknown action is kept as written (stage 4 reports it)."""
     p = os.path.join(out, 'overrides.csv')
     if not os.path.isfile(p):
         with open(p, 'w', newline='', encoding='utf-8') as f:
@@ -376,8 +390,32 @@ def read_overrides(out):
             if not t or t.startswith('#'):
                 continue
             rows.append(dict(burst_or_frame=t, action=(r.get('action') or '').strip().lower(),
-                             note=(r.get('note') or '').strip(), line=k))  # fmt: skip
+                             note=(r.get('note') or '').strip(), params=(r.get('params') or '').strip(), line=k))  # fmt: skip
     return rows
+
+
+def parse_params(s):
+    """'dy=0.5,1.0;dx=0' -> {'dy': [0.5, 1.0], 'dx': [0.0]}"""
+    out = {}
+    for part in (s or '').replace(' ', '').split(';'):
+        if '=' in part:
+            k, v = part.split('=', 1)
+            try:
+                out[k.lower()] = [float(x) for x in v.split(',') if x]
+            except ValueError:
+                pass
+    return out
+
+
+def owner_plan(out, frames):
+    """the owner's overrides per burst -> {burst_id: {action: [row, ...]}} (frame tokens resolved to their bursts; a frame of
+    one sub-burst only is kept in row['frames'] for exclude)"""
+    plan = {}
+    for o in read_overrides(out):
+        ids, fset = resolve_token(o['burst_or_frame'], frames)
+        for b in ids:
+            plan.setdefault(b, {}).setdefault(o['action'], []).append(dict(o, frames=fset))
+    return plan
 
 
 def resolve_token(tok, frames):

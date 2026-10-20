@@ -2121,3 +2121,11 @@ Classes, roles, flags **agent**; owner motion marks and verdicts on low-ISO list
   of its size); the G1 x G2 readings inside the feathered mask turn 2 ISO 25600 sweeps with an empty AF box (Green Detail ~0) into
   smooth profiles (masked z 6.7 -> 146 -> 6) and 4 clean-subject sub-bursts; 47 stay low-contrast (AF held). Smoothness must skip
   steps between frames both deep on the noise floor (ln(z + 0.1) swings 1-3 units there).
+- Owner review (2026-10-22, **human** verdicts in `overrides.csv`): the fd tag sits ~2 steps off on the first frames of card
+  sweeps (531 -> 543 -> 533 px): leaving the first 2 frames out of the near-monotone test turns 6 sweeps into stacks (p7). The
+  AF-box read of stack 101EOSR5 R52_3946 peaked on another object (fd 8346-8383 mm) while the subject peaks at 8064-8098 mm:
+  the owner's "back half has no sharp frame" was the read point, not the splitter (43 pairs, all anchored). A 240 px square
+  chosen by the largest through-burst range of the G1 x G2 detail z recovers 8 of 10 owner-named stacks at ISO 25600
+  (stack0929, mostly at the AF box centre: the 480 px crop diluted it); 2 have no square above z 10 in 1440 px. Forced
+  inclusions failing the unchanged rules: 4 of 9 (jumpy 2, low-contrast 2; one is a pinned cutoff, one a subject with no
+  visible change).

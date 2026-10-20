@@ -67,6 +67,7 @@ NO_MOVE_PX = 1.0
 JUMP_FRAC, JUMP_N = 0.8, 6
 TOL_PX, TOL_REL = 0.6, 0.35  # fd monotone-run hysteresis (find_stacks.py)
 MONO_RHO, JITTER_STEPS = 0.9, 1.0  # near-monotone fd trace (a stack)
+SETTLE = 2  # first frames of a burst left out of the fall-back test (PROFILE_V p7)
 
 
 def spearman(a, b):
@@ -119,8 +120,11 @@ def fd_monotone(c):
     rng = float(c.max() - c.min())
     rho = spearman(np.arange(len(c)), c)
     # largest fall-back against the trace's overall direction (no flipping: one jitter must not turn the direction)
+    # the first SETTLE frames are left out of the fall-back test: at the start of a burst the tag can sit about two steps off
+    # while the lens starts to move (card sweeps 101EOSR5 R52_1293 / 1353 / 1517: 531 -> 543 -> 533 px, then monotone)
     dd = 1.0 if c[-1] >= c[0] else -1.0
-    worst = float(np.max(np.maximum.accumulate(dd * c) - dd * c))
+    ct = c[SETTLE:] if len(c) > SETTLE + 3 else c
+    worst = float(np.max(np.maximum.accumulate(dd * ct) - dd * ct))
     ok = bool(math.isfinite(rho) and abs(rho) >= MONO_RHO and rng >= 3.0 and worst <= max(TOL_PX, JITTER_STEPS * med))
     return ok, rev, rng, med
 
@@ -151,9 +155,13 @@ def smooth_of(x, order, peak_pos, same, deep=math.inf):
     return ratio, arms[0], arms[1], rise
 
 
-def profile(bid, meas, sfr, fr):
+def profile(bid, meas, sfr, fr, force=False, force_split=False):
     """-> (list of sub-burst dicts, list of frame dicts). meas: cache dict; sfr: static_frames rows of the burst (by file);
-    fr: frames.csv rows of the burst (by file)"""
+    fr: frames.csv rows of the burst (by file).
+    force (owner action include): every rule is still evaluated, but a failing rule is recorded instead of rejecting; the
+    burst ends as class 'owner-included' with reason 'owner-forced, profile fails: ...' (or 'clean' when nothing fails),
+    roles by A, a plateau trimmed to 2. force_split (owner action force-split): the fd_mm front / back split is made even
+    when the fd trace is not near-monotone."""
     frames = meas.get('frames') or []
     use = []
     for k, f in enumerate(frames):
@@ -248,6 +256,15 @@ def profile(bid, meas, sfr, fr):
         return rows, frows
 
     sides = ['unknown'] * len(use)
+    fails = []
+    info.update(forced=bool(force), force_split=bool(force_split))
+
+    def rej(cls, msg):
+        if force:
+            fails.append(f'{cls}: {msg}')
+            return None
+        return out(cls, msg)
+
     # --- disagreement between A and C
     cbest = int(np.argmax(xC))
     why = []
@@ -269,15 +286,18 @@ def profile(bid, meas, sfr, fr):
         why.append(f'cutoff orders {len(dec) - conc} of {len(dec)} sharp-soft pairs against Green Detail')
     if (softA & (xC > xC[b] + SAME_C)).any():
         why.append('C reads an A-soft frame sharper than the best')
-    if why:
-        return out('rejected-disagree', '; '.join(why))
+    if why and (r := rej('rejected-disagree', '; '.join(why))):
+        return r
     # --- pulsing: separated sharp peaks
     sp = sorted(pos[i] for i in range(len(use)) if sharpA[i])
     inv = {p: i for i, p in pos.items()}
     for p0, p1 in zip(sp, sp[1:]):
         if any(softA[inv[p]] for p in range(p0 + 1, p1)):
-            return out('rejected-pulsing', f'sharp frames {use[inv[p0]]["file"]} and {use[inv[p1]]["file"]} with a soft '
-                       f'frame between them ({info["order"]} order; fd reversals {rev})')  # fmt: skip
+            msg = (f'sharp frames {use[inv[p0]]["file"]} and {use[inv[p1]]["file"]} with a soft frame between them '
+                   f'({info["order"]} order; fd reversals {rev})')  # fmt: skip
+            if r := rej('rejected-pulsing', msg):
+                return r
+            break
     # --- contrast (a visible focus change: at least MIN_SOFT visibly soft frames, confirmed by the cutoff as a group)
     reason = []
     soft = [i for i in range(len(use)) if roles[i] == 'soft']
@@ -285,12 +305,14 @@ def profile(bid, meas, sfr, fr):
         msg = f'{len(soft)} soft frames (A drop >= {VIS_A})'
         if soft:
             msg += f', cutoff median drop {float(np.median(dC[soft])):.2f} log2'
-        return out('rejected-low-contrast', msg)
+        if r := rej('rejected-low-contrast', msg):
+            return r
     # --- many sharp frames: AF held (not a stack) is rejected; a fine-stepped stack keeps its 2 best as sharp
     if sharpA.sum() > 2 and not mono:
-        return out(
+        if r := rej(
             'rejected-other', f'many-sharp: {int(sharpA.sum())} frames as sharp as the best (AF held; not a stack)'
-        )
+        ):
+            return r
     if sharpA.sum() > 2:
         keep = set(np.argsort(-xA)[:2].tolist())
         for i in range(len(use)):
@@ -298,14 +320,26 @@ def profile(bid, meas, sfr, fr):
                 roles[i] = 'mid'
         reason.append(f'plateau of {int(sharpA.sum())} sharp frames trimmed to 2')
     if fd_all and math.isfinite(c_rng) and c_rng < NO_MOVE_PX:
-        return out('rejected-other', f'no-focus-move: fd trace range {c_rng:.2f} px while the image changes')
+        if r := rej('rejected-other', f'no-focus-move: fd trace range {c_rng:.2f} px while the image changes'):
+            return r
     # --- jumpy (defocus is slow)
-    if sA[3] >= VIS_A:
-        return out('rejected-jumpy', f'an arm rises by {sA[3]:.2f} (A) away from the peak ({info["order"]} order)')
+    if sA[3] >= VIS_A and (
+        r := rej('rejected-jumpy', f'an arm rises by {sA[3]:.2f} (A) away from the peak ({info["order"]} order)')
+    ):
+        return r
     if len(use) >= JUMP_N and math.isfinite(sA[0]) and sA[0] > JUMP_FRAC:
-        return out('rejected-jumpy', f'largest neighbour step {sA[0]:.2f} of the A range ({info["order"]} order)')
+        if r := rej('rejected-jumpy', f'largest neighbour step {sA[0]:.2f} of the A range ({info["order"]} order)'):
+            return r
+    soft = [i for i in range(len(use)) if roles[i] == 'soft']
+    cls = 'clean' if not fails else 'owner-included'
+    if fails:
+        reason = ['owner-forced, profile fails: ' + ' | '.join(fails)] + reason
+    elif force:
+        reason = ['owner-included, profile passes'] + reason
     # --- clean: sides and split
-    if mono and math.isfinite(use[b]['fd']):
+    if (mono or force_split) and math.isfinite(use[b]['fd']) and len(all_c) >= 2:
+        if not mono:
+            reason.append('owner force-split (fd trace not near-monotone)')
         fdb = use[b]['fd']
         # frames are 'front' when their fd_mm is nearer than the sharp frame's; a frame without fd (the tag stops a few
         # frames before the end of a burst) takes the side its time position gives along the stack's direction
@@ -328,10 +362,10 @@ def profile(bid, meas, sfr, fr):
                 (bid + '__front', sharp + fs + [i for i in mids if sides[i] == 'front']),
                 (bid + '__back', sharp + bs + [i for i in mids if sides[i] == 'back']),
             ]
-            return out('clean', '; '.join(reason + ['split by fd_mm']), split='fd_mm', subs=subs)
-        return out('clean', '; '.join(reason + [f'one side by fd_mm (front {len(fs)}, back {len(bs)} soft)']),
+            return out(cls, '; '.join(reason + ['split by fd_mm']), split='fd_mm', subs=subs)
+        return out(cls, '; '.join(reason + [f'one side by fd_mm (front {len(fs)}, back {len(bs)} soft)']),
                    split='fd_mm-unsplit')  # fmt: skip
-    return out('clean', '; '.join(reason + ['fd not monotone or missing: unsplit']), split='unsplit')
+    return out(cls, '; '.join(reason + ['fd not monotone or missing: unsplit']), split='unsplit')
 
 
 def main():
@@ -341,6 +375,7 @@ def main():
     S = pd.read_csv(os.path.join(a.out, 'static.csv'))
     SF = pd.read_csv(os.path.join(a.out, 'static_frames.csv'))
     F = pd.read_csv(os.path.join(a.out, 'frames.csv'), low_memory=False)
+    plan = L.owner_plan(a.out, F)  # owner overrides (HUMAN): include, force-split
     rows, frows = [], []
     for s in S[S.static.isin(['static', 'mixed'])].itertuples():
         m = L.jload(os.path.join(a.out, 'cache', 'meas', s.burst_id + '.json'))
@@ -348,7 +383,8 @@ def main():
             continue
         sfr = {r['file']: r for r in SF[SF.burst_id == s.burst_id].to_dict('records')}
         fr = {r['file']: r for r in F[F.burst_id == s.burst_id].to_dict('records')}
-        r, f = profile(s.burst_id, m, sfr, fr)
+        pl = plan.get(s.burst_id, {})
+        r, f = profile(s.burst_id, m, sfr, fr, force='include' in pl, force_split='force-split' in pl)
         rows += r
         frows += f
     P = pd.DataFrame(rows)

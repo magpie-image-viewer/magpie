@@ -20,9 +20,15 @@ Classes (one per burst or sub-burst):
                          subject rescreen)
   clean-subject          stage 6 rescreen inside the subject mask passed (agent, pending the owner's confirmation)
   subject-roi-rejected-* stage 6 rescreen failed; manifest only
-Overrides (<out>/overrides.csv, columns burst_or_frame, action, note; hand-edited, read at every run, never written by a
-script except its header): exclude moves every clean / clean-subject sub-burst holding the burst or frame to
-owner-excluded; subject-roi adds the burst to the stage-6 candidates. <out>/overrides_applied.csv lists what each line hit.
+  owner-included         HUMAN: the owner forced it in (include) and the unchanged profile rules still fail; reason starts
+                         'owner-forced, profile fails' (a forced burst that passes keeps its clean class)
+  af-box-replaced        the AF-box rows of a burst whose owner read method (subject-roi, roi-shift, roi-point-auto) passed;
+                         manifest only
+  reread-*               stage 7 rereads that failed, and the shifts not chosen (reread-alternative); manifest only
+Overrides (<out>/overrides.csv, columns burst_or_frame, action, note, params; hand-edited, read at every run, never
+written by a script except its header; actions in fdlib.OVERRIDE_ACTIONS and <out>/overrides.README.md). The read method of
+a burst is the first of roi-point-auto, roi-shift, subject-roi it has; include and force-split act in the profile stages.
+<out>/overrides_applied.csv lists what each line hit.
 
 Tree: <out>/tree/<band>/<class>/<sub_id>/<NN>_<role>[-<side>]_<file>, NN the frame's position in its burst (shot order),
 rebuilt at every run (a burst whose band or class changed moves; symlinks only, no CR3 is copied). Mid frames (between
@@ -51,7 +57,7 @@ STAGE = 's4'
 
 def versions():
     return dict(inv=L.INV_V, noise=L.NOISE_V, band=L.BAND_V, meas=L.MEAS_V, static=L.STATIC_V, profile=L.PROFILE_V,
-                asm=L.ASM_V, sroi=L.SROI_V)  # fmt: skip
+                asm=L.ASM_V, sroi=L.SROI_V, reread=L.REREAD_V)  # fmt: skip
 
 
 def _num(v):
@@ -169,33 +175,86 @@ def main():
                                  sub_id=r['sub_id'], cls=r['sroi_class'], reason=r['reason'], split=r['split'],
                                  side_rule='fd_mm' if str(r['split']).startswith('fd_mm') else 'none', method=L.SROI_V,
                                  det_v=r.get('det_v'), af_class=r.get('af_class'), scores=scores, frames=fr))  # fmt: skip
+    # ---- stage 7 rereads (agent): the sharpness read at a shifted or automatic point, for the owner's bursts only
+    rp = os.path.join(out, 'reread_profile.csv')
+    if os.path.isfile(rp) and os.path.getsize(rp) > 1:
+        RP = pd.read_csv(rp)
+        RPF = pd.read_csv(os.path.join(out, 'reread_profile_frames.csv'))
+        for r in RP.to_dict('records'):
+            bid = r['burst_id']
+            pf = RPF[RPF.sub_id == r['sub_id']]
+            fr = [frame(bid, x.file, x.role, x.side if isinstance(x.side, str) else '', dA=x.dA, dC=x.dC, cut=x.cut,
+                        fd_mm=x.fd_mm) for x in pf.itertuples()]  # fmt: skip
+            scores = {k: _num(r.get(k)) for k in ('spread_A', 'cut_best', 'stepA', 'monoA_before', 'monoA_after', 'riseA',
+                                                    'pairs_decided', 'pairs_concordant')}  # fmt: skip
+            cls = r['cls'] if r['cls'] in ('clean', 'owner-included') else 'reread-' + r['cls']
+            subs.append(dict(burst_id=bid, band=band_of.get(bid) if isinstance(band_of.get(bid), str) else '',
+                             sub_id=r['sub_id'], cls=cls, reason=r['reason'], split=r['split'],
+                             side_rule='fd_mm' if str(r['split']).startswith('fd_mm') else 'none', method=r['method'],
+                             scores=scores, frames=fr))  # fmt: skip
     # ---- owner overrides (HUMAN decisions, <out>/overrides.csv): they beat the screens at every run
+    plan = L.owner_plan(out, F)
+    PASS = ('clean', 'clean-subject', 'owner-included')
+    for bid, pl in plan.items():
+        mine = [r for r in subs if r['burst_id'] == bid]
+        for r in mine:
+            r['owner'] = ';'.join(sorted(pl))
+        meth = next((m for m in L.READ_ORDER if m in pl), None)
+        if meth is not None:
+            tag = {'roi-point-auto': '__auto', 'roi-shift': '__shift', 'subject-roi': '__sroi__'}[meth]
+            rows = [
+                r for r in mine if (tag in r['sub_id'] or (meth == 'subject-roi' and r['sub_id'].endswith('__sroi')))
+            ]
+            if meth == 'roi-shift':  # several shifts: the first (in the owner's order) that passes, else the first
+                names = []
+                for r in rows:
+                    v = r['sub_id'].split('__shift-')[1].split('__')[0]
+                    if v not in names:
+                        names.append(v)
+                order = names  # stage 7 writes the shifts in the owner's params order
+                good = [v for v in order if any(r['cls'] in PASS for r in rows if f'__shift-{v}' in r['sub_id'])]
+                pick = (good or order or [None])[0]
+                for r in rows:
+                    if pick is None or f'__shift-{pick}' not in r['sub_id']:
+                        r.update(cls='reread-alternative', reason=f'not the chosen shift ({r["cls"]}: {r["reason"]})')
+                rows = [r for r in rows if r['cls'] != 'reread-alternative']
+            if any(r['cls'] in PASS for r in rows):
+                for r in mine:
+                    if r in rows or r['cls'] in ('motion-pool', 'subject-roi-candidates') or '__auto' in r['sub_id'] \
+                            or '__shift' in r['sub_id'] or '__sroi' in r['sub_id']:  # fmt: skip
+                        continue
+                    r.update(cls='af-box-replaced', reason=f'owner read method {meth} (was {r["cls"]}: {r["reason"]})')
+        if 'include' in pl:  # the forced rows that fail the unchanged rules carry the human label
+            for r in mine:
+                if r['cls'] == 'owner-included':
+                    r['label'] = 'human'
+        for o in pl.get('exclude', []):
+            for r in mine:
+                if r['cls'] not in PASS:
+                    continue
+                if o['frames'] is not None and not any((bid, f['file']) in o['frames'] for f in r['frames']):
+                    continue
+                r.update(cls='owner-excluded', label='human',
+                         reason=f'owner: {o["note"]} (was {r["cls"]}; overrides.csv line {o["line"]})')  # fmt: skip
+        if 'confirm' in pl:
+            for r in mine:
+                if r['cls'] in ('clean', 'clean-subject'):
+                    r.update(label='human', reason='owner-confirmed; ' + r['reason'])
     applied = []
     for o in L.read_overrides(out):
-        ids, fset = L.resolve_token(o['burst_or_frame'], F)
-        hit = []
-        if o['action'] == 'exclude':
-            for r in subs:
-                if r['cls'] not in ('clean', 'clean-subject') or r['burst_id'] not in ids:
-                    continue
-                if fset is not None and not any((r['burst_id'], f['file']) in fset for f in r['frames']):
-                    continue
-                r.update(cls='owner-excluded', label='human', reason=f'owner: {o["note"]} (was {r["cls"]}; overrides.csv line '
-                         f'{o["line"]})')  # fmt: skip
-                hit.append(r['sub_id'])
-        elif o['action'] != 'subject-roi':
-            hit = ['unknown action']
-        applied.append(dict(o, bursts=';'.join(sorted(ids)), sub_bursts=';'.join(hit),
-                            status='no burst matches' if not ids else ('applied' if hit or o['action'] == 'subject-roi'
-                                                                      else 'no clean sub-burst holds it')))  # fmt: skip
+        ids, _f = L.resolve_token(o['burst_or_frame'], F)
+        hit = sorted(f"{r['sub_id']} ({r['cls']})" for r in subs if r['burst_id'] in ids and r.get('owner')
+                     and r['cls'] not in ('motion-pool', 'subject-roi-candidates'))  # fmt: skip
+        st = (
+            'no burst matches'
+            if not ids
+            else ('unknown action' if o['action'] not in L.OVERRIDE_ACTIONS else 'applied')
+        )
+        applied.append(dict(o, bursts=';'.join(sorted(ids)), sub_bursts=';'.join(hit), status=st))
     if applied:
         pd.DataFrame(applied).to_csv(os.path.join(out, 'overrides_applied.csv'), index=False)
         for x in applied:
-            L.log(
-                out,
-                STAGE,
-                f'override line {x["line"]} {x["burst_or_frame"]} {x["action"]}: {x["status"]} -> {x["sub_bursts"] or "-"}',
-            )
+            L.log(out, STAGE, f'override line {x["line"]} {x["burst_or_frame"]} {x["action"]}: {x["status"]}')
     for r in subs:
         r.setdefault('label', 'agent')
     # ---- manifest (append only) and current tables
@@ -245,7 +304,7 @@ def main():
         d = os.path.join(tmp, r['band'] or 'noband', r['cls'], r['sub_id'])
         os.makedirs(d, exist_ok=True)
         for f in r['frames']:
-            if f['role'] == 'mid' and r['cls'] in ('clean', 'clean-subject'):
+            if f['role'] == 'mid' and r['cls'] in ('clean', 'clean-subject', 'owner-included'):
                 continue
             if not f['path']:
                 continue

@@ -82,6 +82,32 @@ def owner_section(out, a):
     return lines
 
 
+def split_check(out):
+    """every front / back pair: both halves hold the same sharp frames (the anchors, owner rule 2026-10-22), front frames
+    have fd_mm nearer than the best sharp frame, back frames farther (frames without fd follow the time rule, not checked)"""
+    MF = pd.read_csv(os.path.join(out, 'manifest_frames_current.csv'))
+    sp = MF[MF.sub_id.str.endswith(('__front', '__back'))].copy()
+    sp['base'] = sp.sub_id.str.replace(r'__(front|back)$', '', regex=True)
+    rows = []
+    for base, g in sp.groupby('base'):
+        f, b = g[g.sub_id.str.endswith('__front')], g[g.sub_id.str.endswith('__back')]
+        sf, sb = set(f[f.role == 'sharp'].file), set(b[b.role == 'sharp'].file)
+        best = g[(g.role == 'sharp') & (g.dA.abs() < 1e-9)]
+        fdb = float(best.fd_mm.iloc[0]) if len(best) else float('nan')
+        wrong_f = f[(f.role != 'sharp') & (f.fd_mm >= fdb)].file.tolist()
+        wrong_b = b[(b.role != 'sharp') & (b.fd_mm <= fdb)].file.tolist()
+        if sf != sb or not sf or wrong_f or wrong_b:
+            rows.append(dict(pair=base, sharp_front=' '.join(sorted(sf)), sharp_back=' '.join(sorted(sb)),
+                             front_not_nearer=' '.join(wrong_f), back_not_farther=' '.join(wrong_b)))  # fmt: skip
+    n = sp.base.nunique()
+    lines = ['## 7. Split check (sharp frames anchor both halves; sides by fd_mm)', '']
+    lines.append(f'{n} front / back pairs; {len(rows)} break the rule.')
+    lines.append('')
+    if rows:
+        lines += [md_table(pd.DataFrame(rows)), '']
+    return lines
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', default=L.default_out())
@@ -147,6 +173,7 @@ def main():
         ap_ = os.path.join(out, 'overrides_applied.csv')
         if os.path.isfile(ap_):
             lines += ['Owner overrides (HUMAN, overrides.csv):', '', md_table(pd.read_csv(ap_)), '']
+    lines += split_check(out)
     if a.owner_set and a.owner_picks:
         lines += owner_section(out, a)
     txt = '\n'.join(lines) + '\n'
