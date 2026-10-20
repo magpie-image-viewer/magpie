@@ -427,6 +427,25 @@
       height: 100%;
     }
 
+    /* a narrow window (a phone): the top bar scrolls by itself and the review grid may take more rows than three, so the
+       page scrolls down instead of sideways */
+    @media (max-width: 700px) {
+      body {
+        width: 100%;
+      }
+
+      #bar {
+        overflow-x: auto;
+      }
+
+      html.reviewing,
+      body.reviewing {
+        overflow-x: hidden;
+        overflow-y: auto;
+        height: auto;
+      }
+    }
+
     body.reviewing #stage {
       padding: 6px 10px;
       gap: 6px;
@@ -443,9 +462,11 @@
     #revh {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 100%;
       gap: 8px 14px;
       font-size: 15px;
-      white-space: nowrap;
     }
 
     #revs {
@@ -721,6 +742,14 @@
       gap: 4px;
       color: var(--dim);
       font-size: 12px;
+    }
+
+    #revf>div:not(#revkeys) {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      max-width: 100%;
     }
 
     #revf button {
@@ -1529,12 +1558,14 @@
       const W = document.documentElement.clientWidth - 24, TX = R.pv || R.vd ? RTXT_PV : RTXT;
       const H = window.innerHeight - g.getBoundingClientRect().top - $('revx').offsetHeight - $('revf').offsetHeight - ($('revtray').hidden ? 0 : $('revtray').offsetHeight + 6) - 18;
       let best = null;
-      for (let rows = 1; rows <= 3; rows++) {
+      const narrow = document.documentElement.clientWidth <= 700;  // see the media query: the rows are not capped
+      for (let rows = 1; rows <= (narrow ? n : 3); rows++) {
         const cols = Math.ceil(n / rows), cw = Math.floor((W - gap * (cols - 1)) / cols);
         const c = Math.min(cw, Math.floor((H - gap * (rows - 1)) / rows) - TX);
         if (cw >= RMINW && (!best || c > best.c)) best = { rows, cols, cw, c };
       }
       if (!best) best = { rows: 3, cols: Math.ceil(n / 3), cw: RMINW, c: 60 };
+      if (narrow) best.c = Math.max(best.c, Math.min(best.cw, CSIDE));
       const c = Math.max(60, Math.min(best.c, CSIDE)), cw = Math.min(best.cw, Math.max(c, RMINW) + 40);
       R.cols = best.cols;
       g.style.gridTemplateColumns = `repeat(${best.cols}, ${cw}px)`; g.style.gridAutoRows = (c + TX) + 'px';

@@ -7479,7 +7479,7 @@ class H(BaseHTTPRequestHandler):
             )  # the verdicts apart from the pair statistics
         if what == 'verdictorder':  # the whole order of a burst under a model, for the verdict step: ?k=ID&by=bl|fu
             r = PAIRS.verdict_order(q.get('k', ''), q.get('by', ''))
-            return self.json(r, 404 if 'error' in r else 200)
+            return self.json(r, 400 if 'error' in r else 200)
         if what == 'next':
             r = PAIRS.next(q.get('k', ''))
             return self.json(r, 404 if 'error' in r else 200)
