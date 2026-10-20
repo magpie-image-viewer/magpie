@@ -1127,6 +1127,12 @@
           $('msg').textContent = `Burst done: ${r.rank ? nAns(r.rank.given) : nAns(r.gap.n)} logged (mode rank). V (Review) opens the review of the crops in your order.`;
           return;
         }
+        if (r.gap && r.gap.on && r.gap.ask && !r.gap.n) {  // no listed pair could be asked: say why instead of 'finished: 0 answers'
+          const u = r.unregistered || 0, n = r.n_frames || 0;
+          $('msg').textContent = u ? `No pair could be asked: only ${n - u} of ${n} frames matched the reference crop (${u} not registered: the crop of these frames does not correlate with it, for example because the scene moved or the focus pulled), so none of the listed pairs has both frames. Pick another burst.` : 'No pair could be asked: none of the listed pairs is left to answer. Pick another burst.';
+          $('prog').textContent = u ? `no pair asked · ${u} of ${n} not registered` : 'no pair asked';
+          return;
+        }
         if (r.gap && r.gap.on && r.gap.ask) {
           $('msg').textContent = `Re-judge finished: ${r.gap.n} answers logged (mode rejudge, next to the old ones). V (Review) opens the review of the crops.`;
           showRes(true);
