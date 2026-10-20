@@ -2426,6 +2426,13 @@ class Manager:
             last = [r['pick'] for r in self.rows if r.get('burst') == key and r.get('pick') in MARKS]
         return bool(last) and last[-1] == 'unratable'
 
+    def preview_skipped(self, key):
+        """whether the burst was skipped in the Preview: its last mark row is 'unratable' with the note PREVIEW (a reopened burst
+        then shows the not-ratable screen, as in the session that skipped it; Rate anyway adds a 'ratable' row) -> bool"""
+        with self.lock:
+            last = [r for r in self.rows if r.get('burst') == key and r.get('pick') in MARKS]
+        return bool(last) and last[-1]['pick'] == 'unratable' and last[-1].get('note') == PREVIEW
+
     def mark(self, key, how, why=''):
         """append the row 'unratable' (the content gate or the calibration says there is nothing to judge) or 'ratable'
         (the user rates on anyway); why: the reason, in the note column"""
@@ -2495,9 +2502,11 @@ class Manager:
                     prepare(b, ref, part_fn, lambda s: setattr(b, 'progress', s))
                 self._lift_gate_mark(key, b)
                 self._replay(b)
+                b.skipped = b.skipped or self.preview_skipped(b.key)
                 b.state = 'ready'
                 with b.lock:
-                    self._fill(b)
+                    if not b.skipped:  # skipped in the Preview: no pair is asked until Rate anyway
+                        self._fill(b)
                 if not b.rank:  # a Rank burst needs no scores: its review shows your order only
                     self._score(b)  # a re-judge burst too: the review shows the scores, the pairs stay blind (gap_info)
             except NotRatable as e:  # the content gate: nothing to judge in this burst
@@ -2542,9 +2551,11 @@ class Manager:
         def work():
             try:
                 self._replay(b)
+                b.skipped = b.skipped or self.preview_skipped(b.key)
                 b.state = 'ready'
                 with b.lock:
-                    self._fill(b)
+                    if not b.skipped:  # skipped in the Preview: no pair is asked until Rate anyway
+                        self._fill(b)
             except Exception as e:
                 b.state, b.why = 'failed', f'{type(e).__name__}: {e}'
 

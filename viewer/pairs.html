@@ -1335,6 +1335,7 @@
     const CSIDE = 480;  // the crop side the server cuts, px
     const RWARN = 2;  // an algorithm rank this far from yours (or more) gets the warning mark
     const RTXT = 104;  // the text and the toggle under a crop, px
+    const RTITLE = $('revok').title;  // the review's Enter tip, put back after a preview
     const RHINT = $('revkeys').textContent;  // the review's key line, put back after a preview
     const RTXT_PV = 36;  // the same in the preview: the skip button only
     const RMINW = 112;  // the narrowest card, px
@@ -1505,14 +1506,16 @@
       x.classList.toggle('dim', R.sel < 0);
       x.textContent = R.sel >= 0 ? revSay(R.sel) : R.skSel >= 0 ? `${R.sk[R.skSel].name} is skipped: its crop shows other content than the rest of the burst, so it is out of your fit, the gap pairs and the counts. K (or unskip) brings it back.` : R.note || 'Point at a crop, or move with the arrow keys: this line says how you and the algorithms ranked it.';
       if (R.pv) {  // the preview: blind, nothing to mark; Enter starts the rating
-        if (R.sel < 0 && R.skSel < 0) x.textContent = R.note || (R.marked ? 'This burst is marked not ratable. Enter rates it anyway.' : 'Blind preview: the crops of the burst in shot order, no rank and no score. Point at a crop: K skips a frame that shows other content, X skips the whole burst, Enter starts rating.');
+        if (R.sel < 0 && R.skSel < 0) x.textContent = R.note || ('Blind preview: the crops of the burst in shot order, no rank and no score. Point at a crop: K skips a frame that shows other content, X skips the whole burst, Enter starts rating.');
         else if (R.skSel >= 0) x.textContent = `${R.sk[R.skSel].name} is skipped: its crop shows other content than the rest of the burst, so no pair asks about it. K (or unskip) brings it back.`;
-        $('revkeys').textContent = 'click a crop = zoom (Space) \u00b7 K = skip the frame \u00b7 arrows = move \u00b7 Enter = start rating \u00b7 X = skip burst';
-        $('revok').innerHTML = (R.marked ? 'Rate anyway' : 'Start rating') + ' <kbd>Enter</kbd>';
+        $('revkeys').textContent = 'click a crop = zoom \u00b7 K = skip the frame \u00b7 arrows = move \u00b7 Enter = start rating \u00b7 X = skip burst';
+        $('revok').innerHTML = 'Start rating <kbd>Enter</kbd>';
+        $('revok').title = 'Start the pairs of this burst (Enter or Space). Nothing is stored by the preview itself';
         return;
       }
       const m = R.out.size;
       $('revkeys').textContent = RHINT;
+      $('revok').title = RTITLE;
       $('revok').innerHTML = (R.saved ? 'Marks saved, no pair to ask: continue' : m ? `Ask pairs for ${m} marked` : 'Order looks right') + ' <kbd>Enter</kbd>';
       $('revskip').innerHTML = (R.auto ? 'Skip review' : 'Close review') + ' <kbd>Esc</kbd>';
     }
@@ -1642,15 +1645,16 @@
     async function openPreview(keep) {
       const j = await (await fetch('/api/pair/preview?k=' + encodeURIComponent(S.k))).json();
       if (j.error) { act(j.error); return false; }
-      if (j.started) return false;
+      if (j.started || j.marked) return false;  // a marked burst shows the not-ratable screen with Rate anyway
       const old = keep ? S.rev : null;
-      S.rev = { pv: true, fr: j.frames, n: j.n, total: j.total, sk: j.skipped, marked: j.marked, out: new Set(), auto: false, big: -1, sel: -1, skSel: -1, cols: 1, rank: false, prereg: j.prereg, note: old ? old.note : '' };
+      S.rev = { pv: true, fr: j.frames, n: j.n, total: j.total, sk: j.skipped, out: new Set(), auto: false, big: -1, sel: -1, skSel: -1, cols: 1, rank: false, prereg: j.prereg, note: old ? old.note : '' };
       for (const id of ['msg', 'imgwrap', 'picks', 'mot', 'cal', 'res', 'sstrip', 'slg']) $(id).hidden = true;
       $('revbig').hidden = true;
       document.documentElement.classList.add('reviewing'); document.body.classList.add('reviewing');
       $('rev').hidden = false;
       const nk = j.skipped.length;
-      $('revt').textContent = `Preview — ${S.label || 'burst'} (${j.n} frames${j.frames.length < j.n ? `, ${j.frames.length} shown` : ''}${nk > 0 ? `, ${nk} skipped` : ''}${j.marked ? ', marked not ratable' : ''})`;
+      $('revt').textContent = `Preview — ${S.label || 'burst'} (${j.n} frames${j.frames.length < j.n ? `, ${j.frames.length} shown` : ''}${nk > 0 ? `, ${nk} skipped` : ''})`;
+      $('prog').title = ''; $('prog').textContent = `Frames ${j.n}` + (nk ? ` · ${nk} skipped` : '');
       $('revs').hidden = true; $('revre').hidden = true; $('revskip').hidden = true; $('pvskip').hidden = false;
       $('revtray').hidden = !nk;
       $('revtt').textContent = 'Skipped (different content): left out of the pairs and the counts until unskipped';
@@ -1697,21 +1701,16 @@
       if (R.big !== -1) revBig(-1);
       S.busy = false;
       if (!(await openPreview(true))) return;
-      try { showProg(await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json()); } catch (e) { /* the old line stays */ }
       const N = S.rev;
       N.sel = on ? Math.min(at, N.fr.length - 1) : -1;
       revSync(); sizeRev();
       act(on ? 'Skipped: no pair asks about it. It is in the tray below; K there brings it back.' : 'Unskipped: the pairs ask about it again.');
     }
-    // Enter or Space: rate the burst (a burst marked not ratable is rated anyway)
+    // Enter or Space: rate the burst
     async function pvStart() {
       const R = rv();
       if (!R || !R.pv || S.busy) return;
       S.busy = true;
-      if (R.marked) {
-        const r = await post('/api/pair/go', { k: S.k });
-        if (r.error) { S.busy = false; act(r.error); return; }
-      }
       S.pvK = S.k; closeReview();
       const s = await (await fetch('/api/pair/status?k=' + encodeURIComponent(S.k))).json();
       S.gap = s.gap || null; S.busy = false;
