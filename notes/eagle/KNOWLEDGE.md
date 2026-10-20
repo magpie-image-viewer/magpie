@@ -2069,3 +2069,21 @@ Picks **human** (scratch copies of H, C, P, R; low-ISO picks not read); simulate
 - Low-ISO set (real t2 design, simulated owner): full ranking (about 1410 answers) gives CI half-width 1.21-1.32 points vs 1.17-1.21
   for the 370 listed HT asks; discordant pairs are close and stay undecided. Amendment 1: listed pairs first, HT primary unchanged,
   full-order (P >= 0.9 labels) as a secondary, rerate refused, tranche-1 answers kept.
+
+## 5bc. Low-ISO pair set: pre-registered result (eagle 2026-10-22; `notes/eagle/2026-10-22-lowiso-pairset-result.md`, protos `2026-10-22-lr-*.py`)
+
+Picks **human** (owner, lowiso-raw-2026-10-20 t1 + t2, Rank mode, read once); arm orders, GD, BO **no label**; R pair-fit u **human-derived**.
+- Census: 155 items, 825 frames, all ISO 100-1250; 1283 answers in force, 300 ties (23.4 %; eig 29 %, cover 18 %, listed 23 %;
+  listed disc stratum 28.7 %, random 20.0 %, above the 21 / 13 % sizing assumption); 22 motion-marked frames, 43 skipped frames
+  (17 in Preview), 0 unratable bursts, 29 undo. Listed 378, first-answered 350 (268 strict); 26 lost to skips. Primary: 260
+  strict listed field pairs, 134 items. Rank stop: 143 recomputed, 133 review rows. Per-item tie share median 0.06, p90 0.57.
+- Harness rebuilt (B / C fit readings rescored); 5ar / 5at rules 1-2 reproduce exactly (262 / 29).
+- Primary HT X - J: A -1.2 [-2.5, +0.0], B -1.5 [-2.8, -0.5] (98.3 % lb -3.1), C -1.2 [-2.5, -0.0] (98.3 % lb -2.8); S +0.4
+  [-4.1, +5.1]; agreement J 82.9, S 83.3, A / C 81.7, B 81.4. Verdict as registered: **C passes rules 1-4 and replace**; B misses
+  replace by 0.1; A fails rule 2. Full order (A2): A -0.9, B -0.9, C -0.4, S -0.3 (no A3 flag). Scene proxy (44 clusters): C lb
+  -2.4. All RAW-only arms sit about 1.2-1.5 below J: non-inferior at the 3-point margin, not equal. S ties J on fresh field
+  bursts (fit sets: J +2.3), so rule 2's premise did not repeat.
+- Exploratory: owner ties follow the frozen J gap (tie 32 / 25 / 13 % by tertile, AUC 0.63), weakly GD gap (0.57), not BO
+  (0.50). Strict pairs: GD - J -4.0 [-7.2, -1.1], BO - J -13.5 [-17.8, -9.4]; in J's smallest-gap tertile GD -7.4, BO -13.7. "J
+  unless smallest J gap, then GD / BO": -2.2 / -4.0. Only 17 of 300 ties are ordered by the other answers (n too small). GD / BO
+  as tie-breakers: not supported. Ties are pair information (sub-visibility difference), not model noise.
