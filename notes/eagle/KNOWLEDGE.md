@@ -2129,3 +2129,6 @@ Classes, roles, flags **agent**; owner motion marks and verdicts on low-ISO list
   (stack0929, mostly at the AF box centre: the 480 px crop diluted it); 2 have no square above z 10 in 1440 px. Forced
   inclusions failing the unchanged rules: 4 of 9 (jumpy 2, low-contrast 2; one is a pinned cutoff, one a subject with no
   visible change).
+- Pair set from the clean pool (s8, 2026-10-20, PAIRSET_V ps1): `<magpie-data>/pair-sets/focusdb-<date>.json` plus a blind agent-label side file
+  `-labels.csv`; 88 items (clean 82, clean-subject 6), 693 pairs (sharp-soft 448, soft-soft 176, sharp-sharp 69; 291 with dA gap < 1,
+  mostly soft-soft); crop pinned on the best sharp frame at the read region; later runs extend the latest set (earlier items verbatim).
