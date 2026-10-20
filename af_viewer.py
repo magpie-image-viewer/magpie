@@ -7429,7 +7429,7 @@ class H(BaseHTTPRequestHandler):
         return self.get_weightsets(saved)
 
     def get_pair(self, what, q):
-        """GET /api/pair/<what> (Pair Rating): sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
+        """GET /api/pair/<what> (Pair Rating): preview?k (the blind frame list of a burst before its first pair), sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
         status?k=ID (with gap: the state of the Gap Pairs scores and counts), gapresults (the agreement of the Gap Pairs picks with the model), next?k=ID (the pending pair: token only, no frame identity), img?t=TOKEN (the two crops side by side,
         lossless PNG; header X-Render-Ms), strip?k=ID[&names=1] (per frame the fit's sharpness and the viewer's mg_p, bl_rel, gd_rel when the folder is loaded, else null), thumb?k=ID&f=FRAMEID[&w=PX] (the frame's crop as a PNG, 160 px wide, or w px, 32 to the crop side), review?k=ID[&by=you|bl|fu] (a finished burst: the frames in the order of the sort basis, per frame the file name, the ranks under your fit, Burst Octaves and the Fusion Score, the two scores and the blur in px), fit?k=ID[&names=1][&format=csv] (per frame px with a 95 % band; the frames have
         opaque ids, the file names come with names=1 and in the CSV only). ID is the opaque id open returned: no reply to
@@ -7523,6 +7523,11 @@ class H(BaseHTTPRequestHandler):
                     else:
                         f['gd_rel'] = None
             return self.json(r)
+        if (
+            what == 'preview'
+        ):  # the blind preview of a burst before its first pair: frame ids and file names in shot order, no score
+            r = PAIRS.preview(q.get('k', ''))
+            return self.json(r, 404 if 'error' in r else 200)
         if what == 'thumb':
             try:
                 w = min(pairs.CS, max(32, int(q.get('w', 160))))
@@ -7552,7 +7557,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_pair(self, what):
         """POST /api/pair/<what> (Pair Rating): open {src: 'set', id} or {src: 'folder', d, burst} (starts the burst's
-        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), skipframe {k, f: frame id, on} (take a frame out of the burst in the review, or back), rereview {k} (ask the pairs the gap rules want among the frames left), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
+        preparation in the background -> {k (an opaque id), ...status}), pick {k, t, side: L|R|T, ms}, undo {k}, gap {k, on} (Gap Pairs on or off), skipframe {k, f: frame id, on} (take a frame out of the burst in the review, or back), rereview {k} (ask the pairs the gap rules want among the frames left), review {k, how: ok|skip|flag, flagged: [frame ids]} (the end-of-burst review: a review row; flag queues the extra pairs next to the marked frames), rerate {k} (restart the burst, its picks superseded), skipburst {k} (the preview: skip the whole burst before its first pair, marked not ratable with the note 'preview'), motion {k, t, side: L|R} (mark the frame on that side of the pending pair as motion, or take the mark off), skip {k} and go {k} (after a failed calibration: mark the burst
         not ratable, or rate it anyway)"""
         n = self.clen(4096)
         if n is None:
@@ -7597,6 +7602,9 @@ class H(BaseHTTPRequestHandler):
             return self.json(r, 400 if 'error' in r else 200)
         if what == 'motion':  # mark (or unmark) the frame on one side of the pending pair as motion blur
             r = PAIRS.motion(str(q.get('k')), str(q.get('t')), str(q.get('side')))
+            return self.json(r, 400 if 'error' in r else 200)
+        if what == 'skipburst':  # skip the whole burst in the preview, before its first pair: {k}
+            r = PAIRS.skip_burst(str(q.get('k')))
             return self.json(r, 400 if 'error' in r else 200)
         if what in ('skip', 'go'):  # after a failed calibration: skip the burst (not ratable) or rate it anyway
             r = PAIRS.skip(str(q.get('k'))) if what == 'skip' else PAIRS.go_on(str(q.get('k')))
