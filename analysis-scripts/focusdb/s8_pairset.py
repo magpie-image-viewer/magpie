@@ -5,7 +5,7 @@
 Input: manifest_current.csv, manifest_frames_current.csv, frames.csv, reread_points.csv, cache/subject/<burst>.json (stage 4, 6, 7
 outputs; nothing is measured here). Every sub-burst of class clean or clean-subject is one item of the Pair Rating set
 (af_viewer.pair_set format of lowiso-raw-2026-10-20-t2r.json): the frames are the linked frames of the sub-burst (roles sharp
-and soft, shot order), `ask` lists 7-10 pairs (asked once each, sides random, scores hidden: mode GAP_ASK, no "gap" key, no rank
+and soft, shot order), `ask` lists up to 16 pairs (asked once each, sides random, scores hidden: mode GAP_ASK, no "gap" key, no rank
 mode), the crop is pinned on the reference frame (the dataset's best sharp frame, es_rel 1.0; every other frame 0.5, so no
 label leaks into the file) at the place the label refers to:
 
@@ -15,28 +15,31 @@ label leaks into the file) at the place the label refers to:
   __auto             reread_points.csv x, y                                scene
   __shift-dy-dx      the AF box moved by dy box heights, dx box widths     scene
 
-Pairs per item, in the order of `ask` (the easiest first: the sharp frame against the farthest soft one; the viewer then shows
-a blind Preview of the burst in shot order before the first pair when the item's smallest gap is small):
-  sharp-sharp   1 when the sub-burst has 2 sharp frames (expected: tie)
-  sharp-soft    5 (6 with one sharp frame), spread over the soft frames by dA from the nearest (hardest) to the farthest
-  soft-soft     2 neighbours in fd_mm on one side of the peak, one from the nearer half and one from the farther half by dA
-  Draws are seeded by a hash of the sub_id: the same inputs give the same file.
+Pairs per item (ps2, at most PAIR_CAP 16), in the order of `ask`; the owner wants the order of the sharpest 3-5 frames right,
+the soft frames only roughly placed (the viewer asks only the listed pairs, so a frame compared with one frame only ties):
+  control     the best frame (lowest agent dA) against the farthest soft frame, first (the easy pair)
+  top         the top group (the labelled sharp frames plus the next-lowest dA frames, TOP_N 5 in all; every frame when the item
+              has fewer than DENSE_MIN 7), sorted by dA: every adjacent pair and every skip-one pair
+  soft-link   a chain over the soft frames in dA order (the first linked to the last top frame), every chained frame also against
+              the last top frame, plus one or two skip links into the top group; when the cap leaves no room for all, the chain
+              takes frames spread over the soft range (the rest stay unplaced: the readings order them)
+  Sides random; draws seeded by a hash of the sub_id: the same inputs give the same file.
 
 Output (<magpie-data>/pair-sets/):
   focusdb-<date>.json         the set
   focusdb-<date>-labels.csv   the dataset's own labels, a side file the viewer never reads. Every label is an AGENT label (the
                               screen's dA / dC), label_source=agent; the owner's pair picks are the only human labels.
-  Columns: item, a, b, pair_kind, expected (a / b / tie), dA_a, dA_b, dC_a, dC_b, gap_dA, small_gap (gap_dA < 1), fd_a, fd_b,
-  band, class, read_method, sub_id, label_source. Expected: sharp-soft the sharp frame, sharp-sharp tie, soft-soft the lower dA
-  unless |dA_a - dA_b| < 0.28 (the "as sharp" limit, stage 3), then tie.
+  Columns: item, a, b, pair_kind, pair_group (control / top / soft-link; empty on ps1 rows), expected (a / b / tie), dA_a, dA_b, dC_a, dC_b, gap_dA, small_gap (gap_dA < 1), fd_a, fd_b,
+  band, class, read_method, sub_id, label_source. Expected (ps2): the lower dA unless |dA_a - dA_b| < 0.28 (the "as sharp"
+  limit, stage 3), then tie (ps1 rows: sharp-soft the sharp frame, sharp-sharp tie).
 
-Regeneration (policy): a later run keeps every item of the latest earlier focusdb set verbatim and first (and its label rows),
-adds only sub-bursts that no earlier item names, compared by sub_id and frame list. A sub-burst whose frames changed after a rerun
-becomes a NEW item `fdb-<sub_id>-v<k>` whose `why` says so; the earlier item is never replaced or dropped. An earlier
-item is never edited, so a rated item (picks.csv, key = first frame folder/name + frame count) is never asked again. --picks takes
-a SCRATCH COPY of the owner's picks.csv and only reports which items are rated (never a live state folder).
+Regeneration (policy): items the owner rated (--picks, a SCRATCH COPY of picks.csv, key = first frame folder/name + frame
+count) are kept verbatim with their label rows and never re-asked; every unrated earlier item is rebuilt with the current design
+under its own id (kept verbatim when the pool no longer has it); sub-bursts no earlier item names are added after them. A rated
+sub-burst whose frames changed gets a NEW item `fdb-<sub_id>-v<k>`. Without --picks every earlier item counts as rated.
 
-  python analysis-scripts/focusdb/s8_pairset.py [--out DIR] [--sets DIR] [--date YYYY-MM-DD] [--picks COPY.csv] [--fresh]
+  python analysis-scripts/focusdb/s8_pairset.py [--out DIR] [--sets DIR] [--date YYYY-MM-DD] [--name STEM] [--base SET.json]
+      [--picks COPY.csv] [--fresh]
 """
 
 import argparse
@@ -56,13 +59,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fdlib as L
 
-N_SOFT = 5  # sharp-soft pairs per item (one more when the item has one sharp frame)
-N_SS = 2  # soft-soft neighbour pairs
+TOP_N = 5  # top group: the labelled sharp frames and the next-lowest dA frames, densely paired
+DENSE_MIN = 7  # an item with fewer frames is one top group (every frame densely paired)
+PAIR_CAP = 16  # listed pairs per item at most
 TIE_DA = 0.28  # |dA_a - dA_b| below it: a tie (the "as sharp" limit of stage 3)
 SMALL_GAP = 1.0  # dA gap below it: small-gap pair (the owner had trouble with small differences)
 ES_OTHER = 0.5  # es_rel of every frame but the reference
 KINDS = ('clean', 'clean-subject')
-COLS = ['item', 'a', 'b', 'pair_kind', 'expected', 'dA_a', 'dA_b', 'dC_a', 'dC_b', 'gap_dA', 'small_gap', 'fd_a', 'fd_b',
+COLS = ['item', 'a', 'b', 'pair_kind', 'pair_group', 'expected', 'dA_a', 'dA_b', 'dC_a', 'dC_b', 'gap_dA', 'small_gap', 'fd_a', 'fd_b',
         'band', 'class', 'read_method', 'sub_id', 'label_source']  # fmt: skip
 
 
@@ -128,50 +132,66 @@ def spread(n, k):
 
 
 def choose_pairs(fr, rng):
-    """fr: frames of the item (sharp and soft, shot order, DataFrame). -> list of (row a, row b, kind), the easiest first"""
-    sharp = fr[fr.role == 'sharp'].sort_values(['dA', 'i'])
-    soft = fr[fr.role == 'soft'].sort_values(['dA', 'i']).reset_index(drop=True)
-    best = sharp.iloc[0]
-    out = []
-    k = N_SOFT + (len(sharp) < 2)
-    ss = [(best, soft.iloc[j], 'sharp-soft') for j in spread(len(soft), k)]
-    if ss:  # the easiest (farthest soft frame) first, then the rest from the nearest
-        out.append(ss[-1])
-        out += ss[:-1]
-    if len(sharp) >= 2:
-        out.append((sharp.iloc[0], sharp.iloc[1], 'sharp-sharp'))
-    # soft-soft: neighbours in fd_mm (shot order without fd) on one side of the peak
-    cand = []
-    srt = soft.assign(o=soft.fd_mm.fillna(soft.i)).sort_values('o')
-    for side, g in srt.groupby(srt.side.fillna('')):
-        r = list(g.itertuples(index=False))
-        cand += [(r[t], r[t + 1]) for t in range(len(r) - 1)]
-    cand.sort(key=lambda p: (p[0].dA + p[1].dA) / 2)
-    pick = []
-    if len(cand) >= 2:
-        half = len(cand) // 2
-        pick = [cand[int(rng.integers(0, half))], cand[half + int(rng.integers(0, len(cand) - half))]]
-    elif cand:
-        pick = [cand[0]]
-    for a, b in pick[:N_SS]:
-        ra, rb = (soft[soft.file == a.file].iloc[0], soft[soft.file == b.file].iloc[0])
-        out.append((ra, rb, 'soft-soft'))
+    """fr: frames of the item (sharp and soft, shot order, DataFrame). -> list of (row a, row b, group), in `ask` order.
+
+    ps2 design (owner 2026-10-20: get the order of the sharpest 3-5 frames right; the soft frames only roughly placed):
+      top group  the labelled sharp frames plus the next-lowest dA frames, TOP_N in all (every frame when the item has fewer
+                 than DENSE_MIN frames), sorted by dA: every adjacent pair (k, k+1) and every skip-one pair (k, k+2)
+      control    the best frame against the farthest soft frame, asked first (the easy pair)
+      soft-link  a chain over soft frames in dA order (each to its nearest-dA neighbour, the first to the last top frame),
+                 every chained frame also against the last top frame (anchor), plus one or two skip links into the top
+                 group; frames spread over the soft range (the farthest included) when the PAIR_CAP leaves no room for all
+    Sides random (rng, seeded by the sub_id)."""
+    allf = fr.sort_values(['dA', 'i']).reset_index(drop=True)
+    sharp = allf[allf.role == 'sharp']
+    k = len(allf) if len(allf) < DENSE_MIN else max(TOP_N, len(sharp))
+    top_files = list(sharp.file) + [f for f in allf.file if f not in set(sharp.file)][: max(0, k - len(sharp))]
+    top = allf[allf.file.isin(top_files)].reset_index(drop=True)  # dA order
+    rest = allf[~allf.file.isin(top_files)].reset_index(drop=True)  # dA order
+    out, seen = [], set()
+
+    def add(a, b, group):
+        key = frozenset((a.file, b.file))
+        if a.file == b.file or key in seen or len(out) >= PAIR_CAP:
+            return
+        seen.add(key)
+        out.append((b, a, group) if rng.random() < 0.5 else (a, b, group))
+
+    far = rest.iloc[-1] if len(rest) else top.iloc[-1]
+    add(top.iloc[0], far, 'control')
+    for t in range(len(top) - 1):
+        add(top.iloc[t], top.iloc[t + 1], 'top')
+    for t in range(len(top) - 2):
+        add(top.iloc[t], top.iloc[t + 2], 'top')
+    room = PAIR_CAP - len(out)
+    if len(rest) and room > 0:
+        # 2 pairs per chained soft frame: its chain neighbour and the last top frame (the anchor). A chain alone let soft frames
+        # float into ranks 3-4 under human-like answers (simulated: rank 3-4 wrong 31% chain only, 11% anchored)
+        n_chain = min(len(rest), max(1, room // 2))
+        chain = rest.iloc[spread(len(rest), n_chain)].reset_index(drop=True)
+        add(top.iloc[-1], chain.iloc[0], 'soft-link')
+        for t in range(len(chain) - 1):
+            add(chain.iloc[t], chain.iloc[t + 1], 'soft-link')
+            add(top.iloc[-1], chain.iloc[t + 1], 'soft-link')
+        for t in (2, 3):  # skip links: the first soft frames against the top group (the second only if room is left)
+            if len(top) >= t and len(chain) >= t - 1:
+                add(top.iloc[-t], chain.iloc[t - 2], 'soft-link')
     return out
 
 
-def label_row(item, a, b, kind, c, rd):
+def kind_of(a, b):
+    return '-'.join(sorted((a.role, b.role)))  # sharp-sharp, sharp-soft, soft-soft
+
+
+def label_row(item, a, b, group, c, rd):
+    """expected: the frame of the lower agent dA, a tie when the gap is below TIE_DA"""
     gap = abs(a.dA - b.dA)
-    if kind == 'sharp-soft':
-        exp = 'a'
-    elif kind == 'sharp-sharp':
-        exp = 'tie'
-    else:
-        exp = 'tie' if gap < TIE_DA else ('a' if a.dA < b.dA else 'b')
+    exp = 'tie' if gap < TIE_DA else ('a' if a.dA < b.dA else 'b')
     f = lambda v, n=3: '' if pd.isna(v) else round(float(v), n)
     return dict(
-        item=item, a=a.file, b=b.file, pair_kind=kind, expected=exp, dA_a=f(a.dA), dA_b=f(b.dA), dC_a=f(a.dC),
-        dC_b=f(b.dC), gap_dA=f(gap), small_gap=int(gap < SMALL_GAP), fd_a=f(a.fd_mm, 1), fd_b=f(b.fd_mm, 1),
-        band=c.band, **{'class': c.cls}, read_method=rd, sub_id=c.sub_id, label_source='agent',
+        item=item, a=a.file, b=b.file, pair_kind=kind_of(a, b), pair_group=group, expected=exp, dA_a=f(a.dA),
+        dA_b=f(b.dA), dC_a=f(a.dC), dC_b=f(b.dC), gap_dA=f(gap), small_gap=int(gap < SMALL_GAP), fd_a=f(a.fd_mm, 1),
+        fd_b=f(b.fd_mm, 1), band=c.band, **{'class': c.cls}, read_method=rd, sub_id=c.sub_id, label_source='agent',
     )  # fmt: skip
 
 
@@ -187,18 +207,23 @@ def main():
     ap.add_argument('--out', default=L.default_out())
     ap.add_argument('--sets', default='', help='pair-set folder (default <out>/../pair-sets)')
     ap.add_argument('--date', default=time.strftime('%Y-%m-%d'))
+    ap.add_argument('--name', default='', help='file stem of the set (default focusdb-<date>)')
     ap.add_argument(
         '--base',
         default='',
-        help='earlier set to extend (default: the target if it exists, else the latest focusdb-*.json)',
+        help='earlier set to extend (default: the target if it exists, else the newest focusdb-*.json)',
     )
     ap.add_argument('--fresh', action='store_true', help='ignore earlier sets (a first set)')
     ap.add_argument(
-        '--picks', default='', help='SCRATCH COPY of the owner picks.csv: only reports which items are rated'
+        '--picks',
+        default='',
+        help='SCRATCH COPY of the owner picks.csv: its rated items stay verbatim, the unrated ones get the current design '
+        '(without it every earlier item is kept verbatim)',
     )
     a = ap.parse_args()
     sets = a.sets or os.path.join(os.path.dirname(os.path.abspath(a.out)), 'pair-sets')
-    target = os.path.join(sets, f'focusdb-{a.date}.json')
+    stem = a.name or f'focusdb-{a.date}'
+    target = os.path.join(sets, stem + '.json')
     lab_path = target[:-5] + '-labels.csv'
 
     man = pd.read_csv(os.path.join(a.out, 'manifest_current.csv'), low_memory=False)
@@ -215,22 +240,26 @@ def main():
     for p in glob.glob(os.path.join(a.out, 'cache', 'subject', '*.json')):
         subj[os.path.basename(p)[:-5]] = L.jload(p)
 
-    # earlier set (policy: kept verbatim and first)
+    # earlier set: rated items kept verbatim (and their label rows); unrated ones rebuilt under the same id
     base_path = ''
     if not a.fresh:
-        cands = sorted(p for p in glob.glob(os.path.join(sets, 'focusdb-????-??-??.json')))
-        base_path = a.base or (target if os.path.isfile(target) else (cands[-1] if cands else ''))
+        cands = [p for p in glob.glob(os.path.join(sets, 'focusdb-*.json'))]
+        base_path = a.base or (target if os.path.isfile(target) else max(cands, key=os.path.getmtime, default=''))
     base = json.load(open(base_path, encoding='utf-8')) if base_path else None
     old_items = list(base['bursts']) if base else []
     old_labels = read_csv_rows(base_path[:-5] + '-labels.csv') if base_path else []
-    seen_ids = {b['id'] for b in old_items}
-    by_sub = {}  # sub_id -> list of (item id, frame path list) of the earlier items
+    rated_keys = {r['burst'] for r in read_csv_rows(a.picks) if r.get('b')} if a.picks else None
+    is_rated = {
+        b['id']: rated_keys is None or pair_key([x['path'] for x in b['frames']]) in rated_keys for b in old_items
+    }
+    by_sub = {}  # sub_id -> list of (item id, frame path list, rated) of the earlier items
     for b in old_items:
         sid = b['id'][4:].split('-v')[0] if re.search(r'-v\d+$', b['id']) else b['id'][4:]
-        by_sub.setdefault(sid, []).append((b['id'], [x['path'] for x in b['frames']]))
+        by_sub.setdefault(sid, []).append((b['id'], [x['path'] for x in b['frames']], is_rated[b['id']]))
 
     pool = man[man.cls.isin(KINDS)].sort_values(['band', 'sub_id'])
-    items, labels, skipped = [], [], []
+    built, built_labels, skipped = {}, {}, []  # item id -> item, label rows
+    new_ids = []  # ids no earlier item has, in pool order
     for c in pool.itertuples():
         fr = mf[(mf.sub_id == c.sub_id) & mf.role.isin(['sharp', 'soft'])].sort_values('i')
         fr = fr.dropna(subset=['dA']).reset_index(drop=True)
@@ -238,14 +267,20 @@ def main():
             skipped.append((c.sub_id, 'fewer than 1 sharp or 2 soft frames'))
             continue
         paths = fr.path.tolist()
-        iid, why_new = f'fdb-{c.sub_id}', ''
-        if c.sub_id in by_sub:
-            if any(p == paths for _i, p in by_sub[c.sub_id]):
-                continue  # already in an earlier item, verbatim
-            k = len(by_sub[c.sub_id]) + 1
-            iid = f'fdb-{c.sub_id}-v{k}'
-            why_new = f' Frames changed after a rerun: replaces nothing, earlier item {by_sub[c.sub_id][-1][0]} stays.'
-        if iid in seen_ids:
+        earlier = by_sub.get(c.sub_id, [])
+        if any(p == paths and r for _i, p, r in earlier):
+            continue  # rated with these frames: the earlier item stays verbatim
+        unrated = [i for i, p, r in earlier if not r]
+        same = [i for i, p, r in earlier if not r and p == paths]
+        why_new = ''
+        if same or unrated:
+            iid = (same or unrated)[0]  # never rated: rebuilt with the current design under its own id
+        elif earlier:
+            iid = f'fdb-{c.sub_id}-v{len(earlier) + 1}'
+            why_new = f' Frames changed after a rerun: replaces nothing, earlier item {earlier[-1][0]} stays.'
+        else:
+            iid = f'fdb-{c.sub_id}'
+        if iid in built:
             continue
         sharp = fr[fr.role == 'sharp'].sort_values(['dA', 'i'])
         ref_row = sharp.iloc[0]
@@ -268,63 +303,62 @@ def main():
             skipped.append((c.sub_id, 'no pair'))
             continue
         names = fr.file.tolist()
-        items.append(
-            dict(
-                id=iid,
-                iso=None if pd.isna(c.iso) else float(c.iso),
-                band=c.band,
-                kind='focusdb-subject' if c.cls == 'clean-subject' else 'focusdb-clean',
-                why=f'focusdb {c.cls} sub-burst, read method {rd}: the dataset best sharp frame against soft frames from the '
-                'nearest to the farthest, plus sharp-sharp and soft-soft neighbours. Labels are agent labels (side file).'
-                + why_new,
-                n_burst=len(names),
-                first=names[0],
-                last=names[-1],
-                crop=crop,
-                part=part,
-                ask=[[x.file, y.file] for x, y, _k in pr],
-                frames=[dict(path=p, es_rel=1.0 if f == ref_row.file else ES_OTHER) for p, f in zip(paths, names)],
-            )
+        built[iid] = dict(
+            id=iid,
+            iso=None if pd.isna(c.iso) else float(c.iso),
+            band=c.band,
+            kind='focusdb-subject' if c.cls == 'clean-subject' else 'focusdb-clean',
+            why=f'focusdb {c.cls} sub-burst, read method {rd}: the sharpest frames by agent dA paired densely (adjacent and '
+            'skip-one), the best against the farthest soft frame first, the soft frames in a light chain. Labels are agent '
+            f'labels (side file). PAIRSET_V {L.PAIRSET_V}.' + why_new,
+            n_burst=len(names),
+            first=names[0],
+            last=names[-1],
+            crop=crop,
+            part=part,
+            ask=[[x.file, y.file] for x, y, _g in pr],
+            frames=[dict(path=p, es_rel=1.0 if f == ref_row.file else ES_OTHER) for p, f in zip(paths, names)],
         )
-        labels += [label_row(iid, x, y, k, c, rd) for x, y, k in pr]
+        built_labels[iid] = [label_row(iid, x, y, g, c, rd) for x, y, g in pr]
+        if iid not in is_rated:
+            new_ids.append(iid)
 
-    all_items = old_items + items
+    # assemble: earlier items in their order (rated verbatim, unrated rebuilt or verbatim when the pool lost them), then new
+    old_rows = {}
+    for r in old_labels:
+        old_rows.setdefault(r['item'], []).append(r)
+    all_items, rows, n_kept, n_rebuilt, n_stale = [], [], 0, 0, 0
+    for b in old_items:
+        if not is_rated[b['id']] and b['id'] in built:
+            all_items.append(built[b['id']])
+            rows += built_labels[b['id']]
+            n_rebuilt += 1
+        else:
+            all_items.append(b)
+            rows += old_rows.get(b['id'], [])
+            n_kept += is_rated[b['id']]
+            n_stale += not is_rated[b['id']]
+    n_old = len(all_items)
+    for iid in new_ids:
+        all_items.append(built[iid])
+        rows += built_labels[iid]
     ids = [b['id'] for b in all_items]
     keys = [pair_key([x['path'] for x in b['frames']]) for b in all_items]
-    dup = {k for k in keys if keys.count(k) > 1}
-    if len(set(ids)) != len(ids) or dup:  # a shared key would replay one item's picks in the other
-        drop = {
-            b['id']
-            for b in items
-            if pair_key([x['path'] for x in b['frames']]) in dup
-            and keys.count(pair_key([x['path'] for x in b['frames']])) > 1
-        }
-        for s in sorted(drop):
-            skipped.append((s, 'picks key shared with another item'))
-        items = [b for b in items if b['id'] not in drop]
-        labels = [r for r in labels if r['item'] not in drop]
-        all_items = old_items + items
-        keys = [pair_key([x['path'] for x in b['frames']]) for b in all_items]
-        if len(set(keys)) != len(keys):
-            raise SystemExit('two earlier items share a picks key: fix by hand')
+    if len(set(ids)) != len(ids) or len(set(keys)) != len(
+        keys
+    ):  # a shared key would replay one item's picks in the other
+        raise SystemExit('two items share an id or a picks key: fix by hand')
     about = (
-        f'Pair Rating set focusdb-{a.date}: every clean or clean-subject sub-burst of the Magpie Focus Dataset '
+        f'Pair Rating set {stem}: every clean or clean-subject sub-burst of the Magpie Focus Dataset '
         '(analysis-scripts/focusdb, notes/eagle/2026-10-22-focusdb.md). Target: the region the dataset label refers to (crop pinned '
         'on the reference frame: camera AF box, part af; subject centroid, reread point or moved AF box, part scene). Only the '
-        'listed pairs are asked, once each, sides random, scores hidden; the order puts the easiest pair first. es_rel is 1.0 on '
+        'listed pairs are asked, once each, sides random, scores hidden; the order puts the easiest pair first, then the sharpest '
+        'frames densely (adjacent and skip-one pairs by agent dA), then a light chain over the soft frames. es_rel is 1.0 on '
         'the best sharp frame and 0.5 on every other frame (a reference pick, no label). The dataset labels are agent labels in the '
-        f'side file focusdb-{a.date}-labels.csv. PAIRSET_V {L.PAIRSET_V}.'
+        f'side file {stem}-labels.csv. Items the owner rated before are kept verbatim. PAIRSET_V {L.PAIRSET_V}.'
     )
-    if base and not items:  # nothing to add: the set is written as it was
-        about = base['about']
-    elif base:
-        about = (
-            base['about'].split(' PAIRSET_V')[0].split(' Extended ')[0]
-            + f' Extended {a.date}: earlier items first, verbatim; new sub-bursts after them. PAIRSET_V {L.PAIRSET_V}.'
-        )
     os.makedirs(sets, exist_ok=True)
     L.jdump(dict(about=about, bursts=all_items), target)
-    rows = old_labels + labels
     with open(lab_path, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=COLS)
         w.writeheader()
@@ -332,7 +366,8 @@ def main():
 
     # report
     tab = pd.DataFrame(rows)
-    L.log(a.out, 's8', f'set {target}: {len(all_items)} items ({len(old_items)} earlier kept, {len(items)} new), '
+    L.log(a.out, 's8', f'set {target} (base {base_path or "none"}): {len(all_items)} items ({n_kept} rated kept verbatim, '
+          f'{n_rebuilt} unrated rebuilt, {n_stale} unrated kept (not in the pool), {len(all_items) - n_old} new), '
           f'{len(tab)} pairs; labels {lab_path}')  # fmt: skip
     if len(tab):
         for b, g in tab.groupby('band'):
@@ -342,13 +377,14 @@ def main():
                 f'  {b}: {g.item.nunique()} items, {len(g)} pairs, '
                 + ', '.join(f'{k} {v}' for k, v in g.pair_kind.value_counts().items()),
             )
+        L.log(a.out, 's8', '  pair groups: ' + ', '.join(f'{k or "ps1"} {v}' for k, v in tab.reindex(columns=['pair_group']).pair_group.fillna('').value_counts().items())
+              + '; pairs per item: ' + str(tab.groupby('item').size().describe()[['mean', 'min', 'max']].round(1).to_dict()))  # fmt: skip
         L.log(a.out, 's8', '  pair kinds: ' + ', '.join(f'{k} {v}' for k, v in tab.pair_kind.value_counts().items())
               + f'; small-gap (dA < {SMALL_GAP}): {int((tab.small_gap.astype(int) == 1).sum())}')  # fmt: skip
     for s, why in skipped:
         L.log(a.out, 's8', f'  skipped {s}: {why}')
     if a.picks:
-        rated = {r['burst'] for r in read_csv_rows(a.picks) if r.get('b')}
-        done = [b['id'] for b, k in zip(all_items, keys) if k in rated]
+        done = [b['id'] for b, k in zip(all_items, keys) if k in rated_keys]
         L.log(a.out, 's8', f'  rated in the picks copy: {len(done)} items ' + ' '.join(done[:20]))
 
 
