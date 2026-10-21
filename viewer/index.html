@@ -10392,6 +10392,7 @@
         RG.byFile.set(fr.file, { state: 'error', why: m, frames: [], map: new Map() });
         rgEngaged(); rgUpdate();
       };
+      if (S.dir && Date.now() > S.holdPoll) { S.holdPoll = Date.now() + 6000; pollDir(S.dir); }   // Follow: Registered starts Burst Registration: show its progress
       getJSON(`/api/lineup?d=${encodeURIComponent(S.dir)}&file=${encodeURIComponent(fr.file)}` + (c ? `&anchor=subj&c=${encodeURIComponent(c)}` : '')).then(j => {
         RG.fly.delete(fr.burst);
         if (tok !== RG.tok) return;
@@ -12523,6 +12524,7 @@
       const tok = ++LR.tok;
       LR.t = setTimeout(async () => {
         let d;
+        if (S.dir && Date.now() > S.holdPoll) { S.holdPoll = Date.now() + 6000; pollDir(S.dir); }   // the first Library View request starts Burst Registration: show its progress
         try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=${blind}${ms}${bm}&lv=1`); }
         catch (e) { d = { error: e.message }; }
         if (tok !== LR.tok) return;

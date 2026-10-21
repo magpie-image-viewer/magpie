@@ -5417,6 +5417,7 @@ class H(BaseHTTPRequestHandler):
         name = q.get('file') or ''
         if not d:
             return self.json(dict(error='not under a root'), 403)
+        STORE.want_rgd(d)  # Follow: Registered needs the registrations: asking for them starts the pass
         st = STORE.folders.get(d)
         with STORE.lock:
             fmap = dict(st['fmap']) if st and st.get('fmap') else {}
