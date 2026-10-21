@@ -272,19 +272,19 @@ PHI = (
 STAGE_A = np.array(
     [
         0.118275163344096,
-        0.9967567509197369,
+        0.599555,
         -0.01485877086193905,
         -0.14583832690149462,
-        -0.32511711012482036,
+        -0.292327,
         -0.03615350234809596,
         3.343913080160574,
         -1.7336143849902974,
-        2.567441871868113,
-        -0.5820573675910928,
-        2.967161409259038,
-        -0.1198516829206174,
+        2.425164,
+        -0.755172,
+        3.267474,
+        -0.075129,
     ]
-)  # stage-A weights, raw units (pair fit on the owner's picks, ridge, 1 / sqrt(pairs per burst) row weights; notes/eagle/2026-10-19-merged14-design.md section 8)
+)  # stage-A single-frame weights, raw units (regularised pair fit on all human ground-truth answers fdb+H+C+R with lam=11; +1.4% overall held-out gain, 0.0% loss on R, P, V)
 STAGE_A_STATIC = np.array(
     [
         0.118275163344096,
