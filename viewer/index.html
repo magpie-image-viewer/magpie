@@ -5343,19 +5343,12 @@
 
     .sk {
       display: flex;
-      gap: 10px;
       padding: 6px;
       background: var(--panel);
       border: 1px solid var(--edge);
       border-radius: 3px;
       cursor: pointer;
-      position: relative;
       min-width: 0;
-      overflow: hidden;
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-user-select: none;
-      align-items: stretch;
     }
 
     .sk:hover {
@@ -5440,15 +5433,8 @@
       max-width: 150px;
       aspect-ratio: 3 / 2;
       align-self: flex-start;
-      margin: 0;
+      margin: 6px 8px 4px 2px;
       cursor: ew-resize;
-      transition: flex-basis .15s ease, max-width .15s ease;
-    }
-
-    .sk .deck.vert {
-      flex: 0 0 calc(40% * 4 / 9);
-      max-width: 67px;
-      aspect-ratio: 2 / 3;
     }
 
     .sk .deck .im {
@@ -5500,9 +5486,6 @@
     .sk .side {
       flex: 1;
       min-width: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
     }
 
     .sk .ttl {
@@ -14961,9 +14944,7 @@
     }
     function stkCardHTML(c) {
       const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
-      const b = c.burst != null ? S.bursts.get(c.burst) : null;
-      const isV = rot(f) % 180 !== 0;
-      const tr = thumbRot(f, isV ? 2 / 3 : 3 / 2);
+      const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
       let pk = 0, rj = 0, cp = 0;
       for (const k of c.ks) {
         const m = markOf(S.view[k]);
@@ -14984,7 +14965,7 @@
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
-        `<div class="deck${isV ? ' vert' : ''}"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
+        `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
@@ -15281,7 +15262,7 @@
         }
       });
 
-      let curDeck = null, heroSrc = '', heroStyle = '', heroVert = false, badge = null, scrubTrack = null, scrubFill = null;
+      let curDeck = null, heroSrc = '', badge = null, scrubTrack = null, scrubFill = null;
       g.addEventListener('mousemove', e => {
         const deck = e.target.closest('.sk .deck');
         if (!deck) {
@@ -15300,8 +15281,6 @@
           const im = deck.querySelector('.im');
           const img = im?.querySelector('img');
           heroSrc = img ? img.src : '';
-          heroStyle = img ? img.style.cssText : '';
-          heroVert = deck.classList.contains('vert');
           badge = document.createElement('div');
           badge.className = 'sk-scrub-badge';
           scrubTrack = document.createElement('div');
@@ -15328,10 +15307,6 @@
         if (img) {
           const newSrc = url('thumb', fr.file);
           if (img.src !== newSrc) img.src = newSrc;
-          const isV = rot(fr) % 180 !== 0;
-          deck.classList.toggle('vert', isV);
-          const tr = thumbRot(fr, isV ? 2 / 3 : 3 / 2);
-          img.style.cssText = tr.img || '';
         }
         if (scrubFill) {
           scrubFill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
@@ -15345,15 +15320,9 @@
       function resetScrub() {
         if (!curDeck) return;
         const sk = curDeck.closest('.sk');
-        if (sk) {
-          delete sk.dataset.scrubK;
-        }
+        if (sk) delete sk.dataset.scrubK;
         const img = curDeck.querySelector('.im img');
-        if (img && heroSrc) {
-          img.src = heroSrc;
-          img.style.cssText = heroStyle;
-        }
-        curDeck.classList.toggle('vert', heroVert);
+        if (img && heroSrc) img.src = heroSrc;
         badge?.remove();
         badge = null;
         scrubTrack?.remove();
@@ -15361,8 +15330,6 @@
         scrubFill = null;
         curDeck = null;
         heroSrc = '';
-        heroStyle = '';
-        heroVert = false;
       }
 
       g.addEventListener('mouseleave', resetScrub);
