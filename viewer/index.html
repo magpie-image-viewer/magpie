@@ -12523,7 +12523,7 @@
       const tok = ++LR.tok;
       LR.t = setTimeout(async () => {
         let d;
-        try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=${blind}${ms}${bm}`); }
+        try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=${blind}${ms}${bm}&lv=1`); }
         catch (e) { d = { error: e.message }; }
         if (tok !== LR.tok) return;
         LR.d = d; LR.path = p; lhRetry();
@@ -12779,7 +12779,7 @@
       while (LH.c.size > LH_MAX) LH.c.delete(LH.c.keys().next().value);
       const tok = ++LH.tok;
       act.set('heat', 'Row map: ' + r.name, null, 4);
-      getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=${encodeURIComponent(r.id)}&blind=0${curSub() ? '&mode=subject' : ''}`)
+      getJSON(`/api/libview/heat?p=${encodeURIComponent(p)}&row=${encodeURIComponent(r.id)}&lv=1&blind=0${curSub() ? '&mode=subject' : ''}`)
         .catch(e => ({ ok: false, why: e.message }))
         .then(d => {
           if (tok === LH.tok) act.clear('heat');
