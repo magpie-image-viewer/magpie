@@ -2115,6 +2115,7 @@
     }
 
     .si .cp,
+    .sk .cp,
     .cell .cp {
       position: absolute;
       right: 3px;
@@ -2125,11 +2126,31 @@
       border-radius: 2px;
       background: #1f8f8a;
       color: #fff;
+      z-index: 2;
     }
 
     .cell .cp {
       bottom: auto;
       top: 21px;
+    }
+
+    .sk .cp {
+      bottom: auto;
+      top: 3px;
+    }
+
+    .sk-scrub-badge {
+      position: absolute;
+      left: 3px;
+      bottom: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 4px;
+      border-radius: 2px;
+      background: rgba(0, 0, 0, 0.75);
+      color: #fff;
+      pointer-events: none;
+      z-index: 3;
     }
 
     .si .sn {
@@ -2553,9 +2574,27 @@
 
     #help .hhead {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       gap: 10px;
       margin-bottom: 6px;
+    }
+
+    #help #hsearch {
+      margin-left: 10px;
+      padding: 3px 8px;
+      font-size: 12px;
+      background: var(--bg);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      color: var(--fg);
+      width: 240px;
+      height: 24px;
+      box-sizing: border-box;
+    }
+
+    #help #hsearch:focus {
+      outline: none;
+      border-color: var(--sel);
     }
 
     #help .hhead .hx {
@@ -6291,7 +6330,9 @@
 
   <div id="help">
     <div>
-      <div class="hhead"><b>Keys</b><span class="note">keys work in both views unless tagged <i>grid</i> or
+      <div class="hhead"><b>Keys</b><input id="hsearch" type="search"
+          placeholder="Search shortcuts… (e.g. cull, burst, zoom)" autocomplete="off"><span class="note">keys work in
+          both views unless tagged <i>grid</i> or
           <i>image</i> · the <b>?</b> button of a row opens its details</span><button class="hx"
           title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
@@ -9071,10 +9112,28 @@
           (sc ? `<span class="sc">${sc}</span>` : '') + (more ? '<button class="hq" aria-expanded="false" title="More">?</button>' : '') + '</span>' +
           (more ? `<div class="hmore">${esc(more)}</div>` : '') + '</div>').join('') + '</div>').join('');
     }
+    function helpFilter(query) {
+      const q = (query || '').toLowerCase().trim();
+      const groups = document.querySelectorAll('#hkeys .hg');
+      for (const g of groups) {
+        let visibleInGroup = 0;
+        const rows = g.querySelectorAll('.hr');
+        for (const r of rows) {
+          const match = !q || r.textContent.toLowerCase().includes(q);
+          r.style.display = match ? '' : 'none';
+          if (match) visibleInGroup++;
+        }
+        g.style.display = visibleInGroup > 0 ? '' : 'none';
+      }
+    }
     function helpToggle(open) {
       const h = $('#help'), o = open ?? !h.classList.contains('open');
       if (o) overlayCloseOthers('help');
       h.classList.toggle('open', o);
+      if (o) {
+        const inp = $('#hsearch');
+        if (inp) { inp.value = ''; helpFilter(''); setTimeout(() => inp.focus(), 20); }
+      }
     }
     function uiMenuToggle(open) {
       const m = $('#tmore'), o = open ?? !m.classList.contains('open');
@@ -10504,7 +10563,11 @@
       if (S.dir === dir) { const l = S.culls.get(file) || []; if (!l.includes(j.dest)) l.push(j.dest); S.culls.set(file, l); }
       const as = j.file !== file ? ` as ${j.file}` : '';
       toast(j.status === 'already' ? `${file} was already in ${j.dest_path}${as}` : `Copied ${file}${as} → ${j.dest_path}`);
-      if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
+      if (S.dir === dir) {
+        refreshCell();
+        if (STK.on) renderStacks();
+        if (S.mode === 'view') { render(); afPanel(curFrame()); drawStrip(); }
+      }
     }
     async function cullOpen(hint) {
       if (CU.open || !(CU.file || CU.batch)) return;
@@ -14522,6 +14585,13 @@
         if (q) { const r = q.closest('.hr, .hnote'), o = !r.classList.contains('open'); r.classList.toggle('open', o); q.setAttribute('aria-expanded', o); return q.blur(); }
         if (e.target === e.currentTarget || e.target.closest('.hx')) helpToggle(false);
       };
+      const hs = $('#hsearch');
+      if (hs) {
+        hs.addEventListener('input', e => helpFilter(e.target.value));
+        hs.addEventListener('keydown', e => {
+          if (e.key === 'Escape') { helpToggle(false); e.preventDefault(); }
+        });
+      }
       document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
       $('#fbtn').onclick = e => {
         const p = $('#fpanel'); if (!p.classList.contains('open')) overlayCloseOthers('fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
@@ -14813,8 +14883,12 @@
     function stkCardHTML(c) {
       const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
       const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
-      let pk = 0, rj = 0;
-      for (const k of c.ks) { const m = markOf(S.view[k]); if (m === 'p') pk++; else if (m === 'r') rj++; }
+      let pk = 0, rj = 0, cp = 0;
+      for (const k of c.ks) {
+        const m = markOf(S.view[k]);
+        if (m === 'p') pk++; else if (m === 'r') rj++;
+        if (copiedTo(S.view[k].file)) cp++;
+      }
       const rows = [];
       const t = (b ? b.start : f.time) || '';
       if (t) rows.push(['Time', esc(t.slice(11, 22))]);
@@ -14824,11 +14898,14 @@
         rows.push(['Sharp', fs ? `${fs.filter(v => v.level === 'sharp').length} of ${fs.length}` : `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)}`]);
       }
       if (pk || rj) rows.push(['Marks', [pk ? pk + ' picked' : '', rj ? rj + ' rejected' : ''].filter(Boolean).join(' · ')]);
+      if (cp > 0) rows.push(['Copied', cp === n ? 'all copied' : `${cp} of ${n}`]);
       rows.push(['Hero', esc(f.file)]);
+      const cpHero = copiedTo(f.file);
+      const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
         `<div class="deck">${n > 1 ? '<i></i><i></i>' : ''}<div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
-        `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${mkHTML(f)}</div></div>` +
+        `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
         `<div class="kv">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join('')}</div></div></div>`;
     }
@@ -15085,8 +15162,78 @@
       $('#t-stk').onclick = e => { e.currentTarget.blur(); setStacks(true); };
       $('#t-sec').onclick = e => { e.currentTarget.blur(); setStacks(false); };
       const g = $('#burstStacksGrid');
-      g.addEventListener('click', e => { const c = e.target.closest('.sk'); if (c) select(+c.dataset.k, false); g.focus(); });
-      g.addEventListener('dblclick', e => { if (e.target.closest('.sk')) openViewer(); });
+      g.addEventListener('click', e => {
+        const c = e.target.closest('.sk');
+        if (c) {
+          const k = c.dataset.scrubK != null ? +c.dataset.scrubK : +c.dataset.k;
+          select(k, false);
+        }
+        g.focus();
+      });
+      g.addEventListener('dblclick', e => {
+        const c = e.target.closest('.sk');
+        if (c) {
+          const k = c.dataset.scrubK != null ? +c.dataset.scrubK : +c.dataset.k;
+          select(k, false);
+          openViewer();
+        }
+      });
+
+      let curDeck = null, heroSrc = '', badge = null;
+      g.addEventListener('mousemove', e => {
+        const deck = e.target.closest('.sk .deck');
+        if (!deck) {
+          if (curDeck) resetScrub();
+          return;
+        }
+        const sk = deck.closest('.sk');
+        if (!sk || !sk.dataset.k0) return;
+        const k0 = +sk.dataset.k0, k1 = +sk.dataset.k1;
+        const total = k1 - k0 + 1;
+        if (total <= 1) return;
+
+        if (curDeck !== deck) {
+          if (curDeck) resetScrub();
+          curDeck = deck;
+          const img = deck.querySelector('.im img');
+          heroSrc = img ? img.src : '';
+          badge = document.createElement('div');
+          badge.className = 'sk-scrub-badge';
+          deck.querySelector('.im')?.appendChild(badge);
+        }
+
+        const rect = deck.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const idx = Math.min(total - 1, Math.floor(frac * total));
+        const targetK = k0 + idx;
+        const fr = S.view[targetK];
+        if (!fr) return;
+
+        sk.dataset.scrubK = targetK;
+        const img = deck.querySelector('.im img');
+        if (img) {
+          const newSrc = url('thumb', fr.file);
+          if (img.src !== newSrc) img.src = newSrc;
+        }
+        if (badge) {
+          badge.textContent = `${idx + 1} / ${total}`;
+        }
+      });
+
+      function resetScrub() {
+        if (!curDeck) return;
+        const sk = curDeck.closest('.sk');
+        if (sk) delete sk.dataset.scrubK;
+        const img = curDeck.querySelector('.im img');
+        if (img && heroSrc) img.src = heroSrc;
+        badge?.remove();
+        badge = null;
+        curDeck = null;
+        heroSrc = '';
+      }
+
+      g.addEventListener('mouseleave', resetScrub);
+
       setStacks(STK.on, true);
       $('#t-cmp').onclick = e => { e.currentTarget.blur(); cmpToggle(); };
       $('#cmpbar').addEventListener('mousedown', e => {

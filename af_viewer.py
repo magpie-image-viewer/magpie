@@ -465,7 +465,15 @@ BURST_COLS = [
 # culling (instant "C C" copy): copies of loaded frames into folders picked in the C dialog
 CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
 CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
-CULL_COLS = ['time', 'path', 'dest', 'status', 'name']  # name: the copy's file name in dest (empty: the source's)
+CULL_COLS = [
+    'time',
+    'path',
+    'dest',
+    'status',
+    'name',
+    'size',
+    'mtime',
+]  # name: the copy's file name in dest (empty: the source's)
 CULL_MARGIN = 256 * 1024 * 1024  # free space kept on the destination drive after a copy
 CULL_RECENT = 20  # copy folders kept in the C dialog's list (config.json cull_recent)
 CULL_BATCH_MAX = 5000  # files in one bulk copy (POST /api/cull/batch)
@@ -1316,19 +1324,34 @@ class Cull:
         self.src_roots = [os.path.realpath(r) for r in src_roots]
         self.by_path = {}  # source path -> {dest folder: time} (copied or already there)
         self.names = {}  # (source path, dest folder) -> the copy's file name, when it is not the source's
+        self.meta = {}  # (source path, dest folder) -> (size, mtime)
         self.used = {}  # dest folder -> time of the last copy into it
         if os.path.exists(csv_path):
             with open(csv_path, newline='') as f:
                 # a culls.csv started before the name column has the name of later rows in the rest fields
                 for r in csv.DictReader(f, restkey='_rest'):
                     if r.get('status') in ('copied', 'already'):
-                        self.by_path.setdefault(r['path'], {})[r['dest']] = r['time']
-                        self.used[r['dest']] = r['time']
+                        p = r['path']
+                        dest = r['dest']
+                        t_str = r['time']
+                        self.by_path.setdefault(p, {})[dest] = t_str
+                        self.used[dest] = t_str
                         nm = r.get('name') or (r.get('_rest') or [''])[0]
-                        if nm and nm != os.path.basename(r['path']):
-                            self.names[(r['path'], r['dest'])] = nm
+                        if nm and nm != os.path.basename(p):
+                            self.names[(p, dest)] = nm
                         else:
-                            self.names.pop((r['path'], r['dest']), None)
+                            self.names.pop((p, dest), None)
+                        sz = r.get('size')
+                        mt = r.get('mtime')
+                        if not sz and r.get('_rest') and len(r['_rest']) >= 1:
+                            sz = r['_rest'][0]
+                            if len(r['_rest']) >= 2:
+                                mt = r['_rest'][1]
+                        if sz and str(sz).isdigit():
+                            try:
+                                self.meta[(p, dest)] = (int(sz), float(mt) if mt else None)
+                            except ValueError:
+                                pass
         # the list: the saved one as it is (a folder removed from it stays removed), or, before a list was
         # ever saved, the folders from culls.csv by last use, then the subfolders of the old single cull root
         seen, out = set(), []
@@ -1448,8 +1471,15 @@ class Cull:
 
     @staticmethod
     def same_file(s, t):
-        """whether stat results s and t are one image: the same size and time (2 s for FAT)"""
-        return t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2
+        """whether stat results s and t are one image: the same size and time (with FAT timezone tolerance)"""
+        if t.st_size != s.st_size:
+            return False
+        dt = abs(t.st_mtime - s.st_mtime)
+        if dt <= 2:
+            return True
+        if dt <= 50400 and (dt % 3600 <= 2 or (3600 - (dt % 3600)) <= 2):
+            return True
+        return False
 
     def free_name(self, src, dd, s):
         """-> (name, 'already' or None) for a copy of src (stat s) into folder dd under a numbered name: the first
@@ -1509,9 +1539,10 @@ class Cull:
                     pass
                 raise
             status = 'copied'
-        self.log(src, dd, status, name)
+        self.log(src, dd, status, name, s.st_size, s.st_mtime)
         self.by_path.setdefault(src, {})[str(dd)] = time.strftime('%Y-%m-%d %H:%M:%S')
         self.used[str(dd)] = self.by_path[src][str(dd)]
+        self.meta[(src, str(dd))] = (s.st_size, s.st_mtime)
         if name != os.path.basename(src):
             self.names[(src, str(dd))] = name
         else:
@@ -1594,22 +1625,24 @@ class Cull:
         b['cancel'] = True
         return self.batch_status(bid)
 
-    def log(self, src, dd, status, name=''):
+    def log(self, src, dd, status, name='', size=None, mtime=None):
         os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
         new = not os.path.exists(self.csv_path)
         with open(self.csv_path, 'a', newline='') as f:
             w = csv.writer(f)
             if new:
                 w.writerow(CULL_COLS)
-            w.writerow(
-                [
-                    time.strftime('%Y-%m-%d %H:%M:%S'),
-                    src,
-                    str(dd),
-                    status,
-                    '' if name == os.path.basename(src) else name,
-                ]
-            )
+            row = [
+                time.strftime('%Y-%m-%d %H:%M:%S'),
+                src,
+                str(dd),
+                status,
+                '' if name == os.path.basename(src) else name,
+            ]
+            if size is not None:
+                row.append(str(size))
+                row.append(f'{mtime:.6f}' if mtime is not None else '')
+            w.writerow(row)
 
     def culls(self, d=None):
         """-> {file name: [dest folder names]} for folder d (or {path: [...]} for all). culls.csv names paths only, so
@@ -1618,7 +1651,7 @@ class Cull:
         with self.lock:
             out = {}
             for p, dests in self.by_path.items():
-                if d is None or os.path.dirname(p) == d:
+                if d is None or os.path.normpath(os.path.dirname(p)) == os.path.normpath(d):
                     ds = [x for x in dests if d is None or self.copy_same(p, x, self.names.get((p, x)))]
                     if ds:
                         out[os.path.basename(p) if d else p] = sorted(os.path.basename(x) for x in ds)
@@ -1627,11 +1660,24 @@ class Cull:
     def copy_same(self, src, dest, name=None):
         """whether folder dest holds a copy of the file now at src: a file of that name (name: the numbered name it
         was copied as) with the same size and time (as copy_into's 'already'). A dest folder that cannot be reached (an
-        unplugged drive) keeps the copy"""
-        if not os.path.isdir(dest):
-            return True
+        unplugged drive) keeps the copy only if the source file matches the recorded size/mtime"""
         try:
-            s, t = os.stat(src), os.stat(os.path.join(dest, name or os.path.basename(src)))
+            s = os.stat(src)
+        except OSError:
+            return False
+        rec = self.meta.get((src, dest))
+        if rec:
+            rec_sz, rec_mt = rec
+            if s.st_size != rec_sz:
+                return False
+            if rec_mt is not None:
+                dt = abs(s.st_mtime - rec_mt)
+                if dt > 2 and not (dt <= 50400 and (dt % 3600 <= 2 or (3600 - (dt % 3600)) <= 2)):
+                    return False
+        if not os.path.isdir(dest):
+            return bool(rec)
+        try:
+            t = os.stat(os.path.join(dest, name or os.path.basename(src)))
         except OSError:
             return False
         return self.same_file(s, t)
