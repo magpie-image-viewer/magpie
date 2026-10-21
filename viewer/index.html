@@ -3999,7 +3999,7 @@
       width: auto;
     }
 
-    /* a burst advisory row: the name line, with its label under it (the bars of the score rows do not apply) */
+    /* a burst advisory row: styled like score rows w/o weight, with the bar under it */
     #libview .alr .ar.adv {
       display: block;
       height: auto;
@@ -4021,14 +4021,13 @@
     #libview .alr .ar.adv .av {
       flex: 0 1 auto;
       max-width: 60%;
+      text-align: right;
     }
 
-    /* the advisory row's label line wraps instead of being clipped (the Spectral Cutoff flags run long) */
-    #libview .alr .ar.adv>.dim {
-      white-space: normal;
-      overflow: visible;
-      text-overflow: clip;
-      line-height: 1.25;
+    #libview .alr .ar.adv .ab {
+      display: block;
+      margin-top: 2px;
+      width: auto;
     }
 
     #libview .alr .ab u {
@@ -12694,7 +12693,6 @@
       if (d.fallback) h += `<div class="warn" title="${esc(d.fallback.why)}">Fallback: ${esc(lvModeName(d))}</div>`;
       else if (note) h += `<div class="dim">${esc(note)}</div>`;
       h += '</div>';
-      if (LV.mode === 'img') h += lvLayerRow(d);   // On image hides the layer cards: the chips stay in reach here
       h += lrPanel();
       h += fwCard();
       const legacyCards = '<details class="lvlegacy" style="margin-top:6px"><summary style="cursor:pointer;color:var(--dim);font-weight:600">Legacy feature cards</summary><div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('') + '</details>';
@@ -13025,13 +13023,13 @@
         a: 'Every CR3 frame with an Empty Target reading and a noise line. A frame without one counts as the burst median.',
       },
       greendetail: {
-        m: '(Burst advisory, not in the score.) Fine detail of the two green planes above their own noise, on the same 480 px of scene in every frame of the burst, against the burst\'s median.',
+        m: '(Burst-relative advisory, not in the score.) Fine detail of the two green planes above their own noise, on the same 480 px of scene in every frame of the burst, against the burst\'s median.',
         e: 'Steady everywhere, never the best: high-ISO stacks and field bursts alike.',
         ec: [['ISO <1600', '77.4 %', 'm'], ['1600-5000', '78.1 %', 'm'], ['6400+', '73.8 %', 'm'], ['all', '75.2 %', 'm']],
         a: 'Only when the burst is registered (at least two frames matched). A single frame or an unregistered burst gets nothing from it.',
       },
       bandladder: {
-        m: '(Burst advisory, not in the score.) How the detail is spread across five scales, from fine to coarse, on the noise-free cross of the two green planes, in 2 × 2 tiles of the registered crop, against the burst\'s median.',
+        m: '(Burst-relative advisory, not in the score.) How the detail is spread across five scales, from fine to coarse, on the noise-free cross of the two green planes, in 2 × 2 tiles of the registered crop, against the burst\'s median.',
         e: 'Static focus stacks and high ISO, on any content.',
         ec: [['ISO <1600', '74.1 %', 'm'], ['1600-5000', '71.4 %', 'm'], ['6400+', '86.2 %', 'g'], ['all', '81.4 %', 'g'], ['stacks H', '93.7 %', 'g'], ['field R', '62.9 %', 'b']],
         a: 'Registered bursts only, at every noise level (no noise gate since merged12). A moving subject or clutter that moves between frames can fool it.',
@@ -13184,11 +13182,25 @@
         h += `<div class="${cls(r)} noarea" title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
           `<span class="abadge ${stCls}" title="${esc(r.why || '')}">${icon}${esc(txt)}</span>${hb(r)}</div>${hr(r)}`;
       }
-      if (advs.length) h += `<h4 title="${esc('Readings shown for the owner, outside the score and its bars: the frame against its burst (Green Detail, Burst Octaves) and the frame\'s own Spectral Cutoff.')}">Advisories (not in the score)</h4>`;
+      if (advs.length) h += `<h4 title="${esc('Burst-relative readings shown for the owner, outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), and Spectral Cutoff.')}">Advisories · burst relative (not in the score)</h4>`;
       for (const r of advs) {
-        h += `<div class="${cls(r)} adv"${att(r)} title="${tip(r, blind ? '' : r.why || '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
-          `<span class="av">${!blind && r.state !== 'off' && r.value_txt ? esc(r.value_txt) : !blind && r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>` +
-          `<div class="dim">${r.id === 'cutoff' ? (!blind && r.sub) || 'advisory reading, not in the score' : 'burst advisory, not in the score'}</div></div>${hr(r)}`;
+        const isOff = !blind && r.state === 'off';
+        const show = !blind && r.state !== 'off';
+        let bar = '';
+        if (r.id === 'cutoff') {
+          const w = show && fin(r.value) ? Math.min(100, Math.max(0, 200 * r.value)) : 0;
+          bar = `<span class="ab map"><i style="left:0;width:${w.toFixed(1)}%"></i></span>`;
+        } else {
+          const asc = 2.0;
+          const w = show && fin(r.value) ? Math.min(50, 50 * Math.abs(r.value) / asc) : 0;
+          bar = `<span class="ab"><i class="${(r.value || 0) < 0 ? 'neg' : 'pos'}" style="${(r.value || 0) < 0 ? 'right' : 'left'}:50%;width:${w.toFixed(1)}%"></i></span>`;
+        }
+        const valTxt = show
+          ? (r.id === 'cutoff' ? (r.value_txt || (fin(r.value) ? (200 * r.value).toFixed(0) + ' %' : '')) : (fin(r.value) ? sn(r.value) : (r.value_txt || '')))
+          : (isOff ? 'off' : '');
+        const rowTip = tip(r, blind ? '' : r.id === 'cutoff' ? 'advisory reading, not in the score' : (r.why ? r.why + ' (burst relative, not in the score)' : 'burst-relative advisory against burst median, not in the score'));
+        h += `<div class="${cls(r)} term adv"${att(r)} title="${rowTip}"><div class="al"><span class="an">${esc(r.name)}</span>` +
+          `<span class="av">${valTxt}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
       }
       if (maps.length) h += '<h4>Display maps (no score)</h4>';
       for (const r of maps) {

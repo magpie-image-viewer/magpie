@@ -276,7 +276,7 @@ def _advisory_row(rid, name, area, off_why, g, keys):
         name=name,
         group='advisory',
         weight=None,
-        weight_why='burst advisory, not in the score',
+        weight_why='burst-relative advisory, not in the score',
         contrib=None,
         value=None,
         value_txt='',
@@ -289,6 +289,7 @@ def _advisory_row(rid, name, area, off_why, g, keys):
     if off_why:
         return row
     row['state'] = 'ok'
+    row['why'] = 'burst-relative reading against burst median (not in the score)'
     row['value'] = g[keys[0]]
     row['value_txt'] = ' · '.join(f'{k} {g[k]:+.3f}' for k in keys if g.get(k) is not None)
     row['z'] = g.get('gd_z') if rid == 'greendetail' else None
