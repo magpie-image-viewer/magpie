@@ -5250,6 +5250,72 @@
       border-color: var(--seledge);
     }
 
+    .sk.sk-pending {
+      cursor: default;
+      background: var(--panel);
+      border: 1px dashed var(--edge);
+      opacity: 0.85;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 110px;
+      padding: 16px 12px;
+    }
+
+    .sk.sk-pending:hover {
+      background: var(--panel);
+    }
+
+    .sk-pending-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    .sk-pending-inner .ispin {
+      width: 18px;
+      height: 18px;
+      border-width: 2.5px;
+    }
+
+    .sk-pending-ttl {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    .sk-pending-sub {
+      font-size: 11px;
+      color: var(--dim);
+    }
+
+    .unproc-loader {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      margin: 12px 8px 24px;
+      background: var(--panel);
+      border: 1px dashed var(--edge);
+      border-radius: 4px;
+      color: var(--dim);
+      font-size: 12px;
+      width: fit-content;
+    }
+
+    .unproc-loader .ispin {
+      width: 15px;
+      height: 15px;
+      border-width: 2px;
+    }
+
+    .unproc-loader b {
+      color: var(--fg);
+    }
+
     /* the stack of frames: two plain back layers under the hero thumbnail; a hover fans them out */
     .sk .deck {
       position: relative;
@@ -7453,11 +7519,14 @@
       act.draw();
     }
     function rebuildList() {
-      // analysed frames in burst order (capture time, from the server); files not analysed yet, or unreadable, go last
+      // analysed frames in burst order (capture time, from the server)
       const seen = new Set();
       S.list = [];
       for (const f of S.order) { const fr = S.frames.get(f); if (fr) { S.list.push(fr); seen.add(f); } }
-      for (const f of S.files) if (!seen.has(f)) S.list.push({ file: f });
+      // while analysis runs, avoid flooding the list with un-bursted frames; once done, any remaining files go last
+      if (S.state === 'done') {
+        for (const f of S.files) if (!seen.has(f)) S.list.push({ file: f });
+      }
       S.ready = S.frames.size > 0;
     }
     function applyFolder(r, selFile) {
@@ -7490,11 +7559,15 @@
       if (r.order) S.order = r.order;
       S.rev = r.rev; S.state = r.state; S.det = r.det;
       projectAll();
-      const selFile = S.view[S.sel]?.file, oldSel = S.sel;
+      let selFile = S.view[S.sel]?.file, oldSel = S.sel;
       const stripOff = S.mode === 'view' && S.sel >= 0 && S.sel < FS.xs.length ? FS.xs[S.sel] - FS.scroll : null;
       rebuildList();
       S.view = viewOf();
       xfRender();
+      if (S.pendingSel) {
+        let pk = S.view.findIndex(f => f.file === S.pendingSel);
+        if (pk >= 0) { selFile = S.pendingSel; S.pendingSel = null; }
+      }
       let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
       patchGrid(changed);
       if (k < 0 && S.view.length) { select(Math.min(Math.max(oldSel, 0), S.view.length - 1), false); }
@@ -7800,8 +7873,10 @@
         (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear' + KL('Del') + '</button>' : '') + '</div>' + note;
     }
     function buildView(selFile) {
+      if (selFile) S.pendingSel = selFile;
       S.view = viewOf();
-      let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
+      let k = S.pendingSel ? S.view.findIndex(f => f.file === S.pendingSel) : -1;
+      if (k >= 0) S.pendingSel = null;
       renderGrid();
       select(k >= 0 ? k : (S.view.length ? 0 : -1), true);
       xfRender();
@@ -7906,7 +7981,16 @@
         if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(r.burst))));
         frag.append(cellsOf(r.ks));
       }
-      if (!S.view.length && S.loading) frag.append(htmlEl('<p class="note">Loading the folder…</p>'));
+      const unproc = Math.max(0, S.files.length - S.frames.size);
+      if (unproc > 0 && (S.state === 'running' || S.loading)) {
+        frag.append(htmlEl(`
+          <div class="unproc-loader" title="Analysing remaining frames into bursts">
+            <span class="ispin"></span>
+            <span>Analysing remaining <b>${unproc}</b> frame${unproc > 1 ? 's' : ''} into bursts…</span>
+          </div>
+        `));
+      }
+      if (!S.view.length && (S.loading || S.state === 'running')) frag.append(htmlEl('<p class="note"><span class="ispin"></span> Loading folder and analysing bursts…</p>'));
       else if (!S.view.length) {
         const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
         frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.' +
@@ -14750,15 +14834,25 @@
     }
     function renderStacks() {
       const g = $('#burstStacksGrid'), st = g.scrollTop, cards = stkCards();
-      g.innerHTML = cards.length ? cards.map(stkCardHTML).join('')
-        : `<p class="note">${S.loading ? 'Loading the folder…' : S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
+      const unproc = Math.max(0, S.files.length - S.frames.size);
+      const loaderHtml = (unproc > 0 && (S.state === 'running' || S.loading))
+        ? `<div class="sk sk-pending" title="Analysing remaining frames into bursts">
+             <div class="sk-pending-inner">
+               <span class="ispin"></span>
+               <div class="sk-pending-ttl">Analysing ${unproc} more frame${unproc > 1 ? 's' : ''}…</div>
+               <div class="sk-pending-sub">Burst filling in progress</div>
+             </div>
+           </div>`
+        : '';
+      g.innerHTML = cards.length ? cards.map(stkCardHTML).join('') + loaderHtml
+        : `<p class="note">${S.loading || S.state === 'running' ? '<span class="ispin"></span> Loading folder and analysing bursts…' : S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
       stkSel(false);
       g.scrollTop = st;
     }
     function stkSel(scroll) {
       const g = $('#burstStacksGrid');
       g.querySelectorAll('.sk.sel').forEach(e => e.classList.remove('sel'));
-      for (const e of g.querySelectorAll('.sk')) {
+      for (const e of g.querySelectorAll('.sk:not(.sk-pending)')) {
         if (S.sel >= +e.dataset.k0 && S.sel <= +e.dataset.k1) { e.classList.add('sel'); if (scroll) e.scrollIntoView({ block: 'nearest' }); break; }
       }
     }
