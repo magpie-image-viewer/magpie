@@ -70,7 +70,7 @@ The one rule set for people and agents working in this repository. These are har
 ## UI
 
 - Name the hotkey in the hover tip of every button that has one.
-- Put all loading and progress text in the one activity area of the top bar.
+- Put the loading indicator and loading bar in the bottom bar, with active jobs and throughput shown in the tasks popup.
 - Make rating pages fit the window with no scroll bars.
 - Hide scores in blind mode.
 - Show a concept view to the owner before building a new UI.

@@ -1892,6 +1892,64 @@ class LRUOnce(LRU):
         return v
 
 
+class DiskMonitor:
+    """Samples disk read speed (MB/s) for the block device hosting a path."""
+
+    def __init__(self):
+        self._dev_cache = {}
+        self._last_sample = {}
+
+    def get_dev(self, path):
+        if not path:
+            return None
+        path = os.path.abspath(path)
+        if path in self._dev_cache:
+            return self._dev_cache[path]
+        best_mnt, best_dev = '', None
+        try:
+            with open('/proc/mounts') as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        dev, mnt = parts[0], parts[1]
+                        if path == mnt or path.startswith(mnt.rstrip('/') + '/'):
+                            if len(mnt) > len(best_mnt):
+                                best_mnt = mnt
+                                best_dev = dev
+        except Exception:
+            pass
+        dev_name = os.path.basename(best_dev) if best_dev and best_dev.startswith('/dev/') else None
+        self._dev_cache[path] = dev_name
+        return dev_name
+
+    def sample_mb_s(self, path):
+        dev = self.get_dev(path)
+        if not dev:
+            return 0.0, None
+        now = time.monotonic()
+        sectors = 0
+        try:
+            with open('/proc/diskstats') as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) >= 6 and parts[2] == dev:
+                        sectors = int(parts[5])
+                        break
+        except Exception:
+            return 0.0, dev
+
+        last = self._last_sample.get(dev)
+        self._last_sample[dev] = (now, sectors)
+        if not last:
+            return 0.0, dev
+        dt = now - last[0]
+        if dt <= 0.05:
+            return 0.0, dev
+        d_sectors = max(0, sectors - last[1])
+        mb_s = (d_sectors * 512.0) / (1024.0 * 1024.0 * dt)
+        return round(mb_s, 1), dev
+
+
 class Store:
     """cache of frame.analyse rows + per-folder burst analysis.
 
@@ -1929,6 +1987,7 @@ class Store:
         self.refreshing = set()  # sigs being re-analysed with the active box backend
         self.closing = False  # set at exit
         self.det_warmed = False  # the detector warm-up has started (_det_warm), at most once
+        self.disk_monitor = DiskMonitor()
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
@@ -2221,6 +2280,7 @@ class Store:
                 done=0,
                 total=len(paths),
                 t0=time.time(),
+                fps_samples=deque(maxlen=30),
                 frames=[],
                 bursts=[],
                 fmap={},
@@ -2465,6 +2525,8 @@ class Store:
                     st['done'] += 1
                     st['analysed'] += 1
                     st['dirty'] = True
+                    if 'fps_samples' in st:
+                        st['fps_samples'].append((time.monotonic(), st['done']))
                     if time.time() - t_save > SAVE_EVERY:
                         self.save()
                         t_save = time.time()
@@ -4952,6 +5014,26 @@ class H(BaseHTTPRequestHandler):
                     )
                 out['nn'] = STORE.nn_state()
                 out['fusion'] = dict(active=fu[0] if fu else '', apply=bool(FUSION and FUSION.apply))
+                fps = 0.0
+                if st.get('state') == 'running':
+                    samples = st.get('fps_samples')
+                    now = time.monotonic()
+                    if samples and len(samples) >= 2:
+                        t_old, n_old = samples[0]
+                        dt = now - t_old
+                        if dt > 0.1:
+                            fps = round((st['done'] - n_old) / dt, 1)
+                    elif st.get('t0'):
+                        dt = time.time() - st['t0']
+                        if dt > 0.1:
+                            fps = round(st.get('analysed', 0) / dt, 1)
+                elif st.get('state') == 'done' and st.get('secs') and st.get('analysed'):
+                    fps = round(st['analysed'] / max(0.1, st['secs']), 1)
+
+                read_mb_s, dev_name = STORE.disk_monitor.sample_mb_s(d)
+                out['fps'] = fps
+                out['read_mb_s'] = read_mb_s
+                out['drive'] = dev_name or ''
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
                     since = q.get('since')

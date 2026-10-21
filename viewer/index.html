@@ -514,32 +514,33 @@
       min-width: 0;
     }
 
-    /* the loading indicator next to the Help button (ldTick): green with a check when nothing is loading, yellow with a spinner
+    /* the loading indicator in the bottom bar (ldTick): green with a check when nothing is loading, yellow with a spinner
        once something has loaded for more than 0.3 s */
     #ldind {
       flex: none;
       box-sizing: border-box;
-      width: 22px;
-      height: 22px;
-      margin: 0 2px 0 4px;
+      width: 18px;
+      height: 18px;
+      margin: 0;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       background: #2e9e5b;
       color: #fff;
+      cursor: help;
     }
 
     #ldind svg {
-      width: 14px;
-      height: 14px;
+      width: 11px;
+      height: 11px;
       display: block;
     }
 
     #ldind .ldsp {
       display: none;
-      width: 12px;
-      height: 12px;
+      width: 10px;
+      height: 10px;
       box-sizing: border-box;
       border-radius: 50%;
       border: 2px solid rgba(0, 0, 0, .25);
@@ -1037,7 +1038,7 @@
 
     #status {
       display: flex;
-      gap: 14px;
+      justify-content: space-between;
       align-items: center;
       padding: 0 8px;
       background: var(--tool);
@@ -1045,11 +1046,222 @@
       color: var(--dim);
       white-space: nowrap;
       overflow: hidden;
+      gap: 10px;
     }
 
     #status b {
       color: var(--text);
       font-weight: 600;
+    }
+
+    #status-left {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    #status-left>span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    #status-left>span.st-path {
+      flex-shrink: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    #status-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+      margin-left: 8px;
+    }
+
+    #ldbar-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 1px 6px;
+      background: rgba(255, 255, 255, .05);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      cursor: pointer;
+      user-select: none;
+      height: 16px;
+      box-sizing: border-box;
+    }
+
+    #ldbar-wrap:hover {
+      background: rgba(255, 255, 255, .1);
+      border-color: var(--dim);
+    }
+
+    #ldbar-track {
+      width: 70px;
+      height: 6px;
+      background: rgba(0, 0, 0, .35);
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #ldbar-fill {
+      width: 0%;
+      height: 100%;
+      background: #2e9e5b;
+      border-radius: 3px;
+      transition: width .2s ease;
+    }
+
+    #ldbar-wrap.busy #ldbar-fill {
+      background: linear-gradient(90deg, #2e9e5b, #4d88ff);
+    }
+
+    #ldbar-wrap.err #ldbar-fill {
+      background: #c0392b;
+    }
+
+    #ldbar-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--dim);
+      min-width: 28px;
+      text-align: right;
+    }
+
+    /* Tasks Popup */
+    #tasks-popup {
+      position: fixed;
+      right: 8px;
+      bottom: 24px;
+      width: 340px;
+      max-height: 420px;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 6px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    #tasks-popup.hidden {
+      display: none;
+    }
+
+    .tp-header {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--edge);
+      background: var(--tool);
+      border-top-left-radius: 5px;
+      border-top-right-radius: 5px;
+    }
+
+    .tp-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .tp-title {
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: .02em;
+    }
+
+    .tp-close-btn {
+      background: none;
+      border: none;
+      color: var(--dim);
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 4px;
+      cursor: pointer;
+    }
+
+    .tp-close-btn:hover {
+      color: var(--text);
+    }
+
+    .tp-stats-row {
+      display: flex;
+      gap: 16px;
+      margin-top: 4px;
+      color: var(--dim);
+    }
+
+    .tp-stat-val {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .tp-body {
+      padding: 8px 10px;
+      overflow-y: auto;
+      max-height: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tp-empty {
+      color: var(--dim);
+      font-style: italic;
+      text-align: center;
+      padding: 12px 0;
+    }
+
+    .tp-task-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .tp-task-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .tp-task-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 220px;
+    }
+
+    .tp-task-meta {
+      color: var(--dim);
+      font-size: 10px;
+    }
+
+    .tp-pbar {
+      width: 100%;
+      height: 5px;
+      background: rgba(0, 0, 0, .35);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .tp-pfill {
+      height: 100%;
+      background: #4d88ff;
+      border-radius: 3px;
+      transition: width .2s ease;
     }
 
     /* level shape icon (lvIco): drawn in the text colour, so a chip shows it dark on its level colour */
@@ -4768,7 +4980,7 @@
       transition: opacity .35s;
     }
 
-    html.full.idle #toolbar:not(:hover):not(:has(#ldind.busy)),
+    html.full.idle:not(.busy) #toolbar:not(:hover),
     html.full.idle #afpanel,
     html.full.idle #strip,
     html.full.idle #ticks,
@@ -4831,33 +5043,29 @@
 
     #legend {
       display: inline-flex;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
+      user-select: none;
     }
 
-    @media (max-width: 1100px) {
+    @media (max-width: 700px) {
       #legend {
         display: none;
       }
     }
 
-    #legend i {
-      font-style: normal;
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
+    #legend .leg-lbl {
+      font-size: 11px;
+      color: var(--dim);
     }
 
-    #legend i {
-      color: var(--c);
-    }
-
-    #legend .lsw {
+    #legend .leg-dot {
       display: inline-block;
-      width: 12px;
-      height: 7px;
-      border-radius: 2px;
-      text-decoration: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      cursor: help;
+      flex: none;
     }
 
     /* one compact style: one button size, tighter panels */
@@ -5768,10 +5976,6 @@
         title="Options: Copy to folder, Edit EXIF rows, Debug package; in the image view also Focus map, Blur scale, EXIF, Library, Motion (when on), Dock, Strip, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
-      <div id="ldind" role="status" aria-live="off" data-tipt="Loading" data-tip="Nothing is loading."><svg
-          aria-hidden="true">
-          <use href="#ld-check" />
-        </svg><span class="ldsp"></span></div>
       <button id="t-help" title="Keyboard (?)">?</button>
     </div>
     <div id="main">
@@ -5793,7 +5997,43 @@
       <div id="grid" tabindex="0"></div>
       <div id="burstStacksGrid" tabindex="0"></div>
     </div>
-    <div id="status"></div>
+    <div id="status">
+      <div id="status-left"></div>
+      <div id="status-right">
+        <div id="ldbar-wrap" role="button" tabindex="0" title="Click to open background tasks and performance"
+          aria-label="Loading bar">
+          <div id="ldbar-track">
+            <div id="ldbar-fill"></div>
+          </div>
+          <span id="ldbar-label">Idle</span>
+        </div>
+        <div id="ldind" role="status" aria-live="off" data-tipt="Loading" data-tip="Nothing is loading."><svg
+            aria-hidden="true">
+            <use href="#ld-check" />
+          </svg><span class="ldsp"></span></div>
+      </div>
+    </div>
+    <div id="tasks-popup" class="hidden">
+      <div class="tp-header">
+        <div class="tp-title-row">
+          <span class="tp-title">Background Tasks</span>
+          <button id="tp-close" class="tp-close-btn" title="Close (Esc)" aria-label="Close">×</button>
+        </div>
+        <div class="tp-stats-row">
+          <div class="tp-stat">
+            <span class="tp-stat-lbl">Speed:</span>
+            <span class="tp-stat-val" id="tp-stat-fps">– FPS</span>
+          </div>
+          <div class="tp-stat">
+            <span class="tp-stat-lbl">Drive Read:</span>
+            <span class="tp-stat-val" id="tp-stat-disk">– MB/s</span>
+          </div>
+        </div>
+      </div>
+      <div class="tp-body" id="tp-tasks-list">
+        <div class="tp-empty">No active background tasks (Idle)</div>
+      </div>
+    </div>
   </div>
 
   <div id="viewer">
@@ -7009,12 +7249,94 @@
       act.draw();
     }
     function ldOk(id) { if (act.fails.delete(id)) act.draw(); }
+    function updateTasksPopup(now, aj, cnt, bad) {
+      const pop = document.getElementById('tasks-popup');
+      if (!pop || pop.classList.contains('hidden')) return;
+
+      const fpsEl = document.getElementById('tp-stat-fps');
+      if (fpsEl) {
+        if (S.fps != null && S.fps > 0) {
+          fpsEl.textContent = `${S.fps.toFixed(1)} FPS`;
+        } else if (aj.length > 0) {
+          fpsEl.textContent = 'Active';
+        } else {
+          fpsEl.textContent = '– FPS';
+        }
+      }
+
+      const diskEl = document.getElementById('tp-stat-disk');
+      if (diskEl) {
+        if (S.read_mb_s != null && S.read_mb_s > 0) {
+          diskEl.textContent = `${S.read_mb_s.toFixed(1)} MB/s${S.drive ? ` (${S.drive})` : ''}`;
+        } else if (S.drive) {
+          diskEl.textContent = `0.0 MB/s (${S.drive})`;
+        } else {
+          diskEl.textContent = '– MB/s';
+        }
+      }
+
+      const listEl = document.getElementById('tp-tasks-list');
+      if (!listEl) return;
+
+      const items = [];
+      for (const j of aj) {
+        const sec = Math.floor((now - j.t0) / 1000);
+        const pct = j.frac != null ? Math.round(100 * Math.max(0, Math.min(1, j.frac))) : null;
+        const meta = [pct != null ? `${pct}%` : null, sec >= 1 ? `${sec}s` : null].filter(Boolean).join(' · ');
+        const barWidth = pct != null ? `${pct}%` : '100%';
+        const barStyle = pct != null ? '' : 'opacity: 0.6;';
+        items.push(`
+          <div class="tp-task-item">
+            <div class="tp-task-row">
+              <span class="tp-task-name" title="${esc(j.label)}">${esc(j.label)}</span>
+              <span class="tp-task-meta">${esc(meta || 'running')}</span>
+            </div>
+            <div class="tp-pbar">
+              <div class="tp-pfill" style="width: ${barWidth}; ${barStyle}"></div>
+            </div>
+          </div>
+        `);
+      }
+
+      for (const [l, n] of cnt) {
+        items.push(`
+          <div class="tp-task-item">
+            <div class="tp-task-row">
+              <span class="tp-task-name">${esc(l)}${n > 1 ? ` ×${n}` : ''}</span>
+              <span class="tp-task-meta">in flight</span>
+            </div>
+            <div class="tp-pbar">
+              <div class="tp-pfill" style="width: 100%; opacity: 0.6;"></div>
+            </div>
+          </div>
+        `);
+      }
+
+      for (const t of bad) {
+        items.push(`
+          <div class="tp-task-item err">
+            <div class="tp-task-row">
+              <span class="tp-task-name" style="color:#c0392b;">${esc(t)}</span>
+              <span class="tp-task-meta" style="color:#c0392b;">failed</span>
+            </div>
+          </div>
+        `);
+      }
+
+      if (items.length === 0) {
+        listEl.innerHTML = '<div class="tp-empty">No active background tasks (Idle)</div>';
+      } else {
+        listEl.innerHTML = items.join('');
+      }
+    }
+
     // the indicator: busy when any tracked job (act jobs, fetches in flight) is older than LD_MS; its tip lists them all
     // (act jobs with their count or share, the fetches counted by name) and, under them, the idle message and notes
     function ldTick() {
       const el = document.getElementById('ldind'); if (!el) return;
       const now = performance.now(), aj = [...act.jobs.values()].sort((a, b) => a.prio - b.prio || a.n - b.n), js = [...aj, ...LD.fl.values()], on = js.some(j => now - j.t0 >= LD_MS);
       el.classList.toggle('busy', on);
+      document.documentElement.classList.toggle('busy', on);
       for (const [k, f] of act.fails) if (now - f.t >= LD_ERR_MS) act.fails.delete(k);
       const bad = [...act.fails.values()].map(f => f.text);
       el.classList.toggle('err', !on && (!!act.idle.err || bad.length > 0));
@@ -7023,6 +7345,33 @@
       const lines = on ? [...aj.map(j => '· ' + act.txt(j, now)), ...[...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : ''))] : [];
       const note = [bad.length ? 'Failed:\n' + bad.map(t => '· ' + t).join('\n') : '', act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
       const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '');
+
+      const barWrap = document.getElementById('ldbar-wrap');
+      const barFill = document.getElementById('ldbar-fill');
+      const barLbl = document.getElementById('ldbar-label');
+      if (barWrap && barFill && barLbl) {
+        barWrap.classList.toggle('busy', on);
+        barWrap.classList.toggle('err', !on && (!!act.idle.err || bad.length > 0));
+        if (!on && !bad.length && !act.idle.err) {
+          barFill.style.width = '0%';
+          barLbl.textContent = 'Idle';
+        } else if (bad.length > 0 || act.idle.err) {
+          barFill.style.width = '100%';
+          barLbl.textContent = 'Error';
+        } else {
+          const detJob = aj.find(j => j.frac != null);
+          if (detJob && detJob.frac != null) {
+            const pct = Math.round(100 * Math.max(0, Math.min(1, detJob.frac)));
+            barFill.style.width = `${pct}%`;
+            barLbl.textContent = `${pct}%`;
+          } else {
+            barFill.style.width = '100%';
+            barLbl.textContent = 'Busy';
+          }
+        }
+      }
+      updateTasksPopup(now, aj, cnt, bad);
+
       if (tip === LD.tip) return;
       LD.tip = tip; el.dataset.tip = tip; el.setAttribute('aria-label', on ? 'Loading' : act.idle.err || bad.length ? 'Error' : 'Nothing is loading');
       if (TIP.tgt === el) tipShow(el);
@@ -7084,6 +7433,9 @@
     }
     // pass 1 and the box re-run go straight into the job list (act)
     function progress(st) {
+      if (st.fps !== undefined) S.fps = st.fps;
+      if (st.read_mb_s !== undefined) S.read_mb_s = st.read_mb_s;
+      if (st.drive !== undefined) S.drive = st.drive;
       if (st.state === 'running') act.set('pass1', st.phase || `analysing ${st.done}/${st.total}`, st.done / Math.max(1, st.total), 2);
       else act.clear('pass1');
       const b = st.box || {};
@@ -7111,6 +7463,9 @@
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
       S.boot = r.boot || '';
+      if (r.fps !== undefined) S.fps = r.fps;
+      if (r.read_mb_s !== undefined) S.read_mb_s = r.read_mb_s;
+      if (r.drive !== undefined) S.drive = r.drive;
       setBmeter(r.bmeter); setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
       progress(r);
       if (r.fusion) fwSetBadge(!!r.fusion.active);
@@ -8855,7 +9210,8 @@
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
-      return '<span id="legend">' + ['sharp', 'likely', 'soft', 'verysoft', 'unsure', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}"><s class="lsw" style="${lvFill(k)}"></s>${esc(VNAME[k])}</i>`).join('') + '</span>';
+      const dots = ['sharp', 'likely', 'soft', 'verysoft'].map(k => `<span class="leg-dot" style="background:${VCOL[k]}" title="${esc(VNAME[k])}"></span>`).join('');
+      return `<span id="legend" title="Sharpness scale: Sharp to Soft"><span class="leg-lbl">Sharp</span>${dots}<span class="leg-lbl">Soft</span></span>`;
     }
     // the focus-distance source (meta.focus_mm fd_src) as text: 0x4058 is the lens's own focus report, not a Canon tag to read
     const FDSRC = { '0x4058': 'lens focus tag', 'bracket': 'focus bracket midpoint', 'bracket-inf': 'bracket open to infinity', 'olympus': 'lens focus info', 'none': 'no source' };
@@ -8908,16 +9264,15 @@
     function updateStatus() {
       const fr0 = S.view[S.sel], fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
       const nb = S.bursts.size;
-      $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
-      fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
-      fr && scoresOn() && VSHORT[fr.level] ? `<span>focus ${verdictPill(fr.level, lvPct(fr.level, fr), 'Focus level and its sharpness score (0 to 100)', 10, false, isSub(fr))}</span>` : '',
-      `<span title="Rating and subject source (M, S)">${esc(ratingName(fr))}</span>`,
-      asHud() ? `<span style="color:var(--hint)" title="AutoSubject is selecting a subject in each burst">${asHud()}</span>` : '',
-      fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
-      S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
-      fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
-      scoresOn() ? legendHtml() : '',
-      `<span style="flex:1"></span><span>${esc(S.dir || '')}</span>`].join('');
+      const dirName = S.dir || '';
+      const fileName = fr ? fr.file : '';
+      const fullPath = dirName && fileName ? `${dirName}/${fileName}` : (fileName || dirName);
+      const target = $('#status-left') || $('#status');
+      target.innerHTML = [
+        `<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
+        fullPath ? `<span class="st-path" title="${esc(fullPath)}"><span>${esc(dirName)}</span>${dirName && fileName ? ' / ' : ''}<b>${esc(fileName)}</b></span>` : '',
+        scoresOn() ? legendHtml() : ''
+      ].join('');
     }
 
     // ---------- viewer ----------
@@ -14001,6 +14356,29 @@
       EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
       setupUIPanel();
       setupRx();
+      const lb = $('#ldbar-wrap');
+      const pop = $('#tasks-popup');
+      const tpc = $('#tp-close');
+      if (lb && pop) {
+        lb.onclick = e => {
+          e.stopPropagation();
+          pop.classList.toggle('hidden');
+          if (!pop.classList.contains('hidden')) ldTick();
+        };
+      }
+      if (tpc && pop) {
+        tpc.onclick = e => {
+          e.stopPropagation();
+          pop.classList.add('hidden');
+        };
+      }
+      document.addEventListener('click', e => {
+        if (pop && !pop.classList.contains('hidden')) {
+          if (!pop.contains(e.target) && !lb?.contains(e.target)) {
+            pop.classList.add('hidden');
+          }
+        }
+      });
       $('#t-scores').onclick = toggleScores;
       $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
       for (const ev of ['mousedown', 'click', 'dblclick', 'wheel', 'pointerdown']) $('#rgov').addEventListener(ev, e => e.stopPropagation(), { passive: true });   // the panel is not the zoomable image
@@ -14112,6 +14490,10 @@
       if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
       // one Escape closes one layer: an open ⋯ menu or Filter panel first (also with the focus in one of its fields), then
       // the rest of this function; the panels have no key listener of their own, so the viewer is not left by the same key
+      if (e.key === 'Escape') {
+        const tp = $('#tasks-popup');
+        if (tp && !tp.classList.contains('hidden')) { tp.classList.add('hidden'); return e.preventDefault(); }
+      }
       if (e.key === 'Escape') for (const id of ['#tmore', '#fpanel']) {
         if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return e.preventDefault(); }
       }
