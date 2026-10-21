@@ -246,11 +246,11 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             )
             for k, v in zip(have, rel):
                 out[k]['bl_rel'] = _num(v)
-    _fusion_terms(out, ok, feats)
+    _fusion_terms(out, ok, feats, reg=reg)
     return dict(frames=out, af_box=afb, ms=round(1e3 * (time.perf_counter() - t0)))
 
 
-def _fusion_terms(out, ok, feats):
+def _fusion_terms(out, ok, feats, reg=None):
     """the Fusion Score of the crops as the viewer scores a burst (merged.burst_explain): the burst's registered frames with a
     reading on the crop, each with its Green Detail (gd_z) and Burst Octaves (bl_rel) reading, one burst, so the burst-centred term and
     the level see the whole burst. logit_crop and p_crop are the in-burst score, logit_base the crop alone (merged.explain: C = 0). A
@@ -262,6 +262,12 @@ def _fusion_terms(out, ok, feats):
     if not allk:
         return
 
+    max_reg = None
+    if reg:
+        valid_disp = [math.hypot(dy, dx) for (dy, dx), is_ok in zip(reg, ok) if is_ok]
+        if valid_disp:
+            max_reg = max(valid_disp)
+
     def inputs(idx):
         f = []
         for k in idx:
@@ -270,7 +276,9 @@ def _fusion_terms(out, ok, feats):
             f.append(d)
         return f
 
-    for k, e in zip(allk, merged.burst_explain(inputs(allk))):  # no frame withheld (the score before Empty Target)
+    for k, e in zip(
+        allk, merged.burst_explain(inputs(allk), max_reg=max_reg)
+    ):  # no frame withheld (the score before Empty Target)
         out[k]['logit_crop_nr'] = _num(e['logit'])
     idx = [
         k for k in allk if not out[k].get('tg_state')
@@ -282,7 +290,7 @@ def _fusion_terms(out, ok, feats):
     if not idx:
         return
     f = inputs(idx)
-    for k, e, a in zip(idx, merged.burst_explain(f), (merged.explain(x) for x in f)):
+    for k, e, a in zip(idx, merged.burst_explain(f, max_reg=max_reg), (merged.explain(x) for x in f)):
         out[k]['logit_crop'], out[k]['p_crop'], out[k]['p_lvl_crop'] = (
             _num(e['logit']),
             _num(e['p_blur3']),
