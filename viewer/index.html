@@ -5386,58 +5386,15 @@
       color: var(--fg);
     }
 
-    /* the stack of frames: up to 5 image layers behind each other; scrubbing through frames reduces the stack size */
+    /* the hero thumbnail for a burst in Stacks view */
     .sk .deck {
       position: relative;
       flex: 0 0 40%;
       max-width: 150px;
       aspect-ratio: 3 / 2;
       align-self: flex-start;
-      margin: 10px 14px 4px 2px;
-    }
-
-    .sk .deck .sk-layer {
-      position: absolute;
-      inset: 0;
-      background: var(--cellbg);
-      border: 1px solid var(--edge);
-      border-radius: 2px;
-      overflow: hidden;
-      pointer-events: none;
-      transition: opacity .12s ease, transform .12s ease;
-    }
-
-    .sk .deck .sk-layer img {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-
-    .sk .deck .sk-layer[data-layer="1"] {
-      transform: translate(3px, -2px);
-      z-index: 4;
-    }
-
-    .sk .deck .sk-layer[data-layer="2"] {
-      transform: translate(6px, -4px);
-      z-index: 3;
-    }
-
-    .sk .deck .sk-layer[data-layer="3"] {
-      transform: translate(9px, -6px);
-      z-index: 2;
-    }
-
-    .sk .deck .sk-layer[data-layer="4"] {
-      transform: translate(12px, -8px);
-      z-index: 1;
-    }
-
-    .sk .deck .sk-layer.sk-hidden {
-      opacity: 0;
-      transform: translate(0, 0);
+      margin: 6px 8px 4px 2px;
+      cursor: ew-resize;
     }
 
     .sk .deck .im {
@@ -5448,7 +5405,6 @@
       border: 1px solid var(--edge);
       border-bottom: 3px solid #4a4b50;
       border-radius: 2px;
-      z-index: 5;
     }
 
     .sk .deck img {
@@ -14913,8 +14869,8 @@
     }
 
     // ---------- Stacks (J): one card per burst in the browser ----------
-    // A card is a deck of the burst's frames (the hero on top, up to 4 image layers behind it; scrubbing reduces the stack size)
-    // and a few facts. Click selects the hero, double-click or Enter opens it; the arrows move between cards. Sections (the same J)
+    // A card is a burst thumbnail and a few facts. Hover-scrubbing previews the burst's frames with a progress bar and badge.
+    // Click selects the hero, double-click or Enter opens it; the arrows move between cards. Sections (the same J)
     // is the grid of every frame under burst headers. Stacks is the default; the choice is remembered ('stacks').
     const STK = { on: store.get('stacks', true) !== false };
     function stkCards() {
@@ -14953,19 +14909,8 @@
       rows.push(['Hero', esc(f.file)]);
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
-      let bgHtml = '';
-      if (n > 1) {
-        const nBg = Math.min(4, n - 1);
-        for (let j = nBg; j >= 1; j--) {
-          const kIdx = Math.min(n - 1, Math.round(j * (n - 1) / nBg));
-          const bgF = S.view[c.ks[kIdx]];
-          const bgTr = bgF ? thumbRot(bgF) : null;
-          const bgSrc = bgF ? url('thumb', bgF.file) : '';
-          bgHtml += `<div class="sk-layer" data-layer="${j}"><img loading="lazy" decoding="async"${bgTr && bgTr.img ? ` style="${bgTr.img}"` : ''} src="${bgSrc}" alt=""></div>`;
-        }
-      }
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
-        `<div class="deck">${bgHtml}<div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
+        `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
@@ -15294,20 +15239,10 @@
           const dot = (scoresOn() && fr.level && VCOL_D[fr.level]) ? `<span class="dot" style="background:${VCOL_D[fr.level]}"></span>` : '';
           badge.innerHTML = `${dot}<span>${idx + 1} / ${total}</span>`;
         }
-
-        const bgLayers = deck.querySelectorAll('.sk-layer');
-        if (bgLayers.length > 0) {
-          const numVisible = total > 1 ? Math.round((1 - idx / (total - 1)) * bgLayers.length) : 0;
-          bgLayers.forEach(l => {
-            const layerNum = +l.dataset.layer;
-            l.classList.toggle('sk-hidden', layerNum > numVisible);
-          });
-        }
       });
 
       function resetScrub() {
         if (!curDeck) return;
-        curDeck.querySelectorAll('.sk-layer').forEach(l => l.classList.remove('sk-hidden'));
         const sk = curDeck.closest('.sk');
         if (sk) delete sk.dataset.scrubK;
         const img = curDeck.querySelector('.im img');
