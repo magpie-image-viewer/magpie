@@ -917,15 +917,20 @@
     .pack {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px 14px;
+      gap: 8px;
       align-items: flex-start;
       margin: 10px 0 4px;
     }
 
     .grp {
+      box-sizing: border-box;
+      background: rgba(255, 255, 255, 0.03);
       border: 1px solid var(--edge);
       border-radius: 4px;
-      padding: 3px;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
       cursor: pointer;
     }
 
@@ -933,8 +938,37 @@
       border-style: dashed;
     }
 
+    .grp-hdr {
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+      font-size: 10px;
+      color: var(--dim);
+      padding: 1px 3px 3px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      margin-bottom: 2px;
+    }
+
+    .grp-hdr .grp-b {
+      font-weight: 600;
+      color: var(--strong);
+    }
+
+    .grp-hdr .grp-n {
+      font-size: 9px;
+      opacity: 0.85;
+    }
+
+    .grp-hdr .grp-fps {
+      font-size: 9px;
+      color: var(--dim);
+      margin-left: auto;
+    }
+
     .grp .cells {
+      display: flex;
       flex-wrap: nowrap;
+      gap: 6px;
     }
 
     .cell {
@@ -945,6 +979,10 @@
       background: var(--panel);
       cursor: pointer;
       border: 1px solid transparent;
+    }
+
+    .cell.vert {
+      width: calc(var(--tw) * 4 / 9);
     }
 
     .cell:hover {
@@ -963,6 +1001,10 @@
       background: var(--cellbg);
       overflow: hidden;
       border-bottom: 3px solid #4a4b50;
+    }
+
+    .cell.vert .im {
+      aspect-ratio: 2 / 3;
     }
 
     .cell img {
@@ -5311,6 +5353,10 @@
       min-width: 0;
     }
 
+    .sk.vert {
+      flex-direction: column;
+    }
+
     .sk:hover {
       background: var(--hover);
     }
@@ -5398,10 +5444,13 @@
       transition: flex-basis .15s ease, max-width .15s ease;
     }
 
-    .sk .deck.vert {
-      flex: 0 0 calc(40% * 4 / 9);
-      max-width: 67px;
+    .sk.vert .deck {
+      align-self: stretch;
+      flex: none;
+      width: 100%;
+      max-width: 100%;
       aspect-ratio: 2 / 3;
+      margin: 0 0 6px 0;
     }
 
     .sk .deck .im {
@@ -5453,6 +5502,10 @@
     .sk .side {
       flex: 1;
       min-width: 0;
+    }
+
+    .sk.vert .side {
+      width: 100%;
     }
 
     .sk .ttl {
@@ -6048,7 +6101,7 @@
             <use href="#ic-sections" />
           </svg>Sections</button></span>
       <label id="cardScaleL" class="noview">Cards <input id="cardScale" type="range" min="200" max="480" step="10"
-          value="260" data-tip="Width of a Stacks card" aria-label="Stacks card width"></label>
+          value="260" data-tip="Card width" aria-label="Card width"></label>
       <span class="sep noview"></span>
       <label class="noview">Show <select id="filter">
           <option value="all">All frames</option>
@@ -7963,11 +8016,12 @@
       const f = S.frames.get(fr.file) || fr;
       let over = '';
       const W = f.img_w || 8192, H = f.img_h || 5464, r = rot(f);
+      const isV = r % 180 !== 0;
       const place = (b, cls, col) => {
         const q = rotBox(b, W, H, r), dw = r % 180 ? H : W, dh = r % 180 ? W : H;
         return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${col}"></div>`;
       };
-      const { box, pts } = boxesOf(f), tr = thumbRot(f);
+      const { box, pts } = boxesOf(f), tr = thumbRot(f, isV ? 2 / 3 : 3 / 2);
       const col = sc && f.level ? VCOL_D[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
@@ -7978,7 +8032,7 @@
       const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
       const sgap = shotGapOf(f), ssi = shotInfo(f);
       const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
-      return `<div class="cell${sgap ? ' sg' : ''}${markOf(f) === 'r' ? ' rjd' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
+      return `<div class="cell${isV ? ' vert' : ''}${sgap ? ' sg' : ''}${markOf(f) === 'r' ? ' rjd' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}${mkHTML(f)}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
@@ -8029,7 +8083,8 @@
           g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst;
           g1.title = b.n <= 1 ? `Single frame · ${(b.start || '').slice(11, 22)}`
             : `Burst ${b.burst} · ${b.n} frames${r.ks.length !== b.n ? ` (${r.ks.length} shown)` : ''} · ${fmt(b.fps, 1)} fps · ${(b.start || '').slice(11, 22)}`;
-          g1.append(cellsOf(r.ks)); pack.append(g1);
+          const hdr = htmlEl(`<div class="grp-hdr"><span class="grp-b">${b ? (b.n <= 1 ? 'Single' : `Burst ${b.burst}`) : 'Burst'}</span><span class="grp-n">${r.ks.length}${b && b.n !== r.ks.length ? `/${b.n}` : ''} frames</span>${b && b.fps ? `<span class="grp-fps">${fmt(b.fps, 1)} fps</span>` : ''}</div>`);
+          g1.append(hdr, cellsOf(r.ks)); pack.append(g1);
           continue;
         }
         pack = null;
@@ -14918,7 +14973,7 @@
       rows.push(['Hero', esc(f.file)]);
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
-      return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
+      return `<div class="sk${isV ? ' vert' : ''}" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
         `<div class="deck${isV ? ' vert' : ''}"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
@@ -14963,7 +15018,16 @@
       if (!init) store.set('stacks', STK.on);
       $('#main').classList.toggle('stacks', STK.on);
       $('#t-stk').classList.toggle('on', STK.on); $('#t-sec').classList.toggle('on', !STK.on);
-      $('#cardScaleL').style.display = STK.on ? '' : 'none';
+      const sl = $('#cardScale');
+      if (sl) {
+        if (STK.on) {
+          sl.min = '200'; sl.max = '480';
+          sl.value = store.get('cardscale', 260);
+        } else {
+          sl.min = '100'; sl.max = '320';
+          sl.value = store.get('tsize', 170);
+        }
+      }
       if (STK.on) { renderStacks(); stkSel(true); } else cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
     }
     const stkToggle = () => setStacks(!STK.on);
@@ -15173,8 +15237,16 @@
     function setupStacks() {
       const w = Math.min(480, Math.max(200, +store.get('cardscale', 260) || 260));
       document.documentElement.style.setProperty('--burst-card-min-width', w + 'px');
-      $('#cardScale').value = w;
-      $('#cardScale').oninput = e => { document.documentElement.style.setProperty('--burst-card-min-width', e.target.value + 'px'); store.set('cardscale', +e.target.value); };
+      $('#cardScale').oninput = e => {
+        const val = +e.target.value;
+        if (STK.on) {
+          document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
+          store.set('cardscale', val);
+        } else {
+          document.documentElement.style.setProperty('--tw', val + 'px');
+          store.set('tsize', val);
+        }
+      };
       $('#t-stk').onclick = e => { e.currentTarget.blur(); setStacks(true); };
       $('#t-sec').onclick = e => { e.currentTarget.blur(); setStacks(false); };
       const g = $('#burstStacksGrid');
@@ -15244,6 +15316,7 @@
           if (img.src !== newSrc) img.src = newSrc;
           const isV = rot(fr) % 180 !== 0;
           deck.classList.toggle('vert', isV);
+          sk.classList.toggle('vert', isV);
           const tr = thumbRot(fr, isV ? 2 / 3 : 3 / 2);
           img.style.cssText = tr.img || '';
         }
@@ -15259,7 +15332,10 @@
       function resetScrub() {
         if (!curDeck) return;
         const sk = curDeck.closest('.sk');
-        if (sk) delete sk.dataset.scrubK;
+        if (sk) {
+          delete sk.dataset.scrubK;
+          sk.classList.toggle('vert', heroVert);
+        }
         const img = curDeck.querySelector('.im img');
         if (img && heroSrc) {
           img.src = heroSrc;
