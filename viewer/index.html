@@ -5334,8 +5334,8 @@
       padding: 8px 8px 40px;
       outline: none;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(var(--burst-unit, 140px), 1fr));
-      grid-auto-rows: var(--burst-unit, 140px);
+      grid-template-columns: repeat(auto-fill, var(--burst-unit, 136px));
+      grid-auto-rows: var(--burst-unit, 136px);
       grid-auto-flow: dense;
       gap: 8px;
       align-content: start;
@@ -15055,6 +15055,17 @@
         }
       }
     }
+    function updateStacksGridUnit() {
+      const g = $('#burstStacksGrid'); if (!g) return;
+      const w = g.clientWidth - 16; // 8px left + 8px right padding
+      if (w <= 0) return;
+      const targetW = Math.min(480, Math.max(200, +store.get('cardscale', 280) || 280));
+      const targetU = (targetW - 8) / 2;
+      const cols = Math.max(2, Math.floor((w + 8) / (targetU + 8)));
+      const exactU = Math.floor((w - (cols - 1) * 8) / cols);
+      document.documentElement.style.setProperty('--burst-unit', `${exactU}px`);
+      document.documentElement.style.setProperty('--burst-card-min-width', `${exactU * 2 + 8}px`);
+    }
     function setStacks(on, init) {
       STK.on = !!on;
       if (!init) store.set('stacks', STK.on);
@@ -15064,10 +15075,8 @@
       if (sl) {
         if (STK.on) {
           sl.min = '200'; sl.max = '480';
-          const val = +store.get('cardscale', 280) || 280;
-          sl.value = val;
-          document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
-          document.documentElement.style.setProperty('--burst-unit', Math.round((val - 8) / 2) + 'px');
+          sl.value = +store.get('cardscale', 280) || 280;
+          updateStacksGridUnit();
         } else {
           sl.min = '100'; sl.max = '320';
           const val = +store.get('tsize', 170) || 170;
@@ -15075,7 +15084,7 @@
           document.documentElement.style.setProperty('--tw', val + 'px');
         }
       }
-      if (STK.on) { renderStacks(); stkSel(true); } else cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
+      if (STK.on) { updateStacksGridUnit(); renderStacks(); stkSel(true); } else cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
     }
     const stkToggle = () => setStacks(!STK.on);
 
@@ -15282,15 +15291,22 @@
     }
 
     function setupStacks() {
-      const w = Math.min(480, Math.max(200, +store.get('cardscale', 280) || 280));
-      document.documentElement.style.setProperty('--burst-card-min-width', w + 'px');
-      document.documentElement.style.setProperty('--burst-unit', Math.round((w - 8) / 2) + 'px');
+      const g = $('#burstStacksGrid');
+      updateStacksGridUnit();
+      if (typeof ResizeObserver !== 'undefined' && g) {
+        new ResizeObserver(() => {
+          if (STK.on) updateStacksGridUnit();
+        }).observe(g);
+      } else {
+        window.addEventListener('resize', () => {
+          if (STK.on) updateStacksGridUnit();
+        });
+      }
       $('#cardScale').oninput = e => {
         const val = +e.target.value;
         if (STK.on) {
-          document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
-          document.documentElement.style.setProperty('--burst-unit', Math.round((val - 8) / 2) + 'px');
           store.set('cardscale', val);
+          updateStacksGridUnit();
         } else {
           document.documentElement.style.setProperty('--tw', val + 'px');
           store.set('tsize', val);
@@ -15298,7 +15314,6 @@
       };
       $('#t-stk').onclick = e => { e.currentTarget.blur(); setStacks(true); };
       $('#t-sec').onclick = e => { e.currentTarget.blur(); setStacks(false); };
-      const g = $('#burstStacksGrid');
       g.addEventListener('click', e => {
         const c = e.target.closest('.sk');
         if (c) {
