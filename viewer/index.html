@@ -13003,6 +13003,24 @@
         ec: [],
         a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the mask\'s bounding box, not through the mask. A reading at 0.250 is only a lower bound.',
       },
+      rawdetail: {
+        m: 'Fourier cross-spectrum of the green Bayer planes ((G1 + G2) × conj(R + B)), reading subpixel detail without spatial smoothing.',
+        e: 'Organic subpixel features (eyelashes, irises, feathers) where single edge tiles are scarce.',
+        ec: [['ISO <1600', '76.2 %', 'm'], ['1600-5000', '77.5 %', 'm'], ['6400+', '71.0 %', 'm'], ['all', '75.1 %', 'm']],
+        a: 'Every CR3 frame with a RAW reading. Active subpixel detail detection and fallback for no-edge boxes.',
+      },
+      lum_z2: {
+        m: 'Fourier cross-spectrum z-score (lum_z2_log10) measuring high-frequency cross-plane correlation across Bayer color channels.',
+        e: 'Detecting true scene detail (eyelashes, fine hair) through high sensor noise.',
+        ec: [['ISO <1600', '75.4 %', 'm'], ['1600-5000', '78.2 %', 'm'], ['6400+', '73.1 %', 'm'], ['all', '75.6 %', 'm']],
+        a: 'Every CR3 frame with a RAW reading.',
+      },
+      lum_r2: {
+        m: 'Fourier cross-spectrum energy ratio (lum_r2post) between green Bayer planes and red/blue channels after noise whitening.',
+        e: 'Separating coherent spatial frequency structures from uncorrelated Poisson/read noise.',
+        ec: [['ISO <1600', '74.0 %', 'm'], ['1600-5000', '73.8 %', 'm'], ['6400+', '68.5 %', 'b'], ['all', '72.1 %', 'm']],
+        a: 'Every CR3 frame with a RAW reading.',
+      },
       rawnoise: {
         m: 'The frame\'s noise at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count.',
         e: 'Nothing on its own: as a ranking reading it is near chance, because both frames of a pair share the noise.',
@@ -13159,9 +13177,9 @@
           bar = `<span class="ab"><i class="${(r.value || 0) < 0 ? 'neg' : 'pos'}" style="${(r.value || 0) < 0 ? 'right' : 'left'}:50%;width:${w.toFixed(1)}%"></i></span>`;
         }
         const valTxt = show
-          ? (r.id === 'cutoff' ? (r.value_txt || (fin(r.value) ? (200 * r.value).toFixed(0) + ' %' : '')) : (fin(r.value) ? sn(r.value) : (r.value_txt || '')))
+          ? (r.value_txt || (r.id === 'cutoff' && fin(r.value) ? (200 * r.value).toFixed(0) + ' %' : fin(r.value) ? sn(r.value) : ''))
           : (isOff ? 'off' : '');
-        const rowTip = tip(r, blind ? '' : r.id === 'cutoff' ? 'advisory reading, not in the score' : (r.why ? r.why + ' (burst relative, not in the score)' : 'burst-relative advisory against burst median, not in the score'));
+        const rowTip = tip(r, blind ? '' : r.id === 'cutoff' || r.id === 'rawdetail' || r.id === 'lum_z2' || r.id === 'lum_r2' ? (r.why || 'advisory reading, not in the score') : (r.why ? r.why + ' (burst relative, not in the score)' : 'burst-relative advisory against burst median, not in the score'));
         h += `<div class="${cls(r)} term adv"${att(r)} title="${rowTip}"><div class="al"><span class="an">${esc(r.name)}</span>` +
           `<span class="av">${valTxt}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
       }

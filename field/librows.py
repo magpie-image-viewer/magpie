@@ -619,6 +619,80 @@ def build(
     rows.append(
         cutoff_row(cutoff[0], A('window'), cutoff[1], _num(row.get('iso')) or _num(fr.get('iso')), row.get('raw_gate'))
     )
+    # RAW Detail: Fourier cross-spectrum of the green Bayer planes ((G1 + G2) x conj(R + B))
+    z2 = _num(fr.get('lum_z2_log10') or row.get('lum_z2_log10') or feats.get('lum_z2_log10'))
+    r2 = _num(fr.get('lum_r2post') or row.get('lum_r2post') or feats.get('lum_r2post'))
+    if z2 is None and rawf:
+        z2 = _num(rawf.get('lum_z2_log10'))
+        r2 = _num(rawf.get('lum_r2post'))
+    if z2 is not None or r2 is not None:
+        txt = []
+        if z2 is not None:
+            txt.append(f'z2 {z2:.2f}')
+        if r2 is not None:
+            txt.append(f'r2 {r2:+.2f}')
+        rows.append(
+            dict(
+                id='rawdetail',
+                name='RAW Detail',
+                group='advisory',
+                weight=None,
+                weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); subpixel detail without spatial smoothing',
+                contrib=None,
+                value=z2,
+                value_txt=' · '.join(txt),
+                z=z2,
+                state='ok',
+                why='subpixel organic texture detection; active fallback when edges are absent',
+                area=A('window') or A('box'),
+                layer=None,
+            )
+        )
+    else:
+        rows.append(_off_row('rawdetail', 'RAW Detail', A('window') or A('box'), 'no RAW Detail reading'))
+
+    # Individual re-added algorithm rows: lum_z2 and lum_r2
+    if z2 is not None:
+        rows.append(
+            dict(
+                id='lum_z2',
+                name='Fourier Cross-Z (z2)',
+                group='advisory',
+                weight=None,
+                weight_why='Fourier cross-spectrum z-score of Bayer green planes',
+                contrib=None,
+                value=z2,
+                value_txt=f'{z2:.2f}',
+                z=z2,
+                state='ok',
+                why='subpixel organic texture detection; active signal on fine eyelashes and hair',
+                area=A('window') or A('box'),
+                layer=None,
+            )
+        )
+    else:
+        rows.append(_off_row('lum_z2', 'Fourier Cross-Z (z2)', A('window') or A('box'), 'no lum_z2 reading'))
+
+    if r2 is not None:
+        rows.append(
+            dict(
+                id='lum_r2',
+                name='Fourier Ratio (r2)',
+                group='advisory',
+                weight=None,
+                weight_why='Fourier cross-spectrum energy ratio (G1+G2) x conj(R+B)',
+                contrib=None,
+                value=r2,
+                value_txt=f'{r2:+.2f}',
+                z=r2,
+                state='ok',
+                why='Fourier correlation coefficient between green planes and red/blue channels',
+                area=A('window') or A('box'),
+                layer=None,
+            )
+        )
+    else:
+        rows.append(_off_row('lum_r2', 'Fourier Ratio (r2)', A('window') or A('box'), 'no lum_r2 reading'))
     # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
     if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
         rows.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))

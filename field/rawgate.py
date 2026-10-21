@@ -62,6 +62,8 @@ RB_KEYS = (
     'tiles',
 )  # library features kept for the RAW box (columns rb_<key>): cppmodel.KEYS, the tile steepness, the noise sigma, the tile count
 RAW_COLS = (
+    'lum_r2post',
+    'lum_z2_log10',
     'raw_gate',
     'raw_why',
     'raw_dec',
@@ -495,6 +497,11 @@ def features(path, row, window=None, mask=None):
         mean is None
     ):  # a window under 8 x 8 px is too small for the RAW readings, as it was for the old fine-detail features
         raise Unavailable('the AF box window is too small for the RAW readings')
+    lum = None
+    try:
+        lum = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, float(est['a']), origin=(sx0, sy0))
+    except Exception:
+        lum = None
     pm = None if mask is None else plane_mask(mask, (sx0, sy0), inf['crop'][:2], (win.shape[0] // 2, win.shape[1] // 2))
     try:  # Empty Target: the shared green-pair structure of the window (a failed reading leaves the rule undecided)
         td = emptytarget.measure(win, inf['ph'], (sx0, sy0), inf['black'], mask=pm)
@@ -531,6 +538,8 @@ def features(path, row, window=None, mask=None):
     t4 = time.perf_counter()
     return dict(
         **edge_fields(edge),
+        lum_r2post=_f(lum.get('lum_r2post')) if lum else None,
+        lum_z2_log10=_f(lum.get('lum_z2_log10')) if lum else None,
         rb=rb,
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
@@ -566,7 +575,7 @@ def add_to_row(path, row, window=None, mask=None):
     RAW Edge Width reading made with that slope (raw_ew_*; the x_E, s and se columns stay NaN where the state is none or
     lowsnr). window, mask: as features (a mask ROI). No RAW Detail is computed (retired 2026-10-18: no weight in the score since merged12)."""
     nan = math.nan
-    out = dict(raw_dec='', raw_ms=nan, raw_gv=GATE_V)
+    out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
     out.update(
         raw_td='',
@@ -589,6 +598,8 @@ def add_to_row(path, row, window=None, mask=None):
             f = features(path, row, window=window, mask=mask)
             nz = f['noise']
             out.update(
+                lum_r2post=f.get('lum_r2post') if f.get('lum_r2post') is not None else nan,
+                lum_z2_log10=f.get('lum_z2_log10') if f.get('lum_z2_log10') is not None else nan,
                 raw_dec=f['decoder'],
                 raw_gate='on',
                 raw_why=why,
@@ -679,6 +690,8 @@ def stored(row):
     ew['ew_state'] = st if isinstance(st, str) and st else None  # a missing cell reads back as NaN
     return dict(
         **ew,
+        lum_r2post=_f(row.get('lum_r2post')),
+        lum_z2_log10=_f(row.get('lum_z2_log10')),
         decoder=row.get('raw_dec'),
         ms=row.get('raw_ms'),
         why=row.get('raw_why'),
@@ -759,6 +772,15 @@ def merged_inputs(r, rawf=None):
         es = _f(r.get('lib_es_n50'))
     feats['es_n50'] = es if math.isfinite(es) else None
     feats['x_E'] = _f(r.get('raw_ew_x'))
+    z2 = _f(r.get('lum_z2_log10'))
+    r2 = _f(r.get('lum_r2post'))
+    if rawf:
+        if not math.isfinite(z2 or math.nan) and 'lum_z2_log10' in rawf:
+            z2 = _f(rawf['lum_z2_log10'])
+        if not math.isfinite(r2 or math.nan) and 'lum_r2post' in rawf:
+            r2 = _f(rawf['lum_r2post'])
+    feats['lum_z2_log10'] = z2 if math.isfinite(z2 or math.nan) else None
+    feats['lum_r2post'] = r2 if math.isfinite(r2 or math.nan) else None
     feats['tdm'], feats['tdf'] = (v if math.isfinite(v) else None for v in detail_snr_of(r))
     feats['gd_z'] = _f(r.get('mg_gd'))
     feats['bl_rel'] = _f(r.get('bl_rel'))
