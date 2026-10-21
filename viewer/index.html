@@ -2142,15 +2142,46 @@
     .sk-scrub-badge {
       position: absolute;
       left: 3px;
-      bottom: 3px;
+      bottom: 6px;
       font-size: 10px;
       font-weight: 600;
-      padding: 1px 4px;
+      padding: 1px 5px;
       border-radius: 2px;
-      background: rgba(0, 0, 0, 0.75);
+      background: rgba(0, 0, 0, 0.8);
       color: #fff;
       pointer-events: none;
-      z-index: 3;
+      z-index: 5;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+
+    .sk-scrub-badge .dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: none;
+    }
+
+    .sk-scrub-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 4;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .sk-scrub-fill {
+      height: 100%;
+      background: var(--sel);
+      box-shadow: 0 0 4px var(--sel);
+      transition: width .04s linear;
     }
 
     .si .sn {
@@ -5371,7 +5402,8 @@
       background: var(--cellbg);
       border: 1px solid var(--edge);
       border-radius: 2px;
-      transition: transform .12s ease;
+      transition: transform .15s ease;
+      will-change: transform;
     }
 
     .sk .deck i:nth-child(1) {
@@ -5383,11 +5415,15 @@
     }
 
     .sk:hover .deck i:nth-child(1) {
-      transform: translate(11px, -9px) rotate(2deg);
+      transform: translate(calc(6px + var(--sf, 0.5) * 10px), calc(-5px - (1 - var(--sf, 0.5)) * 8px)) rotate(calc(-1deg + var(--sf, 0.5) * 4deg));
     }
 
     .sk:hover .deck i:nth-child(2) {
-      transform: translate(5px, -4px) rotate(1deg);
+      transform: translate(calc(3px + var(--sf, 0.5) * 5px), calc(-2.5px - (1 - var(--sf, 0.5)) * 4px)) rotate(calc(-0.5deg + var(--sf, 0.5) * 2deg));
+    }
+
+    .sk .deck.scrubbing i {
+      transition: transform .04s linear;
     }
 
     .sk .deck .im {
@@ -15179,7 +15215,7 @@
         }
       });
 
-      let curDeck = null, heroSrc = '', badge = null;
+      let curDeck = null, heroSrc = '', badge = null, scrubTrack = null, scrubFill = null;
       g.addEventListener('mousemove', e => {
         const deck = e.target.closest('.sk .deck');
         if (!deck) {
@@ -15195,19 +15231,31 @@
         if (curDeck !== deck) {
           if (curDeck) resetScrub();
           curDeck = deck;
-          const img = deck.querySelector('.im img');
+          curDeck.classList.add('scrubbing');
+          const im = deck.querySelector('.im');
+          const img = im?.querySelector('img');
           heroSrc = img ? img.src : '';
           badge = document.createElement('div');
           badge.className = 'sk-scrub-badge';
-          deck.querySelector('.im')?.appendChild(badge);
+          scrubTrack = document.createElement('div');
+          scrubTrack.className = 'sk-scrub-track';
+          scrubFill = document.createElement('div');
+          scrubFill.className = 'sk-scrub-fill';
+          scrubTrack.appendChild(scrubFill);
+          if (im) {
+            im.appendChild(badge);
+            im.appendChild(scrubTrack);
+          }
         }
 
         const rect = deck.getBoundingClientRect();
         const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        deck.style.setProperty('--sf', frac.toFixed(3));
         const idx = Math.min(total - 1, Math.floor(frac * total));
         const targetK = k0 + idx;
-        const fr = S.view[targetK];
-        if (!fr) return;
+        const f0 = S.view[targetK];
+        if (!f0) return;
+        const fr = S.frames.get(f0.file) || f0;
 
         sk.dataset.scrubK = targetK;
         const img = deck.querySelector('.im img');
@@ -15215,19 +15263,28 @@
           const newSrc = url('thumb', fr.file);
           if (img.src !== newSrc) img.src = newSrc;
         }
+        if (scrubFill) {
+          scrubFill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
+        }
         if (badge) {
-          badge.textContent = `${idx + 1} / ${total}`;
+          const dot = (scoresOn() && fr.level && VCOL_D[fr.level]) ? `<i class="dot" style="background:${VCOL_D[fr.level]}"></i>` : '';
+          badge.innerHTML = `${dot}<span>${idx + 1} / ${total}</span>`;
         }
       });
 
       function resetScrub() {
         if (!curDeck) return;
+        curDeck.classList.remove('scrubbing');
+        curDeck.style.removeProperty('--sf');
         const sk = curDeck.closest('.sk');
         if (sk) delete sk.dataset.scrubK;
         const img = curDeck.querySelector('.im img');
         if (img && heroSrc) img.src = heroSrc;
         badge?.remove();
         badge = null;
+        scrubTrack?.remove();
+        scrubTrack = null;
+        scrubFill = null;
         curDeck = null;
         heroSrc = '';
       }
