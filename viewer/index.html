@@ -5395,6 +5395,13 @@
       align-self: flex-start;
       margin: 6px 8px 4px 2px;
       cursor: ew-resize;
+      transition: flex-basis .15s ease, max-width .15s ease;
+    }
+
+    .sk .deck.vert {
+      flex: 0 0 calc(40% * 4 / 9);
+      max-width: 67px;
+      aspect-ratio: 2 / 3;
     }
 
     .sk .deck .im {
@@ -6888,14 +6895,14 @@
     // that its rotated footprint fits inside a 3:2 cell (contain), centred; wf/hf are that footprint as fractions of the
     // cell, for the overlay wrapper. Style strings are in percent of the cell, so they hold at any cell size.
     const CELL_AR = 3 / 2;
-    function thumbRot(fr) {
+    function thumbRot(fr, containerAR = CELL_AR) {
       const r = rot(fr), ar = fr && fr.img_w > 0 && fr.img_h > 0 ? fr.img_w / fr.img_h : CELL_AR;
       if (!r) return { r, wf: 1, hf: 1, img: '' };
       if (r === 180) return { r, wf: 1, hf: 1, img: 'transform:rotate(180deg)' };
-      const w = Math.min(1 / CELL_AR, ar);            // pre-rotation image width as a fraction of the cell width
-      const h = w / ar * CELL_AR;                     // and its height as a fraction of the cell height
+      const w = Math.min(1 / containerAR, ar);            // pre-rotation image width as a fraction of the cell width
+      const h = w / ar * containerAR;                     // and its height as a fraction of the cell height
       return {
-        r, wf: w / ar, hf: w * CELL_AR,
+        r, wf: w / ar, hf: w * containerAR,
         img: `position:absolute;left:50%;top:50%;width:${(100 * w).toFixed(3)}%;height:${(100 * h).toFixed(3)}%;` +
           `transform:translate(-50%,-50%) rotate(${r}deg)`
       };
@@ -14889,7 +14896,9 @@
     }
     function stkCardHTML(c) {
       const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
-      const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
+      const b = c.burst != null ? S.bursts.get(c.burst) : null;
+      const isV = rot(f) % 180 !== 0;
+      const tr = thumbRot(f, isV ? 2 / 3 : 3 / 2);
       let pk = 0, rj = 0, cp = 0;
       for (const k of c.ks) {
         const m = markOf(S.view[k]);
@@ -14910,7 +14919,7 @@
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
-        `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
+        `<div class="deck${isV ? ' vert' : ''}"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
@@ -15186,7 +15195,7 @@
         }
       });
 
-      let curDeck = null, heroSrc = '', badge = null, scrubTrack = null, scrubFill = null;
+      let curDeck = null, heroSrc = '', heroStyle = '', heroVert = false, badge = null, scrubTrack = null, scrubFill = null;
       g.addEventListener('mousemove', e => {
         const deck = e.target.closest('.sk .deck');
         if (!deck) {
@@ -15205,6 +15214,8 @@
           const im = deck.querySelector('.im');
           const img = im?.querySelector('img');
           heroSrc = img ? img.src : '';
+          heroStyle = img ? img.style.cssText : '';
+          heroVert = deck.classList.contains('vert');
           badge = document.createElement('div');
           badge.className = 'sk-scrub-badge';
           scrubTrack = document.createElement('div');
@@ -15231,6 +15242,10 @@
         if (img) {
           const newSrc = url('thumb', fr.file);
           if (img.src !== newSrc) img.src = newSrc;
+          const isV = rot(fr) % 180 !== 0;
+          deck.classList.toggle('vert', isV);
+          const tr = thumbRot(fr, isV ? 2 / 3 : 3 / 2);
+          img.style.cssText = tr.img || '';
         }
         if (scrubFill) {
           scrubFill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
@@ -15246,7 +15261,11 @@
         const sk = curDeck.closest('.sk');
         if (sk) delete sk.dataset.scrubK;
         const img = curDeck.querySelector('.im img');
-        if (img && heroSrc) img.src = heroSrc;
+        if (img && heroSrc) {
+          img.src = heroSrc;
+          img.style.cssText = heroStyle;
+        }
+        curDeck.classList.toggle('vert', heroVert);
         badge?.remove();
         badge = null;
         scrubTrack?.remove();
@@ -15254,6 +15273,8 @@
         scrubFill = null;
         curDeck = null;
         heroSrc = '';
+        heroStyle = '';
+        heroVert = false;
       }
 
       g.addEventListener('mouseleave', resetScrub);
