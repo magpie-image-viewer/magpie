@@ -5343,6 +5343,7 @@
 
     .sk {
       display: flex;
+      gap: 10px;
       padding: 6px;
       background: var(--panel);
       border: 1px solid var(--edge);
@@ -5354,6 +5355,7 @@
       box-sizing: border-box;
       user-select: none;
       -webkit-user-select: none;
+      align-items: stretch;
     }
 
     .sk:hover {
@@ -5438,7 +5440,7 @@
       max-width: 150px;
       aspect-ratio: 3 / 2;
       align-self: flex-start;
-      margin: 6px 8px 4px 2px;
+      margin: 0;
       cursor: ew-resize;
       transition: flex-basis .15s ease, max-width .15s ease;
     }
