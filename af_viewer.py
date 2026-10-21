@@ -1911,6 +1911,9 @@ class Store:
         self.rgd = {}  # regdetail.key_of(path) = (folder path, file) -> Burst Registration entry dict(ok, gd_z, ref, why), field/regdetail.py (filled by pass 2)
         self.rgd_sj = {}  # the same for the Subject target's frames (their zone's registrations, field/subject_target.py; filled by its pass)
         self.folders = {}  # dir -> state dict
+        self.rgd_gate = (
+            threading.Lock()
+        )  # orders st['rgd_want'] (the Library View asked) against the folder pass's skip (want_rgd)
         self.pool = None
         self.save_lock = threading.Lock()
         self.det_mode = det_mode
@@ -2573,14 +2576,18 @@ class Store:
 
     def _rgd_load(self, d, st):
         """read the folder's AF burst cache, drop what the folder no longer holds, put the registrations into self.rgd (the
-        next scoring applies them). Nothing is decoded; a missing file or MAGPIE_RGD=0 does nothing. The subject pass reads its
-        own file when it runs"""
-        st['rgd'] = dict(state='off' if not regdetail.enabled() else 'waiting', done=0, total=0)
-        st['rgd_sj'] = dict(state='off' if not regdetail.enabled() else 'waiting', done=0, total=0)
+        next scoring applies them). Nothing is decoded; a missing file or MAGPIE_RGD=0 does nothing, and so does a folder no Library View
+        has asked about (the burst advisories are shown only there: st['rgd_want'], want_rgd). The subject pass reads its own file when it runs"""
+        with self.rgd_gate:
+            run = 'off' if not regdetail.enabled() else 'waiting' if st.get('rgd_want') else 'idle'
+            st['rgd'] = dict(state=run, done=0, total=0)
+            st['rgd_sj'] = dict(state=run, done=0, total=0)
         if not regdetail.enabled():
             if regdetail.why_off() != 'MAGPIE_RGD=0':
                 print(f'{d}: Burst Registration is off: {regdetail.why_off()}', file=sys.stderr)
             return
+        if run == 'idle':
+            return  # no Library View has asked for the burst advisories of this folder: nothing is read or registered (want_rgd)
         try:
             sigs = [regdetail.file_sig(p) for p in st['paths']]
         except OSError:
@@ -2620,6 +2627,31 @@ class Store:
         if not s or a.get('state') in ('waiting', 'running') or s.get('state') not in ('waiting', 'running'):
             return dict(a)
         return dict(state=s['state'], done=a['done'] + s['done'], total=a['total'] + s['total'])
+
+    def want_rgd(self, d):
+        """the Library View asks for the burst advisories (Green Detail, Burst Octaves) of folder d: Burst Registration, the pooled noise and
+        the burst-relative readings are computed only then, never when a frame is opened. Sets st['rgd_want']; a folder whose first pass is
+        still running picks it up at its own pass 2, a folder that skipped pass 2 (state 'idle') runs it now on a thread (the cache of an
+        earlier run is read first and costs nothing)"""
+        st = self.folders.get(d)
+        if not st or not regdetail.enabled():
+            return
+        with self.rgd_gate:
+            st['rgd_want'] = True
+            go = (st.get('rgd') or {}).get('state') == 'idle'
+            if go:
+                st['rgd'] = dict(state='waiting', done=0, total=0)
+                st['rgd_sj'] = dict(state='waiting', done=0, total=0)
+        if go:
+            threading.Thread(target=self._rgd_start, args=(d, st), daemon=True).start()
+
+    def _rgd_start(self, d, st):
+        try:
+            self._rgd_load(d, st)
+            self._rgd_pass(d, st)
+        except Exception:
+            traceback.print_exc()
+            st['rgd']['state'] = 'error'
 
     def _rgd_pass(self, d, st):
         """pass 2 of the folder: the AF target's Burst Registration (_rgd_pass_once with af_target) and, at the same time on
@@ -2687,7 +2719,13 @@ class Store:
         if not regdetail.enabled() or self.closing or st.get('cancel'):
             st[sk]['state'] = 'off' if not regdetail.enabled() else 'cancelled'
             return
-        rg = st[sk] = dict(state='running', done=0, total=0)
+        with self.rgd_gate:
+            if not st.get(
+                'rgd_want'
+            ):  # the burst advisories are for the Library View: opening a frame registers nothing
+                st[sk] = dict(state='idle', done=0, total=0)
+                return
+            rg = st[sk] = dict(state='running', done=0, total=0)
         try:
             sigs = [regdetail.file_sig(p) for p in st['paths']]
         except OSError:
@@ -4058,6 +4096,9 @@ def zone_merged(d, ov):
         or len(on) < len(want)
         or (
             regdetail.enabled()
+            and st.get(
+                'rgd_want'
+            )  # without a Library View asking, nothing registers and the zones are scored as they are
             and any(not isinstance(f.get('rgd_ok'), (int, float)) or not math.isfinite(f['rgd_ok']) for f in peers)
         )
         or any(n not in mgx for n in on)
@@ -5376,6 +5417,7 @@ class H(BaseHTTPRequestHandler):
         name = q.get('file') or ''
         if not d:
             return self.json(dict(error='not under a root'), 403)
+        STORE.want_rgd(d)  # Follow: Registered needs the registrations: asking for them starts the pass
         st = STORE.folders.get(d)
         with STORE.lock:
             fmap = dict(st['fmap']) if st and st.get('fmap') else {}
@@ -6716,6 +6758,8 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('path') or q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        if q.get('lv') == '1':
+            STORE.want_rgd(os.path.dirname(p))  # the Library View is up: its burst advisories get computed
         if q.get('blind') == '1':
             return self.json(dict(ok=False, why='hidden'))
         rid = q.get('row') or ''
@@ -6840,6 +6884,8 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        if q.get('lv') == '1':
+            STORE.want_rgd(os.path.dirname(p))  # the Library View is up: its burst advisories get computed
         s = sig(p)
         row = STORE.cache.get(s)
         if row is None or 'error' in row:
