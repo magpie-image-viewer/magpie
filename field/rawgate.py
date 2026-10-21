@@ -309,7 +309,7 @@ def box_region(box, cw, ch):
 _shrink_noted = set()  # why lines already logged (once per process)
 
 
-def shrink_plan(est, obv, read=None):
+def shrink_plan(est, obv, read=None, full=None):
     """the shrink argument of rawcrop.box_grey for a frame, or None for the pruned decode. None when the RAW Box shrink is
     off (rawcrop.BOX_SHRINK is 0, MAGPIE_RAW_BOX_SHRINK=0, a study switch) or when the frame has no usable noise slope
     (est['a'] not finite or not above 0: the Wiener gain cannot be formed; such a frame keeps the pruned decode). Raises
@@ -333,6 +333,12 @@ def shrink_plan(est, obv, read=None):
     ov = [_f(v) for v in obv]
     if not all(math.isfinite(v) and v >= 0 for v in ov):
         return None
+    # Dynamic Wiener attenuation: when running at default k=1.0, attenuate k at high noise (sn_ref > 1.70)
+    # so fine single-pixel details (eyelashes, hair) are not wiped out by over-aggressive noise scaling
+    if rawcrop.BOX_SHRINK == rawcrop.SHRINK_K and full is not None and full > 0 and len(ov) > 1:
+        sn = sn_ref_of(a, ov[1], full)
+        if math.isfinite(sn) and sn > 1.70:
+            k = max(0.35, min(1.0, 1.70 / sn))
     return dict(a=a, obv=ov, k=k, read=read)
 
 
@@ -478,7 +484,10 @@ def features(path, row, window=None, mask=None):
     inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
     sx0, sy0, sx1, sy1 = rd['window']
     # RAW Box: the pruned decode of its own, or (RAW Box shrink on) the shared full decode with the finest level shrunk
-    rb = box_features(path, _box(row, window), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read']))
+    full_w = float(inf['white']) - float(inf['black'][1]) if inf and 'white' in inf else None
+    rb = box_features(
+        path, _box(row, window), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read'], full=full_w)
+    )
     t2 = time.perf_counter()
 
     mean = plane_means(win, inf['ph'], (sx0, sy0), inf['black'])
@@ -510,9 +519,11 @@ def features(path, row, window=None, mask=None):
         nbits=int(inf['nbits']),
     )
     own = framenoise.own_ok(noise)
+    # RAW Edge Width: the frame's own slope when it passes own_ok, or when line_ok passes and margin is clean (contam >= 0.85)
+    edge_ok = own or (framenoise.line_ok(noise) and _f(noise.get('contam')) >= 0.85)
     t3 = time.perf_counter()
     edge = None
-    if own:  # RAW Edge Width: the frame's own slope when it passes own_ok (else no reading), the same window
+    if edge_ok:
         try:
             edge = rawedge.read(win, inf['ph'], (sx0, sy0), float(est['a']), obv, inf['black'], inf['white'], mask=pm)
         except Exception:  # a failed edge reading must not lose the two features

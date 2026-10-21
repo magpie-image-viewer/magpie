@@ -33,9 +33,9 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c20` | `af_field.py` |
-| `GATE_V` | `g19` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged14` | `field/merged.py` |
+| `CACHE_V` | `c22` | `af_field.py` |
+| `GATE_V` | `g21` | `field/rawgate.py` |
+| merged `MODEL_V` | `merged17` | `field/merged.py` |
 | pairscore `SCORE_V` | `ps9` | `field/pairscore.py` |
 | `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
 | `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |

@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged16'  # merged16: Content-Adaptive Defocus Estimator (CADG), burst content-stability gating between static focus stacks and moving field subjects; merged14n was: the JPEG-box switch keys on sn_ref < SN_JPEG_MAX instead of EXIF ISO < 1600 (one local frame changes). merged14 was: merged14: Green Detail and Burst Octaves leave the score (burst advisories, still computed and shown), the Detail SNR terms tdm and tdf (field/emptytarget.py detail_snr) join stage A, stage A and stage B refitted on the owner's pair picks, and below EXIF ISO 1600 the box inputs come from the embedded JPEG box (JPEG_ISO_MAX); the absolute score, the bands and the caps are unchanged; merged13: the shown number is the absolute 0-100 score S (u_abs: the burst anchored at its best frame alone, without Green Detail and Burst Octaves, against the system limit hypot(D_PIX, airy) + BETA Ln) and the level is cut from the fixed BANDS 74 / 45 / 28; the relative rule and the caps of the old level sets are gone; p of the explain dict is S / 100 and p_lvl (the chance of the Sharp level) a diagnostic; u_hat, the ranking and p_blur3 unchanged; merged12p: the p of a frame is P(Sharp level) (p_level), the old P(D < 3 px) is p_blur3, levels, logit, ranking and u_hat unchanged; merged12n: Ln from sn_ref (the reference-exposure Frame Noise of the frame, field/rawgate.py sn_ref_of) in place of rb_sn, stage B refitted (u_hat = 1.4117 + 0.4569 Ln - 0.2773 C - 0.2006 med z_fa_tile75 - 0.3384 med z_x_E, k 2.405), SN_MAX 13.11 (never confused with the never-merged merged12c); merged12b: stage B with the burst-median direct terms (v2: u_hat = 1.4712 + 0.3353 Ln - 0.2599 C - 0.2674 med z_fa_tile75 - 0.3878 med z_x_E, k 2.458); merged12: the burst-centred two-stage blur model (u_hat in log2 sensor px) and four levels; RAW Detail out of the score, Green Detail and the Burst Octaves enter as burst-centred terms, noedge / overnoise / nodata are no longer withheld states (likely cap, unsure = errored); merged11z and before: see the history in the module docstring
+MODEL_V = 'merged17'  # merged17: Gated No-Edge RAW Detail (lum_z2_log10) fallback for missing x_E on organic/portrait detail; dynamic Wiener attenuation; merged16: Content-Adaptive Defocus Estimator (CADG)
 LEVELS = (
     'sharp',
     'likely',
@@ -506,6 +506,9 @@ def _box_z(features):
     for k, med, mu, sd in MAIN['z']:
         if jp and k in j5 and _num(features.get(k)) is not None:
             z.append(min(6.0, max(-6.0, (_num(features.get(k)) - j5[k][0]) / j5[k][1])))
+        elif k == 'x_E' and _num(features.get(k)) is None and _num(features.get('lum_z2_log10')) is not None:
+            z2 = float(features['lum_z2_log10'])
+            z.append(min(3.0, max(-2.0, (z2 - 0.80) / 0.46)))
         else:
             z.append(_z(features.get(k), med, mu, sd))
     return z
