@@ -77,6 +77,21 @@ Testing the adjustment steps across all 1,478 pairs in Sets H, C, P:
 | Baseline Fusion | 1089/1478 (73.68%) | 0 (0.00%) | 225/258 (87.21%) | 0 (0.00%) |
 | <Step Name> | <count>/1478 (<pct>%) | <n> (<pct>%) (+<better>, -<worse>) | <count>/258 (<pct>%) | <n> (<pct>%) |
 
+### Ground Truth Edge Cases
+
+Validated diagnostic edge cases and their expected ratings / order:
+
+| Case ID | Frame / Pair | Scenario / Optical Phenomenon | Expected Rating / Order | Acceptance Criterion |
+| :--- | :--- | :--- | :--- | :--- |
+| Case 1 | `R52_0055.CR3` (Burst 34) | Low-contrast in-focus edge at optical floor ($s = 0.40$ px, $x_E = 1.32$) | **Sharp** ($S \ge 74\%$) | Must not be dragged down to soft by burst contrast spread or false no-edge cap |
+| Case 2 | `R52_0608.CR3` vs `R52_0609.CR3` (Burst 391) | Micro-frequency detail on pinned edge floor ($s = 0.40$ px, $x_E = 1.32$) | **R52_0609 > R52_0608** (Both Sharp) | Frequency resolution must arbitrate 0609 > 0608; tile quantile must not invert |
+| Case 3 | `R52_0805.CR3` (Burst 501) | Defocused transition ($s = 1.372$ px, no valid edge tiles, Stage B $\hat{u} = 2.43$) | **Soft** ($S < 28\%$) | Defocused edge without sharp tiles must not clamp blur; must be rated Soft / Very soft |
+| Case 4 | `R52_1262.CR3` vs `R52_1261.CR3` (Burst 683) | Contrast/glint inflates mid-band Detail SNR ($tdm$) on defocused edge ($s = 2.46$ px), inverting order over in-focus texture ($s = 1.75$ px) | **R52_1262 > R52_1261** (1262 Quite sharp, 1261 Softer) | Mid-band Detail SNR must not invert in-burst order when edge & frequency metrics favor 1262; in-focus texture must not be dragged to Soft |
+| Case 5 | `R52_1343.CR3` (Burst 709) | Sharp frame ($s = 1.158$ px, standalone $S = 81.2\%$) dragged down by in-burst spread ($\Delta u = +1.188$ octaves) | **Sharp** ($S \ge 74\%$) | In-burst spread must not drag an in-focus frame from Sharp down to Very Soft ($S = 26.6\%$) |
+| Case 6 | `R52_1966.CR3` vs `R52_1969.CR3` (Burst 878) | Sharp frame ($s = 1.047$ px knife edge) dragged down by burst spread and false defocused disc multiplier | **R52_1969 > R52_1966** (Both Sharp, $S \ge 74\%$) | Must not collapse into "very soft"; in-focus edge transition must scale cleanly without triggering false disc blur |
+| Case 7 | `R52_2193.CR3` (Burst 976) vs `R52_2191.CR3` (Burst 975) | Narrow head/eye box at ISO 16000 & f/5 ($s = 1.248$ px, $d_{\text{Airy}} = 1.089$ px) dragged down to "Very Soft" by false defocused disc multiplier | **Both Sharp** ($S \ge 74\%$) | In-focus eye transition under dynamic diffraction and noise scaling must scale cleanly without triggering false disc blur |
+| Case 8 | `R52_0031.CR3` (Burst 22) vs `R52_0032.CR3` (Burst 23) | In-focus eye feature pooled with softer hair/cheek in 212 px box ($s = 1.450$ px, $\text{se} = 0.210$) | **Both Sharp** ($S \ge 74\%$) | Block heterogeneity ($\text{se}$) must isolate in-focus component; must not collapse into Very Soft ($S = 16.7\%$) |
+
 
 ## UI
 

@@ -3682,6 +3682,17 @@
       display: block;
     }
 
+    /* the AF box display button shows the icon of its state (off, dashed, solid) */
+    #ltools #lt-obox svg {
+      display: none;
+    }
+
+    #ltools #lt-obox[data-st="off"] .bo-off,
+    #ltools #lt-obox[data-st="dashed"] .bo-dashed,
+    #ltools #lt-obox[data-st="solid"] .bo-solid {
+      display: block;
+    }
+
     #lvtools .gsep {
       flex: none;
       width: 100%;
@@ -6283,13 +6294,16 @@
                 <path d="M5 2.5h8.5V11" />
               </svg></span></span></button>
         <div class="gr" role="presentation"><span class="gl">Overlays</span><span class="gs">Show</span></div><button
-          id="lt-obox" data-tipt="AF box"
-          data-tip="AF box (A): show or hide the camera's AF box and the in-focus points. It is drawn in its level colour when the AF box is the rating target and thin gray when the Subject is (M). The subject has its own switch (S)."
-          aria-label="AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect x="5.5" y="5.5" width="5" height="5" style="stroke-width:1.5" />
-            <path
-              d="M1 1h2.5v2.5h-2.5zM6.75 1h2.5v2.5h-2.5zM12.5 1h2.5v2.5h-2.5zM1 6.75h2.5v2.5h-2.5zM12.5 6.75h2.5v2.5h-2.5zM1 12.5h2.5v2.5h-2.5zM6.75 12.5h2.5v2.5h-2.5zM12.5 12.5h2.5v2.5h-2.5z"
-              style="stroke-width:1" />
+          id="lt-obox" data-tipt="AF box" data-st="solid"
+          data-tip="AF box (A): off, a dashed rectangle, or solid Canon-style corner brackets. Press for the next one."
+          aria-label="AF box"><svg class="bo-off" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="1.5 2" opacity="0.4" />
+            <line x1="3" y1="13" x2="13" y2="3" stroke-width="1.2" opacity="0.6" />
+          </svg><svg class="bo-dashed" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" stroke-width="1" />
+            <path d="M2.5 6V3.5h2.5M11 3.5h2.5V6M13.5 10v2.5H11M5 12.5H2.5V10" stroke-width="1.8" />
+          </svg><svg class="bo-solid" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M2.5 6.5V3.5h3M10.5 3.5h3v3M13.5 9.5v3h-3M5.5 12.5H2.5v-3" stroke-width="1.6" />
           </svg></button><button id="lt-olab" data-tipt="Labels"
           data-tip="Labels: show or hide the text next to the AF box and the subject" aria-label="Labels"
           aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -6620,6 +6634,7 @@
       // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
       ov: { box: true, lab: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
       afs: { dash: false, alpha: 0.6 },
+      afMode: afModeInit(),
       subjMode: subjModeInit(), // the subject display: 'off' | 'box' | 'outline'
       fullSrc: (v => v === 'rawp' || v === 'rawpv' ? 'raw' : v === 'raw' || v === 'rawv' ? v : 'jpeg')(store0('fullSrc', 'jpeg')), // the full image source (experimental, Shift+S): 'jpeg' camera JPEG | 'raw' RAW view, full decode | 'rawv' RAW view, full decode + view pass (a stored 'rawp' or 'rawpv', no longer in the cycle, reads as 'raw')
       holdPoll: 0,
@@ -6645,6 +6660,14 @@
       rmode: ['box', 'sub'].includes(store0('rmode', 'auto')) ? store0('rmode', 'auto') : 'auto',
       src: 'yolo',
     };
+    function afModeInit() {
+      const v = store0('afmode', null);
+      if (v === 'off' || v === 'dashed' || v === 'solid') return v;
+      const ov = store0('ov', null) || {};
+      if (ov.box === false) return 'off';
+      const afs = store0('afs', null) || {};
+      return afs.dash ? 'dashed' : 'solid';
+    }
     // the stored subject display: its own key, else the older pair (the Subject outline switch in the stored ov and the
     // Outline / Box style in 'subjstyle') maps on: off stays off, on with the box style is box, else outline
     function subjModeInit() {
@@ -8445,44 +8468,61 @@
       }
       // poly: the Subject ROI's contour ('x,y;x,y;...', image px, fr.sj.roi_poly): drawn in place of the box frame, the label stays on its bounding box
       const roiPoly = String(fr.sj && fr.sj.roi_poly || '').split(';').map(t => t.split(',').map(Number)).filter(t => t.length === 2 && fin(t[0]) && fin(t[1]));
-      const targetBox = (box, poly) => {
+      const targetBox = (box, poly, isAf = false) => {
         const q = rotBox(box, W, H, r);
-        const col = sc && fr.level && !sub ? VCOL_D[fr.level] : '#ffffff';
+        const col = sc && fr.level && (!sub || !isAf) ? VCOL_D[fr.level] : '#a3a5ab';
         const x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
-        // settings (O): a dashed frame (default) or Canon-style corner brackets on big boxes and a plain frame on small
-        // ones, at the chosen opacity so the subject under the box stays visible; a frozen box is dotted. A dark line
-        // under the coloured one keeps it visible on light backgrounds.
-        const brackets = !poly && !S.afs.dash && w > 60 * dpr && h > 60 * dpr, a = S.afs.alpha;
-        ctx.beginPath();
-        if (poly) {
-          poly.forEach(([px, py], i) => { const c = rotPt(px, py, W, H, r); i ? ctx.lineTo(tx(c[0]), ty(c[1])) : ctx.moveTo(tx(c[0]), ty(c[1])); });
-          ctx.closePath();
-        } else if (brackets) {
-          const c = Math.min(w, h) * 0.22;
+        const isDashed = isAf ? S.afs.dash : false;
+        if (isAf && S.afMode === 'dashed') {
+          ctx.beginPath(); ctx.rect(x0, y0, w, h);
+          ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : [8 * dpr, 5 * dpr]);
+          const bw = Math.max(2, 2 * dpr);
+          ctx.lineWidth = bw + 2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+          ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+          const c = Math.max(8 * dpr, Math.min(w, h) * 0.22);
+          ctx.beginPath();
           for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
             ctx.moveTo(ax + sx * c, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + sy * c);
           }
-        } else ctx.rect(x0, y0, w, h);
-        ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : S.afs.dash ? [8 * dpr, 5 * dpr] : []);
-        // the bracket is always white at full opacity (it reads on every picture); the level is the thin line inside it,
-        // neutral grey with the levels hidden (blind mode) and in Subject mode (the subject carries the level). The opacity setting only fades the thin full-box rectangle drawn behind the corner brackets.
-        const bw = Math.max(2, 2 * dpr);
-        if (brackets) { ctx.save(); ctx.globalAlpha = 0.35 * a; ctx.setLineDash([]); ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, w, h); ctx.restore(); }
-        ctx.lineWidth = bw + 2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
-        ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-        // the level line runs parallel to the bracket, 3.5 px inside it, so the white stays white
-        const o = 3.5 * dpr;
-        ctx.beginPath();
-        if (poly) { /* the contour has no inner line: one white outline over a dark one */ } else if (brackets) {
-          const c = Math.min(w, h) * 0.22;
-          for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
-            ctx.moveTo(ax + sx * c, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * c);
-          }
-        } else if (w > 2 * o && h > 2 * o) ctx.rect(x0 + o, y0 + o, w - 2 * o, h - 2 * o);
-        ctx.lineWidth = 2.4 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
-        ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = sc && fr.level && !sub ? VCOL_D[fr.level] : '#8d8f96'; ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.setLineDash([]);
+          ctx.setLineDash([]);
+          ctx.lineWidth = bw + 2.5 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.stroke();
+          ctx.lineWidth = bw + 1.4 * dpr; ctx.strokeStyle = col; ctx.stroke();
+        } else {
+          // settings (O): Canon-style corner brackets on big boxes and a plain frame on small
+          // ones, at the chosen opacity so the subject under the box stays visible; a frozen box is dotted. A dark line
+          // under the coloured one keeps it visible on light backgrounds.
+          const brackets = !poly && !isDashed && w > 60 * dpr && h > 60 * dpr, a = S.afs.alpha;
+          ctx.beginPath();
+          if (poly) {
+            poly.forEach(([px, py], i) => { const c = rotPt(px, py, W, H, r); i ? ctx.lineTo(tx(c[0]), ty(c[1])) : ctx.moveTo(tx(c[0]), ty(c[1])); });
+            ctx.closePath();
+          } else if (brackets) {
+            const c = Math.min(w, h) * 0.22;
+            for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
+              ctx.moveTo(ax + sx * c, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + sy * c);
+            }
+          } else ctx.rect(x0, y0, w, h);
+          ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : isDashed ? [8 * dpr, 5 * dpr] : []);
+          // the bracket is always white at full opacity (it reads on every picture); the level is the thin line inside it,
+          // neutral grey with the levels hidden (blind mode) and in Subject mode (the subject carries the level). The opacity setting only fades the thin full-box rectangle drawn behind the corner brackets.
+          const bw = Math.max(2, 2 * dpr);
+          if (brackets) { ctx.save(); ctx.globalAlpha = 0.35 * a; ctx.setLineDash([]); ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, w, h); ctx.restore(); }
+          ctx.lineWidth = bw + 2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+          ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+          // the level line runs parallel to the bracket, 3.5 px inside it, so the white stays white
+          const o = 3.5 * dpr;
+          ctx.beginPath();
+          if (poly) { /* the contour has no inner line: one white outline over a dark one */ } else if (brackets) {
+            const c = Math.min(w, h) * 0.22;
+            for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
+              ctx.moveTo(ax + sx * c, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * c);
+            }
+          } else if (w > 2 * o && h > 2 * o) ctx.rect(x0 + o, y0 + o, w - 2 * o, h - 2 * o);
+          ctx.lineWidth = 2.4 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
+          ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = col; ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.setLineDash([]);
+        }
         if (S.ov.lab && opts.labels !== false) {
           let t = kindLabel(fr);
           if (sc && VSHORT[fr.level] && (!sub || !(so && so.box))) t += `  ${verdictText(fr.level, lvPct(fr.level, fr), sub)}`;
@@ -8497,8 +8537,8 @@
           ctx.fillStyle = col; ctx.fillText(t, lx + 4 * dpr, ly + 13 * dpr);
         }
       };
-      if (S.ov.box && afb && !sub) targetBox(afb);   // the AF box only on a frame rated on it: the Subject draws its own geometry (zone, mask, box)
-      if (zb && S.subjMode !== 'off') targetBox(zb, roiPoly.length >= 3 ? roiPoly : null);   // the Subject target's zone (S key), Subject mode only: its drawing is the subject itself otherwise
+      if (S.ov.box && afb) targetBox(afb, null, true);   // the AF box only on a frame rated on it: the Subject draws its own geometry (zone, mask, box)
+      if (zb && S.subjMode !== 'off') targetBox(zb, roiPoly.length >= 3 ? roiPoly : null, false);   // the Subject target's zone (S key), Subject mode only: its drawing is the subject itself otherwise
       // your in-focus point (Shift+click / Alt+click in the viewer): a ring with a cross, in image pixels like the AF box
       const fp = S.rates.get(fr.file)?.focus;
       if (S.ov.mark && fp && fin(fp[0]) && fin(fp[1])) {
@@ -9152,7 +9192,7 @@
         ['?', 'This help (Esc closes)', '', ''],
       ]],
       ['On the image', '', [
-        ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
+        ['A', 'AF box: off / dashed rectangle / solid', '', 'Cycles off, dashed rectangle, or solid Canon-style corner brackets. The follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, in the Exposure Tone (a fixed curve anchored to the exposure of the shot, display only); no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
@@ -13581,14 +13621,14 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-lineup', 'Shift+G'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-lineup', 'Shift+G'], ['#lt-bm', 'D'], ['#lt-raw', 'Shift+S'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['[data-afmode]', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-lineup', 'Shift+G'], ['#lt-bm', 'D'], ['#lt-raw', 'Shift+S'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
       ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
-      ['[data-ov="box"]', 'A'], ['[data-infomode]', 'I'], ['[data-set="scores"]', 'h'],
+      ['[data-infomode]', 'I'], ['[data-set="scores"]', 'h'],
     ];
     const HKRE = /\((?:Shift\+)?(?:[A-Za-z0-9?]|Delete|Space|Esc|Enter|PageUp|PageDown)\)/;
     function hkTip(el, key) {
@@ -13696,7 +13736,23 @@
     }
 
     // ---------- events ----------
+    const AF_MODES = ['off', 'dashed', 'solid'], AF_NAME = { off: 'off', dashed: 'dashed rectangle', solid: 'solid' };
+    function afModeSet(v) {
+      S.afMode = AF_MODES.includes(v) ? v : 'solid';
+      store.set('afmode', S.afMode);
+      S.ov.box = S.afMode !== 'off';
+      S.afs.dash = S.afMode === 'dashed';
+      store.set('ov', S.ov);
+      store.set('afs', S.afs);
+      afsApply();
+      refresh(); setRender(); tbSync();
+    }
+    function afModeCycle() {
+      afModeSet(AF_MODES[(AF_MODES.indexOf(S.afMode) + 1) % AF_MODES.length]);
+      toast(`AF box: ${AF_NAME[S.afMode]}. A cycles off, dashed, solid.`);
+    }
     function toggleOv(k) {
+      if (k === 'box') return afModeCycle();
       S.ov[k] = !S.ov[k]; store.set('ov', S.ov); afsApply(); refresh(); setRender(); tbSync();
     }
     // the subject display (S, Settings): off, a thin lightly dashed subject box, or the mask outline with its hatching.
@@ -13753,7 +13809,15 @@
       hidTip(document.getElementById('lt-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('t-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
       for (const id of ['lt-bm', 't-bm']) { const b = document.getElementById(id); if (b) b.hidden = !bmOn(); }   // no Motion buttons while the measurements are off
-      on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
+      on('lt-obox', S.afMode !== 'off');
+      const bb = document.getElementById('lt-obox');
+      if (bb) {
+        const nx = AF_MODES[(AF_MODES.indexOf(S.afMode) + 1) % AF_MODES.length];
+        bb.dataset.st = S.afMode;
+        bb.dataset.tipt = 'AF box: ' + S.afMode;
+        bb.dataset.tip = `AF box, now ${AF_NAME[S.afMode]} (A): off, a dashed rectangle, or solid Canon-style corner brackets. Press for ${AF_NAME[nx]}.`;
+      }
+      on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
       const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
       if (ob) {
         const none = !subjDrawable(fr), nx = SUBJ_MODES[(SUBJ_MODES.indexOf(S.subjMode) + 1) % SUBJ_MODES.length];
@@ -14214,7 +14278,6 @@
     // every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
     // from the state on every change, so keys (A, H, M, S, E, I, L) and the toolbar stay in step with the page.
     const SET_OV = [
-      ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus level; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (Z, L and follow go to the subject)'],
       ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, level, FROZEN, rank'],
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
       ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
@@ -14233,11 +14296,12 @@
       const pc = Math.round(100 * S.afs.alpha);
       let a = '<h4>On the image</h4>';
       for (const [k, label, key, tip] of SET_OV) { if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip); }
+      a += row('AF box', 'A',
+        `<span class="seg">${AF_MODES.map(m => `<button data-afmode="${m}"${on(S.afMode === m)}>${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span>`,
+        'The camera\'s AF box and in-focus points: off, dashed rectangle, or solid Canon-style corner brackets. A cycles');
       a += row('Subject display', 'S',
         `<span class="seg">${SUBJ_MODES.map(m => `<button data-subjmode="${m}"${on(S.subjMode === m)}>${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span>`,
         'The selected subject (T): off, a thin lightly dashed box, or the segmentation mask outline with hatching (its box when there is no mask). S cycles');
-      a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
-        'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
       a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
       a += row('EXIF readout', 'E', `<span class="seg">${EX.NAMES.map((n, i) => `<button data-exif="${i}"${on(EX.level === i)}>${n}</button>`).join('')}</span>`,
         'Top-left box: off / file, time, burst / + shooting info / + camera settings');
@@ -14482,7 +14546,8 @@
         if (d.uireset) return exfReset();
         if (d.rxedit) return rxOpen(true);
         if (d.ov) return toggleOv(d.ov);
-        if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
+        if (d.afmode) return afModeSet(d.afmode);
+        if (d.afdash) return afModeSet(d.afdash === '1' ? 'dashed' : 'solid');
         if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
         if (d.ft) { ftSet(d.ft); return setRender(); }
         if (d.infomode) { if (d.infomode !== infoMode()) infoSet(d.infomode); return setRender(); }
@@ -14647,6 +14712,9 @@
       delete S.ov.pts;   // old saved setting of the removed points switch
       Object.assign(S.afs, store.get('afs', {}));
       S.afs.alpha = Math.min(1, Math.max(0.15, +S.afs.alpha || 0.6));
+      S.afMode = afModeInit();
+      S.ov.box = S.afMode !== 'off';
+      S.afs.dash = S.afMode === 'dashed';
       afsApply();
       EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
       setupUIPanel();
@@ -14700,7 +14768,7 @@
       lt('clr', () => tkClear());
       lt('ft', () => ftCycle(1));
       lt('rate', () => setRating(NEXT_MODE[S.rmode]));
-      lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
+      lt('obox', afModeCycle); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
       lt('fit', viewFit); lt('fmap', fmToggle); lt('lineup', rgToggle); lt('scores', toggleScores);
       lt('bm', () => bmToggle());
       lt('raw', fullSrcCycle);
@@ -14818,7 +14886,7 @@
       const common = {
         PageDown: () => jumpBurst(1), PageUp: () => jumpBurst(-1),
         b: () => jumpBest(1), B: () => jumpBest(-1),
-        a: () => toggleOv('box'), h: toggleScores,
+        a: afModeCycle, A: afModeCycle, h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
         d: () => bmToggle(), S: fullSrcCycle, n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, G: rgToggle, t: tkStart, T: tkClear, f: toggleFull,

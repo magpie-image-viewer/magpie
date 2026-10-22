@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged20'  # floor arbitration and micro-frequency detail resolution when RAW Edge Width is pinned at sensor floor (2026-10-22)
+MODEL_V = 'merged23'  # continuous physical blur: nuked 4x defocus cliff, block-heterogeneity scale (2026-10-22)
 LEVELS = (
     'sharp',
     'likely',
@@ -707,34 +707,17 @@ def burst_explain(feats, uw=None, max_reg=None):
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
     capped = np.array([bool(cap_why(f)) for f in mf])
     du = uhat - uhat.min()
-    b0 = int(np.argmin(uhat))  # the burst's best frame (ties: the first)
-    f0 = mf[b0]
-    ew_s = _num(f0.get('ew_s'))
-    x_e = _num(f0.get('x_E'))
-    ew_state = f0.get('ew_state')
-    l_lens_b0 = _num(f0.get('l_lens')) or 0.0
-    airy_b0 = _num(f0.get('airy')) or 0.0
-
-    has_edge = False
-    s_edge = None
-    if ew_s is not None and math.isfinite(ew_s) and ew_s > 0:
-        s_edge = ew_s
-        has_edge = (ew_state in ('edge', 'texture')) if ew_state else True
-    elif x_e is not None and math.isfinite(x_e):
-        s_edge = 2.0 ** (-x_e)
-        has_edge = (ew_state in ('edge', 'texture')) if ew_state else True
-
-    u_stage_b = float(burst_explain([f0], uw)[0]['uhat']) if len(mf) > 1 else float(uhat[b0])
-    if has_edge and s_edge is not None:
-        u_one = math.log2(max(D_PIX, airy_b0, s_edge)) + l_lens_b0
-    else:
-        u_one = u_stage_b
-
-    u_abs = u_one + (uhat - uhat[b0])  # the absolute anchor: the best frame alone, the in-burst spread below it
     l_lens = np.array([_num(f.get('l_lens')) or 0.0 for f in mf])
-    # merged19: per-frame physical blur ceiling: a frame with a verified edge cannot physically exceed its own edge blur disc
+    u_abs = np.zeros(len(mf), float)
+    u_one_arr = np.zeros(len(mf), float)
+
+    # merged23: Continuous Physical Blur - nuked 4x defocus cliff and in-burst spread.
+    # Every frame's absolute blur, score, and level are determined strictly from its own optical limits
+    # and physical edge scale. In heterogeneous target boxes (e.g. eye within head box), block jackknife
+    # heterogeneity (ew_se) isolates the sharpest in-focus physical component.
     for k, f_k in enumerate(mf):
         ew_s_k = _num(f_k.get('ew_s'))
+        ew_se_k = _num(f_k.get('ew_se'))
         x_e_k = _num(f_k.get('x_E'))
         st_k = f_k.get('ew_state')
         has_edge_k = (st_k in ('edge', 'texture')) if st_k else False
@@ -743,9 +726,38 @@ def burst_explain(feats, uw=None, max_reg=None):
             s_edge_k = ew_s_k
         elif x_e_k is not None and math.isfinite(x_e_k):
             s_edge_k = 2.0 ** (-x_e_k)
-        if has_edge_k and s_edge_k is not None:
-            u_phys_k = math.log2(max(D_PIX, airy[k], s_edge_k)) + l_lens[k]
-            u_abs[k] = min(u_abs[k], u_phys_k)
+
+        u_sb_k = float(uhat[k])
+        t75_k = _num(f_k.get('fa_tile75'))
+        tiles_k = _num(f_k.get('fa_tiles'))
+
+        # Physical in-focus edge proof: verified edge reading supported by steep tiles,
+        # texture analysis, or optical floor bounds. Defocused edges without high-frequency
+        # tiles (e.g. Case 3) do not clamp blur and are governed by multi-scale Stage B.
+        has_in_focus_edge = (
+            has_edge_k
+            and s_edge_k is not None
+            and (
+                (tiles_k is not None and tiles_k > 0)
+                or (t75_k is not None and t75_k > 0)
+                or (x_e_k is not None and x_e_k >= 0.70)
+                or st_k == 'texture'
+            )
+        )
+
+        if has_in_focus_edge:
+            # Physical scale of the in-focus feature: jackknife standard error across blocks
+            # isolates the sharpest physical component in heterogeneous boxes (e.g. eye in head box)
+            se_k = (
+                min(float(ew_se_k), 0.50) if (ew_se_k is not None and math.isfinite(ew_se_k) and ew_se_k > 0) else 0.0
+            )
+            s_eff_k = s_edge_k * (2.0**-se_k)
+            u_one_k = math.log2(max(D_PIX, airy[k], s_eff_k)) + l_lens[k]
+        else:
+            u_one_k = u_sb_k
+
+        u_one_arr[k] = u_one_k
+        u_abs[k] = u_one_k
 
     u_lim = np.array([float(u_limit(a, l, ll)) for a, l, ll in zip(airy, L, l_lens)])
     e_rel = u_abs - u_lim  # log2 of the estimated blur over the system limit
@@ -827,7 +839,7 @@ def burst_explain(feats, uw=None, max_reg=None):
             level=LEVELS[int(lv[k])],
             capped=cap_why(f),
             airy=float(airy[k]),
-            u_one=float(u_one),
+            u_one=float(u_one_arr[k]),
             l_lens=float(l_lens[k]),
             advisory=advisory(f),
         )
