@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged19'  # per-frame physical blur ceiling + RAW Edge Width no-edge detection + Stage A x_E rebalance (2026-10-22)
+MODEL_V = 'merged20'  # floor arbitration and micro-frequency detail resolution when RAW Edge Width is pinned at sensor floor (2026-10-22)
 LEVELS = (
     'sharp',
     'likely',
@@ -521,13 +521,38 @@ def _box_z(features):
     median in both cases"""
     jp = features.get('box_src') == 'jpeg'
     j5 = {k: (mu, sd) for k, _w, _med, mu, sd in J5['terms']}
+    xe = _num(features.get('x_E'))
+    z2 = _num(features.get('lum_z2_log10'))
+    fcut = _num(features.get('raw_cut'))
+    sn = _num(features.get('sn_ref')) or _num(features.get('rb_sn'))
+    clean_noise = sn is not None and sn <= 5.0
+    ramp = min(1.0, max(0.0, (xe - 1.0) / 0.32)) if (xe is not None and xe >= 1.0 and clean_noise) else 0.0
+
     z = []
     for k, med, mu, sd in MAIN['z']:
         if jp and k in j5 and _num(features.get(k)) is not None:
             z.append(min(6.0, max(-6.0, (_num(features.get(k)) - j5[k][0]) / j5[k][1])))
-        elif k == 'x_E' and _num(features.get(k)) is None and _num(features.get('lum_z2_log10')) is not None:
-            z2 = float(features['lum_z2_log10'])
-            z.append(min(3.0, max(-2.0, (z2 - 0.80) / 0.46)))
+        elif k == 'fa_tile75':
+            zt = _z(features.get(k), med, mu, sd)
+            if ramp > 0.0:
+                zt *= 1.0 - 0.35 * ramp
+            z.append(zt)
+        elif k == 'x_E':
+            if xe is None and z2 is not None:
+                z.append(min(3.0, max(-2.0, (z2 - 0.80) / 0.46)))
+            elif xe is not None:
+                zx = _z(xe, med, mu, sd)
+                if ramp > 0.0:
+                    if z2 is not None:
+                        z2_std = (z2 - 0.80) / 0.46
+                        zx = min(6.0, max(-6.0, zx + 0.15 * ramp * z2_std))
+                    elif fcut is not None and fcut > 0:
+                        lcut = math.log2(fcut)
+                        cut_std = (lcut - (-3.0)) / 0.5
+                        zx = min(6.0, max(-6.0, zx + 0.15 * ramp * cut_std))
+                z.append(zx)
+            else:
+                z.append(_z(features.get(k), med, mu, sd))
         else:
             z.append(_z(features.get(k), med, mu, sd))
     return z
