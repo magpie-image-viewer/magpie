@@ -1129,18 +1129,27 @@
       margin-left: 8px;
     }
 
+    #tb-loading {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+      margin-left: 2px;
+    }
+
     #ldbar-wrap {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 1px 6px;
+      padding: 2px 6px;
       background: rgba(255, 255, 255, .05);
       border: 1px solid var(--edge);
       border-radius: 3px;
       cursor: pointer;
       user-select: none;
-      height: 16px;
+      height: 20px;
       box-sizing: border-box;
+      flex: none;
     }
 
     #ldbar-wrap:hover {
@@ -1185,9 +1194,10 @@
     #tasks-popup {
       position: fixed;
       right: 8px;
-      bottom: 24px;
+      top: calc(var(--tbh) + 4px);
+      bottom: auto;
       width: 340px;
-      max-height: 420px;
+      max-height: calc(100vh - var(--tbh) - 20px);
       background: var(--panel);
       border: 1px solid var(--edge);
       border-radius: 6px;
@@ -6271,6 +6281,19 @@
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
+      <div id="tb-loading" aria-label="Background tasks and loading indicator">
+        <div id="ldbar-wrap" role="button" tabindex="0" title="Click to open background tasks and performance"
+          aria-label="Loading bar">
+          <div id="ldbar-track">
+            <div id="ldbar-fill"></div>
+          </div>
+          <span id="ldbar-label">Idle</span>
+        </div>
+        <div id="ldind" role="status" aria-live="off" data-tipt="Loading" data-tip="Nothing is loading."><svg
+            aria-hidden="true">
+            <use href="#ld-check" />
+          </svg><span class="ldsp"></span></div>
+      </div>
     </div>
     <div id="main">
       <div id="left">
@@ -6293,19 +6316,7 @@
     </div>
     <div id="status">
       <div id="status-left"></div>
-      <div id="status-right">
-        <div id="ldbar-wrap" role="button" tabindex="0" title="Click to open background tasks and performance"
-          aria-label="Loading bar">
-          <div id="ldbar-track">
-            <div id="ldbar-fill"></div>
-          </div>
-          <span id="ldbar-label">Idle</span>
-        </div>
-        <div id="ldind" role="status" aria-live="off" data-tipt="Loading" data-tip="Nothing is loading."><svg
-            aria-hidden="true">
-            <use href="#ld-check" />
-          </svg><span class="ldsp"></span></div>
-      </div>
+      <div id="status-right"></div>
     </div>
     <div id="tasks-popup" class="hidden">
       <div class="tp-header">
