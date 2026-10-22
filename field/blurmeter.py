@@ -276,6 +276,7 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False, min_frac=MIN_FRAC):
     i4 = ks.index(4)
     La, Lc, Us, Cs, Ix = [], [], [], [], []
     why = {}  # candidate index -> 'flat' / 'misfit'
+    med = None
     for i in range(n):
         if D[i, :, i4].max() < D_MIN:
             why[i] = 'flat'
@@ -290,13 +291,19 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False, min_frac=MIN_FRAC):
         if res > FIT_TOL:  # the four crossovers do not follow one ellipse: one is spurious, the tile is not trusted
             why[i] = 'misfit'
             continue
+        # Drop stationary knife edges: a straight 1D edge has subpixel transverse crossover (lc <= 1.05 working px)
+        # and minimal longitudinal lag (la <= 2.2 working px). Discrete quantization between lag 1 and lag 2
+        # creates a spurious 1-px excess that binning scales up into false motion blur.
+        if lc <= 1.05 and la <= 2.2:
+            why[i] = 'line'
+            continue
         Ix.append(i)
         Cs.append(c)
         La.append(la)
         Lc.append(lc)
         Us.append(u)
     out['tiles'] = len(La)
-    if La:
+    if len(La) >= MIN_TILES:
         La, Lc, Us = np.array(La), np.array(Lc), np.array(Us)
         M = motion_of(La, Lc)
         o = np.argsort(M)
@@ -307,6 +314,11 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False, min_frac=MIN_FRAC):
         out['blur_lvl'] = level(out['blur_px'])
         out['blur_la'] = float(La[i] * scale)
         out['blur_lc'] = float(np.median(Lc) * scale)
+        out['tile_la'], out['tile_lc'], out['tile_u'] = La.tolist(), Lc.tolist(), Us.tolist()
+        out['tile_c'] = np.array(Cs).tolist()
+    elif La:
+        La, Lc, Us = np.array(La), np.array(Lc), np.array(Us)
+        M = motion_of(La, Lc)
         out['tile_la'], out['tile_lc'], out['tile_u'] = La.tolist(), Lc.tolist(), Us.tolist()
         out['tile_c'] = np.array(Cs).tolist()
     if detail:

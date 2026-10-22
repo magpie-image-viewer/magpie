@@ -14209,7 +14209,7 @@
     // level; dropped tiles (flat, misfit, over the tile cap) are faint. The tiles come from GET /api/blur (computed
     // on demand from the file, nothing cached in the rows); the frame's number is the one of the grid. Display only.
     const BM = { on: !!store.get('bmov', false), cache: new Map(), err: new Map(), key: null, timer: null, ctl: null, sent: false };
-    const BM_WHY = { flat: 'no edge to measure', misfit: 'tile did not fit the model', cap: 'beyond the tile cap' };
+    const BM_WHY = { flat: 'no edge to measure', misfit: 'tile did not fit the model', line: 'straight line / knife edge', cap: 'beyond the tile cap' };
     const bmShown = () => bmOn() && BM.on && scoresOn();   // hidden with the levels (h): BM.on, the user's choice, is kept and comes back with them
     function bmToggle(open) {
       if (!bmOn()) return;   // Motion measurements off: the D key and the buttons do nothing
