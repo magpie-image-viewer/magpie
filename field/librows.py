@@ -545,16 +545,16 @@ def build(
     L = ex['noise']['ln'] if ex and ex['noise'] else None
     j5 = bool(ex and ex['model'] == 'J5')
     j5_why = 'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading')
-    rows = []
+    terms = []
     # the score terms
     for rid, name, keys, ak in TERMS:
         area = A(ak) or A('box')
         if j5 and rid != 'afbox':
-            rows.append(_off_row(rid, name, area, j5_why))
+            terms.append(_off_row(rid, name, area, j5_why))
         else:
-            rows.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
+            terms.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
         if rid == 'afbox' and A('shrink') and raw_box:
-            rows[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
+            terms[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
     # RAW noise: the noise weight x Ln of the reference-exposure noise sn_ref, part of the logit's bias
     nz = ex['noise'] if ex else None
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
@@ -580,7 +580,11 @@ def build(
             state='off',
             why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
         )
-    rows.append(nrow)
+    terms.append(nrow)
+    # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
+    if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
+        terms.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))
+
     # the burst terms (Green Detail, Burst Octaves): the frame's registration readings against its burst, centred in the score
     ga, ba = (None, None) if burst_why or no_area else green_areas(reg, geom)
     no_score = ex is None or (zone is None and _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None)
@@ -604,8 +608,9 @@ def build(
             if burst.get('n', 0) <= 1
             else f"the burst has {burst.get('reg', 0)} registered frame(s) with a reading, fewer than {regdetail.MIN_REG}: no burst term"
         )
-    # the two burst advisories: shown with their readings, not in the score (the owner's decision, merged14)
-    rows.append(
+    # the burst advisories: shown with their readings, not in the score (the owner's decision, merged14)
+    advs = []
+    advs.append(
         _advisory_row('greendetail', 'Green Detail', ga, _adv_why(gd_why, g, 'gd_z', 'x_rel'), g, ('x_rel', 'gd_z'))
     )
     adv = _advisory_row(
@@ -613,10 +618,10 @@ def build(
     )
     if ga:
         adv['area_crop'] = ga
-    rows.append(adv)
+    advs.append(adv)
     if cutoff is None:  # an AF box: its own analysis row
         cutoff = (row.get('raw_cx') or fr.get('raw_cx'), None)
-    rows.append(
+    advs.append(
         cutoff_row(cutoff[0], A('window'), cutoff[1], _num(row.get('iso')) or _num(fr.get('iso')), row.get('raw_gate'))
     )
     # RAW Detail: Fourier cross-spectrum of the green Bayer planes ((G1 + G2) x conj(R + B))
@@ -631,7 +636,7 @@ def build(
             txt.append(f'z2 {z2:.2f}')
         if r2 is not None:
             txt.append(f'r2 {r2:+.2f}')
-        rows.append(
+        advs.append(
             dict(
                 id='rawdetail',
                 name='RAW Detail',
@@ -649,11 +654,27 @@ def build(
             )
         )
     else:
-        rows.append(_off_row('rawdetail', 'RAW Detail', A('window') or A('box'), 'no RAW Detail reading'))
+        advs.append(
+            dict(
+                id='rawdetail',
+                name='RAW Detail',
+                group='advisory',
+                weight=None,
+                weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); subpixel detail without spatial smoothing',
+                contrib=None,
+                value=None,
+                value_txt='',
+                z=None,
+                state='off',
+                why='no RAW Detail reading',
+                area=A('window') or A('box'),
+                layer=None,
+            )
+        )
 
     # Individual re-added algorithm rows: lum_z2 and lum_r2
     if z2 is not None:
-        rows.append(
+        advs.append(
             dict(
                 id='lum_z2',
                 name='Fourier Cross-Z (z2)',
@@ -671,10 +692,26 @@ def build(
             )
         )
     else:
-        rows.append(_off_row('lum_z2', 'Fourier Cross-Z (z2)', A('window') or A('box'), 'no lum_z2 reading'))
+        advs.append(
+            dict(
+                id='lum_z2',
+                name='Fourier Cross-Z (z2)',
+                group='advisory',
+                weight=None,
+                weight_why='Fourier cross-spectrum z-score of Bayer green planes',
+                contrib=None,
+                value=None,
+                value_txt='',
+                z=None,
+                state='off',
+                why='no lum_z2 reading',
+                area=A('window') or A('box'),
+                layer=None,
+            )
+        )
 
     if r2 is not None:
-        rows.append(
+        advs.append(
             dict(
                 id='lum_r2',
                 name='Fourier Ratio (r2)',
@@ -692,56 +729,26 @@ def build(
             )
         )
     else:
-        rows.append(_off_row('lum_r2', 'Fourier Ratio (r2)', A('window') or A('box'), 'no lum_r2 reading'))
-    # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
-    if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
-        rows.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))
-    sn = _num(feats.get('sn_ref'))
-    ceil = merged.noise_max()
-    noceil_state = 'warn' if over else 'pass' if scoring else 'off'
-    rows.append(
-        dict(
-            id='noceil',
-            name='Noise Ceiling',
-            group='rule',
-            weight=None,
-            weight_why=None,
-            contrib=None,
-            value=sn,
-            value_txt=f'σ {sn:.2f} of {ceil:.2f}' if sn is not None else '',
-            z=None,
-            state=noceil_state,
-            why=merged.OVERNOISE_WHY if over else 'noise within the fitted range',
-            badge=('above ceiling: capped at likely' if over else 'within range') if scoring else None,
-            area=None,
-            layer=None,
+        advs.append(
+            dict(
+                id='lum_r2',
+                name='Fourier Ratio (r2)',
+                group='advisory',
+                weight=None,
+                weight_why='Fourier cross-spectrum energy ratio (G1+G2) x conj(R+B)',
+                contrib=None,
+                value=None,
+                value_txt='',
+                z=None,
+                state='off',
+                why='no lum_r2 reading',
+                area=A('window') or A('box'),
+                layer=None,
+            )
         )
-    )
-    tile = _num(feats.get('fa_tile75'))
-    weak = tile is not None and tile <= WEAK_EDGE_TILE
-    rows.append(
-        dict(
-            id='noedge',
-            name='No-Edge Rule',
-            group='rule',
-            weight=None,
-            weight_why=None,
-            contrib=None,
-            value=tile,
-            value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
-            z=None,
-            state='warn' if (noedge or weak) else 'pass' if scoring else 'off',
-            why=merged.NOEDGE_WHY
-            if noedge
-            else (f'weak edge tile steepness {tile:.3f}' if weak else 'a measurable edge tile')
-            if scoring
-            else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
-            badge=('no edge: capped at likely' if noedge else 'weak edge' if weak else 'edges ok') if scoring else None,
-            area=None,
-            layer=None,
-        )
-    )
+
     is_raw = bool(geom.get('crop') or (fr.get('file') and fr['file'].lower().endswith('.cr3')))
+    map_rows = []
     for rid, name in (
         ('tiles', 'Tile Map'),
         ('edges', 'Edge Map'),
@@ -763,7 +770,7 @@ def build(
             if (box or zone is not None)
             else 'the frame has no AF box'
         )
-        rows.append(
+        map_rows.append(
             dict(
                 id=rid,
                 name=name,
@@ -782,6 +789,53 @@ def build(
                 area=map_areas.get('crop'),
             )
         )
+
+    sn = _num(feats.get('sn_ref'))
+    ceil = merged.noise_max()
+    noceil_state = 'warn' if over else 'pass' if scoring else 'off'
+    rule_rows = [
+        dict(
+            id='noceil',
+            name='Noise Ceiling',
+            group='rule',
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=sn,
+            value_txt=f'σ {sn:.2f} of {ceil:.2f}' if sn is not None else '',
+            z=None,
+            state=noceil_state,
+            why=merged.OVERNOISE_WHY if over else 'noise within the fitted range',
+            badge=('above ceiling: capped at likely' if over else 'within range') if scoring else None,
+            area=None,
+            layer=None,
+        )
+    ]
+    tile = _num(feats.get('fa_tile75'))
+    weak = tile is not None and tile <= WEAK_EDGE_TILE
+    rule_rows.append(
+        dict(
+            id='noedge',
+            name='No-Edge Rule',
+            group='rule',
+            weight=None,
+            weight_why=None,
+            contrib=None,
+            value=tile,
+            value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
+            z=None,
+            state='warn' if (noedge or weak) else 'pass' if scoring else 'off',
+            why=merged.NOEDGE_WHY
+            if noedge
+            else (f'weak edge tile steepness {tile:.3f}' if weak else 'a measurable edge tile')
+            if scoring
+            else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
+            badge=('no edge: capped at likely' if noedge else 'weak edge' if weak else 'edges ok') if scoring else None,
+            area=None,
+            layer=None,
+        )
+    )
+    rows = terms + advs + map_rows + rule_rows
     if blind:
         rows = [_blind(r) for r in rows]
     reach, reach_max = reach_of()  # derived from the scores: hidden in blind mode, the scale alone stays

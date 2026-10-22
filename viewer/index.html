@@ -3915,6 +3915,31 @@
       cursor: default;
     }
 
+    #libview .alr .ar-rule {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      padding: 0 3px;
+      border-radius: 3px;
+      cursor: default;
+      white-space: nowrap;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    #libview .alr .ar-rule .an {
+      flex: 0 0 96px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--dim);
+    }
+
+    #libview .alr .ar-rule .ahelp {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
     #libview .alr .an {
       flex: 0 0 96px;
       overflow: hidden;
@@ -13115,7 +13140,13 @@
       lrUpdate(true);
     }
     const lrReady = () => !!LR.d && LR.path === bsPath() && !LR.d.error && !LR.d.unavailable && !!LR.d.rows;
-    const lrRows = () => lrReady() ? LR.d.rows.filter(r => r.area) : [];
+    const lrRows = () => {
+      if (!lrReady()) return [];
+      const terms = LR.d.rows.filter(r => r.group === 'term' && r.area);
+      const advs = LR.d.rows.filter(r => r.group === 'advisory' && r.area);
+      const maps = LR.d.rows.filter(r => r.group === 'map' && (r.area || r.layer));
+      return [...terms, ...advs, ...maps];
+    };
     // the selected row of this frame, or null (none selected, or this frame has no such row or no area for it)
     const lrSelRow = () => lvShown() ? lrRows().find(r => r.id === LR.sel) || null : null;
     function lrPanel() {
@@ -13123,7 +13154,7 @@
       if (!d || LR.path !== bsPath()) return '<div class="alr"><div class="dim"><span class="ispin" role="img" aria-label="loading"></span></div></div>';
       if (d.error || d.unavailable) return `<div class="alr"><div class="dim">${esc(d.error || 'Algorithms: ' + d.unavailable)}</div></div>`;
       const blind = !scoresOn(), rows = d.rows || [];
-      const terms = rows.filter(r => r.group === 'term'), advs = rows.filter(r => r.group === 'advisory'), rules = rows.filter(r => r.group === 'rule'), maps = rows.filter(r => r.group === 'map');
+      const terms = rows.filter(r => r.group === 'term'), advs = rows.filter(r => r.group === 'advisory'), maps = rows.filter(r => r.group === 'map'), rules = rows.filter(r => r.group === 'rule');
       const sc = d.reach_max || LR_MAX_FB;  // one fixed scale for every row and frame: -sc..+sc logit across the bar
       const sn = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
       const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area ? '' : ' noarea');
@@ -13152,17 +13183,6 @@
       if (terms.length) h += `<div class="aaxis" title="${esc('The scale of every bar above, the same for every row and frame: logit units, from the largest reach of any algorithm. The faint line in a bar is that row\'s own reach (1st to 99th percentile of its contribution over the validation bursts and pair sets).')}"><span>−${sc}</span><span>0</span><span>+${sc}</span></div>`;
       const bl = d.blur;
       if (bl && !blind && fin(bl.uhat)) h += `<div class="dim" title="${esc('u_hat is the blur size in log2 sensor px; the level takes the worse of du (against the burst best frame) and the absolute size against the caps, which grow with the diffraction disc.')}">blur ${bl.px.toFixed(2)} px (u ${bl.uhat.toFixed(2)}) · du ${bl.du.toFixed(2)} · C ${bl.c.toFixed(2)} · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
-      if (rules.length) h += '<h4>Rules</h4>';
-      for (const r of rules) {
-        const fired = !blind && r.state === 'fired';
-        const warn = !blind && r.state === 'warn';
-        const stCls = blind ? 'offb' : fired ? 'fired' : warn ? 'warn' : r.state === 'off' ? 'offb' : 'pass';
-        const icon = blind ? '•' : fired ? '● ' : warn ? '▲ ' : r.state === 'off' ? '' : '✓ ';
-        const txt = blind ? '' : fired ? (r.badge || 'fired') : warn ? (r.badge || 'caution') : r.state === 'off' ? 'off' : (r.badge || 'within range');
-        const ruleTip = [r.name, r.value_txt, !blind && r.why ? 'reason: ' + r.why : ''].filter(Boolean).join('\n');
-        h += `<div class="${cls(r)} noarea" title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
-          `<span class="abadge ${stCls}" title="${esc(r.why || '')}">${icon}${esc(txt)}</span>${hb(r)}</div>${hr(r)}`;
-      }
       if (advs.length) h += `<h4 title="${esc('Burst-relative readings shown for the owner, outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), and Spectral Cutoff.')}">Advisories · burst relative (not in the score)</h4>`;
       for (const r of advs) {
         const isOff = !blind && r.state === 'off';
@@ -13188,6 +13208,17 @@
         const mb = !blind && fin(r.bar) ? `<i style="left:0;width:${(100 * r.bar).toFixed(1)}%"></i>` : '';
         h += `<div class="${cls(r)}"${att(r)} title="${tip(r, !blind ? (r.scale || '') + (r.value_txt ? '' : r.why ? (r.scale ? '\n' : '') + r.why : '') : '')}"><span class="an">${esc(r.name)}</span><span class="aw"></span><span class="ab map">${mb}</span>` +
           `<span class="av">${!blind && r.value_txt ? esc(r.value_txt) : ''}</span>${hb(r)}</div>${hr(r)}`;
+      }
+      if (rules.length) h += '<h4>Rules</h4>';
+      for (const r of rules) {
+        const fired = !blind && r.state === 'fired';
+        const warn = !blind && r.state === 'warn';
+        const stCls = blind ? 'offb' : fired ? 'fired' : warn ? 'warn' : r.state === 'off' ? 'offb' : 'pass';
+        const icon = blind ? '•' : fired ? '● ' : warn ? '▲ ' : r.state === 'off' ? '' : '✓ ';
+        const txt = blind ? '' : fired ? (r.badge || 'fired') : warn ? (r.badge || 'caution') : r.state === 'off' ? 'off' : (r.badge || 'within range');
+        const ruleTip = [r.name, r.value_txt, !blind && r.why ? 'reason: ' + r.why : ''].filter(Boolean).join('\n');
+        h += `<div class="ar-rule" title="${esc(ruleTip)}"><span class="an">${esc(r.name)}</span>` +
+          `<span class="abadge ${stCls}" title="${esc(r.why || '')}">${icon}${esc(txt)}</span>${hb(r)}</div>${hr(r)}`;
       }
       const st = d.status || {};
       const foot = [['detector', st.detector], ['motion', st.motion], ['model', st.model]].filter(x => x[1]);
