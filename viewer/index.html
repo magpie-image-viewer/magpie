@@ -10660,7 +10660,7 @@
         motionTip = blurTip(bm);
       } else if (bm && bm.lvl === 'none') {
         const svg = `<svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="2.5" fill="#2fb9a6"/></svg>`;
-        motionInner = `${svg}<span class="mpx" style="color:#2fb9a6">0p</span>`;
+        motionInner = `${svg}<span class="mpx" style="color:#2fb9a6">${fmt(bm.px, 0)}p</span>`;
         motionTip = blurTip(bm);
       } else {
         motionInner = '<span class="mpx" style="color:var(--dim)">–</span>';
