@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged17'  # merged17: Gated No-Edge RAW Detail (lum_z2_log10) fallback for missing x_E on organic/portrait detail; dynamic Wiener attenuation; merged16: Content-Adaptive Defocus Estimator (CADG)
+MODEL_V = 'merged18'  # merged18: Physical Blur Anchoring in u_one with decoupled noise, dynamic DLA, and lens quality offset; merged17: Gated No-Edge RAW Detail fallback
 LEVELS = (
     'sharp',
     'likely',
@@ -475,6 +475,12 @@ def pitch_um(diag, w, h):
     return diag * 1000.0 / math.hypot(w, h)
 
 
+def dla_fnum(diag, w, h):
+    """diffraction-limited aperture (f-number) where Airy disc equals D_PIX in sensor px; None if unknown"""
+    p = pitch_um(diag, w, h)
+    return (D_PIX * p / AIRY_UM) if p else None
+
+
 def airy_px(fnum, diag, w, h):
     """the diffraction blur disc of the frame's own aperture in sensor px: AIRY_UM x N / pitch; 0.0 when N or the pitch is unknown"""
     n, p = _num(fnum), pitch_um(diag, w, h)
@@ -558,10 +564,13 @@ def centre(P):
     return np.where(ok, P - med, 0.0), med
 
 
-def u_limit(airy, ln):
-    """log2 of the system limit of a frame, the sharpest blur this body and lens can show at the frame's aperture and noise:
-    log2 hypot(D_PIX, airy) + BETA Ln (airy: the diffraction disc in sensor px, 0 when unknown; ln: the frame's Ln). Arrays or floats"""
-    return np.log2(np.hypot(D_PIX, airy)) + BETA * np.asarray(ln, float)
+def u_limit(airy, ln, l_lens=0.0):
+    """log2 of the system limit of a frame, the sharpest blur this body and lens can show at the frame's aperture and noise.
+    Separates optical sensor floor (D_PIX), dynamic DLA (airy > D_PIX), lens quality offset (l_lens), and sensor noise (BETA * Ln).
+    Diffraction limit expands only when aperture exceeds DLA (airy > D_PIX); below DLA, optical limit is strictly D_PIX."""
+    airy_arr = np.asarray(airy, float)
+    opt_disc = np.maximum(D_PIX, airy_arr)
+    return np.log2(opt_disc) + float(l_lens) + BETA * np.asarray(ln, float)
 
 
 def score_of(e):
@@ -661,9 +670,31 @@ def burst_explain(feats, uw=None, max_reg=None):
     capped = np.array([bool(cap_why(f)) for f in mf])
     du = uhat - uhat.min()
     b0 = int(np.argmin(uhat))  # the burst's best frame (ties: the first)
-    u_one = float(burst_explain([mf[b0]], uw)[0]['uhat']) if len(mf) > 1 else float(uhat[b0])
+    f0 = mf[b0]
+    ew_s = _num(f0.get('ew_s'))
+    x_e = _num(f0.get('x_E'))
+    ew_state = f0.get('ew_state')
+    l_lens_b0 = _num(f0.get('l_lens')) or 0.0
+    airy_b0 = _num(f0.get('airy')) or 0.0
+
+    has_edge = False
+    s_edge = None
+    if ew_s is not None and math.isfinite(ew_s) and ew_s > 0:
+        s_edge = ew_s
+        has_edge = (ew_state in ('edge', 'texture')) if ew_state else True
+    elif x_e is not None and math.isfinite(x_e):
+        s_edge = 2.0 ** (-x_e)
+        has_edge = (ew_state in ('edge', 'texture')) if ew_state else True
+
+    u_stage_b = float(burst_explain([f0], uw)[0]['uhat']) if len(mf) > 1 else float(uhat[b0])
+    if has_edge and s_edge is not None:
+        u_one = math.log2(max(D_PIX, airy_b0, s_edge)) + l_lens_b0
+    else:
+        u_one = u_stage_b
+
     u_abs = u_one + (uhat - uhat[b0])  # the absolute anchor: the best frame alone, the in-burst spread below it
-    u_lim = np.array([float(u_limit(a, l)) for a, l in zip(airy, L)])
+    l_lens = np.array([_num(f.get('l_lens')) or 0.0 for f in mf])
+    u_lim = np.array([float(u_limit(a, l, ll)) for a, l, ll in zip(airy, L, l_lens)])
     e_rel = u_abs - u_lim  # log2 of the estimated blur over the system limit
     sc = score_of(e_rel)
     lv = level_index(sc, capped)
@@ -743,6 +774,8 @@ def burst_explain(feats, uw=None, max_reg=None):
             level=LEVELS[int(lv[k])],
             capped=cap_why(f),
             airy=float(airy[k]),
+            u_one=float(u_one),
+            l_lens=float(l_lens[k]),
             advisory=advisory(f),
         )
     return out

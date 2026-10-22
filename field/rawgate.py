@@ -772,6 +772,10 @@ def merged_inputs(r, rawf=None):
         es = _f(r.get('lib_es_n50'))
     feats['es_n50'] = es if math.isfinite(es) else None
     feats['x_E'] = _f(r.get('raw_ew_x'))
+    feats['ew_s'] = _f(r.get('raw_ew_s'))
+    feats['ew_state'] = r.get('raw_ew_state')
+    ll = _f(r.get('l_lens'))
+    feats['l_lens'] = ll if math.isfinite(ll or math.nan) else 0.0
     z2 = _f(r.get('lum_z2_log10'))
     r2 = _f(r.get('lum_r2post'))
     if rawf:
