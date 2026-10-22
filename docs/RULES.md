@@ -66,6 +66,17 @@ The one rule set for people and agents working in this repository. These are har
 - Measure pair agreement per set and per ISO band (below 1600, 1600 to 5000, 6400 and above), with a scene-level bootstrap, paired on the same pairs.
 - Fit with numpy logistic models and leave-one-scene-out; report a 95 % confidence interval and the row count.
 - Use and extend `analysis-scripts/pairval/validate.py` instead of writing a new harness.
+- **Ground Truth Order Stability Table**: Whenever evaluating or reporting ranking changes, model adjustments, or fusion order stability with any LLM or agent, ALWAYS measure and present results across the validated ground truth pairs (Sets H, C, P) using the exact Ground Truth Fusion Order Stability table checking All Pairs Agreement, All Pairs Flips vs Baseline, Top-5 Pairs Agreement, and Top-5 Flips vs Baseline. Top-5 order flips must be closely monitored and minimized:
+
+### Ground Truth Fusion Order Stability (1,478 Validated Pairs)
+
+Testing the adjustment steps across all 1,478 pairs in Sets H, C, P:
+
+| Adjustment Step | All Pairs Agreement | All Pairs Flips vs Baseline | Top-5 Pairs Agreement | Top-5 Flips vs Baseline |
+| :--- | :--- | :--- | :--- | :--- |
+| Baseline Fusion | 1089/1478 (73.68%) | 0 (0.00%) | 225/258 (87.21%) | 0 (0.00%) |
+| <Step Name> | <count>/1478 (<pct>%) | <n> (<pct>%) (+<better>, -<worse>) | <count>/258 (<pct>%) | <n> (<pct>%) |
+
 
 ## UI
 
