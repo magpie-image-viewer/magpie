@@ -1906,6 +1906,18 @@
       cursor: grabbing;
     }
 
+    #stage.idle-cursor,
+    #stage.idle-cursor #vcanvas,
+    #stage.idle-cursor #ccanvas {
+      cursor: none !important;
+    }
+
+    #stage.idle-cursor #ltools,
+    #stage.idle-cursor #libview,
+    #stage.idle-cursor #pipnav {
+      cursor: default;
+    }
+
     #stage canvas {
       position: absolute;
       inset: 0;
@@ -9499,6 +9511,7 @@
       view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null,
       zpct: (z => fin(z) && z >= 0.05 && z <= 8 ? z : null)(store.get('zpct', null))
     };   // zpct: the zoom the user last chose (device px per sensor px), kept in localStorage
+    let stageIdleTm = null, wakeStageCursor = () => { };
     function openViewer() {
       if (S.sel < 0) return;
       S.mode = 'view';
@@ -9509,6 +9522,7 @@
       showFrame();
       bsUpdate();
       lvUpdate(true);
+      wakeStageCursor();
     }
     function closeViewer() {
       if (CMP.on) cmpToggle(false);
@@ -9528,6 +9542,8 @@
       $('#grid').focus();
       bsUpdate();
       lvUpdate();
+      if (stageIdleTm) { clearTimeout(stageIdleTm); stageIdleTm = null; }
+      $('#stage').classList.remove('idle-cursor');
     }
     function curFrame() { const f = S.view[S.sel]; return f ? (S.frames.get(f.file) || f) : null; }
     // the centre of the frame's single AF box, rotated as shown; null when the camera was not tracking (many points,
@@ -10266,6 +10282,27 @@
         const [x, y] = canvasPt(e);
         zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true, true);
       }, { passive: false });
+      const STAGE_IDLE_MS = 2500;
+      function hideStageCursor() {
+        if (V.drag || CMP.drag || TK.drag || MV.drag) return;
+        st.classList.add('idle-cursor');
+      }
+      wakeStageCursor = function(e) {
+        if (stageIdleTm) { clearTimeout(stageIdleTm); stageIdleTm = null; }
+        st.classList.remove('idle-cursor');
+        if (S.mode !== 'view') return;
+        if (V.drag || CMP.drag || TK.drag || MV.drag) return;
+        if (e && e.target && e.target.closest && e.target.closest('#ltools, #libview, #pipnav')) return;
+        stageIdleTm = setTimeout(hideStageCursor, STAGE_IDLE_MS);
+      };
+      st.addEventListener('mousemove', wakeStageCursor);
+      st.addEventListener('mousedown', wakeStageCursor);
+      st.addEventListener('wheel', wakeStageCursor, { passive: true });
+      st.addEventListener('mouseenter', wakeStageCursor);
+      st.addEventListener('mouseleave', () => {
+        if (stageIdleTm) { clearTimeout(stageIdleTm); stageIdleTm = null; }
+        st.classList.remove('idle-cursor');
+      });
       setupStrip();
       setupPip();
     }
