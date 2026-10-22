@@ -892,6 +892,7 @@ def score_frames(df, uw=None):
         or c
         in (
             'iso',
+            'fa_tiles',
             'Model',
             'ShutterMode',
             'Quality',
