@@ -35,7 +35,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 |---|---|---|
 | `CACHE_V` | `c22` | `af_field.py` |
 | `GATE_V` | `g21` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged18` | `field/merged.py` |
+| merged `MODEL_V` | `merged19` | `field/merged.py` |
 | pairscore `SCORE_V` | `ps9` | `field/pairscore.py` |
 | `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
 | `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |

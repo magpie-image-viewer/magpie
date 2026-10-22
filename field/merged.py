@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged18'  # merged18: Physical Blur Anchoring in u_one with decoupled noise, dynamic DLA, and lens quality offset; merged17: Gated No-Edge RAW Detail fallback
+MODEL_V = 'merged19'  # per-frame physical blur ceiling + RAW Edge Width no-edge detection + Stage A x_E rebalance (2026-10-22)
 LEVELS = (
     'sharp',
     'likely',
@@ -273,7 +273,7 @@ STAGE_A = np.array(
     [
         0.118275163344096,
         0.599555,
-        -0.01485877086193905,
+        0.03514122913806095,
         -0.14583832690149462,
         -0.292327,
         -0.03615350234809596,
@@ -284,12 +284,12 @@ STAGE_A = np.array(
         3.267474,
         -0.075129,
     ]
-)  # stage-A single-frame weights, raw units (regularised pair fit on all human ground-truth answers fdb+H+C+R with lam=11; +1.4% overall held-out gain, 0.0% loss on R, P, V)
+)  # stage-A single-frame weights, raw units (regularised pair fit; merged19 x_E rebalanced by +0.05)
 STAGE_A_STATIC = np.array(
     [
         0.118275163344096,
         0.9967567509197369,
-        -0.01485877086193905,
+        0.03514122913806095,
         -0.14583832690149462,
         -0.32511711012482036,
         -0.03615350234809596,
@@ -300,7 +300,7 @@ STAGE_A_STATIC = np.array(
         6.673153,
         -1.855408,
     ]
-)  # stage-A weights for static focus stacks (Candidate B; +1.8% gain on static focusdb sweeps)
+)  # stage-A weights for static focus stacks (Candidate B; merged19 x_E rebalanced by +0.05)
 
 
 def stage_a_weights(max_reg=None):
@@ -440,10 +440,23 @@ OVERNOISE_WHY = (
 )
 
 
+def has_edge_reading(features):
+    """True when either RAW Edge Width has a verified edge reading or the legacy fa_tile75 is present"""
+    st = features.get('ew_state')
+    if st in ('edge', 'texture'):
+        s = _num(features.get('ew_s'))
+        if s is not None and math.isfinite(s) and s > 0:
+            return True
+        xe = _num(features.get('x_E'))
+        if xe is not None and math.isfinite(xe):
+            return True
+    return _num(features.get('fa_tile75')) is not None
+
+
 def no_edge(features):
-    """True when the box has no measurable edge tile (fa_tile75, the steepness of its sharpest tiles, is missing). Since merged12
+    """True when the box has no measurable edge tile or RAW edge reading. Since merged12
     such a frame is ranked (the median stands in for the tile) and its level is at most likely; before it was withheld"""
-    return _num(features.get('fa_tile75')) is None
+    return not has_edge_reading(features)
 
 
 def noise_max():
@@ -694,6 +707,21 @@ def burst_explain(feats, uw=None, max_reg=None):
 
     u_abs = u_one + (uhat - uhat[b0])  # the absolute anchor: the best frame alone, the in-burst spread below it
     l_lens = np.array([_num(f.get('l_lens')) or 0.0 for f in mf])
+    # merged19: per-frame physical blur ceiling: a frame with a verified edge cannot physically exceed its own edge blur disc
+    for k, f_k in enumerate(mf):
+        ew_s_k = _num(f_k.get('ew_s'))
+        x_e_k = _num(f_k.get('x_E'))
+        st_k = f_k.get('ew_state')
+        has_edge_k = (st_k in ('edge', 'texture')) if st_k else False
+        s_edge_k = None
+        if ew_s_k is not None and math.isfinite(ew_s_k) and ew_s_k > 0:
+            s_edge_k = ew_s_k
+        elif x_e_k is not None and math.isfinite(x_e_k):
+            s_edge_k = 2.0 ** (-x_e_k)
+        if has_edge_k and s_edge_k is not None:
+            u_phys_k = math.log2(max(D_PIX, airy[k], s_edge_k)) + l_lens[k]
+            u_abs[k] = min(u_abs[k], u_phys_k)
+
     u_lim = np.array([float(u_limit(a, l, ll)) for a, l, ll in zip(airy, L, l_lens)])
     e_rel = u_abs - u_lim  # log2 of the estimated blur over the system limit
     sc = score_of(e_rel)
