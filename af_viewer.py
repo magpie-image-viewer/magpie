@@ -522,6 +522,9 @@ RATE_COLS += ['weights_set']
 # 'auto' when the page's rating mode was Auto (the mode column then holds the source that frame showed, box or sub), else empty;
 # appended last, so an existing file only gets a longer header line
 RATE_COLS += ['rmode']
+# size and mtime: file identity (stat st_size, st_mtime) to verify that a rated frame matches the file now at that path
+# (camera cards reuse filenames); appended last, so an existing file only gets a longer header line
+RATE_COLS += ['size', 'mtime']
 
 
 def set_state_dir(d):
@@ -623,6 +626,50 @@ class Ratings:
         self.db = None
 
     @staticmethod
+    def rate_same(p, r):
+        """whether rating row r belongs to the file now at path p:
+        same size and mtime (with FAT timezone tolerance). For legacy rows without
+        recorded size/mtime:
+        - if the file's mtime is newer than the rating timestamp r['t'], it is another image.
+        - if the file is on removable media / camera cards (/run/media/*, /media/*, /mnt/*),
+          an unrecorded legacy row cannot be verified and is rejected (matching culling).
+        """
+        try:
+            s = os.stat(p)
+        except OSError:
+            return False
+        sz = r.get('size')
+        mt = r.get('mtime')
+        if sz and str(sz).isdigit():
+            rec_sz = int(sz)
+            if s.st_size != rec_sz:
+                return False
+            if mt:
+                try:
+                    rec_mt = float(mt)
+                    dt = abs(s.st_mtime - rec_mt)
+                    if dt <= 2 or (dt <= 50400 and (dt % 3600 <= 2 or (3600 - (dt % 3600)) <= 2)):
+                        return True
+                    return False
+                except ValueError:
+                    pass
+            return True
+
+        norm_p = os.path.normpath(p)
+        if norm_p.startswith(('/run/media/', '/media/', '/mnt/')):
+            return False
+
+        t_str = r.get('t')
+        if t_str:
+            try:
+                t_rate = time.mktime(time.strptime(t_str, '%Y-%m-%d %H:%M:%S'))
+                if s.st_mtime > t_rate + 2:
+                    return False
+            except (ValueError, TypeError, OverflowError):
+                pass
+        return True
+
+    @staticmethod
     def public(r):
         """the page's view of a row: the label, and for scale v2 the grade, tags and focus point (rows from before
         combined ratings get them from the label, blurscale.row_rating)"""
@@ -638,11 +685,12 @@ class Ratings:
         )
 
     def folder(self, d):
+        nd = os.path.normpath(d)
         with self.lock:
             return {
                 os.path.basename(p): self.public(r)
                 for p, r in self.cur.items()
-                if os.path.dirname(p) == d and r['rating']
+                if os.path.normpath(os.path.dirname(p)) == nd and r.get('rating') and self.rate_same(p, r)
             }
 
     def rated(self):
@@ -667,12 +715,32 @@ class Ratings:
         fr = fr or {}
         tags = tuple(tags or ())
         rating = blurscale.rating_label(grade, tags)
-        own = ('t', 'path', 'dir', 'file', 'rating', 'shown', 'model', 'weights_set') + blurscale.RATING_COLS
+        try:
+            st = os.stat(path)
+            sz_val = str(st.st_size)
+            mt_val = f'{st.st_mtime:.6f}'
+        except OSError:
+            sz_val = ''
+            mt_val = ''
+        own = (
+            't',
+            'path',
+            'dir',
+            'file',
+            'size',
+            'mtime',
+            'rating',
+            'shown',
+            'model',
+            'weights_set',
+        ) + blurscale.RATING_COLS
         row = dict(
             t=time.strftime('%Y-%m-%d %H:%M:%S'),
             path=path,
             dir=os.path.basename(os.path.dirname(path)),
             file=os.path.basename(path),
+            size=sz_val,
+            mtime=mt_val,
             rating=rating,
             shown=int(bool(shown)),
             model=focus_abs.MODEL_V,
@@ -893,15 +961,17 @@ class BlurScale:
         if sr:
             return sr
         cur = fmap.get(name) or {}
+        nd = os.path.normpath(d)
         with RATES.lock:
             # rated Sharp with no situation tag (a Sharp wrong-part rating describes a part outside the AF box);
             # v1 rows have no tags, their 'sharp' counts as before
             rated = {
                 os.path.basename(p)
                 for p, r in RATES.cur.items()
-                if os.path.dirname(p) == d
+                if os.path.normpath(os.path.dirname(p)) == nd
                 and r.get('rating') == 'sharp'
                 and ((r.get('scale') or 'v1') == 'v1' or blurscale.focus_pass(r))
+                and RATES.rate_same(p, r)
             }
         fl0 = fnum(cur.get('fl'))
         best, bkey = None, None
@@ -3773,13 +3843,15 @@ def marks_of(d):
 def manchors_of(d, fmap, names):
     """-> [(index in names, [x0, y0, x1, y1])] the user's anchors of folder d on the frames `names` (a window of one
     burst), in frame order; an entry counts when its file is in the folder with the capture id stored for it"""
+    norm_d = os.path.normpath(d)
+    is_removable = norm_d.startswith(('/run/media/', '/media/', '/mnt/'))
     with MANCHORS_LOCK:
         ents = manchors_load().get(d) or []
     at = {e['file']: e for e in ents if isinstance(e, dict) and e.get('file') and e.get('box')}
     out = []
     for k, nm in enumerate(names):
         e = at.get(nm)
-        if e and nm in fmap and (not e.get('id') or frame_id(fmap[nm]) == e['id']):
+        if e and nm in fmap and ((not is_removable and not e.get('id')) or frame_id(fmap[nm]) == e['id']):
             out.append((k, [float(v) for v in e['box']]))
     return out
 
