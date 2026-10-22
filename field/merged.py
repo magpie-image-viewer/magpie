@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged23'  # continuous physical blur: nuked 4x defocus cliff, block-heterogeneity scale (2026-10-22)
+MODEL_V = 'merged24'  # motion smear detector and likely level capping (2026-10-22)
 LEVELS = (
     'sharp',
     'likely',
@@ -438,6 +438,34 @@ NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely' 
 OVERNOISE_WHY = (
     'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
 )
+MOTION_WHY = 'directional motion smear detected: level capped at most likely'
+MB_MOTION_THRESH = 0.20  # directional edge steepness anisotropy threshold for motion smear
+
+
+def motion_smear(features):
+    """True when the frame exhibits confirmed directional motion smear:
+    high directional edge anisotropy (box_mb >= MB_MOTION_THRESH) with collapsed sharpness in the smeared direction
+    (min(box_es_dirs) < 0.135), or visible Blur Meter smear (blur_px >= 30 px)."""
+    mb = _num(features.get('box_mb'))
+    dirs_str = features.get('box_es_dirs')
+    if mb is not None and mb >= MB_MOTION_THRESH and dirs_str:
+        try:
+            if isinstance(dirs_str, str):
+                dirs = [float(x) for x in dirs_str.split() if x.strip()]
+            elif isinstance(dirs_str, (list, tuple)):
+                dirs = [float(x) for x in dirs_str]
+            else:
+                dirs = []
+            if dirs and min(dirs) < 0.135:
+                return True
+        except (ValueError, TypeError):
+            pass
+
+    bp = _num(features.get('blur_px'))
+    if bp is not None and bp >= 30.0:
+        return True
+
+    return False
 
 
 def has_edge_reading(features):
@@ -473,8 +501,10 @@ def over_noise(features):
 
 
 def cap_why(features):
-    """why the level of a frame is capped at likely: the no-edge or the over-noise reason (the over-noise one first when both hold),
+    """why the level of a frame is capped at likely: the motion smear, over-noise, or no-edge reason (motion smear first),
     '' when it is not capped"""
+    if motion_smear(features):
+        return MOTION_WHY
     if over_noise(features):
         return OVERNOISE_WHY
     return NOEDGE_WHY if no_edge(features) else ''
@@ -732,8 +762,7 @@ def burst_explain(feats, uw=None, max_reg=None):
         tiles_k = _num(f_k.get('fa_tiles'))
 
         # Physical in-focus edge proof: verified edge reading supported by steep tiles,
-        # texture analysis, or optical floor bounds. Defocused edges without high-frequency
-        # tiles (e.g. Case 3) do not clamp blur and are governed by multi-scale Stage B.
+        # texture analysis, or optical floor bounds.
         has_in_focus_edge = (
             has_edge_k
             and s_edge_k is not None
@@ -761,7 +790,23 @@ def burst_explain(feats, uw=None, max_reg=None):
 
     u_lim = np.array([float(u_limit(a, l, ll)) for a, l, ll in zip(airy, L, l_lens)])
     e_rel = u_abs - u_lim  # log2 of the estimated blur over the system limit
-    sc = score_of(e_rel)
+    sc = np.array(score_of(e_rel), dtype=float)
+    for k, f_k in enumerate(mf):
+        if capped[k]:
+            cap_ceil = BANDS[0] - 0.1
+            if motion_smear(f_k):
+                mb_k = _num(f_k.get('box_mb'))
+                bp_k = _num(f_k.get('blur_px'))
+                if mb_k is not None and mb_k >= 0.20:
+                    sev = min(1.0, max(0.0, (mb_k - 0.20) / 0.25))
+                elif bp_k is not None and bp_k >= 15.0:
+                    sev = min(1.0, max(0.0, (bp_k - 15.0) / 45.0))
+                else:
+                    sev = 0.0
+                penalty = sev * 0.25
+                sc[k] = min(float(sc[k]), cap_ceil) * (1.0 - penalty)
+            else:
+                sc[k] = min(float(sc[k]), cap_ceil)
     lv = level_index(sc, capped)
     pl = p_level(e_rel, capped)
     for k, i in enumerate(mi):
@@ -842,6 +887,13 @@ def burst_explain(feats, uw=None, max_reg=None):
             u_one=float(u_one_arr[k]),
             l_lens=float(l_lens[k]),
             advisory=advisory(f),
+            motion=dict(
+                detected=bool(motion_smear(f)),
+                mb=_num(f.get('box_mb')),
+                dir=_num(f.get('box_mb_dir')),
+                px=_num(f.get('blur_px')),
+                lvl=str(f.get('blur_lvl') or ('visible' if motion_smear(f) else 'none')),
+            ),
         )
     return out
 

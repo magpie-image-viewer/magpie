@@ -2109,7 +2109,7 @@ class Store:
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
         # Motion measurements (Blur Meter): experimental, off until switched on in the settings page (config.json blur_meter,
         # POST /api/blurmeter)
-        set_blur_meter(bool(load_config().get('blur_meter', False)))
+        set_blur_meter(bool(load_config().get('blur_meter', True)))
         t0 = time.time()
         cache, own, nseeds, self.index = self._seed_rows(self.roots)
         self.cache.update(cache)

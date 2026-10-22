@@ -776,6 +776,12 @@ def merged_inputs(r, rawf=None):
     feats['ew_se'] = _f(r.get('raw_ew_se'))
     feats['ew_state'] = r.get('raw_ew_state')
     feats['fa_tiles'] = _f(r.get('fa_tiles'))
+    feats['box_mb'] = _f(r.get('box_mb'))
+    feats['box_mb_dir'] = _f(r.get('box_mb_dir'))
+    feats['box_es_dirs'] = r.get('box_es_dirs')
+    feats['blur_px'] = _f(r.get('blur_px'))
+    feats['blur_lvl'] = r.get('blur_lvl')
+    feats['blur_dir'] = _f(r.get('blur_dir'))
     ll = _f(r.get('l_lens'))
     feats['l_lens'] = ll if math.isfinite(ll or math.nan) else 0.0
     z2 = _f(r.get('lum_z2_log10'))
@@ -883,7 +889,21 @@ def score_frames(df, uw=None):
         or c in merged.JPEG
         or c in RAW_COLS
         or c in diffraction.INPUTS
-        or c in ('iso', 'Model', 'ShutterMode', 'Quality', 'mg_gd', 'bl_rel')
+        or c
+        in (
+            'iso',
+            'Model',
+            'ShutterMode',
+            'Quality',
+            'mg_gd',
+            'bl_rel',
+            'box_mb',
+            'box_mb_dir',
+            'box_es_dirs',
+            'blur_px',
+            'blur_lvl',
+            'blur_dir',
+        )
     ]
     recs = df[cols].to_dict('records')
     # Frame Noise: one a per RAW frame from the chain over the table's frames (frame, pool of its settings and f-number, slope). The
