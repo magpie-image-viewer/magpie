@@ -112,7 +112,10 @@ def _tile_sums(a, t):
 def _crossover(d, lags, lo=0):
     """lag of the first downward crossing of SLOPE_X by the log-log slope of d(lag), linear between segment
     mid-lags, from lag index lo on (the shorter lags are in the noise: the smooth range is at least as long);
-    lags[lo] when the curve starts below it, lags[-1] when it never crosses"""
+    lags[0] when the curve starts below it, lags[-1] when it never crosses"""
+    base_lag = float(lags[0])
+    if (d[lo:] <= 1e-3).all():
+        return base_lag
     d = np.maximum(d[lo:], 1e-3)
     lags = lags[lo:]
     if len(lags) < 3:
@@ -286,15 +289,42 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False, min_frac=MIN_FRAC):
             int(np.argmax(Draw[i, a] >= NOISE_K * nz[i])) if (Draw[i, a] >= NOISE_K * nz[i]).any() else 0
             for a in range(len(STEPS))
         ]
+        any_quad = False
+        for a in range(len(STEPS)):
+            da = np.maximum(D[i, a, lo[a] :], 1e-3)
+            la_lags = dist[a, lo[a] :]
+            if len(la_lags) >= 2:
+                sl = np.diff(np.log(da)) / np.diff(np.log(la_lags))
+                if (sl >= SLOPE_X).any():
+                    any_quad = True
         c = np.array([_crossover(D[i, a], dist[a], lo[a]) for a in range(len(STEPS))])
         la, lc, u, res = _fit(c, A)
         if res > FIT_TOL:  # the four crossovers do not follow one ellipse: one is spurious, the tile is not trusted
             why[i] = 'misfit'
             continue
-        # Drop stationary knife edges: a straight 1D edge has subpixel transverse crossover (lc <= 1.05 working px)
-        # and minimal longitudinal lag (la <= 2.2 working px). Discrete quantization between lag 1 and lag 2
-        # creates a spurious 1-px excess that binning scales up into false motion blur.
+        # Drop stationary knife edges and straight lines:
+        # A straight 1D edge has subpixel transverse crossover (lc <= 1.05 working px) and minimal longitudinal lag
+        # (la <= 2.2 working px). Discrete quantization between lag 1 and lag 2 creates a spurious 1-px excess.
         if lc <= 1.05 and la <= 2.2:
+            why[i] = 'line'
+            continue
+        # Structure tensor coherence: 1D straight lines have rank-1 gradient coherence (C > 0.85) with subpixel
+        # transverse width (lc <= 1.20) or lack of quadratic growth (any_quad is False for C > 0.70).
+        tile_arr = S[i]
+        tgx = 0.5 * (tile_arr[:, 2:] - tile_arr[:, :-2])
+        tgy = 0.5 * (tile_arr[2:, :] - tile_arr[:-2, :])
+        tgx = tgx[1:-1, :]
+        tgy = tgy[:, 1:-1]
+        jxx = float(np.mean(tgx * tgx))
+        jyy = float(np.mean(tgy * tgy))
+        jxy = float(np.mean(tgx * tgy))
+        diff = np.sqrt(max(0.0, (jxx - jyy) ** 2 + 4.0 * jxy * jxy))
+        tr = jxx + jyy
+        coherence = diff / max(tr, 1e-6)
+        if coherence > 0.85 and lc <= 1.20:
+            why[i] = 'line'
+            continue
+        if coherence > 0.70 and not any_quad:
             why[i] = 'line'
             continue
         Ix.append(i)

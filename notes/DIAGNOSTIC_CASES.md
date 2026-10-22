@@ -16,6 +16,7 @@ This document tracks real-world diagnostic archives and problematic frames submi
 | Case 6 | `R52_1966.CR3` vs `R52_1969.CR3` (Burst 878) | Sharp frame ($s = 1.047$ px knife edge) dragged down by burst spread and false defocused disc multiplier | **R52_1969 > R52_1966** (Both Sharp, $S \ge 74\%$) | Must not collapse into "very soft"; in-focus edge transition must scale cleanly without triggering false disc blur | Verified (PASS) |
 | Case 7 | `R52_2193.CR3` (Burst 976) vs `R52_2191.CR3` (Burst 975) | Narrow head/eye box at ISO 16000 & f/5 ($s = 1.248$ px, $d_{\text{Airy}} = 1.089$ px) dragged down to "Very Soft" by false defocused disc multiplier | **Both Sharp** ($S \ge 74\%$) | In-focus eye transition under dynamic diffraction and noise scaling must scale cleanly without triggering false disc blur | Verified (PASS) |
 | Case 8 | `R52_0031.CR3` (Burst 22) vs `R52_0032.CR3` (Burst 23) | In-focus eye feature pooled with softer hair/cheek in 212 px box ($s = 1.450$ px, $\text{se} = 0.210$) | **Both Sharp** ($S \ge 74\%$) | Block heterogeneity ($\text{se}$) must isolate in-focus component; must not collapse into Very Soft ($S = 16.7\%$) | Verified (PASS) |
+| Case 9 | `R52_0004.CR3` (Burst 1) | Stationary vertical straight line in Zone AF box ($1/732\text{ s}$, ISO 2500, f/2.8) creating false 23.6 px motion blur | **No False Motion Blur** (`blur_px = 0.0` / none, uncapped) | Straight 1D lines / knife edges must not trigger false motion smear | Verified (PASS) |
 
 ---
 
@@ -218,6 +219,29 @@ This document tracks real-world diagnostic archives and problematic frames submi
   - On `R52_0031`: $s_{\text{eff}} = 1.450 \cdot 2^{-0.210} = 1.253$ px $\implies u_{\text{one}} = 0.325 \implies S = 77.4\%$ (**Sharp**).
   - Diagnostic acceptance criterion met: `R52_0031` ($77.4\%$) and `R52_0032` ($100.0\%$) are Both Sharp ($S \ge 74\%$).
   - 100% ground-truth stability: 0 flips across all 1,478 pairs.
+
+---
+
+## Case 9: Stationary Straight Line / Knife Edge Triggering False Motion Blur
+- **Archive**: `magpie-debug-1e60bf6ff94ace43.zip`
+- **File**: `R52_0004.CR3` (Burst 1, Frame 0)
+- **Metadata**: Canon EOS R5m2, RF 70-200mm F2.8 L IS USM Z @ 70mm, ISO 2500, f/2.8, 1/732s, Zone AF (`af_mode: multi`).
+- **Subject**: Architectural scene / window frame with a prominent vertical straight line.
+- **Observed Behavior**:
+  - The frame was shot handheld at $1/732\text{ s}$ and is sharp with no camera shake.
+  - However, the Blur Meter overlay (key `D`) reported a false motion blur reading of **23.6 px** (`slight`) oriented vertically.
+- **Root Cause**:
+  1. On an isolated vertical straight line, transverse difference across the edge jumps at lag 1 ($c(0^\circ) = 1.0$ working px, knife edge).
+  2. Longitudinal difference along the uniform line falls into the sensor read noise floor ($Draw = 17.07 < 3 \cdot nz = 22.63$). The noise gate marked lag 1 as noise (`lo = 1`).
+  3. Legacy `_crossover` tested log-log slope from lag 2 onward: since the line is flat ($s < 1.5$), it returned the first non-noise lag (`lags[lo] = 2.0` px), assuming the blur was at least 2 px long.
+  4. The ellipse fitter saw $L_a = 2.0, L_c = 1.0$ working px. At working scale $4\times$ and calibration factor $5.5$, $(2.0 - 1.0) \times 4 \times 5.5 = \mathbf{23.6\text{ px}}$ of artificial motion smear!
+- **Resolution**:
+  - Implemented three targeted safeguards in `field/blurmeter.py`:
+    1. **Noise-Floor Fallback in `_crossover`**: When a direction has no variance above noise ($D[lo:] \le 10^{-3}$), return the base grid lag `dist[a, 0]` ($1.0$ or $\sqrt{2}$ px), not the inflated `dist[a, lo]`.
+    2. **Structure Tensor 1D Coherence Filter**: Compute gradient second-moment coherence $C = \frac{\lambda_1 - \lambda_2}{\lambda_1 + \lambda_2}$. When $C > 0.85$ and transverse width $L_c \le 1.20$ working px, the tile is an isolated 1D boundary (straight line) and is dropped (`why[i] = 'line'`).
+    3. **Quadratic Growth Requirement**: Genuine motion blur grows quadratically ($D \propto d^2$, slope $s \ge 1.5$) over the smear range. If an oriented edge ($C > 0.70$) never reaches $s \ge 1.5$ in any direction, drop it (`why[i] = 'line'`).
+  - `R52_0004.CR3` now reports no false motion blur (`blur_px = 0.0` / none / unrated).
+  - Ground truth stability: 0 flips across all 1,478 pairs. Verified on Burst 4 (`0009`–`0014`) with genuine directional smear.
 
 
 

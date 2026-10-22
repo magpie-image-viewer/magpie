@@ -91,6 +91,7 @@ Validated diagnostic edge cases and their expected ratings / order:
 | Case 6 | `R52_1966.CR3` vs `R52_1969.CR3` (Burst 878) | Sharp frame ($s = 1.047$ px knife edge) dragged down by burst spread and false defocused disc multiplier | **R52_1969 > R52_1966** (Both Sharp, $S \ge 74\%$) | Must not collapse into "very soft"; in-focus edge transition must scale cleanly without triggering false disc blur |
 | Case 7 | `R52_2193.CR3` (Burst 976) vs `R52_2191.CR3` (Burst 975) | Narrow head/eye box at ISO 16000 & f/5 ($s = 1.248$ px, $d_{\text{Airy}} = 1.089$ px) dragged down to "Very Soft" by false defocused disc multiplier | **Both Sharp** ($S \ge 74\%$) | In-focus eye transition under dynamic diffraction and noise scaling must scale cleanly without triggering false disc blur |
 | Case 8 | `R52_0031.CR3` (Burst 22) vs `R52_0032.CR3` (Burst 23) | In-focus eye feature pooled with softer hair/cheek in 212 px box ($s = 1.450$ px, $\text{se} = 0.210$) | **Both Sharp** ($S \ge 74\%$) | Block heterogeneity ($\text{se}$) must isolate in-focus component; must not collapse into Very Soft ($S = 16.7\%$) |
+| Case 9 | `R52_0004.CR3` (Burst 1) | Stationary vertical straight line in Zone AF box ($1/732\text{ s}$, ISO 2500, f/2.8) creating false 23.6 px motion blur | **No False Motion Blur** (`blur_px = 0.0` / none, uncapped) | Straight 1D lines / knife edges must not trigger false motion smear |
 
 
 ## UI
