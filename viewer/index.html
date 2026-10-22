@@ -8476,56 +8476,51 @@
         // zoom and dimension scale factor: when zoomed out / small box, scale down to thin hairline;
         // when zoomed in (view.z >= 1.0) and box is comfortable, reach full standard scale (1.0).
         const zs = Math.min(1.0, Math.max(0.35, Math.min(view.z * 1.8, minDim / (70 * dpr))));
-        const bw = Math.max(1, (1.2 * dpr) * zs);
-        const dashOn = Math.max(3 * dpr, 7 * dpr * zs), dashOff = Math.max(2 * dpr, 4.5 * dpr * zs);
+        const bw = Math.max(1, (0.95 * dpr) * zs);
+        const halo = Math.max(0.7, 0.8 * dpr * zs);
+        const cbw = bw + Math.max(0.3 * dpr, 0.4 * dpr * zs);
+        const dashOn = Math.max(3 * dpr, 6.5 * dpr * zs), dashOff = Math.max(2 * dpr, 4 * dpr * zs);
+        const c = Math.min(w * 0.25, h * 0.25, Math.max(3 * dpr, minDim * 0.22));
         const isDashed = isAf ? S.afs.dash : false;
         if (isAf && S.afMode === 'dashed') {
           ctx.beginPath(); ctx.rect(x0, y0, w, h);
           ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : [dashOn, dashOff]);
-          ctx.lineWidth = bw + Math.max(1, 1.2 * dpr * zs); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
-          ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-          const c = Math.min(w * 0.25, h * 0.25, Math.max(3 * dpr, minDim * 0.22));
+          ctx.lineWidth = bw + halo; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();
+          ctx.lineWidth = bw; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke();
           ctx.beginPath();
           for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
             ctx.moveTo(ax + sx * c, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + sy * c);
           }
           ctx.setLineDash([]);
-          const cbw = bw + Math.max(0.6 * dpr, 0.7 * dpr * zs);
-          ctx.lineWidth = cbw + Math.max(1, 1.2 * dpr * zs); ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.stroke();
+          ctx.lineWidth = cbw + halo; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
           ctx.lineWidth = cbw; ctx.strokeStyle = col; ctx.stroke();
         } else {
-          // settings (O): Canon-style corner brackets on big boxes and a plain frame on small
-          // ones, at the chosen opacity so the subject under the box stays visible; a frozen box is dotted. A dark line
-          // under the coloured one keeps it visible on light backgrounds.
           const brackets = !poly && !isDashed && minDim > 20 * dpr, a = S.afs.alpha;
-          const c = Math.min(w * 0.25, h * 0.25, Math.max(3 * dpr, minDim * 0.22));
-          ctx.beginPath();
           if (poly) {
+            ctx.beginPath();
             poly.forEach(([px, py], i) => { const c = rotPt(px, py, W, H, r); i ? ctx.lineTo(tx(c[0]), ty(c[1])) : ctx.moveTo(tx(c[0]), ty(c[1])); });
             ctx.closePath();
+            ctx.lineWidth = bw + halo; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();
+            ctx.lineWidth = bw; ctx.strokeStyle = col; ctx.stroke();
           } else if (brackets) {
+            // faint full-box rectangle behind the brackets
+            ctx.save(); ctx.globalAlpha = 0.35 * a; ctx.setLineDash([]); ctx.lineWidth = Math.max(1, dpr * zs); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, w, h); ctx.restore();
+            // Canon corner brackets in verdict color (same filled corner treatment)
+            ctx.beginPath();
             for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
               ctx.moveTo(ax + sx * c, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + sy * c);
             }
-          } else ctx.rect(x0, y0, w, h);
-          ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : isDashed ? [dashOn, dashOff] : []);
-          // the bracket is always white at full opacity (it reads on every picture); the level is the thin line inside it,
-          // neutral grey with the levels hidden (blind mode) and in Subject mode (the subject carries the level). The opacity setting only fades the thin full-box rectangle drawn behind the corner brackets.
-          if (brackets) { ctx.save(); ctx.globalAlpha = 0.35 * a; ctx.setLineDash([]); ctx.lineWidth = Math.max(1, dpr * zs); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, w, h); ctx.restore(); }
-          ctx.lineWidth = bw + Math.max(1, 1.2 * dpr * zs); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
-          ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-          // the level line runs parallel to the bracket, 3.5 px inside it, so the white stays white
-          const o = Math.max(1.5 * dpr, 3.0 * dpr * zs);
-          ctx.beginPath();
-          if (poly) { /* the contour has no inner line: one white outline over a dark one */ } else if (brackets) {
-            for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
-              ctx.moveTo(ax + sx * c, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * c);
-            }
-          } else if (w > 2 * o && h > 2 * o) ctx.rect(x0 + o, y0 + o, w - 2 * o, h - 2 * o);
-          ctx.lineWidth = Math.max(1.5, 2.4 * dpr * zs); ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
-          ctx.lineWidth = Math.max(1, dpr * zs); ctx.strokeStyle = col; ctx.stroke();
-          ctx.globalAlpha = 1;
-          ctx.setLineDash([]);
+            ctx.setLineDash([]);
+            ctx.lineWidth = cbw + halo; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+            ctx.lineWidth = cbw; ctx.strokeStyle = col; ctx.stroke();
+          } else {
+            // small box or plain frame
+            ctx.beginPath(); ctx.rect(x0, y0, w, h);
+            ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : []);
+            ctx.lineWidth = bw + halo; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();
+            ctx.lineWidth = bw; ctx.strokeStyle = col; ctx.stroke();
+            ctx.setLineDash([]);
+          }
         }
         if (S.ov.lab && opts.labels !== false) {
           let t = kindLabel(fr);
