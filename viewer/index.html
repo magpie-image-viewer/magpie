@@ -2265,6 +2265,100 @@
       width: 120px;
     }
 
+    .fbar {
+      position: absolute;
+      left: 0;
+      top: 83px;
+      width: 120px;
+      height: 22px;
+      box-sizing: border-box;
+      background: #18191c;
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      display: grid;
+      grid-template-columns: 24px 38px 36px 22px;
+      align-items: center;
+      overflow: hidden;
+      font-family: inherit;
+      user-select: none;
+    }
+
+    .si.cur .fbar {
+      border-color: var(--sel);
+    }
+
+    .fbar-cell {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      line-height: 1;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+      box-sizing: border-box;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .fbar-cell:last-child {
+      border-right: none;
+    }
+
+    .fbar-hero {
+      font-weight: 600;
+      color: var(--dim);
+    }
+
+    .fbar-hero.is-hero {
+      color: #f5c242;
+      font-size: 12px;
+      text-shadow: 0 0 4px rgba(245, 194, 66, 0.4);
+    }
+
+    .fbar-sharp {
+      font-weight: 700;
+      padding: 0 2px;
+      letter-spacing: -0.2px;
+    }
+
+    .fbar-motion {
+      gap: 2px;
+      padding: 0 1px;
+    }
+
+    .fbar-motion svg {
+      flex: none;
+    }
+
+    .fbar-motion .mpx {
+      font-size: 8.5px;
+      font-weight: 600;
+    }
+
+    .fbar-cull {
+      font-weight: 700;
+    }
+
+    .fbar-cull.pick {
+      color: #3fb950;
+      font-size: 11px;
+    }
+
+    .fbar-cull.reject {
+      color: #f0738a;
+      font-size: 10px;
+    }
+
+    .fbar-cull.rate {
+      color: #e3c341;
+      font-size: 9px;
+    }
+
+    .fbar-cull.cp {
+      color: #1f8f8a;
+      font-size: 9px;
+    }
+
     .cell .sb {
       margin-top: 3px;
     }
@@ -10541,16 +10635,61 @@
     }
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
-      const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
       const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] step it; Alt+click or middle click on another thumbnail sets it)">B</i>' : '';
-      const so = ab + (st ? `<i class="st">${st}</i>` : '') + dotHTML(f, true) + mkHTML(f) +
-        (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
-        (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
-        `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
-      const bm = sc && bmOn() ? blurAct(f) : null;
+      const so = ab;
+
+      const st = starOf(f) || isHero(f);
+      const si = shotInfo(f);
+      const fnSeq = ((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [''])[0];
+      const seq = String(si ? si.n : fnSeq);
+      const heroHTML = st
+        ? '<span class="fbar-cell fbar-hero is-hero" title="Best of burst">★</span>'
+        : `<span class="fbar-cell fbar-hero" title="Shot #${esc(seq)}">#${esc(seq.slice(-2))}</span>`;
+
+      const scPct = sc ? (lvPct(v, f) || null) : null;
+      const sharpText = scPct != null ? scPct + '%' : (sc && VSHORT[v] ? VSHORT[v] : '–');
+      const sharpCol = (sc && VCOL_D[v]) || 'var(--dim)';
+      const sharpTip = sc && v ? `${VNAME[v] || v}${scPct != null ? ' (' + scPct + '%)' : ''}` : 'Sharpness';
+      const sharpHTML = `<span class="fbar-cell fbar-sharp" style="color:${sharpCol}" title="${esc(sharpTip)}">${esc(sharpText)}</span>`;
+
+      const bm = sc ? blurAct(f) : null;
+      let motionInner = '', motionTip = 'Motion blur: none';
+      if (bm && !bm.weak && bm.lvl !== 'none') {
+        const svg = `<svg width="13" height="13" viewBox="0 0 13 13">${blurStrokeSVG(bm, rot(f), 6.5, 6.5, 10, 1.6)}</svg>`;
+        motionInner = `${svg}<span class="mpx" style="color:${BCOL[bm.lvl] || '#fff'}">${fmt(bm.px, 0)}p</span>`;
+        motionTip = blurTip(bm);
+      } else if (bm && bm.lvl === 'none') {
+        const svg = `<svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="2.5" fill="#2fb9a6"/></svg>`;
+        motionInner = `${svg}<span class="mpx" style="color:#2fb9a6">0p</span>`;
+        motionTip = blurTip(bm);
+      } else {
+        motionInner = '<span class="mpx" style="color:var(--dim)">–</span>';
+        motionTip = bm ? blurTip(bm) : 'Motion blur not rated';
+      }
+      const motionHTML = `<span class="fbar-cell fbar-motion" title="${esc(motionTip)}">${motionInner}</span>`;
+
+      const m = markOf(f), mr = myRate(f), cp = copiedTo(f.file);
+      let cullHTML = '';
+      if (m === 'p') {
+        cullHTML = `<span class="fbar-cell fbar-cull pick" title="${MARK_NAME.p || 'Picked'}${cp ? ' (copied)' : ''}">✓</span>`;
+      } else if (m === 'r') {
+        cullHTML = `<span class="fbar-cell fbar-cull reject" title="${MARK_NAME.r || 'Rejected'}">✕</span>`;
+      } else if (mr) {
+        const rs = rateState(f);
+        const rTag = (rs.grade && RATE[rs.grade] ? RATE[rs.grade].tag : (rs.tags && rs.tags.length && RATE[rs.tags[0]] ? RATE[rs.tags[0]].tag : (RATE[mr] ? RATE[mr].tag : String(mr)[0].toUpperCase())));
+        const rLab = rateOf(f)?.label || mr;
+        cullHTML = `<span class="fbar-cell fbar-cull rate" title="Rating: ${esc(rLab)}${cp ? ' · copied' : ''}">${esc(rTag)}</span>`;
+      } else if (cp) {
+        cullHTML = `<span class="fbar-cell fbar-cull cp" title="Copied to ${esc(cp)}">C</span>`;
+      } else {
+        cullHTML = '<span class="fbar-cell fbar-cull" title="Not culled or rated" style="color:var(--dim)">·</span>';
+      }
+
+      const fbar = `<div class="fbar">${heroHTML}${sharpHTML}${motionHTML}${cullHTML}</div>`;
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' && !rd(f).zone_box ? '<i class="mx">×</i>' : '');
-      const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]}, score ${fmt(100 * f.fa_p, 0)}${SUBJECT_PROVISIONAL && isSub(f) ? ', provisional (Subject reading, not calibrated yet)' : ''}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so, `${sbBars(f, true)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      const sgap = shotGapOf(f);
+      const tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]}, score ${fmt(100 * f.fa_p, 0)}${SUBJECT_PROVISIONAL && isSub(f) ? ', provisional (Subject reading, not calibrated yet)' : ''}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}${bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : ''}`;
+      return [so, `${fbar}${marks}`, tip];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);
