@@ -720,7 +720,18 @@ def raw_for_view(path, row):
     row the pass did not read (another backend, an older row), computed now (every CR3 frame is read from its RAW:
     rawgate.gate has no threshold since GATE_V g8)"""
     rawf, why = rawgate.stored(row)
-    if rawf or why:
+    if rawf:
+        z2 = rawf.get('lum_z2_log10')
+        if (z2 is None or not math.isfinite(float(z2))) and path:
+            try:
+                fresh = raw_features(path, row)
+                if fresh:
+                    rawf['lum_z2_log10'] = fresh.get('lum_z2_log10')
+                    rawf['lum_r2post'] = fresh.get('lum_r2post')
+            except Exception:
+                pass
+        return rawf, why
+    if why:
         return rawf, why
     on, why = rawgate.gate(row)
     if not on:
