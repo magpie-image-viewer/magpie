@@ -2193,3 +2193,33 @@ S (track.measure, motion cap patched off). Not held out (design-time rows).
   below DELTA (R52_3393 A 0.26 z 6.7) or isotropic. Those rows read S 92-100: a level-reading problem (5bf), not detection.
 - Open: es_lim calibration (steepness at the system limit, to replace 0.135); tone-slope noise floor from the noise line;
   owner relation labels (labels-todo.txt) as the held-out test; camera shake in the 400 mm tripod stacks (counted as false).
+
+## 5bh. MTF Score: natural-edge e-SFR on the RAW greens vs the system MTF (eagle 2026-10-24; `notes/eagle/2026-10-24-mtf-score-design.md`, proto `2026-10-24-mtf-score.py`, scripts `<magpie-data>/eagle-mtf/`)
+
+u_geo **human-derived** (59 stacks, 823 frames, f/5.6); N **human** (134, AF box); diag **human** (50, camera AF box, checks
+only); motion rows **human** / static **human-derived** (motion study rows, 1119). No agent labels.
+- Units (checked): f[cy/px] = f[lp/mm] x pitch[mm]; R5 II 30 lp/mm = 0.132 cy/px, Nyquist 114 lp/mm; 24 MP FF 30 lp/mm =
+  0.179 cy/px. Gaussian MTF50 = 0.1874/s; disc MTF50 = 0.7052/D (equal-MTF50 disc D = 3.76 s vs 4 s by LSF moment). R5 II
+  system MTF50 (pixel box x 4-spot OLPF d 1 px x exact polychromatic diffraction) 0.280 / 0.252 / 0.229 / 0.202 cy/px at
+  f/2.8 / 5.6 / 8 / 11. Olaf lens-only 30 lp/mm guidelines at pixel-level scaling (f/5.6): 0.5 / 0.3 / 0.2 = defocus D 3.5 /
+  4.7 / 5.3 px = system-ratio 0.61 / 0.50 / 0.46; shipped band edges (S 74 / 45 / 28) = ratio 0.86 / 0.66 / 0.46, owner line
+  D_tot 3 px = 0.71. Olaf's "very sharp" sits at the shipped likely edge.
+- Estimator (checked synthetic): split-plane ESF at true positions, 0.25 px bins, cross MTF^2 = Re(F1 F2*)/(F1(0)F2(0));
+  MTF50 by a fit of exp(-ln2 (f/f50)^p) to MTF^2 (first crossing is biased -0.35 octave at C/sigma 5). Recovery within 2 %
+  at C/sigma 25, sd 0.15-0.37 log2 at C/sigma 5 over 32 px.
+- **Envelope = system ceiling** (real edges, SNR >= 20, sd <= 0.15, n 1094-1099): ratio to system MTF50 q99 0.88-0.95, max
+  1.05; MTF(0.25/0.375) at the envelope 0.46-0.52 / 0.27-0.29 vs model d 1: 0.51 / 0.22, d 0.8: 0.57 / 0.32: OLPF d 0.8-1.0 px
+  (inferred, mostly one frame). The physics model is right; the lens at f/5.6 reaches it on some edges.
+- **Level: killed as a standalone level.** Coverage 52-78 % below D 12 px (cannot-measure 27-45 % in focus). Hard AUC D<2 vs
+  D 3-8 cross-stack 0.77-0.86 (best SNR >= 8 variant 0.861 [0.745, 0.942], 289 frames); on its own frames the MTF reading is
+  below ew_s / cut / stage B. Floor spread 0.98-1.31 octaves, residuals shared with ew_s / cut / stage B (rho +0.2..+0.73):
+  the content offset survives (edge SFR = MTF x edge-profile spectrum, a lower bound only). u_mtf_tot - u_geo +1.07 near
+  focus, -0.61 past 12 px (slope ~0.6). N AUC 0.64-0.68 (< 0.74). Physics bands (0.71 / 0.50 / 0.35): fail the level-study
+  criteria with either window. As Joint Level inputs: hard AUC -0.008..+0.008, no gain.
+- Texture: path A (spectrum vs assumed alpha 2) within-stack rho +0.21 on texture-only boxes: killed. Path B (ridge on
+  texture readings, label = edge u_mtf, LOSO): held-out residual 0.87-1.14 log2, no transfer to N / diag, inherits the label
+  offset: killed. tex_r2 (cross band 0.07-0.11 / 0.02-0.04 cy/px) has the smallest floor (0.49 octave) but rho pooled +0.21.
+- Motion: directional-MTF arm (steepest credible edge per 45-deg bin, orthogonal pair, DELTA log2(100/74), z 3) leaves 36-40 of
+  40 motion-at-Sharp rows and caps 23-70 of 360 non-motion Sharp (Smear Check 19 / 11); OR with Smear Check saves <= 3 rows for
+  23-91 more false caps; 16 px global falsely detects Case 9. Killed; Smear Check carries the runtime. Cause: sparse edges
+  (undecidable 28-34 of 40), content anisotropy, per-edge bootstrap sd blind to content scatter.
