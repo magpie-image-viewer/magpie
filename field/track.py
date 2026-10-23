@@ -77,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't30'  # t30: the Subject ROI is the subject mask only: no eye or head kind, no Part Stage on the Subject path, no borrowed ROIs (t29 placed frames without an own ROI by interpolation or holding)
+VERSION = 't31'  # t31: the box anisotropy readings (box_mb, box_mb_dir, box_es_dirs) are read on every measured ROI, so the smear cap of merged.motion_smear fires on a user box, a Subject zone and a Pair Rating crop; t30: the Subject ROI is the subject mask only: no eye or head kind, no Part Stage on the Subject path, no borrowed ROIs (t29 placed frames without an own ROI by interpolation or holding)
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -1980,7 +1980,7 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     mask: a mask ROI (x0, y0, x1, y1, bool) in image px (field/roi.py), or None. The Blur Meter, the Empty Target and the RAW
     Edge Width are read inside it; the RAW Box and the library's box features stay on `box` (the ROI's bounding box; no
     masked export yet), which the result states as roi_mask 0"""
-    from field import blurmeter, boxbackend, cppmodel, merged, rawgate, sharp
+    from field import blurmeter, boxbackend, cppmodel, fastsharp, merged, rawgate, sharp
 
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
@@ -2022,6 +2022,16 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     r = {k: row.get(k) for k in ROW_KEYS}
     r.update(af_mode='single', af_boxes='%d,%d,%d,%d' % ib, iso=iso)
     r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
+    try:  # the box's edge anisotropy (box_mb, box_mb_dir, box_es_dirs) that merged.motion_smear reads, from the same function and grey
+        # crop (the box and its sharp.region margin) as the AF box path (fastframe.analyse), so the smear cap holds on every ROI
+        cx0, cy0 = R[0] - Rd[0], R[1] - Rd[1]
+        am = fastsharp.measures(
+            crop_d[cy0 : R[3] - Rd[1], cx0 : R[2] - Rd[0]],
+            (ib[0] - R[0], ib[1] - R[1], ib[2] - R[0], ib[3] - R[1]),
+        )
+        r.update({k: am[k] for k in ('box_mb', 'box_mb_dir', 'box_es_dirs')})
+    except Exception:  # no anisotropy reading: the smear cap stays blind on this ROI, the rest of the row stands
+        pass
     t2 = time.perf_counter()
     rawgate.add_to_row(
         path, r, window=ib if mask is not None else None, mask=mask
