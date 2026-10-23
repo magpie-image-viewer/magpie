@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps9'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps10'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps10: merged25, no registration-gated Stage A (STAGE_A on every page), no graded smear penalty; ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'logit_crop',
@@ -262,12 +262,6 @@ def _fusion_terms(out, ok, feats, reg=None):
     if not allk:
         return
 
-    max_reg = None
-    if reg:
-        valid_disp = [math.hypot(dy, dx) for (dy, dx), is_ok in zip(reg, ok) if is_ok]
-        if valid_disp:
-            max_reg = max(valid_disp)
-
     def inputs(idx):
         f = []
         for k in idx:
@@ -276,9 +270,7 @@ def _fusion_terms(out, ok, feats, reg=None):
             f.append(d)
         return f
 
-    for k, e in zip(
-        allk, merged.burst_explain(inputs(allk), max_reg=max_reg)
-    ):  # no frame withheld (the score before Empty Target)
+    for k, e in zip(allk, merged.burst_explain(inputs(allk))):  # no frame withheld (the score before Empty Target)
         out[k]['logit_crop_nr'] = _num(e['logit'])
     idx = [
         k for k in allk if not out[k].get('tg_state')
@@ -290,7 +282,7 @@ def _fusion_terms(out, ok, feats, reg=None):
     if not idx:
         return
     f = inputs(idx)
-    for k, e, a in zip(idx, merged.burst_explain(f, max_reg=max_reg), (merged.explain(x) for x in f)):
+    for k, e, a in zip(idx, merged.burst_explain(f), (merged.explain(x) for x in f)):
         out[k]['logit_crop'], out[k]['p_crop'], out[k]['p_lvl_crop'] = (
             _num(e['logit']),
             _num(e['p_blur3']),

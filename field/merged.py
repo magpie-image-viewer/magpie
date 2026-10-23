@@ -214,7 +214,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged24'  # motion smear detector and likely level capping (2026-10-22)
+MODEL_V = 'merged25'  # rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -285,33 +285,6 @@ STAGE_A = np.array(
         -0.075129,
     ]
 )  # stage-A single-frame weights, raw units (regularised pair fit; merged19 x_E rebalanced by +0.05)
-STAGE_A_STATIC = np.array(
-    [
-        0.118275163344096,
-        0.9967567509197369,
-        0.03514122913806095,
-        -0.14583832690149462,
-        -0.32511711012482036,
-        -0.03615350234809596,
-        3.343913080160574,
-        -1.7336143849902974,
-        1.260957,
-        -0.324408,
-        6.673153,
-        -1.855408,
-    ]
-)  # stage-A weights for static focus stacks (Candidate B; merged19 x_E rebalanced by +0.05)
-
-
-def stage_a_weights(max_reg=None):
-    """effective STAGE_A weights for a burst: if the burst is a static stack (max_reg < 10 px), tdm is weighted for static defocus (STAGE_A_STATIC); if the subject moves in a fixed box (max_reg >= 10 px), tdm is damped to STAGE_A to prevent plumage movement from corrupting the score."""
-    if max_reg is None or not math.isfinite(max_reg):
-        return STAGE_A
-    diff = float(max_reg) - 10.0
-    gate = 1.0 / (1.0 + math.exp(-0.3 * min(50.0, max(-50.0, diff))))
-    return (1.0 - gate) * STAGE_A_STATIC + gate * STAGE_A
-
-
 STAGE_B = (
     1.4704298903366864,
     0.4354692920030345,
@@ -664,14 +637,13 @@ def p_level(e, capped):
     return np.where(np.asarray(capped, bool), np.minimum(p, np.nextafter(0.5, 0.0)), p)
 
 
-def weight_at(name, ln, max_reg=None):
+def weight_at(name, ln):
     """the shipped total linear weight of the input `name` (a GROUP key: fa_p, fa_tile75, x_E, les, tdf, tdm) at noise level ln, in
     logit units per unit of its standardised value: its own absolute stage-B weight plus its share of the burst-centred term (the
     terms times Ln weigh Ln of their input). It is what a frame's explain term w0 reports; the Model Weights card shows it per band"""
     cols = [j for j, m in enumerate(INPUT_OF) if m == name]
     d = {'fa_p': STAGE_B[3], 'fa_tile75': STAGE_B[4], 'x_E': STAGE_B[5], 'les': STAGE_B[6]}.get(name, 0.0)
-    w_base = stage_a_weights(max_reg)
-    c = sum(w_base[j] * (ln if PHI[j].startswith('Lx_') else 1.0) for j in cols)
+    c = sum(STAGE_A[j] * (ln if PHI[j].startswith('Lx_') else 1.0) for j in cols)
     return -K_SLOPE * (d + STAGE_B[2] * c)
 
 
@@ -687,12 +659,12 @@ def _factors(uw, L):
     return fac
 
 
-def burst_explain(feats, uw=None, max_reg=None):
+def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), tdf and tdm
     (the Detail SNR, log10 units), box_src ('jpeg' for the embedded JPEG box inputs, else the RAW Box), airy (the diffraction disc in
     sensor px, 0 or absent when unknown) and, for display only, gd_z (Green Detail) and bl_rel (Burst Octaves; advisories, no weight); a
-    missing reading is None or NaN. uw: the user's balances (or a WSet), or None. max_reg: max registration displacement across the burst (sensor or half-sensor px; None for unadjusted STAGE_A). Each result: model ('main' or 'J5'), p (the shown absolute score S / 100; for J5 its own p, a probability),
+    missing reading is None or NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the shown absolute score S / 100; for J5 its own p, a probability),
     score (S, 0 to 100, None for J5), p_lvl (the chance of the Sharp level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2
     px: the burst-anchored estimate, the system limit, their difference; None for J5), p_blur3 (P(D < 3 px), sigmoid of logit, the burst ranking's input; equals p for J5), logit (of p_blur3), bias (the logit without the
     box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
@@ -716,8 +688,7 @@ def burst_explain(feats, uw=None, max_reg=None):
     D, med = centre(P)
     fac = _factors(uw, L)
     ew, ec, en, eh = _extras(uw)
-    w_base = stage_a_weights(max_reg)
-    wA = np.tile(w_base, (len(mi), 1))
+    wA = np.tile(STAGE_A, (len(mi), 1))
     wz, wles = np.array(STAGE_B[3:6]), STAGE_B[6]
     bN = STAGE_B[1] * (1.0 + en)
     if fac is not None:
@@ -725,7 +696,7 @@ def burst_explain(feats, uw=None, max_reg=None):
             wA[:, PHI.index('Lx_z_fa_tile75')] *= 1.0 + eh
         wA = wA * np.column_stack([fac[k] for k in INPUT_OF])
     contrib = D * wA  # (n, 12): the frame's share of C per term
-    C = contrib.sum(axis=1) if (fac is not None or max_reg is not None) else D @ STAGE_A
+    C = contrib.sum(axis=1) if fac is not None else D @ STAGE_A
     names = ('fa_p', 'fa_tile75', 'x_E')
     zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mi), 3))
     lf = fac['les'] if fac is not None else np.ones(len(mi))
@@ -794,19 +765,9 @@ def burst_explain(feats, uw=None, max_reg=None):
     for k, f_k in enumerate(mf):
         if capped[k]:
             cap_ceil = BANDS[0] - 0.1
-            if motion_smear(f_k):
-                mb_k = _num(f_k.get('box_mb'))
-                bp_k = _num(f_k.get('blur_px'))
-                if mb_k is not None and mb_k >= 0.20:
-                    sev = min(1.0, max(0.0, (mb_k - 0.20) / 0.25))
-                elif bp_k is not None and bp_k >= 15.0:
-                    sev = min(1.0, max(0.0, (bp_k - 15.0) / 45.0))
-                else:
-                    sev = 0.0
-                penalty = sev * 0.25
-                sc[k] = min(float(sc[k]), cap_ceil) * (1.0 - penalty)
-            else:
-                sc[k] = min(float(sc[k]), cap_ceil)
+            sc[k] = min(
+                float(sc[k]), cap_ceil
+            )  # motion smear and every other cap: at most likely, no graded penalty below it
     lv = level_index(sc, capped)
     pl = p_level(e_rel, capped)
     for k, i in enumerate(mi):
@@ -837,7 +798,7 @@ def burst_explain(feats, uw=None, max_reg=None):
                 float(L[k]) if PHI[j].startswith('Lx_') else 1.0 for j in cols
             ]  # a term times Ln weighs Ln of its input
             d0 = -K_SLOPE * (STAGE_B[3 + zi] if zi is not None else wles if name == 'les' else 0.0)
-            w0 = d0 - K_SLOPE * STAGE_B[2] * sum(w_base[j] * x for j, x in zip(cols, lnf))
+            w0 = d0 - K_SLOPE * STAGE_B[2] * sum(STAGE_A[j] * x for j, x in zip(cols, lnf))
             w = d0 * (zf[k, zi] if zi is not None else lf[k] if name == 'les' else 1.0)
             w -= K_SLOPE * STAGE_B[2] * sum(float(wA[k, j]) * x for j, x in zip(cols, lnf))
             if zi is not None:
