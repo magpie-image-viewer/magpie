@@ -528,7 +528,7 @@
       justify-content: center;
       background: #2e9e5b;
       color: #fff;
-      cursor: help;
+      cursor: pointer;
     }
 
     #ldind svg {
@@ -5409,6 +5409,74 @@
       padding: 4px 8px;
     }
 
+    /* short windows: fitPanels (script) compacts the browse card and the AF panel step by step until no scroll bar is needed */
+    html:root #pinfo.tight,
+    html:root #afpanel.tight {
+      font-size: 11px;
+      line-height: 1.25;
+    }
+
+    html:root #pinfo.tight {
+      padding: 3px 8px;
+    }
+
+    html:root #afpanel.tight {
+      padding: 4px 8px 6px;
+    }
+
+    html:root .tight .ev {
+      margin: 3px 0;
+    }
+
+    html:root .tight .evc {
+      gap: 6px;
+      margin: 2px 0;
+    }
+
+    html:root .tight .evc img,
+    html:root .tight .evnp {
+      width: 32px !important;
+      height: 32px !important;
+    }
+
+    html:root .tight .evt b,
+    html:root .tight .evs {
+      font-size: 11px;
+    }
+
+    html:root .tight .note {
+      margin: 1px 0;
+    }
+
+    html:root .tight .sblk>div {
+      line-height: 1.25;
+    }
+
+    html:root .tight .rsub {
+      margin: 4px 0 2px;
+    }
+
+    html:root .tight details.fold>summary {
+      margin-bottom: 1px;
+    }
+
+    html:root .nopic .evc img,
+    html:root .nopic .evnp,
+    html:root #pinfo.noev .ev {
+      display: none;
+    }
+
+    html:root #pinfo tr.fh {
+      display: none;
+    }
+
+    html:root #pinfo[data-hid]::after {
+      content: '+' attr(data-hid) ' rows hidden: the window is too short (open the image, Enter, for all)';
+      display: block;
+      color: var(--dim);
+      font-size: 10.5px;
+    }
+
     /* ---- the burst Stacks view and the culling dock (flat, in the palette above) ---- */
     :root {
       --burst-card-min-width: 280px;
@@ -6542,20 +6610,19 @@
           Auto uses the subject where a frame has one, else the AF box. M cycles AF box, Subject, Auto.
           <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
-        <div class="hmore"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
+        <div class="hmore"><span>Rating (M)</span>: three modes. <b>AF box</b> rates the subject inside the
           camera's box;
           <b>Subject</b> rates the subject's whole mask (the Subject ROI), wherever the box
           is,
-          so a frame whose box lagged behind can still pass.
-          It needs a selected subject: T selects one by hand, and with the <i>AutoSubject</i> button on the Subject mode
-          selects one in every burst by itself (the most confident detected subject). Without a selection a frame
-          shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
-          crosses the subject are left out and hatched red.
-          Levels in Subject mode: sharp / likely / unsure, "no edge" (no measurable tile, or every tile
-          rejected),
-          "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the
-          levels
-          in Subject mode only, a selection made with T as well; AF box mode rates on the AF box.
+          so a frame whose box lagged behind can still pass;
+          <b>Auto</b> (the default) takes the Subject reading where a frame has one and the AF box where it has not.
+          A Subject reading needs a selected subject: T selects one by hand, and with the <i>AutoSubject</i> button on
+          the viewer selects one in every burst by itself (the most confident detected subject). Tiles where
+          something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
+          The four levels are the same in every mode: Sharp / Probably sharp / Soft / Very soft, from the bands of S
+          above. "No edge" (no measurable tile, or every tile rejected) and "no subject" (none selected, none found, or
+          out of frame in this frame) show where nothing could be rated; a frame with no target stays unrated.
+          M cycles AF box, Subject, Auto; L swaps the shown reading between AF box and Subject.
         </div>
       </div>
       <div class="hnote rt">
@@ -7637,7 +7704,7 @@
       if (on) for (const j of LD.fl.values()) if (!own.has(j.label)) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
       const lines = on ? [...aj.map(j => '· ' + act.txt(j, now)), ...[...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : ''))] : [];
       const note = [bad.length ? 'Failed:\n' + bad.map(t => '· ' + t).join('\n') : '', act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
-      const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '');
+      const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '') + '\n\nClick to open background tasks and performance (Esc closes). No hotkey.';
 
       const barWrap = document.getElementById('ldbar-wrap');
       const barFill = document.getElementById('ldbar-fill');
@@ -9544,6 +9611,7 @@
       const el = $('#afpanel');
       el.addEventListener('toggle', e => {
         const d = e.target;
+        if (d.dataset && d.dataset.auto) { if (!d.open) return; delete d.dataset.auto; }   // fitPanels closed it (not saved); a click that opens it again is the user's
         if (d.dataset && d.dataset.fold && uiOpen(d.dataset.fold) !== d.open) { UI.open[d.dataset.fold] = d.open; store.set('ui.open', UI.open); }
       }, true);
       el.addEventListener('click', e => {
@@ -9585,6 +9653,44 @@
       $('#t-more').onclick = e => { e.stopPropagation(); uiMenuToggle(); };
       $('#tmore').addEventListener('click', () => setTimeout(() => uiMenuToggle(false), 0));
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
+    }
+    // ---------- short windows: the two info panels fit their height ----------
+    // The browse card (#pinfo) and the extended AF panel (#afpanel) never show a scroll bar. When the content is taller than the
+    // panel it is compacted in steps, re-done on every render (a MutationObserver) and on every size change (a ResizeObserver):
+    // 1 "tight" (type one px smaller, closer rows, smaller evidence pictures), 2 "nopic" (no evidence pictures), then in the
+    // browse card 3 "noev" (no evidence cards) and the key / value rows from the bottom up, the card saying how many are hidden;
+    // in the AF panel the open sections from the bottom up are closed (not saved: they open again when there is room, and a
+    // click opens one). The Rating section stays; a window too short even for it scrolls.
+    const fitOver = el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight;
+    let fitBusy = false;
+    function fitPinfo() {
+      const el = $('#pinfo');
+      if (!el.clientHeight) return;
+      el.classList.remove('tight', 'nopic', 'noev'); el.removeAttribute('data-hid');
+      el.querySelectorAll('tr.fh').forEach(t => t.classList.remove('fh'));
+      for (const c of ['tight', 'nopic', 'noev']) { if (!fitOver(el)) return; el.classList.add(c); }
+      const rows = [...el.querySelectorAll('table.kv tr')];
+      for (let i = rows.length - 1, n = 0; i >= 0 && fitOver(el); i--) { rows[i].classList.add('fh'); el.dataset.hid = ++n; }
+    }
+    function fitAf() {
+      const el = $('#afpanel');
+      if (!el.clientHeight) return;
+      el.classList.remove('tight', 'nopic');
+      for (const d of el.querySelectorAll('details.fold[data-auto]')) { delete d.dataset.auto; d.open = true; }
+      for (const c of ['tight', 'nopic']) { if (!fitOver(el)) return; el.classList.add(c); }
+      for (const d of [...el.querySelectorAll('details.fold[open]')].reverse()) {
+        if (!fitOver(el)) return;
+        if (d.dataset.fold !== 'rate') { d.dataset.auto = '1'; d.open = false; }
+      }
+    }
+    function fitPanels() {
+      if (fitBusy) return;
+      fitBusy = true;
+      try { fitPinfo(); fitAf(); } finally { fitBusy = false; }
+    }
+    function fitSetup() {
+      const mo = new MutationObserver(fitPanels), ro = new ResizeObserver(fitPanels);
+      for (const id of ['#pinfo', '#afpanel']) { mo.observe($(id), { childList: true, subtree: true }); ro.observe($(id)); }
     }
     function legendHtml() {
       const dots = ['sharp', 'likely', 'soft', 'verysoft'].map(k => `<span class="leg-dot" style="background:${VCOL[k]}" title="${esc(VNAME[k])}"></span>`).join('');
@@ -13805,7 +13911,8 @@
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
-      ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
+      ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]:not([data-ft="auto"])', 'L'],
+      // L toggles AF box / Subject only: the Auto button of the follow row keeps its own (M) tip
       ['[data-infomode]', 'I'], ['[data-set="scores"]', 'h'],
     ];
     const HKRE = /\((?:Shift\+)?(?:[A-Za-z0-9?]|Delete|Space|Esc|Enter|PageUp|PageDown)\)/;
@@ -14892,12 +14999,15 @@
       afsApply();
       EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
       setupUIPanel();
+      fitSetup();
       setupRx();
       const lb = $('#ldbar-wrap');
       const pop = $('#tasks-popup');
       const tpc = $('#tp-close');
+      const li = $('#ldind');
       if (lb && pop) {
-        lb.onclick = e => {
+        // the bar and the light beside it both open the tasks popup
+        for (const el of [lb, li]) if (el) el.onclick = e => {
           e.stopPropagation();
           pop.classList.toggle('hidden');
           if (!pop.classList.contains('hidden')) ldTick();
@@ -14911,7 +15021,7 @@
       }
       document.addEventListener('click', e => {
         if (pop && !pop.classList.contains('hidden')) {
-          if (!pop.contains(e.target) && !lb?.contains(e.target)) {
+          if (!pop.contains(e.target) && !lb?.contains(e.target) && !li?.contains(e.target)) {
             pop.classList.add('hidden');
           }
         }
