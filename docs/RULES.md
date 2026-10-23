@@ -97,7 +97,7 @@ Validated diagnostic edge cases and their expected ratings / order:
 ## UI
 
 - Name the hotkey in the hover tip of every button that has one.
-- Put the loading indicator and loading bar in the bottom bar, with active jobs and throughput shown in the tasks popup.
+- Put the loading indicator and loading bar next to the Help button in the top bar, with active jobs and throughput shown in the tasks popup.
 - Make rating pages fit the window with no scroll bars.
 - Hide scores in blind mode.
 - Show a concept view to the owner before building a new UI.

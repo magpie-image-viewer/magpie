@@ -514,7 +514,7 @@
       min-width: 0;
     }
 
-    /* the loading indicator in the bottom bar (ldTick): green with a check when nothing is loading, yellow with a spinner
+    /* the loading indicator in the top bar next to the Help button (ldTick): green with a check when nothing is loading, yellow with a spinner
        once something has loaded for more than 0.3 s */
     #ldind {
       flex: none;
@@ -1128,14 +1128,6 @@
       text-overflow: ellipsis;
       white-space: nowrap;
       min-width: 0;
-    }
-
-    #status-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: 0 0 auto;
-      margin-left: 8px;
     }
 
     #tb-loading {
@@ -6314,7 +6306,6 @@
     </div>
     <div id="status">
       <div id="status-left"></div>
-      <div id="status-right"></div>
     </div>
     <div id="tasks-popup" class="hidden">
       <div class="tp-header">
@@ -6378,9 +6369,9 @@
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <path d="M6 6l4 4M10 6l-4 4" />
           </svg></button>
-        <button id="lt-rate" data-tipt="Rating: AF box" data-tip="Rating mode (M): AF box or Subject. Press to switch."
-          aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
-                width="16" height="16">
+        <button id="lt-rate" data-tipt="Rating: AF box"
+          data-tip="Rating mode (M): AF box, Subject, Auto. Press (M) to switch." aria-label="Rating mode"><span
+            class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16" width="16" height="16">
                 <use href="#src-af" />
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
                 <use href="#src-sub" />
@@ -6526,22 +6517,19 @@
           title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
-        <div><b>Focus level</b>: Sharp, Probably sharp, Soft or Very soft, from the blur size the Fusion Score
-          estimates in sensor pixels. <button class="hq" aria-expanded="false" title="More">?</button>
+        <div><b>Focus level</b>: Sharp, Probably sharp, Soft or Very soft, from the absolute score S of the Fusion
+          Score. <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
         <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your
-          own pair picks. The Fusion Score estimates a blur size u (log2 sensor pixels). The level takes the worse of
-          two
-          rules: how far the frame is from the best frame of its burst, and how large the blur is in pixels against
-          caps that grow with the lens aperture (the diffraction disc), so a high-resolution or a stopped-down frame is
-          not rated soft for what the optics cannot resolve. "Not sure" = the frame errored or could not be scored.
-          "Nothing to judge" (no measurable edge) and "Too noisy to judge" (noise above σ ≤ <span
-            class="h-nmax">13.1</span>)
-          are still ranked, but their level is capped at Probably sharp.
+          own pair picks. The Fusion Score is an absolute score S from 0 to 100. The four levels are cut from fixed
+          bands of S:
+          Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Not sure" = the frame errored or could
+          not be scored. A frame with no edge tile ("Nothing to judge"), too much noise ("Too noisy to judge", noise
+          above σ ≤ <span class="h-nmax">13.1</span>) or motion smear is still ranked, but its level is capped at
+          Probably sharp.
           "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
           not (the "wrong part" level is set automatically only when the server runs with MAGPIE_WRONGPART=1; off by
           default).
-          No burst reference, so single frames compare. Motion blur is not separated.
           Nothing finds the subject until you ask: turn on AutoSubject, or press T, select the subject (click a
           candidate
           or drag a box) and the
@@ -6550,7 +6538,8 @@
           the subject; Shift+T clears it).</div>
       </div>
       <div class="hnote">
-        <div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject.
+        <div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject;
+          Auto uses the subject where a frame has one, else the AF box. M cycles AF box, Subject, Auto.
           <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
         <div class="hmore"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
@@ -7111,7 +7100,7 @@
     const modeKey = () => 'box.' + S.src;
     const shippedKey = () => modeKey() === 'box.yolo';
     const MODE_NAME = { box: 'AF box', sub: 'Subject', auto: 'Auto' };
-    const NEXT_MODE = { box: 'sub', sub: 'box', auto: 'sub' };   // M and the Rating button: AF box or Subject
+    const NEXT_MODE = { box: 'sub', sub: 'auto', auto: 'box' };   // M and the Rating button: AF box, Subject, Auto, AF box
     const modeName = () => MODE_NAME[S.rmode];
     const modeNameOf = f => MODE_NAME[srcOf(f)];   // the reading a frame shows (Auto resolves per frame)
     const ratingName = () => 'Rating: ' + MODE_NAME[S.rmode];   // the panel's name for the switch
@@ -7277,9 +7266,9 @@
       b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
       const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
       b.dataset.tip = ({
-        sub: 'Rating mode, Subject, fixed (M): the whole subject mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press to switch to Auto.',
-        auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press to fix the AF box.`,
-        box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press to switch to Subject.",
+        sub: 'Rating mode, Subject, fixed (M): the whole subject mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press (M) to switch to Auto.',
+        auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press (M) to fix the AF box.`,
+        box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press (M) to switch to Subject.",
       }[m]) + sp;
     }
     // m: the mode to set (none: repaint only): 'box', 'sub' or 'auto'. auto: set by the end of a subject pass, not by hand; auto.seed asks for
@@ -9323,7 +9312,7 @@
       ['Subject', '', [
         ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, score, ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Auto when the track is done (M, Esc or a failed track cancels that).'],
         ['K', 'Burst tracker for the next T', '', 'Automatic (the first tracker left on), then Detector Tracker, Template Tracker. Only the trackers on under Burst tracker in Settings take part.'],
-        ['M', 'Rating mode: AF box / Subject', '', 'Switches whether ratings rate the AF box or the detected subject.'],
+        ['M', 'Rating mode: AF box / Subject / Auto', '', 'Cycles AF box, Subject, Auto, AF box. Auto rates the subject where a frame has a Subject reading, else the AF box.'],
       ]],
       ['Cull and copy', '', [
         ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only, nothing is copied or deleted; kept on the server per folder. Show filters by them. In the image view a mark moves on to the next frame (Settings, Auto-advance).'],
@@ -10697,7 +10686,7 @@
         : `<span class="fbar-cell fbar-hero" title="Shot #${esc(seq)}">#${esc(seq.slice(-2))}</span>`;
 
       const scPct = sc ? (lvPct(v, f) || null) : null;
-      const sharpText = scPct != null ? scPct + '%' : (sc && VSHORT[v] ? VSHORT[v] : '–');
+      const sharpText = scPct != null ? String(scPct) : (sc && VSHORT[v] ? VSHORT[v] : '–');
       const sharpCol = (sc && VCOL_D[v]) || 'var(--dim)';
       const sharpTip = sc && v ? `${VNAME[v] || v}${scPct != null ? ' (' + scPct + '%)' : ''}` : 'Sharpness';
       const sharpHTML = `<span class="fbar-cell fbar-sharp" style="color:${sharpCol}" title="${esc(sharpTip)}">${esc(sharpText)}</span>`;
