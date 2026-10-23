@@ -2880,7 +2880,18 @@ class Store:
             return af_target.rows(fr)
         with TRACKED_LOCK:
             tracked = tracked_load()
-        return subject_target.rows(fr, lambda d: tracked_folder(tracked, d))
+        # the overlays are placed on the rows being scored: the folder's stored table (st['fmap']) is empty at the first pass
+        # after a start, and a selection placed on it would be dropped, leaving the folder without Subject readings. A stored
+        # row with the same burst and time is kept (af_join reads the AF box's level and p from it); else burst and time only
+        fm = {}
+        for p, b, t in zip(fr['path'], fr['burst'], fr['time'] if 'time' in fr else [''] * len(fr)):
+            d, n = os.path.dirname(str(p)), os.path.basename(str(p))
+            old = ((STORE.folders.get(d) or {}).get('fmap') or {}).get(n)
+            if old and old.get('burst') == int(b) and frame_id(old) == frame_id(dict(time=t)):
+                fm.setdefault(d, {})[n] = old
+            else:
+                fm.setdefault(d, {})[n] = dict(burst=int(b), time=t)
+        return subject_target.rows(fr, lambda d: tracked_folder(tracked, d, fm.get(d, {})))
 
     def _rgd_pass_once(self, d, st, kind=af_target.KIND):
         """pass 2 of one target: Burst Registration of the target's bursts on the box pool, after the first pass, the backfill, the
@@ -3580,15 +3591,17 @@ def af_join(e, row):
     return list(e[:6]) + [row.get('level'), p] + list(e[8:])
 
 
-def tracked_folder(t, d):
+def tracked_folder(t, d, fmap=None):
     """the applied selections of folder d (from tracked_load() t) on the folder's current bursts ->
     {burst (str): overlay}. Burst numbers are positions in capture order and shift when files are added or
     removed, so each stored overlay is placed by its frames: a frame counts when a file of that name is in the
     folder with the capture time stored for it (ids; an overlay from before ids is matched by name alone), and
     the overlay goes to the burst most of those frames are in. Frames that do not match are left out, and the
     overlay is then marked stale; two overlays on one burst: the newer wins. Each overlay also gets key (its key in
-    the file) and stale (its frames changed, or it was measured with another tracked_stamp())"""
-    fmap = (STORE.folders.get(d) or {}).get('fmap') or {}
+    the file) and stale (its frames changed, or it was measured with another tracked_stamp()). fmap: {file: row with burst, time,
+    mg_p, level} of the frames to place the overlays on; by default the folder's scored table (st['fmap']), which is empty until
+    the first scoring pass has stored it, so the scoring pass itself passes the rows it is scoring"""
+    fmap = fmap if fmap is not None else (STORE.folders.get(d) or {}).get('fmap') or {}
     stamp = tracked_stamp()
     out = {}
     for k, ov in ((t.get(d) or {}) if isinstance(t.get(d), dict) else {}).items():
