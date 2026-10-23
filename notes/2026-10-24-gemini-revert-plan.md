@@ -67,3 +67,12 @@ D > 6 px stack frames at sharp or likely. Report the order-stability table and t
 - B3: rating mode **three-state again** (Box -> Subject -> Auto on M), as decided 2026-10-19.
 - B4/B5: **keep all** untested inputs (Wiener attenuation, contam 0.85, lum_z2 into x_E, x_E +0.05, merged20 ramp,
   Blur Meter line rules, sharplib grid pooling) until the refit tests them.
+
+## Owner pivot (2026-10-24, later)
+
+- Merged: UI fixes (f0b81be), subject restart (fb73fc6), panel fit (7f2eddc), merged25 rule fixes (973e50a); sharplib C++17 default (5d7d033).
+- eagle level study (3edd460): RAW Edge Width cannot carry the level; Joint Level proposed.
+- Owner: "Joint Level is good, but maybe we can tap into the existing MTF measurement logic? ... For now drop the Pair Ratings,
+  let's pivot to an MTF-like measurement system." Magpie reading: pair picks out of the fit; the score becomes a measured MTF
+  against the system MTF (pitch, OLPF, diffraction, noise); validated on u_geo stacks, N grades and diag verdicts (checks only).
+  eagle designs it: `notes/eagle/2026-10-24-mtf-score-design.md` (running). Joint Level parked behind it.
