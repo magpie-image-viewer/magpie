@@ -5452,6 +5452,36 @@
       line-height: 1.25;
     }
 
+    /* third step, after "tight" and "nopic": a hand-opened section next to Rating at 1280 x 720 */
+    html:root #afpanel.dense {
+      font-size: 10.5px;
+      line-height: 1.15;
+      padding: 3px 8px 4px;
+    }
+
+    html:root #afpanel.dense .rkv {
+      gap: 1px 8px;
+    }
+
+    html:root #afpanel.dense .rsub {
+      margin: 2px 0 1px;
+    }
+
+    html:root #afpanel.dense .note {
+      margin: 0;
+    }
+
+    html:root #afpanel.dense details.fold>summary {
+      padding: 2px 4px;
+      margin-bottom: 0;
+    }
+
+    html:root #afpanel.dense .bpos,
+    html:root #afpanel.dense .ind {
+      margin-top: 0;
+      margin-bottom: 0;
+    }
+
     html:root .tight .rsub {
       margin: 4px 0 2px;
     }
@@ -6340,8 +6370,8 @@
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
       <div id="tb-loading" aria-label="Background tasks and loading indicator">
-        <div id="ldbar-wrap" role="button" tabindex="0" title="Click to open background tasks and performance"
-          aria-label="Loading bar">
+        <div id="ldbar-wrap" role="button" tabindex="0"
+          title="Click to open background tasks and performance (Esc closes). No hotkey." aria-label="Loading bar">
           <div id="ldbar-track">
             <div id="ldbar-fill"></div>
           </div>
@@ -6607,7 +6637,8 @@
       </div>
       <div class="hnote">
         <div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject;
-          Auto uses the subject where a frame has one, else the AF box. M cycles AF box, Subject, Auto.
+          Auto uses the subject where a frame has one, else the AF box. M cycles AF box, Subject, Auto. Auto is the
+          default.
           <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
         <div class="hmore"><span>Rating (M)</span>: three modes. <b>AF box</b> rates the subject inside the
@@ -7330,13 +7361,13 @@
       const m = S.rmode, f = fr || vFrame(), src = m !== 'auto' ? m : f ? srcOf(f) : 'box', nm = MODE_NAME[src];
       b.classList.toggle('sub', src === 'sub');
       b.classList.toggle('ovr', m !== 'auto');
-      b.dataset.tipt = m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`;
+      setDs(b, 'tipt', m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`);
       const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
-      b.dataset.tip = ({
+      setDs(b, 'tip', ({
         sub: 'Rating mode, Subject, fixed (M): the whole subject mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press (M) to switch to Auto.',
         auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press (M) to fix the AF box.`,
         box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press (M) to switch to Subject.",
-      }[m]) + sp;
+      }[m]) + sp);
     }
     // m: the mode to set (none: repaint only): 'box', 'sub' or 'auto'. auto: set by the end of a subject pass, not by hand; auto.seed asks for
     // AutoSubject's seeding of the other bursts as M does (a T pass), AutoSubject's own pass has just done it.
@@ -7690,6 +7721,12 @@
       }
     }
 
+    // write-if-changed helpers for the 100 ms / 250 ms tickers: an identical write still fires the MutationObservers (hotkey tips,
+    // panel fit), so a ticker must not rewrite what is already there
+    function setTxt(el, t) { if (el.textContent !== t) el.textContent = t; }
+    function setAt(el, k, v) { v = String(v); if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+    function setDs(el, k, v) { v = String(v); if (el.dataset[k] !== v) el.dataset[k] = v; }
+    function setSty(el, k, v) { if (el.style[k] !== v) el.style[k] = v; }
     // the indicator: busy when any tracked job (act jobs, fetches in flight) is older than LD_MS; its tip lists them all
     // (act jobs with their count or share, the fetches counted by name) and, under them, the idle message and notes
     function ldTick() {
@@ -7713,20 +7750,20 @@
         barWrap.classList.toggle('busy', on);
         barWrap.classList.toggle('err', !on && (!!act.idle.err || bad.length > 0));
         if (!on && !bad.length && !act.idle.err) {
-          barFill.style.width = '0%';
-          barLbl.textContent = 'Idle';
+          setSty(barFill, 'width', '0%');
+          setTxt(barLbl, 'Idle');
         } else if (bad.length > 0 || act.idle.err) {
-          barFill.style.width = '100%';
-          barLbl.textContent = 'Error';
+          setSty(barFill, 'width', '100%');
+          setTxt(barLbl, 'Error');
         } else {
           const detJob = aj.find(j => j.frac != null);
           if (detJob && detJob.frac != null) {
             const pct = Math.round(100 * Math.max(0, Math.min(1, detJob.frac)));
-            barFill.style.width = `${pct}%`;
-            barLbl.textContent = `${pct}%`;
+            setSty(barFill, 'width', `${pct}%`);
+            setTxt(barLbl, `${pct}%`);
           } else {
-            barFill.style.width = '100%';
-            barLbl.textContent = 'Busy';
+            setSty(barFill, 'width', '100%');
+            setTxt(barLbl, 'Busy');
           }
         }
       }
@@ -9324,7 +9361,7 @@
     // edit: the shooting-info group being edited; dragId: the row being dragged; order, hidden: the user's order and hidden
     // rows of the shooting-info tables; open: which AF panel and Settings sections are open (store keys ui.order, ui.hidden, ui.open)
     const UI = {
-      edit: '', dragId: null,
+      edit: '', dragId: null, pin: '',
       order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {}
     };
     // one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
@@ -9621,6 +9658,8 @@
         if (d.dataset && d.dataset.fold && uiOpen(d.dataset.fold) !== d.open) { UI.open[d.dataset.fold] = d.open; store.set('ui.open', UI.open); }
       }, true);
       el.addEventListener('click', e => {
+        const sm = e.target.closest('details.fold>summary');   // the user's own toggle: remember it so fitAf does not undo it
+        if (sm) { const f = sm.parentElement; UI.pin = f.open ? (UI.pin === f.dataset.fold ? '' : UI.pin) : f.dataset.fold; delete f.dataset.auto; }
         const b = e.target.closest('button');
         if (!b) return;
         const d = b.dataset;
@@ -9678,16 +9717,25 @@
       const rows = [...el.querySelectorAll('table.kv tr')];
       for (let i = rows.length - 1, n = 0; i >= 0 && fitOver(el); i--) { rows[i].classList.add('fh'); el.dataset.hid = ++n; }
     }
+    // UI.pin: the section the user opened by hand last. A click must win: fitAf never closes it, it closes the others first and
+    // then compacts further ("dense"); only as a last resort, with a pinned section other than Rating, is Rating closed too
     function fitAf() {
       const el = $('#afpanel');
       if (!el.clientHeight) return;
-      el.classList.remove('tight', 'nopic');
+      el.classList.remove('tight', 'nopic', 'dense');
       for (const d of el.querySelectorAll('details.fold[data-auto]')) { delete d.dataset.auto; d.open = true; }
       for (const c of ['tight', 'nopic']) { if (!fitOver(el)) return; el.classList.add(c); }
-      for (const d of [...el.querySelectorAll('details.fold[open]')].reverse()) {
-        if (!fitOver(el)) return;
-        if (d.dataset.fold !== 'rate') { d.dataset.auto = '1'; d.open = false; }
-      }
+      const shut = keep => {
+        for (const d of [...el.querySelectorAll('details.fold[open]')].reverse()) {
+          if (!fitOver(el)) return true;
+          if (!keep.includes(d.dataset.fold)) { d.dataset.auto = '1'; d.open = false; }
+        }
+        return !fitOver(el);
+      };
+      if (shut(['rate', UI.pin])) return;
+      el.classList.add('dense');
+      if (!fitOver(el) || UI.pin === 'rate' || !UI.pin) return;
+      shut([UI.pin]);
     }
     function fitPanels() {
       if (fitBusy) return;
@@ -13933,9 +13981,9 @@
         return t ? (nm ? nm + tag + ': ' + t : t + tag) : nm + tag;
       };
       const a = el.hasAttribute('data-tip') ? 'data-tip' : 'title';
-      el.setAttribute(a, fix(el.getAttribute(a) || ''));
-      if (el.dataset.uwt !== undefined) el.dataset.uwt = fix(el.dataset.uwt);
-      if (el.dataset.uwto !== undefined) el.dataset.uwto = fix(el.dataset.uwto);
+      const cur = el.getAttribute(a) || '', nw = fix(cur);
+      if (nw !== cur || !el.hasAttribute(a)) el.setAttribute(a, nw);   // only a changed tip is written: a write fires the observers again
+      for (const u of ['uwt', 'uwto']) if (el.dataset[u] !== undefined) { const v = fix(el.dataset[u]); if (v !== el.dataset[u]) el.dataset[u] = v; }
     }
     function hkApply(root = document) {
       for (const [sel, key] of HK) for (const el of root.querySelectorAll(sel)) hkTip(el, key);
@@ -14083,13 +14131,13 @@
     function hidTip(b, hid, why) {
       if (!b) return;
       const a = b.hasAttribute('data-tip') ? 'data-tip' : 'title';
-      if (b.dataset.tipKeep === undefined) b.dataset.tipKeep = b.getAttribute(a) || '';
-      b.setAttribute(a, hid ? why + ' ' + b.dataset.tipKeep : b.dataset.tipKeep);
+      if (b.dataset.tipKeep === undefined) setDs(b, 'tipKeep', b.getAttribute(a) || '');
+      setAt(b, a, hid ? why + ' ' + b.dataset.tipKeep : b.dataset.tipKeep);
       b.classList.toggle('dis', hid);
     }
     // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
     function tbSync() {
-      const on = (id, v) => { const b = document.getElementById(id); if (b) { b.classList.toggle('on', !!v); if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', !!v); } };
+      const on = (id, v) => { const b = document.getElementById(id); if (b) { b.classList.toggle('on', !!v); if (b.hasAttribute('aria-pressed')) setAt(b, 'aria-pressed', !!v); } };
       const fr = S.mode === 'view' ? curFrame() : null;
       on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
       on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', fmShown()); on('lt-lineup', V.ft === 'reg'); on('t-lineup', V.ft === 'reg');
@@ -14097,22 +14145,22 @@
       hidTip(document.getElementById('t-fmap'), !scoresOn(), 'Focus map hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('lt-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
       hidTip(document.getElementById('t-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
-      for (const id of ['lt-bm', 't-bm']) { const b = document.getElementById(id); if (b) b.hidden = !bmOn(); }   // no Motion buttons while the measurements are off
+      for (const id of ['lt-bm', 't-bm']) { const b = document.getElementById(id); if (b && b.hidden === bmOn()) b.hidden = !bmOn(); }   // no Motion buttons while the measurements are off
       on('lt-obox', S.ov.box);
       const bb = document.getElementById('lt-obox');
       if (bb) {
-        bb.setAttribute('aria-pressed', S.ov.box ? 'true' : 'false');
-        bb.dataset.tipt = 'AF box: ' + (S.ov.box ? 'on' : 'off');
-        bb.dataset.tip = `AF box (A): show or hide the camera's AF box and in-focus points (currently ${S.ov.box ? 'on' : 'off'}). Press to toggle.`;
+        setAt(bb, 'aria-pressed', S.ov.box ? 'true' : 'false');
+        setDs(bb, 'tipt', 'AF box: ' + (S.ov.box ? 'on' : 'off'));
+        setDs(bb, 'tip', `AF box (A): show or hide the camera's AF box and in-focus points (currently ${S.ov.box ? 'on' : 'off'}). Press to toggle.`);
       }
       on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
       const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
       if (ob) {
         const none = !subjDrawable(fr), nx = SUBJ_MODES[(SUBJ_MODES.indexOf(S.subjMode) + 1) % SUBJ_MODES.length];
         ob.classList.toggle('dis', none);
-        ob.dataset.st = S.subjMode;
-        ob.dataset.tipt = 'Subject display: ' + S.subjMode;
-        ob.dataset.tip = `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.');
+        setDs(ob, 'st', S.subjMode);
+        setDs(ob, 'tipt', 'Subject display: ' + S.subjMode);
+        setDs(ob, 'tip', `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.'));
       }
       ratePaint(); on('t-aseed', ASET.on);
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
@@ -14121,18 +14169,18 @@
         ftb.classList.toggle('sub', fe.t === 'subj');
         ftb.classList.toggle('dis', !subjOk);
         ftb.classList.toggle('ovr', ovr);
-        ftb.dataset.tipt = (ovr ? 'Follow: ' : 'Auto · ') + FT_NAME[fe.t];
-        ftb.dataset.tip = 'Follow target (L): AF box or Subject. Currently following ' + FT_NAME[fe.t] + '. Press to switch.';
+        setDs(ftb, 'tipt', (ovr ? 'Follow: ' : 'Auto · ') + FT_NAME[fe.t]);
+        setDs(ftb, 'tip', 'Follow target (L): AF box or Subject. Currently following ' + FT_NAME[fe.t] + '. Press to switch.');
       }
-      for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
-      document.getElementById('t-mv').hidden = !S.mvx;
+      for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) setAt(b, 'aria-pressed', b.classList.contains('on'));
+      { const mv = document.getElementById('t-mv'); if (mv.hidden === !!S.mvx) mv.hidden = !S.mvx; }
       on('t-mv', MV.on); on('t-bm', bmShown()); on('lt-bm', bmShown()); on('lt-raw', S.fullSrc !== 'jpeg'); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', fmShown());
       on('t-info', infoOn()); on('t-ltools', ltoolsOn());
       on('t-stk', STK.on); on('t-sec', !STK.on); on('t-cmp', cmpOn()); on('t-dock', DK.mode !== 'off');
       ltoolsLabels(); panelIcons();
       on('t-strip', stripOn()); on('t-fd', FS.fd);
-      const ex = document.getElementById('t-exif'); if (ex) ex.textContent = EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF';
+      const ex = document.getElementById('t-exif'); if (ex) setTxt(ex, EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF');
     }
     function relayoutViewer() {
       bsPlace();
@@ -14171,8 +14219,8 @@
       const set = (id, nm, m, tip) => {
         const b = document.getElementById(id);
         if (!b) return;
-        b.querySelector('use').setAttribute('href', '#ic-' + nm + '-' + m);
-        b.setAttribute('title', tip);
+        setAt(b.querySelector('use'), 'href', '#ic-' + nm + '-' + m);
+        setAt(b, 'title', tip);
       };
       set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
       set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, score${bmOn() ? ', motion blur' : ''}; in Split Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
