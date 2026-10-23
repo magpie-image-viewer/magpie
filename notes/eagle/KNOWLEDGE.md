@@ -1897,7 +1897,7 @@ Picks **human**; R pair-fit u **human-derived**; sweep u **agent-derived**; sn_r
   structure, non-step profiles; not separated.
 - Low-ISO false sharp in v1 (round 3, n 14): is it texture energy, sharpening-free RAW detail on soft subjects, or a
   zone-vs-subject mismatch?
-- Motion blur: Smear Ellipse (5e) on real labels: does it separate motion from defocus (static stack null, Motion
+- Motion blur (answered 2026-10-24, 5bg: energy-weighted per-orientation widths read content, killed; steepest-edge form kept). Was: Smear Ellipse (5e) on real labels: does it separate motion from defocus (static stack null, Motion
   tags vs graded soft) and does a gated penalty beat the Blur Meter's precision 0.37? Hair/fur needs the p guard.
   Burst-relative form proposed (5t): the sector ratio against the registered burst median cancels feather anisotropy;
   blocked on cause tags in registered bursts (P has 6 Motion-marked frames).
@@ -2162,3 +2162,34 @@ N **human** (134 local frames, AF box); scenes **agent**-inferred (18).
   (45/59 >= 0.8 vs shipped u_burst 56/59). Shifting the limit +0.25 octave: 55/84, 16/43, 1/7.
 - N AUC sharp vs rest (134): all readings 0.65-0.80, CIs overlap (stage B alone 0.791, glued 0.799, ew_s 0.725).
 - Open: aperture term untestable (all f/5.6); content vs u_geo-scale cause of the shared floor; pair rows in the joint fit.
+
+## 5bg. Motion in the rating: shipped rule review, Smear Check design (eagle 2026-10-24; `notes/eagle/2026-10-24-motion-detector-design.md`, protos `2026-10-24-edge-rose.py`, `2026-10-24-directional-edge-width.py`, scripts `<magpie-data>/eagle-motion/`)
+
+Labels: motion **human** (owner Pair Rating Motion marks lowiso 23 + val2 1, key-5 tags still local 18 of 97, near-miss
+`motion` grade 5, diag R52_0009: 48 rows / 45 frames, 39 at ISO < 1600, 8 at >= 6400); negatives **human** near-miss graded
+non-motion (field 135) and **human-derived** tripod stacks H + C (823, sharp/soft by owner pair win share). Sharp = one-frame
+S (track.measure, motion cap patched off). Not held out (design-time rows).
+- Owner motion rows reading Sharp with no cap: 40 of 48. Shipped rule (JPEG box_mb >= 0.2 & min es < 0.135 | blur_px >= 30)
+  leaves 27 at Sharp and caps 10 of 360 non-motion Sharp frames.
+- The shipped cap never runs on user boxes, subject zones or pair crops: track.measure's row has no box_mb (checked).
+- Blur Meter arm: +1 motion row, +115 false flags (5 of 7 field-sharp at ISO < 1600). Remove from the cap.
+- es = |grad| / local range is contrast-normalised; 0.135 is an absolute worst-axis width in px (not contrast); it carries the
+  specificity (mb >= 0.2 alone: field-sharp 10/96 flagged, with it 0/96). Fixed 40-grey floor: on the RAW grey at ISO >= 6400
+  the selected "edges" are noise (sharp max-bin es 0.40-0.46 vs 0.22 at 1600-5000).
+- JPEG input: static box_mb median 0.126 / 0.055 / 0.027 (ISO < 6400 / 6400-25600 / >= 25600); grows with box_std (0.030 /
+  0.055 / 0.111 by tertile); ISO 25600 burst R52_9743 flagged on JPEG (one steep bin), not on the RAW grey. Same rule on the
+  RAW Scoring Tone grey (full decode): motion 20/48 vs 19/48, static flags 16 vs 29 of 823.
+- KILLED: per-orientation RAW Edge Width (G1 x G2 energies per 45-degree bin, ellipse, joint jackknife): AUC motion vs
+  field-sharp 0.51 [0.35, 0.66]. Energy-weighted widths read content (texture-state windows); per-bin jackknife se under-reads
+  at the table ends. Synthetic: L >= 8 px found at ISO 1600, not at 12800.
+- Principle (derived, confirmed): the PSF bounds the STEEPEST edge of each orientation; content only widens. Steepest-edge
+  statistics carry motion; mean/energy widths carry content. Remaining one-frame ambiguity: an orientation with no sharp
+  scene edge. Co-located comparison (48 px blocks holding both orientations of a pair, p90 es per block and bin) cuts
+  static flags 44 -> 14 of 823 vs the per-bin global form at similar recall (15 vs 16 of 48).
+- Pick, Smear Check *(proposed)*: arm S (shipped rule on the RAW grey, noise-scaled floor) OR arm R (co-located Edge Rose,
+  DELTA = log2(100/74) = 0.434 octave from the Sharp band, bootstrap z >= 3): 19 of 40 motion rows left at Sharp, 11 of 360
+  non-motion Sharp frames capped (shipped 27 / 10). Case 9 (R52_0004) not capped; R52_0009 capped by arm S (arm R A 0.39 z 4.1).
+- Limit: 0 of 8 motion rows at ISO >= 6400 seen by any single-frame anisotropy reading; low-ISO misses are anisotropic but
+  below DELTA (R52_3393 A 0.26 z 6.7) or isotropic. Those rows read S 92-100: a level-reading problem (5bf), not detection.
+- Open: es_lim calibration (steepness at the system limit, to replace 0.135); tone-slope noise floor from the noise line;
+  owner relation labels (labels-todo.txt) as the held-out test; camera shake in the 400 mm tripod stacks (counted as false).
