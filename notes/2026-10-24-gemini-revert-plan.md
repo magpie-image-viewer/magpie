@@ -76,3 +76,6 @@ D > 6 px stack frames at sharp or likely. Report the order-stability table and t
   let's pivot to an MTF-like measurement system." Magpie reading: pair picks out of the fit; the score becomes a measured MTF
   against the system MTF (pitch, OLPF, diffraction, noise); validated on u_geo stacks, N grades and diag verdicts (checks only).
   eagle designs it: `notes/eagle/2026-10-24-mtf-score-design.md` (running). Joint Level parked behind it.
+- Motion (2026-10-24): eagle designed Smear Check *(proposed)* (`notes/eagle/2026-10-24-motion-detector-design.md`). Owner:
+  "Let's wait for MTF research." Not built; revisit with the MTF Score design (directional MTF). Meanwhile the coverage fix
+  (motion cap on user box, subject zone, pair crops; branch sparrow-motion-coverage) goes ahead.
