@@ -35,7 +35,7 @@ Runtime state read: main at 973e50a (merged25, sparrow-rulefix merged). Nothing 
 | unmarked | 54 | the other frames of the bursts with a motion mark | no claim |
 | diag | 49 | `testsets/diag-2026-10/CASES.txt`: 0009 motion, 0010 sharp, 0004 no false motion | **human** |
 
-- Copies of the picks in `<magpie-data>/eagle-motion/labels/`. No ratings_user.csv, no viewer state was read.
+- Picks read in place from the pair viewers' state dirs (read only). No ratings_user.csv, no viewer state was read.
 - Caveat: "static" stacks at 400 mm can carry camera shake; their flags are counted as false here (conservative).
 - Owner relation labels (`labels-todo.txt`, "more motion than X") do not exist yet.
 - "Sharp" below is the one-frame S of `track.measure` on the row's box with `motion_smear` patched to False in the
