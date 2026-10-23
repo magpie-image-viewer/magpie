@@ -63,6 +63,29 @@ JPEG_THREADS = min(16, cpus.usable())  # threads of crxfast_encode_jpeg (it take
 _R = {'ready': False}  # the crxfast_render binding, set up once
 _J = {'ready': False}  # the crxfast_encode_jpeg binding, set up once
 
+# Dual-illuminant camera-to-sRGB calibration matrices (Illuminant A 2856K and D65 6504K):
+# Maps white-balanced camera RGB to linear sRGB. Under warm tungsten/indoor lighting (low Kelvin),
+# M_A subtracts less green and maintains red luminance, preventing the olive/green cast of a static D65 matrix.
+_RGB_CAM_A = np.array(
+    [[1.7494, -0.7521, 0.0030], [-0.1954, 1.2270, -0.0317], [-0.0067, 0.0358, 0.9708]], dtype=np.float32
+)
+_RGB_CAM_D65 = np.array(
+    [[1.5943, -0.6238, 0.0295], [-0.1738, 1.6337, -0.4599], [-0.0171, -0.4444, 1.4615]], dtype=np.float32
+)
+
+
+def render_rgb_cam(wb, fallback):
+    """Interpolate camera RGB -> linear sRGB matrix between Illuminant A (2856K) and D65 (6504K) based on the
+    white balance ratio r = wb[0] / wb[2] (R_gain / B_gain). Falls back to fallback when wb is missing or invalid."""
+    if wb is None or len(wb) < 3 or wb[2] <= 0:
+        return np.asarray(fallback, np.float32)
+    r = float(wb[0] / wb[2])
+    # r ~ 0.54 at 3200K tungsten, ~ 0.90 at 4200K, >= 1.10 at 5200K+ daylight
+    t = float(np.clip(0.55 * (1.10 - r) / (1.10 - 0.54), 0.0, 0.55))
+    if t <= 0.0:
+        return np.asarray(fallback, np.float32)
+    return (t * _RGB_CAM_A + (1.0 - t) * _RGB_CAM_D65).astype(np.float32)
+
 
 class _RenderParams(C.Structure):
     """crxfast_render_params of crxfast.h: the field order and types must match"""
@@ -94,11 +117,13 @@ def lut(k=None):
     return np.clip(np.rint(255 * v), 0, 255).astype(np.uint8)
 
 
-def lut_exposure():
+def lut_exposure(ev=0.0):
     """the Exposure Tone LUT: LUT_N uint8 entries, entry i = grey of the linear level y = i / (LUT_N - 1) by
-    grey = TOP_EXP v / (v + 1), v = (y / C_EXP) ** N_EXP, rounded and clipped to 0..255. It reads no statistic of the
-    frame: a level is as bright as the camera exposed it. It is applied to each colour channel."""
-    y = np.arange(LUT_N, dtype=np.float64) / (LUT_N - 1)
+    grey = TOP_EXP v / (v + 1), v = (y * 2^ev / C_EXP) ** N_EXP, rounded and clipped to 0..255. It reads no statistic of the
+    frame: a level is as bright as the camera exposed it. It is applied to each colour channel. ev: physical exposure
+    compensation in stops (e.g. +1.0 doubles linear levels)."""
+    gain = 2.0 ** float(ev or 0.0)
+    y = (np.arange(LUT_N, dtype=np.float64) / (LUT_N - 1)) * gain
     v = np.power(y / C_EXP, N_EXP)
     return np.clip(np.rint(TOP_EXP * v / (v + 1.0)), 0, 255).astype(np.uint8)
 
@@ -143,7 +168,7 @@ def _linear_strips(path, pruned):
     f, win = rawcrop._window(path, cl - pad, ct - pad, cl + cw + pad, ct + ch + pad, plane_mask=mask)
     b = np.asarray(m['black'], np.float32)  # info() order R, G1, G2, B (G1: the green of the red rows)
     wb = np.asarray(m['wb'], np.float32)
-    M = np.asarray(m['rgb_cam'], np.float32)
+    M = render_rgb_cam(wb, m['rgb_cam'])
     ph = m['ph']
     for y0 in range(0, ch, STRIP):
         y1 = min(y0 + STRIP, ch)
@@ -181,7 +206,8 @@ def _render_crx(f, lib, tone, pruned):
     p.white = m['white']
     for i, v in enumerate(m['wb']):
         p.wb[i] = v
-    for i, v in enumerate(np.asarray(m['rgb_cam'], np.float32).ravel()):
+    M = render_rgb_cam(m['wb'], m['rgb_cam'])
+    for i, v in enumerate(M.ravel()):
         p.rgb_cam[i] = v
     p.lut = tone.ctypes.data
     out = np.empty((ch, cw, 3), np.uint8)
@@ -193,12 +219,13 @@ def _render_crx(f, lib, tone, pruned):
     return out
 
 
-def render(path, pruned, view_pass=False, tone='exp'):
+def render(path, pruned, view_pass=False, tone='exp', ev=0.0):
     """RGB8 array (JPEG height x width x 3) of the RAW view of path, with view_pass through the view pass, in the tone
-    'exp' (Exposure Tone, the default) or 'std' (the older Matched Tone); raises rawcrop.Unavailable"""
+    'exp' (Exposure Tone, the default) or 'std' (the older Matched Tone); ev: exposure compensation in stops;
+    raises rawcrop.Unavailable"""
     if not path.lower().endswith('.cr3'):
         raise rawcrop.Unavailable('not a CR3 file')
-    tone = lut_exposure() if tone == 'exp' else lut()
+    tone = lut_exposure(ev=ev) if tone == 'exp' else lut()
     with RENDER_LOCK:
         f = rawcrop._frame(path)
         lib = rawcrop._crxfast()
@@ -244,11 +271,11 @@ def _encode_crx(lib, rgb):
         lib.crxfast_free(buf)
 
 
-def full_jpeg(path, pruned, view_pass=False, tone='exp'):
+def full_jpeg(path, pruned, view_pass=False, tone='exp', ev=0.0):
     """JPEG bytes (quality JPEG_QUALITY) of the RAW view of path: the full decode, or with pruned the pruned one, with
-    view_pass after the view pass.
+    view_pass after the view pass; ev: exposure compensation in stops.
     Raises rawcrop.Unavailable when the file is not a CR3 or cannot be rendered (str() says why)."""
-    rgb = render(os.fspath(path), bool(pruned), bool(view_pass), tone)
+    rgb = render(os.fspath(path), bool(pruned), bool(view_pass), tone, ev=ev)
     lib = rawcrop._crxfast()
     if lib is not None and _jpeg_binding(lib):
         jpg = _encode_crx(lib, rgb)

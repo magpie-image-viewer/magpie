@@ -674,6 +674,15 @@
       color: var(--link);
     }
 
+    #vchips .vc.ev {
+      color: #f0b429;
+      cursor: pointer;
+    }
+
+    #vchips .vc.ev:hover {
+      text-decoration: underline;
+    }
+
     #vchips .vc.cpd {
       color: var(--teal);
     }
@@ -6882,7 +6891,7 @@
     // why a frame has no depth of field or magnification: the thin lens needs the focus distance >= 4 x the focal length
     const unkOptics = fr => { const s = fin(fr.fd_img) ? fr.fd_img : fr.fd_mm; return fin(s) && fin(fr.fl) && s < 4 * fr.fl ? 'unknown (closer than thin-lens limit)' : 'unknown'; };
     const IMAGE_V = '__IMAGE_V__';   // the server puts its image version here; it keeps the browser's cached images in step
-    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}${kind === 'full' && S.fullSrc !== 'jpeg' ? '&r=' + S.fullSrc + (S.lossless ? '&fmt=rgba' : '') : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
+    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}${kind === 'full' && S.fullSrc !== 'jpeg' ? '&r=' + S.fullSrc + (V.ev ? '&ev=' + V.ev : '') + (S.lossless ? '&fmt=rgba' : '') : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
     const scoresOn = () => S.showScores;
     function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
     // ---------- EXIF readout (key E) ----------
@@ -8491,6 +8500,10 @@
       const tx = x => (x - view.cx) * view.z + cw / 2, ty = y => (y - view.cy) * view.z + ch / 2;
       if (bmp) {
         ctx.save();
+        if (V.ev && (!V.full || S.fullSrc === 'jpeg')) {
+          const b = Math.pow(2, V.ev * 0.45);
+          ctx.filter = `brightness(${b.toFixed(3)})`;
+        }
         ctx.translate(tx(0), ty(0));
         ctx.scale(view.z, view.z);
         if (r === 90) { ctx.translate(H, 0); ctx.rotate(Math.PI / 2); }
@@ -9300,6 +9313,8 @@
         ['A', 'AF box: off / dashed rectangle / solid', '', 'Cycles off, dashed rectangle, or solid Canon-style corner brackets. The follow target is not affected.'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, in the Exposure Tone (a fixed curve anchored to the exposure of the shot, display only); no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
+        ['[ / ] or - / +', 'Display exposure: step ±0.5 EV (-2 to +3 EV)', 'image', 'Raises or lowers display exposure in 0.5 EV steps; \\ or 0 resets (click Exp chip in top bar also resets). In Split Compare [ and ] navigate partners; - / + and \\ continue to adjust exposure.'],
+        ['\\ or 0', 'Display exposure: reset (0 EV)', 'image', 'Resets display exposure back to neutral.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for score, the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
@@ -9654,7 +9669,8 @@
     // requested view ({view, manual}) until commit(); fullJob: the full-size fetch and decode in flight; waitRow: the file whose analysis row present() awaits
     const V = {
       view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null,
-      zpct: (z => fin(z) && z >= 0.05 && z <= 8 ? z : null)(store.get('zpct', null))
+      zpct: (z => fin(z) && z >= 0.05 && z <= 8 ? z : null)(store.get('zpct', null)),
+      ev: 0.0
     };   // zpct: the zoom the user last chose (device px per sensor px), kept in localStorage
     let stageIdleTm = null, wakeStageCursor = () => { };
     function openViewer() {
@@ -9988,10 +10004,41 @@
     // server (GET /api/full?r=raw|rawv) falls back to the camera JPEG and says why in X-Raw-Fallback. The badge names what the
     // canvas shows. Thumbnails and the preview stay the camera's.
     const FULLSRC_NAME = { jpeg: 'camera JPEG', raw: 'RAW full · Exposure Tone', rawv: 'RAW full + view pass · Exposure Tone' };
+    function expStep(delta) {
+      const cur = V.ev || 0.0;
+      const next = Math.round(Math.max(-2.0, Math.min(3.0, cur + delta)) * 10) / 10;
+      if (next === cur) return;
+      V.ev = next;
+      toast(`Display exposure: ${V.ev > 0 ? '+' : ''}${V.ev.toFixed(1)} EV ([ / ] or - / + step, \\ resets)`);
+      if (V.full && S.fullSrc !== 'jpeg') {
+        if (V.fullJob) { V.fullJob.ctl.abort(); V.fullJob = null; }
+        V.full = false;
+        present();
+      } else {
+        render();
+      }
+      hudRefresh();
+      rawBadge();
+    }
+    function expReset() {
+      if (!V.ev) return;
+      V.ev = 0.0;
+      toast('Display exposure reset (0.0 EV)');
+      if (V.full && S.fullSrc !== 'jpeg') {
+        if (V.fullJob) { V.fullJob.ctl.abort(); V.fullJob = null; }
+        V.full = false;
+        present();
+      } else {
+        render();
+      }
+      hudRefresh();
+      rawBadge();
+    }
     function rawBadge() {
       const el = $('#rawbadge'); if (!el) return;
-      const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}${S.lossless ? '&fmt=rgba' : ''}`) : null;
-      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? (fb.startsWith('uncompressed') ? `RAW as JPEG (${fb})` : `JPEG (no RAW: ${fb})`) : (V.fsrc === 'raw' ? 'RAW' : 'RAW + pass') + ' · Exposure Tone' + (S.lossless ? ' lossless' : '');
+      const fb = V.full && V.fsrc && V.fsrc !== 'jpeg' && V.bmpKey ? RAWFB.get(`/api/full?p=${encodeURIComponent(S.dir + '/' + V.bmpKey)}&v=${IMAGE_V}${S.fv[V.bmpKey] ? '&s=' + S.fv[V.bmpKey] : ''}&r=${V.fsrc}${V.ev ? '&ev=' + V.ev : ''}${S.lossless ? '&fmt=rgba' : ''}`) : null;
+      const evStr = V.ev ? ` (${V.ev > 0 ? '+' : ''}${V.ev.toFixed(1)} EV)` : '';
+      const t = !V.full || !V.fsrc || V.fsrc === 'jpeg' || S.mode !== 'view' ? '' : fb ? (fb.startsWith('uncompressed') ? `RAW as JPEG (${fb})` : `JPEG (no RAW: ${fb})`) : (V.fsrc === 'raw' ? 'RAW' : 'RAW + pass') + ' · Exposure Tone' + evStr + (S.lossless ? ' lossless' : '');
       el.textContent = t; el.classList.toggle('on', !!t);
     }
     function fullSrcCycle() {
@@ -10180,11 +10227,13 @@
       const prvw = V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full;
       const cps = copiedTo(fr.file);
       const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the loading light's tip, not here
+      const evChip = V.ev ? chip('ev', `Exp ${V.ev > 0 ? '+' : ''}${V.ev.toFixed(1)} EV`, 'Display exposure: [ / ] or - / + step, \\ or click resets') : '';
       box.innerHTML = [
         chip('z', `${zoomName(V.view) === '100%' ? '100%' : zoomName(V.view) ? zoomName(V.view) + ' ' + pc + '%' : pc + '%'}${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. Z cycles fit, target fit and 100 %; the wheel and X zoom.'),
+        evChip,
         ...tkChips(fr), note(fmHud(fr)),
         cps ? chip('cpd', `copied → ${esc(cps)}`, 'This frame was copied to: ' + cps + ' (C copies)') : ''
-      ].join('');
+      ].filter(Boolean).join('');
       // top bar: the file and its place in the burst
       const si = shotInfo(fr);
       $('#vtitle').innerHTML = `<b>${esc(fr.file)}</b>${idx >= 0 ? `<span>${idx + 1} / ${S.view.length}</span>` : ''}` +
@@ -10314,6 +10363,9 @@
         const b = e.target.closest('button'); if (!b) return;
         b.blur();
         if (b.id === 'cmp-link') cmpLinkSet(); else if (b.dataset.cmpr) cmpReset(b.dataset.cmpr);
+      });
+      $('#vchips').addEventListener('click', e => {
+        if (e.target.closest('.vc.ev')) expReset();
       });
       cv.addEventListener('mousedown', e => {
         if (e.button !== 0) return;
@@ -15046,6 +15098,7 @@
         p: () => markFrame('p'), X: () => markFrame('r'), H: heroSet, D: dockCycle,
         c: () => cullKeyC(e), C: () => cullKeyC(e), P: cullPicks,
         Home: () => select(0, true), End: () => select(S.view.length - 1, true),
+        '\\': () => expReset(),
       };
       let fn;
       if (S.mode === 'browse') {
@@ -15062,7 +15115,12 @@
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: () => lrKey(1) || next(), ArrowLeft: prev, Backspace: prev, ArrowUp: () => lrKey(-1) || prev(),
           Escape: () => lrEsc() || (CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : TK.busy ? tkAbort() : closeViewer()), Enter: closeViewer,
-          q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
+          q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle,
+          '[': () => CMP.on ? cmpPartner(-1) : expStep(-0.5),
+          ']': () => CMP.on ? cmpPartner(1) : expStep(+0.5),
+          '-': () => expStep(-0.5), '_': () => expStep(-0.5),
+          '=': () => expStep(+0.5), '+': () => expStep(+0.5),
+          '0': () => expReset(),
           i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
           x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : zoomAt(2, cv.width / 2, cv.height / 2, false, true),

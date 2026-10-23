@@ -18,6 +18,7 @@ A rating is one optional grade (keys 1 to 3) plus any set of situation tags (key
 | Key | Action |
 |---|---|
 | `?` | Show or hide the help table. |
+| `\` | Reset display exposure to neutral (0.0 EV). |
 | Esc | Close the open layer, one per press: the help table, the settings page, the Options menu, the Filter panel or the EXIF editor. With none open, Esc does what the mode's table below says (so Esc with the Options menu open does not also leave the viewer). |
 | `o` | Open or close the settings page (see [USER-GUIDE.md](USER-GUIDE.md#settings)). |
 | `f` | Full screen on or off (the browser's full screen; remembered). The top bar floats over the image; every bar fades after about 2 s and returns on a mouse move or a key; the top bar stays while something is loading. The sharpness card stays hidden in blind mode. If the browser wants a click to re-enter after a reload, a hint appears. Also the *Full* button in the top bar. |
@@ -87,7 +88,9 @@ A rating is one optional grade (keys 1 to 3) plus any set of situation tags (key
 | ← / Backspace / ↑ | Previous frame. |
 | Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. While Split Compare is on, Esc leaves it first. With a button, link or summary focused, Enter activates that control instead. |
 | `q` | Split Compare on or off: the frame stays on the left of a draggable divider and a partner frame (the next frame of the list, at first) fills the right with the same zoom and pan. Same as the *Compare* button. Each half has a corner label (`A · file · #position`, `B · file · #position`; `#` is the frame's position in its burst, or the frame number counted from the press on a pre-capture burst) and the filmstrip marks the two frames with A and B. The EXIF readout (`e`, Shift+E) and the compact card of the AF panel (`i`) show for both frames, A at the upper left and B at the upper right, below the labels; one `e` press cycles both. A half too narrow for them shows none. Turning it on closes the library view (a toast says so). |
-| `[` / `]` | Split Compare: the previous / next frame as the partner. The B label and the filmstrip badge follow. |
+| `[` / `]` | In Split Compare: the previous / next frame as the partner (the B label and the filmstrip badge follow). With Split Compare off: step display exposure down / up by 0.5 EV (-2.0 to +3.0 EV). |
+| `-` / `+` (or `=`) | Step display exposure down / up by 0.5 EV (-2.0 to +3.0 EV). Works in both normal and Split Compare view. |
+| `\` or `0` | Reset display exposure to neutral (0.0 EV). Clicking the Exp chip in the HUD top bar also resets. |
 | Alt+click or middle click on a thumbnail | Split Compare: that frame becomes B (a plain click still moves A). The B thumbnail has an amber outline and a B badge, A a white A badge; the tick strip under the image (filmstrip hidden with `w`) works the same. Picking A's own frame is refused with a toast. With Compare off in the image view, it opens Compare with that frame as B; in browse mode nothing happens. B is not saved: a page reload starts without it. |
 | Shift+Q | Split Compare: link or unlink the two halves (same as the *Linked* button in the Compare bar). Linked: one pan and zoom for both. Unlinked: a click or the wheel over a half makes it the active one (outlined), and pan and zoom move only that half. Linking again keeps the offset between the halves. |
 | Shift+Z | Split Compare: reset both halves to the next target, centred at the current zoom: *Subject* (the tracked subject box, else the AF zone), *Centre*, *AF zone*. Each press goes on to the next target (same as the *Reset* buttons in the Compare bar). Unlinked, `z` and `x` act on the active half. |
