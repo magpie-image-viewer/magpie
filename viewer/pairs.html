@@ -117,7 +117,7 @@
       left: 0;
       width: var(--vw, 100vw);
       display: flex;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px 10px;
       padding: 6px 12px;
@@ -135,8 +135,8 @@
       color: var(--act);
       flex: 1 1 14ch;
       min-width: 14ch;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      /* the activity text and the progress ("gap pairs 3 of 6") wrap instead of being cut off */
     }
 
     #prog {
@@ -144,8 +144,12 @@
       font-variant-numeric: tabular-nums;
       flex: 0 1 auto;
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+    }
+
+    #act:empty,
+    #prog:empty {
+      display: none;
     }
 
     #bar>* {
@@ -183,9 +187,15 @@
         width: 56px;
       }
 
-      #act {
-        flex-basis: 10ch;
-        min-width: 10ch;
+      /* narrow windows: the activity text and the progress take a second row of their own */
+      #bar>#act {
+        order: 20;
+        flex: 1 1 60%;
+      }
+
+      #bar>#prog {
+        order: 21;
+        flex: 0 1 auto;
       }
     }
 
@@ -223,6 +233,14 @@
       align-items: safe center;
       gap: 12px;
       padding: 18px 12px 30px;
+    }
+
+    /* a short window: the two-row top bar leaves less room, so the stage gives back its padding (the page must not scroll) */
+    @media (max-height: 760px) {
+      #stage {
+        gap: 8px;
+        padding: 8px 12px 8px;
+      }
     }
 
     #imgwrap {
