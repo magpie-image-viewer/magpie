@@ -39,6 +39,7 @@ COLS = (
     ('logit_crop', 'Fusion logit on the crop (merged12, in its burst, as the viewer)'),
     ('p_crop', 'shipped p = P(D < 3 px) on the crop (in its burst; merged12n p)'),
     ('s_crop', 'Sharpness score S, 0 to 100, on the crop (merged13, in its burst; the shown number)'),
+    ('s_crop@t', 'Sharpness score S on the crop, an exact tie counted 0.5 (S saturates at 100)'),
     ('p_lvl_crop', 'p_lvl = chance of the Sharp level on the crop (diagnostic since merged13)'),
     ('logit_crop_nr', 'Fusion logit on the crop, no frame withheld (before Empty Target)'),
     ('logit_base', 'Fusion logit on the crop alone (a burst of one: no burst centring)'),
@@ -184,15 +185,18 @@ def score_all(sets, roots, cache_path):
                 continue
             reg = [g['reg'][n] for n in names]
             res = pairscore.score_burst(paths, crop, reg, [True] * len(names))
-            iso, dt = None, None
+            iso, dt, dtf = None, None, None
             try:
                 iso = pairscore.frame_row(paths[0])[0].get('iso')
                 from field import fastframe
 
-                dt = str(fastframe._meta(paths[0], names[0], False)[0].get('SubSecDateTimeOriginal') or '')[:10] or None
+                dtf = str(fastframe._meta(paths[0], names[0], False)[0].get('SubSecDateTimeOriginal') or '') or None
+                dt = dtf[:10] if dtf else None
             except Exception:
                 pass
-            cache[ck] = dict(v=pairscore.version(), iso=iso, dt=dt, names=names, frames=res['frames'], ms=res['ms'])
+            cache[ck] = dict(
+                v=pairscore.version(), iso=iso, dt=dt, dtf=dtf, names=names, frames=res['frames'], ms=res['ms']
+            )
             print(f'scored {ck}: {len(names)} frames, {res["ms"]} ms, iso {iso}', flush=True)
             with open(cache_path + '.new', 'w', encoding='utf-8') as f:
                 json.dump(cache, f)
@@ -234,29 +238,42 @@ def pair_table(sets, cache):
             if not e:
                 continue
             idx = {n: i for i, n in enumerate(e['names'])}
+            lg = [f.get('logit_crop') for f in e['frames']]  # rank 0 = highest logit in the burst (None last)
+            order = sorted(range(len(lg)), key=lambda i: -(lg[i] if lg[i] is not None else -1e9))
+            rank = {i: q for q, i in enumerate(order)}
             for a, b, pick, kind in g['rows'].values():
                 if pick == 'T':
                     continue
                 fa, fb = e['frames'][idx[a]], e['frames'][idx[b]]
                 recs.append(
                     dict(
+                        pid=f'{sname}|{key}|{crop}|{"|".join(sorted((a, b)))}',
+                        rk=(rank[idx[a]], rank[idx[b]]),
+                        dtf=e.get('dtf'),
                         set=sname,
                         kind=kind,
                         burst=f'{sname}|{key}|{crop}',
                         iso=e['iso'],
                         pick=1 if pick == 'L' else -1,
-                        s={c: (fa.get(c), fb.get(c)) for c, _ in COLS},
+                        s={c: (fa.get(c), fb.get(c)) for c, _ in COLS if '@' not in c},
                     )
                 )
     return recs
 
 
 def agree_vec(recs, col):
-    """per record 1.0 agree, 0.0 disagree, nan no verdict -> array"""
+    """per record 1.0 agree, 0.0 disagree, nan no verdict -> array. A column named 'x@t' reads column x and counts an exact tie as 0.5
+    (the Sharpness score S saturates at 100, so a tie is common); a missing reading is still no verdict"""
+    tie = col.endswith('@t')
+    col = col.split('@')[0]
     v = np.full(len(recs), np.nan)
     for i, r in enumerate(recs):
         sa, sb = r['s'][col]
-        if sa is None or sb is None or sa == sb:
+        if sa is None or sb is None:
+            continue
+        if sa == sb:
+            if tie:
+                v[i] = 0.5
             continue
         v[i] = 1.0 if (sa > sb) == (r['pick'] > 0) else 0.0
     return v
@@ -293,8 +310,9 @@ def stats(recs, draws, rng):
     bu = {b: i for i, b in enumerate(sorted({r['burst'] for r in recs}))}
     bi = np.array([bu[r['burst']] for r in recs])
     ref = agree_vec(recs, 'logit_crop')
+    st = [r['s']['s_crop'] for r in recs if None not in r['s']['s_crop']]
     lines = [
-        f'{len(recs)} decided pairs, {len(bu)} bursts',
+        f'{len(recs)} decided pairs, {len(bu)} bursts; S ties: {sum(a == b for a, b in st)} of {len(st)} pairs with S on both frames',
         '',
         '| score | agreement % [95 % CI] | paired diff to Fusion crop, pts |',
         '|---|---|---|',
@@ -429,6 +447,148 @@ def gap_curve(recs, draws, rng):
     return lines
 
 
+SCENE_GAP_MIN = 0.4  # minutes of capture-time gap between two bursts of a set that start a new scene (no scene id exists; 0.4 min gives H 6 and C 11 scenes, the counts of the handoff note)
+
+
+def assign_scenes(recs, gap_min=SCENE_GAP_MIN):
+    """adds rec['scene'] in place: per set, the bursts sorted by the capture time of their pairs' frames (SubSecDateTimeOriginal, dtf of the
+    cache) are chained into a scene while the gap to the previous burst is under gap_min minutes; a burst with no time is its own scene.
+    Returns {set: number of scenes}. This is an inference (no scene labels exist), stated as such wherever it is used"""
+    import datetime
+
+    def t(x):
+        try:
+            return datetime.datetime.strptime(
+                x[:19], '%Y-%m-%dT%H:%M:%S' if 'T' in x else '%Y:%m:%d %H:%M:%S'
+            ).timestamp()
+        except (ValueError, TypeError):
+            return None
+
+    out = {}
+    for sname in sorted({r['set'] for r in recs}):
+        bt = {}
+        for r in recs:
+            if r['set'] == sname:
+                bt.setdefault(r['burst'], t(r['dtf']) if r.get('dtf') else None)
+        timed = sorted((v, b) for b, v in bt.items() if v is not None)
+        sid, n, prev = {}, 0, None
+        for v, b in timed:
+            if prev is None or v - prev > 60 * gap_min:
+                n += 1
+            sid[b] = f'{sname}{n}'
+            prev = v
+        for b, v in bt.items():
+            if v is None:
+                n += 1
+                sid[b] = f'{sname}{n}'
+        out[sname] = len(set(sid.values()))
+        for r in recs:
+            if r['set'] == sname:
+                r['scene'] = sid[r['burst']]
+    return out
+
+
+def unit_idx(recs, key):
+    """per-record integer index of the bootstrap unit r[key] ('burst' or 'scene')"""
+    u = {b: i for i, b in enumerate(sorted({r[key] for r in recs}))}
+    return np.array([u[r[key]] for r in recs])
+
+
+def top5_mask(recs):
+    """per record: both frames of the pair are in the top 5 of their burst by the Fusion logit on the crop (this commit's own ranking)"""
+    return np.array([max(r['rk']) < 5 for r in recs])
+
+
+def compare(recs, recs0, l1, l0, draws, rng):
+    """markdown lines comparing two commits scored on the same picks: recs (commit l1, the step) and recs0 (commit l0, the baseline).
+    Pairs are matched by pid; the rankings are the in-burst P(D < 3 px) (logit_crop, p_blur3) and the shown score S (s_crop, ties 0.5).
+    1. the Ground Truth Fusion Order Stability layout (docs/RULES.md): all pairs, and Top-5 = pairs whose two frames are both in the top 5 of
+       their burst by the ranking logit_crop of the BASELINE (the definition that reproduces 1089/1478 and 225/258 on the merged11z cache);
+       a flip is a pair whose frame order reversed between the commits, +better toward the owner's pick, -worse away from it.
+    2. per set (C split into full and gap) and per ISO band: agreement of both commits, paired difference (l1 minus l0) with a burst-level
+       and a scene-level bootstrap 95 % CI, and the number of S ties"""
+    m0 = {r['pid']: r for r in recs0}
+    pr = [(r, m0[r['pid']]) for r in recs if r['pid'] in m0]
+    r1 = [a for a, b in pr]
+    r0 = [b for a, b in pr]
+    md = [f'{len(pr)} pairs matched of {len(recs)} ({l1}) and {len(recs0)} ({l0}) decided pairs', '']
+    t0, t1 = top5_mask(r0), top5_mask(r1)
+    for name, col in (('p_blur3 (logit_crop)', 'logit_crop'), ('S (s_crop, ties 0.5)', 's_crop@t')):
+        a1, a0 = agree_vec(r1, col), agree_vec(r0, col)
+        ok = ~np.isnan(a1) & ~np.isnan(a0)
+        c = col.split('@')[0]
+        d1 = np.array([(x['s'][c][0] - x['s'][c][1]) if None not in x['s'][c] else np.nan for x in r1])
+        d0 = np.array([(x['s'][c][0] - x['s'][c][1]) if None not in x['s'][c] else np.nan for x in r0])
+        flip = ok & (np.sign(d1) != np.sign(d0))
+        better, worse = flip & (a1 > a0), flip & (a1 < a0)
+        md += [
+            f'### Ground Truth Fusion Order Stability, ranking by {name}',
+            '',
+            '| Step | All Pairs Agreement | All Pairs Flips vs Baseline | Top-5 Pairs Agreement (baseline top 5) | Top-5 Flips vs Baseline | Top-5 Agreement (own top 5) |',
+            '| :--- | :--- | :--- | :--- | :--- | :--- |',
+        ]
+        n = int(ok.sum())
+        for lab, a, own in ((l0, a0, t0), (l1, a1, t1)):
+            sel = ok & t0
+            sel_own = ok & own
+            fl = (
+                '0 (0.00%)'
+                if a is a0
+                else f'{int(flip.sum())} ({100 * flip.sum() / n:.2f}%) (+{int(better.sum())}, -{int(worse.sum())})'
+            )
+            tf = flip & t0
+            tfl = (
+                '0 (0.00%)'
+                if a is a0
+                else f'{int(tf.sum())} ({100 * tf.sum() / sel.sum():.2f}%) (+{int((better & t0).sum())}, -{int((worse & t0).sum())})'
+            )
+            md.append(
+                f'| {lab} | {a[ok].sum():g}/{n} ({100 * a[ok].mean():.2f}%) | {fl} | {a[sel].sum():g}/{int(sel.sum())} ({100 * a[sel].mean():.2f}%) | {tfl} | '
+                f'{a[sel_own].sum():g}/{int(sel_own.sum())} ({100 * a[sel_own].mean():.2f}%) |'
+            )
+        md.append('')
+    sc = assign_scenes(r1)
+    assign_scenes(r0)
+    md += [f'Scenes inferred (capture-time chain, gap under {SCENE_GAP_MIN} min): {sc}', '']
+    groups = []
+    for sname in sorted({r['set'] for r in r1}):
+        groups.append((sname, [i for i, r in enumerate(r1) if r['set'] == sname]))
+        if sname == 'C':
+            for kd in ('full', 'gap'):
+                groups.append((f'C-{kd}', [i for i, r in enumerate(r1) if r['set'] == 'C' and r['kind'] == kd]))
+    groups.append(('all', list(range(len(r1)))))
+    md += [
+        '### Per set and ISO band (agreement %, paired difference in points; CI: bootstrap over bursts | over inferred scenes; 2000 draws)',
+        '',
+        '| set | ISO band | ranking | pairs | S ties | l0 agreement | l1 agreement | diff l1 - l0 [burst CI] | [scene CI] |',
+        '|---|---|---|---|---|---|---|---|---|',
+    ]
+    for gname, ix in groups:
+        for bn, lo, hi in (('all', 0, 10**9),) + BANDS:
+            jx = [i for i in ix if r1[i]['iso'] is not None and lo <= r1[i]['iso'] < hi]
+            if not jx:
+                continue
+            s1, s0 = [r1[i] for i in jx], [r0[i] for i in jx]
+            ties = sum(1 for x in s1 if None not in x['s']['s_crop'] and x['s']['s_crop'][0] == x['s']['s_crop'][1])
+            ties0 = sum(1 for x in s0 if None not in x['s']['s_crop'] and x['s']['s_crop'][0] == x['s']['s_crop'][1])
+            bi, si = unit_idx(s1, 'burst'), unit_idx(s1, 'scene')
+            for name, col in (('p_blur3', 'logit_crop'), ('S', 's_crop@t')):
+                a1, a0 = agree_vec(s1, col), agree_vec(s0, col)
+                ok = ~np.isnan(a1) & ~np.isnan(a0)
+                if not ok.sum():
+                    continue
+                one = np.ones(ok.sum())
+                x1 = boot(bi[ok], a1[ok], one, draws, rng)
+                x0 = boot(bi[ok], a0[ok], one, draws, rng)
+                db = boot(bi[ok], a1[ok] - a0[ok], one, draws, rng)
+                ds = boot(si[ok], a1[ok] - a0[ok], one, draws, rng)
+                tie = f'{ties0}->{ties}' if name == 'S' else ''
+                md.append(
+                    f'| {gname} | {bn} | {name} | {int(ok.sum())} | {tie} | {fmt(x0)} | {fmt(x1)} | {fmt_d(db)} | {fmt_d(ds)} |'
+                )
+    return md
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--set', action='append', required=True, help='NAME=picks.csv')
@@ -437,6 +597,17 @@ def main():
     ap.add_argument(
         '--empty-target', action='store_true', help='add the Empty Target check table and write empty_target.json'
     )
+    ap.add_argument(
+        '--base-scores',
+        help='scores.json of another commit scored on the same picks: adds the two-commit comparison section',
+    )
+    ap.add_argument(
+        '--labels', default='step,baseline', help='LABEL1,LABEL0 of this run and --base-scores for the comparison'
+    )
+    ap.add_argument(
+        '--no-tables', action='store_true', help='skip the per-score tables of the run (keep the comparison)'
+    )
+    ap.add_argument('--sample', type=int, default=1, help='keep every Nth burst of each set (a timing run)')
     ap.add_argument('--draws', type=int, default=2000)
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
@@ -448,6 +619,8 @@ def main():
     for s in a.set:
         name, path = s.split('=', 1)
         sets[name] = read_picks(path, name)
+        if a.sample > 1:
+            sets[name] = dict(list(sets[name].items())[:: a.sample])
         print(f'{name}: {len(sets[name])} bursts, {sum(len(g["rows"]) for g in sets[name].values())} frame pairs')
     cache = score_all(sets, roots, os.path.join(a.out, 'scores.json'))
     for sname in sets:  # the capture-date range of the scored bursts of each set: a wrong card shows up as an odd date
@@ -480,8 +653,13 @@ def main():
         md += ['## Empty Target check (runtime rule on the judged crops)', '', *em, '']
         with open(os.path.join(a.out, 'empty_target.json'), 'w', encoding='utf-8') as f:
             json.dump(fr, f)
+    if a.base_scores:
+        with open(a.base_scores, encoding='utf-8') as f:
+            cache0 = json.load(f)
+        l1, l0 = a.labels.split(',')
+        md += [f'## Comparison {l1} vs {l0}', '', *compare(recs, pair_table(sets, cache0), l1, l0, a.draws, rng), '']
     groups = [(n, [r for r in recs if r['set'] == n]) for n in sets] + [('all sets', recs)]
-    for n, rs in groups:
+    for n, rs in [] if a.no_tables else groups:
         md += [f'## {n}', '', *stats(rs, a.draws, rng), '']
         for bn, lo, hi in BANDS:
             sub = [r for r in rs if r['iso'] is not None and lo <= r['iso'] < hi]
