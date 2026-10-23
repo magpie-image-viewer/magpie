@@ -2132,3 +2132,33 @@ Classes, roles, flags **agent**; owner motion marks and verdicts on low-ISO list
 - Pair set from the clean pool (s8, 2026-10-20, PAIRSET_V ps1): `<magpie-data>/pair-sets/focusdb-<date>.json` plus a blind agent-label side file
   `-labels.csv`; 88 items (clean 82, clean-subject 6), 693 pairs (sharp-soft 448, soft-soft 176, sharp-sharp 69; 291 with dA gap < 1,
   mostly soft-soft); crop pinned on the best sharp frame at the read region; later runs extend the latest set (earlier items verbatim).
+
+## 5be. Gemini sharpness commits 5659309..e9bc7a7 (eagle 2026-10-24; `notes/eagle/2026-10-24-gemini-math-review.md`)
+
+Pair picks, N, debug-zip verdicts **human**; u_geo **human-derived**.
+- Edge sigma vs u scale: a uniform disc of diameter D has LSF sigma D/4 (numeric, D 1/3/6). merged18-24 compared raw ew_s with
+  equal-disc limits (2-octave lenient). merged25 (01c513e, not merged) uses u = log2(4 ew_s) + hypot limit, no se discount.
+- The order-stability table (1478 pairs, 73.68 %) came from the frozen merged11z score file without ew_*, tdf, tdm, sn_ref: blind
+  to merged17-24. 1415a70 / CADG gains: in-sample or set-label oracle on 45k focusdb verdict-expanded pairs. Wiener k attenuation,
+  the se discount and the raw-sigma anchor are credits that rise with noise.
+
+## 5bf. Level-reading study: which reading carries the absolute level (eagle 2026-10-24; `notes/eagle/2026-10-24-level-reading-study.md`, scripts `<magpie-data>/eagle-level-study/`)
+
+u_geo **human-derived** (59 H + C stacks, 823 frames, all f/5.6, readings recomputed from RAWs at 01c513e on the pair crops);
+N **human** (134 local frames, AF box); scenes **agent**-inferred (18).
+- In-focus (D < 2 px, 73 frames, 40 stacks) floor spread across stacks after a log2 sn_ref regression, in octaves of blur
+  (resid sd / near-focus slope): ew_s 1.28, x_E 1.36, cut 0.92, fa_p 1.10, fa_tile75 0.64, tdf 1.36, tdm 1.34, es_n50 1.20,
+  one-frame stage B 0.96, glued own stage A+B 0.87 (burst-relative u_hat 0.50). Floor residuals are shared across readings
+  (rho 0.4-0.97; ~0 with the stack's F): a per-stack common cause (content or the u_geo px scale), not averageable.
+- Hard cross-stack AUC D < 2 vs D 3-8 px: 0.73-0.87 for every reading (best fa_tile75 0.866, stage B alone 0.863, ew_s 0.815, cut
+  0.803); inside a stack 0.92-0.98 (ew_s 0.78). Easy AUC (D > 3): cut 0.931, glued 0.944; sn_ref alone 0.79 (ISO confound).
+- ew_s: log2 ew_s = 0.41 + 0.23 u_geo; D 1.4-2 px median 1.35 px (q10 0.40, q90 2.02), D > 12 px 3.01; quadrature k runs to its
+  bound (30 vs disc 4). 4 ew_s puts the median in-focus frame at 5.4 px. LOSO inverse resid sd 1.8-3.8 octaves. Pinned at the
+  0.40 px floor: 9 of 65 in-focus, 18 of 411 at D > 12 px, 24 of 96 N human-sharp: the floor is no sharpness proof.
+  **ew_s cannot carry the level** (in-stack order only); in a joint model it adds 0 (hard AUC 0.831 without vs 0.829 with).
+- Correction to my review section 5: raw_cut is best only on the easy split; near focus it is no better than others (agrees 5ap).
+- Shares by u_geo band, sharp / at least likely (%): merged24 rule D < 2 81/96, D 3-6 43/74, D > 6 20/39; merged25 26/37, 12/24,
+  5/10; pilot joint one-shot ridge on u_geo only (LOSO scene, lambda 3) 41/75, 7/30, 1/4; hard AUC 0.829, within-stack rho 0.90
+  (45/59 >= 0.8 vs shipped u_burst 56/59). Shifting the limit +0.25 octave: 55/84, 16/43, 1/7.
+- N AUC sharp vs rest (134): all readings 0.65-0.80, CIs overlap (stage B alone 0.791, glued 0.799, ew_s 0.725).
+- Open: aperture term untestable (all f/5.6); content vs u_geo-scale cause of the shared floor; pair rows in the joint fit.
