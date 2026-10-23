@@ -295,37 +295,6 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
             row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
         else:
             row['blur_skip'] = 1
-
-        # Unified Motion Detector fallback from directional edge anisotropy (fastsharp box_mb / box_es_dirs)
-        # when blurmeter is disabled or yielded no measurement
-        if not row.get('blur_px') or not row.get('blur_lvl'):
-            mb = row.get('box_mb')
-            mb_dir = row.get('box_mb_dir')
-            dirs_str = row.get('box_es_dirs')
-            if mb is not None and np.isfinite(mb):
-                min_d = 0.15
-                max_d = 0.15
-                if dirs_str and isinstance(dirs_str, str):
-                    try:
-                        d_vals = [float(x) for x in dirs_str.split() if x.strip()]
-                        if d_vals:
-                            min_d = min(d_vals)
-                            max_d = max(d_vals)
-                    except (ValueError, TypeError):
-                        pass
-                if mb >= 0.20 and min_d < 0.135:
-                    ratio = (max_d / min_d) if min_d > 0 else (1.0 / (1.0 - mb) if mb < 0.99 else 10.0)
-                    px_est = min(85.0, max(15.0, 15.0 + ((ratio - 1.25) / 0.35) * 45.0))
-                    lvl_est = 'heavy' if px_est >= 60.0 else 'visible' if px_est >= 30.0 else 'slight'
-                    row.setdefault('blur_px', round(px_est, 1))
-                    row.setdefault('blur_dir', round(float(mb_dir), 1) if mb_dir is not None else 0.0)
-                    row.setdefault('blur_lvl', lvl_est)
-                    row.setdefault('blur_tiles', 4)
-                else:
-                    row.setdefault('blur_px', 0.0)
-                    row.setdefault('blur_dir', round(float(mb_dir), 1) if mb_dir is not None else 0.0)
-                    row.setdefault('blur_lvl', 'none')
-                    row.setdefault('blur_tiles', 4)
     if tile_dir or prv is None:  # RGB preview needed (tile) or no PRVW: frame.py's path
         pg = tjdec.decode(prv, gray=False) if prv is not None else tjdec.decode(jpg, scale=4, gray=False)
         grey = Image.fromarray(pg).convert('L').convert('F')

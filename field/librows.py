@@ -410,7 +410,7 @@ def _blind(row):
 def status_of(fr, bm=True):
     """the footer of the page's Library numbers block on the server: dict(detector, motion, model), each dict(short, detail).
     detector: the Subject Detector's finding on the frame; motion: the Blur Meter's reading (the box's, blur_* columns; bm False:
-    the page switched the Motion measurements off); model: the headline method and its input. Text follows libSect in viewer/index.html"""
+    the page switched the Motion measurements off: the always-on smear detector's verdict from mg_cap); model: the headline method and its input. Text follows libSect in viewer/index.html"""
     cov = _num(fr.get('fa_s_cov'))
     if fr.get('subj_box'):
         det = dict(
@@ -428,7 +428,19 @@ def status_of(fr, bm=True):
         det = dict(short='not run', detail='detector not run')
     px = _num(fr.get('blur_px'))
     if not bm:
-        mo = dict(short='disabled', detail='Disabled (Motion measurements are off in Settings, Experimental)')
+        # the always-on smear detector (merged.motion_smear, in the Fusion Score's cap) still has a verdict: show it, labelled
+        if _num(fr.get('mg_p')) is None:
+            mo = dict(short='–', detail='Blur Meter off (Settings, Experimental); smear detector: frame not rated')
+        elif fr.get('mg_cap') == merged.MOTION_WHY:
+            mo = dict(
+                short='smear',
+                detail='smear detector: motion smear detected, level capped at most likely (Blur Meter off in Settings, Experimental)',
+            )
+        else:
+            mo = dict(
+                short='none',
+                detail='smear detector: no motion smear detected (Blur Meter off in Settings, Experimental)',
+            )
     elif px is None or not fr.get('blur_lvl'):
         mo = dict(short='–', detail='no Blur Meter reading')
     else:

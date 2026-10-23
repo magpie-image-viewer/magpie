@@ -7165,7 +7165,7 @@
     const taShownOf = f => { const o = f && taShown(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
     // the AutoSubject setting (GET / POST /api/autoseedset, config.json auto_seed, default off): on, the Subject mode seeds
     // every burst without a selection by itself (the AS queue below); off, nothing seeds but T
-    const bmOn = () => S.bmeter.on;   // the Motion measurements are on (Settings, Experimental); off hides every motion reading except the panel's Disabled note
+    const bmOn = () => S.bmeter.on;   // the Motion measurements are on (Settings, Experimental); off hides every Blur Meter reading except the panel's smear detector note
     const ASET = { on: false, busy: false };   // busy: a POST /api/autoseedset is in flight (set by the AutoSubject button)
     // tell the server which mode the page rates (information only: both readings are measured and kept current in every mode, so
     // nothing jumps on M). Sent at load and on every change.
@@ -9132,6 +9132,12 @@
     // the motion blur of the Rating section as a four-step indicator (none, slight, visible, heavy = 4, 3, 2, 1 segments lit),
     // the pixels, the direction arrow and the exposure cap note. onSub: the zone is the subject's (the Subject reading, fr.sj,
     // else the AF box. States without a value light no segment and say why.
+    // Motion row with the Blur Meter off: the always-on smear detector's verdict (the Fusion Score's cap), labelled as such
+    function smearCell(fr) {
+      const tip = 'Smear detector (always on, field/merged.py motion_smear): a detected smear caps the level at likely. The Blur Meter is off: Settings, Experimental, Motion measurements';
+      const txt = typeof fr.mg_p !== 'number' ? 'smear detector: frame not rated' : String(fr.mg_cap || '').startsWith('directional motion smear') ? 'smear detector: motion smear detected, level capped at likely' : 'smear detector: no motion smear detected';
+      return `<span class="note" title="${esc(tip)}">${txt}</span>`;
+    }
     function motionCell(fr, onSub) {
       let b = blurAct(fr), where = '';
       const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
@@ -9188,7 +9194,7 @@
         : free && asNoSubj(fr.burst) ? '<div class="note">Subject: no subject found in this burst (AutoSubject tried several frames). Press T to select one.</div>'
           : '<div class="note">No subject selected · T selects one</div>';
       const body = `<div class="rsub">Sharpness</div>${rkv(sharp)}${evBlock(fr)}` +
-        `<div class="rsub">Motion</div>${rkv([[src, bmOn() ? motionCell(fr, sub) : '<span class="note" title="Motion measurements are off: Settings, Experimental, Motion measurements">Disabled</span>']])}` +
+        `<div class="rsub">Motion</div>${rkv([[src, bmOn() ? motionCell(fr, sub) : smearCell(fr)]])}` +
         `<div class="rsub">Tracking</div>${trk.length ? rkv(trk) : noTrk}` +
         warnOf(fr, v, sub) +
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Library view</button>`;
@@ -14538,7 +14544,7 @@
       if (S.xshow) {
         const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
-        const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the AF panel and Library rows). It feeds no level and no score. Off: nothing is measured or shown and the AF panel says Disabled; on: the analysed frames are measured again in the background. Saved in the viewer config';
+        const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the AF panel and Library rows). The Blur Meter feeds no score. Off: the Blur Meter is not run and the AF panel shows only the always-on smear detector\u2019s verdict (it still caps the level at likely); on: the analysed frames are measured again in the background. Saved in the viewer config';
         b += row('Motion measurements · blur<span class="xp">experimental</span>', '', sw(`data-bmeter="${S.bmeter.on ? 0 : 1}"`, S.bmeter.on, bt), bt);
         const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);

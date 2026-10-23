@@ -7093,7 +7093,7 @@ class H(BaseHTTPRequestHandler):
         read the AF box and are off; the display-map numbers are those of the subject's own Library View result, on the maps' areas, the subject's box; with the Subject target and no selected subject they are off, with that reason), 'subject_score' (the zone has no
         Fusion inputs: the score rows are off, p and level are the Subject Score's) or 'box' (no subject mask: the tracked box's own
         p). Without a selected subject basis is 'af'. blind=1 withholds p, level, logit, value, value_txt, contrib, z and weight; names, ids, areas and rule states stay.
-        bm=0: the page's Motion measurements are off (the status footer says Disabled). The Fusion Score of the frame's own AF box
+        bm=0: the page's Motion measurements are off (the status footer shows the always-on smear detector instead). The Fusion Score of the frame's own AF box
         reads the same rows as /api/libview's merged block; nothing is analysed here, so the reply is cheap"""
         p = STORE.allowed(q.get('p'))
         if not p:
