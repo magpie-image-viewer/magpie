@@ -2881,10 +2881,16 @@ class Store:
         with TRACKED_LOCK:
             tracked = tracked_load()
         # the overlays are placed on the rows being scored: the folder's stored table (st['fmap']) is empty at the first pass
-        # after a start, and a selection placed on it would be dropped, leaving the folder without Subject readings
+        # after a start, and a selection placed on it would be dropped, leaving the folder without Subject readings. A stored
+        # row with the same burst and time is kept (af_join reads the AF box's level and p from it); else burst and time only
         fm = {}
         for p, b, t in zip(fr['path'], fr['burst'], fr['time'] if 'time' in fr else [''] * len(fr)):
-            fm.setdefault(os.path.dirname(str(p)), {})[os.path.basename(str(p))] = dict(burst=int(b), time=t)
+            d, n = os.path.dirname(str(p)), os.path.basename(str(p))
+            old = ((STORE.folders.get(d) or {}).get('fmap') or {}).get(n)
+            if old and old.get('burst') == int(b) and frame_id(old) == frame_id(dict(time=t)):
+                fm.setdefault(d, {})[n] = old
+            else:
+                fm.setdefault(d, {})[n] = dict(burst=int(b), time=t)
         return subject_target.rows(fr, lambda d: tracked_folder(tracked, d, fm.get(d, {})))
 
     def _rgd_pass_once(self, d, st, kind=af_target.KIND):
