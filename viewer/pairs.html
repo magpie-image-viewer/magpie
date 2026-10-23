@@ -1585,7 +1585,10 @@
       if (!R) return;
       const n = R.fr.length, gap = 6, g = $('revg');
       const W = document.documentElement.clientWidth - 24, TX = (R.pv || R.vd ? RTXT_PV : RTXT) + 6;  // +6: the room of the rank-difference bar under every card
-      const H = window.innerHeight - g.getBoundingClientRect().top - $('revx').offsetHeight - $('revf').offsetHeight - ($('revtray').hidden ? 0 : $('revtray').offsetHeight + 6) - 18;
+      // the room under the grid is measured, not summed: everything below it (the rows' gaps, the explanation, the buttons,
+      // the tray) plus the bottom padding of the stage; the grid's own height does not enter
+      const gr = g.getBoundingClientRect(), below = $('rev').getBoundingClientRect().bottom - gr.bottom + (parseFloat(getComputedStyle($('stage')).paddingBottom) || 0);
+      const H = window.innerHeight - gr.top - below - 2;
       let best = null;
       const narrow = document.documentElement.clientWidth <= 700;  // see the media query: the rows are not capped
       for (let rows = 1; rows <= (narrow ? n : 3); rows++) {
@@ -1602,6 +1605,8 @@
       if (R.big !== -1) showBig();
     }
     window.addEventListener('resize', sizeRev);
+    // the lines under the grid change height after it was sized (the legend, the explanation, the tray, the buttons): size it again
+    if (window.ResizeObserver) { const ro = new ResizeObserver(sizeRev); for (const id of ['rdleg', 'revx', 'revf', 'revtray']) ro.observe($(id)); }
     // the selection, the marks, the explanation line and the OK button follow the state
     function revSync() {
       const R = rv();
