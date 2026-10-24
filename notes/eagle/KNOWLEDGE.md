@@ -2475,3 +2475,11 @@ Labels: N / card1 / card2 owner grades **human**; stacks u_geo **human-derived**
   u_fb 1.06). Best reading per class: E Band Ratio (AUC 0.85), T u_fb / Stage A (0.83), L none (0.70). L stacks (9, no skin): A1-A3 invert,
   A5 0.83. Missing data: a through-focus stack of a low-contrast skin-like target.
 - View-swap grading set picked (50: 30 N -> plain crop, 20 card eyes -> Band Octave view); judging pre-registered (cross-class spread <= 0.25 oct).
+- 5bt results (2026-10-25, owner view-swap + 446 Band Octave burst grades, human): view effect N Band Octave -> plain -0.27 level (9 milder /
+  30), card eyes plain -> Band Octave +0.06 (18). Owner-sharp median u by class on the plain standard: u_fb spread 0.50 oct (T 1.17 vs E 1.68),
+  Band Ratio D 0.23 oct (meets criterion 1), router class pick 1.16; router with held-out class offsets spread 0.79 + class-change jumps
+  median 0.40 oct: router KILLED. Band Ratio alone: N pairs 83.0 % (mg_rank 80.2), AUC N 0.830 / card1 0.844 / card2 0.760; pair table pending.
+- Full bursts (44 with pairs; dynamic = < 80 % verified registration links: 37 dynamic, 30 static-ish): within-burst pairs mg_rank 69.8 %
+  (static 66.1 / dynamic 71.4), u_fb 65.4 (77.8 / 60.2), Band Ratio 61.5 (76.9 / 54.9), A5 70.2; CIs overlap. Gated relativity (burst path
+  inside verified chains, 84 % of frames) = mg_rank (69.8); pairs inside chains 70.5 vs across 69.4: mg_rank errors are not where content
+  mismatches. One-shot level readings degrade on dynamic content; the Stage-A order does not (portrait bursts; BIF untested).

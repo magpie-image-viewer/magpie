@@ -168,3 +168,109 @@ Kill if 1 or 4 fails.
 | 48 | card -> Band Octave / burst view | `<raws>/testsets/card2-bursts-2026-10-24/101EOSR5/R52_0168.CR3` | 26244778 | 2026:10:24 18:10:34.03 | slight | L |
 | 49 | card -> Band Octave / burst view | `<raws>/testsets/card2-bursts-2026-10-24/101EOSR5/R52_0398.CR3` | 20123306 | 2026:10:24 18:18:21.89 | slight | T |
 | 50 | card -> Band Octave / burst view | `<raws>/testsets/card-eyebox-bursts-2026-10-21/R52_0272.CR3` | 32385706 | 2026:10:21 18:37:05.05 | slight | E |
+
+## 5. View-swap results, router judgement, full-burst grades, gated burst relativity (2026-10-25)
+
+Labels, all human:
+- the 30 N frames regraded on plain crops (`nplain-grading`);
+- all 446 frames of the two real-burst testsets graded in the Band Octave / burst view (`bandoct-grading`);
+- the earlier grades.
+
+Owner: motion tags are incomplete on the 1/120 shoot, so untagged card-2 softs may be motion. They are shown with and without.
+Scripts: `<magpie-data>/eagle-router2/` e_swap, f_reg, g_eval, h_ci, i_router (outputs *.out).
+
+### 5.1 View effect (pre-registered: new grade minus old grade, same frames)
+
+| swap | n | mean | more lenient | same | stricter | transitions (old -> new) |
+|---|---|---|---|---|---|---|
+| N birds, Band Octave -> plain crop | 30 | **-0.27 level** | 9 | 20 | 1 | slight -> sharp 5, soft -> slight 4, sharp -> slight 1 |
+| card eyes, plain crop -> Band Octave | 18 | +0.06 | 1 | 15 | 2 | - |
+
+- On N the view effect is the same in every class: E -0.25, T -0.27, L -0.33.
+- The view effect is real for the birds (the burst view made the owner stricter by about a quarter level) and absent for the eyes.
+
+### 5.2 Content effect and the router criteria (pre-registered; labels on the plain-crop standard)
+
+**Criterion 1: owner-sharp median u per class** (N plain 30, card 1 21, card 2 28, non-motion):
+
+| arm | E | T | L | spread |
+|---|---|---|---|---|
+| u_fb | 1.68 (n 10) | 1.17 (n 13) | 1.56 (n 32) | 0.50 oct |
+| **Band Ratio D** | 2.33 | 2.34 | 2.11 | **0.23 oct** |
+| router class pick (raw) | 2.33 | 1.17 | 1.56 | 1.16 oct |
+
+- Router with per-class offsets held out by set:
+  - offsets from the cards (E +0.50, T +0.05, L -0.08), applied to N: spread 0.79;
+  - offsets from N (E +0.84, T -0.41, L -0.16), applied to the cards: spread 0.79.
+  - The offsets do not transfer between sets.
+- **Router: killed by criterion 1** (0.79 > 0.25). Criterion 5 fails too: a class change moves u by a median 0.40 octave, q90 1.04
+  (same class: 0.16 / 0.75).
+
+**Criteria 2 and 3** (N original grades, within bursts):
+
+| arm | N pairs | N AUC | card 1 AUC | card 2 AUC |
+|---|---|---|---|---|
+| mg_rank | 80.2 % | 0.784 | - | - |
+| u_fb | 84.8 % | 0.811 | 0.722 | 0.635 |
+| **Band Ratio D** | 83.0 % | 0.830 | **0.844** | **0.760** |
+| router (held out) | 82.4 % | 0.768 | 0.744 | 0.708 |
+
+- **Band Ratio alone, with no router, meets criteria 1-3:** spread 0.23 octave, N pairs 83.0 % against mg_rank's 80.2 %, card AUCs
+  0.84 / 0.76.
+- Criterion 4 (validate.py pair table) still needs sparrow.
+- Criterion 6: Band Ratio passes 1262 > 1261 and 0609 > 0608; it ties 1969 / 1966 under its 0.60 floor, so the floor must move.
+- **Content effect:** once labels are on one standard, the content offset is small for Band Ratio (0.23 octave) and 0.5 octave for
+  u_fb (texture reads sharper). The large N-vs-eyes gap of u_fb is content plus the 0.27-level view effect, not the view alone.
+
+### 5.3 Full-burst grades: within-burst pair agreement
+
+67 bursts (44 with graded pairs), 446 frames.
+- Burst type is set by registration links: consecutive frames that pass the Burst Smear guards (NCC >= 0.60, unique peak or camera
+  prior, dt <= 0.5 s). A burst is **dynamic** when fewer than 80 % of its links pass (rule fixed before scoring).
+- Links: ok 260, ambiguous 78, no neighbour in time 30, aperture 6, other 5.
+- Result: 37 dynamic bursts (281 frames) and 30 static-ish (165 frames).
+
+| arm | all (570 pairs) | static-ish (171) | dynamic (399) | card 1 / card 2 | card-2 untagged softs dropped | pooled AUC |
+|---|---|---|---|---|---|---|
+| mg_rank (burst) | 69.8 % [61.9, 77.2] | 66.1 % | 71.4 % | 74.3 / 67.5 | 71.6 % | 0.616 |
+| u_fb | 65.4 % | 77.8 % [60.0, 87.6] | 60.2 % [48.9, 71.2] | 52.4 / 72.0 | 66.9 % | 0.693 |
+| A5 own Stage A | 70.2 % | 69.0 % | 70.7 % | 70.7 / 69.9 | 71.6 % | 0.508 |
+| Band Ratio D | 61.5 % | 76.9 % [59.2, 89.3] | 54.9 % [42.9, 66.7] | 55.8 / 64.4 | 66.1 % | 0.662 |
+| router form | 65.6 % | 74.9 % | 61.7 % | 52.9 / 72.0 | 65.5 % | 0.700 |
+| gated (below) | 69.8 % | 67.3 % | 70.9 % | 71.7 / 68.9 | 71.4 % | - |
+
+Burst-bootstrap CIs (44 bursts) overlap everywhere: no arm differs from mg_rank significantly in any cell (`h_ci.out`).
+
+Pattern:
+- The one-shot level readings (u_fb, Band Ratio) are better on static-ish bursts (77-78 % vs 66 %) and worse on dynamic ones
+  (55-60 % vs 71 %).
+- The burst-relative Stage-A order (mg_rank, or A5, which orders the same way) is flat at 66-71 % in both.
+
+### 5.4 Gated burst relativity (the owner's question)
+
+**Design.** Frames chained by verified links form a group. Inside a group the comparison is burst-relative (burst_explain over the
+group only); across groups, and for single frames, it is one-shot (A5, the same Stage-A order without a burst).
+
+**On these bursts:**
+- 373 of 446 frames (84 %) sit in a verified chain of two or more: all 165 static-ish frames and 208 of the 281 dynamic ones.
+- Gating changes nothing measurable: 69.8 % overall, -0.5 points [-3.9, +3.1] on dynamic, +1.2 [-1.4, +4.1] on static-ish.
+- mg_rank's errors are not where the content fails to match: pairs inside one verified chain 70.5 %, pairs across chains 69.4 %.
+
+**Answer to the owner (inference, these 44 bursts).**
+- On portrait bursts, burst relativity did not break on dynamic content. The Stage-A order is about 70 % right on dynamic and
+  static-ish bursts alike.
+- What breaks on dynamic content are the one-shot LEVEL readings: their content dependence is no longer constant inside the burst.
+- Registration-gated relativity is cheap and safe (84 % of frames would keep the burst path), but it does not buy accuracy here,
+  because the frames it would exclude are not the ones mg_rank gets wrong.
+- The remaining errors (about 30 %) sit in both burst types and need a better reading, not a different burst rule.
+- Caveats:
+  - Card-2 bursts carry incomplete motion tags: the owner's untagged softs may be smear, which no sharpness reading here measures.
+  - The dynamic-bird case (BIF) is not in this set, and that is where the owner's concern is strongest. A gated test there needs
+    graded bird-in-flight bursts.
+
+**Next (proposal).**
+1. Band Ratio D as the one-shot NUMBER (criteria 1-3 met; floor lowered so 1969 / 1966 do not tie), with sparrow's pair table
+   (criterion 4).
+2. Keep the in-burst order from the burst-relative Stage A while it shows no dynamic-content failure, with registration gating as
+   a guard (no measurable cost).
+3. Collect graded bird-in-flight bursts to test the gate where it should matter.
