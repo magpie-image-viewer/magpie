@@ -33,7 +33,8 @@ reading (the frames burst_explain scores with the main model); a frame alone or 
 Score and levels (merged13, 2026-10-19; spec notes/eagle/2026-10-19-target-roi-score-spec.md section 3). The shown number is the
 absolute score S, 0 to 100; 100 is the best this body and lens can do at the frame's aperture and noise.
   u_full    u_hat of burst_explain: the burst-centred estimate (the ranking and p_blur3 stay on it)
-  u_abs     u_one(b) + (u_hat - u_hat(b)): b is the burst's best frame, u_one(b) the u_hat of b ALONE
+  u_abs     (merged27: the frame's OWN blur u_one: the edge reading, or on the fallback path its own u_hat; the lines below are the
+            merged13 to merged26 form, kept for the ranking) u_one(b) + (u_hat - u_hat(b)): b is the burst's best frame, u_one(b) the u_hat of b ALONE
             (a burst of one: C = 0, its own z for the medians). Exactly invariant to the other frames of the burst;
             the spread below the best frame is the in-burst one. A burst of one frame: u_abs = u_hat
   limit     u_lim = log2 hypot(D_PIX, airy) + BETA Ln, airy = 0.958 um x N / pitch (EXIF f-number, focal-plane tags; 0 when unknown)
@@ -216,7 +217,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged26'  # merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
+MODEL_V = 'merged27'  # merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C; the rank logit / p_blur3 keep the burst u_hat) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -661,6 +662,40 @@ def _factors(uw, L):
     return fac
 
 
+def _stage_b(mf, uw):
+    """the Stage-B estimate of the frames mf (the frames of one burst: burst-median z and les, burst-centred C) and every intermediate
+    burst_explain shows. Returns (P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit);
+    uhat is the blur u_hat in log2 sensor px and logit the logit of p_blur3. Called with ONE frame it gives that frame's own u_hat (C = 0,
+    its own values as the burst median): the one-shot blur burst_explain uses for a frame without an in-focus edge (merged27)"""
+    P, L, Z, les = phi_matrix(mf)
+    D, med = centre(P)
+    fac = _factors(uw, L)
+    ew, ec, en, eh = _extras(uw)
+    wA = np.tile(STAGE_A, (len(mf), 1))
+    wz, wles = np.array(STAGE_B[3:6]), STAGE_B[6]
+    bN = STAGE_B[1] * (1.0 + en)
+    if fac is not None:
+        if eh:
+            wA[:, PHI.index('Lx_z_fa_tile75')] *= 1.0 + eh
+        wA = wA * np.column_stack([fac[k] for k in INPUT_OF])
+    contrib = D * wA  # (n, 12): the frame's share of C per term
+    C = contrib.sum(axis=1) if fac is not None else D @ STAGE_A
+    names = ('fa_p', 'fa_tile75', 'x_E')
+    zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mf), 3))
+    lf = fac['les'] if fac is not None else np.ones(len(mf))
+    Zb = np.tile(med[:3], (len(mf), 1))  # the burst median of each z (the MAIN fill makes every frame's z finite)
+    les0 = np.full(len(mf), med[PHI.index('les')])  # the burst median of les (0 when no frame has an es reading)
+    uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Zb * zf) @ wz + wles * lf * les0
+    logit = K_SLOPE * (math.log2(P_PX) - uhat) + ec
+    return P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit
+
+
+def own_uhat(f, uw=None):
+    """the blur u_hat (log2 sensor px) of ONE frame read alone: its own z and les, C = 0 (the u_hat of explain(f)); the one-shot blur a
+    frame without an in-focus edge takes in burst_explain (merged27)"""
+    return float(_stage_b([f], uw)[16][0])
+
+
 def burst_explain(feats, uw=None):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), tdf and tdm
@@ -673,8 +708,7 @@ def burst_explain(feats, uw=None):
     les / tdf / tdm), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
     logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
     clipped, w, w0, term) or None), uhat (log2 sensor px, None for J5), px (2^uhat), c (the burst-centred term C), du (u_hat over
-    the burst's best), level ('sharp'..'verysoft', from the fixed bands of S), capped (the cap reason or ''), airy, advisory (Green Detail and Burst Octaves: name, label, value, z; not in the score). u_abs needs the whole burst (the best
-    frame); frames of J5 take no part in it. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
+    the burst's best), level ('sharp'..'verysoft', from the fixed bands of S), capped (the cap reason or ''), airy, advisory (Green Detail and Burst Octaves: name, label, value, z; not in the score). u_abs is the frame's own blur (merged27: an in-focus edge reading, else its own u_hat computed alone, so the level never reads other frames; uhat, c, du, p_blur3 and logit stay burst values and rank only, never enter S or the level). Frames of J5 take no part in the burst. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
     (fa_p, fa_tile75, x_E, les) enter through the median over the burst's frames (v2): a direct term's term is its weight times its
     `centre` (the burst median of its z), not times the frame's own z, so the frame's z is shown for reference and ranks nothing"""
     n = len(feats)
@@ -686,26 +720,7 @@ def burst_explain(feats, uw=None):
     if not mi:
         return out
     mf = [feats[i] for i in mi]
-    P, L, Z, les = phi_matrix(mf)
-    D, med = centre(P)
-    fac = _factors(uw, L)
-    ew, ec, en, eh = _extras(uw)
-    wA = np.tile(STAGE_A, (len(mi), 1))
-    wz, wles = np.array(STAGE_B[3:6]), STAGE_B[6]
-    bN = STAGE_B[1] * (1.0 + en)
-    if fac is not None:
-        if eh:
-            wA[:, PHI.index('Lx_z_fa_tile75')] *= 1.0 + eh
-        wA = wA * np.column_stack([fac[k] for k in INPUT_OF])
-    contrib = D * wA  # (n, 12): the frame's share of C per term
-    C = contrib.sum(axis=1) if fac is not None else D @ STAGE_A
-    names = ('fa_p', 'fa_tile75', 'x_E')
-    zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mi), 3))
-    lf = fac['les'] if fac is not None else np.ones(len(mi))
-    Zb = np.tile(med[:3], (len(mi), 1))  # the burst median of each z (the MAIN fill makes every frame's z finite)
-    les0 = np.full(len(mi), med[PHI.index('les')])  # the burst median of les (0 when no frame has an es reading)
-    uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Zb * zf) @ wz + wles * lf * les0
-    logit = K_SLOPE * (math.log2(P_PX) - uhat) + ec
+    P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit = _stage_b(mf, uw)
     p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))  # P(D < P_PX): p_blur3, the ranking and the logit's p
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
     capped = np.array([bool(cap_why(f)) for f in mf])
@@ -730,7 +745,6 @@ def burst_explain(feats, uw=None):
         elif x_e_k is not None and math.isfinite(x_e_k):
             s_edge_k = 2.0 ** (-x_e_k)
 
-        u_sb_k = float(uhat[k])
         t75_k = _num(f_k.get('fa_tile75'))
         tiles_k = _num(f_k.get('fa_tiles'))
 
@@ -756,7 +770,7 @@ def burst_explain(feats, uw=None):
             s_eff_k = s_edge_k * (2.0**-se_k)
             u_one_k = math.log2(max(D_PIX, airy[k], s_eff_k)) + l_lens[k]
         else:
-            u_one_k = u_sb_k
+            u_one_k = own_uhat(f_k, uw)  # merged27: the frame's own u_hat (own z and les, C = 0), no burst medians
 
         u_one_arr[k] = u_one_k
         u_abs[k] = u_one_k

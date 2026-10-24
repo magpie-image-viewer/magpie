@@ -104,7 +104,9 @@ def collect(out):
         u_sb = float(ex['uhat'])
         u_one = float(ex['u_one'])
         # the copy of the chain reproduces the runtime
-        want = u_sb if not ok else (math.log2(max(merged.D_PIX, airy, s_eff)) + ll)
+        want = (
+            merged.own_uhat(f) if not ok else (math.log2(max(merged.D_PIX, airy, s_eff)) + ll)
+        )  # merged27: the fallback blur is the frame own u_hat
         L = merged.noise_term(f)
         sc, lv, e = FB.levels_of([u_one], [f], [L], [airy], [ll])
         if (
