@@ -30,8 +30,8 @@ log = logging.getLogger(__name__)
 
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATE_V = (
-    'g20' + _rawcrop.shrink_tag()
-)  # g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g21' + _rawcrop.shrink_tag()
+)  # g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -311,7 +311,7 @@ def box_region(box, cw, ch):
 _shrink_noted = set()  # why lines already logged (once per process)
 
 
-def shrink_plan(est, obv, read=None, full=None):
+def shrink_plan(est, obv, read=None):
     """the shrink argument of rawcrop.box_grey for a frame, or None for the pruned decode. None when the RAW Box shrink is
     off (rawcrop.BOX_SHRINK is 0, MAGPIE_RAW_BOX_SHRINK=0, a study switch) or when the frame has no usable noise slope
     (est['a'] not finite or not above 0: the Wiener gain cannot be formed; such a frame keeps the pruned decode). Raises
@@ -335,12 +335,6 @@ def shrink_plan(est, obv, read=None, full=None):
     ov = [_f(v) for v in obv]
     if not all(math.isfinite(v) and v >= 0 for v in ov):
         return None
-    # Dynamic Wiener attenuation: when running at default k=1.0, attenuate k at high noise (sn_ref > 1.70)
-    # so fine single-pixel details (eyelashes, hair) are not wiped out by over-aggressive noise scaling
-    if rawcrop.BOX_SHRINK == rawcrop.SHRINK_K and full is not None and full > 0 and len(ov) > 1:
-        sn = sn_ref_of(a, ov[1], full)
-        if math.isfinite(sn) and sn > 1.70:
-            k = max(0.35, min(1.0, 1.70 / sn))
     return dict(a=a, obv=ov, k=k, read=read)
 
 
@@ -486,10 +480,7 @@ def features(path, row, window=None, mask=None):
     inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
     sx0, sy0, sx1, sy1 = rd['window']
     # RAW Box: the pruned decode of its own, or (RAW Box shrink on) the shared full decode with the finest level shrunk
-    full_w = float(inf['white']) - float(inf['black'][1]) if inf and 'white' in inf else None
-    rb = box_features(
-        path, _box(row, window), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read'], full=full_w)
-    )
+    rb = box_features(path, _box(row, window), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read']))
     t2 = time.perf_counter()
 
     mean = plane_means(win, inf['ph'], (sx0, sy0), inf['black'])
