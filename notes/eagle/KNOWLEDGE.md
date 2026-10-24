@@ -2223,3 +2223,26 @@ only); motion rows **human** / static **human-derived** (motion study rows, 1119
   40 motion-at-Sharp rows and caps 23-70 of 360 non-motion Sharp (Smear Check 19 / 11); OR with Smear Check saves <= 3 rows for
   23-91 more false caps; 16 px global falsely detects Case 9. Killed; Smear Check carries the runtime. Cause: sparse edges
   (undecidable 28-34 of 40), content anisotropy, per-edge bootstrap sd blind to content scatter.
+
+## 5bi. Box Shrink (Wiener) strength at high ISO: Gemini's k law measured (eagle 2026-10-24; `notes/eagle/2026-10-24-wiener-review.md`, proto `2026-10-24-wiener-line.py`, scripts `<magpie-data>/eagle-wiener/`)
+
+u_geo **human-derived** (59 H + C stacks, 823 frames, level-study boxes); N **human** (134, AF box); pairs **human** (1478);
+diag verdicts **human**. Recomputed from RAWs at 950c1ad. H = lossless RAW; C, N, diag R52_0491 / 0517-0524 = C-RAW.
+- Filter: crxfast_shrink_hf = per-coefficient empirical Wiener g = clip(1 - k v gain2 / E3x3, 0, 1) on the L0 5/3 bands of
+  each Bayer plane, v from the Frame Noise slope + Dark Strip. Feeds only rb_* (fa_p, fa_tile75, es_n50, rb_tiles); not
+  ew_s / x_E, tdf / tdm, raw_cut, box_mb. numpy copy reproduces crxfast k 1 exactly (R52_0491).
+- **Library View "RAW" picture = pruned decode** (libview._grey -> box_grey without shrink): no L0 at all; it erases lashes /
+  hair at any ISO. libheat draws k 1 regardless of the score's k (shrink_plan called without full).
+- e61adc4 law k = max(0.35, 1.70 / sn_ref) above 1.70, stacks >= 6400 (28 stacks, 632 fr), paired vs k 1: es_n50 AUC D<2 vs
+  D>3 0.725 -> 0.599 (-0.123 [-0.202, -0.051]), within-stack rho 0.57 -> 0.22; fa_tile75 coverage 298 -> 136 (AUC 0.883 ->
+  0.851); fa_p n.s. Readings rise more on defocused than in-focus frames (es_n50 +0.070 vs +0.046): a noise credit.
+  In-focus >= 6400 frames with no edge tile: k1 5, gem 9 of 20. N fa_tile75 pooled 0.863 -> 0.728. R52_0518 box p
+  0.997 -> 0.116. Pairs (shipped weights): k1 vs gem p_blur3 +0.2 [-0.2, +0.7] (9 flips +6/-3, top-5 4 flips +3/-1), S +1.0
+  (scene CI +0.0, +2.1).
+- k 2 vs k 1 at >= 6400: es_n50 +0.043 [+0.020, +0.065], fa_tile75 common frames -0.032 [-0.074, -0.003], N fa_tile75 0.765;
+  pairs p_blur3 +0.1, S -0.5. Mixed: not a default. k 0 (no shrink): es_n50 -0.183, fa_tile75 coverage 77 of 632.
+- KILLED: Oriented Wiener (max of 4 oriented 5-tap energies, k 1.61 for equal white-noise leak): within +-0.005 of k 1 on
+  every reading; synthetic line retention equal to box3 at equal leak.
+- Synthetic (1-px line, c/sigma 2): L0 energy kept 0.19-0.32 at k 1, 0.51-0.62 at k 0.5; white-noise leak 0.072 vs 0.309.
+- Verdict: keep k 1 at every ISO (revert the law). At >= 6400 the green-pair Detail SNR (tdf 0.859, tdm 0.836 AUC, no shrink)
+  beats every box arm except fa_tile75 on its 298-frame subset.
