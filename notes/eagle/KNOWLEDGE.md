@@ -2499,3 +2499,16 @@ Owner reports and grades **human** (1681-1684 sharp, 2052-2054 sharp); all readi
   luma 0.013, gain 13.5): 23-24 % of the box at 255, JPEG 0.003 %, RAW 13373 / 16383 DN. Unclipped arms: es_n50 -0.024..-0.035
   (clip edges read steep), noise sigma 7.4 -> 2.3-3.0. 4/41 frames at ISO 1600-5000 > 10 % clipped (102EOSR5).
 - Proposals untested: carrier notch in box_grey; Scoring Tone gain cap (p99.9 < white). Exposure Tone lost -4.2 at 3201-6399 (5ar).
+
+## 5bu. Bird-in-flight bursts and the underexposed debug frame R52_2706 (eagle 2026-10-25; `notes/eagle/2026-10-25-content-router-v2.md` section 6, `notes/eagle/2026-10-25-underexposure-2706.md`, scripts `<magpie-data>/eagle-bif/`, `<magpie-data>/eagle-underexp/`)
+
+Owner BIF grades **human** (normal view; 116 frames, 3 bursts); 2706 owner-sharp.
+- All 3 BIF bursts dynamic by registration (verified links 3/21, 18/44, 21/46). Within-burst pairs (146): mg_rank 67.8 %, u_fb 87.7, A5 82.2,
+  Band Ratio 73.3, gated 82.2; pooled AUC mg 0.467, u_fb 0.833, A5 0.837. Per burst mixed (one burst's 38 pairs hang on 1 frame).
+  wrongpart frames: mg_rank median rank pct 0.39 (as sharp as owner-sharp 0.42, 3 in top 3); one-shot arms 0.64-0.76.
+- 2706: target median 32 DN above black (0.2 % FS, 6.5 stops under mid-grey); JPEG box median grey 6, 21 levels. merged14n JPEG-box switch
+  (ISO 200) reads the JPEG: no edge tile, es_n50 0.031 vs RAW 0.113: exposure-dependent BUG (fix target rawgate.jpeg_box: JPEG box only
+  if p99-p1 >= 32 grey and median 32-223). RAW Box Scoring Tone gain x70, bit-exact under x8 gain (invariant). Main u_hat 6.60 (S 2.2) ->
+  4.43 on RAW Box; remaining driver: burst-centred Detail SNR tdf/tdm (-6.2 logit; target level spans 43-2609 DN in the burst), an SNR
+  magnitude used as blur = direct noise penalty; Band Ratio of the same frame 1.17 vs owner-sharp 1.28 (sharp). Proposed: Band Ratio
+  (z_f >= 3) in place of tdf/tdm in Stage A, noise only via a target-level limit (Resolvable Blur D_n); needs refit + pair table.

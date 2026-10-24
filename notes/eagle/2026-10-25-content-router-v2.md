@@ -274,3 +274,54 @@ group only); across groups, and for single frames, it is one-shot (A5, the same 
 2. Keep the in-burst order from the burst-relative Stage A while it shows no dynamic-content failure, with registration gating as
    a guard (no measurable cost).
 3. Collect graded bird-in-flight bursts to test the gate where it should matter.
+
+## 6. Bird-in-flight bursts (owner grades, human, NORMAL view = plain-crop standard, 2026-10-25)
+
+Data and method:
+- `testsets/bif-bursts-2026-10-24`: 116 frames, 3 bursts after the capture-gap rule. 2388 / 2389 have no AF box.
+- Readings measured at main with the runtime code (`<magpie-data>/eagle-bif/a_collect.py`). Analysis as in section 5
+  (`b_eval.py`, `c_perburst.py`).
+- wrongpart / nosubject frames are left out of the pairs and examined separately.
+
+**All three bursts are dynamic by the registration rule.** Verified links: 3 / 21, 18 / 44, 21 / 46. Link states: ambiguous 43,
+ok 31, no matching content 13, aperture 11, other 13. Only 53 of 114 frames sit in a verified chain.
+
+**Within-burst pairs** (146 pairs; clean graded frames):
+
+| arm | all | burst 2390-2411 (23 pairs) | 2622-2666 (85) | 2696-2742 (38) | pooled AUC |
+|---|---|---|---|---|---|
+| mg_rank (burst) | 67.8 % | 56.5 | 61.2 | 89.5 | 0.467 |
+| u_fb (one-shot) | **87.7 %** | 78.3 | 98.8 | 68.4 | **0.833** |
+| A5 own Stage A (one-shot) | 82.2 % | 60.9 | 84.7 | 89.5 | 0.837 |
+| Band Ratio D | 73.3 % | 78.3 | 100.0 | 10.5 | 0.750 |
+| gated (burst inside chains, else A5) | 82.2 % | - | - | - | - |
+
+- Burst 2696-2742 has 38 owner-sharp frames and one not-sharp frame, so its 38 pairs hang on one frame.
+- With 3 bursts no CI is meaningful.
+- The direction agrees with the owner's concern: on bird-in-flight bursts the burst-relative order (mg_rank) is the worst arm, and
+  one-shot readings do better in two of three bursts.
+
+**Mechanism** (from the debug frame R52_2706 of the same burst, note `2026-10-25-underexposure-2706.md`):
+- The AF box falls alternately on the dark bird and on bright sky; the target level spans 43-2609 DN within one burst.
+- The burst-centred Detail SNR terms read a darker target as blurrier.
+- On static portrait bursts (section 5) the exposure of the target is nearly constant, so the same centring did not hurt.
+
+**wrongpart / nosubject frames** (AF box off the bird; median rank percentile inside the burst, 0 = judged sharpest; top-3 count):
+
+| frames | mg_rank | u_fb | A5 | Band Ratio |
+|---|---|---|---|---|
+| owner-sharp (60) | 0.42 | 0.28 | 0.33 | 0.36 |
+| **wrongpart (24)** | **0.39, 3 in top 3** | 0.76, 0 | 0.64, 0 | 0.72, 0 |
+| nosubject (21; 11 already Empty Target) | 0.76 | 0.86 | 0.80 | 0.48, 3 in top 3 |
+
+- mg_rank rates frames whose AF box is on the background as sharp as owner-sharp frames: burst-relative background texture wins.
+- The one-shot arms push them down.
+
+**Answer to the owner's question (inference, 3 bursts).** Yes: on dynamic content the shipped burst relativity cannot be relied on,
+and the reason is specific. It centres exposure-dependent terms (Detail SNR) within a burst whose target exposure and content
+change frame to frame.
+- Registration gating does not rescue it: only 46 % of bird frames chain.
+- The fix that helps both cases is to remove the exposure / contrast dependence from the terms: Band Ratio instead of absolute
+  Detail SNR, and noise only in the limit (`notes/eagle/2026-10-25-underexposure-2706.md`, fix target `field/merged.py` Stage A).
+  Then rank one-shot or burst-relative only inside verified chains.
+- Needs the pair table (H / C / P) after a refit, and more bird-in-flight bursts.
