@@ -85,3 +85,14 @@ D > 6 px stack frames at sharp or likely. Report the order-stability table and t
   most attenuated to that path." eagle jobs: `notes/eagle/2026-10-24-protocol-audit.md` (audit, Content Router, per-path Joint
   Level; primary fit on u_geo + N, pair picks as held-out test, second arm with pair rows) and `notes/eagle/2026-10-24-wiener-review.md`
   (Box Shrink at high ISO; eyelash frame R52_0491). Open owner question: unreadable (soft) vs Empty Target (unrated).
+
+## History rewrite (owner, 2026-10-24)
+
+Owner: "Get these efforts over the finish line, after that - you're allowed to rewrite commits that Gemini wrote completely,
+re-squash the changes as you see fit and write proper commits. For all 3 projects."
+Ranges: magpie 5659309..e9bc7a7 (40 commits), sharplib a2a8c8f..a93b1e7 (7), crxfast 64ce4aa^..78504c6 (6).
+Method (local only, never pushed): backup tag `pre-rewrite-2026-10-24` on each main; build squashed logical commits on a new
+branch from each range base that reproduce the range's end tree exactly; replay our later commits with --rebase-merges; check
+`git diff <old main> <new main>` is empty; owner confirms before main moves. No identity changes (no GIT_AUTHOR_*); the commit
+body names the original tool and dates.
+Order: after the k = 1 revert, the eyelash debug and the re-tune build are merged.
