@@ -145,3 +145,75 @@ raw_cut 0.954, fa_tile75 0.949, u_fb 0.930, ew_s 0.906, Band Ratio 0.610.
 4. **Before shipping:** check raw_cut's threshold on the owner sets (cards, BIF, N; check only), and the exposure test on
    R52_2706-like frames. A physical-unit cutoff threshold also has to scale with the body: a cutoff in cy / px against the system
    MTF50 of the frame (KB 5bh) is the body-independent form.
+
+## Step-4 checks of raw_cut (stack threshold 0.118 cy/px, ew_s >= 1.945 px fallback) (`<magpie-data>/eagle-stackref/d_check.py`, `d_check.out`, `e_s0929peak.out`)
+
+### 1. Owner sets (check only; no refit)
+
+Sharp vs not; motion, nosubject and wrongpart frames are left out.
+
+| set (view) | n | AUC | owner-sharp read soft | owner-not-sharp read sharp |
+|---|---|---|---|---|
+| N (Band Octave) | 134 | 0.735 | 1 / 96 (0952) | 30 / 38 |
+| N 30 plain regrades | 30 | 0.656 | 0 / 16 | 10 / 14 |
+| card 1 eye-box picks (plain) | 21 | **0.511** | **6 / 15** (0044 0529 0698 0759 0964 1018) | 3 / 6 |
+| card 2 picks (plain) | 28 | 0.750 | 0 / 24 | 4 / 4 |
+| card 1 real bursts (Band Octave) | 119 | 0.593 | **29 / 87** | 15 / 32 |
+| card 2 real bursts (Band Octave; untagged softs may be motion) | 234 | 0.544 | 0 / 108 | **122 / 126** |
+| BIF bursts (normal) | 70 | 0.655 | 6 / 60 (2696 2715 2729-2732) | 10 / 10 |
+| blind sheet | 16 | 0.730 | 0 / 9 | 4 / 7 |
+
+**raw_cut does not carry sharp vs soft on the owner sets.** It is too strict on the low-contrast eye boxes of card 1 (owner-sharp
+read soft 29 of 87) and too lenient on card 2 and N (most owner-not-sharp read sharp). The stack threshold does not transfer.
+
+### 2. R52_2706 digital gain
+
+`sharp_raw_cutoff` on the camera AF box window gives cut 0.0738 cy/px at gain x1, x2, x8 and x32: **exactly gain-invariant**
+(z = sum Re X / sqrt(sum Im X^2) scales out). But 0.074 < 0.118 reads soft, and the owner says sharp.
+- The z per bin falls under 3 at bin 12 (0.075 cy/px): the cutoff is **SNR-limited**.
+- A sharp but 6.5-stop underexposed target has less resolvable detail, and raw_cut reports that as blur.
+- No reading is missing here (side 198 >= the 160 px minimum at ISO 200).
+- At ISO >= 12800 the minimum side is 240 px, so small AF boxes have no cutoff: stack0929's AF boxes, 2193.
+
+### 3. stack0929
+
+**Geometry attempted** (thin lens from the per-frame focus distance `meta.focus_mm`: FocusDistanceUpper / Lower with the Canon
+focus info, 'not lag-corrected'; f 400 mm; pitch from the Airy width; object distance assumed = frame 0's focus).
+- The readings do not peak at frame 0. Fine-band G1 x G2 power peaks at frame 4-9 of each bracket (thin-lens D 27-84 px under the
+  frame-0 assumption) and at frame 1 in one stack.
+- So frame 0 is not in focus, and the thin-lens labels with that assumption are wrong: AUCs 0.40-0.69 alone. Adding stack0929
+  lowers the pooled AUCs to raw_cut 0.914, ew_s 0.789, A5 0.902.
+- raw_cut is missing on 6 of the 8 brackets (ISO 12800 AF boxes under the 240 px minimum side).
+- The steps are 17-40 px of disc each, so each bracket holds at most one frame inside the depth of focus.
+
+**To join the truth set**, stack0929 needs an object distance that does not come from the readings: either owner pair picks on it
+(as H / C, then the same geometry fit) or a measured subject distance. A peak found by Green Detail would make the label depend
+on a sharpness reading. **Not added.**
+
+### 4. Body-invariant threshold (cut / f50_sys; f50_sys from pixel box x OLPF x diffraction at the frame's N and pitch)
+
+| regime | n (sharp) | f50_sys | absolute cut: AUC, best threshold | ratio cut / f50: AUC, best threshold |
+|---|---|---|---|---|
+| f <= 6.3 | 867 (72) | 0.241-0.248 | 0.916, 0.118 | 0.915, 0.476 |
+| f >= 11 | 182 (8) | 0.161-0.198 | 0.956, 0.118 | 0.967, 0.735 |
+
+- The ratio does not collapse the two regimes (0.48 vs 0.74). The absolute threshold happens to agree (0.118 both).
+- The f >= 11 sharp class is 8 frames, most of them from stack0929 with the doubtful labels, so this is inconclusive.
+- In body-invariant form the pooled ratio threshold is cut / f50_sys <= 0.477, which is 0.118 cy/px at f/5.6 on the R5 Mark II.
+- A body with another pitch needs this form, but its value is not yet tested beyond one body.
+
+### Verdict (revises the recommendation above)
+
+**raw_cut alone is not the single-shot sharp / soft reading.** It wins the stacks because their exposure and content are fixed
+per stack, but its cutoff is a noise-detection limit. On the owner sets it reads low-contrast or underexposed sharp targets soft
+(card 1, R52_2706) and smeared or soft high-SNR targets sharp (card 2).
+
+The physical fix (proposal): compare the measured cutoff with the cutoff a perfectly focused image of the same content and SNR
+would reach:
+- content level from the frame's own low band;
+- extrapolated through the system MTF (pitch, OLPF, diffraction);
+- against the frame's own noise line.
+
+The deficit (expected minus measured, in octaves) is the blur evidence. Noise and contrast then set the expected cutoff (the
+limit) instead of lowering the reading. This is the Resolvable Blur construction of KB 5bl applied to the cutoff. Pre-register and
+test it on H + C (truth) with the owner sets as check.

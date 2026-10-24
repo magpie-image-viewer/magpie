@@ -2524,3 +2524,10 @@ of the park1 era (retired lineage). Classes D_def = A_side |i - x0|: sharp <= 1 
 - Rule winner A5 (threshold 3.03, BA 0.886; diag 3/13 owner-sharp soft); no second reading joins. Not recommended: tdf/tdm SNR magnitudes are
   exposure/noise dependent (+0.29-0.46 gap per Ln; 2706). Exposure-clean pick: raw_cut, soft at cutoff <= 0.118 cy/px (BA 0.866, all bands
   >= 0.87, noise slope +0.09; diag 11/13 sharp, 0805 soft). ew_s 1.95 px threshold BA 0.713.
+- 5bw step-4 checks (2026-10-25): raw_cut at 0.118 cy/px on owner sets (check, human): AUC N 0.735, N plain 0.656, card1 picks 0.511 (6/15
+  owner-sharp read soft), card1 bursts 0.593 (29/87), card2 picks 0.750, card2 bursts 0.544 (122/126 not-sharp read sharp), BIF 0.655, blind
+  sheet 0.730: does not transfer. R52_2706: cut 0.0738 at gain x1/2/8/32 (exactly gain-invariant) but SNR-limited (z < 3 from 0.075 cy/px)
+  -> reads the underexposed sharp frame soft. stack0929: readings peak at bracket frame 4-9 (not frame 0), so thin-lens labels from focus
+  distance with object = frame-0 focus are wrong; raw_cut missing on 6/8 brackets (240 px min side at ISO 12800); needs owner picks or a
+  measured distance to join the truth. cut / f50_sys does not collapse f/5.6 vs f/11-16 (0.48 vs 0.74; n sharp 8). Proposal: cutoff deficit
+  vs the frame's expected noise-limited cutoff (Resolvable Blur logic).
