@@ -9237,12 +9237,20 @@
     // the pixels, the direction arrow and the exposure cap note. onSub: the zone is the subject's (the Subject reading, fr.sj,
     // else the AF box. States without a value light no segment and say why.
     // Motion row with the Blur Meter off: the always-on smear detector's verdict (the Fusion Score's cap), labelled as such
+    // fr's active reading r = rd(fr): the Subject reading's own cap in Subject mode (fr.sj.mg_cap, read defensively), the AF box's otherwise;
+    // a target with no reading shows a dash
+    const smearHit = r => !!r && typeof r.mg_p === 'number' && String(r.mg_cap || '').startsWith('directional motion smear');
     function smearCell(fr) {
       const tip = 'Smear detector (always on, field/merged.py motion_smear): a detected smear caps the level at likely. The Blur Meter is off: Settings, Experimental, Motion measurements';
-      const txt = typeof fr.mg_p !== 'number' ? 'smear detector: frame not rated' : String(fr.mg_cap || '').startsWith('directional motion smear') ? 'smear detector: motion smear detected, level capped at likely' : 'smear detector: no motion smear detected';
+      const r = rd(fr) || {};
+      const txt = typeof r.mg_p !== 'number' ? 'smear detector: \u2013' : smearHit(r) ? 'smear detector: motion smear detected, level capped at likely' : 'smear detector: no motion smear detected';
       return `<span class="note" title="${esc(tip)}">${txt}</span>`;
     }
+    // Motion row with the Blur Meter on: its reading, plus the smear detector's cap when the frame is capped for smear
     function motionCell(fr, onSub) {
+      return motionCellMeter(fr, onSub) + (smearHit(rd(fr)) ? ' <span class="note" title="The always-on smear detector (field/merged.py motion_smear) capped the level at likely, whatever the Blur Meter reads">smear detector: capped at likely</span>' : '');
+    }
+    function motionCellMeter(fr, onSub) {
       let b = blurAct(fr), where = '';
       const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
       if (onSub) {
@@ -9658,7 +9666,7 @@
         if (d.dataset && d.dataset.fold && uiOpen(d.dataset.fold) !== d.open) { UI.open[d.dataset.fold] = d.open; store.set('ui.open', UI.open); }
       }, true);
       el.addEventListener('click', e => {
-        const sm = e.target.closest('details.fold>summary');   // the user's own toggle: remember it so fitAf does not undo it
+        const sm = e.target.closest('details.fold>summary'); if (sm) UI.userTog = true;   // the user's own toggle: remember it so fitAf does not undo it
         if (sm) { const f = sm.parentElement; UI.pin = f.open ? (UI.pin === f.dataset.fold ? '' : UI.pin) : f.dataset.fold; delete f.dataset.auto; }
         const b = e.target.closest('button');
         if (!b) return;
@@ -9743,6 +9751,8 @@
       try { fitPinfo(); fitAf(); } finally { fitBusy = false; }
     }
     function fitSetup() {
+      // a <details> toggle changes the height without a child or size change event: a click on a fold's summary re-fits once the toggle fired
+      $('#afpanel').addEventListener('toggle', () => { if (UI.userTog) { UI.userTog = false; fitPanels(); } }, true);
       const mo = new MutationObserver(fitPanels), ro = new ResizeObserver(fitPanels);
       for (const id of ['#pinfo', '#afpanel']) { mo.observe($(id), { childList: true, subtree: true }); ro.observe($(id)); }
     }
