@@ -2434,3 +2434,15 @@ constants from stacks only (u_geo **human-derived**). Pre-registered kill rule i
   sharp/slight step ~ D 3 px = P_PX). Diffraction-corrected owner-sharp BR agrees across sets (0.86-0.94); owner-slight boundary ~0.15
   stricter on N; diag owner-sharp eyes BR 1.16-1.28 sit above card owner-slight (1.15) and near owner-soft 0805 (1.22): one-shot
   conflict in the labels' standards. Owner decision needed (sheet); u_fb rank ready.
+
+## 5br. Band Ratio level + Verified Line Width bound: killed (eagle 2026-10-25; `notes/eagle/2026-10-25-br-linebound.md`, scripts `<magpie-data>/eagle-edgesat/h_brlb.py`, `i_shares.py`)
+
+Owner blind sort of 17 plain crops (**human**): diag eyes 1145/1262/1343/2193 Sharp again, 0805 Slight, card grades repeat; owner: N
+grades were made in Band Octave / burst views (stricter). Pre-registered kill rule in the note.
+- Candidate: D_BR from the derived Band Ratio curve (diffraction-corrected), u = min(log2 hypot(D_lim, D_BR), VLW line bound), S on the
+  shipped bands, one fitted floor. Floors (f/5.6 eq.): cards 1.175, N 0.960 (N stricter by 0.215 = label-standard difference).
+- Killed on all three rules: N held out AUC 0.618 / pairs 62 % (with per-view offset LOBO 0.762 / 78 %); cards held out owner-sharp->soft
+  13/41, within-one 67 % (main 9/41, 82 %); diag eyes 1145/1262/1343/2193 Soft. VLW bound binds only on already-blurry frames.
+- Level scale: with consistent units the bands 74/45/28 sit at D_tot ~1.2/2.0/3.2 px on the D_PIX 0.9 reference, while the owner's
+  sharp/slight line is ~3 px: Probably sharp share collapses to ~5 % (card2 shoot 57/5/16/22 vs main 49/28/16/7). Main hides this with
+  its ~2-octave-lenient edge path. VLW numpy cost 5-9 s per 512 px box (C++ needs ~100x).
