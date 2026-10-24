@@ -177,6 +177,10 @@ def zone_inputs(zone):
         tdm=_num(zone.get('fa_sm_tdm')),
         tdf=_num(zone.get('fa_sm_tdf')),
     )
+    if isinstance(zone.get('fa_sm_row'), dict):
+        f.update(
+            rawgate.parity_inputs(zone['fa_sm_row'])
+        )  # RAW Detail, RAW Edge Width and the smear readings of the zone's row
     return f, f['sn_ref'] is not None
 
 
