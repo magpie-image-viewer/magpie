@@ -2246,3 +2246,48 @@ diag verdicts **human**. Recomputed from RAWs at 950c1ad. H = lossless RAW; C, N
 - Synthetic (1-px line, c/sigma 2): L0 energy kept 0.19-0.32 at k 1, 0.51-0.62 at k 0.5; white-noise leak 0.072 vs 0.309.
 - Verdict: keep k 1 at every ISO (revert the law). At >= 6400 the green-pair Detail SNR (tdf 0.859, tdm 0.836 AUC, no shrink)
   beats every box arm except fa_tile75 on its 298-frame subset.
+
+## 5bj. Eyelash debug R52_0491: the level model, not the lashes (eagle 2026-10-24; `notes/eagle/2026-10-24-eyelash-debug.md`, proto `2026-10-24-line-width.py`, scripts `<magpie-data>/eagle-eyelash/`)
+
+Diag verdicts **human** (owner, checks only); all readings agent measurement, recomputed at 5659309 and HEAD 90883a9.
+- 0491 (ISO 5000, C-RAW, f/2.8, burst of one, camera AF box 284 px, eye area 23 %, lashes ~4 % by eye): every stage up to the
+  box readings is normal for an owner-sharp eye box (fa_tile75 0.180, 22/49 tiles all on the eye, es_n50 0.154, tdf 1.51).
+  First wrong stage = the absolute level. 5659309: one-frame u = stage-B prior 1.470 + 0.291 (Ln 0.67) + 0.178 (z_t75 -0.51)
+  + 0.015 (x_E missing: own_ok contam 0.968 < 0.97) = 1.953, S 29.7; Detail SNR / es_n50 / fa_p weigh 0 alone (stage A is
+  burst-centred). Same prior puts owner-sharp 0031 / 0032 / 0348 / 1145 / 1343 / 2193 at S 25-46: regression to the mean.
+- HEAD merged26: S from log2 max(0.9, airy, ew_s 2^-min(se,0.5)): ew_s (sd) vs D_PIX (disc); S 100 whenever s_eff <= ~1.3 px
+  sd. 0491 ew_s pinned 0.40 -> 100; owner "kinda soft" 0522 100; **owner-soft 0805 98.6 at k 1** (18 under Gemini's k only
+  because its tiles vanish): the Box Shrink k 1 revert fails Case 3 unless the level fix ships with it.
+- C-RAW at ISO 5000: L0 HL step ~20 DN vs HL noise sd ~136 DN: no loss (derived). Catchlights unclipped (8127 / 16383 DN).
+- Small-block G1 x G2 fine/mid max: picks catchlights (point sources), not lashes.
+- Line Width (proposed; oriented g'' x along-Gaussian sd 3, gamma 3/4 -> sigma_sel = line sd, z >= 5 on the noise line):
+  synthetic noiseless 0.53 / 1.24 for sd 0.5 / 1.2 (expected 0.58 / 1.23), noise only 0 lines. Diag q10: 0491 1.04, owner-sharp
+  eyes 1.05-1.39, owner-soft 0805 2.39; 6/6 owner in-burst orders right (not a validation). Lashes read 0.9-1.1 px, catchlights
+  0.5-0.7 px. Open: test as a Joint Level input on u_geo stacks / N / pairs (kill: no paired hard-AUC gain, floor >= 0.64 oct).
+
+## 5bk. Protocol audit, Content Router, per-path Joint Level, noise rule (eagle 2026-10-24; `notes/eagle/2026-10-24-protocol-audit.md`, proto `2026-10-24-content-router.py`, scripts `<magpie-data>/eagle-audit/`)
+
+u_geo **human-derived** (59 stacks, 823 frames); N **human** (134); picks **human** (H 1108, R 902, C 323, P 47 decided); diag
+**human** (checks only); contact-sheet content labels **agent**; scenes **agent** (59). RAW Box readings at Box Shrink k 1.
+- Reliability for the one-shot level (hard AUC D<2 vs D3-8 cross-stack / floor oct / N AUC): fa_tile75 k1 0.891 / 0.70 / 0.853
+  (cover 59 %); es_n50 k1 0.837 / 0.91 / 0.694 (0.976 / 0.925 below 6400, 0.684 at >= 6400); raw_cut 0.803 / 0.92 / 0.742; Band
+  Ratio (tdf - tdm, z_f >= 3: noise and contrast cancel) 0.810 / 1.03 / 0.831 (cover 50 %); fa_p 0.815 / 1.25 / 0.742; ew_s 0.815
+  / 1.28 / 0.725; tdf / tdm 0.785 / 0.734, floors 1.35 (best in-stack order, poor level); class-masked 0.77-0.80; lum_z2 0.810 /
+  1.70; Empty Target L 0.589 (content gate); ew_se 0.445 (no blur information); 5az masked cutoffs defective on 480 px crops.
+- Content split: the same readings lead on edge and texture stacks (differences inside CIs); ISO band is the real stratifier.
+- Box size: within-frame slope per doubling of side tdf +0.20, tdm +0.14, tdfT/F +0.27 log10 (derived +0.30), cut +0.03 (+0.11
+  at >= 6400), box readings / ew_s ~0. Fitted models' size bias <= +0.16 octave at 192 px.
+- Noise bias at fixed blur (scene FE + piecewise u_geo + Ln): tdm -0.56 [-0.90, -0.31] log10/Ln (derived -0.602: SNR ~ 1/sigma^2),
+  tdf -0.35, tdfT/F -0.5, cut -0.34, ew_s -0.32 (reads sharper with noise), yT -0.36, yE -0.19, es_n50 +0.26, fa_tile75 +0.024,
+  fa_p -0.02 (none). u_geo floor F: log2 F = 0.04 + 0.47 Ln [0.16, 0.81] (59 stacks) vs shipped BETA 0.12.
+- Content Router (k(n) noise-tile count, signal share of EDGE vs TEXTURE tiles at 0.5): stable in stacks (median 100 % on one path,
+  48/59 >= 0.8); agrees with eagle's blind visual labels 36/60 (kappa 0.34, leans texture); unreadable = 59 frames, all ISO >= 6400
+  and D > 6 px. **Routing in the score killed:** hard -3.2, blend -2.9, pooled -3.7 points vs merged25, kill cells H, H >= 6400.
+- Joint Level held out (k1, classical calibration u = (u_pred - c0)/c1, which fixes ridge regression-to-the-mean: uncalibrated D<3
+  29-38 % sharp): single JL, no direct Ln, de-biased readings, BETA 0.12: stack criteria all pass (D<3 59/80, D3-6 19 % sharp, D>6
+  6 % s+l, D>12 93 % vsoft), hard AUC 0.859, N 0.713 [0.61, 0.86], 0/96 sharp at vsoft, pairs 79.4 vs merged25 81.3 (-1.9 [-3.7,
+  +0.4]), no kill cell, top-5 flips 66 (+33/-33). Direct Ln: N 0.737, JL2 (pair rows) 80.6 (-0.7 [-2.2, +1.1]); without Ln the pair
+  rows give nothing (-1.9). BETA 0.47: 2 criteria fail (D>6 12 % s+l). merged25 (k1): 3 criteria fail, N 0.546.
+- Diag (checks): every Joint Level arm puts owner-sharp 0031/0032/0348/1145/1343 at soft-vsoft and 0491/0608/2193 at soft; merged25
+  sharp on them but S 99 on owner-soft 0805 at k1. Stacks + N and diag disagree on the level of small low-contrast boxes at ISO
+  3200-6400 (content floor); owner decision.
