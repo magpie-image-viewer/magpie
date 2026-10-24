@@ -112,7 +112,7 @@ def main():
         f'main set: {len(rows)} frames, sharp {int(y.sum())}, not sharp {int((1 - y).sum())}, bursts {len({r["burst"] for r in rows})}'
     )
     sc = {
-        'A0 rank (-mg_rank)': np.array([np.nan if r.get('rank') is None else -r['rank'] for r in recs]),
+        'A0 rank (mg_rank)': np.array([np.nan if r.get('rank') is None else r['rank'] for r in recs]),
         'A0 S': np.array([r['score'] for r in recs]),
     }
     for c in a.cfg:
@@ -133,7 +133,7 @@ def main():
     base = {k: pair_acc(sc[k], pr) for k in sc}
     for k, v in base.items():
         p = boot_pairs(v, bu, draws=a.draws)
-        d1 = boot_pairs(v, bu, base['A0 rank (-mg_rank)'], a.draws)
+        d1 = boot_pairs(v, bu, base['A0 rank (mg_rank)'], a.draws)
         d2 = boot_pairs(v, bu, base['A0 S'], a.draws)
         print(
             f'| {k} | {100 * p[0]:.1f} [{100 * p[1]:.1f}, {100 * p[2]:.1f}] (n {p[3]}) | {100 * d1[0]:+.1f} [{100 * d1[1]:+.1f}, {100 * d1[2]:+.1f}] | {100 * d2[0]:+.1f} [{100 * d2[1]:+.1f}, {100 * d2[2]:+.1f}] |'

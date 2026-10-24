@@ -60,8 +60,8 @@ def main():
     lv = {'A0': np.array([merged.LEVELS.index(r['level']) for r in recs])}
     sc = {'A0': np.array([r['score'] for r in recs])}
     rk = {
-        'A0': -np.array([r['logit'] for r in recs])
-    }  # order key, higher = sharper: A0 the burst logit, arms -u_fb (own readings)
+        'A0': np.array([r['logit'] for r in recs])
+    }  # order key, higher = sharper: A0 the burst logit (p_blur3 = P(D < 3 px)), arms -u_fb (own readings)
     for c in a.cfg:
         lv[c], sc[c] = evalarms.arm_levels(recs, c, coefs)
         arm, _, sw = c.partition(':')
@@ -105,7 +105,7 @@ def main():
             if not ok:
                 fails[c].append(f'{hi}>{lo}')
             cells.append(f'{rk[c][kh]:.2f} vs {rk[c][kl]:.2f} ' + ('PASS' if ok else 'FAIL'))
-        print(f'| order {hi} > {lo} (by -logit / -u_fb) | - | ' + ' | '.join(cells) + ' |')
+        print(f'| order {hi} > {lo} (by logit / -u_fb) | - | ' + ' | '.join(cells) + ' |')
     for c in cfgs:
         print(f'{c}: {len(fails[c])} FAIL {fails[c]}')
 
