@@ -2446,3 +2446,13 @@ grades were made in Band Octave / burst views (stricter). Pre-registered kill ru
 - Level scale: with consistent units the bands 74/45/28 sit at D_tot ~1.2/2.0/3.2 px on the D_PIX 0.9 reference, while the owner's
   sharp/slight line is ~3 px: Probably sharp share collapses to ~5 % (card2 shoot 57/5/16/22 vs main 49/28/16/7). Main hides this with
   its ~2-octave-lenient edge path. VLW numpy cost 5-9 s per 512 px box (C++ needs ~100x).
+
+## 5bs. One-shot numeric score arms: u_fb wins the pre-registered rank rule (eagle 2026-10-25; `notes/eagle/2026-10-25-numeric-score.md`, script `<magpie-data>/eagle-edgesat/j_num.py`)
+
+Owner: number first, bands later. Labels: N / card1 / card2 owner grades, blind sort **human**; stacks u_geo **human-derived**.
+- Arms (log2 px disc): A0 main u_one, A1 log2 4 ew_s, A2 Band Ratio D (derived curve, floor 0.60), A3 u_fb (stage-B one frame), A4 ridge of
+  A1-A3 + Ln on u_geo (LOSO). Within-stack Spearman 0.740 / 0.829 / 0.700 / 0.900 / 0.778; N AUC 0.546 / 0.725 / 0.830 / 0.811 / 0.762, N pairs
+  52.2 / 79.6 / 83.0 / 84.8 / 84.6 %; card AUC card1 0.72 / 0.73 / 0.78 / 0.77 / 0.60, card2 0.45 / 0.60 / 0.62 / 0.67 / 0.53; blind sort
+  +0.13 / -0.06 / +0.08 / +0.49 / +0.65; ties at best 0.32-0.46 (A0), 0.16-0.23 (A1), <= 0.09 others.
+- Winner A3 u_fb (eligible A1, A3; best N pairs). Offsets owner-sharp median u: A3 N 1.17 vs cards 1.65-1.67 (+0.5 oct eye content floor);
+  A2 has the smallest cross-set spread (2.10-2.33). Diag order: A3 fails 0609>0608 by 0.03 oct; A2 ties 1969/1966 under its floor.
