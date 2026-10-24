@@ -564,7 +564,7 @@ def add_to_row(path, row, window=None, mask=None):
     The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets the frame's own
     noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits), the Empty Target reading (raw_td), the Spectral Cutoff (raw_cx, raw_cut) and the
     RAW Edge Width reading made with that slope (raw_ew_*; the x_E, s and se columns stay NaN where the state is none or
-    lowsnr). window, mask: as features (a mask ROI). No RAW Detail is computed (retired 2026-10-18: no weight in the score since merged12)."""
+    lowsnr). window, mask: as features (a mask ROI). RAW Detail (lum_r2post, lum_z2_log10 of features()) is stored: it has no weight of its own, but merged._box_z reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and the ramp reads raw_cut."""
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
@@ -739,8 +739,7 @@ def merged_inputs(r, rawf=None):
     missing until the registration pass has run, and airy, the frame's diffraction disc in sensor px from its f-number and sensor
     (EXIF: fnum, sensor_diag, img_w, img_h). A frame with no box p or no measurable edge tile (the No-Edge Rule) or beyond the Noise
     Ceiling is still scored and ranked: the missing inputs stand at the training medians (merged._z), why holds the cap reason and
-    the level is at most likely (merged.cap_why). rawf is returned as passed (RAW Detail has no weight in merged12, so the stored
-    RAW features are not read). merged14: tdm and tdf (the Detail SNR, detail_snr_of) from raw_td and the frame's noise line; merged14n: when
+    the level is at most likely (merged.cap_why). rawf is returned as passed (it only fills lum_z2_log10 and lum_r2post when the row has none: RAW Detail has no weight in the sum, but merged._box_z reads lum_z2_log10). merged14: tdm and tdf (the Detail SNR, detail_snr_of) from raw_td and the frame's noise line; merged14n: when
     the frame's sn_ref is below merged.SN_JPEG_MAX (the ISO rule, ISO below merged.JPEG_ISO_MAX, when sn_ref is missing; jpeg_box) a frame with a RAW Box takes fa_p (cppmodel.lib_level), fa_tile75 (diffraction.tile75) and es_n50
     (lib_es_n50) from the embedded JPEG box and is marked box_src 'jpeg' (merged._box_z reads them against J5's mu and sd); sn_ref, x_E
     and the Detail SNR stay RAW"""
@@ -792,6 +791,29 @@ def merged_inputs(r, rawf=None):
     feats['airy'] = merged.airy_px(r.get('fnum'), r.get('sensor_diag'), r.get('img_w'), r.get('img_h'))
     why = None if raw_box else raw_box_why(r)
     return feats, rawf, why
+
+
+PARITY_KEYS = (
+    'lum_z2_log10',
+    'lum_r2post',
+    'ew_s',
+    'ew_se',
+    'ew_state',
+    'fa_tiles',
+    'raw_cut',
+    'l_lens',
+    'box_mb',
+    'box_mb_dir',
+    'box_es_dirs',
+)  # the inputs beyond the box terms that merged.burst_explain reads (RAW Detail, RAW Edge Width, smear anisotropy): every scoring path carries them
+
+
+def parity_inputs(r):
+    """the PARITY_KEYS of one measured row (a measure() row_out, or the JSON copy of it a Subject zone holds), as merged_inputs reads them from
+    the columns: a Pair Rating crop and a Subject zone take them from here, so they reach the same path and level as an AF-box row on the
+    same pixels. r: the row dict -> dict of those keys"""
+    f = merged_inputs(r)[0]
+    return {k: f.get(k) for k in PARITY_KEYS}
 
 
 def burst_keys(df):

@@ -13,8 +13,9 @@ Inputs of the measured region (the target the user gives: a box or a mask, else 
 Green Detail (xrel = ln(max(gd_z, 0) + 0.1)) and the Burst Octaves (bl = bl_rel / 5) are burst advisories since merged14: measured and
 shown (advisory()), no weight in the score. When the frame's sn_ref is below SN_JPEG_MAX (about ISO 1600 on the R5 Mark II) the box inputs fa_p, fa_tile75 and es_n50 are those of the embedded
 JPEG box (box_src 'jpeg'; z against J5's own mean and sd), sn_ref, x_E and the Detail SNR stay RAW.
-RAW Detail (lum_r2post, lum_z2_log10) has no weight in the score any more (2026-10-18 lum study: no variant earns a place); the
-readings are still stored by the RAW step.
+RAW Detail (lum_r2post, lum_z2_log10) has no weight in the Stage A or Stage B sums (2026-10-18 lum study: no variant earns a place), but
+_box_z still reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and raw_cut (the ramp), so every scoring path must carry them
+(rawgate.parity_inputs).
 
 Stage A, burst-centred term: C = sum_j w_j (phi_j(f) - median over the burst of phi_j) over the 12 terms PHI (the three z, the
 three z x Ln, les, les x Ln, tdf, tdf x Ln, tdm, tdm x Ln). A missing les, tdf or tdm (no es, no Empty Target reading or noise line) gives that
