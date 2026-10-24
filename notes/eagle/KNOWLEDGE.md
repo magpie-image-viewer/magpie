@@ -2398,3 +2398,22 @@ visibility: across-teeth smear visible, along-teeth smear invisible); verdicts *
   24-142 (median ~64), soft vs slight AUC 0.77. Physical equal-variance conversion contradicts the owner's smear tolerance (inference:
   one-axis smear keeps across-smear edges; or viewing scale). Owner-calibrated soft edge ~60-70 px blur_px, needs held-out grades.
 - Fallback level burst context: card-2 S1 - S on stage-B frames median +0.3, q10/q90 -21/+15; RAW Edge Width path identical.
+
+## 5bp. Burst Smear: target registration with burst neighbours (eagle 2026-10-25; `notes/eagle/2026-10-25-burst-smear-design.md`, protos `2026-10-25-burst-smear.py`, `2026-10-25-smear-length.py`, scripts `<magpie-data>/eagle-smear/`)
+
+Owner 2026-10-25: smear detection may read neighbouring frames (motion only); level stays one-shot; smeared never Sharp; Soft at a
+grade-calibrated length. Labels: card3 owner tags + chat directions, card2 grades **human**; card3 L_exp **agent-derived**.
+- Method: frame k's target window (box x1.5, 256-768 px, 1/2 scale) phase-correlated into k-1, k+1 around the whole-frame (1/8)
+  camera shift; v = shift / dt (SubSec times), L = |v| t. Pan-tracked target reads ~0 while the background moves. Guards: dt > 0.5 s,
+  flat, NCC < 0.6, peak ratio < 1.5 (periodic; camera prior wins ties), border, aperture (NCC curvature ratio < 0.15 -> lower bound),
+  accelerating (rule uses L_lo). Synthetic: L 2.50 / 2.01 recovered, pan 0.00, periodic refused.
+- Card3: vs whole-frame L_exp rho +0.78 (52 unflagged), direction < 20 deg 94 %; owner picks: L >= 10 hits 8/8, false 1/14 (2834, a
+  vertical pan along bars graded sharp); along/across 8/8. Card2: card not mounted; only picks as copies: 38 bursts of one (incl. all
+  7 false-capped eyes), readable 0625 sharp 8.3, slight-motion 10-12.5, soft 0200 16.8 (one-neighbour, dt 2-3 frames).
+- Rule: Lr = L x 8192 / image width (viewing-scale assumption) >= L_min -> never Sharp (evidence ~8-12 px), >= L_soft -> Soft (not
+  identified: card2 soft 16.8 vs card3 along-line slight 116). Fallback Blur Meter >= 40, never a capped value alone.
+- Cost: python 0.63 s/frame (decode 0.84 s per 3-frame set dominates; PC 89 ms global, 35 ms target); C++ est. 30-40 ms/frame.
+  Blocks: track.bg_shift, regdetail.register_frame / rgdlib.match_part (Burst Registration positions give v directly), sharplib
+  klt_core PC seeds, ptrack xcorr.
+- One-frame Smear Length (steepest-edge widths per orientation, W^2 = w0^2 + L^2 cos^2): synthetic L 6/12/24 -> 5.3/11.2/19,
+  >= 48 undecidable on 384 px; lines undecidable (no false length). Parked; fallback candidate.
