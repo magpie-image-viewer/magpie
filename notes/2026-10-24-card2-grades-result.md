@@ -38,3 +38,11 @@ Owner grades 7 heavy-smear frames Soft, below the standing "smear caps at Probab
 but the level itself cannot see smear, so heavy smear needs a measured blur term, not only a cap. Owner decision pending.
 
 Open: static straight-line frames for the Blur Meter false-positive test (owner offered to shoot them).
+
+## Owner decision (2026-10-24, later)
+
+On the open question above, the owner: "drop to soft. I think we can treat smear on the same scale as sharpness."
+Supersedes "smear caps at Probably sharp, not lower": a smeared frame never reads Sharp, and the measured smear length
+enters the blur estimate on the same px scale as defocus (units converted, e.g. a box smear of length L against an
+equal-disc diameter D by equal variance: sigma = L / sqrt(12) vs D / 4, so D_eq = 1.155 L), so heavy smear can reach
+Soft. STATUS.md changes when the build lands.
