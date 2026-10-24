@@ -35,7 +35,7 @@ py_compile OK; `tools/check_imports.py` OK; ruff on `field/merged.py` 17 finding
 
 ## Woodpecker test plan
 
-Worktree `/home/yaro/personal-repos/r52-viewer/magpie/.claude/worktrees/agent-a6a9c9110111b6fda`; scratch viewer on a port in 8110-8119 with scratch `--state-dir` and `--ratings`, folder `testsets/card2-bursts-2026-10-24/102EOSR5`. Expect: R52_1071 likely, S about 52.8; same level alone and in burst; `/api/libview/rows` model merged27; stored level equals `merged.explain` of the frame alone; also open a pair crop or zone row and compare with the same frame's whole-frame row (not yet checked).
+A worktree of main at merged27; scratch viewer on a port in 8110-8119 with scratch `--state-dir` and `--ratings`, folder `testsets/card2-bursts-2026-10-24/102EOSR5`. Expect: R52_1071 likely, S about 52.8; same level alone and in burst; `/api/libview/rows` model merged27; stored level equals `merged.explain` of the frame alone; also open a pair crop or zone row and compare with the same frame's whole-frame row (not yet checked).
 
 ## Job 3 (delivered)
 
