@@ -61,3 +61,10 @@ Also found: the fallback level depends on the burst (u_sb uses burst medians and
 frames change level between in-burst and alone; the edge path is burst-independent (0 of 2462). One-shot rule
 violation, to fix in the next model build. Feature producers that do not fill RAW Detail (pairscore, possibly
 track.measure) give the same frame a different fallback level.
+
+## Owner decision (2026-10-25)
+
+After eagle's card3 check (`notes/eagle/2026-10-24-card3-straight-lines.md`: the equal-variance smear conversion puts 17
+of 18 owner-slight smears at Very soft) the owner agreed to eagle's proposal: smeared frames (Blur Meter >= 40 px, a
+value at the exposure cap never counts alone) never read Sharp; the smear length where Soft starts is calibrated from
+owner grades on frames not used in the test, not from the physical conversion.
