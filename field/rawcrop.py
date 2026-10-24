@@ -733,14 +733,21 @@ def grey(path, R, ref):
 
 
 TONE_MID = 0.18  # linear luma the median of the window is moved to before the sRGB gamma (tone_m)
+TONE_TOP = 0.98  # display only: linear luma the 99.9th percentile of the window may reach at most after the gain (tone_m cap=True)
+TONE_TOP_Q = 99.9  # display only: percentile of the window the TONE_TOP cap reads
 
 
-def tone_m(y):
+def tone_m(y, cap=False):
     """uint8 grey of linear luma y without any JPEG: a gain that puts the median of y at TONE_MID, then the sRGB
     gamma, rounded to 0..255 (the Scoring Tone, variant M of the raw-first spike). The gain is per window, so the
-    grey scale of a frame does not depend on its exposure"""
+    grey scale of a frame does not depend on its exposure. cap (display only, the Library View image): the gain is also
+    capped so that the TONE_TOP_Q percentile of the window lands at TONE_TOP at most, so a bright subject in a dark box
+    does not clip to 255; the scoring grey (cap False) is unchanged"""
     # in place, one float32 buffer per branch: the same values as clip / where / power / rint / clip in float32
-    v = y * (TONE_MID / max(float(np.median(y)), 1e-6))
+    gain = TONE_MID / max(float(np.median(y)), 1e-6)
+    if cap:
+        gain = min(gain, TONE_TOP / max(float(np.percentile(y, TONE_TOP_Q)), 1e-6))
+    v = y * gain
     np.maximum(v, 0.0, out=v)
     np.minimum(v, 1.0, out=v)
     lin = v <= 0.0031308
@@ -756,16 +763,50 @@ def tone_m(y):
     return g.astype(np.uint8)
 
 
-def box_grey(path, R, black=None, shrink=None):
-    """uint8 grey crop of the RAW over the JPEG-pixel region R, from the pruned decode (PRUNE_HF), a full-resolution
-    Malvar-He-Cutler demosaic and the camera-matrix luma, with the Scoring Tone: what the library measures for the
-    RAW box features (rawgate.box_features). No JPEG is read. black as in luma().
+NOTCH_SD = 0.04  # cycles / px: sd of the Gaussian notches at the Bayer frequencies (bayer_notch)
+NOTCH_PAD = 32  # px of mirror padding around the window for the notch FFT (the notch rings over about 3 / (2 pi NOTCH_SD) = 12 px)
+_NOTCH_GAIN = OrderedDict()  # (rows, cols) -> notch gain on the rfft2 grid
+
+
+def _notch_gain(h, w):
+    """float32 gain on the rfft2 grid of an h x w array: the product over the Bayer frequencies (0.5, 0), (0, 0.5), (0.5, 0.5)
+    of 1 - exp(-d^2 / (2 NOTCH_SD^2)), d the distance of (|fx|, |fy|) from the frequency; cached by shape"""
+    g = _NOTCH_GAIN.get((h, w))
+    if g is None:
+        fy = np.abs(np.fft.fftfreq(h))[:, None]
+        fx = np.fft.rfftfreq(w)[None, :]
+        g = np.ones((h, w // 2 + 1), np.float64)
+        for cx, cy in ((0.5, 0.0), (0.0, 0.5), (0.5, 0.5)):
+            g *= 1 - np.exp(-0.5 * ((fx - cx) ** 2 + (fy - cy) ** 2) / NOTCH_SD**2)
+        g = g.astype(np.float32)
+        _NOTCH_GAIN[(h, w)] = g
+        while len(_NOTCH_GAIN) > 16:
+            _NOTCH_GAIN.popitem(last=False)
+    return g
+
+
+def bayer_notch(y):
+    """float32 copy of the linear luma y (2-D) with Gaussian notches (sd NOTCH_SD cycles / px) at the Bayer carriers
+    (+-0.5, 0), (0, +-0.5) and (+-0.5, +-0.5). The Box Shrink denoises each Bayer plane on its own, so the planes keep
+    independent residual noise; the full-resolution demosaic turns the plane differences into a 2-px crosshatch at those
+    carriers (the moire-like texture of the Library View image at high ISO). Every frequency below about 0.4 cycles / px is kept.
+    The window is mirror-padded by NOTCH_PAD px, filtered with a real FFT and cropped back"""
+    h, w = y.shape
+    pad = min(NOTCH_PAD, h - 1, w - 1)
+    a = np.pad(np.asarray(y, np.float32), pad, mode='reflect')
+    out = np.fft.irfft2(np.fft.rfft2(a) * _notch_gain(*a.shape), s=a.shape)
+    return np.ascontiguousarray(out[pad : pad + h, pad : pad + w], np.float32)
+
+
+def box_luma(path, R, black=None, shrink=None):
+    """float32 linear luma of the RAW over the JPEG-pixel region R, from the pruned decode (PRUNE_HF), a full-resolution
+    Malvar-He-Cutler demosaic and the camera-matrix luma (box_grey and box_grey_pair add the tone). No JPEG is read. black as in luma().
     shrink: None keeps the pruned decode. A dict(a, obv, k, read) replaces it with the noise-model shrink of the finest
     wavelet level (RAW Box shrink, proposed): a, the frame's shot-noise slope; obv, the 4 Dark Strip read variances (R, G1,
     G2, B); k, the strength; read, optional (array, (X0, Y0)) the full decode of the window shrink_box(R, ...) that the
     caller already has (it is not written to), else it is decoded here. black is then required"""
     if shrink is None:
-        return tone_m(luma(path, R, plane_mask=15 | PRUNE_HF, black=black))
+        return luma(path, R, plane_mask=15 | PRUNE_HF, black=black)
     if black is None:
         raise ValueError('box_grey: the shrink needs the frame black levels')
     f0 = _frame(path)
@@ -779,4 +820,19 @@ def box_grey(path, R, black=None, shrink=None):
         raise Unavailable('the shared read does not cover the shrink window')
     win = arr[Y0 - ry0 : Y1 - ry0, X0 - rx0 : X1 - rx0]
     sh = shrink_mosaic(win, (X0, Y0), m0['ph'], black, shrink['obv'], shrink['a'], shrink['k'])
-    return tone_m(luma(path, R, black=black, mosaic=(sh, (X0, Y0))))
+    return luma(path, R, black=black, mosaic=(sh, (X0, Y0)))
+
+
+def box_grey(path, R, black=None, shrink=None, display=False):
+    """uint8 grey crop of the RAW over the JPEG-pixel region R (box_luma) with the Scoring Tone: what the library measures
+    for the RAW box features (rawgate.box_features). No JPEG is read. black, shrink as in box_luma. display False (the
+    default, every scoring and measurement caller): the grey exactly as the score reads it. display True (the Library
+    View image only): the Carrier Notch (bayer_notch) and the capped tone (tone_m cap=True), never fed to a score"""
+    y = box_luma(path, R, black=black, shrink=shrink)
+    return tone_m(bayer_notch(y), cap=True) if display else tone_m(y)
+
+
+def box_grey_pair(path, R, black=None, shrink=None):
+    """(scoring grey, display grey) of one decode: box_grey with display False and True, sharing the luma"""
+    y = box_luma(path, R, black=black, shrink=shrink)
+    return tone_m(y), tone_m(bayer_notch(y), cap=True)
