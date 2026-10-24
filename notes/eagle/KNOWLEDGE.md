@@ -2500,7 +2500,7 @@ Owner reports and grades **human** (1681-1684 sharp, 2052-2054 sharp); all readi
   (clip edges read steep), noise sigma 7.4 -> 2.3-3.0. 4/41 frames at ISO 1600-5000 > 10 % clipped (102EOSR5).
 - Proposals untested: carrier notch in box_grey; Scoring Tone gain cap (p99.9 < white). Exposure Tone lost -4.2 at 3201-6399 (5ar).
 
-## 5bu. Bird-in-flight bursts and the underexposed debug frame R52_2706 (eagle 2026-10-25; `notes/eagle/2026-10-25-content-router-v2.md` section 6, `notes/eagle/2026-10-25-underexposure-2706.md`, scripts `<magpie-data>/eagle-bif/`, `<magpie-data>/eagle-underexp/`)
+## 5bv. Bird-in-flight bursts and the underexposed debug frame R52_2706 (eagle 2026-10-25; `notes/eagle/2026-10-25-content-router-v2.md` section 6, `notes/eagle/2026-10-25-underexposure-2706.md`, scripts `<magpie-data>/eagle-bif/`, `<magpie-data>/eagle-underexp/`)
 
 Owner BIF grades **human** (normal view; 116 frames, 3 bursts); 2706 owner-sharp.
 - All 3 BIF bursts dynamic by registration (verified links 3/21, 18/44, 21/46). Within-burst pairs (146): mg_rank 67.8 %, u_fb 87.7, A5 82.2,
@@ -2512,3 +2512,15 @@ Owner BIF grades **human** (normal view; 116 frames, 3 bursts); 2706 owner-sharp
   4.43 on RAW Box; remaining driver: burst-centred Detail SNR tdf/tdm (-6.2 logit; target level spans 43-2609 DN in the burst), an SNR
   magnitude used as blur = direct noise penalty; Band Ratio of the same frame 1.17 vs owner-sharp 1.28 (sharp). Proposed: Band Ratio
   (z_f >= 3) in place of tdf/tdm in Stage A, noise only via a target-level limit (Resolvable Blur D_n); needs refit + pair table.
+
+## 5bw. Stack sharp reference: single-shot sharp vs soft on u_geo stacks (eagle 2026-10-25; `notes/eagle/2026-10-25-stack-sharp-reference.md`, scripts `<magpie-data>/eagle-stackref/`)
+
+Truth: 59 u_geo stacks H + C (823 crops; geometry fitted to focus steps + owner picks, **human-derived**); diag **human** acceptance only.
+Not truth: focusdb, stacks-card, validation rankings (agent); stack0929 has no labels (needs a fit); park1-blindkey = owner blind ratings
+of the park1 era (retired lineage). Classes D_def = A_side |i - x0|: sharp <= 1 px (68), soft >= 4 px (605), gap 150.
+- AUC sharp vs soft: A5 0.957, raw_cut 0.942 (51 % of sharp at its top saturation), fa_tile75 0.938 (cover 0.52), tdf 0.929, tdm 0.916, lum_z2
+  0.911, u_fb 0.908, fa_p 0.866, ew_s 0.864, main S one-frame 0.844 (24 % sat.), x_E 0.838, es_n50 0.787, VLW 0.691, Band Ratio 0.546 (0.45 at
+  >= 6400). Patch-level (Green Detail peaks) same order.
+- Rule winner A5 (threshold 3.03, BA 0.886; diag 3/13 owner-sharp soft); no second reading joins. Not recommended: tdf/tdm SNR magnitudes are
+  exposure/noise dependent (+0.29-0.46 gap per Ln; 2706). Exposure-clean pick: raw_cut, soft at cutoff <= 0.118 cy/px (BA 0.866, all bands
+  >= 0.87, noise slope +0.09; diag 11/13 sharp, 0805 soft). ew_s 1.95 px threshold BA 0.713.
