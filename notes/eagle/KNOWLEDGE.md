@@ -2378,3 +2378,23 @@ main 26/26 within one level; JL v2 and the eye-box candidate killed (12/15 owner
 - 59 picks (S1 8, S2 12, M1 6, M2 5, F 11, bursts 13, supplement blinds / window edges at 500 mm 4) for owner grading. Open: owner
   grades; Blur Meter in the cap (kill: < 60 % owner motion on its main-Sharp >= 40 px frames, or >= 3 owner-sharp flags); a level
   reading that is orientation-aware (worst-orientation width) instead of the best-edge ew_s.
+
+## 5bo. Card 3: static lines, whips, pans vs the smear detectors; smear-to-defocus check (eagle 2026-10-24; `notes/eagle/2026-10-24-card3-straight-lines.md`, scripts `<magpie-data>/eagle-card3/`)
+
+Labels: camera motion L_exp **agent-derived** (inter-frame phase correlation of the static scene, L = |v| t; direction checked by
+visibility: across-teeth smear visible, along-teeth smear invisible); verdicts **agent**; card-2 grades **human** (owner, 55).
+- Data: 313 frames, 280 mm f/4 (70-200 Z + 1.4x) only, comb (thin parallel teeth, 195) and night railings (118), roll 0 / -45 / -90,
+  t 1/1000..1/2, ISO 200-25600. RollAngle / PitchAngle latched per sub-burst: no per-frame gyro data in the CR3. 1/1000 is not
+  static (whips of 8-38 px at 1/1000).
+- Box rule: fires 7 % quiet vs 9 % clear (blind to motion); box_mb falls with smear on lines (rho -0.26): content anisotropy.
+  Eye false caps reproduce on sharp horizontal / diagonal teeth (box_mb 0.21-0.27, min es 0.118-0.134) and on a blank field.
+- Blur Meter: quiet false flags 9/81 at >= 30, 3/81 at >= 40; 6 of the 9 sit at exactly 30 = exp_s x V_MAX cap at 1/1000 (>= 30
+  fires on every capped 1/1000 frame). Defocused parallel lines give 214-288 px false lengths, direction along the lines. Clear smear
+  hits 29 % (63 % of frames with a reading; 67/124 no reading). Pans along bars: 0 hits (and the bars stay sharp).
+  blur_px vs L_exp: log2 ratio median -0.12, IQR -1.67..+0.75; saturates above ~80 px; direction within 30 deg on 41 %.
+- Px-length candidates: only blur_px is a smear length; worst-axis width 1/min(es) tracks L (rho +0.51) but equally tracks defocus.
+- CHECK (owner card-2 grades): D_tot = hypot(2^u_abs, k blur_px) with k 0.25-1.155 (equal variance 4L/sqrt12) puts 17/18 owner-slight
+  motion frames at very soft (owner: none very soft). Owner blur_px: sharp median 6, slight-motion 12-98 (median ~41), soft-motion
+  24-142 (median ~64), soft vs slight AUC 0.77. Physical equal-variance conversion contradicts the owner's smear tolerance (inference:
+  one-axis smear keeps across-smear edges; or viewing scale). Owner-calibrated soft edge ~60-70 px blur_px, needs held-out grades.
+- Fallback level burst context: card-2 S1 - S on stage-B frames median +0.3, q10/q90 -21/+15; RAW Edge Width path identical.
