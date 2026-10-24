@@ -2483,3 +2483,19 @@ Labels: N / card1 / card2 owner grades **human**; stacks u_geo **human-derived**
   (static 66.1 / dynamic 71.4), u_fb 65.4 (77.8 / 60.2), Band Ratio 61.5 (76.9 / 54.9), A5 70.2; CIs overlap. Gated relativity (burst path
   inside verified chains, 84 % of frames) = mg_rank (69.8); pairs inside chains 70.5 vs across 69.4: mg_rank errors are not where content
   mismatches. One-shot level readings degrade on dynamic content; the Stage-A order does not (portrait bursts; BIF untested).
+
+## 5bu. Library View artefacts: crosshatch and Scoring Tone clip (eagle 2026-10-25; `notes/eagle/2026-10-25-libview-artefact.md`, proto `2026-10-25-plane-nr-crosshatch.py`, scripts `<magpie-data>/eagle-libview/`)
+
+Owner reports and grades **human** (1681-1684 sharp, 2052-2054 sharp); all readings agent measurement at 1e61d18.
+- Library View crop (CR3) = `rawcrop.box_grey` with the score's shrink plan = the rb_* input (`libview._grey`, `rawgate.py:361`).
+  Only rb_* (fa_p, fa_tile75, es_n50, tiles, rb noise sigma) read it; ew_s / x_E, tdf / tdm / Band Ratio, raw_cut, lum_z2 do not.
+- Crosshatch: per-plane L0 removal (pruned decode, strongest) or Wiener shrink leaves low-frequency, plane-independent residual
+  noise; the full-res demosaic puts R - G / B - G onto the (0.5, 0) / (0, 0.5) carriers (2-px grid, blotchy). Carrier / 0.25 notch:
+  JPEG 0.09-0.12, full decode 0.22-0.29, pruned 2.3-2.6, shrunk 0.8-1.4 (ISO 20000-25600). Synthetic: 16.8 vs 0.77 raw vs 2.1 NR
+  after demosaic. Cycle spinning keeps it (not decimation). Present on 8/8 frames >= ISO 5000 (102EOSR5). Notching it moves es_n50 /
+  es_c50 <= 0.0008, es_q75 ~ -0.01, noise sigma -5 %: the score barely sees it.
+- Decimated shrink speckle, not the grid, empties the tile test at ISO >= 20000: cycle-spun shrink tiles 0 -> 2 / 9 (2 frames).
+- Scoring Tone clip above sn_ref 1.70 (RAW Box in the score): dark-majority box with a bright subject (face under black hat, median
+  luma 0.013, gain 13.5): 23-24 % of the box at 255, JPEG 0.003 %, RAW 13373 / 16383 DN. Unclipped arms: es_n50 -0.024..-0.035
+  (clip edges read steep), noise sigma 7.4 -> 2.3-3.0. 4/41 frames at ISO 1600-5000 > 10 % clipped (102EOSR5).
+- Proposals untested: carrier notch in box_grey; Scoring Tone gain cap (p99.9 < white). Exposure Tone lost -4.2 at 3201-6399 (5ar).
