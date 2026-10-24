@@ -70,6 +70,8 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 - Merged, bit-identical: second detector session, detector warm-up when idle, burst measurements in the analysis pool, one-pass C luma kernel, C++ subject measurement kernels, SIMD track-peaks kernel, demosaic only where used, in-place tone mapping. A 50-frame bird burst tracks in 16.5 s against 33.95 s (median wall). Switches: `MAGPIE_DET_SESSIONS`, `MAGPIE_DET_WARM`, `MAGPIE_TRACK_POOL`, `MAGPIE_SUBMEASURE`. Source: [../notes/2026-10-17-away-run-plan.md](../notes/2026-10-17-away-run-plan.md), [../notes/2026-10-17-hawk-browse-handoff.md](../notes/2026-10-17-hawk-browse-handoff.md).
 - Not merged, owner decision needed: zoomed-view prefetch (faster held-key paints, up to 900 MB of bitmaps); lossy track options (reusing the tracker's detection lost subject masks; a smaller detector input diverged).
 - Open findings: the `libboxkern` Laplacian differs from numpy by up to 9.6e-9 although the kernels should be bit-identical; `/api/track` before a folder settles can differ run to run.
+- The Library View image of a RAW frame is shown with the Carrier Notch and a capped Scoring Tone gain (display only: no score or measurement reads them, no version constant moved; `field/rawcrop.py` `box_grey(display=True)`).
+
 
 ## Off by default and experimental
 

@@ -498,7 +498,7 @@ def _layer_src(res, name):
     maps, the RAW edge levels) are made once and kept with the result."""
     d = res['dbg']
     if name == 'crop':
-        src = (np.clip(d['crop'], 0, 255).astype(np.uint8), None)
+        src = (np.clip(d['crop'] if res.get('disp') is None else res['disp'], 0, 255).astype(np.uint8), None)
     elif name == 'grain':
         g, ref = d['grain_sigma'], d['noise_ref']
         if not (ref == ref and ref > 0) or g.size == 0:
@@ -638,7 +638,10 @@ def _grey(jpg, R, raw, row=None):
     plan (rawgate.shrink_plan with the arguments the score pass uses: the Frame Noise estimate and the Dark Strip read
     variances), so the finest wavelet level is kept as it is in the score; the pruned decode only
     when the plan is None (shrink off, or no usable noise slope). No JPEG pixel. row: the stored row (its AF box
-    and ISO give the noise read); None keeps the pruned decode"""
+    and ISO give the noise read); None keeps the pruned decode.
+    -> (crop, disp): crop is the grey every measurement reads; disp is the grey the Library View image shows (the
+    Carrier Notch and the capped tone of rawcrop.box_grey display=True; display only, no score reads it), None for the
+    JPEG path, whose image is the crop"""
     if raw:
         try:
             plan, black = None, None
@@ -651,10 +654,11 @@ def _grey(jpg, R, raw, row=None):
                     inf = rd['inf']
                     plan = rawgate.shrink_plan(rd['est'], rd['obv'], None)
                     black = inf['black']
-            return rawcrop.box_grey(raw, R, black=black, shrink=plan)
+            return rawcrop.box_grey_pair(raw, R, black=black, shrink=plan)
         except (rawcrop.Unavailable, rawgate.Unavailable) as e:
             raise Unavailable(f'RAW decode: {e}')
-    return tjdec.decode_gray(jpg, R)
+    crop = tjdec.decode_gray(jpg, R)
+    return crop, None
 
 
 def analyse(row, jpg, centre=False, raw=None, path=None):
@@ -676,7 +680,7 @@ def analyse(row, jpg, centre=False, raw=None, path=None):
     R = region(box, W, H)
     if R[2] - R[0] < 2 or R[3] - R[1] < 2:
         raise Unavailable('the AF box lies outside the image')
-    crop = _grey(jpg, R, raw, row)
+    crop, disp = _grey(jpg, R, raw, row)
     t1 = time.perf_counter()
     lb = (box[0] - R[0], box[1] - R[1], box[2] - R[0], box[3] - R[1])
     rc, f, d = cppbox.measure_debug_u8(crop, lb, row.get('iso'))
@@ -699,6 +703,7 @@ def analyse(row, jpg, centre=False, raw=None, path=None):
     )
     return dict(
         dbg=d,
+        disp=disp,
         feat=feat,
         af_box=box,
         R=R,
@@ -836,7 +841,7 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None, path=None):
         if u is None:
             raise Unavailable('the subject does not reach the AF box')
     R = subject_cpu.sm_region(u, W, H)
-    crop = _grey(jpg, R, raw, row)
+    crop, disp = _grey(jpg, R, raw, row)
     t1 = time.perf_counter()
     sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True)
     t2 = time.perf_counter()
@@ -865,6 +870,7 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None, path=None):
     )
     return dict(
         dbg=d,
+        disp=disp,
         feat=feat,
         af_box=(u[0], u[1], u[2], u[3]),
         R=R,
