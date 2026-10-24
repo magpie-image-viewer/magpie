@@ -202,8 +202,8 @@ def readable(fu):
 
 
 def need_read(n):
-    """readable frames the ROI needs among n subject frames: max(READ_MIN, READ_SHARE x n), rounded up"""
-    return max(READ_MIN, int(np.ceil(READ_SHARE * n)))
+    """readable frames the ROI needs among n subject frames: max(READ_MIN, READ_SHARE x n), rounded up, but never more than n (a one-frame burst needs its one frame)"""
+    return min(int(n), max(READ_MIN, int(np.ceil(READ_SHARE * n))))
 
 
 def need_geom(n):

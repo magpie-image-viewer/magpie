@@ -8988,19 +8988,22 @@
     // the level, sub: the active reading is the Subject. '' when there is nothing to add
     // why a frame has no Subject reading (fr.sj): one text for the Rating note, the Subject cell and the motion rows. A burst with a
     // selection applied is selected: its reading only is not there yet (Burst Registration has not reached it), never 'no subject'
-    function noSjState(fr) {   // 'none' (no selection), 'out' / 'lost' (the track has no box here), 'fail' (measurement error), 'wait' (reading can still arrive)
+    function noSjState(fr) {   // 'none' (no selection), 'noroi' (the selection has no Subject target), 'out' / 'lost' (the track has no box here), 'fail' (measurement error), 'wait' (reading can still arrive)
       if (!taShown(fr.burst)) return 'none';
       if (fr.sj && !SJ_REAL.has(fr.sj.level)) return 'notgt';   // settled: the Subject reading exists but is no rating (No target, No data), its own reason applies
       const t = tkShown(fr), trow = tkOf(fr);
       if (!t || !t.box) return t && t.how !== 'out' ? 'lost' : 'out';
-      return trow && trow.error ? 'fail' : 'wait';
+      if (trow && trow.error) return 'fail';
+      const ob = taBurst(fr.burst);
+      return ob && ob.roi_why ? 'noroi' : 'wait';   // the burst's selection is stored and has no Subject target (no mask, no usable geometry or reading): settled
     }
-    const SJ_NOT = { none: 'no subject selected: T', out: 'subject out of frame', lost: 'subject lost', fail: 'measurement failed', notgt: 'no target', wait: 'Subject reading not ready' };
+    const SJ_NOT = { none: 'no subject selected: T', out: 'subject out of frame', lost: 'subject lost', fail: 'measurement failed', notgt: 'no target', noroi: 'no subject mask', wait: 'Subject reading not ready' };
     function noSjWhy(fr) {
       if (fr.zone_why) return fr.zone_why;
       const k = noSjState(fr);
       if (k === 'notgt') return fr.sj.mg_why || 'This frame has no target for the Subject reading: no Subject rating.';
       if (k === 'out' || k === 'lost') return `The subject is ${k === 'out' ? 'out of frame' : 'lost'} on this frame: no Subject reading.`;
+      if (k === 'noroi') return `The selected subject has no Subject target on this burst (${taBurst(fr.burst).roi_why}): no Subject reading. Press T and select the subject again.`;
       if (k === 'fail') return `The subject measurement failed on this frame (${tkOf(fr).error}): no Subject reading.`;
       return k === 'wait' ? 'The subject of this burst is selected; the Subject reading of this frame is not ready yet (Burst Registration is still working on it).'
         : 'No subject is selected on this frame: no Subject reading. Press T to select the subject of this burst.';

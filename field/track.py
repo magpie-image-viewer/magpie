@@ -77,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't31'  # t31: the box anisotropy readings (box_mb, box_mb_dir, box_es_dirs) are read on every measured ROI, so the smear cap of merged.motion_smear fires on a user box, a Subject zone and a Pair Rating crop; t30: the Subject ROI is the subject mask only: no eye or head kind, no Part Stage on the Subject path, no borrowed ROIs (t29 placed frames without an own ROI by interpolation or holding)
+VERSION = 't32'  # t32: the Subject ROI's row carries its frame's Frame Noise line (fn_a, fn_step), so it takes the main model, not J5; t31: the box anisotropy readings (box_mb, box_mb_dir, box_es_dirs) are read on every measured ROI, so the smear cap of merged.motion_smear fires on a user box, a Subject zone and a Pair Rating crop; t30: the Subject ROI is the subject mask only: no eye or head kind, no Part Stage on the Subject path, no borrowed ROIs (t29 placed frames without an own ROI by interpolation or holding)
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -2066,6 +2066,12 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     t3 = time.perf_counter()
     if row_out is not None:
         row_out.update({k: v for k, v in r.items() if k not in ROW_KEYS})
+        a_r, st_r = (
+            r.get('raw_a_used'),
+            r.get('raw_step'),
+        )  # the frame's Frame Noise line (fn_a, fn_step): the Subject table keeps it
+        if a_r is not None and math.isfinite(float(a_r)) and float(a_r) > 0 and st_r in (1, 2, 3):
+            row_out.update(fn_a=float(a_r), fn_step=int(st_r))
     lp, lb, tile, sn = (
         cppmodel.scoring_box(r) if cppmodel.has_features(r) else (float('nan'), 'nodata', float('nan'), float('nan'))
     )

@@ -4254,6 +4254,9 @@ def tracked_overlay(out, burst, fmap):
         seed=out.get('seed'),
         time=time.strftime('%Y-%m-%d %H:%M:%S'),
         frames=frames,
+        roi_why=(out.get('roi') or {}).get('why') or ''
+        if not (out.get('roi') or {}).get('kind')
+        else '',  # the burst has no Subject target: why (the page shows it, not 'not ready')
         ids={n: frame_id(fmap.get(n)) for n in frames},
         best=order[0]['file'] if order else None,
         **cnt,
