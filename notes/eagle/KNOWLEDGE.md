@@ -2417,3 +2417,20 @@ grade-calibrated length. Labels: card3 owner tags + chat directions, card2 grade
   klt_core PC seeds, ptrack xcorr.
 - One-frame Smear Length (steepest-edge widths per orientation, W^2 = w0^2 + L^2 cos^2): synthetic L 6/12/24 -> 5.3/11.2/19,
   >= 48 undecidable on 384 px; lines undecidable (no false length). Parked; fallback candidate.
+
+## 5bq. Edge-path saturation: mechanism, Band Ratio level killed by N, cross-set conflict (eagle 2026-10-25; `notes/eagle/2026-10-25-edge-saturation.md`, proto `2026-10-25-band-ratio-level.py`, scripts `<magpie-data>/eagle-edgesat/`)
+
+N (134, owner grades, f/7.1-14, ISO 3200-12800), card1 (23) / card2 (28) non-motion owner grades **human**; diag acceptance only;
+constants from stacks only (u_geo **human-derived**). Pre-registered kill rule in the note.
+- Mechanism: merged26 edge path e = log2 max(D_PIX 0.9, airy, ew_s 2^-min(se,0.5)) - u_lim, S = 100 2^-max(0,e): sd vs disc (x4,
+  ~2 oct lenient), limit = median in-focus floor, se credit up to x0.71, ew_s floor 0.40, + BETA Ln; on N the airy disc 2.4 px.
+  S = 100 on 93 % N owner-sharp, 88 % slight, 4/4 soft; N AUC(S) 0.546, pairs 52 %. 0805: ew_s 1.37, se 0.49 -> 98.6 (70.4 without
+  se credit). Removing the se credit fails Case 8 (0031 66.9); censoring the floor reads 0491 / 0608 / 0609 / 0010 at 30-54.
+- Readings: Band Ratio BR = tdm - tdf ranks in all sets (N 0.831 / pairs 83 %, card1 0.765, card2 0.750); owner medians sharp 0.93 /
+  0.82 / 0.90, slight 1.06 / 1.11 / 1.12, soft 1.49. fa_tile75 (N 0.853) and u_fb (0.811, pairs 84.8 %) carry a card offset.
+- BR level (stack q50 limit, pre-registered): card2 owner-sharp->soft 7 -> 1, 0805 -> 59.5, but N AUC 0.61 / pairs 61 %: KILLED. Post hoc
+  q10: N pairs 78.5 % but diag owner-sharp eyes 1145/1262/1343/2193 soft: killed. Set-held-out logistic: rank transfers, threshold not.
+- Derived BR physics: dBR_diff vs f/5.6: f/2.8 -0.037, f/10 +0.063, f/14 +0.125; blur D 2/3/4/6 px adds +0.07/0.14/0.23/0.45 (owner
+  sharp/slight step ~ D 3 px = P_PX). Diffraction-corrected owner-sharp BR agrees across sets (0.86-0.94); owner-slight boundary ~0.15
+  stricter on N; diag owner-sharp eyes BR 1.16-1.28 sit above card owner-slight (1.15) and near owner-soft 0805 (1.22): one-shot
+  conflict in the labels' standards. Owner decision needed (sheet); u_fb rank ready.
