@@ -15,11 +15,12 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+import envpaths  # noqa: E402
 import fbcommon as FB  # noqa: E402
 
 from field import merged  # noqa: E402
 
-E = os.environ.get('EAGLE_CARD2', '/home/yaro/personal-repos/r52-viewer/magpie-data/eagle-card2')
+E = envpaths.eagle()
 SETS = (('card', 'card.json', 'bursts.json'), ('digital', 'card_digital.json', 'bursts_digital.json'))
 LV = ('sharp', 'likely', 'soft', 'vsoft')
 

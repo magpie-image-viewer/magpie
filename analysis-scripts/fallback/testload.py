@@ -5,9 +5,13 @@ row per frame wins; the tag 'nosubject' drops a frame; 'motion' frames are retur
 import csv
 import json
 import os
+import sys
 
-D = os.environ.get('MAGPIE_DATA_DIR', '/home/yaro/personal-repos/r52-viewer/magpie-data')
-W = os.path.join(D, 'sparrow-fallback-recal')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import envpaths  # noqa: E402
+
+D = envpaths.data()
+W = envpaths.work()
 GRADES = (
     (os.path.join(D, 'eyebox-grading', 'ratings.csv'), 'eyebox'),
     (os.path.join(D, 'card2-grading', 'ratings.csv'), 'card2'),

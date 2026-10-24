@@ -8,7 +8,10 @@ from collections import Counter
 
 import numpy as np
 
-E = os.environ.get('EAGLE_CARD2', '/home/yaro/personal-repos/r52-viewer/magpie-data/eagle-card2')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import envpaths  # noqa: E402
+
+E = envpaths.eagle()
 LV = ('sharp', 'likely', 'soft', 'vsoft')
 SIX = (
     '102/R52_1071.CR3',

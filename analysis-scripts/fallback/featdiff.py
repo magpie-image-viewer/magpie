@@ -6,16 +6,16 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+import envpaths  # noqa: E402
 from field import merged  # noqa: E402
 
-W = '/home/yaro/personal-repos/r52-viewer/magpie-data/sparrow-fallback-recal'
+W = envpaths.work()
 mine = [r for r in json.load(open(W + '/test_c102/records.json')) if r['key'] == '102EOSR5/R52_1071.CR3'][0]['feats']
-eag = [
-    r
-    for r in json.load(open('/home/yaro/personal-repos/r52-viewer/magpie-data/eagle-card2/card.json'))
-    if r['id'] == '102/R52_1071.CR3'
-][0]['feats']
+eag = [r for r in json.load(open(os.path.join(envpaths.eagle(), 'card.json'))) if r['id'] == '102/R52_1071.CR3'][0][
+    'feats'
+]
 print('mine  u_abs %.3f S %.1f' % tuple([merged.explain(mine)[k] for k in ('u_abs', 'score')]))
 print('eagle u_abs %.3f S %.1f' % tuple([merged.explain(eag)[k] for k in ('u_abs', 'score')]))
 for k in sorted(set(mine) | set(eag)):
