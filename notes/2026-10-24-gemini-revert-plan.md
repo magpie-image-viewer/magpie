@@ -93,6 +93,6 @@ re-squash the changes as you see fit and write proper commits. For all 3 project
 Ranges: magpie 5659309..e9bc7a7 (40 commits), sharplib a2a8c8f..a93b1e7 (7), crxfast 64ce4aa^..78504c6 (6).
 Method (local only, never pushed): backup tag `pre-rewrite-2026-10-24` on each main; build squashed logical commits on a new
 branch from each range base that reproduce the range's end tree exactly; replay our later commits with --rebase-merges; check
-`git diff <old main> <new main>` is empty; owner confirms before main moves. No identity changes (no GIT_AUTHOR_*); the commit
+`git diff <old main> <new main>` is empty; then main moves (owner 2026-10-24: "move the main yourself, it's okay"). No identity changes (no GIT_AUTHOR_*); the commit
 body names the original tool and dates.
 Order: after the k = 1 revert, the eyelash debug and the re-tune build are merged.
