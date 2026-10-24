@@ -2291,3 +2291,34 @@ u_geo **human-derived** (59 stacks, 823 frames); N **human** (134); picks **huma
 - Diag (checks): every Joint Level arm puts owner-sharp 0031/0032/0348/1145/1343 at soft-vsoft and 0491/0608/2193 at soft; merged25
   sharp on them but S 99 on owner-soft 0805 at k1. Stacks + N and diag disagree on the level of small low-contrast boxes at ISO
   3200-6400 (content floor); owner decision.
+
+## 5bl. Joint Level v2: Line Width in JL, per-frame noise ceiling, unreadable at most soft (eagle 2026-10-25; `notes/eagle/2026-10-25-joint-level-v2.md`, protos `2026-10-25-resolvable-blur.py`, `2026-10-25-point-width.py`, scripts `<magpie-data>/eagle-jl2/`)
+
+u_geo **human-derived** (59 stacks, 823 fr); N **human** (134); picks **human** (2380 decided); diag **human** (checks only); scenes
+**agent**. All readings re-measured from the RAWs at main d5594b9 (Box Shrink k 1 native, GATE_V g21): equal to the audit's k 1 arm to 0
+on every reading (es_n50 present on 40 more frames); numpy cross-spectrum oracle = library raw_cx to 5e-11.
+- **Line Width in JL: KILLED** (pre-set rule). Reading alone (q10 of selected sd over z >= 5 line px): cover 93 %, hard AUC 0.784
+  [0.65, 0.89] (< 1600 0.878, 1600-5000 0.916, >= 6400 0.588), floor 1.45 oct (rule: < 0.64), N AUC 0.811. At >= 6400 noise makes
+  false thin lines: D > 12 px stack frames read 1.34 px vs in focus 1.45. In JL: paired hard AUC +0.0006 [-0.008, +0.008]; pairs -0.5
+  vs JL (kill cells R, C < 1600); N AUC 0.715 = JL; diag unchanged or lower (0491 32 -> 27). N sharp median 0.95 px, slight 1.28.
+- Point Width (catchlights) by Hessian scale selection: biased below ~1 px sd on the pixel grid (misses s 0.4/0.7); needs a sub-pixel
+  moment fit. Not used.
+- **Resolvable Blur** *(proposed)*: D_n = 4 sqrt(1 / sqrt(I)), I = sum_j 16 pi^4 f_j^4 n_j s_j^2 / (2 s_j N + N^2) (pair Fisher
+  information on the Gaussian blur variance, d' = 1), s_j = c0 f^-2 M_sys^2 (c0 from bins 1-2 of the frame's own G1 x G2 cross
+  spectrum), N from the frame's noise line (sum w^2 (a m + b)); u_lim = log2 hypot(D_PIX, airy, D_n). Synthetic: simulated d' 0.98 /
+  1.00 / 0.69 at sigma 10 / 40 / 120 DN; slope d log2 D_n / d log2 sigma 0.07 -> 0.89 with noise (0.5 near SNR 0.3 at Nyquist); D_n
+  ~ A^-1/4, falls with contrast. Real: in-focus stack D_n 0.12 / 0.23 / 0.49 px (< 1600 / 1600-5000 / >= 6400 pair crops), diag
+  eye boxes 0.26-0.93. Bins 2-5 for c0 failed blur independence (D > 12 / in focus 3.8x); bins 1-2: 1.43x, within rho +0.90.
+- **The 0.47 floor trend is an artifact.** Stack floor F medians 0.90 / 0.92 / 0.96 px by ISO band; Theil-Sen slope 0.01 [scene CI
+  -0.02, 0.21]; OLS 0.47 carried by 10 stacks with F 3.5-12 px (9 H at >= 6400), vertex inside the sweep, F not noise-driven (scene
+  H4: ISO 6400 F 12.3, ISO 51200 F 0.92); without them slope 0.00. Ceiling predicts hypot(D_PIX, D_n) medians 0.91 / 0.93 / 1.00
+  (Theil-Sen 0.08, OLS 0.10) with no fitted constant (D_PIX = median F by construction; the test is the rise, +0.13 oct predicted
+  vs +0.09 measured). Neither BETA 0.47 nor 0.12 is supported by the robust floor.
+- Held out (JL de-biased, calibrated): stack criteria all pass with BETA 0.12; with the ceiling D < 3 s+l 77 % (1 fail; >= 6400 near
+  focus 30 % sharp / 45-55 % s+l with either limit: a reading problem). Hard AUC 0.859 [0.79, 0.93] (>= 6400 0.633). N 0.715, 0/96
+  sharp at vsoft. Pairs 79.2 vs merged25@k1 81.3 (-2.0 [-3.8, +0.2]); kill cells H and H >= 6400 (-3.6 [-6.1, -0.1]); top-5 66 flips
+  (+33/-33). Ceiling moves S only (rank unchanged); by S JL 77.5 % (0.12) / 75.7 % (ceiling) vs merged25 69.4 % (813 ties).
+- Unreadable (router): 59 pair frames (58 at >= 6400), 0 N, 0 diag; all 57 stack ones already very soft: "at most soft" changes no
+  frame here. A Detail SNR proxy (tdf, tdm < log10 3) disagrees (92 extra flags): the rule needs the 5az class map.
+- Diag (checks): no arm moves owner-sharp 0031/0032/0348/1145/1343/2193 out of soft/very soft; 0491 soft (JL); the ceiling adds
+  0-0.1 oct there (D_n 0.26-0.56 px). The stacks + N vs diag level disagreement stands.
