@@ -79,3 +79,9 @@ D > 6 px stack frames at sharp or likely. Report the order-stability table and t
 - Motion (2026-10-24): eagle designed Smear Check *(proposed)* (`notes/eagle/2026-10-24-motion-detector-design.md`). Owner:
   "Let's wait for MTF research." Not built; revisit with the MTF Score design (directional MTF). Meanwhile the coverage fix
   (motion cap on user box, subject zone, pair crops; branch sparrow-motion-coverage) goes ahead.
+- Re-tune (owner, 2026-10-24): "Joint Level sounds good. Do an overall overview of the currently utilized protocols ... let's do
+  a complete re-tune of the model. I'd like to start with something that would tell us what dominates in the frame - texture vs
+  edges (vs completely unreadable, in which case - just mark it as soft). From there the model picks the readings which are the
+  most attenuated to that path." eagle jobs: `notes/eagle/2026-10-24-protocol-audit.md` (audit, Content Router, per-path Joint
+  Level; primary fit on u_geo + N, pair picks as held-out test, second arm with pair rows) and `notes/eagle/2026-10-24-wiener-review.md`
+  (Box Shrink at high ISO; eyelash frame R52_0491). Open owner question: unreadable (soft) vs Empty Target (unrated).
