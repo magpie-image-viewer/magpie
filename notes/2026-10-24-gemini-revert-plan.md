@@ -96,3 +96,7 @@ branch from each range base that reproduce the range's end tree exactly; replay 
 `git diff <old main> <new main>` is empty; then main moves (owner 2026-10-24: "move the main yourself, it's okay"). No identity changes (no GIT_AUTHOR_*); the commit
 body names the original tool and dates.
 Order: after the k = 1 revert, the eyelash debug and the re-tune build are merged.
+- Joint Level v2 (2026-10-25, `notes/eagle/2026-10-25-joint-level-v2.md`): Line Width killed; Resolvable Blur per-frame ceiling
+  adopted as candidate (owner: no fixed noise number); unreadable at most Soft (owner). Conflict: owner-sharp small eye boxes read
+  Soft under every one-shot model. Owner: "Diag wins". eagle job `notes/eagle/2026-10-25-eye-box-conflict.md`: find the general
+  mechanism the stacks and N miss (content-normalised readings); diag frames stay checks, passed as a by-product.
