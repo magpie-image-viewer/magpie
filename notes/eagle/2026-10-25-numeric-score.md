@@ -80,3 +80,69 @@ Diag order rows (acceptance):
 - Blind sort: A3 +0.49; A4 is the best at +0.65 but fails card 2.
 - Stage B is fitted on owner pair data (merged14 / merged26 refits), so its N and card numbers are not cleanly held out, unlike
   A1 / A2 whose constants come from physics and the stacks.
+
+## Addendum: A5, one-shot own Stage A (magpie's brief; replacement rule pre-registered by magpie)
+
+**Why A3 fails the pairs** (sparrow's pair table: H / C / P 60.15 % vs mg_rank 86.74 %). A burst of one has C = 0, so u_fb carries
+no Stage A at all, and Stage A holds the in-burst order.
+
+**Formula.** u5 = STAGE_B[0] + bN Ln + STAGE_B[2] (SA_own - SA_ref) + z_own . wz + wles les_own.
+- SA_own = sum over the twelve Stage-A columns of STAGE_A_j (PHI_j - ref_j). A missing reading contributes 0, i.e. it sits at the
+  reference.
+- **SA_ref** = the per-column mean of PHI over the 1283 owner pair-set crops (sets H, C, P, R of `eagle-jl2/frames2.json`, the
+  population the Stage-A / B weights were fitted on). It is one global constant vector. It shifts u by a constant, so no ranking
+  metric depends on it.
+- No burst reads.
+- **A5b** (post hoc, not pre-registered): A5 without the own-z Stage-B terms (z at the reference 0). Its in-burst order is then the
+  Stage-A order of mg_rank.
+
+**Pair table** (`l_pairs.py`, `l_pairs.out`).
+- Not `validate.py`: I cannot edit analysis scripts. This uses the same owner picks (decided pairs of H, C, P, R) with the stored
+  pair-crop readings (GATE_V g21, Box Shrink k 1).
+- Baseline = merged26 `burst_explain` u_hat per pair group (mg_rank order): H / C / P 86.81 % (sparrow's validate.py: 86.74 %).
+
+| cell | n | mg_rank | A3 u_fb | A5 | A5b (post hoc) |
+|---|---|---|---|---|---|
+| H + C + P | 1478 | 86.8 | 58.4 (-28.4 [-36.7, -17.5]) | 83.8 (-3.0 [-5.1, -0.2]) | 87.3 (+0.5 [-0.1, +1.6]) |
+| H (all >= 6400) | 1108 | 84.6 | 47.7 (-36.9) | 81.0 (-3.6 [-6.2, +0.2]) | 85.4 (+0.8 [+0.1, +2.2]) |
+| C | 323 | 92.9 | 91.3 (-1.5) | 92.3 (-0.6) | 92.9 (0.0) |
+| P | 47 | 97.9 | 85.1 (-12.8) | 91.5 (-6.4) | 95.7 (-2.1) |
+| R | 902 | 72.2 | 71.5 (-0.7) | 72.6 (+0.4) | 72.2 (0.0) |
+
+| Adjustment Step | All Pairs Agreement | All Pairs Flips vs Baseline | Top-5 Pairs Agreement | Top-5 Flips vs Baseline |
+| :--- | :--- | :--- | :--- | :--- |
+| Baseline (mg_rank, merged26 burst u_hat; stored readings) | 1283/1478 (86.81%) | 0 (0.00%) | 310/348 (89.08%) | 0 (0.00%) |
+| A3 u_fb one-shot | 863/1478 (58.39%) | 560 (37.89%) (+70, -490) | 303/348 (87.07%) | 31 (8.91%) |
+| A5 own Stage A one-shot | 1238/1478 (83.76%) | 99 (6.70%) (+27, -72) | 307/348 (88.22%) | 17 (4.89%) |
+| A5b no own z (post hoc) | 1291/1478 (87.35%) | 10 (0.68%) (+9, -1) | 310/348 (89.08%) | 0 (0.00%) |
+
+**Other metrics** (`j_num_a5.out`):
+
+| arm | stacks within / pooled Spearman | N AUC / pairs | card 1 / card 2 AUC | blind sort | ties | owner-sharp median u: N / card 1 / card 2 / diag |
+|---|---|---|---|---|---|---|
+| A5 | 0.900 / 0.752 | 0.782 / 85.0 % | 0.754 / 0.707 | +0.37 | <= 1 % | -1.17 / 3.05 / 0.09 / 1.41 |
+| A5b | 0.925 / 0.787 | 0.715 / 80.2 % | 0.717 / 0.671 | +0.30 | <= 1 % | -0.33 / 3.10 / -0.03 / 2.02 |
+
+Diag order rows:
+- A5 passes all three (1262 > 1261, 1969 > 1966, 0609 > 0608 by 0.01).
+- A5b fails 1262 > 1261 (Case 4: the own-z terms carry it) and passes the other two.
+
+**Verdict by the pre-registered replacement rule** (H / C / P within 1 point of mg_rank, N pairs >= 80 %, card AUCs >= main):
+- **A5 does not replace A3.** H / C / P is -3.0 points (CI -5.1 to -0.2); N 85.0 % and the card AUCs pass.
+- A3 itself is not viable for ranking (-28.4 points).
+- A5b meets the pair and N criteria (+0.5, 80.2 %) and card 2. It misses card 1 by 0.005 AUC (0.717 vs 0.722) and fails Case 4.
+  It is post hoc.
+
+**Caveat that matters for the number.** A5 and A5b are not usable as an absolute scale: the owner-sharp median u spreads over
+about 4 octaves across sets (N -1.17, card 1 3.05, card 2 0.09). The raw Detail SNR and edge-spread terms carry large Stage-A
+weights (les 3.34, tdf 2.43, tdm 3.27). They depend on content, contrast and noise (KB 5bk: tdm -0.56 log10 per Ln), which is
+exactly why the shipped model centres them within the burst. A single later threshold on A5 would misplace whole sets.
+
+**Inference.**
+- A one-shot number that both ranks like mg_rank and keeps one cross-set scale does not exist in the current inputs.
+  - The Stage-A terms give the order but need burst centring (or a content normaliser) for scale.
+  - The scale-stable readings (Band Ratio A2, spread 0.23 octave) rank N at 83 % but have not been through the pair table.
+- **Proposed next step:** run the pair table for A2, and for a two-part score: A2 (or the Stage-B direct terms) for the level
+  scale plus Stage A centred on a fixed per-frame content reference instead of the burst. Before that, the owner's call: is the
+  in-burst order allowed to use the burst for the RANK (as mg_rank does) while the level / number stays one-shot? Under the
+  2026-10-22 rule mg_rank is a burst measure, so it is allowed as an advisory, not in the score.

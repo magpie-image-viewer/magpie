@@ -2456,3 +2456,8 @@ Owner: number first, bands later. Labels: N / card1 / card2 owner grades, blind 
   +0.13 / -0.06 / +0.08 / +0.49 / +0.65; ties at best 0.32-0.46 (A0), 0.16-0.23 (A1), <= 0.09 others.
 - Winner A3 u_fb (eligible A1, A3; best N pairs). Offsets owner-sharp median u: A3 N 1.17 vs cards 1.65-1.67 (+0.5 oct eye content floor);
   A2 has the smallest cross-set spread (2.10-2.33). Diag order: A3 fails 0609>0608 by 0.03 oct; A2 ties 1969/1966 under its floor.
+- 5bs addendum (A5 own Stage A, one-shot; SA_ref = per-column PHI mean over 1283 pair-set crops): pairs H/C/P (stored readings, same picks)
+  mg_rank 86.81 %, A3 u_fb 58.4 % (-28.4), A5 83.8 % (-3.0 [-5.1, -0.2]; top-5 flips 17), A5b (no own z, post hoc) 87.35 % (+0.5, 10 flips,
+  0 top-5). A5 N pairs 85.0 %, card AUC 0.754 / 0.707, diag order all pass; fails the replacement rule (pairs). A5b fails Case 4 and card1 by
+  0.005. Both unusable as an absolute scale: owner-sharp median u N -1.17 / card1 3.05 / card2 0.09 (raw tdf / tdm / les Stage-A terms are
+  content- and noise-dependent; burst centring is what made them work).
