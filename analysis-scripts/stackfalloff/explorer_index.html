@@ -1,0 +1,153 @@
+<!doctype html>
+<!-- THROWAWAY research spike 2026-10-25 (sparrow): stack falloff explorer. Copy to explorer/index.html by hand next to data.js and img/.
+     Static, file://, no CDN. Left: the frame being rated (crxfast decode of the judged crop, 1:1) and the full-frame thumbnail with the box.
+     Right: every algorithm's reading over the stack, each normalised inside the stack to 0..1 (up = sharper), raw value and unit on hover. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Stack falloff explorer</title>
+<style>
+body { margin: 0; font: 13px sans-serif; background: #1b1b1b; color: #ddd; }
+#top { padding: 6px 10px; background: #111; display: flex; gap: 14px; align-items: center; }
+#main { display: flex; gap: 10px; padding: 8px; }
+#left { width: 500px; flex: none; }
+#right { flex: 1; min-width: 0; }
+canvas { background: #000; display: block; }
+#crop { width: 480px; height: 480px; }
+#thumbwrap { position: relative; margin-top: 6px; width: 481px; }
+#thumbwrap img { width: 481px; display: block; }
+#box { position: absolute; border: 2px solid #ff0; box-sizing: border-box; }
+#graph { background: #222; cursor: crosshair; }
+#legend span { display: inline-block; margin: 2px 8px 2px 0; cursor: pointer; user-select: none; }
+#legend i { display: inline-block; width: 16px; height: 4px; margin-right: 4px; vertical-align: middle; }
+#legend .off { opacity: 0.3; }
+table { border-collapse: collapse; margin-top: 6px; }
+td, th { padding: 1px 8px; border-bottom: 1px solid #333; text-align: right; }
+td:first-child, th:first-child { text-align: left; }
+select, input[type=range] { background: #333; color: #ddd; }
+#info { font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="top">
+  <b>Stack falloff explorer</b>
+  <select id="sel"></select>
+  <span id="info"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <img id="crop" width="480" height="480" alt="crop">
+    <div id="thumbwrap"><img id="thumb" alt="frame"><div id="box"></div></div>
+  </div>
+  <div id="right">
+    <canvas id="graph" width="1000" height="420"></canvas>
+    <div style="margin:6px 0"><input type="range" id="slider" min="0" max="0" value="0" style="width:600px"> <span id="pos"></span>
+      <span style="color:#888"> left / right arrow keys step; click the graph to jump</span></div>
+    <div id="legend"></div>
+    <div id="tip" style="height:18px;color:#fc6"></div>
+    <table id="vals"></table>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe', '#008080', '#e6beff', '#9a6324', '#fffac8', '#aaffc3'];
+const on = {};
+DATA.algos.forEach((a) => { on[a.key] = true; });
+let S = null, cur = 0;
+const sel = document.getElementById('sel'), slider = document.getElementById('slider'), cv = document.getElementById('graph'), ctx = cv.getContext('2d');
+const PAD = { l: 40, r: 10, t: 10, b: 28 };
+
+DATA.stacks.forEach((s, k) => {
+  const o = document.createElement('option');
+  o.value = k; o.textContent = (k + 1) + '. ' + s.label + '  (' + s.frames.length + ' frames)';
+  sel.appendChild(o);
+});
+const leg = document.getElementById('legend');
+DATA.algos.forEach((a, k) => {
+  const sp = document.createElement('span');
+  sp.innerHTML = '<i style="background:' + COLORS[k] + '"></i>' + a.name + ' (' + a.code + (a.sign < 0 ? ', flipped' : '') + ')';
+  sp.onclick = () => { on[a.key] = !on[a.key]; sp.classList.toggle('off', !on[a.key]); draw(); };
+  sp.title = a.unit;
+  leg.appendChild(sp);
+});
+
+function xOf(i) { const n = S.frames.length; return PAD.l + (cv.width - PAD.l - PAD.r) * (i + 0.5) / n; }
+function yOf(v) { return PAD.t + (cv.height - PAD.t - PAD.b) * (1 - v); }
+function fx0() { return S.x0 - S.frames[0].i; }  // x0 in position units (frame index offset of the first frame)
+
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#444'; ctx.fillStyle = '#999'; ctx.font = '11px sans-serif';
+  for (let v = 0; v <= 1.001; v += 0.25) { ctx.beginPath(); ctx.moveTo(PAD.l, yOf(v)); ctx.lineTo(cv.width - PAD.r, yOf(v)); ctx.stroke(); ctx.fillText(v.toFixed(2), 4, yOf(v) + 4); }
+  S.frames.forEach((f, i) => { ctx.fillText(f.i, xOf(i) - 6, cv.height - 12); });
+  // pixel position of x0 between frames (x0 is in frame-index units)
+  const n = S.frames.length, i0 = S.frames[0].i, iN = S.frames[n - 1].i;
+  const xf = (idx) => { // linear in frame index between listed frames
+    for (let k = 0; k < n - 1; k++) { const a = S.frames[k].i, b = S.frames[k + 1].i; if (idx >= a && idx <= b) return xOf(k) + (xOf(k + 1) - xOf(k)) * (idx - a) / (b - a); }
+    return idx < i0 ? xOf(0) : xOf(n - 1);
+  };
+  const gx = xf(S.x0);
+  ctx.strokeStyle = '#ff0'; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(gx, PAD.t); ctx.lineTo(gx, cv.height - PAD.b); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#ff0'; ctx.fillText('geometric focus x0 = ' + S.x0.toFixed(2), Math.min(gx + 4, cv.width - 160), PAD.t + 10);
+  DATA.algos.forEach((a, k) => {
+    if (!on[a.key]) return;
+    const nv = S.norm[a.key];
+    ctx.strokeStyle = COLORS[k]; ctx.fillStyle = COLORS[k]; ctx.lineWidth = 1.5; ctx.beginPath();
+    let pen = false;
+    nv.forEach((v, i) => { if (v === null) { pen = false; return; } if (!pen) { ctx.moveTo(xOf(i), yOf(v)); pen = true; } else ctx.lineTo(xOf(i), yOf(v)); });
+    ctx.stroke();
+    nv.forEach((v, i) => { if (v !== null) { ctx.beginPath(); ctx.arc(xOf(i), yOf(v), 2.2, 0, 7); ctx.fill(); } });
+  });
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(xOf(cur), PAD.t); ctx.lineTo(xOf(cur), cv.height - PAD.b); ctx.stroke();
+}
+
+function fmt(v) { return v === null ? '-' : (Math.abs(v) >= 100 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(3)); }
+
+function show() {
+  const f = S.frames[cur];
+  const base = S.frames[0];
+  document.getElementById('crop').src = f.img;
+  document.getElementById('thumb').src = S.thumb;
+  const m = S.meta, bx = m.boxes && m.boxes[f.name];
+  if (bx) {
+    const blk = m.thumb_blk, b = document.getElementById('box');
+    b.style.left = ((bx[0] - m.crop_origin[0]) / blk) + 'px'; b.style.top = ((bx[1] - m.crop_origin[1]) / blk) + 'px';
+    b.style.width = (m.side / blk) + 'px'; b.style.height = (m.side / blk) + 'px';
+  }
+  slider.value = cur;
+  document.getElementById('pos').textContent = 'frame ' + (cur + 1) + ' / ' + S.frames.length;
+  document.getElementById('info').textContent = f.name + '   index ' + f.i + '   D_def = ' + f.D.toFixed(2) + ' px   (' + (f.i < S.x0 ? 'front' : 'back') + ' side, ' + Math.abs(f.i - S.x0).toFixed(2) + ' steps from focus)   ISO ' + S.iso + '  f/' + S.fnum + '  ' + S.label;
+  const t = document.getElementById('vals');
+  let h = '<tr><th>algorithm</th><th>raw value now</th><th>unit</th><th>at focus frame</th><th>normalised now (0-1, up = sharper)</th></tr>';
+  let fi = 0, best = 1e9;
+  S.frames.forEach((q, i) => { if (q.D < best) { best = q.D; fi = i; } });
+  DATA.algos.forEach((a, k) => {
+    h += '<tr style="color:' + COLORS[k] + '"><td>' + a.name + '</td><td>' + fmt(f.raw[a.key]) + '</td><td style="text-align:left">' + a.unit + '</td><td>' + fmt(S.frames[fi].raw[a.key]) + '</td><td>' + (S.norm[a.key][cur] === null ? '-' : S.norm[a.key][cur].toFixed(2)) + '</td></tr>';
+  });
+  t.innerHTML = h;
+  draw();
+}
+
+function pick(k) { S = DATA.stacks[k]; cur = 0; let best = 1e9; S.frames.forEach((q, i) => { if (q.D < best) { best = q.D; cur = i; } }); slider.max = S.frames.length - 1; show(); }
+sel.onchange = () => pick(+sel.value);
+slider.oninput = () => { cur = +slider.value; show(); };
+window.onkeydown = (e) => {
+  if (e.key === 'ArrowRight' && cur < S.frames.length - 1) { cur++; show(); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' && cur > 0) { cur--; show(); e.preventDefault(); }
+};
+cv.onclick = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width; let b = 0; S.frames.forEach((q, i) => { if (Math.abs(xOf(i) - x) < Math.abs(xOf(b) - x)) b = i; }); cur = b; show(); };
+cv.onmousemove = (e) => {
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.height / r.height;
+  let bi = 0, bd = 1e9, ba = null;
+  S.frames.forEach((q, i) => DATA.algos.forEach((a) => {
+    const v = S.norm[a.key][i]; if (v === null || !on[a.key]) return;
+    const d = Math.hypot(xOf(i) - x, yOf(v) - y); if (d < bd) { bd = d; bi = i; ba = a; }
+  }));
+  document.getElementById('tip').textContent = ba && bd < 20 ? ba.name + ' (' + ba.code + ')  frame ' + S.frames[bi].i + '  D_def ' + S.frames[bi].D.toFixed(2) + ' px  raw ' + fmt(S.frames[bi].raw[ba.key]) + '  ' + ba.unit : '';
+};
+pick(+(location.hash.slice(1) || 0));
+sel.value = DATA.stacks.indexOf(S);
+</script>
+</body>
+</html>
