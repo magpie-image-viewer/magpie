@@ -33,7 +33,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c24` | `af_field.py` |
+| `CACHE_V` | `c25` | `af_field.py` |
 | `GATE_V` | `g21` | `field/rawgate.py` |
 | merged `MODEL_V` | `merged26` | `field/merged.py` |
 | pairscore `SCORE_V` | `ps10` | `field/pairscore.py` |
