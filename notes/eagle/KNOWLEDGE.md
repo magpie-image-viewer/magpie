@@ -2322,3 +2322,36 @@ on every reading (es_n50 present on 40 more frames); numpy cross-spectrum oracle
   frame here. A Detail SNR proxy (tdf, tdm < log10 3) disagrees (92 extra flags): the rule needs the 5az class map.
 - Diag (checks): no arm moves owner-sharp 0031/0032/0348/1145/1343/2193 out of soft/very soft; 0491 soft (JL); the ceiling adds
   0-0.1 oct there (D_n 0.26-0.56 px). The stacks + N vs diag level disagreement stands.
+
+## 5bm. Eye-box conflict: content floor, Content Augmentation, Verified Line Width (eagle 2026-10-25; `notes/eagle/2026-10-25-eye-box-conflict.md`, proto `2026-10-25-verified-line-width.py`, scripts `<magpie-data>/eagle-eyebox/`)
+
+u_geo **human-derived** (59 stacks, 823 crops); N **human** (134); picks **human** (2380); diag + card frames 0009-0014 / 0055 **human**
+(checks only); owner card 101EOSR5 (2286, portraits, RF 70-200 f/2.8, ISO 1600-6400): **owner statement, card level** ("mostly sharp,
+some motion"); Oct 21 saves (69, birds / mice): **owner-saved**; content labels, co-focal check, scenes **agent**. Owner decision
+2026-10-25: "Diag wins".
+- Composition: 0/59 stacks and 0/13 N bursts hold faces / skin (agent visual); crops 480 px, N boxes median 943, eye boxes 135-284.
+- Eye boxes vs in-focus stack crops: low-band G1 x G2 SNR log10 2.85 vs 3.79; low-band exponent alpha 3.52 vs 2.39; no thin
+  high-contrast lines. JL v2 gap 1.17 oct = es_n50 0.57 + raw_cut 0.51 + fa_tile75 0.26. On the card, face boxes every arm reads sharp
+  are glasses rims (agent).
+- Stack sub-windows (10,699; co-focal = window's own through-focus peak on the crop's in-focus frame, 51 %): in-focus 160 px windows
+  read u +0.25 median vs crop (240 px +0.08); 26 % read above the eye boxes' JL u 2.14; lowest content-SNR tercile +0.6 oct. Fixed-blur
+  slopes per decade of low-band content SNR / per doubling of side: raw_cut +0.55 / +0.21 log2, tdf +0.65 / +0.26, tdm +0.85 / +0.26
+  (derived +1 / +0.30), fa_p, fa_tile75, es_n50, Band Ratio ~0 / ~0. Within-frame window spread: raw_cut 0.42, es_n50 0.45, Band
+  Ratio 0.49 oct.
+- KILLED: free-slope spectral shape fit (power law x Gaussian blur): hard AUC 0.626, within rho 0.30 (disc blur past cutoff = alpha-5
+  envelope; defocus goes into alpha). Band Ratio puts eyes at the 35th pct of in-focus crops (N AUC 0.831) but covers 50 %.
+- Content-SNR de-bias (slopes above, replaces Ln de-bias): pairs 80.1 (-1.2 [-2.7, +0.4]) vs merged25 81.3, H cell -1.4 n.s., kill
+  C < 1600; eyes move <= 4 points except 2193 22 -> 40.
+- Content Augmentation (co-focal windows in the level fit, parent u_geo) + Band Ratio: stack criteria all pass (66/83, 22, 7, 88), hard
+  AUC 0.865, N 0.761, N human-sharp 94/2/0/0; pairs 78.6 (H -6.0 [-7.6, -4.6] kill); eyes 28-46 (from 16-33); 0805 9.
+- Verified Line Width (cross-plane sign + z 2.5 check per line px): removes 10-20 % of line px; at >= 6400 D > 12 px frames still 17 %
+  with q10 <= 1.2 (unverified 36 %): the thin lines are shared by G1 and G2 (pattern noise? untested). Line Bound (q90 u_geo of stack
+  crops with q10 <= q, two noise groups) lifts 1600-5000 eyes ~0.1-0.4 oct, none at >= 6400 (bound 32-64 px). Verified q10: eyes
+  1.11-1.53, in-focus stacks 1.30-1.47, 0805 1.98, card median 1.36 (57 % <= 1.4 vs in-focus stacks 59 %, D 3-6 5 %).
+- Card levels (sharp/likely/soft/vsoft %): merged25 69/25/6/0; JL v2 4/15/31/50; candidate (aug + Band Ratio + verified bound)
+  9/32/48/11. Saves: JL v2 61/28/7/4, candidate 77/19/4/0. Smear caps 154 card, 4 saves. Owner-graded card frames read one level
+  under the owner (0010, 0014, 0055 sharp -> likely 70 / 55 / 50).
+- u_geo scale: within-stack spectral ratio (disc MTF fit, content cancels) D_spec / D_geo 1.66-2.19 for D 1-12, 1.54 (12-24), 1.01 (> 24);
+  free gain no change. Unresolved.
+- Open: owner grades of 29 card face frames (list in the note, pre-registered accept / kill rule); split rank (JL v2 u) / level (augmented
+  u); de-striping for a >= 6400 line bound.
