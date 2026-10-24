@@ -2355,3 +2355,26 @@ some motion"); Oct 21 saves (69, birds / mice): **owner-saved**; content labels,
   free gain no change. Unresolved.
 - Open: owner grades of 29 card face frames (list in the note, pre-registered accept / kill rule); split rank (JL v2 u) / level (augmented
   u); de-striping for a >= 6400 line bound.
+
+## 5bn. Card 2: 1/120 s 70-200 Z shoot, smear detector and level paths (eagle 2026-10-24; `notes/eagle/2026-10-24-card2-picks.md`, scripts `<magpie-data>/eagle-card2/`)
+
+Labels: none human yet; owner statement card-level ("plenty sorta-sharp with minor smearing"); all frame verdicts **agent**
+(eagle visual, embedded JPEG at 100 / 200 %). Owner eye-box grades (28 frames, **human**, magpie note 2026-10-24-eyebox-grades-result):
+main 26/26 within one level; JL v2 and the eye-box candidate killed (12/15 owner-sharp read soft / very soft).
+- Data: R5 II, 2625 C-RAW frames, 2525 at 1/120 s, RF70-200 Z 2472 + RF50 F1.4 153, ISO < 1600 1431 / 1600-5000 1135 / >= 6400 59,
+  single AF box 2507; people on stage, focus distance median 7.7 m. Briefed card (EOS_DIGITAL 100EOSR5, 1273) had no 1/120 frames:
+  500 mm / 50 mm at 1/30-1/50, ISO 6400+ 1155, 1082 multi-point (unrated).
+- merged26 at main (Blur Meter off): Sharp 1032 / likely 1014 / soft 397 / vsoft 178; the box smear rule fires on 881 (34 %), moves
+  274 Sharp -> likely; 0 of 57 fires at ISO >= 6400; box_mb missing on 35. Blur Meter >= 30 px on 610.
+- Agent visual: of 32 random Sharp->capped frames ~12 smear, 5 slight, 7 sharp (false caps: sharp eyes in 150-250 px boxes, long lid
+  edges), 8 soft / unclear. Of 22 main-Sharp frames with Blur Meter >= 40 px: 16 real smear (most heavy), 5 sharp, 1 unclear.
+- **Level paths (derived + checked on readings):** u_one = log2 max(0.9, airy, ew_s 2^-min(se,0.5)) when RAW Edge Width has a
+  reading (2399 frames; 54 % Sharp uncapped), else stage-B u_hat (222; 7 % Sharp, 82 % soft/vsoft). ew_s pinned at 0.40 on 380
+  frames, all Sharp, including heavy linear smear (102/R52_0101 S 98): a min / best-edge width is blind to linear motion because
+  edges along the smear keep the system width. Fallback frames: sharp-looking eyes at ISO 400-1600 read S 20-45. Two-path
+  discontinuity explains both directions of main's misses on the eye-box grades.
+- Expected smear (derived, assumed omega 0.03 rad/s / 2^5 IS): shake 0.12-0.35 px at 1/120; subject 15-41 px per m/s lateral speed:
+  the card's smear is subject motion.
+- 59 picks (S1 8, S2 12, M1 6, M2 5, F 11, bursts 13, supplement blinds / window edges at 500 mm 4) for owner grading. Open: owner
+  grades; Blur Meter in the cap (kill: < 60 % owner motion on its main-Sharp >= 40 px frames, or >= 3 owner-sharp flags); a level
+  reading that is orientation-aware (worst-orientation width) instead of the best-edge ew_s.
