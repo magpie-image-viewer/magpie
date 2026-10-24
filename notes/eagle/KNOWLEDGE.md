@@ -2461,3 +2461,17 @@ Owner: number first, bands later. Labels: N / card1 / card2 owner grades, blind 
   0 top-5). A5 N pairs 85.0 %, card AUC 0.754 / 0.707, diag order all pass; fails the replacement rule (pairs). A5b fails Case 4 and card1 by
   0.005. Both unusable as an absolute scale: owner-sharp median u N -1.17 / card1 3.05 / card2 0.09 (raw tdf / tdm / les Stage-A terms are
   content- and noise-dependent; burst centring is what made them work).
+
+## 5bt. Content Router v2: contrast + edge share classes, offsets, view-swap grading set (eagle 2026-10-25; `notes/eagle/2026-10-25-content-router-v2.md`, scripts `<magpie-data>/eagle-router2/`)
+
+Labels: N / card1 / card2 owner grades **human**; stacks u_geo **human-derived**; class rules **agent**. Nothing fitted on owner grades.
+- alpha_lo (low-band exponent) is blur-confounded (stacks: smooth class 7 % in focus, 43 % beyond 6 px): rejected as a class axis.
+- Coarse modulation m_c = sqrt(2 sum_{f<0.03} S / sum w^2) / level (G1 x G2, noise-unbiased, exposure-invariant): within-stack sd 0.035 vs
+  across 0.303 log10 (blur-invariant in magnitude), Spearman with Ln -0.18. log10 m_c: N 2.06, stacks in focus 1.90, card1 1.51, card2 1.65,
+  diag eyes 1.29-1.62, 0805 1.12.
+- Classes L (log10 m_c < 1.70) / E (share_E >= 0.5) / T / U: N 34/58/8 % E/T/L, card1 graded 86 % L, card2 62 % L. Stability: all-same 30-50 %
+  of bursts, modal 0.79-0.82 (route softly).
+- Within L, owner-sharp u_fb N 1.49 / card1 1.61 / card2 1.56 (spread 0.12 oct; overall 0.5): the N-vs-eyes offset is mostly content (N mostly T,
+  u_fb 1.06). Best reading per class: E Band Ratio (AUC 0.85), T u_fb / Stage A (0.83), L none (0.70). L stacks (9, no skin): A1-A3 invert,
+  A5 0.83. Missing data: a through-focus stack of a low-contrast skin-like target.
+- View-swap grading set picked (50: 30 N -> plain crop, 20 card eyes -> Band Octave view); judging pre-registered (cross-class spread <= 0.25 oct).
