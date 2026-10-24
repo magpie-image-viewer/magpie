@@ -904,6 +904,8 @@ def score_frames(df, uw=None):
             'blur_px',
             'blur_lvl',
             'blur_dir',
+            'fn_a',
+            'fn_step',
         )
     ]
     recs = df[cols].to_dict('records')
@@ -912,6 +914,11 @@ def score_frames(df, uw=None):
     # a of the same target's other frames
     on = [i for i in range(n) if recs[i].get('raw_gate') == 'on']
     A, STEP = resolve_noise(recs)
+    for i in on:  # a row that carries its frame's own Frame Noise line (fn_a, fn_step: the Subject ROI of a frame, whose window leaves no
+        # pixels to read noise from) keeps it: the noise line is a property of the frame, not of the ROI
+        fa, fs = _f(recs[i].get('fn_a')), _f(recs[i].get('fn_step'))
+        if fa and math.isfinite(fa) and fa > 0 and fs in (1, 2, 3):
+            A[i], STEP[i] = fa, int(fs)
     for i in on:
         recs[i]['raw_a_used'], recs[i]['raw_step'] = A[i], STEP[i]
     df['raw_a_used'], df['raw_step'] = A, STEP

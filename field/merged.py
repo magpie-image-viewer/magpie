@@ -41,7 +41,8 @@ absolute score S, 0 to 100; 100 is the best this body and lens can do at the fra
             measurable edge tile (fa_tile75 missing) or a noise above SN_MAX is ranked and its level is at most likely (it is no
             longer withheld; the Noise Ceiling marks it "extrapolated"); its S is not clipped
 A frame with no RAW reading (not a CR3, a failed decode, a box under 32 px) is scored by the JPEG-only model J5 (p only, its level
-from J5_CUTS: sharp, likely, else soft); a frame with no score at all is unsure (errored), done by the callers.
+from J5_CUTS: sharp, likely, else soft; merged26: J5 honours the caps of cap_why, a smeared, over-noise or no-edge frame is at most likely, p below the Sharp cut);
+a frame with no score at all is unsure (errored), done by the callers.
 
 User overlay. The user's Edges / Detail balance b (uw, field/fusion_user.py) multiplies the weight of every Edges input (fa_p,
 fa_tile75, x_E, les) by 2^-b and of every Detail input (tdf, tdm) by 2^+b, on both the C terms and the absolute terms, at the
@@ -214,7 +215,7 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged25'  # rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
+MODEL_V = 'merged26'  # merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -883,6 +884,12 @@ def _j5(features):
             )
         )
     p = 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
+    capped = cap_why(
+        features
+    )  # J5 has no S: a capped frame (motion smear, over-noise, no edge) keeps its p just below the Sharp cut
+    p_b3 = p
+    if capped:
+        p = min(p, J5_CUTS[0] - 0.001)
     return dict(
         model='J5',
         p=p,
@@ -891,7 +898,7 @@ def _j5(features):
         u_abs=None,
         u_lim=None,
         e=None,
-        p_blur3=p,
+        p_blur3=p_b3,
         logit=s,
         bias=J5['bias'],
         intercept=J5['bias'],
@@ -902,7 +909,7 @@ def _j5(features):
         c=0.0,
         du=0.0,
         level='sharp' if p >= J5_CUTS[0] else 'likely' if p >= J5_CUTS[1] else 'soft',
-        capped='',
+        capped=capped,
         airy=0.0,
         advisory=advisory(features),
     )
