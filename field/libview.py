@@ -635,8 +635,8 @@ def centre_box(W, H):
 def _grey(jpg, R, raw, row=None):
     """the grey crop the library analyses over region R: the embedded JPEG's luma, or with raw (the CR3 path) the
     RAW's own grey as the RAW Box scores it: the Scoring Tone grey (field/rawcrop.py box_grey) with the frame's Box Shrink
-    plan (rawgate.shrink_plan with the arguments the score pass uses: the Frame Noise estimate, the Dark Strip read
-    variances and the full-well span), so the finest wavelet level is kept as it is in the score; the pruned decode only
+    plan (rawgate.shrink_plan with the arguments the score pass uses: the Frame Noise estimate and the Dark Strip read
+    variances), so the finest wavelet level is kept as it is in the score; the pruned decode only
     when the plan is None (shrink off, or no usable noise slope). No JPEG pixel. row: the stored row (its AF box
     and ISO give the noise read); None keeps the pruned decode"""
     if raw:
@@ -649,8 +649,7 @@ def _grey(jpg, R, raw, row=None):
                     rd = None  # no RAW reading for the frame: the pruned decode, as before
                 if rd is not None:
                     inf = rd['inf']
-                    full_w = float(inf['white']) - float(inf['black'][1]) if inf and 'white' in inf else None
-                    plan = rawgate.shrink_plan(rd['est'], rd['obv'], None, full=full_w)
+                    plan = rawgate.shrink_plan(rd['est'], rd['obv'], None)
                     black = inf['black']
             return rawcrop.box_grey(raw, R, black=black, shrink=plan)
         except (rawcrop.Unavailable, rawgate.Unavailable) as e:

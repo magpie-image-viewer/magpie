@@ -97,8 +97,7 @@ def _grey(got, path, row):
     Rd, _ib, bx = reg
     if got['grey'] is None:
         try:
-            full_w = float(inf['white']) - float(inf['black'][1]) if 'white' in inf else None  # as rawgate.features
-            plan = rawgate.shrink_plan(rd['est'], rd['obv'], rd['box_read'], full=full_w)
+            plan = rawgate.shrink_plan(rd['est'], rd['obv'], rd['box_read'])
             got['grey'] = rawcrop.box_grey(path, Rd, black=inf['black'], shrink=plan)
         except (rawgate.Unavailable, rawcrop.Unavailable) as e:
             raise Off(str(e))
