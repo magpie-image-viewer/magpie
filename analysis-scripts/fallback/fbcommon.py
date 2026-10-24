@@ -68,19 +68,6 @@ def levels_of(u_abs, feats, L, airy, l_lens):
     e = np.asarray(u_abs, float) - u_lim
     sc = np.array(merged.score_of(e), dtype=float)
     capped = np.array([bool(merged.cap_why(f)) for f in feats])
-    for k, f in enumerate(feats):
-        if not capped[k]:
-            continue
-        ceil = merged.BANDS[0] - 0.1
-        if merged.motion_smear(f):
-            mb, bp = num(f.get('box_mb')), num(f.get('blur_px'))
-            if mb is not None and mb >= 0.20:
-                sev = min(1.0, max(0.0, (mb - 0.20) / 0.25))
-            elif bp is not None and bp >= 15.0:
-                sev = min(1.0, max(0.0, (bp - 15.0) / 45.0))
-            else:
-                sev = 0.0
-            sc[k] = min(float(sc[k]), ceil) * (1.0 - sev * 0.25)
-        else:
-            sc[k] = min(float(sc[k]), ceil)
+    ceil = merged.BANDS[0] - 0.1
+    sc = np.where(capped, np.minimum(sc, ceil), sc)  # merged26: a cap is at most likely, no graded penalty below it
     return sc, merged.level_index(sc, capped), e
