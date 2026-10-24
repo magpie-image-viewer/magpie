@@ -46,3 +46,18 @@ Supersedes "smear caps at Probably sharp, not lower": a smeared frame never read
 enters the blur estimate on the same px scale as defocus (units converted, e.g. a box smear of length L against an
 equal-disc diameter D by equal variance: sigma = L / sqrt(12) vs D / 4, so D_eq = 1.155 L), so heavy smear can reach
 Soft. STATUS.md changes when the build lands.
+
+## Correction (2026-10-24, sparrow spike `sparrow-fallback-recal` d54df1f)
+
+The "7 of 24 owner-sharp frames read Soft or Very soft" row above used eagle's collected card features, which lack
+RAW Detail (`lum_z2_log10`). On a fallback frame (no RAW Edge Width) `merged._box_z` fills z_x_E from RAW Detail when it
+is present, else from the MAIN median, which reads softer. With the viewer's own first pass (RAW Detail present), 5 of
+the 6 owner-sharp fallback frames read Probably sharp (S 48-54) and one (102/R52_0435) Very soft; 102/R52_1694 takes the
+edge path (texture) and reads Soft. Non-motion owner frames on the viewer pass: 29/51 exact, 49/51 within one level.
+The smear findings (edge path blind to linear smear, box rule false caps, Blur Meter rule pass) do not depend on RAW
+Detail and stand.
+
+Also found: the fallback level depends on the burst (u_sb uses burst medians and C): on the card, 110 of 297 fallback
+frames change level between in-burst and alone; the edge path is burst-independent (0 of 2462). One-shot rule
+violation, to fix in the next model build. Feature producers that do not fill RAW Detail (pairscore, possibly
+track.measure) give the same frame a different fallback level.
