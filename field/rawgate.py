@@ -30,8 +30,8 @@ log = logging.getLogger(__name__)
 
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATE_V = (
-    'g21' + _rawcrop.shrink_tag()
-)  # g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g22' + _rawcrop.shrink_tag()
+)  # g22: the embedded JPEG box (merged14n) is used only when it holds a tone range (jpeg_reject: p99 - p1 >= 32 grey levels, median 32-223), else the RAW Box; rows store lib_jp_p1, lib_jp_med, lib_jp_p99 and mg_jpeg_reject; g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -728,6 +728,27 @@ def jpeg_box(sn_ref, iso):
     return math.isfinite(v) and 0 < v < merged.JPEG_ISO_MAX
 
 
+JPEG_RANGE_MIN = (
+    32  # grey levels: the JPEG box needs p99 - p1 at least this to hold a tone range (display units, not px)
+)
+JPEG_MED_LO, JPEG_MED_HI = 32, 223  # grey levels: and its median inside this span (not a near-black or near-white box)
+
+
+def jpeg_reject(r):
+    """why the embedded JPEG box of row r cannot carry the box inputs, '' when it can: its grey range p99 - p1 is under JPEG_RANGE_MIN
+    or its median is outside JPEG_MED_LO..JPEG_MED_HI (an under- or over-exposed target: the 8-bit JPEG has lost the detail, so its
+    box readings measure the quantisation, not the image; the RAW Box does not have that limit). A row with no tone columns (analysed
+    before GATE_V g22) is not rejected: nothing says its box is empty"""
+    p1, med, p99 = _f(r.get('lib_jp_p1')), _f(r.get('lib_jp_med')), _f(r.get('lib_jp_p99'))
+    if not (math.isfinite(p1) and math.isfinite(med) and math.isfinite(p99)):
+        return ''
+    if p99 - p1 < JPEG_RANGE_MIN:
+        return f'JPEG box tone range {p99 - p1:.0f} grey levels (under {JPEG_RANGE_MIN})'
+    if not JPEG_MED_LO <= med <= JPEG_MED_HI:
+        return f'JPEG box median grey {med:.0f} (outside {JPEG_MED_LO}-{JPEG_MED_HI})'
+    return ''
+
+
 def merged_inputs(r, rawf=None):
     """(features, RAW features or None, why): the merged model's inputs of one cpp row, read from the row's columns. With a RAW Box
     (cppmodel.has_raw_box) fa_p is the box-only p of the RAW Box features, fa_tile75 its Diffraction-Corrected steepness of the
@@ -755,11 +776,14 @@ def merged_inputs(r, rawf=None):
     if not math.isfinite(es):
         es = _f(r.get('lib_es_n50'))
     feats['box_src'] = 'raw'
-    if raw_box and jpeg_box(sn, r.get('iso')):  # merged14n: the JPEG box when sn_ref < SN_JPEG_MAX
-        from field import diffraction
+    feats['jpeg_reject'] = ''
+    if raw_box and jpeg_box(sn, r.get('iso')):  # merged14n: the JPEG box when sn_ref < SN_JPEG_MAX ...
+        feats['jpeg_reject'] = jpeg_reject(r)  # ... and it holds a tone range (g22), else the RAW Box
+        if not feats['jpeg_reject']:
+            from field import diffraction
 
-        feats.update(fa_p=cppmodel.lib_level(r)[0], fa_tile75=diffraction.tile75(r), box_src='jpeg')
-        es = _f(r.get('lib_es_n50'))
+            feats.update(fa_p=cppmodel.lib_level(r)[0], fa_tile75=diffraction.tile75(r), box_src='jpeg')
+            es = _f(r.get('lib_es_n50'))
     feats['es_n50'] = es if math.isfinite(es) else None
     feats['x_E'] = _f(r.get('raw_ew_x'))
     feats['ew_s'] = _f(r.get('raw_ew_s'))
@@ -891,6 +915,9 @@ def score_frames(df, uw=None):
     PL, EE, UA = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)  # p_lvl, e, u_abs
     UH, LV, CAP, AIRY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
     EX = np.full(n, None, object)
+    JR = np.full(
+        n, '', object
+    )  # jpeg_reject: why the JPEG box was not used while the noise rule chose it ('' when it was used or not chosen)
     BS = np.full(n, '', object)  # box_src of the inputs the score read ('raw' / 'jpeg'; '' unscored)
     TG, TL, TU = np.full(n, '', object), np.full(n, np.nan), np.full(n, np.nan)  # Empty Target state, L, U
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
@@ -970,6 +997,7 @@ def score_frames(df, uw=None):
         for (i, feats, why), m in zip(g, res):
             P[i], PB[i], MOD[i], LV[i], EX[i] = m['p'], m['p_blur3'], m['model'], m['level'], m
             BS[i] = feats.get('box_src') or 'raw'
+            JR[i] = feats.get('jpeg_reject') or ''
             if m['uhat'] is not None:
                 UH[i], AIRY[i] = m['uhat'], m['airy']
                 PL[i], EE[i], UA[i] = m['p_lvl'], m['e'], m['u_abs']
@@ -984,5 +1012,6 @@ def score_frames(df, uw=None):
     df['mg_uhat'], df['mg_level'], df['mg_cap'], df['mg_airy'] = UH, LV, CAP, AIRY
     df['mg_ex'] = EX
     df['mg_box_src'] = BS
+    df['mg_jpeg_reject'] = JR
     df['tg_state'], df['tg_l'], df['tg_u'] = TG, TL, TU
     return df

@@ -2096,6 +2096,7 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     out['es_n50'], out['airy'] = num(feats.get('es_n50')), num(feats.get('airy'))
     out.update(
         box_src=feats.get('box_src'),
+        jpeg_reject=feats.get('jpeg_reject') or '',
         in_fa_p=num(feats.get('fa_p')),
         in_fa_tile75=num(feats.get('fa_tile75')),
         tdm=num(feats.get('tdm')),

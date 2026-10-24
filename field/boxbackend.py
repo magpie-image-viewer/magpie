@@ -27,7 +27,7 @@ The library is loaded once per process: probe_sharplib in the main process, work
 (af_field._init).
 """
 
-import os, sys
+import math, os, sys
 
 BACKENDS = ('auto', 'cpp')  # accepted values; 'python' and 'numpy' are removed and map to cpp (requested)
 REMOVED = ('python', 'numpy')  # backends of earlier versions
@@ -130,7 +130,21 @@ def cpp_box_measure(crop, box, iso):
         if rc != cppbox.E_SMALL:
             row['lib_error'] = cppbox.ERRORS.get(rc, f'error {rc}')
     row['fa_p'], row['fa_level'] = cppmodel.lib_level(row)
+    row.update(jpeg_tone(crop, box))
     return row
+
+
+def jpeg_tone(crop, box):
+    """the tone range of the JPEG box, as row keys lib_jp_p1, lib_jp_med, lib_jp_p99 (grey levels, 0 to 255, of the box clipped to the
+    crop; NaN for an empty box). rawgate.jpeg_reject reads them: a box with no tone range cannot carry the box inputs"""
+    import numpy as np
+
+    h, w = crop.shape[:2]
+    x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
+    if x1 <= x0 or y1 <= y0:
+        return dict(lib_jp_p1=math.nan, lib_jp_med=math.nan, lib_jp_p99=math.nan)
+    q = np.percentile(crop[y0:y1, x0:x1], (1, 50, 99))
+    return dict(lib_jp_p1=float(q[0]), lib_jp_med=float(q[1]), lib_jp_p99=float(q[2]))
 
 
 cpp_box_measure.margin = 32  # fastframe decodes at least the box plus this margin: the library's own region
