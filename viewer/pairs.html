@@ -999,7 +999,7 @@
       const o = [];
       S.set = j.near_miss;
       const left = j.near_miss.filter(b => !b.picks && !b.verdict && b.ratable !== false).length;
-      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement or verdict)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.ratable === false ? 'not ratable' : b.picks ? b.picks + ' judgements' : b.verdict ? 'verdict: ' + (VNAME[b.verdict] || 'neither') : 'not rated'})</option>`).join('') + '</optgroup>');
+      if (j.near_miss.length) o.push(`<optgroup label="Near-miss set (${j.near_miss.length} bursts, ${left} without a judgement or verdict)">` + j.near_miss.map((b, i) => `<option value="set|${esc(b.id)}">${i + 1}. ${esc(b.id)} (${b.n} frames, ${b.ratable === false ? 'not ratable' : b.picks ? b.picks + (b.picks === 1 ? ' judgement' : ' judgements') : b.verdict ? 'verdict: ' + (VNAME[b.verdict] || 'neither') : 'not rated'})</option>`).join('') + '</optgroup>');
       for (const f of j.folders) o.push(`<optgroup label="${esc(f.name)}">` + f.bursts.filter(b => b.n > 1).map(b => `<option value="folder|${esc(f.dir)}|${b.burst}">burst ${b.burst} (${b.n} frames)</option>`).join('') + '</optgroup>');
       $('src').innerHTML = o.join('') || '<option value="">no burst available</option>';
       if (cur && [...$('src').options].some(x => x.value === cur)) $('src').value = cur;
@@ -1091,7 +1091,7 @@
         $('undo').disabled = !s.can_undo;
         return;
       }
-      $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} judgements · frames finished ${s.finished}/${s.n_frames - (s.unregistered || 0) - (s.skipped || 0)}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.skipped ? ` · ${s.skipped} skipped` : '') + (s.gain && s.gain !== 1 ? ` · gain ×${s.gain}` : '') + (s.gate_how === 'forced' ? ' · no detail measured here: forced' : '');
+      $('prog').textContent = (S.part ? `crop: ${PARTS[S.part] || S.part} · ` : '') + `${s.picks} ${s.picks === 1 ? 'judgement' : 'judgements'} · frames finished ${s.finished}/${s.n_frames - (s.unregistered || 0) - (s.skipped || 0)}` + (s.unregistered ? ` · ${s.unregistered} not registered` : '') + (s.skipped ? ` · ${s.skipped} skipped` : '') + (s.gain && s.gain !== 1 ? ` · gain ×${s.gain}` : '') + (s.gate_how === 'forced' ? ' · no detail measured here: forced' : '');
       $('undo').disabled = !s.can_undo;
     }
 
@@ -1158,7 +1158,7 @@
         }
         if (r.gap && r.gap.on) {
           const g = r.gap;
-          $('msg').textContent = `Gap pairs finished: ${g.n} judgements, ${g.agree} of ${g.agree + g.disagree} decided answers agree with Burst Octaves. Results shows both models' choices; V (Review) opens the review of the crops.` + (g.disagree ? ' Burst Octaves was wrong at least once: "Rate fully" rates the whole burst the classic way, keeping your answers.' : '');
+          $('msg').textContent = `Gap pairs finished: ${g.n} ${g.n === 1 ? 'judgement' : 'judgements'}, ${g.agree} of ${g.agree + g.disagree} decided answers agree with Burst Octaves. Results shows both models' choices; V (Review) opens the review of the crops.` + (g.disagree ? ' Burst Octaves was wrong at least once: "Rate fully" rates the whole burst the classic way, keeping your answers.' : '');
           showRes(true);
           return;
         }
@@ -1402,7 +1402,7 @@
           const f = fr.find(x => x.id === c.dataset.f);
           box.querySelectorAll('.sc').forEach(x => x.classList.toggle('sel', x === c));
           const n = v => v === null || v === undefined ? 'none' : v.toFixed(3);
-          act(`${f.name || 'frame ' + f.id}: ${f.n} judgements, fit ${f.px === null ? 'none' : f.px.toFixed(2) + ' px'}, Fusion ${n(f.mg_p)}, Burst Octaves ${n(f.bl_rel)}, Green Detail ${n(f.gd_rel)}`);
+          act(`${f.name || 'frame ' + f.id}: ${f.n} ${f.n === 1 ? 'judgement' : 'judgements'}, fit ${f.px === null ? 'none' : f.px.toFixed(2) + ' px'}, Fusion ${n(f.mg_p)}, Burst Octaves ${n(f.bl_rel)}, Green Detail ${n(f.gd_rel)}`);
         };
       });
     }
