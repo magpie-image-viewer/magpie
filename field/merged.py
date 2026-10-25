@@ -794,9 +794,7 @@ def burst_explain(feats, uw=None):
                 float(sc[k]), cap_ceil
             )  # motion smear and every other cap: at most likely, no graded penalty below it
     v3 = [None] * len(mf)
-    if (
-        levelv3.ON
-    ):  # level v3 (proposed, MAGPIE_LEVEL): the level and S from the frame's own readings, the burst order from u1
+    if levelv3.ON:  # level v3 (proposed, MAGPIE_LEVEL): the level and S from the frame's own readings, the burst order from m27order or u1
         for k, f_k in enumerate(mf):
             v3[k] = r = levelv3.level_of(f_k, bool(motion_smear(f_k)))
             r['rated'] = r['S'] is not None
@@ -805,7 +803,13 @@ def burst_explain(feats, uw=None):
                 if r['rated']
                 else _V3_WHY[r['state'] if r['state'] in ('not-measurable', 'noise-limited') else 'none']
             )
-            if r['u1'] is not None and r['rated']:
+            if r['rated'] and levelv3.part(
+                'm27order'
+            ):  # merged27's own Stage-A sum, a missing term at its fixed pooled value
+                pf = np.where(np.isfinite(P[k]), P[k], levelv3.PHI_REF)
+                logit[k] = K_SLOPE * (math.log2(P_PX) - (STAGE_B[0] + bN * L[k] + STAGE_B[2] * float(pf @ wA[k]))) + ec
+                p[k] = 1.0 / (1.0 + math.exp(-max(-700.0, min(700.0, float(logit[k])))))
+            elif r['u1'] is not None and r['rated']:
                 logit[k] = K_SLOPE * (math.log2(P_PX) - r['u1'])  # monotone in -u1: the order is u1's
                 p[k] = 1.0 / (1.0 + math.exp(-max(-700.0, min(700.0, float(logit[k])))))
             if r['rated']:

@@ -4,7 +4,7 @@
 is one-shot: a frame's level reads only the frame's own readings.
 
     MAGPIE_LEVEL        off (default) | v3
-    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default all of split,content,ew,smear,unmeas,diffr
+    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default all of split,content,ew,smear,unmeas,diffr,m27order
 
 Parts, one per decision of the owner's sheet (D1 to D6):
   split    D1  Box Edges reads the camera-JPEG box with a blur-dependent offset o_jpeg + o_jpeg1 u (off: v3's one constant offset,
@@ -14,7 +14,10 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
-Burst order (the rank logit and p_blur3) reads u1, the posterior of Box Edges and Spectral Cutoff alone, whenever the switch is v3.
+Burst order (the rank logit and p_blur3), whenever the switch is v3:
+  m27order  (eagle's m27-1, notes/eagle/2026-10-25-content-correction.md section 12) merged27's own Stage-A sum, bN Ln + b_C sum_j A_j phi_j,
+               with a missing les / tdf / tdm term filled by the fixed pooled value PHI_REF instead of the burst median: one-shot, 0 top-5 flips
+               against the shipped order (off: the order is u1, the posterior of Box Edges and Spectral Cutoff alone)
 
 Estimators: per reading r (be = -log2 fa_tile75, cut = -log2 raw_cut, ew = log2 ew_s) the blur-like value x_r is Normal(a + b u + drift(Ln)
 + offsets, sd(Ln)); the cutoff is censored at the green Nyquist pin 2.0, Box Edges at its ceiling hi. The posterior over u on U_GRID (flat prior)
@@ -27,7 +30,15 @@ import os
 
 import numpy as np
 
-PARTS_ALL = ('split', 'content', 'ew', 'smear', 'unmeas', 'diffr')  # the six parts, in the owner's order D1 .. D6
+PARTS_ALL = (
+    'split',
+    'content',
+    'ew',
+    'smear',
+    'unmeas',
+    'diffr',
+    'm27order',
+)  # the six level parts in the owner's order D1 .. D6, then the burst-order part
 
 
 def _parse():
@@ -56,6 +67,14 @@ def part(name):
     """True when the switch is v3 and the part `name` (one of PARTS_ALL) is on"""
     return ON and name in PARTS
 
+
+# the pooled median of the Stage-A terms phi (merged.PHI order: the last six are les, Lx_les, tdf, Lx_tdf, tdm, Lx_tdm) over the 1283 pair crops
+# of the owner's pair sets H, C, P (eagle's u_rank.py, rows_pair_r2.json: np.nanmedian per column); only a missing les / tdf / tdm term takes it
+PHI_REF = (
+    -1.0501498667081033, 0.049547105566143716, -0.5032477522751697, -0.47923783208779897, 0.07137331917586981,
+    -0.116518923320136, -1.704137673699495, -1.87279044852353, 1.3166445382603982, 0.3406171918838974,
+    2.6062966187182512, 1.4652229011313054,
+)  # fmt: skip
 
 D_PIX = 0.9  # sensor px: the body / lens floor (equal to merged.D_PIX; merged passes its own to limit())
 BETA = 0.12  # log2 px per Ln unit: the noise term of the limit (equal to merged.BETA)
