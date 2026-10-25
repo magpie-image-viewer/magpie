@@ -2602,3 +2602,32 @@ Edges (120 + 240 px grids, median of es_q75); noise-limited = z_f < 3 and sn_ref
   eyes and N (cut at e 2.7 passes 86 % of eyes and calls all N soft Sharp). merged27 passed them only via the retired ew_s pin / se credit.
 - Open: content floor for eye boxes (m_c or best-feature tile); stage-2 cutoff deficit vs expected cutoff from coarse bins (exposure-clean);
   two-pass pair-set run; owner level grades of card peak frames.
+
+## 5ca. Content correction for the level (option b): source split, cutoff content SNR, RAW Edge Width bound (eagle 2026-10-25; `notes/eagle/2026-10-25-content-correction.md`, protos `2026-10-25-cc-boxedges.py`, `2026-10-25-content-correction.py`, scripts `<magpie-data>/eagle-content-correction/`)
+
+Labels: pairs H/C/P, N, eye boxes (26), card-peak grades (12 + 4), diag **human** (last three acceptance only, never fitted); u_geo
+**human-derived**; card stacks Burst Octaves (agent reference, owner-endorsed). All constants from u_geo (LOSO) or the label-free ladder.
+- numpy replay of Box Edges (|grad Y| / 22 px local range RG, coherence >= 0.7, RG >= 40, top-10 % median per 160 px tile, 16 grids, q75)
+  = library rb_es_q75 to 0.000 log2 (all sets).
+- **v3 defect: Box Edges source mix.** JPEG box (sn_ref < 1.70) reads 0.55 log2 steeper than the RAW grey near focus, ~0 far (o_jpeg(u) =
+  -0.66 + 0.38 u); v3's constant -0.06 left RAW-path in-focus u_geo crops at e_be +0.60 (18) vs JPEG-path -0.10 (32). Split fixes it:
+  pairs 82.75 vs 83.09 % (u_abs order), card AUC 0.978 equal, N AUC 0.750 vs 0.742.
+- Over-read is shared by both readings at nominal matched blur: e_be / e_cut diag eyes +1.60 / +1.92, owner-sharp eye boxes +2.16 / +2.97,
+  owner in-focus card peaks +1.08 / +1.10, u_geo in focus -0.02 / +0.12. Cutoff part = content SNR: x_cut slope -1.52 per decade of coarse-band
+  (< 0.03 cy/px) G1 x G2 detection z c_zc at fixed blur (u_geo, LOSO -1.63..-1.23; derived -1.0..-1.5 at alpha 2.5; numerical -1.21);
+  c_zc eyes 1.99-2.09, card 2.05-2.12, u_geo 2.72 -> predicted x_cut +0.9..+1.25 (~2 oct of u). Box Edges part unexplained: best tile
+  (eyes -0.09 vs u_geo -0.23; eye boxes have 9-17 overlapping tiles), size (~0), range contamination RG/A (eyes 1.6-1.85 vs 1.29; slope +0.24
+  -> +0.1), alpha (wrong sign). Synthetic: a bright dot 6 px from an edge halves Box Edges (x 0.62).
+- e vs f-number over human-labelled in-focus groups: f/2.8 +1.6..+2.6, f/4 + 1.4x +1.0..+1.3, f/5.6 0 (only calibrated aperture), f/7.1
+  -0.1..-0.2, f/10 -0.35..-0.46, f/14-16 -0.6..-0.7; Gaussian-core vs disc LSF peak ratio 1.25 (0.33 log2, derived). Confounded with content.
+- RAW Edge Width on eyes: owner-sharp eye boxes 5/15 at the 0.40 floor (all z_f >= 10, not the blank-frame pin), 9 genuine 0.51-1.56 px;
+  diag 0608/0609 floor, rest 0.92-1.87; in-focus floors u_geo 1.33, N sharp 1.08, eyes ~1.2, card peaks 1.83. Forward x_ew = 0.067 + 0.46 u
+  (sd 0.63, 216 rows). ew_s is a profile sd, 4 ew_s is not comparable with D_lim (merged27's leniency).
+- Arms: content SNR in the order costs pairs 6400-12800 -6.2 [-9.2, -3.5]; one-sided EMG content likelihood: lambda 5.7 / 3.4 (stacks carry no
+  one-sided spread) -> eyes unchanged; RAW Edge Width in the likelihood product is outvoted. Best A4r = level min(u2, u_ew) (gated z_f >= 3),
+  order u1: card peaks pass (0/12 Soft), diag 6/7 (0031 S 48), eyes 18/26 within one, 2/15 owner-sharp Soft+, 1 Very soft (2179, z_f 2.4,
+  184 px) -> fails accept, not killed; card AUC ISO 800 0.930 vs 1.000 (depth scene: sharp feature at another depth), N AUC 0.671 vs 0.742.
+  Kill criterion fires. Motion-tagged owner-slight eyes read Very soft under every arm. Content-aware Level Evidence (z_f_exp, sd 0.8 px,
+  alpha 3.5) over-flags (0805, 3 controls not measurable).
+- Open: through-focus stack of a portrait-like target at f/2.8 (70-200) and f/4 + 1.4x (content floor and aperture term); calibrated z_f_exp;
+  grades on the camera AF box (2/26 graded boxes differ).
