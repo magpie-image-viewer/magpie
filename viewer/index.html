@@ -6337,7 +6337,7 @@
           title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. The Subject ROI is the whole subject mask.">AutoSubject</button></span>
       <span class="sep noview"></span>
       <button id="fw-badge" hidden data-tipt="My weights"
-        data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
+        data-tip="My weights: your own fusion weights (the Fusion weights card of the Library view, V) have no effect on the score since merged30. Open it to turn Apply off.">my
         weights</button>
       <div id="tgrow" aria-hidden="true"></div>
       <button id="t-scores" aria-pressed="false" title="Show / hide the focus levels (h). Hide them to rate blind."><svg
@@ -13214,7 +13214,7 @@
       return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? roiName(fr) : 'AF box') + (r.mg_why ? ': ' + r.mg_why : '') + (r.mg_model === 'main' && boxTip(r.mg_box_src, r.mg_jpeg_reject) ? '. ' + boxTip(r.mg_box_src, r.mg_jpeg_reject) : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
-      return `Fusion Score of the AF box: ${m.model === 'main' ? (m.box_src === 'jpeg' ? 'JPEG box inputs (noise below 1.70), RAW noise, edge width and Detail SNR (the merged model). ' + BOX_SRC_TIP : 'RAW Box features (the merged model with the RAW noise term)' + (m.jpeg_reject ? '. ' + boxTip('raw', m.jpeg_reject) : '')) : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
+      return `Fusion Score of the AF box: ${m.model === 'main' ? (m.box_src === 'jpeg' ? 'JPEG box inputs (noise below 1.70), RAW noise, edge width and Detail SNR (the merged model). ' + BOX_SRC_TIP : 'RAW Box features (the merged model with the RAW noise term)' + (m.jpeg_reject ? '. ' + boxTip('raw', m.jpeg_reject) : '')) : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Your own fusion weights (Fusion weights card) have no effect on the score since merged30.' : ''}`;
     }
     function lvMerged(d) {
       const m = d.merged;
