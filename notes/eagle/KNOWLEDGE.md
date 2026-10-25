@@ -2660,3 +2660,21 @@ Owner pairs H/C/P **human** (1478), runtime readings at main; burst bootstrap.
   (+7, -3), 0 top-5 flips vs shipped 86.8 %.
 - u1 87.3 %, u_abs 87.4 % (156-157 flips, 24-26 top-5; H +0.8, C cells -1.5..-3.9); C4 level u 81.7 % (not an order). Best one-shot order:
   m27-1 (equal agreement, fewest flips).
+
+## 5cd. Box Edges tile statistic: q75 vs q90 / two-pass / DOF share / cluster (eagle 2026-10-26; `notes/eagle/2026-10-26-box-edges-dof.md`, proto `2026-10-26-box-edges-dof.py`, scripts `<magpie-data>/eagle-box-dof/`)
+
+Labels: eye boxes (26), owner card peaks/controls (12 + 4), N, H/C/P pairs, diag **human** (eyes, peaks, diag acceptance only); u_geo
+**human-derived**; card Burst Octaves peaks agent (owner-endorsed). Box Edges alone on the RAW Box grey; numpy tile replay = library
+rb_es_q75 (median 0.000 log2, 1459 targets).
+- es_q75 = q75 over ALL qualifying 160 px tiles of 16 grids (offsets 0/40/80/120; kernels_impl.inl 1426-1475), not offset 0 only
+  (heatbox.h 20-25 and the kernel comment 919-920 are stale). Not an average: a tile = median of its top-10 % |grad Y| px.
+- DOF / box lateral extent R = 2 N kappa (1 + m) / (m B), kappa = 0.909 hypot(D_PIX, airy) (Sharp band); pitch cancels. Eye boxes
+  R 1.58 [0.81, 5.17] (owner-sharp 0.65-2.84; 40-62 mm of face at 4-13 m): whole box in focus -> not DOF. Card 0.04 (280 mm f/4,
+  1.1-2.7 m, 940 px); N 0.86; pairs 0.72. Box depth extent rho is not in the summed CR3 (no DP halves outside DPRAW).
+- Owner-sharp eyes in range (peak floor) /15: q75 4, q90 4, max 4, two-pass 4, q75_64 3, DOF 2-3, cluster_64 5. Shortfall
+  -0.13..-0.55 log2 at every quantile: small boxes have overlapping tiles, quantile moot.
+- Kill (card soft >= 4 after the peak in range /633): q75 1, q90 4, max 16, DOF 7-10, two-pass 3, cluster 2. DOF/max fire (depth scenes).
+- Two-pass 120 + 240: card AUC 0.940 vs 0.903 (>= 12800 0.900 vs 0.833), pairs alone +1.0 [+0.4, +1.4] (coverage 746 vs 711), u_geo
+  0.936 vs 0.946, eyes unchanged. Diag Case 2 a tie (|d| < 0.07) under every variant; Cases 4, 6 pass all.
+- Synthetic: tilted plane (11 % in-focus strip) q90/max keep within 0.09 of peak 4 steps on (q75 -0.30); best tile +0.10..+0.12 over
+  q75 at 480-940 px, +0.04 at 200 px (box-size offset).
