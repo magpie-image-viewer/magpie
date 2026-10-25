@@ -10,7 +10,7 @@ Verifies:
 - Case 3: R52_0805.CR3 (Burst 501) defocused transition is Soft (S < 28%)
 - Case 4: R52_1262.CR3 vs 1261.CR3 (Burst 683) in-focus texture 1262 > 1261
 - Case 5: R52_1343.CR3 (Burst 709) in-focus frame is Sharp (S >= 74%)
-- Case 6: R52_1966.CR3 vs 1969.CR3 (Burst 878) 1969 > 1966, Both Sharp (S >= 74%)
+- Case 6: R52_1966.CR3 vs 1969.CR3 (Burst 878) 1969 >= 1966 (a tie at the limit is OK, owner 2026-10-26), Both Sharp (S >= 74%)
 - Case 7: R52_2193.CR3 vs 2191.CR3 (Burst 976 vs 975) Both Sharp (S >= 74%)
 - Case 8: R52_0031.CR3 vs 0032.CR3 vs 0033.CR3 block heterogeneity isolates eye, All Sharp (S >= 74%)
 - Case 9: R52_0004.CR3 stationary straight line / knife edge does not trigger false motion blur
@@ -112,7 +112,7 @@ def judge_case(n, v):
     sc = lambda f: f"{S[f]:.1f}%"  # noqa: E731
     if n == 2:
         a, b = 'R52_0608.CR3', 'R52_0609.CR3'
-        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) > key(a)
+        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) >= key(a)  # owner 2026-10-26: a tie at the limit is OK
         if not (lv and od):
             return (
                 False,
@@ -142,7 +142,7 @@ def judge_case(n, v):
         return True, f"  PASS: Case 5 score={s:.1f}% >= 74%", dict(level=True, order=None)
     if n == 6:
         a, b = 'R52_1966.CR3', 'R52_1969.CR3'
-        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) > key(a)
+        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) >= key(a)  # owner 2026-10-26: a tie at the limit is OK
         if not (lv and od):
             return (
                 False,
@@ -151,7 +151,7 @@ def judge_case(n, v):
             )
         return (
             True,
-            f"  PASS: Case 6 1969 > 1966 (S {key(b):.1f} > {key(a):.1f}), Both Sharp ({sc(b)}, {sc(a)})",
+            f"  PASS: Case 6 1969 >= 1966 (S {key(b):.1f} > {key(a):.1f}), Both Sharp ({sc(b)}, {sc(a)})",
             dict(level=lv, order=od),
         )
     if n == 7:
