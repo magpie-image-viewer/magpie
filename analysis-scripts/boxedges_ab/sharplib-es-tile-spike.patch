@@ -1,0 +1,322 @@
+diff --git a/src/internal.h b/src/internal.h
+index c8fd1d1..f194ed6 100644
+--- a/src/internal.h
++++ b/src/internal.h
+@@ -98,6 +98,11 @@ struct Params {
+     /* es_n / es_c grids: 1 = every pair of x and y offsets (n_off^2 grids); 0 = the version-2 layout, x offset
+      * = y offset (n_off grids), selected with the environment variable SHARP_TILES=legacy (or 0) */
+     int tile_indep = 1;
++    /* SPIKE (throwaway), env MAGPIE_ES_TILE / _NOFF / _SCALES / _SCALE_AGG: cell px (0 = tile/4), the legacy es_q* tile sizes
++     * (empty = {tile}) and whether the per-scale quantiles are medianed (1) or the tiles pooled (0) */
++    int cell = 0;
++    std::vector<int> scales;
++    int scale_median = 0;
+     float ob_sf = 2.0f, ob_sc = 4.0f, ob_coh = 0.5f, ob_amin = 50.0f, ob_rstep = 2.1f;
+     int ob_min_cand = 50, ob_min_n = 20;
+     GKernel g05, g1, g2;             /* full res: hf band (G0.5 - G1), noise residual (Y - G1), fine scale (G2) */
+@@ -174,6 +179,37 @@ struct Params {
+         hp_norm = 1.0 - 2.0 * a0 * a0 + b2 * b2;
+         if (const char *e = getenv("SHARP_TILES"))
+             if (!strcmp(e, "legacy") || !strcmp(e, "0")) tile_indep = 0;
++        if (const char *e = getenv("MAGPIE_ES_TILE")) {
++            int T = atoi(e);
++            if (T >= 20 && T <= 480) {
++                double q = (double)T / 160.0;
++                tile = T;
++                min_cand = (int)std::lround(400.0 * q * q);
++                min_edge_px = (int)std::lround(40.0 * q * q);
++            }
++        }
++        if (const char *e = getenv("MAGPIE_ES_NOFF")) {
++            int v = atoi(e);
++            if (v == 1 || v == 2 || v == 4) n_off = v;
++        }
++        if (const char *e = getenv("MAGPIE_ES_SCALES")) {
++            for (const char *q = e; *q;) {
++                char *end = nullptr;
++                long v = strtol(q, &end, 10);
++                if (end == q) break;
++                scales.push_back((int)v);
++                q = *end == ',' ? end + 1 : end;
++            }
++            int mn = 1 << 30;
++            for (int v : scales) mn = v < mn ? v : mn;
++            if (!scales.empty()) cell = mn / 2;
++            for (int v : scales)
++                if (cell < 1 || v % cell != 0 || tile % cell != 0) {
++                    fprintf(stderr, "MAGPIE_ES_SCALES: tile %d and scale %d must be multiples of the cell %d\n", tile, v, cell);
++                    abort();
++                }
++        }
++        if (const char *e = getenv("MAGPIE_ES_SCALE_AGG")) scale_median = !strcmp(e, "median");
+         if (const char *e = getenv("SHARP_MASK_ZONE")) {
+             int v = atoi(e);
+             if (v >= 1 && v <= 4) mask_zone = v;
+@@ -246,6 +282,7 @@ typedef sharp_features Features;
+ 
+ /* stage timing for SHARP_PROFILE (sharp_profile_ms): cumulative ms per stage, this thread */
+ extern thread_local double g_stage_ms[16];
++extern thread_local double g_spike_eff; /* SPIKE: effective independent tiles of the last legacy es_q* pass */
+ struct Stopwatch {
+     std::chrono::steady_clock::time_point t;
+     Stopwatch() : t(std::chrono::steady_clock::now()) {}
+diff --git a/src/kernels_impl.inl b/src/kernels_impl.inl
+index 02d5183..0f70ef7 100644
+--- a/src/kernels_impl.inl
++++ b/src/kernels_impl.inl
+@@ -918,9 +918,11 @@ static void measure_crop(const float *Y, int W, int H, const int box[4], float i
+          * the 160 px tiles are assembled from 4 x 4 cells. es_n / es_c average their tile medians over the
+          * grids of every pair of x and y offsets (0, 40, 80, 120 px each, 16 grids), so they do not depend
+          * on where the tile grid happens to fall on the subject; the legacy es_* use offset 0 only. */
+-        const int CS = std::max(P.tile / 4, 1), CPT = P.tile / CS;
++        const int CS = P.cell > 0 ? P.cell : std::max(P.tile / 4, 1), CPT = P.tile / CS; /* SPIKE: P.cell */
+         const int ncx = std::max((x1 - x0 + CS - 1) / CS, 1), ncy = std::max((y1 - y0 + CS - 1) / CS, 1);
+-        const size_t tcap = (size_t)P.tile * P.tile + 2 * N;
++        int tmax = P.tile; /* SPIKE: the largest legacy tile */
++        for (int v : P.scales) tmax = std::max(tmax, v);
++        const size_t tcap = (size_t)tmax * tmax + 2 * N;
+         const size_t rcap = (size_t)(x1 - x0) * (size_t)(y1 - y0) + 2 * N;
+         /* candidate tables in the workspace: no per-frame allocation or zero fill of box-sized arrays */
+         struct Tab {
+@@ -1265,13 +1267,13 @@ static void measure_crop(const float *Y, int W, int H, const int box[4], float i
+         };
+         /* tile spans in cells at grid offset k (in cells): starts at -k, CPT cells wide, clipped to the box;
+          * a clipped tile is kept when it is longer than half a tile or spans the whole box */
+-        auto spans = [&](int nc, int extent, int k, std::vector<std::pair<int, int>> &out) {
++        auto spans = [&](int nc, int extent, int k, int cpt, int tsz, std::vector<std::pair<int, int>> &out) {
+             out.clear();
+-            for (int s = -k; s < nc; s += CPT) {
+-                const int a = std::max(s, 0), b = std::min(s + CPT, nc);
++            for (int s = -k; s < nc; s += cpt) {
++                const int a = std::max(s, 0), b = std::min(s + cpt, nc);
+                 if (b <= a) continue;
+                 const int len = std::min(b * CS, extent) - a * CS;
+-                if (len * 2 > P.tile || (a == 0 && b == nc)) out.emplace_back(a, b);
++                if (len * 2 > tsz || (a == 0 && b == nc)) out.emplace_back(a, b);
+             }
+         };
+         /* The grids: every pair (kx, ky) of the n_off offsets 0, 1/4, 1/2, 3/4 tile, the x and y offsets
+@@ -1319,13 +1321,14 @@ static void measure_crop(const float *Y, int W, int H, const int box[4], float i
+         double sn50 = 0.0, sn75 = 0.0, sc50 = 0.0, sc75 = 0.0;
+         int kn = 0, kc = 0, tn_max = 0, tc_max = 0, tiles_total = 0;
+         f.edge_px = 0;
++        float spike_q50 = NAN, spike_q75 = NAN; /* SPIKE: median-of-scales override */
+         std::vector<std::pair<int, int>> sx, sy;
+         sx.reserve(32);
+         sy.reserve(32);
+         for (int oi = 0; oi < n_grid; oi++) {
+             const int kx = grid_k[oi][0], ky = grid_k[oi][1];
+-            spans(ncx, x1 - x0, kx, sx);
+-            spans(ncy, y1 - y0, ky, sy);
++            spans(ncx, x1 - x0, kx, CPT, P.tile, sx);
++            spans(ncy, y1 - y0, ky, CPT, P.tile, sy);
+             tvn.clear();
+             tvc.clear();
+ #if SHARP_KERNEL_MASK
+@@ -1423,46 +1426,119 @@ static void measure_crop(const float *Y, int W, int H, const int box[4], float i
+             if (!tvc.empty()) dc->es_c50_off[oi] = quantile_sorted(tvc, 0.5); /* the same median again */
+ #endif
+         }
+-        /* legacy es_q50 / es_q75 / es_max: sample across overlapping grids */
++        /* SPIKE SWITCH (throwaway): MAGPIE_ES_LEGACY_OFFSET0=1 restores the pre-a93b1e7 offset-0 block */
++        static const bool es_legacy_offset0 = [] {
++            const char *e = std::getenv("MAGPIE_ES_LEGACY_OFFSET0");
++            return e && e[0] == '1';
++        }();
++        if (es_legacy_offset0) {
++        /* legacy es_q50 / es_q75 / es_max: the tiles of grid offset 0 only (the fa4 equivalence rests on them) */
++        spans(ncx, x1 - x0, 0, CPT, P.tile, sx);
++        spans(ncy, y1 - y0, 0, CPT, P.tile, sy);
++        for (const auto &ry : sy)
++            for (const auto &rx : sx) {
++                tiles_total++;
++                const size_t nl = gather(cell_l, lk.data(), lv.data(), rx.first, rx.second, ry.first, ry.second);
++#if SHARP_KERNEL_DEBUG
++                /* debug: the offset-0 tile that feeds es_q50 / es_q75 / es_max, with its candidate counts and value */
++                const size_t lt_i = dc->legacy.size();
++                dc->legacy.push_back({x0 + rx.first * CS, y0 + ry.first * CS, std::min(x0 + rx.second * CS, x1),
++                                      std::min(y0 + ry.second * CS, y1), (int)nl, 0, NAN});
++#endif
++                if ((int)nl < P.min_cand) continue;
++                /* the strongest 10 % gradients: everything from the 90th-percentile position up */
++                top_values(tk.data(), tvv.data(), nl, sel);
++#if SHARP_KERNEL_DEBUG
++                dc->legacy[lt_i].nsel = (int)sel.size();
++#endif
++                if ((int)sel.size() < P.min_edge_px) continue;
++                f.edge_px += (int)sel.size();
++                tv.push_back(quantile_sorted(sel, 0.5));
++#if SHARP_KERNEL_DEBUG
++                dc->legacy[lt_i].value = tv.back();
++#endif
++            }
++        } else {
++        /* legacy es_q50 / es_q75 / es_max: sample across overlapping grids, once per tile size of
++         * P.scales (SPIKE; default {P.tile}); pooled, or the median of the per-scale quantiles */
+         struct LTileRec {
+             int x0, y0, x1, y1, ncand, nsel;
+             float val;
+         };
+         std::vector<LTileRec> all_l_tiles;
+-        for (int oi = 0; oi < n_grid; oi++) {
+-            const int kx = grid_k[oi][0], ky = grid_k[oi][1];
+-            spans(ncx, x1 - x0, kx, sx);
+-            spans(ncy, y1 - y0, ky, sy);
+-            for (const auto &ry : sy)
+-                for (const auto &rx : sx) {
+-                    tiles_total++;
+-                    const size_t nl = gather(cell_l, lk.data(), lv.data(), rx.first, rx.second, ry.first, ry.second);
+-                    LTileRec rec{x0 + rx.first * CS,
+-                                 y0 + ry.first * CS,
+-                                 std::min(x0 + rx.second * CS, x1),
+-                                 std::min(y0 + ry.second * CS, y1),
+-                                 (int)nl,
+-                                 0,
+-                                 NAN};
+-                    if ((int)nl >= P.min_cand) {
+-                        top_values(tk.data(), tvv.data(), nl, sel);
+-                        rec.nsel = (int)sel.size();
+-                        if (rec.nsel >= P.min_edge_px) { rec.val = quantile_sorted(sel, 0.5); }
++        const std::vector<int> scl = P.scales.empty() ? std::vector<int>{P.tile} : P.scales;
++        std::vector<float> sq50, sq75;
++        double eff_tiles = 0.0;
++        std::vector<uint8_t> covm((size_t)ncx * ncy);
++        for (const int s_px : scl) {
++            const int cpt_s = s_px / CS;
++            const double qs = (double)s_px / 160.0;
++            const int mc_s = P.scales.empty() ? P.min_cand : (int)std::lround(400.0 * qs * qs);
++            const int me_s = P.scales.empty() ? P.min_edge_px : (int)std::lround(40.0 * qs * qs);
++            const int n_off_s = std::max(1, std::min(P.n_off, cpt_s));
++            std::vector<std::pair<int, int>> gk_s;
++            for (int i = 0; i < n_off_s; i++) gk_s.emplace_back(i * cpt_s / n_off_s, i * cpt_s / n_off_s);
++            if (P.tile_indep)
++                for (int j = 0; j < n_off_s; j++)
++                    for (int i = 0; i < n_off_s; i++)
++                        if (i != j) gk_s.emplace_back(i * cpt_s / n_off_s, j * cpt_s / n_off_s);
++            std::fill(covm.begin(), covm.end(), (uint8_t)0);
++            std::vector<float> tvs;
++            for (const auto &gk : gk_s) {
++                spans(ncx, x1 - x0, gk.first, cpt_s, s_px, sx);
++                spans(ncy, y1 - y0, gk.second, cpt_s, s_px, sy);
++                for (const auto &ry : sy)
++                    for (const auto &rx : sx) {
++                        tiles_total++;
++                        const size_t nl =
++                            gather(cell_l, lk.data(), lv.data(), rx.first, rx.second, ry.first, ry.second);
++                        LTileRec rec{x0 + rx.first * CS,
++                                     y0 + ry.first * CS,
++                                     std::min(x0 + rx.second * CS, x1),
++                                     std::min(y0 + ry.second * CS, y1),
++                                     (int)nl,
++                                     0,
++                                     NAN};
++                        if ((int)nl >= mc_s) {
++                            top_values(tk.data(), tvv.data(), nl, sel);
++                            rec.nsel = (int)sel.size();
++                            if (rec.nsel >= me_s) { rec.val = quantile_sorted(sel, 0.5); }
++                        }
++                        all_l_tiles.push_back(rec);
++                        if (std::isfinite(rec.val)) {
++                            tvs.push_back(rec.val);
++                            f.edge_px += rec.nsel;
++                            for (int cy = ry.first; cy < ry.second; cy++)
++                                for (int cx = rx.first; cx < rx.second; cx++) covm[(size_t)cy * ncx + cx] = 1;
++                        }
+                     }
+-                    all_l_tiles.push_back(rec);
+-                }
++            }
++            double area = 0.0; /* unique box area covered by the qualifying tiles of this size, in px */
++            for (int cy = 0; cy < ncy; cy++)
++                for (int cx = 0; cx < ncx; cx++)
++                    if (covm[(size_t)cy * ncx + cx])
++                        area += (double)std::min(CS, (x1 - x0) - cx * CS) * (double)std::min(CS, (y1 - y0) - cy * CS);
++            eff_tiles += area / ((double)s_px * (double)s_px);
++            if (!tvs.empty()) {
++                std::sort(tvs.begin(), tvs.end());
++                sq50.push_back(quantile_sorted(tvs.data(), tvs.size(), 0.5));
++                sq75.push_back(quantile_sorted(tvs.data(), tvs.size(), 0.75));
++                tv.insert(tv.end(), tvs.begin(), tvs.end());
++            }
+         }
++        g_spike_eff = eff_tiles;
+ #if SHARP_KERNEL_DEBUG
+         for (size_t i = 0; i < all_l_tiles.size(); i++) {
+             const auto &rec = all_l_tiles[i];
+             dc->legacy.push_back({rec.x0, rec.y0, rec.x1, rec.y1, rec.ncand, rec.nsel, rec.val});
+         }
+ #endif
+-        for (const auto &rec : all_l_tiles) {
+-            if (std::isfinite(rec.val)) {
+-                tv.push_back(rec.val);
+-                f.edge_px += rec.nsel;
+-            }
++        if (P.scale_median && sq50.size() > 1) {
++            std::sort(sq50.begin(), sq50.end());
++            std::sort(sq75.begin(), sq75.end());
++            spike_q50 = quantile_sorted(sq50.data(), sq50.size(), 0.5);
++            spike_q75 = quantile_sorted(sq75.data(), sq75.size(), 0.5);
++        }
+         }
+         f.tiles = (int)tv.size();
+         f.tiles_total = tiles_total;
+@@ -1473,6 +1549,8 @@ static void measure_crop(const float *Y, int W, int H, const int box[4], float i
+             f.es_max = tv.back();
+             f.es_q50 = quantile_sorted(tv.data(), tv.size(), 0.5);
+             f.es_q75 = quantile_sorted(tv.data(), tv.size(), 0.75);
++            if (std::isfinite(spike_q50)) f.es_q50 = spike_q50;
++            if (std::isfinite(spike_q75)) f.es_q75 = spike_q75;
+         }
+         /* tiles_n / tiles_c: the most tiles that qualified at any offset (0 only when none did) */
+         f.tiles_n = tn_max;
+diff --git a/src/measure.cpp b/src/measure.cpp
+index 46ce908..a55ed84 100644
+--- a/src/measure.cpp
++++ b/src/measure.cpp
+@@ -18,6 +18,20 @@
+ 
+ namespace sharp {
+ thread_local double g_stage_ms[16] = {0};
++thread_local double g_spike_eff = 0.0;
++
++/* SPIKE (throwaway): MAGPIE_ES_LOG=<file> appends one line per measure_crop call: box w h, tiles, tiles_n, tiles_total,
++ * edge_px, effective tiles, ms of the whole call, ms of stages up to the steepness block */
++static void spike_log(const int bx[4], const sharp_features *out, double st2_ms)
++{
++    static const char *path = getenv("MAGPIE_ES_LOG");
++    if (!path) return;
++    if (FILE *fp = fopen(path, "a")) {
++        fprintf(fp, "C %d %d %d %d %d %d %.4f %.4f %.4f\n", bx[2] - bx[0], bx[3] - bx[1], out->tiles, out->tiles_n,
++                out->tiles_total, out->edge_px, g_spike_eff, (double)out->ms, st2_ms);
++        fclose(fp);
++    }
++}
+ 
+ float *Workspace::buf(int i, size_t n)
+ {
+@@ -188,10 +202,12 @@ int measure_crop_u8(const uint8_t *crop, ptrdiff_t stride, int W, int H, const i
+     kt->to_f32(crop, stride, W, H, t.Y.data());
+     out->crop_w = W;
+     out->crop_h = H;
++    const double st2_0 = g_stage_ms[2];
+     kt->measure(t.Y.data(), W, H, bx, iso, params(), t.ws, *out);
+     texture_finish(t.ws.tex, params(), out);
+     classify(out, iso, model());
+     out->ms = (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++    spike_log(bx, out, g_stage_ms[2] - st2_0);
+     return SHARP_OK;
+ }
+ 
+@@ -203,10 +219,12 @@ int measure_crop_f32(int W, int H, const int bx[4], float iso, sharp_features *o
+     TLS &t = tls();
+     out->crop_w = W;
+     out->crop_h = H;
++    const double st2_0 = g_stage_ms[2];
+     kt->measure(t.Y.data(), W, H, bx, iso, params(), t.ws, *out);
+     texture_finish(t.ws.tex, params(), out);
+     classify(out, iso, model());
+     out->ms = (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++    spike_log(bx, out, g_stage_ms[2] - st2_0);
+     return SHARP_OK;
+ }
+ 

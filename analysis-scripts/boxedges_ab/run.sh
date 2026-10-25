@@ -6,16 +6,19 @@
 #   MAIN  the main sharplib build (bit-identity reference)
 arm=$1
 shift
-source /home/yaro/personal-repos/r52-viewer/magpie-data/agent-env.sh
+# needs MAGPIE_DATA (the data root holding agent-env.sh); MAGPIE_SPIKE_BUILD = the spike sharplib build (default $MAGPIE_DATA/sparrow-boxedges-ab/build)
+: "${MAGPIE_DATA:?set MAGPIE_DATA (the data root with agent-env.sh)}"
+source "$MAGPIE_DATA/agent-env.sh"
+build=${MAGPIE_SPIKE_BUILD:-$MAGPIE_DATA/sparrow-boxedges-ab/build}
 here=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$here" || exit 1
 case $arm in
 A)
-    export MAGPIE_SHARPLIB=/home/yaro/personal-repos/r52-viewer/magpie-data/sparrow-boxedges-ab/build
+    export MAGPIE_SHARPLIB=$build
     export MAGPIE_ES_LEGACY_OFFSET0=1
     ;;
 B)
-    export MAGPIE_SHARPLIB=/home/yaro/personal-repos/r52-viewer/magpie-data/sparrow-boxedges-ab/build
+    export MAGPIE_SHARPLIB=$build
     unset MAGPIE_ES_LEGACY_OFFSET0
     ;;
 MAIN)
