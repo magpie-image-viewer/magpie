@@ -1,8 +1,6 @@
-#!/bin/bash
-# THROWAWAY: run one eye_algos script with the agent env on cores 0-3: run.sh <script path> <args...>
-export MAGPIE_RAWS=/home/yaro/r52-raws
-export MAGPIE_CANON_CRXFAST=/home/yaro/personal-repos/r52-viewer/crxfast/build
-export MAGPIE_SHARPLIB=/home/yaro/personal-repos/r52-viewer/sharplib/build
-export MAGPIE_MODELS=/home/yaro/personal-repos/r52-viewer/magpie/models
-export PYTHONDONTWRITEBYTECODE=1
-exec taskset -c 0-3 /home/yaro/personal-repos/r52-viewer/magpie/.venv/bin/python "$@"
+#!/bin/sh
+# Throwaway runner. Set MAGPIE_DATA, MAGPIE_RAWS, MAGPIE_CANON_CRXFAST, MAGPIE_SHARPLIB and MAGPIE_MODELS first
+# (for example by sourcing a local env file); this script holds no local paths.
+: "${MAGPIE_DATA:?}" "${MAGPIE_RAWS:?}" "${MAGPIE_SHARPLIB:?}"
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+exec taskset -c 0-3 "$REPO/.venv/bin/python" "$@"

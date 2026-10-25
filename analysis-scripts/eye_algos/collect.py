@@ -34,8 +34,8 @@ import numpy as np
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 
-DATA = '/home/yaro/personal-repos/r52-viewer/magpie-data'
-RAWS = os.environ.get('MAGPIE_RAWS', '/home/yaro/r52-raws')
+DATA = os.environ['MAGPIE_DATA']
+RAWS = os.environ['MAGPIE_RAWS']
 EYE_DIR = f'{RAWS}/testsets/card-eyebox-2026-10-25'
 DIAG_DIR = f'{RAWS}/testsets/diag-2026-10'
 LABELS = f'{REPO}/analysis-scripts/stackcard/labels.json'  # kept stacks of the stack card

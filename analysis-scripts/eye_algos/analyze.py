@@ -30,7 +30,7 @@ import re
 
 import numpy as np
 
-D = '/home/yaro/personal-repos/r52-viewer/magpie-data/'
+D = os.environ['MAGPIE_DATA'].rstrip('/') + '/'
 RATINGS = D + 'eyebox-grading/ratings.csv'
 EAGLE_FRAMES = D + 'eagle-es-role/eye_frames.md'
 LABELS = os.path.join(

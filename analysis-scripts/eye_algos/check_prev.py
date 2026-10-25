@@ -3,11 +3,12 @@
 bl_rel, gd_z, fa_p, es_n50, tdm on the same frames). A check of reproducibility only; no number of this spike comes from the old files."""
 
 import glob
+import os
 import json
 
 import numpy as np
 
-D = '/home/yaro/personal-repos/r52-viewer/magpie-data/'
+D = os.environ['MAGPIE_DATA'].rstrip('/') + '/'
 new = {(r['stack'], r['i']): r for r in json.load(open(D + 'sparrow-eye-algos/stack.json'))['rows']}
 old = {}
 for f in glob.glob(D + 'sparrow-stackcard-falloff/scores/*.json'):
