@@ -1,5 +1,48 @@
 # Level v3, option (b): the eye-box / card-peak over-read and a content correction (eagle, 2026-10-25)
 
+## Decision sheet for the owner (round 2, 2026-10-25)
+
+The best candidate, **C4**, passes two of the three acceptance sets and fails one diag case. No level ships without you.
+
+What C4 does, in plain words:
+1. **It fixes a v3 bug.** Below about ISO 1600, v3 reads edges from the camera JPEG, which the camera sharpens; it treated that as a
+   constant. So every RAW frame read about 0.6 octave too soft near focus.
+2. **It allows for low-detail subjects.** Skin, or a soft card scene, has little fine texture even when in focus. The cutoff reading
+   is now compared with how much texture the frame has, measured on the frame itself.
+3. **It lets the sharpest verified edge set the level.** RAW Edge Width measures the sharpest edge both green channels see (an eyelash,
+   a lid edge). If it says sharp, the level can be sharp even when the textured parts look soft.
+4. **It treats smear as smear.** A frame where the smear detector fires is held between Soft and Probably sharp. The smear caps it,
+   and the smear-widened edges cannot push it below Soft.
+5. **It does not guess on tiny noisy boxes.** A frame with no detectable fine detail, no RAW Edge Width and no cutoff reading (a box
+   under 192 px at high ISO) is "not measurable" instead of Very soft.
+6. **It fixes the diffraction units.** The diffraction term now uses the same pixel scale as the rest of the level.
+7. **The burst order does not change.** It stays v3's own order, so pair agreement is unchanged.
+
+| check (owner's labels) | v3 as is | C4 |
+|---|---|---|
+| eye boxes: within one level (rule >= 80 %) | 4/26 (15 %) | **21/26 (81 %)**, 4 not measurable counted as misses |
+| eye boxes: owner-sharp read Very soft (rule 0) | 12/15 | **0/15** |
+| eye-box rule | KILL | **PASS** |
+| card peaks: in focus read Very soft (rule 0) / controls Soft+ (rule all) | 5/12 / 4/4 | **0/12 / 4/4: PASS** |
+| diag cases 2-9 | Cases 3, 9 and the 2, 4, 6 orders pass; levels of 2, 5, 6, 7, 8 fail | **all pass except Case 8** (R52_0031 reads 53 = Probably sharp; you graded it sharp) |
+| pairs H, C, P, order (1478) | 82.75 % | 82.68 % (3 flips: 1 better, 2 worse; 1 better and 1 worse in the top 5) |
+
+What each part costs (numbers against v3; "card" = the stack card, Burst Octaves reference):
+
+| decision | what you get | what it costs |
+|---|---|---|
+| D1 JPEG fix (part 1) | RAW frames no longer read 0.6 oct too soft | nothing measurable (pairs -0.07 points, card AUC equal) |
+| D2 texture allowance (part 2) | card peaks pass (5 -> 0 Very soft); 1018-type eyes | 32 of 633 deep-defocus card frames (mostly ISO 12800-51200) read Probably sharp instead of Soft or Very soft (v3: 0; measured with D3 off) |
+| D3 sharpest edge sets the level (part 3) | eyes pass (12 -> 0 owner-sharp Very soft); diag 2, 5, 7 | a box with a sharp feature at another depth reads sharp: card ISO 800 AUC 1.000 -> 0.953; 11 more card soft frames (all ISOs) read Probably sharp, 43 of 633 in total with D2; N: 7 of your "slight" frames move up a level, N AUC 0.735 -> 0.688 |
+| D4 smear held at Soft..Probably sharp (part 4) | 3 smeared eyes move from Very soft to Soft (within one of your "slight") | the smear detector also fires on 30 deep-defocus card frames, which move from Very soft to Soft; card AUC at ISO 6400 -1.3 points (C4 in total 0.998 -> 0.977) |
+| D5 "not measurable" for tiny noisy boxes (part 5) | 2179 (your sharp, ISO 12800, 184 px) is not called Very soft | 4 eye boxes have no level; nothing changes on card, N or pairs. The rule was written after I saw 2179 fail: treat it as post hoc |
+| D6 diffraction units (part 6) | stopped-down frames no longer read sharper than the lens can be | none seen (N levels move up 0.35 oct, closer to your N grades) |
+
+Still open:
+- Case 8 (0031) fails.
+- The stack-card AUC loses more than 2 points at ISO 800 (D3) and ISO 6400 (D4). That trips the pre-registered cost rule.
+- The fix that settles the content-versus-lens question is a portrait-like through-focus stack shot with the 70-200 at f/2.8.
+
 Research note for magpie. No runtime change; uncommitted. Labels: owner pairs H, C, P (**human**, 1478); N near-miss grades (**human**,
 134); eye-box grades (**human**, 26 with a subject: 15 sharp, 11 slight); stack-card peak grades (**human**, 12 in focus, 4 soft);
 diag verdicts (**human**); u_geo stacks (**human-derived** geometry, 42 clean stacks); card stacks = Burst Octaves peak (**agent
@@ -214,3 +257,143 @@ owner-sharp eye or in-focus card peak Very soft, any diag case failing, > 2 poin
 - Fitted (u_geo, LOSO): o0, o1, g, the RAW Edge Width line, EMG lambdas. Label-free: ladder drifts.
 - Guessed / unverified: the aperture term (confounded with content); whether the pinned eyes are genuinely below 0.40 px; the expected
   fine-band constants.
+
+## 10. Round 2 (2026-10-25, owner away): pre-registered rules, written before any round-2 run
+
+Starting point A4r (level min(u2, u_ew), burst order u1). All constants refitted on the **stored** Box Edges arm (what the runtime and
+the levelcheck harness read), u_geo stacks only (LOSO), card ladder label-free. Acceptance sets: levelcheck (eye, card peaks, diag, N);
+card stacks / u_geo / pairs: my scripts on the same runtime readings (current main). Nothing is tuned on eyes, card peaks, diag or N.
+
+- **R1 Not measurable.** A frame whose fine band is undetected (z_f = 10^tdf < 3) has no gated edge reading (RAW Edge Width needs
+  z_f >= 3). It is **not measurable** (unrated in the level, a tie in pairs) unless its own coarse band says an in-focus version would
+  have shown the fine band: z_f_exp = T_ref (S_c / nb_c) nb_f / sd_f >= 3, from the Empty Target bands of the frame (coarse < 0.03,
+  fine 0.08-0.25 cycles per green-plane px; sd_f the noise-only sd of the fine sum from the frame's own noise line). T_ref = the 5th
+  percentile over the u_geo in-focus crops (D <= 1 px) of their fine/coarse per-bin power ratio (an in-focus frame of the smoothest
+  stack content). Applies at every sn_ref (replaces option A's sn_ref 8.94 boundary for these frames). Check, pre-set: card soft
+  frames (>= 4 past the peak) turned unrated <= 10 %; report changed states on card, N and pairs.
+- **R2 Motion.** Owner rules: motion in the rating, Probably sharp at most; heavy smear may drop to Soft. Implied rule tested: a
+  smear-detected frame (merged.motion_smear) gets its level clamped to [Soft, Probably sharp]: the smear caps it at Probably sharp and,
+  since the edge readings are widened by the smear itself, they cannot take it below Soft. No length constant; nothing tuned on the 5
+  motion-tagged eyes. Checked on card2 and card3 owner grades as well.
+- **R3 N guard.** First diagnose which N frames move between A1 and A4r (content term vs RAW Edge Width vs S saturation at 100). Any
+  guard must be physical and fitted on u_geo / card only.
+- **R5 Aperture units.** u_lim = log2 max(D_PIX, airy): D_PIX (0.9) is the u_geo floor in u_geo px, airy (0.958 um x N / pitch) is an
+  equal-variance Gaussian-core disc in physical px. Tested fix: u_lim = log2 hypot(D_PIX, k_d airy) + BETA Ln with k_d profiled on the
+  u_geo stacks (f/5.6, f/6.3, f/16: Tobit log-likelihood of Box Edges + cutoff with u_t = log2 hypot(D_PIX, k_d airy, D_def)), compared
+  with the derived k_d = (LSF-peak-equivalent disc of an Airy core, 3.19 sigma / 4 sigma = 0.80) / (u_geo px scale, D_spec / D_geo
+  ~1.9, 5bm) ~ 0.42. Kept only if the u_geo fit supports it.
+- Kill / accept rules unchanged: eye rule (>= 80 % within one, no owner-sharp Very soft; KILL at >= 1/3 owner-sharp Soft+), card-peak
+  rule (no in-focus peak Very soft, every control Soft+), diag cases (harness verdicts), no band below 25600 losing > 2 points of card
+  AUC or pair agreement against v3.
+- **R1 result, registered check: FAIL** (written here before the next run). With T_ref from the u_geo in-focus crops, 411 of 633 card
+  soft frames and 274 of 861 pair targets turn not measurable (pre-set limit 10 %); pairs fall 11 points. R1 as registered is dropped.
+- **R1b (registered after R1 failed and after seeing that 2179 is the last owner-sharp Very soft; post hoc with respect to the eye
+  set, flagged).** The coordinator's literal rule, with "readings that can evidence blur when the fine band is undetected" = the
+  content-referenced cutoff (u2's cutoff) or RAW Edge Width: a frame with z_f < 3, no RAW Edge Width (gated out by construction) and
+  no cutoff reading (window under the cutoff's minimum side) is **not measurable**; Box Edges alone does not rate it (its small-box
+  content floor is the unexplained part of section 3). A smear-detected frame is rated by R2 first (the smear is its evidence).
+  Pre-set check: card soft frames turned unrated <= 10 %; report changed states on card, N, pairs.
+
+## 11. Round 2 results
+
+Readings: re-collected at main 18bcf6e with the runtime path the harness uses (stored Box Edges; Empty Target bands and cross
+spectrum kept), `<magpie-data>/eagle-content-correction/rows_*_r2.json`. Constants refitted on the stored arm (`constants_r2.json`).
+Adapter: `analysis-scripts/levelcheck/cand_a4r.py` (records every arm per frame; `r_split.py` splits them for `--scores`). Harness
+outputs: `<magpie-data>/eagle-content-correction/lc/{C3,C4}.md` (measured runs) and `lc/{A1,A4r,C2,C3,C3n,C3c}.md` (re-judged).
+Card / u_geo / pairs / N tables: `round2.md` (q_round2.py). Arms: A1 source split; A4r level min(u2, u_ew); C2 = A4r + R2;
+C3 = C2 + R5; C4 = C3 + R1b; C3n = C3 without RAW Edge Width; C3c = C3 without the content term; B1 = A4r + R1 (registered, failed).
+
+### 11.1 The S27 mismatch (R52_3875: 18.4 in eval_rows vs 62.7 at runtime)
+
+One input differs: **fa_tiles**. The v3 / eagle card rows took it from the sparrow card_A score files, where it is 0 for R52_3875;
+the runtime (rawgate.parity_inputs) gives 2. merged27 takes its edge path only when `fa_tiles > 0` or `fa_tile75 > 0`
+(merged.py 749-761); with 0 and no fa_tile75 the frame falls to its own u_hat (S 18.4). In the card_A files fa_tiles is a different count
+(e.g. 17 vs 276 on R52_2953) and equals 0 on 11 of 900 card frames where the runtime count is > 0; those 11 frames' S27 in eval_rows,
+key.csv and my round-1 card-peak "merged27" row are not the runtime merged27 (use `sparrow-levelcheck/merged27.md`). v3 and every
+arm here do not read fa_tiles: no v3 number moves.
+
+### 11.2 Levelcheck (owner labels; eye boxes on the graded boxes, card peaks, diag, N local 134)
+
+| arm | eye within one | eye owner-sharp Very soft / Soft+ | eye rule | card peaks in focus Very soft / controls Soft+ | card rule | diag levels failing | N AUC sharp v rest | N graded pairs |
+|---|---|---|---|---|---|---|---|---|
+| v3 (sparrow baseline) | 4/26 | 12 / 12 of 15 | KILL | 5/12 / 4/4 | FAIL | 2, 5, 6, 7, 8 | 0.735 | 72.3 % |
+| A1 | 4/26 | 12 / 12 | KILL | 5/12 / 4/4 | FAIL | 2, 5, 7, 8 | 0.749 | 72.6 % |
+| A4r | 17/26 | 1 / 2 | FAIL | 0/12 / 4/4 | PASS | 8 | 0.671 | 67.5 % |
+| C2 (+R2) | 20/26 | 1 / 2 | FAIL | 0/12 / 4/4 | PASS | 8 | 0.671 | 67.5 % |
+| C3 (+R5) | 21/26 | 1 / 1 | FAIL (2179) | 0/12 / 4/4 | PASS | 8 | 0.688 | 70.7 % |
+| **C4 (+R1b)** | **21/26** (4 unrated) | **0** | **PASS** | **0/12 / 4/4** | **PASS** | **8** (0031 S 53) | 0.688 | 70.7 % |
+| C3n (no RAW Edge Width) | 14/26 | 4 / 8 | KILL | 0/12 / 4/4 | PASS | 5, 7, 8 | 0.714 | 73.4 % |
+| C3c (no content term) | 20/26 | 2 / 2 | FAIL | 0/12 / 4/4 | PASS | 8 | 0.701 | 71.1 % |
+
+Diag orders (2, 4, 6) pass on every arm (order from u1). Case 9 passes (candidate-independent). C4 eye misses: 0237 (slight, motion
+tag, smear not detected: Very soft), 0954 and 2158 (slight; graded box differs from the camera AF box), 1702 (slight, motion tag) and
+2179 (sharp) not measurable; the motion-tagged 0273 / 1703 / 1777 read Soft through R2. 65 N frames of the 199 are not on this machine
+(the harness counts them as missing); N is reported on the local 134.
+
+### 11.3 Card stacks, u_geo, pairs (stored arm; card held out, u_geo LOSO)
+
+| arm | card AUC S | ISO 800 / 1600 / 3200 / 6400 / 12800 / 25600 / 51200 | card within-1 | u_geo AUC S | card soft read Probably sharp+ |
+|---|---|---|---|---|---|
+| A0 v3 | 0.961 | 1.000 / 0.997 / 1.000 / 0.998 / 0.986 / 0.966 / 0.873 | 0.93 | 0.983 | 0/633 |
+| A1 | 0.961 | 1.000 / 0.997 / 1.000 / 0.998 / 0.988 / 0.963 / 0.868 | 0.93 | 0.981 | - |
+| A4r | 0.952 | 0.930 / 0.986 / 0.987 / 0.983 / 0.982 / 0.964 / 0.878 | 0.93 | 0.982 | - |
+| C2 | 0.948 | 0.930 / 0.972 / 0.987 / 0.970 / 0.972 / 0.964 / 0.878 | 0.93 | 0.982 | - |
+| C3 / C4 | 0.954 | 0.953 / 0.981 / 1.000 / 0.977 / 0.984 / 0.961 / 0.878 | 0.93 | 0.986 | 43/633 |
+| C3n | 0.961 | 1.000 / 0.981 / 1.000 / 0.979 / 0.987 / 0.963 / 0.896 | 0.93 | 0.988 | 32/633 |
+
+Pairs (order from each arm's burst-order estimator, unrated / noise-limited = tie; C4 - A0 by band: < 1600 -0.8 [-2.5, 0.0], 1600-5000
+0.0, 6400-12800 -0.2 [-0.4, 0.0], >= 25600 +0.2 [0.0, +0.5]; B1 -11.3 overall).
+
+Ground Truth Order Stability (1,478 pairs; order from u1; noise-limited = tie):
+
+| Adjustment Step | All Pairs Agreement | All Pairs Flips vs Baseline | Top-5 Pairs Agreement | Top-5 Flips vs Baseline |
+| :--- | :--- | :--- | :--- | :--- |
+| Baseline merged27 S | 1008/1478 (68.20%) | 0 (0.00%) | 276/348 (79.31%) | 0 (0.00%) |
+| v3 as is (A0) | 1223/1478 (82.75%) | 281 (19.01%) (+232, -49) | 304/348 (87.36%) | 29 (8.33%) (+22, -7) |
+| A1 / A4r / C2 / C3 / C4 (order from u1) | 1222/1478 (82.68%) | 282 (19.08%) (+232, -50) | 304/348 (87.36%) | 29 (8.33%) (+22, -7) |
+| same, vs v3 as is | | 3 (0.20%) (+1, -2) | | 2 (0.57%) (+1, -1) |
+| B1 (R1 as registered) | 1056/1478 (71.45%) | 98 (6.63%) (+74, -24) | 297/348 (85.34%) | 27 (7.76%) (+20, -7) |
+
+State changes (frames turned not measurable): B1 card 434/880 (soft 411/633), pairs 274/861 targets; C4 (R1b) card 0, N 0, pairs 0,
+eye boxes 4 (2179, 2158, 1702, 0954), diag 0.
+
+### 11.4 The five asks
+
+1. **Not measurable.** R1 (expected fine band from the coarse band, T_ref from u_geo) failed its registered check: 65 % of the card soft
+   frames turned unrated. R1b (no fine band, no RAW Edge Width and no cutoff: Box Edges alone) changes no card, N or pair frame and
+   unrates 4 eye boxes, 2179 among them. It is post hoc with respect to the eye set (written after 2179 was the last failure).
+2. **Motion.** On the 5 motion-tagged slight eyes the smear detector fires on 3 (0273 box_mb 0.31, 1703 0.29, 1777 0.22; min direction
+   0.107-0.121 < 0.135); 0237 (0.11) and 1702 (0.10) are not detected. Their Very soft under A4r comes from the widened edges: the
+   along-smear direction (max of box_es_dirs 0.151-0.164) still reads below in-focus eyes (0.19-0.20), and their fine band is undetected
+   (z_f 1.5-3.9). R2 (smear-detected frames held between Soft and Probably sharp, implied by the owner's rule, no length constant):
+   0273 / 1703 / 1777 to Soft; card2: one owner-soft motion frame Very soft -> Soft, no owner-graded frame moves up past its grade; card3
+   none (smear not detected on the owner-smeared frames there). Cost: the detector also fires on 30 deep-defocus card frames, which go from
+   Very soft to Soft (card AUC at 6400 -1.3, at 12800 -1.0).
+3. **N loss.** Movers A1 -> C4 (local 134): owner-sharp up 3 (via RAW Edge Width), owner-slight up 7 (RAW Edge Width 6, content term 1)
+   and down 2, owner-soft up 1 (content term). Mostly RAW Edge Width reading some owner-slight N frames sharp: the best-feature meaning
+   again, against N grades made in the stricter Band Octave view (5br). The rest is saturation: with the corrections N frames read below the
+   limit (owner-sharp e -1.13 under C2), so sharp and slight tie at S 100 (owner-slight at 100: 15 in A1, 25 in C2, 22 in C3). R5 recovers
+   part (AUC 0.671 -> 0.688; e +0.35 on every N grade). No physical guard on RAW Edge Width was found that keeps the eyes: the sd-respecting
+   form (u_ew + 1.645 sd, round 1 W7) loses them (12/15 -> 7/15 owner-sharp Soft+).
+4. **ISO-800 depth scene.** After R5: card AUC at ISO 800 0.953 (v3 1.000); 1 card soft frame reads Sharp and 4 Probably sharp at 800.
+   It is the best-feature meaning: the level reads the sharpest edge in the box, so a box that holds a sharp feature at another depth
+   reads sharp. The other remaining card cost is the content term at high ISO (32 soft frames Probably sharp, mostly 12800-51200, where the
+   coarse band itself falls with heavy defocus and noise).
+5. **Aperture.** Units, checked:
+   - AIRY_UM 0.958 um per f-number = 4 x 0.42 lambda N (lambda ~0.57 um): an equal-variance disc of the Airy core. It is in the same
+     equal-disc units as D_PIX and u: not the first-zero diameter (2.44 lambda N, 1.4x larger) and not an edge sigma (4x smaller).
+   - l_lens is 0 on every frame here, and v3's u_limit does not read it. It does not enter at f/2.8.
+   - The scale is mixed, though: D_PIX (0.9) is the u_geo floor in u_geo px, which 5bm measured at ~1/1.9 of physical px (spectral ratio),
+     while airy is in physical px; and max() instead of hypot() makes diffraction take over too early.
+   - u_geo profile of k_d in u_lim = log2 hypot(D_PIX, k_d airy): best 0.6, log-likelihood +2.5 over v3's max form, flat 0.3-0.8.
+     Derived: (3.19 sigma / 4 sigma = 0.80 LSF-peak equivalence) / 1.9 = 0.42.
+   - Predicted e shift against the max form at k_d 0.6: f/2.8 -0.11, f/4 -0.21, f/10 +0.45, f/16 +0.62. Measured on N: +0.35 to +0.41.
+   - A units fix therefore explains most of the narrow-aperture side (f/7.1-f/16 read -0.1 to -0.7), and only 0.1-0.2 of the
+     +1 to +2.6 at f/2.8-4. The wide-aperture part stays the open hypothesis (lens or content) and needs the f/2.8 stack.
+
+### 11.5 Kill criterion
+
+C4 passes the eye-box rule (post hoc R1b flagged) and the card-peak rule, and fails Case 8. Card AUC loses more than 2 points against
+v3 at ISO 800 (-4.7, RAW Edge Width depth scene) and at ISO 6400 (-2.1, R2 smear false fires plus the content term); pairs lose nothing.
+By the brief's rule the kill criterion still fires on Case 8 and on the card AUC; the remaining costs are meaning choices (sections
+D2-D4 of the decision sheet), not estimator errors that a constant could fix.

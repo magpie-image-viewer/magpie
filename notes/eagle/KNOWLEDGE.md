@@ -2631,3 +2631,21 @@ Labels: pairs H/C/P, N, eye boxes (26), card-peak grades (12 + 4), diag **human*
   alpha 3.5) over-flags (0805, 3 controls not measurable).
 - Open: through-focus stack of a portrait-like target at f/2.8 (70-200) and f/4 + 1.4x (content floor and aperture term); calibrated z_f_exp;
   grades on the camera AF box (2/26 graded boxes differ).
+
+## 5cb. Content correction round 2: C4 passes eye boxes and card peaks; S27 fa_tiles mismatch; diffraction units (eagle 2026-10-25; `notes/eagle/2026-10-25-content-correction.md` sections 10-11, protos `2026-10-25-cc-round2.py`, adapter `analysis-scripts/levelcheck/cand_a4r.py`, scripts `<magpie-data>/eagle-content-correction/q_round2.py`, `s_motion.py`)
+
+Labels as 5ca; card2 / card3 grades **human**. Stored Box Edges arm refit (u_geo LOSO); levelcheck harness for eye / card-peak / diag / N.
+- **S27 mismatch** (R52_3875 18.4 vs 62.7): the card_A score files carry a different fa_tiles count (0 on 11/900 card frames where the
+  runtime parity count is > 0); merged27 takes the edge path only with fa_tiles > 0 or fa_tile75 > 0. Use the harness merged27, not eval_rows S27.
+- R1 (not measurable via expected fine band from the coarse band, T_ref = q05 of u_geo in-focus fine/coarse per-bin power 2.3e-4,
+  median 1.26e-3): FAILED its check (411/633 card soft unrated, pairs -11). R1b (z_f < 3, no RAW Edge Width, no cutoff -> not measurable;
+  smear-detected rated by R2): 0 card / N / pair changes, 4 eye boxes unrated (post hoc).
+- R2 (smear-detected held in [Soft, Probably sharp]): motion eyes 0273/1703/1777 to Soft; 0237/1702 not detected (box_mb 0.11/0.10). The
+  detector fires on 30 deep-defocus card frames (Very soft -> Soft; card AUC 6400 -1.3).
+- R5 diffraction units: AIRY_UM 0.958 = 4 x 0.42 lambda N, equal-disc units (not first zero, not sigma); D_PIX is in u_geo px (~1/1.9
+  physical, 5bm) -> u_lim = log2 hypot(D_PIX, k_d airy): u_geo profile best k_d 0.6 (LL +2.5, flat 0.3-0.8), derived 0.42 (0.80 LSF-peak / 1.9).
+  Explains the narrow-aperture side (N e +0.35..+0.41), not f/2.8-4 (+0.1..0.2 of +1..+2.6). l_lens = 0 everywhere, v3 ignores it.
+- C4 = min(u2, u_ew) + R1b + R2 + R5, order u1: eye rule PASS (21/26 within one, 0/15 owner-sharp Very soft), card-peak PASS, diag all but
+  Case 8 (0031 S 53); pairs 82.68 vs 82.75 (3 flips, 2 top-5); card AUC ISO 800 0.953 vs 1.000 (best-feature depth scene), 6400 0.977 vs
+  0.998; 43/633 card soft frames Probably sharp (content term at high ISO 32, RAW Edge Width 11); N AUC 0.688 vs 0.735 (RAW Edge Width
+  lifts 7 owner-slight N frames; S saturation). Without RAW Edge Width eyes KILL; without the content term 20/26 and 2 sharp Very soft.
