@@ -523,7 +523,6 @@ def build(
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
     if nz:
         nrow.update(
-            weight=nz['w'],
             value=nz['value'],
             value_txt=f"σ {nz['value']:.2f}" if nz['value'] is not None else '',
             z=nz['ln'],
