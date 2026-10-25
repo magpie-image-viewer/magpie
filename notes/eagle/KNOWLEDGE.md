@@ -2531,3 +2531,26 @@ of the park1 era (retired lineage). Classes D_def = A_side |i - x0|: sharp <= 1 
   distance with object = frame-0 focus are wrong; raw_cut missing on 6/8 brackets (240 px min side at ISO 12800); needs owner picks or a
   measured distance to join the truth. cut / f50_sys does not collapse f/5.6 vs f/11-16 (0.48 vs 0.74; n sharp 8). Proposal: cutoff deficit
   vs the frame's expected noise-limited cutoff (Resolvable Blur logic).
+
+## 5bx. Signal gate for RAW Edge Width / RAW Detail; the edge-mask selection bias (eagle 2026-10-25; `notes/eagle/2026-10-25-signal-gate.md`, protos `2026-10-25-sg-*.py`, outputs `<magpie-data>/eagle-signal-gate/`)
+
+Labels: 2026-10-25 stack card, Burst Octaves peak frames (owner-endorsed reference, **not per-frame owner ratings**); 44 stacks,
+880 frames, sharp 44 / soft 633 (>= 4 after peak), 8 scenes; diag frames **human**, acceptance only.
+- RAW Edge Width pin at 0.40 px: the mask selects px where both greens' noise gradients pass t and align, and the energies are
+  summed on those px: conditional noise products are positive, strongest at SF (regression slope on SD 2.97, SC 0.16; derived),
+  so L1 runs past the table (0.844), `s_from_step_L1` clips (rawedge.py 299, rawedge.cpp 133-137), all LOO clip -> se 0 -> MIN_SE
+  0.03. Stack 25 f19: core 318 px, core-only L1 1.43, E_f z 7.6. merged27 takes x_E >= 0.70 as in-focus proof (merged.py 746-757):
+  a blank frame scores S 100. 23 card frames pinned, all deep defocus. Replay = stored C++ (44 stacks).
+- Texture -> edge jump is p (L2-fitted profile exponent) collapsing 1.47 -> 0.5 with defocus, not the state label; same p makes
+  in-focus card frames read 1.3-2.3 px (median 1.83).
+- RAW Detail z_B2: Hann bin correlation not in its SD (null SD 1.81-2.02, synthetic); G x RB carries an offset G1 x G2 lacks
+  (deep tail z_B2 median 2.45 where z_f < 1.5; cause inferred: adjacent-pixel shared noise, untested).
+- Gate z_f (fine-band G1 x G2 SNR = 10^tdf) >= 3: null N(0,1) checked (sd 0.92-0.98). EW rebound > 60 %: 24 -> 1 stacks; RD 9 -> 1;
+  in-focus lost 1/44 (ISO 51200, z_f 1.6). AUC miss=soft: EW 0.831 -> 0.952, RD 0.868 -> 0.933; read-only AUC falls.
+  Diag: passes all owner-sharp (min z_f 7.1, 0032), withholds 0805 (2.1). R52_0055 (Case 1) missing from diag-2026-10.
+- Core detected on R / B, energies G1 x G2 (variant x): no U ungated (rebound 0.17, AUC read 0.931 vs 0.748, Spearman vs BO +0.78
+  vs -0.22), 0/44 in-focus lost, 346/633 soft no reading; x5 (p held 0.5, post hoc): AUC 0.971, peak within 1 40/44, but 25/44
+  in-focus at the 0.40 floor (ties: 0608/0609, 1261/1262, 1966/1969). x widens diag 0031/0032 by +0.51/+0.85 log2 (Case 8 risk).
+- Added info, LOSO logistic over Box Edges(+missing) + Spectral Cutoff (base AUC 0.947): EW gated +0.010 [-0.030, +0.053], RD gated
+  +0.008 [-0.028, +0.050], tdf +0.023 [-0.008, +0.056], EW x +0.033 [-0.003, +0.061], EW x5 +0.044 [+0.003, +0.072] (post hoc).
+  RAW Detail adds nothing in any form. Pair-set test (H, C, P) not run; arms and kill rules in the note, section 6.
