@@ -233,10 +233,10 @@ GAP_TOP = 3  # frames of the sharp end whose pairs are asked (the best three by 
 GAP_RANGE_VAL = 2  # range pairs of a validation burst (best against worst, best against the median by the mean rank)
 GAP_DEC_TOP = 3  # a validation burst's decision pairs are drawn from the union of each scorer's best this many frames
 VAL_COLS = (
-    'logit_crop',
+    's_crop',
     'bl_rel',
     'gd_z',
-)  # the three scorers of a validation burst (pairscore columns): Fusion logit on the crop, Burst Octaves, Green Detail; their prefixes in picks.csv are fu_, bl_, gd_
+)  # the three scorers of a validation burst (pairscore columns): Fusion Score S on the crop, Burst Octaves, Green Detail; their prefixes in picks.csv are fu_, bl_, gd_
 GAP_RANGE = 3  # of the GAP_CAP judgements the first ones are the range pairs (best against worst, best against median, median against worst); the rest are sharp-end pairs
 GAP_SETTLE = 3  # frames of the owner's own top that mode GAP_VAL2 puts in order (every pair among them is asked unless the answers imply it)
 GAP_REPEAT = 'repeat'  # role (note column) of the one pair mode GAP_VAL2 asks a second time, the sides swapped
@@ -937,7 +937,7 @@ class Burst:
     # -- Gap Pairs --------------------------------------------------------------------------------------------------
     def gap_scores(self, col='bl_rel'):
         """per frame the model's score on the pair crop, None for a frame that is not registered or has no reading -> list.
-        col 'bl_rel' (default): Burst Octaves, the ordering model of Gap Pairs; 'logit_crop': the Fusion Score on the crop. The
+        col 'bl_rel' (default): Burst Octaves, the ordering model of Gap Pairs; 's_crop': the Fusion Score S on the crop. The
         Burst Octaves score is burst-relative (bandladder.burst_scores in pairscore.score_burst): its median and its pooled noise
         line come from every registered frame of the burst that has a reading, not from the answered frames"""
         if not self.scores:
@@ -948,13 +948,13 @@ class Burst:
     def gap_info(self, i, j, role=''):
         """the Gap Pairs record of the pair (i left, j right): dict(la, lb, gap) the Burst Octaves score of the left and of the
         right frame and the lead of the sharper one (None when a frame has no Burst Octaves score, as in a validation burst), fa,
-        fb the Fusion logits, ga, gb the Green Detail scores (None for a missing one; recorded only in a validation set), role
+        fb the Fusion Scores S, ga, gb the Green Detail scores (None for a missing one; recorded only in a validation set), role
         the pair's role ('range', 'sharp', 'decision' or 'review', stored in the note column) -> dict"""
         if (
             self.ask or self.rank
         ):  # a re-judge pair carries no score (Rank mode neither): blind while asked, blank in the row (the review reads the scores itself)
             return dict(la=None, lb=None, gap=None, fa=None, fb=None, ga=None, gb=None, role=role)
-        bl, fu, gd = self.gap_scores(), self.gap_scores('logit_crop'), self.gap_scores('gd_z')
+        bl, fu, gd = self.gap_scores(), self.gap_scores('s_crop'), self.gap_scores('gd_z')
         gap = None if bl[i] is None or bl[j] is None else abs(bl[i] - bl[j])
         return dict(la=bl[i], lb=bl[j], gap=gap, fa=fu[i], fb=fu[j], ga=gd[i], gb=gd[j], role=role)
 
@@ -1024,7 +1024,7 @@ class Burst:
 
     def val_ranks(self):
         """the order of a validation burst (mode GAP_VAL or GAP_VAL2): per frame the mean of its ranks under the three scorers (VAL_COLS:
-        Fusion logit on the crop, Burst Octaves, Green Detail), each rank a share of its scorer's frames (0 the sharpest, 1 the
+        Fusion Score S on the crop, Burst Octaves, Green Detail), each rank a share of its scorer's frames (0 the sharpest, 1 the
         least sharp; frames a scorer has no reading for are not ranked by it), None for a frame read by fewer than two
         scorers. Ties of a score go by frame index. -> (mean list, per-scorer list of dict(frame -> rank share))"""
         per = []
@@ -1437,7 +1437,7 @@ class Burst:
         t = sol['t'][:nf]
         sd = np.sqrt(np.diag(sol['cov'])[:nf])
         scale = bool(sol['ok_scale'])
-        bls, fus = self.gap_scores(), self.gap_scores('logit_crop')
+        bls, fus = self.gap_scores(), self.gap_scores('s_crop')
         key, px, lo, hi = [None] * nf, [None] * nf, [None] * nf, [None] * nf
 
         def lim(v):
@@ -1458,8 +1458,10 @@ class Burst:
                 key[k] = float(t[k])
 
         def rank(vals):
-            order = sorted((k for k in range(nf) if vals[k] is not None), key=lambda k: (-vals[k], k))
-            return {k: r + 1 for r, k in enumerate(order)}
+            have = [vals[k] for k in range(nf) if vals[k] is not None]
+            return {
+                k: 1 + sum(1 for v in have if v > vals[k]) for k in range(nf) if vals[k] is not None
+            }  # competition rank: equal scores share one
 
         ry, rb, rf = rank(key), rank(bls), rank(fus)
         return dict(
@@ -2931,7 +2933,7 @@ class Manager:
     def _queue(self, b, i, j, rep, gap=None, role=''):
         """put the pair (i left, j right) at the end of the queue and start its render. gap: a Gap Pairs pair's record, dict(la,
         lb, gap, fa, fb): Burst.gap_info, the Burst Octaves score of the left and of the right frame, the lead of the sharper
-        one, and the two Fusion logits. role: the pair's role for the note column when it has no gap record (an extra pair of
+        one, and the two Fusion Scores. role: the pair's role for the note column when it has no gap record (an extra pair of
         a classic burst's review)"""
         tok = os.urandom(8).hex()
         fut = self.pool.submit(self._timed_render, b, i, j, rep)

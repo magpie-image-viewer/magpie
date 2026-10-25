@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
-its weight at the frame's noise, its contribution to the Fusion Score's logit, its state and the image area it evaluates
-(display only: no version bump, nothing here feeds a score). Three families: the score terms (Box Edges, RAW Edge Width, Edge
-Steepness, RAW Noise, Green Detail, Burst Octaves), the rules that
+its readings, its state and the image area it evaluates (display only: no version bump, nothing here feeds a score). Three
+families: the score terms (Box Edges, RAW Edge Width, Edge Steepness, Detail SNR, RAW Noise), the rules that
 cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored and ranked) and the
-display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels).
+display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels). Since merged30
+the rows carry no weight and no contribution: the shown score is level v3's S of the frame's own readings and the burst order is S itself.
 
-Contract: the contributions of the term rows (RAW Noise included) plus the reply's bias are the reply's logit to rounding (the
-burst-centred share of every term included), so the page can draw the sum; bias is the model's intercept. The reply's p (the chance of the Sharp level; p_blur3 is the old P(D < 3 px), the sigmoid of the logit) is the
-scored row's mg_p when the caller passes the frame's burst explain dict (ex). The reply's blur dict (u_hat, px, airy, du, c, level,
-capped) is the blur estimate behind the level: u_hat in log2 sensor px, px = 2^u_hat. Areas are rectangles {x, y, w, h} in the frame's embedded-JPEG pixels, unrotated: the frame of the AF
+The reply's p is S / 100 (the scored row's mg_p when the caller passes the frame's explain dict ex). The reply's blur dict (u_abs, u_lim, e,
+airy, level, capped) is the blur estimate behind the level: u_abs the frame's blur and u_lim the limit of the body, lens and noise, both in
+log2 sensor px (S = 100 * 2^-max(0, e), e = u_abs - u_lim). Areas are rectangles {x, y, w, h} in the frame's embedded-JPEG pixels, unrotated: the frame of the AF
 boxes (af_boxes) and of the Library View's region / box / img; sensor px = image px + (crop_left, crop_top) of the reply.
 
 Everything here is pure (the caller in af_viewer.py gathers the frame's rows, the RAW features, the registration and the image
 geometry), so field/ stays free of the server's state."""
 
-import logging
 import math
 
 from field import bandladder, cppmodel, cutofflib, libview, merged, rawcrop, rawfeat, rawgate, regdetail
@@ -49,38 +47,7 @@ MAP_SCALE = dict(
     tex=('Texture tx', 0.2, 0.65),
     alias=('share of tiles with a reading', 0.0, 1.0),
 )
-log = logging.getLogger(__name__)
-# The reach of each score term row on the page's shared contribution bars: the 1st and 99th percentile of the row's contribution
-# (logit) over the reference corpus (the 40 validation bursts as the viewer scores them, plus the frames of the pair sets), made by
-# analysis-scripts/pairval/term_reach.py for the model REACH_V. REACH_MAX is the largest |bound| rounded up to 0.5: the page draws
-# -REACH_MAX..+REACH_MAX on every row of every frame. A reach of another model is not sent (the page falls back to its own fixed
-# scale with no reach line) and the mismatch is logged once.
-REACH_V = 'merged14n'  # MODEL_V the REACH numbers were computed for
-REACH = {
-    'afbox': (-2.42, 2.38),
-    'edgewidth': (-1.91, 2.01),
-    'edgesteep': (-2.76, 1.54),
-    'detailsnr': (-7.96, 6.39),
-    'rawnoise': (-2.3, 0.23),
-}  # row id -> (low, high); 2026-10-19, merged14, 1477 values per row: the 697 frames of the 40 validation bursts (viewer rows) and the 780 scored frames of the pair sets H, C, P (R not mounted: its frames are not in the pool); Green Detail and Burst Octaves are advisories with no bar
-REACH_MAX = 8.0
-_reach_warned = []
 BLIND_WHY = 'hidden while scores are hidden'  # the why of a blind row that would show a value
-
-
-def reach_of():
-    """the reach of the term rows for the page's shared bars: ({row id: [low, high]}, REACH_MAX), or ({}, None) when REACH was
-    computed for another merged.MODEL_V than the running one (a warning is logged once): the page then draws no reach line"""
-    if REACH_V != merged.MODEL_V or not REACH:
-        if not _reach_warned:
-            _reach_warned.append(1)
-            log.warning(
-                'librows.REACH was computed for %s, the model is %s: no reach is sent, rerun analysis-scripts/pairval/term_reach.py',
-                REACH_V,
-                merged.MODEL_V,
-            )
-        return {}, None
-    return {k: [v[0], v[1]] for k, v in REACH.items()}, REACH_MAX
 
 
 def _num(v):
@@ -190,16 +157,6 @@ def ex_term(ex, k):
     return next((t for t in ex['terms'] if t['name'] == k), None)
 
 
-def _w_why(k, ex, L):
-    """one sentence on the effective weight of input k of an explain() dict ex at Ln L: the total linear weight (its own stage-B
-    term plus its share of the burst-centred term), and the user's factor"""
-    t = ex_term(ex, k)
-    if ex['model'] == 'J5':
-        return f'{k}: fixed weight {t["w"]:.3f} (the JPEG-only fallback has no noise slope and no user weights)'
-    uf = t['w'] / t['w0'] if t['w0'] else 1.0
-    return f"{k}: weight {t['w0']:.3f} at Ln {L:.2f} (own stage-B term plus its burst-centred share), user factor x{uf:.2f} = {t['w']:.3f}"
-
-
 # the term rows of the main model that read the box: id, name, the inputs it holds, the area key (A(): raw_box / edge / box)
 TERMS = (
     ('afbox', 'Box Edges', ('fa_p', 'fa_tile75'), 'raw_box'),
@@ -215,9 +172,6 @@ def _off_row(rid, name, area, why):
         id=rid,
         name=name,
         group='term',
-        weight=None,
-        weight_why=why,
-        contrib=None,
         value=None,
         value_txt='',
         z=None,
@@ -229,15 +183,13 @@ def _off_row(rid, name, area, why):
 
 
 def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
-    """the row of a group of inputs of the explain() dict ex: weight = the sum of the inputs' effective weights, contrib = the sum
-    of their contributions, z = contrib / weight (the weight-averaged z), value / value_txt the readings. off_why: the row is off
-    (no model term: the frame is scored by J5, or has no inputs), with that reason. miss_off: with that text the row is off
-    when every one of its inputs has no reading (a burst-centred input then adds 0)"""
+    """the row of a group of inputs of the explain() dict ex: z = the mean of the inputs' standardised readings (None when one has none),
+    value / value_txt the readings. off_why: the row is off (no model term: the frame is scored by J5, or has no inputs), with that
+    reason. miss_off: with that text the row is off when every one of its inputs has no reading"""
     ts = [ex_term(ex, k) for k in keys] if ex is not None else []
     if off_why or ex is None or not ts or None in ts or (miss_off and all(t['missing'] for t in ts)):
         return _off_row(rid, name, area, off_why or miss_off)
-    w = sum(t['w'] for t in ts)
-    c = sum(t['term'] for t in ts)
+    zs = [t['z'] for t in ts]
     miss = [t['name'] for t in ts if t['missing']]
     clip = [t['name'] for t in ts if t['clip']]
     why = (
@@ -250,17 +202,14 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
         id=rid,
         name=name,
         group='term',
-        weight=w,
-        weight_why='; '.join(_w_why(k, ex, L) for k in keys),
-        contrib=c,
         value=ts[0]['value'],
         value_txt=txt,
-        z=c / w if w else None,
+        z=sum(zs) / len(zs) if None not in zs else None,
         state='ok',
         why=why,
         area=area,
         layer=None,
-        parts=[dict(name=t['name'], value=t['value'], w=t['w'], z=t['z'], contrib=t['term']) for t in ts],
+        parts=[dict(name=t['name'], value=t['value'], z=t['z']) for t in ts],
     )
 
 
@@ -280,9 +229,7 @@ def _advisory_row(rid, name, area, off_why, g, keys):
         id=rid,
         name=name,
         group='advisory',
-        weight=None,
         weight_why='burst-relative advisory, not in the score',
-        contrib=None,
         value=None,
         value_txt='',
         z=None,
@@ -314,9 +261,7 @@ def cutoff_row(text, win, why=None, iso=None, gate=None):
         id='cutoff',
         name='Spectral Cutoff',
         group='advisory',
-        weight=None,
         weight_why='advisory reading, not in the score',
-        contrib=None,
         value=None,
         value_txt='',
         z=None,
@@ -393,12 +338,11 @@ def map_value(rid, v):
 
 def _blind(row):
     """a row with the readings that hint at the level removed (names, ids and areas stay)"""
-    for k in ('weight', 'contrib', 'value', 'z'):
+    for k in ('value', 'z'):
         row[k] = None
     row['value_txt'] = ''
     if 'bar' in row:
         row['bar'] = None
-    row['weight_why'] = None
     if row['group'] in (
         'term',
         'rule',
@@ -574,14 +518,11 @@ def build(
             terms.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
         if rid == 'afbox' and A('shrink') and raw_box:
             terms[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
-    # RAW noise: the noise weight x Ln of the reference-exposure noise sn_ref, part of the logit's bias
+    # RAW noise: the reference-exposure noise sn_ref and its Ln (the noise limit's input; it adds no term to S)
     nz = ex['noise'] if ex else None
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
     if nz:
         nrow.update(
-            weight=nz['w'],
-            weight_why=f"reference-exposure noise weight {nz['w0']:.3f} per Ln x user prior {nz['w'] / nz['w0']:.2f} = {nz['w']:.3f} on Ln {nz['ln']:.2f}",
-            contrib=nz['term'],
             value=nz['value'],
             value_txt=f"σ {nz['value']:.2f}" if nz['value'] is not None else '',
             z=nz['ln'],
@@ -590,9 +531,6 @@ def build(
         )
     else:
         nrow.update(
-            weight=None,
-            weight_why=None,
-            contrib=None,
             value=_num(feats.get('sn_ref')),
             value_txt='',
             z=None,
@@ -600,13 +538,10 @@ def build(
             why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
         )
     terms.append(nrow)
-    # sorted by the size of the weight at the frame's noise, the off rows (no weight) last
-    if not blind:  # blind keeps the fixed order: the weight order would show which rows are off
-        terms.sort(key=lambda r: (r['weight'] is None, -abs(r['weight'] or 0.0)))
 
     # the burst terms (Green Detail, Burst Octaves): the frame's registration readings against its burst, centred in the score
     ga, ba = (None, None) if burst_why or no_area else green_areas(reg, geom)
-    no_score = ex is None or (zone is None and _num(fr.get('mg_p')) is None and _num(fr.get('mg_rank')) is None)
+    no_score = ex is None or (zone is None and _num(fr.get('mg_p')) is None)
     base_why = None
     if burst_why:
         base_why = burst_why
@@ -660,9 +595,7 @@ def build(
                 id='rawdetail',
                 name='RAW Detail',
                 group='advisory',
-                weight=None,
                 weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); subpixel detail without spatial smoothing',
-                contrib=None,
                 value=z2,
                 value_txt=' · '.join(txt),
                 z=z2,
@@ -678,9 +611,7 @@ def build(
                 id='rawdetail',
                 name='RAW Detail',
                 group='advisory',
-                weight=None,
                 weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); subpixel detail without spatial smoothing',
-                contrib=None,
                 value=None,
                 value_txt='',
                 z=None,
@@ -698,9 +629,7 @@ def build(
                 id='lum_z2',
                 name='Fourier Cross-Z (z2)',
                 group='advisory',
-                weight=None,
                 weight_why='Fourier cross-spectrum z-score of Bayer green planes',
-                contrib=None,
                 value=z2,
                 value_txt=f'{z2:.2f}',
                 z=z2,
@@ -716,9 +645,7 @@ def build(
                 id='lum_z2',
                 name='Fourier Cross-Z (z2)',
                 group='advisory',
-                weight=None,
                 weight_why='Fourier cross-spectrum z-score of Bayer green planes',
-                contrib=None,
                 value=None,
                 value_txt='',
                 z=None,
@@ -735,9 +662,7 @@ def build(
                 id='lum_r2',
                 name='Fourier Ratio (r2)',
                 group='advisory',
-                weight=None,
                 weight_why='Fourier cross-spectrum energy ratio (G1+G2) x conj(R+B)',
-                contrib=None,
                 value=r2,
                 value_txt=f'{r2:+.2f}',
                 z=r2,
@@ -753,9 +678,7 @@ def build(
                 id='lum_r2',
                 name='Fourier Ratio (r2)',
                 group='advisory',
-                weight=None,
                 weight_why='Fourier cross-spectrum energy ratio (G1+G2) x conj(R+B)',
-                contrib=None,
                 value=None,
                 value_txt='',
                 z=None,
@@ -794,9 +717,6 @@ def build(
                 id=rid,
                 name=name,
                 group='map',
-                weight=None,
-                weight_why=None,
-                contrib=None,
                 value=mv,
                 value_txt=mtxt,
                 bar=mbar,
@@ -817,9 +737,6 @@ def build(
             id='noceil',
             name='Noise Ceiling',
             group='rule',
-            weight=None,
-            weight_why=None,
-            contrib=None,
             value=sn,
             value_txt=f'σ {sn:.2f} of {ceil:.2f}' if sn is not None else '',
             z=None,
@@ -837,9 +754,6 @@ def build(
             id='noedge',
             name='No-Edge Rule',
             group='rule',
-            weight=None,
-            weight_why=None,
-            contrib=None,
             value=tile,
             value_txt=f'edge steepness {tile:.3f}' if tile is not None else 'no edge tile',
             z=None,
@@ -857,31 +771,22 @@ def build(
     rows = terms + advs + map_rows + rule_rows
     if blind:
         rows = [_blind(r) for r in rows]
-    reach, reach_max = reach_of()  # derived from the scores: hidden in blind mode, the scale alone stays
-    if not blind:
-        for r in rows:
-            if r['group'] == 'term' and r['id'] in reach:
-                r['reach'] = reach[r['id']]
-    p = lg = bias = blur = None
+    p = blur = None
     if ex:
-        p, lg, bias = ex['p'], ex['logit'], ex['intercept']
+        p = ex['p']
         if ex['model'] == 'main':
             blur = dict(
-                uhat=ex['uhat'],
-                px=ex['px'],
+                u_abs=ex['u_abs'],
+                u_lim=ex['u_lim'],
+                e=ex['e'],
                 airy=ex['airy'],
-                du=ex['du'],
-                c=ex['c'],
                 level=ex['level'],
                 capped=ex['capped'],
             )
     out = dict(
         model=merged.MODEL_V,
         p=p,
-        p_blur3=ex['p_blur3'] if ex else None,
         level=fr.get('level'),
-        logit=lg,
-        bias=bias,
         noise=dict(ln=L, sn_ref=sn),
         box_src=(feats.get('box_src') or 'raw')
         if ex
@@ -890,25 +795,15 @@ def build(
         blur=blur,
         status=status_of(fr, bm),
         rows=rows,
-        reach_max=reach_max,
         img=list(geom['img']) if geom.get('img') else None,
         crop_left=geom['crop'][0] if geom.get('crop') else None,
         crop_top=geom['crop'][1] if geom.get('crop') else None,
         coords='image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)',
     )
     if blind:
-        out.update(p=None, p_blur3=None, level=None, logit=None, bias=None, blur=None, blind=True)
+        out.update(p=None, level=None, blur=None, blind=True)
         out['noise'] = dict(ln=None, sn_ref=None)
         out['status']['model'] = dict(
             short='model hidden', detail=BLIND_WHY
         )  # the method would tell a scored frame from an unscored one
     return out
-
-
-def sum_check(out):
-    """|sum of the term contributions + bias - logit| of a (non-blind) reply, or None when it has no logit. The test of the
-    contract in the module docstring (tools/check_librows.py)"""
-    if out.get('logit') is None:
-        return None
-    s = sum(r['contrib'] for r in out['rows'] if r['group'] == 'term' and r['contrib'] is not None)
-    return abs(s + out['bias'] - out['logit'])

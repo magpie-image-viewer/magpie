@@ -690,7 +690,7 @@ def replay(path, out, target, iso_arg, warnings, pkg_noise=None):
         'fusion-score',
         ms=1e3 * (time.perf_counter() - t0),
         inputs={k: (None if v is None else num(v)) for k, v in feats.items()},
-        outputs=dict(model=ex['model'], p=p, logit=num(ex['logit']), why=why, terms=ex['terms'], noise=ex.get('noise')),
+        outputs=dict(model=ex['model'], p=p, why=why, terms=ex['terms'], noise=ex.get('noise')),
         thresholds=dict(
             levels=list(merged.LEVELS),
             no_edge_inputs_at_medians='fa_p, fa_tile75 missing -> training medians (indicative p)',

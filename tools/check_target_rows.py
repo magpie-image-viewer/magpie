@@ -43,7 +43,6 @@ FIELDS = (  # per frame columns of the dump (GET /api/folder frames)
     'fa_p',
     'mg_p',
     'rank',
-    'rank_raw',
     'mg_model',
     'mg_why',
     'zone_box',

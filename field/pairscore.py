@@ -6,11 +6,11 @@ registration shift). score_burst reads each frame of the burst there with the ru
 reimplementation: track.measure on the pair crop as a user box (the Fusion Score's inputs and the library box p), track.measure on the frame's AF
 box (the Fusion Score of the box alone), regdetail.region_gd on the crop (Green Detail and the Burst Octaves octave features; the
 Burst Octaves is burst-relative, bandladder.burst_scores). The merged12 Fusion Score depends on the burst (its burst-centred term), so
-logit_crop is merged.burst_explain over the crops of the registered frames of the burst with their Green Detail and Burst Octaves
-readings, the Fusion Score the viewer shows for a frame in its burst; logit_base is the same crop scored alone (a burst of one:
-C = 0); logit_af is the AF box scored alone. A frame with no edge tile or high noise is still scored (merged12 caps its level, it
-does not withhold it), so a soft frame is not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Burst Octaves score, and records
-the crop's Fusion logit beside it. bl_rel is burst-relative: bandladder.burst_scores over every registered frame of the burst
+s_crop is the Fusion Score S (0 to 100, level v3) of the crop from merged.burst_explain over the crops of the registered frames of
+the burst, the score the viewer shows for a frame; it reads only the frame's own readings (since merged30 no burst term is in it), and the
+order of a burst is the order of S (ties tie). p_af is the AF box scored alone (S / 100). A frame with no edge (level noedge) has no S. A frame with high noise is
+still scored (its level is capped, it is not withheld), so a soft frame is not left out. Gap Pairs (pairs.Manager) orders the pairs of a burst by the gap of bl_rel, the Burst Octaves score, and records
+the crop's Fusion Score beside it. bl_rel is burst-relative: bandladder.burst_scores over every registered frame of the burst
 with a reading (not only the frames the user answers), against the median of those frames and their pooled noise line, as the
 runtime's burst ranking does. The validator (analysis-scripts/pairval/validate.py) reads every column against the user's picks.
 
@@ -27,22 +27,17 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps12'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps12: the crop carries the same inputs as an AF-box row: RAW Detail (lum_z2_log10, lum_r2post), RAW Edge Width (ew_s, ew_se, ew_state), raw_cut, fa_tiles, so the z_x_E fill and ramp and the no-edge path apply; ps11: the crop's box_mb, box_mb_dir and box_es_dirs reach the score, so the smear cap applies; ps10: merged25, no registration-gated Stage A (STAGE_A on every page), no graded smear penalty; ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps13'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps13: logit_crop, logit_base, logit_crop_nr, p_crop, logit_af are gone, the order is s_crop; ps12: the crop carries the same inputs as an AF-box row: RAW Detail (lum_z2_log10, lum_r2post), RAW Edge Width (ew_s, ew_se, ew_state), raw_cut, fa_tiles, so the z_x_E fill and ramp and the no-edge path apply; ps11: the crop's box_mb, box_mb_dir and box_es_dirs reach the score, so the smear cap applies; ps10: merged25, no registration-gated Stage A (STAGE_A on every page), no graded smear penalty; ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
-    'logit_crop',
-    'logit_base',
-    'logit_crop_nr',
     'tg_state',
     'tg_l',
     'tg_u',
-    'p_crop',
     'p_lvl_crop',
     's_crop',
     'e_crop',
     'uabs_crop',
     'level_crop',
-    'logit_af',
     'p_af',
     'fa_p',
     'fa_tile75',
@@ -163,7 +158,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
         r = out[k]
         m = _read(p, jpg, row, af)
         if m is not None:
-            r.update(logit_af=_num(m.get('logit')), p_af=_num(m.get('p')))
+            r.update(p_af=_num(m.get('p')))
         if not ok[k]:
             continue
         dy, dx = reg[k]
@@ -208,8 +203,6 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 rawgate.parity_inputs(ro)
             )  # ps12: RAW Detail and RAW Edge Width, as an AF-box row carries them
             r.update(
-                logit_crop=_num(m.get('logit')),
-                p_crop=_num(m.get('p_blur3')),
                 p_lvl_crop=_num(m.get('p_lvl')),
                 fa_p=feats[k]['fa_p'],
                 fa_tile75=feats[k]['fa_tile75'],
@@ -258,8 +251,8 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
 
 def _fusion_terms(out, ok, feats, reg=None):
     """the Fusion Score of the crops as the viewer scores a burst (merged.burst_explain): the burst's registered frames with a
-    reading on the crop, each with its Green Detail (gd_z) and Burst Octaves (bl_rel) reading, one burst, so the burst-centred term and
-    the level see the whole burst. logit_crop and p_crop are the in-burst score, logit_base the crop alone (merged.explain: C = 0). A
+    reading on the crop, each with its Green Detail (gd_z) and Burst Octaves (bl_rel) reading, one burst. s_crop is the
+    shown score S, the frame's own (no other frame of the burst enters it since merged30); the burst order is the order of s_crop. A
     frame with no reading on the crop stays None. out: the per-frame dicts, changed in place; ok: registered flags; feats: the
     per-frame merged inputs measured on the crop or None"""
     from field import bandladder, merged
@@ -276,32 +269,19 @@ def _fusion_terms(out, ok, feats, reg=None):
             f.append(d)
         return f
 
-    for k, e in zip(allk, merged.burst_explain(inputs(allk))):  # no frame withheld (the score before Empty Target)
-        out[k]['logit_crop_nr'] = _num(e['logit'])
     idx = [
         k for k in allk if not out[k].get('tg_state')
     ]  # Empty Target: a withheld crop is no score and not in the burst
     for k in set(allk) - set(idx):
-        out[k]['logit_crop'] = out[k]['logit_base'] = out[k]['p_crop'] = out[k]['p_lvl_crop'] = out[k][
-            'level_crop'
-        ] = out[k]['s_crop'] = out[k]['e_crop'] = out[k]['uabs_crop'] = None
+        out[k]['p_lvl_crop'] = out[k]['level_crop'] = out[k]['s_crop'] = out[k]['e_crop'] = out[k]['uabs_crop'] = None
     if not idx:
         return
-    f = inputs(idx)
-    for k, e, a in zip(idx, merged.burst_explain(f), (merged.explain(x) for x in f)):
-        out[k]['logit_crop'], out[k]['p_crop'], out[k]['p_lvl_crop'] = (
-            _num(e['logit']),
-            _num(e['p_blur3']),
-            _num(e['p_lvl']),
-        )
+    for k, e in zip(idx, merged.burst_explain(inputs(idx))):
+        out[k]['p_lvl_crop'] = _num(e['p_lvl'])
         out[k]['s_crop'], out[k]['e_crop'], out[k]['uabs_crop'] = _num(e['score']), _num(e['e']), _num(e['u_abs'])
-        out[k]['logit_base'] = _num(a['logit'])
-        out[k]['level_crop'] = e['level']
-        if (
-            e.get('v3') and not e['v3']['rated']
-        ):  # level v3 (MAGPIE_LEVEL): unrated, a pair with it is a tie (no column in KEYS: only set when on)
-            out[k]['lv3_unrated'] = True
-            out[k]['lv3_logit'] = _num(e['logit_own'])  # its burst-order logit (no-edge frames also have logit_crop)
+        out[k]['level_crop'] = e[
+            'level'
+        ]  # a frame level v3 leaves unrated (noedge) has s_crop None: a pair with it is a tie
 
 
 def burst_stamp(key, crop, reg, ok):

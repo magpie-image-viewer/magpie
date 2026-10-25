@@ -20,9 +20,6 @@ def measure(path, box, meta):
         S=None if s is None else float(s),
         level=LEVEL.get(e.get('level')),
         u=e.get('u_abs'),
-        rank=e.get(
-            'logit'
-        ),  # S saturates at 100, so a diagnostic pair is ordered on the frame-alone logit (monotone in u_hat)
         state='measured',
         capped=bool(e.get('capped')),
         model=merged.MODEL_V,

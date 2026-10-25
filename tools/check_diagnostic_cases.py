@@ -93,8 +93,8 @@ DIAG_CASES = {
 def judge_case(n, v):
     """the verdict of diagnostic case n (2 to 8) on the readings v, shared by this script (runtime readings) and by
     analysis-scripts/levelcheck (any candidate), so the verdicts are never forked. v: dict frame name -> dict(S=score in percent or
-    None, rank=the in-burst rank value or None); the frames are those of DIAG_CASES[n] (a case that lists more frames than v holds
-    is judged on the ones v holds). The order of a pair is read on rank when both frames have one, else on S. Returns (ok, message,
+    None; a rank key is ignored); the frames are those of DIAG_CASES[n] (a case that lists more frames than v holds
+    is judged on the ones v holds). The order of a pair is read on S. Returns (ok, message,
     parts): parts is dict(level=bool or None, order=bool or None), None where the case has no such part; a frame with no S fails
     its level part"""
     names = [f for f in DIAG_CASES[n] if f in v]
@@ -106,9 +106,8 @@ def judge_case(n, v):
             dict(level=False, order=None),
         )
 
-    def key(f):
-        both = all(v[g].get('rank') is not None for g in names)
-        return v[f]['rank'] if both else S[f]
+    def key(f):  # the burst order is the shown score S (merged30), nothing else
+        return S[f]
 
     sc = lambda f: f"{S[f]:.1f}%"  # noqa: E731
     if n == 2:
@@ -117,12 +116,12 @@ def judge_case(n, v):
         if not (lv and od):
             return (
                 False,
-                f"  FAIL: Case 2 0609 rank={key(b):.4f} vs 0608 rank={key(a):.4f}, scores=({sc(b)}, {sc(a)})",
+                f"  FAIL: Case 2 0609 S={key(b):.1f} vs 0608 S={key(a):.1f}, scores=({sc(b)}, {sc(a)})",
                 dict(level=lv, order=od),
             )
         return (
             True,
-            f"  PASS: Case 2 0609 > 0608 (rank {key(b):.4f} > {key(a):.4f}), Both Sharp ({sc(b)}, {sc(a)})",
+            f"  PASS: Case 2 0609 > 0608 (S {key(b):.1f} > {key(a):.1f}), Both Sharp ({sc(b)}, {sc(a)})",
             dict(level=lv, order=od),
         )
     if n == 3:
@@ -147,12 +146,12 @@ def judge_case(n, v):
         if not (lv and od):
             return (
                 False,
-                f"  FAIL: Case 6 1969 rank={key(b):.4f} vs 1966 rank={key(a):.4f}, scores=({sc(b)}, {sc(a)})",
+                f"  FAIL: Case 6 1969 S={key(b):.1f} vs 1966 S={key(a):.1f}, scores=({sc(b)}, {sc(a)})",
                 dict(level=lv, order=od),
             )
         return (
             True,
-            f"  PASS: Case 6 1969 > 1966 (rank {key(b):.4f} > {key(a):.4f}), Both Sharp ({sc(b)}, {sc(a)})",
+            f"  PASS: Case 6 1969 > 1966 (S {key(b):.1f} > {key(a):.1f}), Both Sharp ({sc(b)}, {sc(a)})",
             dict(level=lv, order=od),
         )
     if n == 7:
@@ -180,7 +179,7 @@ def _run_case(n, title):
     if res is None:
         print(f"  SKIP: {missing} not found")
         return True
-    v = {f: dict(S=r['fa_p'] * 100, rank=r.get('mg_rank')) for f, r in zip(DIAG_CASES[n], res)}
+    v = {f: dict(S=r['fa_p'] * 100) for f, r in zip(DIAG_CASES[n], res)}
     ok, msg, _parts = judge_case(n, v)
     print(msg)
     return ok

@@ -1499,7 +1499,7 @@
         t = `You rated ${f.name} ${ord(f.you)} of ${R.nyou}${R.nyou < R.n ? ' placed' : ''} for sharpness` + (f.px != null ? ` (blur ${blurTxt(f)}).` : ' (the blur in px needs the anchors: Rate fully).');
       }
       const bl = f.bl == null ? `Burst Octaves gave it no score (${noScore()})` : `Burst Octaves rated it ${ord(f.bl)}${f.bls != null ? ` (score ${f.bls.toFixed(1)})` : ''}`;
-      const fu = f.fu == null ? 'the Fusion Score gave it none' : `the Fusion Score ${ord(f.fu)}${f.fus != null ? ` (logit ${f.fus.toFixed(1)})` : ''}`;
+      const fu = f.fu == null ? 'the Fusion Score gave it none' : `the Fusion Score ${ord(f.fu)}${f.fus != null ? ` (score ${f.fus.toFixed(1)})` : ''}`;
       t += ` ${bl}, ${fu}.`;
       const [a, b] = revGap(f);
       if (a >= RWARN || b >= RWARN) t += ` ⚠ ${a >= RWARN && b >= RWARN ? 'Both differ' : a >= RWARN ? 'Burst Octaves differs' : 'The Fusion Score differs'} from you by ${Math.max(a, b)} places or more.`;
@@ -1527,7 +1527,7 @@
         `<div title="${f.bl == null ? 'No Burst Octaves rank: ' + ns : 'Burst Octaves rank, sharpest = 1st'}">Burst Octaves ${f.bl == null ? '—' : ord(f.bl)}${warn(a, 'Burst Octaves')}</div>` +
         `<div title="${f.fu == null ? 'No Fusion rank: ' + ns : 'Fusion Score rank, sharpest = 1st'}">Fusion ${f.fu == null ? '—' : ord(f.fu)}${warn(b, 'Fusion')}</div>` +
         `<div title="${esc(revBlurWhy(f))}">${revBlur(f)}</div>` +
-        `<div class="rs">BL ${f.bls == null ? '—' : f.bls.toFixed(1)} · logit ${f.fus == null ? '—' : f.fus.toFixed(1)}</div></div>` +
+        `<div class="rs">BL ${f.bls == null ? '—' : f.bls.toFixed(1)} · score ${f.fus == null ? '—' : f.fus.toFixed(1)}</div></div>` +
         `<div class="rb"><button class="rd" aria-pressed="false" title="Mark this frame as out of place in the order: after Enter the pairs next to it are asked (D)">disagree <kbd>D</kbd></button>` +
         `<button class="rk" title="Skip this frame: its crop shows other content than the rest of the burst, so you cannot rank it with them. It leaves your fit, the gap pairs and the counts and moves to the Not comparable tray; Re-review (A) then asks the replacement pairs (K)">skip <kbd>K</kbd></button></div></div>`;
     }

@@ -536,7 +536,7 @@ The Subject mode does not replace the AF-box mode. Use it on bursts whose AF box
 
 Frames are grouped into bursts (`field/burst.py`). A new burst starts after a gap of more than 0.3 s between frames, in a new folder, or when the drive or Servo settings change.
 
-Within each burst, frames with a single subject box are ranked by the RAW model's P(sharp) (`mg_rank`) when they have a RAW reading, also when their level is withheld (*beyond calibrated noise*): the rank line then adds "ranked by the RAW model within the burst; level withheld: beyond calibrated noise". A frame with no RAW reading is ranked by its `p_sharp` as before. Frames in the *wrong part* level (none unless `MAGPIE_WRONGPART=1`) are ranked below all other frames (`Store.score`). Ties are broken by order.
+Within each burst the rank is the order of the score S the frame shows (`mg_rank`, since `merged30`): the best score is rank 1, frames with an equal score share a rank (a burst that is fully in focus reads 100 on every frame and every frame is rank 1; the next rank is skipped, 1, 1, 3), and no other reading breaks a tie. A frame with no score (no measurable edge, noise-limited, no target) has no rank and no star. The Details say "sharpness rank N of M in burst (by score)". Frames in the *wrong part* level (none unless `MAGPIE_WRONGPART=1`) are no longer moved down.
 
 - ★ marks rank 1, the best frame of the burst.
 - ☆ marks ranks 2 and 3.

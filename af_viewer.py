@@ -261,13 +261,11 @@ FRAME_COLS = [
     'Quality',
     'mg_p',
     'mg_rank',
-    'mg_p_blur3',
     'mg_p_lvl',
     'mg_e',
     'mg_uabs',
     'mg_model',
     'mg_why',
-    'mg_uhat',
     'mg_level',
     'mg_cap',
     'tg_state',
@@ -292,7 +290,7 @@ FRAME_COLS = [
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_p: the absolute score S / 100 (merged13), mg_p_lvl the chance of the Sharp level, mg_uhat: the blur estimate in log2 sensor px, mg_uabs the burst-anchored one, mg_e its log2 distance over the system limit, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames; rb_sn_ref: the Reference-Exposure Noise the Ln input reads; mg_p: the absolute score S / 100 (merged13), mg_p_lvl the chance of the Sharp level, mg_rank the competition rank of mg_p in the burst (none without a score), mg_uabs the frame's own blur estimate in log2 sensor px, mg_e its log2 distance over the system limit, mg_level its four-level verdict, mg_cap why the level is capped at likely, tg_state / tg_l / tg_u the Empty Target state and bounds (field/emptytarget.py), mg_airy the diffraction disc in px); rb_noise_sigma: the RAW noise of the scored box (Noise Ceiling); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
@@ -378,7 +376,6 @@ FRAME_COLS += [
         'rgd_ref',
         'rgd_why',
         'mg_p_base',
-        'mg_rank_base',
         'bl_x',
         'bl_rel',
         'bl_term',
@@ -3137,7 +3134,6 @@ class Store:
         'rank',
         'n_ranked',
         'n',
-        'rank_raw',
         'mg_model',
         'mg_why',
         'zone_box',
@@ -3158,12 +3154,10 @@ class Store:
         'mg_cap',
         'mg_level',
         'mg_p_base',
-        'mg_rank_base',
         'precap',
         'mg_airy',
         'mg_box_src',
         'mg_jpeg_reject',
-        'mg_uhat',
         'mg_p_lvl',
         'mg_e',
         'mg_uabs',
@@ -4280,7 +4274,7 @@ def zone_merged(d, ov):
     stored overlay holds each frame's zone measured alone (track.measure_zone: a burst of one, no Green Detail, no Burst Octaves, no
     burst-centred term); the Subject target's scored set holds the same zones as one burst (subject_target.rows, Burst Registration on the zone crops,
     rawgate.score_frames: the full merged12 score with the burst terms). Once every zone frame of the burst has its registration
-    entry, each frame's p, level, rank and the fusion dict take the folder's values (fa_sm_mg_p, fa_sm_level, fa_sm_du, fa_sm_lone_p the zone scored alone, fa_sm_burst the zone burst's counts); the frames the subject is not in stay
+    entry, each frame's p, level, rank and the fusion dict take the folder's values (fa_sm_mg_p, fa_sm_level, fa_sm_lone_p the zone scored alone, fa_sm_burst the zone burst's counts); the frames the subject is not in stay
     out of it (nosubject, as stored). Nothing stored is changed: the copy is returned. Until then, or when the folder does not hold
     the zones (scored before the selection was applied), ov is returned as stored; the copy then carries zone_pending True while the
     folder's scoring or Burst Registration is still to reach the zones, so that /api/tracked asks the page to look again.
@@ -4317,11 +4311,9 @@ def zone_merged(d, ov):
     fin = lambda v: isinstance(v, (int, float)) and math.isfinite(v)
     sc = {n: fmap[n].get('mg_p') for n in on}
     ok = [n for n in on if fin(sc[n])]
-    # the order is the old p's (mg_rank): mg_p, the chance of the Sharp level, is clipped by the cap and saturates, so it ties
-    rk = lambda n: fmap[n].get('mg_rank') if fin(fmap[n].get('mg_rank')) else sc[n]
-    key = lambda n: rk(n) - (fmap[n].get('level') == 'wrongpart')
-    order = sorted(ok, key=key, reverse=True)
-    rank = {n: i + 1 for i, n in enumerate(order)}
+    # the order is the shown score S: competition rank (1, 1, 3), equal S share a rank, no tiebreak (the same rule as rawgate.score_frames)
+    order = sorted(ok, key=lambda n: sc[n], reverse=True)
+    rank = {n: 1 + sum(1 for q in ok if sc[q] > sc[n]) for n in ok}
     nreg = sum(1 for n in on if fmap[n].get('rgd_ok') == 1 and fin(fmap[n].get('gd_z')))
     frames, cnt = {}, dict(sharp=0, likely=0, soft=0, verysoft=0, wrong=0)
     for n, e in ents.items():
@@ -4329,12 +4321,10 @@ def zone_merged(d, ov):
             e = list(e)
             sj = dict(e[8])
             fu = dict(sj.get('fusion') or {})
-            m = mgx[n]  # the frame's explain dict (merged.burst_explain)
             fu.update(
                 fa_sm_lone_p=fu.get('fa_sm_mg_p'),
                 fa_sm_mg_p=sc[n],
                 fa_sm_level=fmap[n].get('level'),
-                fa_sm_du=m.get('du'),
                 fa_sm_burst=dict(n=len(on), reg=nreg, left_out=len(ents) - len(on)),
             )
             sj['fusion'] = fu
@@ -5852,7 +5842,7 @@ class H(BaseHTTPRequestHandler):
             if c is None:
                 bx = parse_box(r.get('af_boxes'))
                 c = ((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2) if bx else None
-            p = r.get('mg_rank_base', r.get('mg_rank'))  # the reference is the best by the old p (the ranking's input)
+            p = r.get('mg_p_base', r.get('mg_p'))  # the reference is the frame with the highest shown score
             p = float(p) if p is not None and math.isfinite(float(p)) else math.nan
             specs.append((os.path.join(d, n), (float(a or 0), float(bb or 0)), c, p, ok_ab))
             kept.append(n)
@@ -6928,7 +6918,6 @@ class H(BaseHTTPRequestHandler):
                 'mg_p_base',
                 'mg_model',
                 'mg_why',
-                'mg_uhat',
                 'mg_p_lvl',
                 'mg_e',
                 'mg_uabs',
@@ -6937,7 +6926,6 @@ class H(BaseHTTPRequestHandler):
                 'mg_airy',
                 'rank',
                 'n_ranked',
-                'rank_raw',
                 'af_mode',
                 'box_kind',
             )
@@ -6955,7 +6943,7 @@ class H(BaseHTTPRequestHandler):
         readings['af_meta'] = debugpack.tags_clean(tags)
         readings['selected_subject'] = None if not lb['sel'] else dict(subject, entry=list(lb['sel']))
         bkeys = (
-            'file level mg_p mg_p_base mg_model mg_why mg_uhat mg_uabs mg_e mg_p_lvl mg_level mg_cap rank n_ranked rank_raw rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term '
+            'file level mg_p mg_p_base mg_model mg_why mg_uabs mg_e mg_p_lvl mg_level mg_cap rank n_ranked rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term '
             'raw_a_used raw_step raw_ew_x rb_noise_sigma rb_sn_ref iso af_mode box_kind burst i t_ms'
         ).split()
         peers = sorted(
@@ -7166,22 +7154,17 @@ class H(BaseHTTPRequestHandler):
 
     def get_libview_rows(self, q):
         """GET /api/libview/rows?p=FILE[&mode=subject|afsub&src=SOURCE][&blind=1][&bm=0]: the Library View's algorithm panel of one
-        frame (field/librows.py; display only, no version bump). JSON: model (merged.MODEL_V), p, level, logit, bias (the
-        intercept; the term rows' contrib plus bias is logit, the burst-centred shares included), noise
-        {ln, sn_ref}, blur {uhat, px, airy, du, c, level, capped} (the blur estimate in log2 sensor px behind the level; None for J5), scorer ('main' / 'J5' / None), status {detector, motion, model} (each {short, detail}, the footer of the page's
+        frame (field/librows.py; display only, no version bump). JSON: model (merged.MODEL_V), p (the score S / 100 of the frame alone; J5: its logistic p), level, noise
+        {ln, sn_ref}, blur {u_abs, u_lim, e, airy, level, capped} (the blur estimate and the limit in log2 sensor px behind the score; None for J5), scorer ('main' / 'J5' / None), status {detector, motion, model} (each {short, detail}, the footer of the page's
         Library numbers block), img [W, H], crop_left, crop_top, coords, and rows: one per algorithm with id, name, group ('term',
-        'rule', 'map'), weight (the effective weight at the frame's noise with the user's fusion weights; None for rules and maps),
-        weight_why, contrib (logit units), value, value_txt, z, state ('ok', 'off', 'fired', 'pass'), why, area ({kind: 'rect', x,
+        'rule', 'map'), weight_why (the advisory note of an advisory row), value, value_txt, z, state ('ok', 'off', 'fired', 'pass'), why, area ({kind: 'rect', x,
         y, w, h} in image px of the embedded JPEG, unrotated, the frame of af_boxes and of the /api/libview region; or None) and
-        layer (the /api/libview/img layer id of a map row, else None). Term rows are sorted by weight, off rows last. The term
-        rows also carry reach [low, high] (the 1st and 99th percentile of their contrib over the reference corpus) and the reply
-        reach_max (the half-width of the page's shared bar scale, logit); both are None / absent when librows.REACH was computed for
-        another model, and blind=1 withholds the row reach (reach_max stays). With a
+        layer (the /api/libview/img layer id of a map row, else None). Term rows carry no weight and no contribution (the score is the frame's own level v3 reading; the burst order is S), off rows last. With a
         selected subject (mode=subject|afsub) the reply's mode is 'subject' and basis and header say which box it scores: 'fusion' (the
         Subject Fusion zone: the score rows, rules, p and level are the zone's, as the overlay's Subject Fusion p; the burst terms
         read the AF box and are off; the display-map numbers are those of the subject's own Library View result, on the maps' areas, the subject's box; with the Subject target and no selected subject they are off, with that reason), 'subject_score' (the zone has no
         Fusion inputs: the score rows are off, p and level are the Subject Score's) or 'box' (no subject mask: the tracked box's own
-        p). Without a selected subject basis is 'af'. blind=1 withholds p, level, logit, value, value_txt, contrib, z and weight; names, ids, areas and rule states stay.
+        p). Without a selected subject basis is 'af'. blind=1 withholds p, level, value, value_txt and z; names, ids, areas and rule states stay.
         bm=0: the page's Motion measurements are off (the status footer shows the always-on smear detector instead). The Fusion Score of the frame's own AF box
         reads the same rows as /api/libview's merged block; nothing is analysed here, so the reply is cheap"""
         p = STORE.allowed(q.get('p'))
@@ -8048,18 +8031,20 @@ class H(BaseHTTPRequestHandler):
         with TRACKED_LOCK:
             ov = tracked_folder(tracked_load(), d).get(str(burst)) if burst is not None else None
         lim = SCALE.settings()['limits']
+        # merged30: the explain dict carries no logit, p_blur3, u_hat or contribution any more (the order is S); the page's old model port
+        # reads them as None, so its "fitted" model lines stay empty (this page is vestigial: field/levelv3 sets the level and S)
         short = lambda m: dict(
             model=m['model'],
-            p=m['p_blur3'],  # P(D < 3 px), the sigmoid of the logit: the page's own port of the model reproduces it
+            p=m['p'],
             p_lvl=m['p'],
-            logit=m['logit'],
-            intercept=m['intercept'],
+            logit=m.get('logit'),
+            intercept=m.get('intercept'),
             terms=m['terms'],
             noise=m['noise'],
-            uhat=m['uhat'],
-            px=m['px'],
-            c=m['c'],
-            du=m['du'],
+            uhat=None,
+            px=None,
+            c=None,
+            du=None,
             level=m['level'],
             capped=m['capped'],
         )
@@ -8591,7 +8576,6 @@ def main():
             CACHE_V=af_field.CACHE_V,
             MODEL_V=merged.MODEL_V,
             SCORE_V=pairscore.SCORE_V,
-            REACH_V=librows.REACH_V,
             GATE_V=rawgate.GATE_V,
             SM_V=subject_cpu.SM_V,
         ),

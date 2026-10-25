@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Level v3 (proposed): the level path of eagle's candidate C4 (notes/eagle/2026-10-25-content-correction.md, notes/eagle/proto/
-2026-10-25-cc-round2.py), behind the switch MAGPIE_LEVEL (off by default: merged.py is then bit for bit what it was). Everything
-is one-shot: a frame's level reads only the frame's own readings.
+"""Level v3: the level path of eagle's candidate C4 (notes/eagle/2026-10-25-content-correction.md, notes/eagle/proto/
+2026-10-25-cc-round2.py), shipped since merged30 (2026-10-26, owner: merge and enable); MAGPIE_LEVEL=off keeps the old merged27 level as a debug fallback. Everything
+is one-shot: a frame's level reads only the frame's own readings, and the burst order is the shown score S (rawgate.score_frames).
 
-    MAGPIE_LEVEL        off (default) | v3
-    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default all of split,content,ew,smear,unmeas,diffr,m27order
+    MAGPIE_LEVEL        v3 (default, unset) | off (the merged27 level, debug only)
+    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default all of split,content,ew,smear,unmeas,diffr
 
 Parts, one per decision of the owner's sheet (D1 to D6):
   split    D1  Box Edges reads the camera-JPEG box with a blur-dependent offset o_jpeg + o_jpeg1 u (off: v3's one constant offset,
@@ -14,11 +14,6 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
-Burst order (the rank logit and p_blur3): since merged29 the order is merged27's own Stage-A sum with the fixed pooled fills PHI_REF (eagle's m27-1,
-  notes/eagle/2026-10-25-content-correction.md section 12), with or without this switch; it is computed in merged.burst_explain and the part below only
-  chooses between it and u1 when the switch is on
-  m27order  on (default): the order stays the Stage-A sum; off: the order of a rated frame is u1, the posterior of Box Edges and Spectral Cutoff alone
-
 Estimators: per reading r (be = -log2 fa_tile75, cut = -log2 raw_cut, ew = log2 ew_s) the blur-like value x_r is Normal(a + b u + drift(Ln)
 + offsets, sd(Ln)); the cutoff is censored at the green Nyquist pin 2.0, Box Edges at its ceiling hi. The posterior over u on U_GRID (flat prior)
 gives u1 and u2 as the median. Units: u in log2 sensor px (equal-disc diameter), Ln = log2(sn_ref / S0), c_zc in log10, S in percent.
@@ -37,13 +32,12 @@ PARTS_ALL = (
     'smear',
     'unmeas',
     'diffr',
-    'm27order',
-)  # the six level parts in the owner's order D1 .. D6, then the burst-order part
+)  # the six level parts in the owner's order D1 .. D6
 
 
 def _parse():
-    """(mode, parts) from MAGPIE_LEVEL and MAGPIE_LEVEL_PARTS; an unknown value is an error, not a silent 'off'"""
-    mode = (os.environ.get('MAGPIE_LEVEL') or 'off').strip().lower()
+    """(mode, parts) from MAGPIE_LEVEL and MAGPIE_LEVEL_PARTS; an unknown value is an error, not a silent default"""
+    mode = (os.environ.get('MAGPIE_LEVEL') or 'v3').strip().lower()
     if mode not in ('off', 'v3'):
         raise ValueError(f'MAGPIE_LEVEL={mode!r}: use off or v3')
     raw = os.environ.get('MAGPIE_LEVEL_PARTS')
@@ -57,7 +51,7 @@ def _parse():
 
 
 MODE, PARTS = _parse()
-ON = MODE == 'v3'  # the switch: False = every score is the shipped one
+ON = MODE == 'v3'  # the switch: True (default) = level v3; False = the merged27 level (MAGPIE_LEVEL=off, debug)
 TAG = (
     '+v3:' + ','.join(p for p in PARTS_ALL if p in PARTS) if ON else ''
 )  # appended to merged.MODEL_V: every cache key carries the switch
@@ -67,14 +61,6 @@ def part(name):
     """True when the switch is v3 and the part `name` (one of PARTS_ALL) is on"""
     return ON and name in PARTS
 
-
-# the pooled median of the Stage-A terms phi (merged.PHI order: the last six are les, Lx_les, tdf, Lx_tdf, tdm, Lx_tdm) over the 1283 pair crops
-# of the owner's pair sets H, C, P (eagle's u_rank.py, rows_pair_r2.json: np.nanmedian per column); only a missing les / tdf / tdm term takes it
-PHI_REF = (
-    -1.0501498667081033, 0.049547105566143716, -0.5032477522751697, -0.47923783208779897, 0.07137331917586981,
-    -0.116518923320136, -1.704137673699495, -1.87279044852353, 1.3166445382603982, 0.3406171918838974,
-    2.6062966187182512, 1.4652229011313054,
-)  # fmt: skip
 
 D_PIX = 0.9  # sensor px: the body / lens floor (equal to merged.D_PIX; merged passes its own to limit())
 BETA = 0.12  # log2 px per Ln unit: the noise term of the limit (equal to merged.BETA)

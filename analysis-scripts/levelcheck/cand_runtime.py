@@ -30,7 +30,6 @@ def measure(path, box, meta):
         S=None if s is None else float(s),
         level=lvl,
         u=e.get('u_abs'),
-        rank=e.get('logit'),
         state=state,
         capped=bool(e.get('capped')),
         model=merged.MODEL_V,

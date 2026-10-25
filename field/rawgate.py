@@ -894,31 +894,29 @@ def resolve_noise(recs):
 
 def score_frames(df, uw=None):
     """the merged12 Fusion Score of the frames of a scored table (after burst.analyse: the burst ids are known), as the columns
-    mg_p (the absolute score S / 100, the shown score: the page shows 100 x mg_p without a % sign), mg_p_lvl (the chance of the Sharp level, a diagnostic), mg_e and mg_uabs (log2 px: the estimate over the system limit, the burst-anchored blur estimate u_abs), mg_p_blur3 (P(D < 3 px), the old p), mg_model ('main' / 'J5' / ''), mg_why (why J5, why the level is capped, or why no score),
-    mg_rank (the burst ranking's input: mg_p_blur3, kept because mg_p saturates at 100 for every frame at or past the system limit), mg_uhat (the blur estimate in log2 sensor px, NaN for J5 and unscored frames),
+    mg_p (the absolute score S / 100, the shown score: the page shows 100 x mg_p without a % sign), mg_p_lvl (the chance of the Sharp level, a diagnostic), mg_e and mg_uabs (log2 px: the estimate over the system limit, the burst-anchored blur estimate u_abs), mg_rank (the burst order: the competition rank of mg_p within the frame's burst, 1 = highest S, equal S = equal rank, so every frame that reads 100 is rank 1; NaN for a frame with no score; no other reading breaks a tie, and no other frame of the burst enters S),
     mg_level ('sharp' / 'likely' / 'soft' / 'verysoft' from merged.burst_explain, 'unsure' for a frame that errored, '' for a
     frame that is not scored here), mg_box_src ('jpeg' when the box inputs came from the embedded JPEG because the frame's Reference-Exposure Noise is below 1.70 (about ISO 1600 on the R5 Mark II), else 'raw'), mg_cap (the cap reason, '' when the level is not capped: no edge tile, or noise above the
     fitted range), mg_airy (the diffraction disc of the frame in sensor px) and mg_ex (the whole merged.burst_explain dict of the frame, for the
-    Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame depends on its burst (the
-    burst-centred term and the level against the burst's best frame), so the frames are scored per burst (burst_keys: df['burst'], where
-    one burst when the column is missing). A frame with no measurable edge tile or beyond the Noise Ceiling is ranked and capped at likely.
+    Library View's rows; the viewer keeps it beside the frames and does not serve it). The score of a frame reads only the frame (one-shot); the frames are grouped per burst (burst_keys: df['burst'], where
+    one burst when the column is missing) only to rank them by S. A frame with no measurable edge tile or beyond the Noise Ceiling is capped at likely.
     Only cpp rows of single-box frames get a score (fa_p is the box-only p of the RAW Box, cppmodel.scoring_box); a multi-point frame with
     a Subject Fusion zone counts as a single-box frame: field/subject_target.py gives its row the zone's measurements and af_mode 'single'.
     A frame whose target has no detail (Empty Target, field/emptytarget.py: tg_state 'empty', or 'noisy' when the noise hides it, with tg_l / tg_u the bounds) is unrated: no score,
     mg_why says why, and it does not join its burst's statistics.
-    Level v3 (MAGPIE_LEVEL=v3, field/levelv3.py) leaves a frame it cannot measure unrated: no score, mg_why says why. A not-measurable frame reads the level noedge and keeps its burst rank (mg_rank, the m27-1 order); a noise-limited frame has neither level nor rank.
+    Level v3 (the default, field/levelv3.py; MAGPIE_LEVEL=off is the merged27 level) leaves a frame it cannot measure unrated: no score, no rank, mg_why says why; a not-measurable frame reads the level noedge.
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
     gave no steepness) is errored: no score, level 'unsure'. uw: the user's fusion balance per RAW-noise band or a WSet
-    (field/fusion_user.py) or None; it enters mg_p, mg_rank and the levels, not J5. The columns mg_gd (Green Detail the model reads)
+    (field/fusion_user.py) or None; it enters mg_p and the levels of the merged27 fallback, not J5. The columns mg_gd (Green Detail the model reads)
     and bl_rel (Burst Octaves) are read when present (regdetail.apply writes them and calls this again)"""
     import numpy as np
     from field import cppmodel, diffraction, merged
 
     n = len(df)
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
-    PB = np.full(n, np.nan)  # p_blur3
+    RK = np.full(n, np.nan)  # mg_rank: the competition rank of S within the burst
     PL, EE, UA = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)  # p_lvl, e, u_abs
-    UH, LV, CAP, AIRY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
+    LV, CAP, AIRY = np.full(n, '', object), np.full(n, '', object), np.full(n, np.nan)
     EX = np.full(n, None, object)
     JR = np.full(
         n, '', object
@@ -1002,29 +1000,34 @@ def score_frames(df, uw=None):
         for (i, feats, why), m in zip(g, res):
             if (
                 m.get('v3') and not m['v3']['rated']
-            ):  # level v3: unrated (no score). A not-measurable frame reads noedge and keeps its burst rank (m27-1 order)
+            ):  # level v3: unrated (no score, no rank); a not-measurable frame reads noedge
                 MOD[i], EX[i], WHY[i] = m['model'], m, m['v3']['why']
                 if m['v3']['noedge']:
-                    PB[i], LV[i] = m['p_blur3'], 'noedge'
-                    UH[i], AIRY[i] = m['uhat'], m['airy']
+                    LV[i], AIRY[i] = 'noedge', m['airy']
                 BS[i] = feats.get('box_src') or 'raw'
                 JR[i] = feats.get('jpeg_reject') or ''
                 continue
-            P[i], PB[i], MOD[i], LV[i], EX[i] = m['p'], m['p_blur3'], m['model'], m['level'], m
+            P[i], MOD[i], LV[i], EX[i] = m['p'], m['model'], m['level'], m
             BS[i] = feats.get('box_src') or 'raw'
             JR[i] = feats.get('jpeg_reject') or ''
-            if m['uhat'] is not None:
-                UH[i], AIRY[i] = m['uhat'], m['airy']
+            if m['u_abs'] is not None:
+                AIRY[i] = m['airy']
                 PL[i], EE[i], UA[i] = m['p_lvl'], m['e'], m['u_abs']
             CAP[i] = m['capped']
             if m['model'] == 'J5':
                 WHY[i] = merged.why_j5(feats, None, why)
             elif m['capped']:
                 WHY[i] = m['capped']
-    df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, PB.copy()
-    df['mg_p_blur3'] = PB
+    for (
+        g
+    ) in groups.values():  # the burst order is the shown score: competition rank (1, 1, 3), no tiebreak, none without S
+        ix = np.array([i for i, _, _ in g if np.isfinite(P[i])], int)
+        if len(ix):
+            srt = np.sort(P[ix])
+            RK[ix] = len(ix) - np.searchsorted(srt, P[ix], side='right') + 1
+    df['mg_p'], df['mg_model'], df['mg_why'], df['mg_rank'] = P, MOD, WHY, RK
     df['mg_p_lvl'], df['mg_e'], df['mg_uabs'] = PL, EE, UA
-    df['mg_uhat'], df['mg_level'], df['mg_cap'], df['mg_airy'] = UH, LV, CAP, AIRY
+    df['mg_level'], df['mg_cap'], df['mg_airy'] = LV, CAP, AIRY
     df['mg_ex'] = EX
     df['mg_box_src'] = BS
     df['mg_jpeg_reject'] = JR

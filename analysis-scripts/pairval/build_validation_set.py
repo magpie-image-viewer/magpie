@@ -39,7 +39,7 @@ from field import cr3, fastmeta, frame  # noqa: E402
 
 WINDOW = 8  # frames per item (the earlier set had 12)
 BANDS = ('iso-lt1600', 'iso-1600-5000', 'iso-ge6400')  # the validation folder's ISO bands, in the order of the list
-VAL_COLS = ('logit_crop', 'bl_rel', 'gd_z')  # the three scorers of the window (the same as pairs.VAL_COLS)
+VAL_COLS = ('s_crop', 'bl_rel', 'gd_z')  # the three scorers of the window (the same as pairs.VAL_COLS)
 
 
 def es_proxy(path):
