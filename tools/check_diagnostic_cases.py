@@ -29,6 +29,9 @@ from field import fastframe, blurmeter, tjdec, meta, frame, sharp, rawgate, boxb
 
 
 CARD_CANDIDATES = [
+    os.path.join(
+        os.environ.get('MAGPIE_RAWS', ''), 'testsets', 'diag-2026-10'
+    ),  # the owner's diag frames first: names repeat across cards
     '/run/media/yaro/EOS_DIGITAL/DCIM/101EOSR5',
     '/home/yaro/r52-raws/shoots/card-101EOSR5',
     '/home/yaro/r52-raws',
@@ -74,114 +77,147 @@ def check_case1():
     return True
 
 
-def check_case2():
-    print("Checking Case 2 (R52_0608.CR3 vs 0609.CR3 micro-frequency arbitration)...")
-    res, missing = score_files(['R52_0608.CR3', 'R52_0609.CR3'])
+SHARP_S = 74.0  # the Sharp cut of S in percent (field/merged.py BANDS)
+SOFT_S = 28.0  # the Soft cut of S in percent: a Soft frame reads below it
+DIAG_CASES = {
+    2: ('R52_0608.CR3', 'R52_0609.CR3'),
+    3: ('R52_0805.CR3',),
+    4: ('R52_1261.CR3', 'R52_1262.CR3'),
+    5: ('R52_1343.CR3',),
+    6: ('R52_1966.CR3', 'R52_1969.CR3'),
+    7: ('R52_2191.CR3', 'R52_2193.CR3'),
+    8: ('R52_0031.CR3', 'R52_0032.CR3', 'R52_0033.CR3'),
+}  # the frames each case reads, in the order its check lists them (frame names repeat across cards: resolve by explicit folder)
+
+
+def judge_case(n, v):
+    """the verdict of diagnostic case n (2 to 8) on the readings v, shared by this script (runtime readings) and by
+    analysis-scripts/levelcheck (any candidate), so the verdicts are never forked. v: dict frame name -> dict(S=score in percent or
+    None, rank=the in-burst rank value or None); the frames are those of DIAG_CASES[n] (a case that lists more frames than v holds
+    is judged on the ones v holds). The order of a pair is read on rank when both frames have one, else on S. Returns (ok, message,
+    parts): parts is dict(level=bool or None, order=bool or None), None where the case has no such part; a frame with no S fails
+    its level part"""
+    names = [f for f in DIAG_CASES[n] if f in v]
+    S = {f: v[f].get('S') for f in names}
+    if any(x is None for x in S.values()):
+        return (
+            False,
+            f"  FAIL: Case {n} no S for {[f for f in names if S[f] is None]} (unrated)",
+            dict(level=False, order=None),
+        )
+
+    def key(f):
+        both = all(v[g].get('rank') is not None for g in names)
+        return v[f]['rank'] if both else S[f]
+
+    sc = lambda f: f"{S[f]:.1f}%"  # noqa: E731
+    if n == 2:
+        a, b = 'R52_0608.CR3', 'R52_0609.CR3'
+        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) > key(a)
+        if not (lv and od):
+            return (
+                False,
+                f"  FAIL: Case 2 0609 rank={key(b):.4f} vs 0608 rank={key(a):.4f}, scores=({sc(b)}, {sc(a)})",
+                dict(level=lv, order=od),
+            )
+        return (
+            True,
+            f"  PASS: Case 2 0609 > 0608 (rank {key(b):.4f} > {key(a):.4f}), Both Sharp ({sc(b)}, {sc(a)})",
+            dict(level=lv, order=od),
+        )
+    if n == 3:
+        s = S['R52_0805.CR3']
+        if s >= SOFT_S:
+            return False, f"  FAIL: Case 3 score={s:.1f}% (>= 28% soft threshold)", dict(level=False, order=None)
+        return True, f"  PASS: Case 3 score={s:.1f}% < 28%", dict(level=True, order=None)
+    if n == 4:
+        a, b = 'R52_1261.CR3', 'R52_1262.CR3'
+        od = S[b] > S[a]
+        if not od:
+            return False, f"  FAIL: Case 4 1262={sc(b)} <= 1261={sc(a)}", dict(level=None, order=False)
+        return True, f"  PASS: Case 4 1262 > 1261 ({sc(b)} > {sc(a)})", dict(level=None, order=True)
+    if n == 5:
+        s = S['R52_1343.CR3']
+        if s < SHARP_S:
+            return False, f"  FAIL: Case 5 score={s:.1f}% (< 74%)", dict(level=False, order=None)
+        return True, f"  PASS: Case 5 score={s:.1f}% >= 74%", dict(level=True, order=None)
+    if n == 6:
+        a, b = 'R52_1966.CR3', 'R52_1969.CR3'
+        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) > key(a)
+        if not (lv and od):
+            return (
+                False,
+                f"  FAIL: Case 6 1969 rank={key(b):.4f} vs 1966 rank={key(a):.4f}, scores=({sc(b)}, {sc(a)})",
+                dict(level=lv, order=od),
+            )
+        return (
+            True,
+            f"  PASS: Case 6 1969 > 1966 (rank {key(b):.4f} > {key(a):.4f}), Both Sharp ({sc(b)}, {sc(a)})",
+            dict(level=lv, order=od),
+        )
+    if n == 7:
+        a, b = 'R52_2191.CR3', 'R52_2193.CR3'
+        if not (S[a] >= SHARP_S and S[b] >= SHARP_S):
+            return False, f"  FAIL: Case 7 scores=({sc(a)}, {sc(b)}) (< 74%)", dict(level=False, order=None)
+        return True, f"  PASS: Case 7 Both Sharp (2191={sc(a)}, 2193={sc(b)})", dict(level=True, order=None)
+    if n == 8:
+        lv = all(S[f] >= SHARP_S for f in names)
+        txt = ', '.join(f"{f[4:8]}={sc(f)}" for f in names)
+        if not lv:
+            return (
+                False,
+                f"  FAIL: Case 8 scores=({', '.join(sc(f) for f in names)}) (< 74%)",
+                dict(level=False, order=None),
+            )
+        return True, f"  PASS: Case 8 All Sharp ({txt})", dict(level=True, order=None)
+    raise ValueError(f"no diagnostic case {n}")
+
+
+def _run_case(n, title):
+    """read the runtime scores of DIAG_CASES[n], judge them with judge_case and print the verdict -> bool"""
+    print(title)
+    res, missing = score_files(list(DIAG_CASES[n]))
     if res is None:
         print(f"  SKIP: {missing} not found")
         return True
-    s0608, s0609 = res[0]['fa_p'] * 100, res[1]['fa_p'] * 100
-    rk0608, rk0609 = res[0]['mg_rank'], res[1]['mg_rank']
-    if not (s0608 >= 74.0 and s0609 >= 74.0 and rk0609 > rk0608):
-        print(f"  FAIL: Case 2 0609 rank={rk0609:.4f} vs 0608 rank={rk0608:.4f}, scores=({s0609:.1f}%, {s0608:.1f}%)")
-        return False
-    print(f"  PASS: Case 2 0609 > 0608 (rank {rk0609:.4f} > {rk0608:.4f}), Both Sharp ({s0609:.1f}%, {s0608:.1f}%)")
-    return True
+    v = {f: dict(S=r['fa_p'] * 100, rank=r.get('mg_rank')) for f, r in zip(DIAG_CASES[n], res)}
+    ok, msg, _parts = judge_case(n, v)
+    print(msg)
+    return ok
+
+
+def check_case2():
+    return _run_case(2, "Checking Case 2 (R52_0608.CR3 vs 0609.CR3 micro-frequency arbitration)...")
 
 
 def check_case3():
-    print("Checking Case 3 (R52_0805.CR3 defocused transition)...")
-    res, missing = score_files(['R52_0805.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s = res[0]['fa_p'] * 100
-    if s >= 28.0:
-        print(f"  FAIL: Case 3 score={s:.1f}% (>= 28% soft threshold) level={res[0]['fa_level']}")
-        return False
-    print(f"  PASS: Case 3 score={s:.1f}% < 28%, level={res[0]['fa_level']}")
-    return True
+    return _run_case(3, "Checking Case 3 (R52_0805.CR3 defocused transition)...")
 
 
 def check_case4():
-    print("Checking Case 4 (R52_1262.CR3 vs 1261.CR3 in-focus texture vs glint)...")
-    res, missing = score_files(['R52_1261.CR3', 'R52_1262.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s1261, s1262 = res[0]['fa_p'] * 100, res[1]['fa_p'] * 100
-    if not (s1262 > s1261):
-        print(f"  FAIL: Case 4 1262={s1262:.1f}% <= 1261={s1261:.1f}%")
-        return False
-    print(f"  PASS: Case 4 1262 > 1261 ({s1262:.1f}% > {s1261:.1f}%)")
-    return True
+    return _run_case(4, "Checking Case 4 (R52_1262.CR3 vs 1261.CR3 in-focus texture vs glint)...")
 
 
 def check_case5():
-    print("Checking Case 5 (R52_1343.CR3 in-focus frame in wide burst spread)...")
-    res, missing = score_files(['R52_1343.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s = res[0]['fa_p'] * 100
-    if s < 74.0:
-        print(f"  FAIL: Case 5 score={s:.1f}% (< 74%) level={res[0]['fa_level']}")
-        return False
-    print(f"  PASS: Case 5 score={s:.1f}% >= 74%, level={res[0]['fa_level']}")
-    return True
+    return _run_case(5, "Checking Case 5 (R52_1343.CR3 in-focus frame in wide burst spread)...")
 
 
 def check_case6():
-    print("Checking Case 6 (R52_1966.CR3 vs 1969.CR3 knife edge in-focus scaling)...")
-    res, missing = score_files(['R52_1966.CR3', 'R52_1969.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s1966, s1969 = res[0]['fa_p'] * 100, res[1]['fa_p'] * 100
-    rk1966, rk1969 = res[0]['mg_rank'], res[1]['mg_rank']
-    if not (s1966 >= 74.0 and s1969 >= 74.0 and rk1969 > rk1966):
-        print(f"  FAIL: Case 6 1969 rank={rk1969:.4f} vs 1966 rank={rk1966:.4f}, scores=({s1969:.1f}%, {s1966:.1f}%)")
-        return False
-    print(f"  PASS: Case 6 1969 > 1966 (rank {rk1969:.4f} > {rk1966:.4f}), Both Sharp ({s1969:.1f}%, {s1966:.1f}%)")
-    return True
+    return _run_case(6, "Checking Case 6 (R52_1966.CR3 vs 1969.CR3 knife edge in-focus scaling)...")
 
 
 def check_case7():
-    print("Checking Case 7 (R52_2193.CR3 vs 2191.CR3 high ISO eye box)...")
-    res, missing = score_files(['R52_2191.CR3', 'R52_2193.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s2191, s2193 = res[0]['fa_p'] * 100, res[1]['fa_p'] * 100
-    if not (s2191 >= 74.0 and s2193 >= 74.0):
-        print(f"  FAIL: Case 7 scores=({s2191:.1f}%, {s2193:.1f}%) (< 74%)")
-        return False
-    print(f"  PASS: Case 7 Both Sharp (2191={s2191:.1f}%, 2193={s2193:.1f}%)")
-    return True
+    return _run_case(7, "Checking Case 7 (R52_2193.CR3 vs 2191.CR3 high ISO eye box)...")
 
 
 def check_case8():
-    print("Checking Case 8 (R52_0031.CR3 vs 0032.CR3 vs 0033.CR3 block heterogeneity)...")
-    res, missing = score_files(['R52_0031.CR3', 'R52_0032.CR3', 'R52_0033.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s0031, s0032, s0033 = res[0]['fa_p'] * 100, res[1]['fa_p'] * 100, res[2]['fa_p'] * 100
-    if not (s0031 >= 74.0 and s0032 >= 74.0 and s0033 >= 74.0):
-        print(f"  FAIL: Case 8 scores=({s0031:.1f}%, {s0032:.1f}%, {s0033:.1f}%) (< 74%)")
-        return False
-    print(f"  PASS: Case 8 All Sharp (0031={s0031:.1f}%, 0032={s0032:.1f}%, 0033={s0033:.1f}%)")
-    return True
+    return _run_case(8, "Checking Case 8 (R52_0031.CR3 vs 0032.CR3 vs 0033.CR3 block heterogeneity)...")
 
 
-def check_case9():
-    print("Checking Case 9 (R52_0004.CR3 stationary straight line)...")
-    raw_p = find_raw('R52_0004.CR3')
-    if not raw_p:
-        print("  SKIP: R52_0004.CR3 not found")
-        return True
-
-    e, head, jpg = fastframe._meta(raw_p, 'R52_0004.CR3', False)
+def case9_verdict(raw_p):
+    """diagnostic case 9 on the CR3 raw_p: the Blur Meter on the camera AF box of the frame (a stationary straight line must not read
+    as motion blur; no candidate level enters) -> (ok, message)"""
+    e, head, jpg = fastframe._meta(raw_p, os.path.basename(raw_p), False)
     W, H, _ = tjdec.header(jpg)
     boxes = meta.af_boxes(e, W, H)
     mode, use, mbox = fastframe._use_box(boxes, frame._in_focus_points(e), W, H)
@@ -195,11 +231,19 @@ def check_case9():
     tiles = r.get('tiles')
 
     if bpx is not None and not np.isnan(bpx) and bpx > 15.0 and lvl not in ('', 'none'):
-        print(f"  FAIL: Case 9 triggered false motion blur: px={bpx}, lvl='{lvl}', tiles={tiles}")
-        return False
+        return False, f"  FAIL: Case 9 triggered false motion blur: px={bpx}, lvl='{lvl}', tiles={tiles}"
+    return True, f"  PASS: Case 9 verified clean: px={bpx}, lvl='{lvl}', tiles={tiles} (stationary line dropped)"
 
-    print(f"  PASS: Case 9 verified clean: px={bpx}, lvl='{lvl}', tiles={tiles} (stationary line dropped)")
-    return True
+
+def check_case9():
+    print("Checking Case 9 (R52_0004.CR3 stationary straight line)...")
+    raw_p = find_raw('R52_0004.CR3')
+    if not raw_p:
+        print("  SKIP: R52_0004.CR3 not found")
+        return True
+    ok, msg = case9_verdict(raw_p)
+    print(msg)
+    return ok
 
 
 def check_cases():
