@@ -8576,7 +8576,6 @@ def main():
             CACHE_V=af_field.CACHE_V,
             MODEL_V=merged.MODEL_V,
             SCORE_V=pairscore.SCORE_V,
-            REACH_V=librows.REACH_V,
             GATE_V=rawgate.GATE_V,
             SM_V=subject_cpu.SM_V,
         ),
