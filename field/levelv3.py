@@ -14,10 +14,10 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
-Burst order (the rank logit and p_blur3), whenever the switch is v3:
-  m27order  (eagle's m27-1, notes/eagle/2026-10-25-content-correction.md section 12) merged27's own Stage-A sum, bN Ln + b_C sum_j A_j phi_j,
-               with a missing les / tdf / tdm term filled by the fixed pooled value PHI_REF instead of the burst median: one-shot, 0 top-5 flips
-               against the shipped order (off: the order is u1, the posterior of Box Edges and Spectral Cutoff alone)
+Burst order (the rank logit and p_blur3): since merged29 the order is merged27's own Stage-A sum with the fixed pooled fills PHI_REF (eagle's m27-1,
+  notes/eagle/2026-10-25-content-correction.md section 12), with or without this switch; it is computed in merged.burst_explain and the part below only
+  chooses between it and u1 when the switch is on
+  m27order  on (default): the order stays the Stage-A sum; off: the order of a rated frame is u1, the posterior of Box Edges and Spectral Cutoff alone
 
 Estimators: per reading r (be = -log2 fa_tile75, cut = -log2 raw_cut, ew = log2 ew_s) the blur-like value x_r is Normal(a + b u + drift(Ln)
 + offsets, sd(Ln)); the cutoff is censored at the green Nyquist pin 2.0, Box Edges at its ceiling hi. The posterior over u on U_GRID (flat prior)

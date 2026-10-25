@@ -7180,6 +7180,8 @@
     }
     // SVGI: an icon of the sprite at the top of the page (monochrome, takes the text colour)
     const SVGI = id => `<svg class="sg" viewBox="0 0 16 16" aria-hidden="true"><use href="#${id}"/></svg>`;
+    // the dim note after the sharpness rank of a frame ranked while its score is withheld: a no-edge frame (level v3) or a beyond-noise one
+    const rankNote = fr => !rd(fr).rank_raw ? '' : `<span class="dim">ranked by the RAW model within the burst; ${levelOf(fr) === 'noedge' ? 'no score: no measurable edge in the target' : 'level withheld: beyond calibrated noise'}</span>`;
     // starOf: the best-of-burst (rank 1) and top-three (ranks 2, 3) mark as an icon; starTxt is the same as plain text for the canvas labels
     function starOf(fr) {
       if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
@@ -9230,7 +9232,7 @@
       const pnote = fin(fr.fa_p) ? mergedTag(fr).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
-      if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} sharpness rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rd(fr).rank_raw ? '<span class="dim">ranked by the RAW model within the burst; level withheld: beyond calibrated noise</span>' : ''}</div>`);
+      if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} sharpness rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rankNote(fr)}</div>`);
       return `<div class="sblk">${lines.join('')}</div>${evBlock(fr, true)}${warnOf(fr, v, sub)}${fr.file ? rateBar(fr) : ''}`;
     }
     // The four-step indicator shared by the sharpness and the motion rows of the Rating section: four segments, the best
@@ -9307,7 +9309,7 @@
       const trk = [], tb = taBurst(fr.burst), e = taOf(fr);
       if (tb) trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[tb.tracker] || tb.tracker)}</span>${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`]);
       if (fin(off) && fr.af_mode === 'single') sharp.push(['Box offset', `<span${offTip}>${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre</span>`]);
-      if (fin(fr.rank) && fr.n_ranked >= 2) sharp.push(['Sharpness rank', `${starOf(fr) || '#'} <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rd(fr).rank_raw ? '<span class="dim">ranked by the RAW model within the burst; level withheld: beyond calibrated noise</span>' : ''}`]);
+      if (fin(fr.rank) && fr.n_ranked >= 2) sharp.push(['Sharpness rank', `${starOf(fr) || '#'} <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rankNote(fr)}`]);
       const free = sub && !tb;
       const noTrk = free && asCleared(fr.burst) ? `<div class="note">Subject: ${asClrTip()}</div>`
         : free && asNoSubj(fr.burst) ? '<div class="note">Subject: no subject found in this burst (AutoSubject tried several frames). Press T to select one.</div>'
