@@ -2554,3 +2554,30 @@ Labels: 2026-10-25 stack card, Burst Octaves peak frames (owner-endorsed referen
 - Added info, LOSO logistic over Box Edges(+missing) + Spectral Cutoff (base AUC 0.947): EW gated +0.010 [-0.030, +0.053], RD gated
   +0.008 [-0.028, +0.050], tdf +0.023 [-0.008, +0.056], EW x +0.033 [-0.003, +0.061], EW x5 +0.044 [+0.003, +0.072] (post hoc).
   RAW Detail adds nothing in any form. Pair-set test (H, C, P) not run; arms and kill rules in the note, section 6.
+
+## 5by. Decision confidence vs noise: S is uncalibrated at high noise, the rank is not (eagle 2026-10-25; `notes/eagle/2026-10-25-noise-confidence.md`, protos `2026-10-25-nc-quadrant-spread.py`, `2026-10-25-nc-level-evidence.py`, scripts `<magpie-data>/eagle-noise-confidence/`)
+
+Picks H/C/P **human** (1478 pairs, 24 inferred scenes); owner re-asks **human**; card stacks = Burst Octaves peak (owner-endorsed
+reference, not per-frame ratings). merged27 at main (rescore parity 0/869) and the merged28 v1 cache.
+- Gap units: S gap = |log2 S_a/S_b| (octaves), rank gap = |d logit| / K (octaves of u_hat). Logistic logit P = |g| (b0 + b1 Ln), scene
+  bootstrap: rank b1 +0.02 [-0.46, +0.34] (75 % gap 0.49 oct at every Ln); S b1 -1.06 [-1.88, -0.57] (75 % gap 0.37 oct at Ln 0, 1.25 at
+  Ln 2, 5.4 at Ln 2.64). S agreement by Ln band 92.9 / 74.4 / 65.6 / 65.9 / **48.7 [38.6, 58.8] at ISO 51200** (195); rank 94.6 / 86.0 /
+  86.9 / 85.7 / 81.6.
+- Cause = path: S edge-edge 71-97 % at every noise; fallback-fallback at ISO >= 6400 29 % (m27, 372: ungated x_E pin, 17.8 % on 264) /
+  45 % (m28, 614); below 6400 those pairs agree 72-92 % (few). Edge share of pair frames 79 / 55 / 18 % (Ln < 1 / to clip / above clip).
+  Prior-only fallback (no tile, no x_E with z_f >= 3) at Ln > hi: S = b0 + b_Ln Ln (~20-28) = a direct noise penalty. m28 median fill:
+  prior-only v fallback-with-tile 32.6 % (95), a hidden credit; top-5 flip R52_0818/0827 (P, ISO 1000) is that defect.
+- Card ISO ladder (same scene + step, ref ISO 1600-3200): near-focus S bias +0.15..+0.25 oct, scatter 0.16-0.18 at 6400-25600; 51200 bias
+  -0.99, scatter 1.24 (4/7 in-focus frames fallback). AUC S sharp v soft 0.90-0.98 to 25600, 0.47 at 51200; own Stage-A 0.92 at 51200.
+  Deep-defocus z_f median 2.36 at 51200 (0.6-1.0 elsewhere): fine-band G1 x G2 offset, gate z_f >= 3 marginal there (cause untested).
+- Quadrant replicates (4 x 240 px, sigma_d = sd of the quadrant pair gap / 2): S 0.06-0.22 oct, rank 0.09-0.46, flat in ISO. Synthetic: 0.7-0.85
+  of Monte-Carlo truth unsaturated, 0.5-0.6 once the reading saturates. Owner pairs: S inside 1.645 sigma_d = coin flip (50.4 % at >= 6400),
+  outside 72.9 %; rank inside 68.8 %, outside 92.1 %. Decision noise ~2-3 x sigma_d: model / content error, not sampling noise.
+- Owner floor: decided re-asks flip 2-5 % (H 42/1/6 cannot-tell of 49; C 12/0/5; V2 7/2/6; C rerate 108/110); not a coin flip.
+- Cannot-tell rule, S, merged27 + Q4: 912 kept, 77.91 %, top-5 87.38 %, 38 % dropped (H 40.6 %: dropped agree 49.3 [44.5, 55.6]; < 1600
+  36.8 %: 69.6 %). EVIDENCE rule: 81.19 % kept 670; m28 80.18 %, 1 top-5 flip. 5/6 merged28 top-5 S flips inside every band.
+- Rejected: PATH-SIGMA / COMBINED (s_B on every fallback frame) drop pairs agreeing 61-77 %; fallback-fallback = cannot-tell hides the m27
+  inversion (41 %); any noise band on the rank drops pairs agreeing 68-74 %.
+- Proposed Level Evidence (measured / blur-evidenced / noise-limited) via expected fine-band SNR from the coarse band (alpha_max 3.5):
+  synthetic sharp never blur-evidenced except 1/40 at 10 DN; stage-1 proxy (no coarse band) misfiles 49-65 % of card soft frames at ISO
+  800-1600 as prior-only. Untested on real frames (coarse bins of raw_cx not in pair scores).
