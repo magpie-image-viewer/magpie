@@ -74,5 +74,27 @@ Median frames after x0 until the reading is within 10 % of its own min-max range
 ## Paths
 
 - Scripts (tracked): `analysis-scripts/stackcard/score_card.py` (`--roi c480`), `xzero_card.py`, `explorer_x0.html`, `labels.json`.
-- Outputs (not tracked), `/home/yaro/personal-repos/r52-viewer/magpie-data/sparrow-stackcard-falloff/`: `x0/x0_table_ref.md|csv`, `x0/x0_table_g12.md|csv`, `x0/x0_by_scene_{ref,g12}_{af,c480}.csv`, `x0/combined_x0_{ref,g12}.md|csv`, `x0/explorer/index.html` (open from file; ROI toggle, x0 line, light 1-2 band, flagged and excluded stacks), `x0/shots/` (screenshots), `c480/scores/` (centre-480 per-stack scores), `scores/` (AF zone).
+- Outputs (not tracked), `<magpie-data>/sparrow-stackcard-falloff/`: `x0/x0_table_ref.md|csv`, `x0/x0_table_g12.md|csv`, `x0/x0_by_scene_{ref,g12}_{af,c480}.csv`, `x0/combined_x0_{ref,g12}.md|csv`, `x0/explorer/index.html` (open from file; ROI toggle, x0 line, light 1-2 band, flagged and excluded stacks), `x0/shots/` (screenshots), `c480/scores/` (centre-480 per-stack scores), `scores/` (AF zone).
 - Run: `run_x0`-style command: `$MAGPIE_PY analysis-scripts/stackcard/xzero_card.py --af <FD>/scores --c480 <FD>/c480/scores --stacks <data>/sparrow-stackcard/stacks.csv --out <FD>/x0 --old <FD>/old-rescored --geo <data>/eagle-pushpull/ugeo.json --explorer-src <FD>/explorer` (about 17 s). Centre-480 scoring: about 5 s per stack.
+
+## magpie reading (2026-10-25, for the owner's review; not a decision)
+
+Labels: Band Octave peak per stack (owner: "I agree with Band Octaves in all if not most of these stacks"), so every
+other reading is scored against it; readings that correlate with it gain by construction. The <1600 band is 3 stacks.
+
+1. The frame 1-2 shift is not a box-depth artefact: the AF zone and the centre-480 square give nearly the same peaks.
+2. Two readings carry sharp vs soft on this card at every ISO band:
+   - Box Edges (`fa_tile75`): AUC 0.98-0.99 (in-focus vs frames >= 6), peak within 1 frame 0.92, range about 6-7 frames
+     (near-focus only). Caveat: it has a value on only 299 of 880 frames (185 of 640 at >= 6400); a missing value mostly
+     means "no edge tile", which is itself a soft sign, but coverage on the sharp frames must be checked before it
+     carries a level.
+   - Spectral Cutoff (`raw_cut`): AUC 0.95, rho 0.96, range 14 frames (sees far into defocus), full coverage.
+3. Detail SNR fine / mid: AUC 0.93-0.96 and long range on this card, but earlier work found them exposure-dependent
+   across scenes (an SNR magnitude, not a focus measure): rank use only.
+4. Edge Steepness: AUC 1.00 up to ISO 5000, 0.54 at >= 6400. RAW Edge Width: peak in group 0.11, rho -0.31 (33 of 45
+   stacks are >= 6400, where it already failed on the old stacks).
+5. Retire candidates confirmed a third time: Band Ratio (AUC 0.30, rho -0.71), RAW Edge Width (posterior) (duplicate).
+   Empty Target L and U are identical again: a bug check is still open.
+
+Next proposed step: check Box Edges coverage on the in-focus frames per band, then test a Box Edges + Spectral Cutoff
+pair on the owner field sets (cards, BIF, N grades) as a check only, against the current Fusion Score.
