@@ -1,0 +1,187 @@
+<!doctype html>
+<!-- THROWAWAY research spike 2026-10-25 (sparrow): stack-card falloff explorer (focus-bracket card 2026-10-25). falloff_card.py copies it to
+     explorer/index.html next to data.js and img/. Static, file://, no CDN. Left: the frame being rated (crxfast decode of the camera AF zone
+     box of frame 0, the same box for every frame; stored 1:1, shown fitted to the panel, click for 1:1) and the full-frame thumbnail with the box.
+     Right: every algorithm's reading over the stack, each normalised inside the stack to 0..1 (up = sharper), raw value and unit on hover.
+     x-zero version: each stack's x0 is the peak frame of Burst Octaves (labels.json x0_bl_rel; solid yellow line, red dashed when the peak is beyond frame 3 = flagged);
+     the fixed owner label (frames 1-2) stays as a light band (frame 0 = near focus);
+     ROI toggle AF zone / centre 480 (a 480 px square at the centre of frame 0's AF zone; shown as a box on the crop and the thumbnail);
+     stacks with ISO < 800 (motion smear, owner) are listed last in an "excluded" group and have the AF-zone ROI only. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Stack-card falloff explorer</title>
+<style>
+body { margin: 0; font: 13px sans-serif; background: #1b1b1b; color: #ddd; }
+#top { padding: 6px 10px; background: #111; display: flex; gap: 14px; align-items: center; }
+#main { display: flex; gap: 10px; padding: 8px; }
+#left { width: 640px; flex: none; }
+#right { flex: 1; min-width: 0; }
+canvas { background: #000; display: block; }
+#cropwrap { width: 640px; height: 620px; overflow: auto; background: #000; }
+#crop { display: block; cursor: zoom-in; }
+#crop.fit { width: 640px; height: auto; }
+#thumbwrap { position: relative; margin-top: 6px; width: 481px; }
+#thumbwrap img { width: 481px; display: block; }
+#box { position: absolute; border: 2px solid #ff0; box-sizing: border-box; }
+#box2 { position: absolute; border: 2px solid #0ff; box-sizing: border-box; }
+#cw { position: relative; display: inline-block; }
+#cbox { position: absolute; border: 2px solid #0ff; box-sizing: border-box; pointer-events: none; display: none; }
+#graph { background: #222; cursor: crosshair; }
+#legend span { display: inline-block; margin: 2px 8px 2px 0; cursor: pointer; user-select: none; }
+#legend i { display: inline-block; width: 16px; height: 4px; margin-right: 4px; vertical-align: middle; }
+#legend .off { opacity: 0.3; }
+table { border-collapse: collapse; margin-top: 6px; }
+td, th { padding: 1px 8px; border-bottom: 1px solid #333; text-align: right; }
+td:first-child, th:first-child { text-align: left; }
+select, input[type=range] { background: #333; color: #ddd; }
+#info { font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="top">
+  <b>Stack-card falloff explorer</b>
+  <select id="sel"></select>
+  <label>ROI <select id="roi"><option value="af">AF zone</option><option value="c480">centre 480</option></select></label>
+  <span id="info"></span>
+</div>
+<div id="main">
+  <div id="left">
+    <div id="cropwrap"><div id="cw"><img id="crop" class="fit" alt="AF zone crop" title="click: fit to panel / 1:1"><div id="cbox"></div></div></div>
+    <div id="cropnote" style="color:#888;margin-top:2px"></div>
+    <div id="thumbwrap"><img id="thumb" alt="frame"><div id="box"></div><div id="box2"></div></div>
+  </div>
+  <div id="right">
+    <canvas id="graph" width="1000" height="420"></canvas>
+    <div style="margin:6px 0"><input type="range" id="slider" min="0" max="0" value="0" style="width:600px"> <span id="pos"></span>
+      <span style="color:#888"> left / right arrow keys step; click the graph to jump</span></div>
+    <div id="legend"></div>
+    <div id="tip" style="height:18px;color:#fc6"></div>
+    <table id="vals"></table>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe', '#008080', '#e6beff', '#9a6324', '#fffac8', '#aaffc3'];
+const on = {};
+DATA.algos.forEach((a) => { on[a.key] = true; });
+let S = null, cur = 0;
+const sel = document.getElementById('sel'), slider = document.getElementById('slider'), cv = document.getElementById('graph'), ctx = cv.getContext('2d');
+const crop = document.getElementById('crop');
+const PAD = { l: 40, r: 10, t: 10, b: 28 };
+
+const GRP = DATA.group;  // in-focus frames (owner label)
+const roiSel = document.getElementById('roi');
+const gKept = document.createElement('optgroup'), gEx = document.createElement('optgroup');
+gKept.label = 'kept stacks (ISO >= 800)'; gEx.label = 'excluded: ISO < 800, motion smear (owner 2026-10-25), AF zone only';
+DATA.stacks.forEach((s, k) => {
+  const o = document.createElement('option');
+  o.value = k;
+  o.textContent = (k + 1) + '. ' + s.label + '  (' + s.frames.length + ' frames)' + (s.excluded ? '  [excluded]' : '');
+  (s.excluded ? gEx : gKept).appendChild(o);
+});
+sel.appendChild(gKept); sel.appendChild(gEx);
+function roi() { return roiSel.value === 'c480' && S.norm_c480 ? 'c480' : 'af'; }
+function normOf(key) { return roi() === 'c480' ? S.norm_c480[key] : S.norm[key]; }
+function rawOf(f, key) { return roi() === 'c480' ? f.raw_c480[key] : f.raw[key]; }
+const leg = document.getElementById('legend');
+DATA.algos.forEach((a, k) => {
+  const sp = document.createElement('span');
+  sp.innerHTML = '<i style="background:' + COLORS[k] + '"></i>' + a.name + ' (' + a.code + (a.sign < 0 ? ', flipped' : '') + ')';
+  sp.onclick = () => { on[a.key] = !on[a.key]; sp.classList.toggle('off', !on[a.key]); draw(); };
+  sp.title = a.unit;
+  leg.appendChild(sp);
+});
+
+function xOf(i) { const n = S.frames.length; return PAD.l + (cv.width - PAD.l - PAD.r) * (i + 0.5) / n; }
+function yOf(v) { return PAD.t + (cv.height - PAD.t - PAD.b) * (1 - v); }
+
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#444'; ctx.fillStyle = '#999'; ctx.font = '11px sans-serif';
+  for (let v = 0; v <= 1.001; v += 0.25) { ctx.beginPath(); ctx.moveTo(PAD.l, yOf(v)); ctx.lineTo(cv.width - PAD.r, yOf(v)); ctx.stroke(); ctx.fillText(v.toFixed(2), 4, yOf(v) + 4); }
+  S.frames.forEach((f, i) => { ctx.fillText(f.i, xOf(i) - 6, cv.height - 12); });
+  const gx0 = xOf(GRP[0]) - (xOf(1) - xOf(0)) / 2, gx1 = xOf(GRP[GRP.length - 1]) + (xOf(1) - xOf(0)) / 2;  // in-focus group band (owner label)
+  ctx.fillStyle = 'rgba(255,255,0,0.05)'; ctx.fillRect(gx0, PAD.t, gx1 - gx0, cv.height - PAD.t - PAD.b);  // secondary: the fixed owner label, frames 1-2
+  ctx.fillStyle = 'rgba(255,255,0,0.45)'; ctx.fillText('light band: owner label frames ' + GRP.join('-'), gx0 + 4, cv.height - PAD.b - 6);
+  // primary label: x0 = the Burst Octaves peak frame(s) of this stack (the reference); red when the peak is beyond frame 3 (stack flagged)
+  const pk = S.peakframes || [], flagged = !S.x0frames, lc = flagged ? '#f55' : '#ff0';
+  ctx.strokeStyle = lc; ctx.lineWidth = 2; ctx.setLineDash(flagged ? [6, 4] : []);
+  pk.forEach((i) => { ctx.beginPath(); ctx.moveTo(xOf(i), PAD.t); ctx.lineTo(xOf(i), cv.height - PAD.b); ctx.stroke(); });
+  ctx.setLineDash([]); ctx.lineWidth = 1;
+  ctx.fillStyle = lc; ctx.fillText(pk.length ? (flagged ? 'FLAGGED: Burst Octaves peak at frame ' + pk.join(',') + ' (outside 0-3), out of the primary tables' : 'x0 = Burst Octaves peak: frame ' + pk.join(',') + ' (reference)') : 'no Burst Octaves peak', xOf(pk.length ? pk[0] : 0) + 6, PAD.t + 10);
+  DATA.algos.forEach((a, k) => {
+    if (!on[a.key]) return;
+    const nv = normOf(a.key);
+    ctx.strokeStyle = COLORS[k]; ctx.fillStyle = COLORS[k]; ctx.lineWidth = 1.5; ctx.beginPath();
+    let pen = false;
+    nv.forEach((v, i) => { if (v === null) { pen = false; return; } if (!pen) { ctx.moveTo(xOf(i), yOf(v)); pen = true; } else ctx.lineTo(xOf(i), yOf(v)); });
+    ctx.stroke();
+    nv.forEach((v, i) => { if (v !== null) { ctx.beginPath(); ctx.arc(xOf(i), yOf(v), 2.2, 0, 7); ctx.fill(); } });
+  });
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(xOf(cur), PAD.t); ctx.lineTo(xOf(cur), cv.height - PAD.b); ctx.stroke();
+}
+
+function fmt(v) { return v === null ? '-' : (Math.abs(v) >= 100 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(2) : v.toFixed(3)); }
+
+function grpMean(key) {
+  const v = S.frames.filter((q) => (S.peakframes || []).includes(q.i)).map((q) => rawOf(q, key)).filter((x) => x !== null);
+  return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
+}
+
+function show() {
+  const f = S.frames[cur];
+  if (!crop.src.endsWith(f.img)) crop.src = f.img;  // (onload calls show again: no reload loop)
+  document.getElementById('thumb').src = S.thumb;
+  const m = S.meta, bx = S.box, b2 = S.box_c480;
+  function place(el, q, blk) {
+    el.style.display = q ? 'block' : 'none';
+    if (!q) return;
+    el.style.left = (q[0] / blk) + 'px'; el.style.top = (q[1] / blk) + 'px';
+    el.style.width = ((q[2] - q[0]) / blk) + 'px'; el.style.height = ((q[3] - q[1]) / blk) + 'px';
+  }
+  if (m && m.thumb_blk && bx) { place(document.getElementById('box'), bx, m.thumb_blk); place(document.getElementById('box2'), b2, m.thumb_blk); }
+  const cb = document.getElementById('cbox');  // the centre-480 square on the AF-zone crop (display scale = shown width / stored width)
+  const sc = crop.naturalWidth ? crop.clientWidth / crop.naturalWidth : 0;
+  cb.style.display = b2 && sc ? 'block' : 'none';
+  if (b2 && sc) { cb.style.left = ((b2[0] - bx[0]) * sc) + 'px'; cb.style.top = ((b2[1] - bx[1]) * sc) + 'px'; cb.style.width = ((b2[2] - b2[0]) * sc) + 'px'; cb.style.height = ((b2[3] - b2[1]) * sc) + 'px'; }
+  slider.value = cur;
+  document.getElementById('pos').textContent = 'frame ' + f.i + ' (' + (cur + 1) + ' / ' + S.frames.length + ')';
+  document.getElementById('info').textContent = f.name + '   index ' + f.i + ((S.peakframes || []).includes(f.i) ? ' (x0: Burst Octaves peak)' : GRP.includes(f.i) ? ' (owner label 1-2)' : f.i === 0 ? ' (near focus)' : '') + '   focus dist ' + (f.fd === null ? '-' : f.fd.toFixed(1)) + ' mm   ISO ' + S.iso + '  f/' + S.fnum + '  ' + S.label;
+  document.getElementById('cropnote').textContent = 'ROI shown in the graph: ' + (roi() === 'c480' ? 'centre 480 (cyan square)' : 'AF zone') + (S.excluded ? ' [excluded stack: ' + S.reason + ']' : '') + '. AF zone box of frame 0: ' + (bx[2] - bx[0]) + ' x ' + (bx[3] - bx[1]) + ' sensor px, stored 1:1; ' + (crop.classList.contains('fit') ? 'shown fitted to 640 px (click for 1:1)' : 'shown 1:1 (click to fit)');
+  const t = document.getElementById('vals');
+  let h = '<tr><th>algorithm</th><th>raw value now</th><th>unit</th><th>value at x0 (Burst Octaves peak)</th><th>normalised now (0-1, up = sharper)</th></tr>';
+  DATA.algos.forEach((a, k) => {
+    h += '<tr style="color:' + COLORS[k] + '"><td>' + a.name + '</td><td>' + fmt(rawOf(f, a.key)) + '</td><td style="text-align:left">' + a.unit + '</td><td>' + fmt(grpMean(a.key)) + '</td><td>' + (normOf(a.key)[cur] === null ? '-' : normOf(a.key)[cur].toFixed(2)) + '</td></tr>';
+  });
+  t.innerHTML = h;
+  draw();
+}
+
+roiSel.onchange = () => show();
+crop.onload = () => show();
+function pick(k) { S = DATA.stacks[k]; cur = 0; slider.max = S.frames.length - 1; show(); }
+sel.onchange = () => pick(+sel.value);
+slider.oninput = () => { cur = +slider.value; show(); };
+crop.onclick = () => { crop.classList.toggle('fit'); show(); };
+window.onkeydown = (e) => {
+  if (e.key === 'ArrowRight' && cur < S.frames.length - 1) { cur++; show(); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' && cur > 0) { cur--; show(); e.preventDefault(); }
+};
+cv.onclick = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width; let b = 0; S.frames.forEach((q, i) => { if (Math.abs(xOf(i) - x) < Math.abs(xOf(b) - x)) b = i; }); cur = b; show(); };
+cv.onmousemove = (e) => {
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.height / r.height;
+  let bi = 0, bd = 1e9, ba = null;
+  S.frames.forEach((q, i) => DATA.algos.forEach((a) => {
+    const v = normOf(a.key)[i]; if (v === null || !on[a.key]) return;
+    const d = Math.hypot(xOf(i) - x, yOf(v) - y); if (d < bd) { bd = d; bi = i; ba = a; }
+  }));
+  document.getElementById('tip').textContent = ba && bd < 20 ? ba.name + ' (' + ba.code + ')  frame ' + S.frames[bi].i + '  raw ' + fmt(rawOf(S.frames[bi], ba.key)) + '  ' + ba.unit : '';
+};
+const k0 = +(location.hash.slice(1) || 0);
+pick(k0);
+sel.value = k0;
+</script>
+</body>
+</html>
