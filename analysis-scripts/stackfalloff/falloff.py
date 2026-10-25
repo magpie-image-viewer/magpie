@@ -18,7 +18,12 @@ Per reading and ISO band (all, <1600, 1600-5000, >=6400), stack-level bootstrap 
           the fixed-threshold test focus values against 4 px values pooled across stacks (an extra column).
 Scenes are the agent-inferred scenes of the stacks (H by crop centre, C by file-number chains), not owner labels.
 
-usage: $MAGPIE_PY analysis-scripts/stackfalloff/falloff.py --geo ugeo.json --dir DIR [--stacks N]   (DIR holds scores/ and explorer/)"""
+Clean set (owner, 2026-10-25): excluded_stacks.json lists the stacks with a double focus peak; they are dropped from every table, CSV and
+plot (the scores are reused, not recomputed) and listed at the bottom of the explorer selector. double_peak_flags.md screens the kept stacks
+(flag only): readings with two local maxima at least 2 frames apart and a dip of at least 0.2 between them on the 0..1 stack scale.
+
+usage: $MAGPIE_PY analysis-scripts/stackfalloff/falloff.py --geo ugeo.json --dir DIR [--out OUT] [--excluded FILE] [--stacks N]
+(DIR holds scores/ and explorer/; OUT, default DIR, receives the tables, plots/ and explorer/ with data.js, index.html and img -> DIR/explorer/img)"""
 
 import argparse
 import csv
@@ -26,6 +31,7 @@ import glob
 import json
 import math
 import os
+import shutil
 
 import numpy as np
 
@@ -36,6 +42,10 @@ BANDS = (
     ('>=6400', 6400, 10**9),
 )  # name, lo, hi (ISO, hi exclusive)
 DRAWS = 400  # bootstrap draws (unit: the stack)
+DP_MIN_GAP = 2  # double-peak screen: minimum frame-index distance between the two maxima
+DP_MIN_DIP = 0.2  # double-peak screen: minimum dip between them, on the 0..1 normalised scale
+DP_MIN_READS = 3  # double-peak screen: a stack is listed when at least this many readings show it
+EXCLUDED_DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'excluded_stacks.json')
 L2_10 = math.log2(10)
 
 # key, name (ALGORITHMS.md), code name, unit, sign (+1: larger is sharper), analysis unit ('log2', 'oct10', None), where it comes from
@@ -280,10 +290,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--geo', required=True)
     ap.add_argument('--dir', required=True)
+    ap.add_argument('--out', default=None, help='output folder (default: --dir)')
+    ap.add_argument('--excluded', default=EXCLUDED_DEFAULT, help='excluded_stacks.json ("none": no exclusion)')
     ap.add_argument('--stacks', type=int, default=0, help='use only the first N stacks (a pilot)')
     a = ap.parse_args()
+    src = a.dir
+    a.dir = a.out or a.dir
+    os.makedirs(a.dir, exist_ok=True)
     geo = json.load(open(a.geo))
-    stacks = load(a.dir, geo)
+    stacks = load(src, geo)
+    excl = {}
+    if a.excluded != 'none':
+        excl = {e['group'] for e in json.load(open(a.excluded))['stacks']}
+        miss = excl - {s['gk'] for s in stacks}
+        if miss:
+            raise SystemExit(f'excluded stacks not in the scores: {sorted(miss)}')
+    dropped = [s for s in stacks if s['gk'] in excl]
+    stacks = [s for s in stacks if s['gk'] not in excl]
     if a.stacks:
         stacks = stacks[: a.stacks]
     rng = np.random.default_rng(0)
@@ -345,8 +368,10 @@ def main():
         )
         for r in scene_rows:
             w.writerow([fmt(x, 4) if isinstance(x, float) else x for x in r])
-    write_md(a.dir, rows, stacks)
-    write_explorer_data(a.dir, stacks)
+    write_md(a.dir, rows, stacks, len(dropped))
+    flags = double_peak_screen(stacks)
+    write_flags(a.dir, flags, stacks)
+    write_explorer_data(a.dir, src, stacks, dropped, flags)
     plots(a.dir, stacks)
     print('done')
 
@@ -388,12 +413,13 @@ def line_for(key, rs, stacks):
     return strengths, peaks, fails
 
 
-def write_md(d, rows, stacks):
+def write_md(d, rows, stacks, n_dropped=0):
     """algo_table.md: the main table (all stacks) with CIs, the per-band rows and the facts lines"""
     n_sc = len({s['scene'] for s in stacks})
     n_iso = len({s['iso'] for s in stacks})
     L = [
-        '# Per-algorithm falloff over the u_geo focus stacks (sets H + C)',
+        '# Per-algorithm falloff over the u_geo focus stacks (sets H + C)'
+        + (f', clean set ({n_dropped} double-peak stacks excluded, owner 2026-10-25)' if n_dropped else ''),
         '',
         f'{len(stacks)} stacks, {sum(len(s["frames"]) for s in stacks)} judged crops, {n_sc} agent-inferred scenes, {n_iso} ISO values ({", ".join(str(v) for v in sorted({s["iso"] for s in stacks}))}); '
         f'recomputed from the RAWs at MODEL_V {stacks[0]["model"]}, score version {stacks[0]["ver"]}. Labels: geometric D_def (px, equal disc) from ugeo.json, anchored to the owner picks (human-anchored); scenes are agent-inferred.',
@@ -434,18 +460,110 @@ def write_md(d, rows, stacks):
     open(os.path.join(d, 'algo_table.md'), 'w').write('\n'.join(L))
 
 
-def write_explorer_data(d, stacks):
-    """explorer/data.js: the algorithm list and per stack the labels, frames, raw values and the within-stack 0..1 normalised
-    signed readings (up = sharper)"""
+def double_peaks(v, idx):
+    """the most prominent double peak of one normalised reading (list, None = missing) over the frame indices idx: (index of peak a, index
+    of peak b, dip) of the pair of local maxima (a plateau counts once, an end frame counts when above its neighbour) at least DP_MIN_GAP
+    index steps apart with the lowest value between them at least DP_MIN_DIP below the lower peak; the deepest-dip pair, else None"""
+    q = [(x, k) for x, k in zip(v, idx) if x is not None]
+    if len(q) < 5:
+        return None
+    y = [x for x, _ in q]
+    n = len(y)
+    pk = []  # first and last position of each plateau that is a local maximum
+    a = 0
+    while a < n:
+        b = a
+        while b + 1 < n and y[b + 1] == y[a]:
+            b += 1
+        if (a == 0 or y[a - 1] < y[a]) and (b == n - 1 or y[b + 1] < y[a]) and not (a == 0 and b == n - 1):
+            pk.append((a, b))
+        a = b + 1
+    best = None
+    for m in range(len(pk)):
+        for k in range(m + 1, len(pk)):
+            (a0, a1), (b0, _b1) = pk[m], pk[k]
+            if q[b0][1] - q[a1][1] < DP_MIN_GAP:
+                continue
+            dip = min(y[a0], y[b0]) - min(y[a1 : b0 + 1])
+            if dip >= DP_MIN_DIP and (best is None or dip > best[2]):
+                best = (q[a0][1], q[b0][1], dip)
+    return best
+
+
+def norm_of(s, key):
+    """the within-stack 0..1 normalised signed reading of one stack (list, None where missing)"""
+    v = np.array([f['sig'][key] for f in s['frames']])
+    ok = ~np.isnan(v)
+    if not ok.any():
+        return [None] * len(v)
+    lo, hi = v[ok].min(), v[ok].max()
+    return [None if not o else (0.5 if hi == lo else float((x - lo) / (hi - lo))) for x, o in zip(v, ok)]
+
+
+def double_peak_screen(stacks):
+    """gk -> {reading key: (index of peak a, index of peak b, dip)} of the readings with a double peak"""
+    out = {}
+    for s in stacks:
+        idx = [f['i'] for f in s['frames']]
+        out[s['gk']] = {sp[0]: r for sp in READS if (r := double_peaks(norm_of(s, sp[0]), idx))}
+    return out
+
+
+def stack_label(s):
+    """the explorer's stack label"""
+    return f'{s["scene"]}  ISO {s["iso"]}  f/{s["fnum"] if s["fnum"] is not None else "?"}  {s["set"]}'
+
+
+def write_flags(d, flags, stacks):
+    """double_peak_flags.md / .csv: kept stacks with at least DP_MIN_READS readings showing a double peak (a flag for the owner, no exclusion)"""
+    name = {sp[0]: sp[1] for sp in READS}
+    L = [
+        '# Double-peak screen of the kept stacks (flag only, nothing is excluded)',
+        '',
+        f'Rule: a reading (normalised 0..1 inside its stack, up = sharper) has two local maxima at least {DP_MIN_GAP} frame indices apart with a dip of at least '
+        f'{DP_MIN_DIP} between them; stacks where at least {DP_MIN_READS} of the {len(READS)} readings do are listed (explorer label, stack number in the clean selector). '
+        'Frames are the stack frame indices of the two peaks (the deepest-dip pair of each reading); x0 is the geometric focus index.',
+        '',
+        '| # | stack | x0 | readings | peak frames a / b (dip) per reading |',
+        '|---|---|---|---|---|',
+    ]
+    csvrows = []
+    for k, s in enumerate(stacks):
+        fl = flags[s['gk']]
+        csvrows.append([k + 1, stack_label(s), s['x0'], len(fl)])
+        if len(fl) < DP_MIN_READS:
+            continue
+        det = '; '.join(f'{name[key]} {a} / {b} ({dip:.2f})' for key, (a, b, dip) in fl.items())
+        L.append(f'| {k + 1} | {stack_label(s)} | {s["x0"]:.2f} | {len(fl)} | {det} |')
+    L += ['', f'Readings with a double peak per kept stack: {sorted((r[3] for r in csvrows), reverse=True)}', '']
+    open(os.path.join(d, 'double_peak_flags.md'), 'w').write('\n'.join(L))
+    with open(os.path.join(d, 'double_peak_counts.csv'), 'w', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['n', 'stack', 'x0', 'readings_with_double_peak'])
+        w.writerows(csvrows)
+
+
+def write_explorer_data(d, src, stacks, dropped, flags):
+    """explorer/data.js (kept stacks first, then the excluded ones with excluded=true): the algorithm list and per stack the labels,
+    frames, raw values and the within-stack 0..1 normalised signed readings (up = sharper); also index.html and the img link"""
     meta = {}
-    mp = os.path.join(d, 'explorer', 'stacks_meta.json')
+    mp = os.path.join(src, 'explorer', 'stacks_meta.json')
     if os.path.isfile(mp):
         meta = json.load(open(mp))
+    ed = os.path.join(d, 'explorer')
+    os.makedirs(ed, exist_ok=True)
+    shutil.copyfile(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), 'explorer_index.html'), os.path.join(ed, 'index.html')
+    )
+    if os.path.abspath(ed) != os.path.abspath(os.path.join(src, 'explorer')):
+        link = os.path.join(ed, 'img')
+        if not os.path.lexists(link):
+            os.symlink(os.path.join(os.path.abspath(src), 'explorer', 'img'), link)
     out = dict(
         algos=[dict(key=s[0], name=s[1], code=s[2], unit=s[3], sign=s[4], au=s[5] or 'native') for s in READS],
         stacks=[],
     )
-    for s in stacks:
+    for s in stacks + dropped:
         m = meta.get(s['gk'], {})
         fr = []
         for f in s['frames']:
@@ -458,20 +576,12 @@ def write_explorer_data(d, stacks):
                     img=f'img/{s["si"]:03d}/{f["name"].replace(".CR3", "")}.jpg',
                 )
             )
-        norm = {}
-        for spec in READS:
-            v = np.array([f['sig'][spec[0]] for f in s['frames']])
-            ok = ~np.isnan(v)
-            if not ok.any():
-                norm[spec[0]] = [None] * len(v)
-                continue
-            lo, hi = v[ok].min(), v[ok].max()
-            norm[spec[0]] = [
-                None if not o else (0.5 if hi == lo else float((x - lo) / (hi - lo))) for x, o in zip(v, ok)
-            ]
-        out['stacks'].append(dict(label=f'{s["scene"]}  ISO {s["iso"]}  f/{m.get("fnum", "?")}  {s["set"]}', scene=s['scene'], set=s['set'], iso=s['iso'], fnum=m.get('fnum'),
-                                  x0=s['x0'], AL=s['AL'], AR=s['AR'], gk=s['gk'], frames=fr, norm=norm, thumb=f'img/{s["si"]:03d}/thumb.jpg', meta=m))  # fmt: skip
-    with open(os.path.join(d, 'explorer', 'data.js'), 'w') as f:
+        norm = {spec[0]: norm_of(s, spec[0]) for spec in READS}
+        gone = s in dropped
+        out['stacks'].append(dict(label=stack_label(s), scene=s['scene'], set=s['set'], iso=s['iso'], fnum=m.get('fnum'), excluded=gone,
+                                  dp=None if gone else len(flags[s['gk']]), x0=s['x0'], AL=s['AL'], AR=s['AR'], gk=s['gk'], frames=fr, norm=norm,
+                                  thumb=f'img/{s["si"]:03d}/thumb.jpg', meta=m))  # fmt: skip
+    with open(os.path.join(ed, 'data.js'), 'w') as f:
         f.write('const DATA = ' + json.dumps(out) + ';\n')
 
 
