@@ -2581,3 +2581,24 @@ reference, not per-frame ratings). merged27 at main (rescore parity 0/869) and t
 - Proposed Level Evidence (measured / blur-evidenced / noise-limited) via expected fine-band SNR from the coarse band (alpha_max 3.5):
   synthetic sharp never blur-evidenced except 1/40 at 10 DN; stage-1 proxy (no coarse band) misfiles 49-65 % of card soft frames at ISO
   800-1600 as prior-only. Untested on real frames (coarse bins of raw_cx not in pair scores).
+
+## 5bz. Level v3: Box Edges + Spectral Cutoff posterior; cutoff noise drift; eye-box floor persists (eagle 2026-10-25; `notes/eagle/2026-10-25-level-v3-design.md`, proto `2026-10-25-level-v3.py`, scripts `<magpie-data>/eagle-level-v3/`)
+
+Labels: card stacks = Burst Octaves peak (owner-endorsed reference, not per-frame ratings); 42 clean u_geo stacks **human-derived**; pairs
+H/C/P, N (134), diag **human** (diag acceptance only). Owner 2026-10-25: retire x_E, ew_s, lum_z2, Band Ratio as level inputs; two-pass Box
+Edges (120 + 240 px grids, median of es_q75); noise-limited = z_f < 3 and sn_ref > 8.94 (option A).
+- Forward response dx/du (u_t = log2 hypot(max(0.9, airy), D_def)): Box Edges near focus 0.46, far 0.43 (ceiling ~3.5); cutoff near 0.06
+  (pinned at Nyquist on 28/32 low-noise sharp frames), far 0.63; es 0.47 / -0.05; fa_p noise-dominated.
+- Card ISO ladder (same scene + step, vs ISO 1600-3200), near focus: cutoff +0.17 / +0.33 / +0.82 / +1.39 log2 at 6400-51200 (fits 0.218
+  max(0, Ln)^2; reads blurrier, NOT noise-de-biased; exposure-blind since sn_ref is exposure-referenced); Box Edges -0.12 / -0.25 / -0.33 /
+  -0.37 (-0.199 per Ln), scatter flat 0.10-0.15; es far frames -0.32 (sn 3.8) to -2.03 (51200); fa_p scatter 0.8-9.6.
+- Censored-likelihood posterior (Tobit forward models on u_geo, LOSO; drift from ladder; K_SIG 1.57): card AUC S sharp v soft 0.978 [0.96,
+  0.99] vs merged27 0.851; 51200 0.861 vs 0.338; within-1 0.93 vs 0.41. Old LOSO AUC 0.977 vs 0.882, in-focus u error rms 0.55. Edge Steepness
+  adds nothing (0.978 vs 0.977); stored vs two-pass Box Edges equal within 0.01.
+- First pair check (stored Box Edges, frames2 readings): S agreement 82.2 % vs merged27 68.2 % (+14.0 [+8.2, +19.2]); < 1600 +2.4 [-0.4, +4.9];
+  u_abs ranking 87.5 % (rank logit 86.7 %); top-5 flips 26 (+21/-5). N AUC 0.735 vs 0.516, graded pairs 72.3 vs 52.3 %.
+- Level scale: e = u_abs - u_lim, N owner-sharp median -0.37, slight +0.20, soft +1.04; old in-focus +0.03; card peak +1.34; diag owner-sharp
+  eyes +1.72 (q10 0.53, q90 2.67); 0805 +3.75. Diag Cases 2, 4 (level), 5, 6, 7, 8 FAIL, orders pass, Case 3 passes. No band set reconciles
+  eyes and N (cut at e 2.7 passes 86 % of eyes and calls all N soft Sharp). merged27 passed them only via the retired ew_s pin / se credit.
+- Open: content floor for eye boxes (m_c or best-feature tile); stage-2 cutoff deficit vs expected cutoff from coarse bins (exposure-clean);
+  two-pass pair-set run; owner level grades of card peak frames.
