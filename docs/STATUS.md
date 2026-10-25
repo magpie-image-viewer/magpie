@@ -76,6 +76,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 ## Off by default and experimental
 
 - Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Occluder Rejection, Blur Meter, AutoSubject, Defocus Cue.
+- Off by default, environment switch: Level v3 (`MAGPIE_LEVEL=v3`, parts in `MAGPIE_LEVEL_PARTS`; Level Posterior in `docs/viewer/ALGORITHMS.md`), the owner decides part by part. With it off, scores and cache keys are those of `merged27`.
 - Experimental pages: Model Weights and Pair Rating (Settings, Experimental).
 - Names approved 2026-10-18: Burst Registration, Burst Octaves (the Region-Balanced reading since rb1), Green Detail, Target ROI. Noise Ceiling stays *(proposed)*: it is under review in the refit.
 

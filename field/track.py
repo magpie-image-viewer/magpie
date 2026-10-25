@@ -2129,6 +2129,8 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
         )
         if ex['model'] == 'J5':
             out['why'] = merged.why_j5(feats, rawf, why)
+        elif ex.get('v3') and not ex['v3']['rated']:  # level v3 (MAGPIE_LEVEL): the zone is not measurable, unrated
+            out['why'] = ex['v3']['why']
         elif why or ex['capped']:
             out['why'] = why or ex['capped']
     out['ms'] = dict(decode=1e3 * (t1 - t0), blur=1e3 * (t1b - t1), measure=1e3 * (t2 - t1b), raw=1e3 * (t3 - t2))
