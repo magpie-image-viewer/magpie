@@ -174,6 +174,7 @@ def zone_inputs(zone):
         es_n50=_num(zone.get('fa_sm_es_n50')),
         airy=_num(zone.get('fa_sm_airy')) or 0.0,
         box_src=zone.get('fa_sm_box_src') or 'raw',
+        jpeg_reject=zone.get('fa_sm_jpeg_reject') or '',
         tdm=_num(zone.get('fa_sm_tdm')),
         tdf=_num(zone.get('fa_sm_tdf')),
     )
@@ -472,7 +473,7 @@ def status_of(fr, bm=True):
         raw = fr.get('mg_model') == 'main'
         word = 'JPEG box' if fr.get('mg_box_src') == 'jpeg' else 'RAW'
         if word == 'RAW' and fr.get('mg_jpeg_reject'):
-            word = f"RAW (not the JPEG box: {fr['mg_jpeg_reject']})"
+            word = f"RAW (JPEG box unusable: {fr['mg_jpeg_reject']})"
         mod = dict(
             short='Fusion Score · ' + (word if raw else 'J5'),
             detail='Fusion Score · '

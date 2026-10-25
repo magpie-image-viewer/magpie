@@ -7178,6 +7178,7 @@ class H(BaseHTTPRequestHandler):
                             fa_sm_es_n50=zf['es_n50'],
                             fa_sm_airy=zf['airy'],
                             fa_sm_box_src=zf.get('box_src'),
+                            fa_sm_jpeg_reject=zf.get('jpeg_reject') or '',
                             fa_sm_tdm=zf.get('tdm'),
                             fa_sm_tdf=zf.get('tdf'),
                             fa_sm_mg_why=sfr.get('mg_why') or '',
@@ -8057,6 +8058,7 @@ class H(BaseHTTPRequestHandler):
                         es_n50=fu.get('fa_sm_es_n50'),
                         airy=fu.get('fa_sm_airy'),
                         box_src=fu.get('fa_sm_box_src') or 'raw',
+                        jpeg_reject=fu.get('fa_sm_jpeg_reject') or '',
                         tdm=fu.get('fa_sm_tdm'),
                         tdf=fu.get('fa_sm_tdf'),
                     )

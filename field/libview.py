@@ -788,6 +788,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
         sn_ref=_f(feats.get('sn_ref')),
         fa_sn=_f(row.get('fa_sn', fr.get('fa_sn'))),
         version=merged.MODEL_V,
+        jpeg_reject=feats.get('jpeg_reject') or '',
         box_src=feats.get('box_src') or 'raw',  # 'jpeg': the box inputs are the embedded JPEG's (sn_ref below 1.70)
         mine=uw is not None and out['model'] == 'main',
         raw=rawf or None,

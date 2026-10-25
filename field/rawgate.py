@@ -743,9 +743,9 @@ def jpeg_reject(r):
     if not (math.isfinite(p1) and math.isfinite(med) and math.isfinite(p99)):
         return ''
     if p99 - p1 < JPEG_RANGE_MIN:
-        return f'JPEG box tone range {p99 - p1:.0f} grey levels (under {JPEG_RANGE_MIN})'
+        return f'tone range {p99 - p1:.0f} grey levels (under {JPEG_RANGE_MIN})'
     if not JPEG_MED_LO <= med <= JPEG_MED_HI:
-        return f'JPEG box median grey {med:.0f} (outside {JPEG_MED_LO}-{JPEG_MED_HI})'
+        return f'median grey {med:.0f} (outside {JPEG_MED_LO}-{JPEG_MED_HI})'
     return ''
 
 
