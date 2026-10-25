@@ -906,7 +906,7 @@ def score_frames(df, uw=None):
     a Subject Fusion zone counts as a single-box frame: field/subject_target.py gives its row the zone's measurements and af_mode 'single'.
     A frame whose target has no detail (Empty Target, field/emptytarget.py: tg_state 'empty', or 'noisy' when the noise hides it, with tg_l / tg_u the bounds) is unrated: no score,
     mg_why says why, and it does not join its burst's statistics.
-    Level v3 (MAGPIE_LEVEL=v3, field/levelv3.py) leaves a frame it cannot measure (not measurable, noise-limited) unrated the same way: no score, level or rank, mg_why says why.
+    Level v3 (MAGPIE_LEVEL=v3, field/levelv3.py) leaves a frame it cannot measure unrated: no score, mg_why says why. A not-measurable frame reads the level noedge and keeps its burst rank (mg_rank, the m27-1 order); a noise-limited frame has neither level nor rank.
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
     gave no steepness) is errored: no score, level 'unsure'. uw: the user's fusion balance per RAW-noise band or a WSet
     (field/fusion_user.py) or None; it enters mg_p, mg_rank and the levels, not J5. The columns mg_gd (Green Detail the model reads)
@@ -1002,8 +1002,11 @@ def score_frames(df, uw=None):
         for (i, feats, why), m in zip(g, res):
             if (
                 m.get('v3') and not m['v3']['rated']
-            ):  # level v3: not measurable, unrated like an Empty Target frame (no score, level or rank)
+            ):  # level v3: unrated (no score). A not-measurable frame reads noedge and keeps its burst rank (m27-1 order)
                 MOD[i], EX[i], WHY[i] = m['model'], m, m['v3']['why']
+                if m['v3']['noedge']:
+                    PB[i], LV[i] = m['p_blur3'], 'noedge'
+                    UH[i], AIRY[i] = m['uhat'], m['airy']
                 BS[i] = feats.get('box_src') or 'raw'
                 JR[i] = feats.get('jpeg_reject') or ''
                 continue

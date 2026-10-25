@@ -301,6 +301,7 @@ def _fusion_terms(out, ok, feats, reg=None):
             e.get('v3') and not e['v3']['rated']
         ):  # level v3 (MAGPIE_LEVEL): unrated, a pair with it is a tie (no column in KEYS: only set when on)
             out[k]['lv3_unrated'] = True
+            out[k]['lv3_logit'] = _num(e['logit_own'])  # its burst-order logit (no-edge frames also have logit_crop)
 
 
 def burst_stamp(key, crop, reg, ok):

@@ -418,8 +418,8 @@ NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely' 
 OVERNOISE_WHY = (
     'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
 )
-_V3_WHY = {  # level v3: why a frame is unrated (no level, no score; a tie in a pair)
-    'not-measurable': 'not measurable: no fine-band detail, no edge width and no spectral cutoff in the target',
+_V3_WHY = {  # level v3: why a frame is unrated (no score; a not-measurable frame reads the level noedge and keeps its burst rank)
+    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target; no score, ranked by its own Stage-A sum',
     'noise-limited': 'not measurable at this noise: no fine-band detail in the target',
     'none': 'no Box Edges or Spectral Cutoff reading in the target',
 }
@@ -804,6 +804,9 @@ def burst_explain(feats, uw=None):
         for k, f_k in enumerate(mf):
             v3[k] = r = levelv3.level_of(f_k, bool(motion_smear(f_k)))
             r['rated'] = r['S'] is not None
+            r['noedge'] = (
+                r['state'] == 'not-measurable'
+            )  # no edge: level noedge, no score, the m27-1 order still ranks it
             r['why'] = (
                 ''
                 if r['rated']
@@ -874,7 +877,10 @@ def burst_explain(feats, uw=None):
                 )
             )
         r3 = v3[k]
-        un = r3 is not None and not r3['rated']  # level v3: an unrated frame has no score, level or rank
+        un = r3 is not None and not r3['rated']  # level v3: an unrated frame has no score
+        ne = (
+            un and r3['noedge']
+        )  # level v3 not-measurable: level noedge, no score; the logit and p_blur3 (the burst order) stay
         out[i] = dict(
             model='main',
             p=None if un else float(sc[k]) / 100.0,
@@ -883,8 +889,11 @@ def burst_explain(feats, uw=None):
             u_abs=None if un else float(u_abs[k]),
             u_lim=float(u_lim[k]),
             e=None if un else float(e_rel[k]),
-            p_blur3=None if un else float(p[k]),
-            logit=None if un else float(logit[k]),
+            p_blur3=None if un and not ne else float(p[k]),
+            logit=None if un and not ne else float(logit[k]),
+            logit_own=float(
+                logit[k]
+            ),  # the burst order's logit of every frame, also one level v3 leaves unrated (logit is None there)
             bias=float(bias),
             intercept=float(intercept),
             terms=terms,
@@ -893,7 +902,7 @@ def burst_explain(feats, uw=None):
             px=float(2.0 ** uhat[k]),
             c=float(C[k]),
             du=float(du[k]),
-            level='' if un else LEVELS[int(lv[k])],
+            level='noedge' if ne else '' if un else LEVELS[int(lv[k])],
             capped='' if un else (cap_why(f) if r3 is None or r3['capped'] else ''),
             airy=float(airy[k]),
             u_one=float(u_one_arr[k]),
@@ -911,6 +920,7 @@ def burst_explain(feats, uw=None):
             out[i]['v3'] = dict(
                 state=r3['state'],
                 rated=r3['rated'],
+                noedge=r3['noedge'],
                 why=r3['why'],
                 u=r3['u'],
                 u1=r3['u1'],

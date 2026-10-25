@@ -256,6 +256,9 @@ def pair_table(sets, cache):
                         iso=e['iso'],
                         pick=1 if pick == 'L' else -1,
                         s={c: (fa.get(c), fb.get(c)) for c, _ in COLS if '@' not in c},
+                        lg=tuple(
+                            f['logit_crop'] if f.get('logit_crop') is not None else f.get('lv3_logit') for f in (fa, fb)
+                        ),  # the burst-order logit, also of a frame level v3 left unrated
                         unr=bool(
                             fa.get('lv3_unrated') or fb.get('lv3_unrated')
                         ),  # level v3: a frame left unrated, the pair is a tie
@@ -264,17 +267,28 @@ def pair_table(sets, cache):
     return recs
 
 
+UNRATED = 'tie'  # --unrated: how a pair with a frame level v3 left unrated (no S) is scored: 'tie' = 0.5, 'logit' = ordered by logit_crop (a no-edge frame has one), 'logit-all' = also by the logit of a noise-limited frame (what ranking it would give)
+
+
 def agree_vec(recs, col):
     """per record 1.0 agree, 0.0 disagree, nan no verdict -> array. A column named 'x@t' reads column x and counts an exact tie as 0.5
-    (the Sharpness score S saturates at 100, so a tie is common); a missing reading is still no verdict"""
+    (the Sharpness score S saturates at 100, so a tie is common); a missing reading is still no verdict. A pair with an unrated frame
+    (level v3, record key unr) is a 0.5 tie in every column under UNRATED 'tie'; under 'logit' it is ordered by logit_crop (the burst
+    order a no-edge frame keeps) in every column, and stays a tie when a frame has none (noise-limited); 'logit-all' also reads the logit
+    of a noise-limited frame (lg), which the viewer does not rank"""
     tie = col.endswith('@t')
     col = col.split('@')[0]
     v = np.full(len(recs), np.nan)
     for i, r in enumerate(recs):
+        if r.get('unr'):
+            la, lb = (r['lg'] if UNRATED == 'logit-all' else r['s']['logit_crop']) if UNRATED != 'tie' else (None, None)
+            if la is None or lb is None or la == lb:
+                v[i] = 0.5  # level v3 (MAGPIE_LEVEL) left a frame unrated: the pair is a tie, never a flip
+            else:
+                v[i] = 1.0 if (la > lb) == (r['pick'] > 0) else 0.0
+            continue
         sa, sb = r['s'][col]
         if sa is None or sb is None:
-            if r.get('unr'):
-                v[i] = 0.5  # level v3 (MAGPIE_LEVEL) left a frame unrated: the pair is a tie, never a flip
             continue
         if sa == sb:
             if tie:
@@ -616,10 +630,18 @@ def main():
     ap.add_argument(
         '--no-tables', action='store_true', help='skip the per-score tables of the run (keep the comparison)'
     )
+    ap.add_argument(
+        '--unrated',
+        choices=('tie', 'logit', 'logit-all'),
+        default='tie',
+        help="level v3: a pair with an unrated frame is a 0.5 tie (tie), ordered by logit_crop (logit, as shipped) or also by the logit of noise-limited frames (logit-all, a what-if)",
+    )
     ap.add_argument('--sample', type=int, default=1, help='keep every Nth burst of each set (a timing run)')
     ap.add_argument('--draws', type=int, default=2000)
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
+    global UNRATED
+    UNRATED = a.unrated
     roots = list(a.root)  # MAGPIE_RAWS is no longer added: it is a shared root that can hand back another card's frame
     if any('=' not in r for r in roots):
         print('note: unscoped roots in use; file numbers repeat across cards, prefer SET=DIR roots')
