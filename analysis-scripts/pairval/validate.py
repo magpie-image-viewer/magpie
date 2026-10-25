@@ -256,6 +256,9 @@ def pair_table(sets, cache):
                         iso=e['iso'],
                         pick=1 if pick == 'L' else -1,
                         s={c: (fa.get(c), fb.get(c)) for c, _ in COLS if '@' not in c},
+                        unr=bool(
+                            fa.get('lv3_unrated') or fb.get('lv3_unrated')
+                        ),  # level v3: a frame left unrated, the pair is a tie
                     )
                 )
     return recs
@@ -270,6 +273,8 @@ def agree_vec(recs, col):
     for i, r in enumerate(recs):
         sa, sb = r['s'][col]
         if sa is None or sb is None:
+            if r.get('unr'):
+                v[i] = 0.5  # level v3 (MAGPIE_LEVEL) left a frame unrated: the pair is a tie, never a flip
             continue
         if sa == sb:
             if tie:
@@ -421,11 +426,13 @@ def gap_curve(recs, draws, rng):
     ag = agree_vec(recs, 'logit_crop')
     gp = np.array(
         [
-            abs(r['s']['logit_crop'][0] - r['s']['logit_crop'][1]) if ag[i] == ag[i] else np.nan
+            abs(r['s']['logit_crop'][0] - r['s']['logit_crop'][1])
+            if ag[i] == ag[i] and None not in r['s']['logit_crop']
+            else np.nan
             for i, r in enumerate(recs)
         ]
     )
-    m = ~np.isnan(ag)
+    m = ~np.isnan(ag) & ~np.isnan(gp)  # a tie with an unrated frame has no gap
     if m.sum() < 8:
         return ['(too few pairs)']
     bu = {b: i for i, b in enumerate(sorted({r['burst'] for r in recs}))}
@@ -519,7 +526,9 @@ def compare(recs, recs0, l1, l0, draws, rng):
         c = col.split('@')[0]
         d1 = np.array([(x['s'][c][0] - x['s'][c][1]) if None not in x['s'][c] else np.nan for x in r1])
         d0 = np.array([(x['s'][c][0] - x['s'][c][1]) if None not in x['s'][c] else np.nan for x in r0])
-        flip = ok & (np.sign(d1) != np.sign(d0))
+        flip = (
+            ok & ~np.isnan(d1) & ~np.isnan(d0) & (np.sign(d1) != np.sign(d0))
+        )  # a tie with an unrated frame is no flip
         better, worse = flip & (a1 > a0), flip & (a1 < a0)
         md += [
             f'### Ground Truth Fusion Order Stability, ranking by {name}',

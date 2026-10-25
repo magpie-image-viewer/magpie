@@ -297,6 +297,10 @@ def _fusion_terms(out, ok, feats, reg=None):
         out[k]['s_crop'], out[k]['e_crop'], out[k]['uabs_crop'] = _num(e['score']), _num(e['e']), _num(e['u_abs'])
         out[k]['logit_base'] = _num(a['logit'])
         out[k]['level_crop'] = e['level']
+        if (
+            e.get('v3') and not e['v3']['rated']
+        ):  # level v3 (MAGPIE_LEVEL): unrated, a pair with it is a tie (no column in KEYS: only set when on)
+            out[k]['lv3_unrated'] = True
 
 
 def burst_stamp(key, crop, reg, ok):

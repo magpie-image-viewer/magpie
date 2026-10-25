@@ -25,6 +25,9 @@ MAX_SIDE = 480  # sensor px: the cap of the window side (the judged pair crop of
 MIN_SIDE_LO, MIN_SIDE_HI = 160, 240  # sensor px: the smallest side at ISO <= ISO_SPLIT and above it
 ISO_SPLIT = 6400  # the spec names 160 px for ISO <= 6400 and 240 px for ISO >= 12800; the stops between take the larger
 Z_MIN, K0, F_MAX = 3.0, 2, 0.25  # the rule applied to the stored S and V (as the library and the numpy oracle)
+F_COARSE = (
+    0.03  # cycles per sensor px: upper edge of the coarse band of coarse_z (blur up to D ~ 8 px does not reach it)
+)
 
 _lib = None
 _tried = False
@@ -172,6 +175,19 @@ def cut_of(S, V):
         return F_MAX, 'pinned'
     t = (z[j - 1] - Z_MIN) / max(z[j - 1] - z[j], 1e-12)
     return float(fc[j - 1] + t * df), 'ok'
+
+
+def coarse_z(cx):
+    """log10 of the coarse-band detection z of a stored cross spectrum cx (unpack()'s dict, or any dict with S and V): the summed S of the
+    bins with centre below F_COARSE over the root of their summed V (the imaginary part carries no signal, so the denominator is the noise
+    alone). The cutoff's content-to-noise reference of the level v3 content term (field/levelv3.py). None for no spectrum or a band with
+    no positive signal"""
+    if not cx:
+        return None
+    S, V = np.asarray(cx['S'], float), np.asarray(cx['V'], float)
+    m = (np.arange(BINS) + 0.5) * (F_MAX / BINS) < F_COARSE
+    z = float(np.sum(S[m])) / math.sqrt(max(float(np.sum(V[m])), 1e-30))
+    return math.log10(z) if z > 0 else None
 
 
 def pack(rd, masked=False):

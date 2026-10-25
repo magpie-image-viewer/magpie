@@ -215,9 +215,13 @@ import math
 
 import numpy as np
 
+from field import levelv3
+
 log = logging.getLogger(__name__)
 
-MODEL_V = 'merged27'  # merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C; the rank logit / p_blur3 keep the burst u_hat) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
+MODEL_V = (
+    'merged27' + levelv3.TAG
+)  # the tag is empty unless MAGPIE_LEVEL=v3 (field/levelv3.py: the switch and its parts are in every cache key); merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C; the rank logit / p_blur3 keep the burst u_hat) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -414,6 +418,11 @@ NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely' 
 OVERNOISE_WHY = (
     'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
 )
+_V3_WHY = {  # level v3: why a frame is unrated (no level, no score; a tie in a pair)
+    'not-measurable': 'not measurable: no fine-band detail, no edge width and no spectral cutoff in the target',
+    'noise-limited': 'not measurable at this noise: no fine-band detail in the target',
+    'none': 'no Box Edges or Spectral Cutoff reading in the target',
+}
 MOTION_WHY = 'directional motion smear detected: level capped at most likely'
 MB_MOTION_THRESH = 0.20  # directional edge steepness anisotropy threshold for motion smear
 
@@ -784,6 +793,24 @@ def burst_explain(feats, uw=None):
             sc[k] = min(
                 float(sc[k]), cap_ceil
             )  # motion smear and every other cap: at most likely, no graded penalty below it
+    v3 = [None] * len(mf)
+    if (
+        levelv3.ON
+    ):  # level v3 (proposed, MAGPIE_LEVEL): the level and S from the frame's own readings, the burst order from u1
+        for k, f_k in enumerate(mf):
+            v3[k] = r = levelv3.level_of(f_k, bool(motion_smear(f_k)))
+            r['rated'] = r['S'] is not None
+            r['why'] = (
+                ''
+                if r['rated']
+                else _V3_WHY[r['state'] if r['state'] in ('not-measurable', 'noise-limited') else 'none']
+            )
+            if r['u1'] is not None and r['rated']:
+                logit[k] = K_SLOPE * (math.log2(P_PX) - r['u1'])  # monotone in -u1: the order is u1's
+                p[k] = 1.0 / (1.0 + math.exp(-max(-700.0, min(700.0, float(logit[k])))))
+            if r['rated']:
+                u_abs[k], u_lim[k], sc[k], capped[k] = r['u'], r['u_lim'], r['S'], r['capped']
+                e_rel[k] = r['u'] - r['u_lim']
     lv = level_index(sc, capped)
     pl = p_level(e_rel, capped)
     for k, i in enumerate(mi):
@@ -840,16 +867,18 @@ def burst_explain(feats, uw=None):
                     centre=float(med[cols[0]]),
                 )
             )
+        r3 = v3[k]
+        un = r3 is not None and not r3['rated']  # level v3: an unrated frame has no score, level or rank
         out[i] = dict(
             model='main',
-            p=float(sc[k]) / 100.0,
-            score=float(sc[k]),
-            p_lvl=float(pl[k]),
-            u_abs=float(u_abs[k]),
+            p=None if un else float(sc[k]) / 100.0,
+            score=None if un else float(sc[k]),
+            p_lvl=None if un else float(pl[k]),
+            u_abs=None if un else float(u_abs[k]),
             u_lim=float(u_lim[k]),
-            e=float(e_rel[k]),
-            p_blur3=float(p[k]),
-            logit=float(logit[k]),
+            e=None if un else float(e_rel[k]),
+            p_blur3=None if un else float(p[k]),
+            logit=None if un else float(logit[k]),
             bias=float(bias),
             intercept=float(intercept),
             terms=terms,
@@ -858,8 +887,8 @@ def burst_explain(feats, uw=None):
             px=float(2.0 ** uhat[k]),
             c=float(C[k]),
             du=float(du[k]),
-            level=LEVELS[int(lv[k])],
-            capped=cap_why(f),
+            level='' if un else LEVELS[int(lv[k])],
+            capped='' if un else (cap_why(f) if r3 is None or r3['capped'] else ''),
             airy=float(airy[k]),
             u_one=float(u_one_arr[k]),
             l_lens=float(l_lens[k]),
@@ -872,6 +901,17 @@ def burst_explain(feats, uw=None):
                 lvl=str(f.get('blur_lvl') or ('visible' if motion_smear(f) else 'none')),
             ),
         )
+        if r3 is not None:
+            out[i]['v3'] = dict(
+                state=r3['state'],
+                rated=r3['rated'],
+                why=r3['why'],
+                u=r3['u'],
+                u1=r3['u1'],
+                u2=r3['u2'],
+                ue=r3['ue'],
+                parts=sorted(levelv3.PARTS),
+            )
     return out
 
 
