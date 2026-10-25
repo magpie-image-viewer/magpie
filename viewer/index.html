@@ -7635,9 +7635,10 @@
     };
     // Failures: the light turns red with a tip naming what failed (file and reason). One entry per cause (id); it clears
     // when the same request or load next succeeds (ldOk), or after LD_ERR_MS. An aborted request is never a failure.
+    // A kept failure (keep = true) has no timeout: only ldOk clears it (the subject reasons, until the next T, drag, Shift+T or frame change).
     const LD_ERR_MS = 15000;
-    function ldFail(id, text) {
-      if (!act.fails.has(id)) act.fails.set(id, { text, t: performance.now() });
+    function ldFail(id, text, keep) {
+      if (!act.fails.has(id)) act.fails.set(id, { text, t: performance.now(), keep: !!keep });
       act.draw();
     }
     function ldOk(id) { if (act.fails.delete(id)) act.draw(); }
@@ -7735,7 +7736,7 @@
       const now = performance.now(), aj = [...act.jobs.values()].sort((a, b) => a.prio - b.prio || a.n - b.n), js = [...aj, ...LD.fl.values()], on = js.some(j => now - j.t0 >= LD_MS);
       el.classList.toggle('busy', on);
       document.documentElement.classList.toggle('busy', on);
-      for (const [k, f] of act.fails) if (now - f.t >= LD_ERR_MS) act.fails.delete(k);
+      for (const [k, f] of act.fails) if (!f.keep && now - f.t >= LD_ERR_MS) act.fails.delete(k);
       const bad = [...act.fails.values()].map(f => f.text);
       el.classList.toggle('err', !on && (!!act.idle.err || bad.length > 0));
       const cnt = new Map(), own = new Set(aj.map(j => j.label));
@@ -9002,7 +9003,7 @@
     }
     const SJ_NOT = { none: 'no subject selected: T', out: 'subject out of frame', lost: 'subject lost', fail: 'measurement failed', notgt: 'no target', noroi: 'no Subject target', wait: 'Subject reading not ready' };
     function noSjWhy(fr) {
-      if (fr.zone_why) return fr.zone_why;
+      if (fr.zone_why && !taShown(fr.burst)) return fr.zone_why;   // the AF row's no-target text speaks of 'no subject selected': true only with no selection
       const k = noSjState(fr);
       if (k === 'notgt') return fr.sj.mg_why || 'This frame has no target for the Subject reading: no Subject rating.';
       if (k === 'out' || k === 'lost') return `The subject is ${k === 'out' ? 'out of frame' : 'lost'} on this frame: no Subject reading.`;
@@ -9028,9 +9029,9 @@
       else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
       else if (fr.tg_state && fr.mg_why) warn = `<div class="note">${esc(fr.mg_why)}</div>`;
-      else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(fr.zone_why || (taShown(fr.burst) ? noSjWhy(fr) : 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'))}</div>`;
+      else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(taShown(fr.burst) ? (fr.sj && SJ_REAL.has(fr.sj.level) ? 'This frame has no single AF box (no AF-box rating); the subject you selected is rated in Subject mode (M).' : noSjWhy(fr)) : fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-      if (r.zone_box) warn = `<div class="note">Subject: scored on the ${roiName(fr).toLowerCase()} ROI${r.roi_src && r.roi_src !== 'own' ? ' (' + esc(r.roi_src) + ')' : ''}${r.roi_mask === 0 ? '; box readings use its bounding box' : ''}.</div>` + warn;
+      if (r.zone_box) warn = `<div class="note">Subject: scored on the ${roiName(fr).toLowerCase()} ROI${r.roi_src && r.roi_src !== 'own' ? ' (' + esc(r.roi_src) + ')' : ''}${r.roi_mask === 0 && r.zone_src !== 'box' ? '; box readings use its bounding box' : ''}.</div>` + warn;
       return warn;
     }
     // ---------- evidence cards of the info panel (GET /api/libview/rows, /api/libview/heat; display only) ----------
@@ -10308,6 +10309,7 @@
       }
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
+      ldOk('tk-nocand'); ldOk('tk-notgt');   // the kept subject reasons end with a frame change
       subjFetch(curFrame());
       subjAhead();
       present();
@@ -11680,17 +11682,18 @@
       const fr0 = curFrame();
       if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
       TK.tok++; AU.tk = 0; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
+      ldOk('tk-nocand'); ldOk('tk-notgt');
       tkToastEnd(); refollow(true); render(); afPanel(vFrame());
     }
     function tkUpdate(fr) {
       // in seed selection, fetch the candidates of the frame shown (again after a frame change)
       if (!TK.sel || !fr || !S.dir || TK.file === tkKey(fr)) return;
       const key = tkKey(fr);
-      TK.file = key; TK.cands = null; TK.candErr = '';
+      TK.file = key; TK.cands = null; TK.candErr = ''; ldOk('tk-nocand');
       getJSON('/api/trackcands?p=' + encodeURIComponent(key) + (S.mvx ? '&motion=1' : ''))
         .then(d => {
           if (!TK.sel || TK.file !== key) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask;
-          if (!TK.cands.length && !TK.candErr) ldFail('tk-nocand', 'No subject found: drag a box around it');   // the activity area says it; the box path rates a user box
+          if (!TK.cands.length && !TK.candErr) ldFail('tk-nocand', 'No subject found: drag a box around it', true);   // the activity area says it; the box path rates a user box
           render();
         })
         .catch(e => {
@@ -11770,7 +11773,7 @@
       // a target was established when the burst has a Subject target (a detector mask, else the box); otherwise the reason goes to the activity area
       const est = !!j.applied && !(j.applied.roi_why || (j.roi && !j.roi.kind && j.roi.why));
       if (est) { if (!sw) toast(done + ' The burst now shows this subject (Shift+T clears the subject).'); }
-      else ldFail('tk-notgt', `The subject was followed through ${(j.frames || []).length} frames but nothing was rated: ${(j.applied && j.applied.roi_why) || (j.roi && j.roi.why) || 'no target'}.`);
+      else ldFail('tk-notgt', `The subject was followed through ${(j.frames || []).length} frames but nothing was rated: ${(j.applied && j.applied.roi_why) || (j.roi && j.roi.why) || 'no target'}.`, true);
       if (est) ldOk('tk-notgt');
       refollow(true); render(); afPanel(vFrame());
       if (sw) {   // one toast: the track result and the mode switch
@@ -12090,7 +12093,7 @@
       const n = v => fmt(v, 3);
       const zs = fr && fr._sjn && fin(fr._sjn.fa_p) ? fr._sjn : null, zl = zs ? zs.level : null, zp = zs ? zs.fa_p : null;   // the Subject reading (fr.sj)
       const fusRows = [
-        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : 'reading not ready, subject ' + (av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask')} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src, av[8].fusion.fa_sm_jpeg_reject) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the subject mask` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
+        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : 'reading not ready, subject ' + (av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask')} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src, av[8].fusion.fa_sm_jpeg_reject) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
         sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · score ${n(av[8].sp)}`] : null,
       ];
       if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
