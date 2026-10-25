@@ -1,0 +1,22 @@
+{
+  "note": "Stacks excluded from the stack-falloff tables (owner, 2026-10-25: remove the double-peak data, keep clean single-peak targets). Scene ids are the agent-inferred scenes of falloff.py (the explorer's labels); group is the u_geo group key.",
+  "stacks": [
+    {"group": "C|101EOSR5/R52_1300.CR3+12|4168,2572,480", "scene": "C3", "iso": 10000, "reason": "double peak, owner 2026-10-25"},
+    {"group": "C|101EOSR5/R52_1330.CR3+12|4316,2588,480", "scene": "C3", "iso": 25600, "reason": "double peak, owner 2026-10-25"},
+    {"group": "C|101EOSR5/R52_2681.CR3+12|4144,2764,480", "scene": "C6", "iso": 25600, "reason": "double peak, owner 2026-10-25"},
+    {"group": "C|101EOSR5/R52_4467.CR3+12|4348,2944,480", "scene": "C8", "iso": 4000, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6388.CR3+30|1964,2372,480", "scene": "H3", "iso": 6400, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6418.CR3+30|1940,2308,480", "scene": "H3", "iso": 12800, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6448.CR3+30|1796,2316,480", "scene": "H3", "iso": 25600, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6508.CR3+30|2856,3516,480", "scene": "H4", "iso": 6400, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6538.CR3+30|2872,3404,480", "scene": "H4", "iso": 12800, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6568.CR3+30|2864,3436,480", "scene": "H4", "iso": 25600, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6598.CR3+30|2876,3432,480", "scene": "H4", "iso": 51200, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6628.CR3+30|3988,1216,480", "scene": "H5", "iso": 6400, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6658.CR3+30|4112,1248,480", "scene": "H5", "iso": 12800, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6688.CR3+30|4036,1240,480", "scene": "H5", "iso": 25600, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6748.CR3+30|4388,3144,480", "scene": "H6", "iso": 6400, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6778.CR3+30|4424,3188,480", "scene": "H6", "iso": 12800, "reason": "double peak, owner 2026-10-25"},
+    {"group": "H|2026-October-14-highiso/R52_6808.CR3+30|4508,3088,480", "scene": "H6", "iso": 25600, "reason": "double peak, owner 2026-10-25"}
+  ]
+}

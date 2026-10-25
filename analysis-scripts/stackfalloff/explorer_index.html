@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- THROWAWAY research spike 2026-10-25 (sparrow): stack falloff explorer. Copy to explorer/index.html by hand next to data.js and img/.
+<!-- THROWAWAY research spike 2026-10-25 (sparrow): stack falloff explorer. falloff.py copies it to explorer/index.html next to data.js and img/.
      Static, file://, no CDN. Left: the frame being rated (crxfast decode of the judged crop, 1:1) and the full-frame thumbnail with the box.
      Right: every algorithm's reading over the stack, each normalised inside the stack to 0..1 (up = sharper), raw value and unit on hover. -->
 <html>
@@ -57,9 +57,20 @@ let S = null, cur = 0;
 const sel = document.getElementById('sel'), slider = document.getElementById('slider'), cv = document.getElementById('graph'), ctx = cv.getContext('2d');
 const PAD = { l: 40, r: 10, t: 10, b: 28 };
 
+let nKept = 0;
 DATA.stacks.forEach((s, k) => {
+  if (s.excluded && !nKept) { nKept = k; }
+});
+if (!nKept) nKept = DATA.stacks.length;
+DATA.stacks.forEach((s, k) => {
+  if (k === nKept && nKept < DATA.stacks.length) {  // excluded stacks follow a disabled header, still selectable below it
+    const h = document.createElement('option');
+    h.disabled = true; h.textContent = '--- excluded: double peak ---';
+    sel.appendChild(h);
+  }
   const o = document.createElement('option');
-  o.value = k; o.textContent = (k + 1) + '. ' + s.label + '  (' + s.frames.length + ' frames)';
+  o.value = k;
+  o.textContent = (s.excluded ? 'x' + (k - nKept + 1) : (k + 1)) + '. ' + s.label + '  (' + s.frames.length + ' frames)' + (s.dp >= 3 ? '  [double-peak flag: ' + s.dp + ' readings]' : '');
   sel.appendChild(o);
 });
 const leg = document.getElementById('legend');
@@ -117,7 +128,7 @@ function show() {
   }
   slider.value = cur;
   document.getElementById('pos').textContent = 'frame ' + (cur + 1) + ' / ' + S.frames.length;
-  document.getElementById('info').textContent = f.name + '   index ' + f.i + '   D_def = ' + f.D.toFixed(2) + ' px   (' + (f.i < S.x0 ? 'front' : 'back') + ' side, ' + Math.abs(f.i - S.x0).toFixed(2) + ' steps from focus)   ISO ' + S.iso + '  f/' + S.fnum + '  ' + S.label;
+  document.getElementById('info').textContent = f.name + '   index ' + f.i + '   D_def = ' + f.D.toFixed(2) + ' px   (' + (f.i < S.x0 ? 'front' : 'back') + ' side, ' + Math.abs(f.i - S.x0).toFixed(2) + ' steps from focus)   ISO ' + S.iso + '  f/' + S.fnum + '  ' + S.label + (S.excluded ? '   [EXCLUDED: double peak]' : '');
   const t = document.getElementById('vals');
   let h = '<tr><th>algorithm</th><th>raw value now</th><th>unit</th><th>at focus frame</th><th>normalised now (0-1, up = sharper)</th></tr>';
   let fi = 0, best = 1e9;
