@@ -768,7 +768,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
     score reads); rawf: raw_features() or rawgate.stored() or None, with why_raw saying why not; a rawf computed now carries the
     RAW Box under 'rb', which stands in for the row's rb_* columns; uw: the user's fusion balance per noise band (merged.explain)
     or None; ex: the frame's merged.burst_explain dict from its burst's scoring (None: the frame is explained alone, a burst of one).
-    -> dict(model 'main' / 'J5', p, score, p_lvl, u_abs, u_lim, e, logit, bias, terms, noise (the noise term of the main model), uhat, px, c, du, level, capped,
+    -> dict(model 'main' / 'J5', p, score, p_lvl, u_abs, u_lim, e, terms (value, z), noise (value, ln, clipped), level, capped,
     airy, iso, rb_sn (display), sn_ref (the Ln input), fa_sn (the JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None),
     version, mine (the user's fusion weights were applied)); None when the frame has no single AF box or no box reading at all"""
     if not fr or (fr.get('af_mode') != 'single' and not fr.get('zone_box')):

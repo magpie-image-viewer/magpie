@@ -12,7 +12,7 @@ near 50 %).
 
 Per set and per ISO band (under 1600, 1600 to 6399 shown as "1600-5000", 6400 and up): pair agreement with a stack-level
 bootstrap 95 % CI (the unit is the burst, 2000 draws), the paired difference to the Fusion Score on the crop (same pairs),
-and for the Fusion logit on the crop the agreement against the size of its gap (quartile bands of |gap|, and the cumulative
+and for the Fusion Score S on the crop the agreement against the size of its gap (quartile bands of |gap|, and the cumulative
 "gap at least t" rows with the share of the pairs they keep). The user's answers are human answers; no agent labels here.
 
 usage: python analysis-scripts/pairval/validate.py --set NAME=picks.csv [--set ...] --root DIR [--root DIR ...] --out DIR
@@ -34,16 +34,12 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+LEGACY = 'logit_crop'  # the burst-order logit of a merged29 or older scores.json (main's shipped order): read only as the baseline of compare()
 BANDS = (('<1600', 0, 1600), ('1600-5000', 1600, 6400), ('>=6400', 6400, 10**9))  # name, lo, hi (ISO, hi exclusive)
 COLS = (
-    ('logit_crop', 'Fusion logit on the crop (merged12, in its burst, as the viewer)'),
-    ('p_crop', 'shipped p = P(D < 3 px) on the crop (in its burst; merged12n p)'),
-    ('s_crop', 'Sharpness score S, 0 to 100, on the crop (merged13, in its burst; the shown number)'),
+    ('s_crop', 'Sharpness score S, 0 to 100, on the crop (the shown number and, since merged30, the burst order)'),
     ('s_crop@t', 'Sharpness score S on the crop, an exact tie counted 0.5 (S saturates at 100)'),
-    ('p_lvl_crop', 'p_lvl = chance of the Sharp level on the crop (diagnostic since merged13)'),
-    ('logit_crop_nr', 'Fusion logit on the crop, no frame withheld (before Empty Target)'),
-    ('logit_base', 'Fusion logit on the crop alone (a burst of one: no burst centring)'),
-    ('logit_af', 'Fusion logit on the AF box alone'),
+    ('p_lvl_crop', 'p_lvl = chance of the Sharp level on the crop (diagnostic)'),
     ('fa_p', 'Detail Contrast p (input)'),
     ('fa_tile75', 'fa_tile75 (input)'),
     ('es_n50', 'edge steepness es_n50 (input)'),
@@ -238,9 +234,11 @@ def pair_table(sets, cache):
             if not e:
                 continue
             idx = {n: i for i, n in enumerate(e['names'])}
-            lg = [f.get('logit_crop') for f in e['frames']]  # rank 0 = highest logit in the burst (None last)
-            order = sorted(range(len(lg)), key=lambda i: -(lg[i] if lg[i] is not None else -1e9))
-            rank = {i: q for q, i in enumerate(order)}
+            # the burst order of the scores: the logit of a merged29 or older cache (main's shipped order), else S; the rank is a
+            # competition rank (frames with an equal value share it, a frame with none comes last)
+            ok = any(f.get(LEGACY) is not None for f in e['frames'])
+            lg = [f.get(LEGACY if ok else 's_crop') for f in e['frames']]
+            rank = {i: sum(1 for y in lg if y is not None and (lg[i] is None or y > lg[i])) for i in range(len(lg))}
             for a, b, pick, kind in g['rows'].values():
                 if pick == 'T':
                     continue
@@ -255,37 +253,26 @@ def pair_table(sets, cache):
                         burst=f'{sname}|{key}|{crop}',
                         iso=e['iso'],
                         pick=1 if pick == 'L' else -1,
-                        s={c: (fa.get(c), fb.get(c)) for c, _ in COLS if '@' not in c},
-                        lg=tuple(
-                            f['logit_crop'] if f.get('logit_crop') is not None else f.get('lv3_logit') for f in (fa, fb)
-                        ),  # the burst-order logit, also of a frame level v3 left unrated
-                        unr=bool(
-                            fa.get('lv3_unrated') or fb.get('lv3_unrated')
-                        ),  # level v3: a frame left unrated, the pair is a tie
+                        s={c: (fa.get(c), fb.get(c)) for c, _ in COLS + ((LEGACY, ''),) if '@' not in c},
+                        unr=any(
+                            f.get('lv3_unrated') or (f.get('s_crop') is None and f.get('level_crop') is not None)
+                            for f in (fa, fb)
+                        ),  # a frame the level leaves without S (no edge): no rank, the pair is a tie
                     )
                 )
     return recs
 
 
-UNRATED = 'tie'  # --unrated: how a pair with a frame level v3 left unrated (no S) is scored: 'tie' = 0.5, 'logit' = ordered by logit_crop (a no-edge frame has one), 'logit-all' = also by the logit of a noise-limited frame (what ranking it would give)
-
-
 def agree_vec(recs, col):
     """per record 1.0 agree, 0.0 disagree, nan no verdict -> array. A column named 'x@t' reads column x and counts an exact tie as 0.5
-    (the Sharpness score S saturates at 100, so a tie is common); a missing reading is still no verdict. A pair with an unrated frame
-    (level v3, record key unr) is a 0.5 tie in every column under UNRATED 'tie'; under 'logit' it is ordered by logit_crop (the burst
-    order a no-edge frame keeps) in every column, and stays a tie when a frame has none (noise-limited); 'logit-all' also reads the logit
-    of a noise-limited frame (lg), which the viewer does not rank"""
+    (the Sharpness score S saturates at 100, so a tie is common); a missing reading is still no verdict. A pair with a frame that has no
+    S (level noedge, record key unr) is a 0.5 tie in every column: it has no rank, so it is never a flip"""
     tie = col.endswith('@t')
     col = col.split('@')[0]
     v = np.full(len(recs), np.nan)
     for i, r in enumerate(recs):
         if r.get('unr'):
-            la, lb = (r['lg'] if UNRATED == 'logit-all' else r['s']['logit_crop']) if UNRATED != 'tie' else (None, None)
-            if la is None or lb is None or la == lb:
-                v[i] = 0.5  # level v3 (MAGPIE_LEVEL) left a frame unrated: the pair is a tie, never a flip
-            else:
-                v[i] = 1.0 if (la > lb) == (r['pick'] > 0) else 0.0
+            v[i] = 0.5  # a frame without S: the pair is a tie, never a flip
             continue
         sa, sb = r['s'][col]
         if sa is None or sb is None:
@@ -323,12 +310,12 @@ def fmt_d(r):
 
 
 def stats(recs, draws, rng):
-    """the markdown rows of one group of records: per column agreement with CI and the paired difference to logit_crop"""
+    """the markdown rows of one group of records: per column agreement with CI and the paired difference to the Fusion Score S"""
     if not recs:
         return ['(no pairs)']
     bu = {b: i for i, b in enumerate(sorted({r['burst'] for r in recs}))}
     bi = np.array([bu[r['burst']] for r in recs])
-    ref = agree_vec(recs, 'logit_crop')
+    ref = agree_vec(recs, 's_crop@t')
     st = [r['s']['s_crop'] for r in recs if None not in r['s']['s_crop']]
     lines = [
         f'{len(recs)} decided pairs, {len(bu)} bursts; S ties: {sum(a == b for a, b in st)} of {len(st)} pairs with S on both frames',
@@ -341,11 +328,11 @@ def stats(recs, draws, rng):
         m = ~np.isnan(v)
         a = boot(bi[m], v[m], np.ones(m.sum()), draws, rng)
         d = None
-        if c != 'logit_crop':
+        if c != 's_crop@t':
             both = m & ~np.isnan(ref)
             if both.sum():
                 d = boot(bi[both], v[both] - ref[both], np.ones(both.sum()), draws, rng)  # mean of the difference
-        lines.append(f'| {label} | {fmt(a)} | {"" if c == "logit_crop" else fmt_d(d)} |')
+        lines.append(f'| {label} | {fmt(a)} | {"" if c == "s_crop@t" else fmt_d(d)} |')
     return lines
 
 
@@ -353,8 +340,7 @@ def empty_target(sets, roots, cache, draws, rng, near=40):
     """the Empty Target check of the scored crops -> (markdown lines, dict(withheld: [frame record], near: [frame record])).
     Per set and per ISO band: the frames read on their pair crop, how many the rule called empty (U under C_MIN) and how many it
     left undetermined (noisy), the withheld share, the decided pairs the rule takes out (a pair with a withheld frame has no Fusion
-    verdict any more) and, on the pairs that remain, the agreement of the Fusion logit on the crop with the rule against with no
-    frame withheld, with the paired difference and its burst-level bootstrap CI. A frame record names the frame, its crop in
+    verdict any more) and, on the pairs that remain, the agreement of the Fusion Score S on the crop with its burst-level bootstrap CI. A frame record names the frame, its crop in
     sensor px, ISO, state, L and U and whether the owner called it sharper in any decided pair. near: the `near` rated frames
     of all sets with the lowest L at or above C_MIN (the closest to being withheld)"""
     from field import emptytarget
@@ -395,10 +381,10 @@ def empty_target(sets, roots, cache, draws, rng, near=40):
         f'frames: a frame read on its judged crop (Empty Target needs a crop of at least {emptytarget.MIN_PLANE} green-plane px and a Frame Noise line; '
         f'otherwise the rule abstains and the frame is rated). Empty: U under C_MIN {emptytarget.C_MIN}. Undetermined: noisy, L under C_MIN and U not.',
         '',
-        '| set | ISO band | frames read | rule ran | empty | undetermined | withheld % of frames read | withheld picked sharper (frames) | decided pairs | pairs lost | agreement, rule | agreement, no rule | diff on remaining pairs, pts |',
-        '|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+        '| set | ISO band | frames read | rule ran | empty | undetermined | withheld % of frames read | withheld picked sharper (frames) | decided pairs | pairs lost | agreement, rule |',
+        '|---|---|---|---|---|---|---|---|---|---|---|',
     ]
-    ref, nr = 'logit_crop', 'logit_crop_nr'
+    ref = 's_crop@t'
     for sname in list(sets) + ['all']:
         for bn, lo, hi in (('all', 0, 10**9),) + BANDS:
             fs = [
@@ -416,19 +402,17 @@ def empty_target(sets, roots, cache, draws, rng, near=40):
                 for r in recs
                 if (sname == 'all' or r['set'] == sname) and r['iso'] is not None and lo <= r['iso'] < hi
             ]
-            a_nr, a_rule = agree_vec(rs, nr), agree_vec(rs, ref)
-            lost = int((~np.isnan(a_nr) & np.isnan(a_rule)).sum())
-            keep = ~np.isnan(a_nr) & ~np.isnan(a_rule)
-            ag = dg = None
+            a_rule = agree_vec(rs, ref)
+            lost = int(np.isnan(a_rule).sum())
+            keep = ~np.isnan(a_rule)
+            ag = None
             if keep.sum():
                 bu = {b: i for i, b in enumerate(sorted({r['burst'] for r in rs}))}
                 bi = np.array([bu[r['burst']] for r in rs])
                 ag = boot(bi[keep], a_rule[keep], np.ones(keep.sum()), draws, rng)
-                an = boot(bi[keep], a_nr[keep], np.ones(keep.sum()), draws, rng)
-                dg = boot(bi[keep], a_rule[keep] - a_nr[keep], np.ones(keep.sum()), draws, rng)
             md.append(
                 f'| {sname} | {bn} | {len(fs)} | {sum(r["L"] is not None for r in fs)} | {em} | {nz} | {100 * (em + nz) / len(fs):.2f} | {sh} | '
-                f'{int((~np.isnan(a_nr)).sum())} | {lost} | {fmt(ag)} | {"-" if ag is None else fmt(an)} | {fmt_d(dg)} |'
+                f'{len(rs)} | {lost} | {fmt(ag)} |'
             )
     wh = [r for r in frames if r['state']]
     rated.sort(key=lambda r: r['L'])
@@ -436,30 +420,30 @@ def empty_target(sets, roots, cache, draws, rng, near=40):
 
 
 def gap_curve(recs, draws, rng):
-    """agreement of the Fusion logit on the crop against |gap|: quartile bands and cumulative thresholds -> lines"""
-    ag = agree_vec(recs, 'logit_crop')
+    """agreement of the Fusion Score S on the crop against |gap| (S points): quartile bands and cumulative thresholds -> lines"""
+    ag = agree_vec(recs, 's_crop@t')
     gp = np.array(
         [
-            abs(r['s']['logit_crop'][0] - r['s']['logit_crop'][1])
-            if ag[i] == ag[i] and None not in r['s']['logit_crop']
+            abs(r['s']['s_crop'][0] - r['s']['s_crop'][1])
+            if ag[i] == ag[i] and None not in r['s']['s_crop']
             else np.nan
             for i, r in enumerate(recs)
         ]
     )
-    m = ~np.isnan(ag) & ~np.isnan(gp)  # a tie with an unrated frame has no gap
+    m = ~np.isnan(ag) & ~np.isnan(gp) & (gp > 0)  # a tie (equal S, or a frame without S) has no gap
     if m.sum() < 8:
         return ['(too few pairs)']
     bu = {b: i for i, b in enumerate(sorted({r['burst'] for r in recs}))}
     bi = np.array([bu[r['burst']] for r in recs])
     q = np.percentile(gp[m], [0, 25, 50, 75, 100])
-    lines = ['| |gap| band (logit) | agreement % [95 % CI] |', '|---|---|']
+    lines = ['| |gap| band (S points) | agreement % [95 % CI] |', '|---|---|']
     for k in range(4):
         sel = m & (gp >= q[k]) & ((gp < q[k + 1]) if k < 3 else (gp <= q[k + 1]))
         lines.append(
             f'| {q[k]:.2f} to {q[k + 1]:.2f} | {fmt(boot(bi[sel], ag[sel], np.ones(sel.sum()), draws, rng))} |'
         )
     lines += ['', '| gap at least | share of pairs kept % | agreement % [95 % CI] |', '|---|---|---|']
-    for t in (0, 1, 2, 3, 4, 6, 8):
+    for t in (0, 2, 5, 10, 20, 30, 50):
         sel = m & (gp >= t)
         if sel.sum() >= 8:
             lines.append(
@@ -516,15 +500,17 @@ def unit_idx(recs, key):
 
 
 def top5_mask(recs):
-    """per record: both frames of the pair are in the top 5 of their burst by the Fusion logit on the crop (this commit's own ranking)"""
+    """per record: both frames of the pair are in the top 5 of their burst by the burst order of the records (S, or the logit of a merged29 cache); equal values share a rank"""
     return np.array([max(r['rk']) < 5 for r in recs])
 
 
-def compare(recs, recs0, l1, l0, draws, rng):
+def compare(recs, recs0, l1, l0, draws, rng, col0='s_crop@t'):
     """markdown lines comparing two commits scored on the same picks: recs (commit l1, the step) and recs0 (commit l0, the baseline).
-    Pairs are matched by pid; the rankings are the in-burst P(D < 3 px) (logit_crop, p_blur3) and the shown score S (s_crop, ties 0.5).
+    Pairs are matched by pid; the step is ordered by the shown score S (s_crop, ties 0.5), the baseline by col0: 's_crop@t' (a baseline
+    that also orders by S, main with MAGPIE_LEVEL=v3 scored once without the burst order) or 'logit_crop' (main's shipped burst order
+    of merged29 and older, MAGPIE_LEVEL unset or off; a main cache scored with the burst-order logit).
     1. the Ground Truth Fusion Order Stability layout (docs/RULES.md): all pairs, and Top-5 = pairs whose two frames are both in the top 5 of
-       their burst by the ranking logit_crop of the BASELINE (the definition that reproduces 1089/1478 and 225/258 on the merged11z cache);
+       their burst by the order of the BASELINE (for logit_crop the definition that reproduces 1089/1478 and 225/258 on the merged11z cache);
        a flip is a pair whose frame order reversed between the commits, +better toward the owner's pick, -worse away from it.
     2. per set (C split into full and gap) and per ISO band: agreement of both commits, paired difference (l1 minus l0) with a burst-level
        and a scene-level bootstrap 95 % CI, and the number of S ties"""
@@ -534,15 +520,17 @@ def compare(recs, recs0, l1, l0, draws, rng):
     r0 = [b for a, b in pr]
     md = [f'{len(pr)} pairs matched of {len(recs)} ({l1}) and {len(recs0)} ({l0}) decided pairs', '']
     t0, t1 = top5_mask(r0), top5_mask(r1)
-    for name, col in (('p_blur3 (logit_crop)', 'logit_crop'), ('S (s_crop, ties 0.5)', 's_crop@t')):
-        a1, a0 = agree_vec(r1, col), agree_vec(r0, col)
+    for name, c1, c0 in (('S (s_crop, ties 0.5), baseline ' + col0, 's_crop@t', col0),):
+        a1, a0 = agree_vec(r1, c1), agree_vec(r0, c0)
         ok = ~np.isnan(a1) & ~np.isnan(a0)
-        c = col.split('@')[0]
-        d1 = np.array([(x['s'][c][0] - x['s'][c][1]) if None not in x['s'][c] else np.nan for x in r1])
-        d0 = np.array([(x['s'][c][0] - x['s'][c][1]) if None not in x['s'][c] else np.nan for x in r0])
+        k1, k0 = c1.split('@')[0], c0.split('@')[0]
+        d1 = np.array([(x['s'][k1][0] - x['s'][k1][1]) if None not in x['s'][k1] else np.nan for x in r1])
+        d0 = np.array([(x['s'][k0][0] - x['s'][k0][1]) if None not in x['s'][k0] else np.nan for x in r0])
+        d1[[bool(x['unr']) for x in r1]] = 0.0  # a frame without S: no order (a tie)
+        d0[[bool(x['unr']) for x in r0]] = 0.0
         flip = (
             ok & ~np.isnan(d1) & ~np.isnan(d0) & (np.sign(d1) != np.sign(d0))
-        )  # a tie with an unrated frame is no flip
+        )  # the order of the pair changed, a change into or out of a tie included
         better, worse = flip & (a1 > a0), flip & (a1 < a0)
         md += [
             f'### Ground Truth Fusion Order Stability, ranking by {name}',
@@ -569,7 +557,16 @@ def compare(recs, recs0, l1, l0, draws, rng):
                 f'| {lab} | {a[ok].sum():g}/{n} ({100 * a[ok].mean():.2f}%) | {fl} | {a[sel].sum():g}/{int(sel.sum())} ({100 * a[sel].mean():.2f}%) | {tfl} | '
                 f'{a[sel_own].sum():g}/{int(sel_own.sum())} ({100 * a[sel_own].mean():.2f}%) |'
             )
-        md.append('')
+        n_t = sum(
+            1
+            for x in r1
+            if not x['unr'] and None not in x['s']['s_crop'] and x['s']['s_crop'][0] == x['s']['s_crop'][1]
+        )
+        n_u = sum(1 for x in r1 if x['unr'])
+        md += [
+            f'Exact S ties of the step: {n_t} pairs, plus {n_u} pairs with a frame that has no S (no edge), of {len(r1)} matched.',
+            '',
+        ]
     sc = assign_scenes(r1)
     assign_scenes(r0)
     md += [f'Scenes inferred (capture-time chain, gap under {SCENE_GAP_MIN} min): {sc}', '']
@@ -595,8 +592,8 @@ def compare(recs, recs0, l1, l0, draws, rng):
             ties = sum(1 for x in s1 if None not in x['s']['s_crop'] and x['s']['s_crop'][0] == x['s']['s_crop'][1])
             ties0 = sum(1 for x in s0 if None not in x['s']['s_crop'] and x['s']['s_crop'][0] == x['s']['s_crop'][1])
             bi, si = unit_idx(s1, 'burst'), unit_idx(s1, 'scene')
-            for name, col in (('p_blur3', 'logit_crop'), ('S', 's_crop@t')):
-                a1, a0 = agree_vec(s1, col), agree_vec(s0, col)
+            for name, c1, c0 in (('S', 's_crop@t', col0),):
+                a1, a0 = agree_vec(s1, c1), agree_vec(s0, c0)
                 ok = ~np.isnan(a1) & ~np.isnan(a0)
                 if not ok.sum():
                     continue
@@ -605,7 +602,7 @@ def compare(recs, recs0, l1, l0, draws, rng):
                 x0 = boot(bi[ok], a0[ok], one, draws, rng)
                 db = boot(bi[ok], a1[ok] - a0[ok], one, draws, rng)
                 ds = boot(si[ok], a1[ok] - a0[ok], one, draws, rng)
-                tie = f'{ties0}->{ties}' if name == 'S' else ''
+                tie = f'{ties0}->{ties}' if col0 == 's_crop@t' else f'-> {ties}'
                 md.append(
                     f'| {gname} | {bn} | {name} | {int(ok.sum())} | {tie} | {fmt(x0)} | {fmt(x1)} | {fmt_d(db)} | {fmt_d(ds)} |'
                 )
@@ -631,17 +628,15 @@ def main():
         '--no-tables', action='store_true', help='skip the per-score tables of the run (keep the comparison)'
     )
     ap.add_argument(
-        '--unrated',
-        choices=('tie', 'logit', 'logit-all'),
-        default='tie',
-        help="level v3: a pair with an unrated frame is a 0.5 tie (tie), ordered by logit_crop (logit, as shipped) or also by the logit of noise-limited frames (logit-all, a what-if)",
+        '--base-col',
+        default='s_crop@t',
+        choices=('s_crop@t', 'logit_crop'),
+        help="the baseline's order in the comparison: s_crop@t (a baseline ordered by S, ties 0.5) or logit_crop (main's shipped burst order, merged29 and older)",
     )
     ap.add_argument('--sample', type=int, default=1, help='keep every Nth burst of each set (a timing run)')
     ap.add_argument('--draws', type=int, default=2000)
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
-    global UNRATED
-    UNRATED = a.unrated
     roots = list(a.root)  # MAGPIE_RAWS is no longer added: it is a shared root that can hand back another card's frame
     if any('=' not in r for r in roots):
         print('note: unscoped roots in use; file numbers repeat across cards, prefer SET=DIR roots')
@@ -688,7 +683,12 @@ def main():
         with open(a.base_scores, encoding='utf-8') as f:
             cache0 = json.load(f)
         l1, l0 = a.labels.split(',')
-        md += [f'## Comparison {l1} vs {l0}', '', *compare(recs, pair_table(sets, cache0), l1, l0, a.draws, rng), '']
+        md += [
+            f'## Comparison {l1} vs {l0}',
+            '',
+            *compare(recs, pair_table(sets, cache0), l1, l0, a.draws, rng, a.base_col),
+            '',
+        ]
     groups = [(n, [r for r in recs if r['set'] == n]) for n in sets] + [('all sets', recs)]
     for n, rs in [] if a.no_tables else groups:
         md += [f'## {n}', '', *stats(rs, a.draws, rng), '']
@@ -696,7 +696,7 @@ def main():
             sub = [r for r in rs if r['iso'] is not None and lo <= r['iso'] < hi]
             if sub:
                 md += [f'### {n}, ISO {bn}', '', *stats(sub, a.draws, rng), '']
-        md += [f'### {n}: Fusion logit on the crop, agreement against |gap|', '', *gap_curve(rs, a.draws, rng), '']
+        md += [f'### {n}: Fusion Score S on the crop, agreement against |gap|', '', *gap_curve(rs, a.draws, rng), '']
     with open(os.path.join(a.out, 'validate.md'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(md))
     print('\n'.join(md))

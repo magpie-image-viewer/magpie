@@ -462,9 +462,9 @@ def pass_jobs(fr, cache, sigs):
     )  # an Empty Target frame is neither reference nor member
     bursts = rawgate.burst_keys(fr)
     path = fr['path'].to_numpy()
-    p = fr['mg_rank'].to_numpy(
+    p = fr['mg_p'].to_numpy(
         float
-    )  # the old p (P(D < 3 px)): mg_p, the chance of the Sharp level, saturates and ties
+    )  # the reference is the frame with the highest shown score (a tie: the first; a frame without a score: last)
     nan = np.full(len(fr), np.nan)  # a folder with no single-box frame has no raw_bg column (add_to_row never ran)
     a = fr['raw_a_used'].to_numpy(float) if 'raw_a_used' in fr else nan
     b = fr['raw_bg'].to_numpy(float) if 'raw_bg' in fr else nan
@@ -733,11 +733,11 @@ def apply_term(p_base, x_rel, w=W_TERM):
 def apply(fr, reg, uw=None):
     """Burst Registration's readings on a scored frame table: Green Detail and the Burst Octaves enter the Fusion Score as burst-centred terms of
     merged12 (field/merged.py: xrel = ln(max(gd_z, 0) + FLOOR) unclipped, bl = bl_rel / 5 ungated; no logit shift, no clip, no ramp), so this
-    writes the readings as columns and scores the table again (rawgate.score_frames). Adds the columns mg_p_base, mg_rank_base (the
-    values before the readings), mg_gd (the Green Detail the model reads: registered frames of complete bursts only), gd_z, gd_rel (the
+    writes the readings as columns and scores the table again (rawgate.score_frames). Adds the column mg_p_base (the
+    value before the readings), mg_gd (the Green Detail the model reads: registered frames of complete bursts only), gd_z, gd_rel (the
     frame's xrel minus its burst median, display), rgd_ok (1 registered, 0 not, '' no entry yet), rgd_ref (1 on the burst's reference)
     and rgd_why; with the Burst Octaves bl_x, bl_rel and bl_term (display). Call after rawgate.score_frames and before the levels. fr:
-    the table (columns path, burst, af_mode, mg_p, mg_rank), changed in place; reg: dict key_of(path) -> dict(ok, gd_z, ref, why)
+    the table (columns path, burst, af_mode, mg_p), changed in place; reg: dict key_of(path) -> dict(ok, gd_z, ref, why)
     of the registered frames (a missing key means pending); uw: the user's weights the re-scoring uses (as score_frames). A burst is
     complete when every single-box frame of it has an entry: an incomplete one keeps the score without the readings. Does nothing
     (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
@@ -760,7 +760,7 @@ def apply(fr, reg, uw=None):
     ent = [reg.get(k) for k in keys]
     ok = np.array([bool(e and e.get('ok')) for e in ent])
     gd = np.array([float(e['gd_z']) if e and e.get('gd_z') is not None else np.nan for e in ent])
-    pb, rb = fr['mg_p'].to_numpy(float), fr['mg_rank'].to_numpy(float)
+    pb = fr['mg_p'].to_numpy(float)
     rel = np.zeros(n)
     use = np.full(n, np.nan)  # the Green Detail the model reads
     bursts = rawgate.burst_keys(fr)
@@ -777,7 +777,7 @@ def apply(fr, reg, uw=None):
     if br is not None:
         fr['bl_rel'] = br
     rawgate.score_frames(fr, uw)  # the readings enter as burst-centred terms
-    fr['mg_p_base'], fr['mg_rank_base'] = pb, rb
+    fr['mg_p_base'] = pb
     fr['gd_z'], fr['gd_rel'] = gd, rel
     fr['rgd_ok'] = ['' if e is None else int(bool(e.get('ok'))) for e in ent]
     fr['rgd_ref'] = [int(bool(e and e.get('ref'))) for e in ent]

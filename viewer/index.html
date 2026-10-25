@@ -7180,8 +7180,6 @@
     }
     // SVGI: an icon of the sprite at the top of the page (monochrome, takes the text colour)
     const SVGI = id => `<svg class="sg" viewBox="0 0 16 16" aria-hidden="true"><use href="#${id}"/></svg>`;
-    // the dim note after the sharpness rank of a frame ranked while its score is withheld: a no-edge frame (level v3) or a beyond-noise one
-    const rankNote = fr => !rd(fr).rank_raw ? '' : `<span class="dim">ranked by the RAW model within the burst; ${levelOf(fr) === 'noedge' ? 'no score: no measurable edge in the target' : 'level withheld: beyond calibrated noise'}</span>`;
     // starOf: the best-of-burst (rank 1) and top-three (ranks 2, 3) mark as an icon; starTxt is the same as plain text for the canvas labels
     function starOf(fr) {
       if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
@@ -7346,7 +7344,7 @@
         if (!b || !b.levels || AB.has(String(bk)) || fs.every(f => isSub(f)) || fs.every(f => !isSub(f))) continue;
         const rk = fs.filter(f => fin(f.fa_p) && f.level !== 'lost' && f.level !== 'nodata').sort((x, y) => y.fa_p - x.fa_p);
         for (const f of fs) { f.rank = null; f.n_ranked = rk.length; }
-        rk.forEach((f, i) => { f.rank = i + 1; });
+        rk.forEach(f => { f.rank = 1 + rk.filter(g => g.fa_p > f.fa_p).length; });   // competition rank of the shown score: equal scores share a rank
         const n = lv => fs.filter(f => f.level === lv).length;
         Object.assign(b, { best: rk.length ? rk[0].file : null, level_sharp: n('sharp'), level_likely: n('likely'), level_soft: n('soft'), level_verysoft: n('verysoft'), level_wrong: n('wrong') });
       }
@@ -9038,23 +9036,23 @@
     }
     // ---------- evidence cards of the info panel (GET /api/libview/rows, /api/libview/heat; display only) ----------
     // Under the verdict: up to four cards, each a 64 px picture, a heading, one plain sentence and a strength bar, so the
-    // reason for the level reads at a glance. Three cards sum the logit contributions of their Algorithms rows (Edge
+    // reason for the level reads at a glance. Two cards band the z of their Algorithms row (Edge
     // crispness: Box Edges; Fine detail: Detail SNR); Noise is worded from the noise amount against the Noise Ceiling (EV_NOISE);
-    // the fourth (Against the burst) is the frame's rank, without a picture. The switch Cards / Rows (remembered) shows the same rows as a list instead. The rows are asked lazily,
+    // the last (Against the burst) is the frame's rank by score, without a picture. The switch Cards / Rows (remembered) shows the same rows as a list instead. The rows are asked lazily,
     // once per frame, and kept; nothing here changes a score, a cache or a version. Hidden with the scores (h, blind mode).
-    // The bands on the contribution c (logit): above +0.30 strong, +0.10 to +0.30 good, -0.10 to +0.10 neutral, below -0.10 weak.
+    // The bands on the row's z (the reading in standard deviations of the fitted population): from +1 strong, 0 to +1 good, -1 to 0 neutral, below -1 weak.
     const EV_BANDS = [
-      { min: 0.30, key: 'strong', word: 'Strong', bar: 100, col: 'var(--sharp)' },
-      { min: 0.10, key: 'good', word: 'Good', bar: 72, col: 'var(--mid)' },
-      { min: -0.10, key: 'neutral', word: 'Neutral', bar: 42, col: 'var(--lost)' },
+      { min: 1, key: 'strong', word: 'Strong', bar: 100, col: 'var(--sharp)' },
+      { min: 0, key: 'good', word: 'Good', bar: 72, col: 'var(--mid)' },
+      { min: -1, key: 'neutral', word: 'Neutral', bar: 42, col: 'var(--lost)' },
       { min: -Infinity, key: 'weak', word: 'Weak', bar: 16, col: 'var(--soft)' },
     ];
     const EV_RANK_FRAC = [0.75, 0.5, 0.25];   // the share of the other frames beaten that makes strong, good, neutral (below: weak)
-    const evBand = c => EV_BANDS.find(b => c > b.min || b.min === -Infinity);
+    const evBand = z => EV_BANDS.find(b => z >= b.min || b.min === -Infinity);
     const EV_CARDS = [
       { id: 'edge', head: 'Edge crispness', terms: ['afbox'], area: ['afbox'], heat: 'afbox', sent: { strong: 'The target has crisp, well-defined edges.', good: 'The target edges are fairly crisp.', neutral: 'The target edges are of average crispness.', weak: 'The target edges look soft.' } },
       { id: 'detail', head: 'Fine detail', terms: ['detailsnr'], area: ['detailsnr', 'afbox'], sent: { strong: 'Fine detail stands well clear of the noise.', good: 'Fine detail stands out from the noise.', neutral: 'Fine detail is about as strong as the noise.', weak: 'Fine detail is lost in the noise.' } },
-      { id: 'noise', head: 'Noise', terms: [], area: ['rawnoise', 'afbox'], noise: true },   // worded from the noise amount, not from a logit
+      { id: 'noise', head: 'Noise', terms: [], area: ['rawnoise', 'afbox'], noise: true },   // worded from the noise amount, not from a z
     ];
     // The Noise card describes the noise itself: the frame's noise reading (the Noise Ceiling row: sigma of a ceiling) as a share
     // r of the ceiling. Below 0.5 of it the noise is low (green bar); from 0.5 up to the ceiling it is high but within the range
@@ -9180,15 +9178,15 @@
           out.push({ head: c.head, sent: nb.sent(fin(fr.iso) ? ` (ISO ${fr.iso})` : ''), band: { word: nb.key, bar: Math.max(8, Math.min(100, 100 * q)), col: nb.col }, pic: e.pics[c.id] });
           continue;
         }
-        const have = c.terms.map(id => rows.find(r => r.id === id && r.group === 'term' && r.state !== 'off' && fin(r.contrib))).filter(Boolean);
+        const have = c.terms.map(id => rows.find(r => r.id === id && r.group === 'term' && r.state !== 'off' && fin(r.z))).filter(Boolean);
         if (!have.length) continue;
-        const b = evBand(have.reduce((s, r) => s + r.contrib, 0));
+        const b = evBand(have.reduce((s, r) => s + r.z, 0) / have.length);
         out.push({ head: c.head, sent: c.sent[b.key], band: b, pic: e.pics[c.id] });
       }
       if (fin(fr.rank) && fr.n_ranked >= 2) {
         const n = fr.n_ranked - fr.rank, m = fr.n_ranked - 1, f = n / m;
         const key = f >= EV_RANK_FRAC[0] ? 'strong' : f >= EV_RANK_FRAC[1] ? 'good' : f >= EV_RANK_FRAC[2] ? 'neutral' : 'weak';
-        out.push({ head: 'Against the burst', sent: n === 0 ? `Not sharper than any of the other ${m} frames.` : `Sharper than ${n} of the other ${m} frame${m === 1 ? '' : 's'}.`, band: EV_BANDS.find(b => b.key === key), pic: null });
+        out.push({ head: 'Against the burst', sent: fr.rank === 1 ? 'Top score of the burst (equal scores share the rank).' : `Rank ${fr.rank} of ${fr.n_ranked} by score.`, band: EV_BANDS.find(b => b.key === key), pic: null });
       }
       return out;
     }
@@ -9202,12 +9200,9 @@
       if (e.d.error || e.d.unavailable) return `<div class="ev">${sw}<div class="note">${esc(e.d.error || 'Evidence: ' + e.d.unavailable)}</div></div>`;
       if (EV.mode === 'rows') {
         const rows = (e.d.rows || []).filter(r => r.group === 'term' || r.group === 'rule');
-        const sc = e.d.reach_max || LR_MAX_FB;  // one fixed scale for every row and frame (the Algorithms panel's)
-        const sn = x => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(2);
         return `<div class="ev">${sw}` + rows.map(r => {
           if (r.group === 'rule') return `<div class="evr" title="${esc([r.name, r.value_txt, r.why].filter(Boolean).join('\n'))}"><span class="an">${esc(r.name)}</span><span class="av">${esc(r.state === 'off' ? 'off' : r.state === 'fired' ? (r.badge || 'fired') : r.state === 'warn' ? (r.badge || 'caution') : (r.badge || 'within range'))}</span></div>`;
-          const show = r.state !== 'off' && fin(r.contrib), w = show ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
-          return `<div class="evr" title="${esc([r.name, r.value_txt].filter(Boolean).join('\n'))}"><span class="an">${esc(r.name)}</span><span class="ab"><i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w}%"></i></span><span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span></div>`;
+          return `<div class="evr" title="${esc([r.name, r.value_txt].filter(Boolean).join('\n'))}"><span class="an">${esc(r.name)}</span><span class="av">${esc(r.state === 'off' ? 'off' : r.value_txt || '')}</span></div>`;
         }).join('') + '</div>';
       }
       return `<div class="ev">${sw}` + evCards(fr, e).map(c =>
@@ -9232,7 +9227,7 @@
       const pnote = fin(fr.fa_p) ? mergedTag(fr).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
-      if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} sharpness rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rankNote(fr)}</div>`);
+      if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} sharpness rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst (by score)</div>`);
       return `<div class="sblk">${lines.join('')}</div>${evBlock(fr, true)}${warnOf(fr, v, sub)}${fr.file ? rateBar(fr) : ''}`;
     }
     // The four-step indicator shared by the sharpness and the motion rows of the Rating section: four segments, the best
@@ -9309,7 +9304,7 @@
       const trk = [], tb = taBurst(fr.burst), e = taOf(fr);
       if (tb) trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[tb.tracker] || tb.tracker)}</span>${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`]);
       if (fin(off) && fr.af_mode === 'single') sharp.push(['Box offset', `<span${offTip}>${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre</span>`]);
-      if (fin(fr.rank) && fr.n_ranked >= 2) sharp.push(['Sharpness rank', `${starOf(fr) || '#'} <b>${fr.rank}</b> of ${fr.n_ranked} in burst ${rankNote(fr)}`]);
+      if (fin(fr.rank) && fr.n_ranked >= 2) sharp.push(['Sharpness rank', `${starOf(fr) || '#'} <b>${fr.rank}</b> of ${fr.n_ranked} in burst (by score)`]);
       const free = sub && !tb;
       const noTrk = free && asCleared(fr.burst) ? `<div class="note">Subject: ${asClrTip()}</div>`
         : free && asNoSubj(fr.burst) ? '<div class="note">Subject: no subject found in this burst (AutoSubject tried several frames). Press T to select one.</div>'
@@ -11473,8 +11468,7 @@
         if (k >= 0) select(k, true);
       };
     }
-    // hover text of a bar: the frame, P(sharp) and the level, the shift of its crop against the reference, x_rel, gd_z, the logit
-    // shift Burst Registration applies (2.19 x x_rel), ncc and score, Burst Octaves, the anchor; the scores are those of the
+    // hover text of a bar: the frame, P(sharp) and the level, the shift of its crop against the reference, x_rel, gd_z, ncc and score, Burst Octaves, the anchor; the scores are those of the
     // AF-box registration
     function rgTip(f, d) {
       const n = (v, k) => v == null ? '-' : v.toFixed(k), lv = f.level, p = f.mg_p;
@@ -12582,7 +12576,7 @@
 <div class="sec"><h4>Tile grids</h4>
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
-<p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the absolute sharpness score from 0 to 100 (100 is the best this body and lens can do at this aperture and ISO, 50 is twice the limit blur) and its level (Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft), from the merged14 model. It reads the AF window from the RAW file through the Scoring Tone (the library p, tile steepness, edge steepness and the RAW edge width), adds the Detail SNR (the fine and mid band detail over its noise), and estimates a blur size u in sensor pixels with weights that change with the reference-exposure noise of the frame (the Frame Noise line at a fixed exposure, not the ISO). The score anchors the burst's best frame on its own reading and adds the in-burst differences, so it does not move with which other frames are in the burst, and compares u with the limit of the body and lens (the diffraction disc and the noise). When the frame's noise (Reference-Exposure Noise) is below 1.70, about ISO 1600 on the R5 Mark II, the box numbers come from the embedded JPEG box. Green Detail and Burst Octaves are burst advisories: shown in the breakdown, not in the score. The weights are fixed unless you set your own in the Fusion weights card. It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. A frame with no edge, or above the Noise Ceiling, is still ranked and its level is capped at Probably sharp.</p>
+<p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the absolute sharpness score from 0 to 100 (100 is the best this body and lens can do at this aperture and ISO, 50 is twice the limit blur) and its level (Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft), from the merged30 model. It reads the AF window from the RAW file through the Scoring Tone (the library p, tile steepness, edge steepness and the RAW edge width), adds the Detail SNR (the fine and mid band detail over its noise), and estimates a blur size u in sensor pixels from the frame's own readings, read against the reference-exposure noise of the frame (the Frame Noise line at a fixed exposure, not the ISO). It compares u with the limit of the body and lens (the diffraction disc and the noise); no other frame of the burst enters, so a burst that is fully in focus reads 100 on every frame. When the frame's noise (Reference-Exposure Noise) is below 1.70, about ISO 1600 on the R5 Mark II, the box numbers come from the embedded JPEG box. Green Detail and Burst Octaves are burst advisories: shown in the breakdown, not in the score. It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid: the rank is the order of this score, and frames with an equal score share a rank. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. A frame above the Noise Ceiling is still scored and its level is capped at Probably sharp; a frame with no measurable edge has no score and no rank.</p>
 <p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the library's own sharp probability, a secondary reading, with the level limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as picked in Features), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
 <p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit (none: the library applies no grain cap, so the column shows a dash) and the energy actually subtracted, which is the measured one. A box with no flat block reads its texture as grain. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
@@ -13225,17 +13219,17 @@
     function lvMerged(d) {
       const m = d.merged;
       if (!m) return d.merged_why ? `<h4>Fusion Score · merged model</h4><div class="dim">No merged score: ${esc(d.merged_why)}. The library score below is the only one.</div>` : '';
-      const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(t.term, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
+      const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(m.model === 'J5' ? t.term : t.z, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
       const advRows = (m.advisory || []).map(a => `<tr class="dim" title="${esc(a.label + ': burst advisory, not in the score. ' + (LV_MF[a.name] || ''))}"><td>${esc(a.label)}</td><td class="r">${a.value == null ? 'no reading' : lvF(a.value, 3)}</td><td class="r"></td><td>burst advisory, not in the score</td></tr>`).join('');
       let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">${lvPill(m.p, m.level, m.model === 'J5')}<span class="dim"${m.model === 'main' && boxTip(m.box_src, m.jpeg_reject) ? ` title="${esc(boxTip(m.box_src, m.jpeg_reject))}"` : ''}>${m.model === 'main' ? (boxWord(m.box_src, m.jpeg_reject) + (m.mine ? ' · my weights' : '')) : 'JPEG only (no RAW reading)'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
       if (m.noise?.clipped === 'high') h += `<div class="note" title="${esc(extrapTip({ rb_sn_ref: m.noise.value }))}">Extrapolated: the reference-exposure noise σ ${lvF(m.noise.value, 2)} is above the noise the Fusion Score was fitted on (≤ ${lvF(S.noiseMax, 1)}); the model reads it at that limit.</div>`;
-      const noiseRow = m.noise ? `<tr title="${esc('Reference-exposure noise level of the frame (Ln): it moves the blur size u_hat and the weight of every term')}"><td>RAW noise</td><td class="r">σ ${lvF(m.noise.value, 2)}</td><td class="r">${lvF(m.noise.term, 2)}</td><td>Ln ${lvF(m.noise.ln, 2)}</td></tr>` : '';
-      const blurLine = fin(m.uhat) ? `<div class="dim" title="${esc('Blur size u_hat in log2 sensor px (2^u_hat = ' + lvF(m.px, 2) + ' px); du = u_hat minus the burst best frame; the diffraction disc is ' + lvF(m.airy, 2) + ' px. The score is 100 at the limit of this body and lens (the diffraction disc and the ISO noise), 50 at twice the limit blur; the level comes from the fixed score cuts.')}">blur ${lvF(m.px, 2)} px · du ${lvF(m.du, 2)} · C ${lvF(m.c, 2)} · diffraction ${lvF(m.airy, 2)} px${fin(m.e) ? ` · over limit ${lvF(m.e, 2)} log2 · P(Sharp) ${lvF(m.p_lvl, 2)}` : ''}${m.capped ? ' · <b>capped at likely</b>: ' + esc(m.capped) : ''}</div>` : '';
+      const noiseRow = m.noise ? `<tr title="${esc('Reference-exposure noise level of the frame (Ln): it sets the noise limit u_lim (the 100 point) and the ISO noise the readings are read against')}"><td>RAW noise</td><td class="r">σ ${lvF(m.noise.value, 2)}</td><td class="r"></td><td>Ln ${lvF(m.noise.ln, 2)}</td></tr>` : '';
+      const blurLine = fin(m.u_abs) ? `<div class="dim" title="${esc('Blur size u_abs and the limit u_lim of this body, lens and ISO noise, in log2 sensor px; the diffraction disc is ' + lvF(m.airy, 2) + ' px. The score S is 100 at the limit (over limit e = u_abs minus u_lim, at most 0 reads 100) and halves with every log2 over it; the level comes from the fixed score cuts. The frame is read alone: no other frame of the burst enters.')}">u_abs ${lvF(m.u_abs, 2)} · u_lim ${lvF(m.u_lim, 2)} · diffraction ${lvF(m.airy, 2)} px${fin(m.e) ? ` · over limit ${lvF(m.e, 2)} log2 · P(Sharp) ${lvF(m.p_lvl, 2)}` : ''}${m.capped ? ' · <b>capped at likely</b>: ' + esc(m.capped) : ''}</div>` : '';
       h += blurLine;
-      h += `<table><tr><td>intercept</td><td></td><td class="r">${lvF(m.intercept ?? m.bias, 2)}</td><td></td></tr>${noiseRow}${rows}` +
-        `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr>${advRows}</table>` +
-        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. Green Detail and Burst Octaves are burst advisories since merged14: shown under the sum, not in the score (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
+      h += `<table>${m.model === 'J5' ? `<tr><td>intercept</td><td></td><td class="r">${lvF(m.intercept, 2)}</td><td></td></tr>` : ''}${noiseRow}${rows}` +
+        `${m.model === 'J5' ? `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr>` : ''}${advRows}</table>` +
+        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. The third column is each reading's z. Green Detail and Burst Octaves are burst advisories: shown under the table, not in the score (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
       return h;
     }
     function lvGeo(cv, d, r) {
@@ -13417,7 +13411,7 @@
       ctx.restore();
     }
     // ---------- algorithm rows of the Library View (GET /api/libview/rows; display only) ----------
-    // One row per algorithm of the frame's score: the term rows (name, weight on hover, signed contribution bar, number), the
+    // One row per algorithm of the frame's score: the term rows (name, the reading), the
     // rule rows (a badge: within range or FIRED), the display maps (no score) and a status footer. One row at a time can be
     // selected (click, or the arrow keys Up and Down while the Library View is open; Esc clears it): the main image then shows
     // the outline of the row's area and dims the rest; a map row also shows its layer inside the outline. The selection sticks
@@ -13428,13 +13422,12 @@
     // row's reading alone on the owner's pair picks of 2026-10-18 (2453 decided pairs, 132 bursts, analysis-scripts/pairval/validate.py),
     // [label, value, 'g' >= 80 % | 'm' 70-80 % | 'b' < 70 %]), a Activates. Sourced
     // from docs/viewer/ALGORITHMS.md and docs/sharpness_algorithms/. They carry no frame value, so blind mode keeps them and the chips.
-    const LR_MAX_FB = 6;  // the bars' fixed scale (logit) when the reply has no reach_max
     const LR_BRIEF = {
       afbox: {
         m: 'How steep the sharpest edges in the box are, on a grey made from the RAW, with the blur that the aperture alone adds taken out. Adds the library\'s own probability that the box is sharp.',
         e: 'Clean outlines: subject against sky, twigs, card targets.',
         ec: [['ISO <1600', '72.8 %', 'm'], ['1600-5000', '69.5 %', 'b'], ['6400+', '63.2 %', 'b'], ['all', '66.0 %', 'b']],
-        a: 'Every CR3 frame with a RAW reading. Needs at least one tile with a measurable edge; without one the frame is still ranked but capped at Probably sharp. Its weight fades as noise rises and is near zero at the top of the noise range.',
+        a: 'Every CR3 frame with a RAW reading. Needs at least one tile with a measurable edge; without one the frame has no score and no rank.',
       },
       edgewidth: {
         m: 'How wide the edges are, in sensor pixels, from the product of the two green planes\' gradients, so the noise of each plane cancels.',
@@ -13599,7 +13592,6 @@
       if (d.error || d.unavailable) return `<div class="alr"><div class="dim">${esc(d.error || 'Algorithms: ' + d.unavailable)}</div></div>`;
       const blind = !scoresOn(), rows = d.rows || [];
       const terms = rows.filter(r => r.group === 'term'), advs = rows.filter(r => r.group === 'advisory'), maps = rows.filter(r => r.group === 'map'), rules = rows.filter(r => r.group === 'rule');
-      const sc = d.reach_max || LR_MAX_FB;  // one fixed scale for every row and frame: -sc..+sc logit across the bar
       const sn = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
       const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area ? '' : ' noarea');
       const att = r => ` data-lr="${esc(r.id)}"`;
@@ -13613,20 +13605,14 @@
       };
       const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
-      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the logit (the bars plus the intercept make the Fusion Score\'s logit). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion mask ROI (or the Subject Score\'s mask box when the mask has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
+      h += `<h4 title="${esc('Name and the reading of each algorithm the Fusion Score reads (the frame alone; no other frame of the burst enters). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion mask ROI (or the Subject Score\'s mask box when the mask has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
       for (const r of terms) {
-        const show = !blind && r.state !== 'off' && fin(r.contrib);
-        const w = show ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
-        const rc = !blind && r.state !== 'off' && r.reach && d.reach_max ? r.reach : null;  // the row's own possible push, faint
-        const rl = rc ? `<u style="left:${50 + 50 * Math.max(-1, Math.min(1, rc[0] / sc))}%;width:${50 * (Math.max(-1, Math.min(1, rc[1] / sc)) - Math.max(-1, Math.min(1, rc[0] / sc)))}%"></u>` : '';
-        const bar = `<span class="ab">${rl}<i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w}%"></i></span>`;
-        h += `<div class="${cls(r)} term"${att(r)} title="${tip(r, !blind && r.weight_why ? 'weight: ' + r.weight_why : '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
-          `<span class="aw">${!blind && r.state !== 'off' && fin(r.weight) ? 'w ' + r.weight.toFixed(2) : ''}</span>` +
-          `<span class="av">${show ? sn(r.contrib) : r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
+        const show = !blind && r.state !== 'off';
+        h += `<div class="${cls(r)} term"${att(r)} title="${tip(r, '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
+          `<span class="av">${show ? esc(r.value_txt || '') : r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div></div>${hr(r)}`;
       }
-      if (terms.length) h += `<div class="aaxis" title="${esc('The scale of every bar above, the same for every row and frame: logit units, from the largest reach of any algorithm. The faint line in a bar is that row\'s own reach (1st to 99th percentile of its contribution over the validation bursts and pair sets).')}"><span>−${sc}</span><span>0</span><span>+${sc}</span></div>`;
       const bl = d.blur;
-      if (bl && !blind && fin(bl.uhat)) h += `<div class="dim" title="${esc('u_hat is the blur size in log2 sensor px; the level takes the worse of du (against the burst best frame) and the absolute size against the caps, which grow with the diffraction disc.')}">blur ${bl.px.toFixed(2)} px (u ${bl.uhat.toFixed(2)}) · du ${bl.du.toFixed(2)} · C ${bl.c.toFixed(2)} · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
+      if (bl && !blind && fin(bl.u_abs)) h += `<div class="dim" title="${esc('u_abs is the blur size and u_lim the limit of this body, lens and ISO noise, in log2 sensor px; the score is 100 at the limit and halves with every log2 over it (e). The frame is read alone.')}">u_abs ${bl.u_abs.toFixed(2)} · u_lim ${bl.u_lim.toFixed(2)} · over limit ${fin(bl.e) ? bl.e.toFixed(2) : '–'} log2 · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
       if (advs.length) h += `<h4 title="${esc('Burst-relative readings shown for the owner, outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), and Spectral Cutoff.')}">Advisories · burst relative (not in the score)</h4>`;
       for (const r of advs) {
         const isOff = !blind && r.state === 'off';

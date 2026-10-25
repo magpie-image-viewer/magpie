@@ -1972,7 +1972,7 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Edge Width), the box-only p
     of the box the score reads (cppmodel.scoring_box) and the merged P(sharp) with its level (field/merged.py). row: the
     frame's stored row (iso, Model). Display only: nothing is stored.
-    -> dict(box, lib_p, lib_level, p, level, model, logit (the Fusion logit, None when the frame has no score), es_n50, airy, fa_sn (JPEG noise), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, box_src ('raw' or 'jpeg'), in_fa_p, in_fa_tile75, tdm, tdf (the box inputs and the Detail SNR the score read), blur, ms) or dict(box, error). blur: the Blur
+    -> dict(box, lib_p, lib_level, p, level, model, es_n50, airy, fa_sn (JPEG noise), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, box_src ('raw' or 'jpeg'), in_fa_p, in_fa_tile75, tdm, tdf (the box inputs and the Detail SNR the score read), blur, ms) or dict(box, error). blur: the Blur
     Meter of the box (blurmeter.row_cols: blur_px, blur_dir, blur_lvl, ..., rated on the crop the sharpness decodes; None
     when it failed), so the page's motion-blur row reads the zone the focus measure rates. row_out: a dict, or None; a dict is
     filled with the measured row's own columns (the library's box features, the RAW readings and the frame's noise line: what
@@ -2102,7 +2102,6 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
         tdm=num(feats.get('tdm')),
         tdf=num(feats.get('tdf')),
     )  # merged14: the box inputs the score read (the JPEG box's when sn_ref is below 1.70) and the Detail SNR
-    out['logit'] = None  # the Fusion logit
     tg, out['tg_l'], out['tg_u'] = rawgate.target_state(
         r, num(r.get('raw_a_used')) or math.nan
     )  # Empty Target (field/emptytarget.py)
@@ -2110,10 +2109,10 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     if tg:  # no detail in the target (or too noisy to tell): no score, as score_frames leaves a frame
         from field import emptytarget
 
-        out.update(p=None, p_blur3=None, p_lvl=None, level='unsure', model=None, why=emptytarget.WHY[tg], logit=None)
+        out.update(p=None, p_lvl=None, level='unsure', model=None, why=emptytarget.WHY[tg])
     elif num(lp) is None:
         out.update(
-            p=None, p_blur3=None, p_lvl=None, level='unsure', model=None, why=why
+            p=None, p_lvl=None, level='unsure', model=None, why=why
         )  # errored: the library gave the box no features
     else:
         ex = merged.explain(
@@ -2121,11 +2120,9 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
         )  # the box alone: a burst of one (C = 0); no edge tile or high noise only cap the level
         out.update(
             p=ex['p'],
-            p_blur3=ex['p_blur3'],
             p_lvl=ex['p_lvl'],
             level=ex['level'],
             model=ex['model'],
-            logit=num(ex['logit']),
         )
         if ex['model'] == 'J5':
             out['why'] = merged.why_j5(feats, rawf, why)

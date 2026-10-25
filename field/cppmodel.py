@@ -266,7 +266,9 @@ def box_level(r):
     lv = r.get('mg_level')
     if lv == 'unsure':
         return mp, 'unsure'
-    if lv == 'noedge':  # level v3 not-measurable: no score, the verdict noedge (the frame is still ranked by mg_rank)
+    if (
+        lv == 'noedge'
+    ):  # level v3 not-measurable: no score, the verdict noedge (no rank either: the rank is the order of S)
         return mp, 'noedge'
     if lv in LEVELS12:
         if WRONGPART and lv in PASS and _wrongpart(r):

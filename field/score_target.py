@@ -148,17 +148,17 @@ def source_levels(df, pb_yolo):
 def score_target(fr, rgd, uw, frame_cols, burst_cols):
     """score the rows of one target -> (frames, bursts, mgx). fr: the target's table after burst.analyse (changed in place: the
     scored columns are added); rgd: its Burst Registration entries; uw: the user's fusion balance or None; frame_cols,
-    burst_cols: the columns of the served dicts. frames: one dict per row (the frame columns plus n, rank, n_ranked, rank_raw, the
+    burst_cols: the columns of the served dicts. frames: one dict per row (the frame columns plus n, rank, n_ranked, the
     nine levels as levels {key: [p, level, rank, n]} with the AF+Subject case appended to the mix keys, precap); bursts: the
     burst summary dicts with the best frame of each level key; mgx: file -> the frame's merged.burst_explain dict. The rank is the
-    position in the burst by the RAW model (mg_rank, fa_p where a frame has none) among the rows that have a single box, 'wrongpart'
-    rows below all others. Empty-table callers do not call this."""
+    competition rank (1, 1, 3) of the shown score fa_p (S / 100 for a merged frame) in the burst among the rows that have a single box and a
+    score: equal scores share a rank, nothing else breaks a tie, a frame without a score has no rank. Empty-table callers do not call this."""
     import warnings
 
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         rawgate.score_frames(fr, uw)  # the merged p needs the burst focus score (es) of B.analyse
-        regdetail.apply(fr, rgd, uw)  # the registered readings enter the burst-centred terms
+        regdetail.apply(fr, rgd, uw)  # the registered readings enter the Stage A terms
         rescore(fr)  # levels from the merged p (cpp rows) or the backend's own model
         B.verdicts(fr)  # level = fa_level
         bu = B.summarise(fr)
@@ -171,34 +171,24 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
         for r in fr[['af_mode', 'focus_pts', 'AFAreaMode', 'FocusMode', 'Model']].to_dict('records')
     ]
     fr['n'] = fr.groupby('burst').file.transform('size')
-    # best of burst = highest absolute p_sharp among the frames with a single AF box; 'wrongpart' frames
-    # (crisp grass or leaf, soft bird) rank below every other frame
-    # The ranking reads the full RAW model (rawgate.score_frames mg_rank) of every frame that has a RAW reading,
-    # also one whose level is withheld (no edge tile, beyond calibrated noise); fa_p stands in for a frame
-    # without one (the JPEG-only fallback).
-    rp = pd.to_numeric(fr['mg_rank'], errors='coerce') if 'mg_rank' in fr else pd.Series(np.nan, index=fr.index)
-    rp = rp.where(rp.notna(), fr.fa_p)
-    fr['rank_raw'] = rp.notna() & fr.fa_p.isna()  # ranked while the level is withheld
-    ok = (fr.af_mode == 'single') & rp.notna() & ~B.unrated(fr)  # an Empty Target frame is not ranked
+    # best of burst = the highest shown score among the frames with a single AF box (equal scores share rank 1); the rank is the
+    # shown score fa_p (S / 100 of a merged frame, the backend's own p of a frame without a RAW reading) and nothing else
+    ok = (fr.af_mode == 'single') & fr.fa_p.notna() & ~B.unrated(fr)  # an Empty Target frame is not ranked
     fr['rank'] = np.nan
-    key = rp - (fr.level == 'wrongpart')
     gk = pd.Series(rawgate.burst_keys(fr), index=fr.index)  # the burst of the table (one target's frames)
-    fr.loc[ok, 'rank'] = key[ok].groupby(gk[ok]).rank(ascending=False, method='first')
+    fr.loc[ok, 'rank'] = fr.fa_p[ok].groupby(gk[ok]).rank(ascending=False, method='min')
     fr['n_ranked'] = gk.map(gk[ok].value_counts()).fillna(0)
     best = fr[fr['rank'] == 1].set_index('burst').file
-    # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
+    # the nine levels (source_levels): each ranked by its own score within its burst as above; frames without a single AF box are
     # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
     lost = B.lost(fr)
     kb, kbest, kcnt = {}, {}, {}
     for k in LEVEL_KEYS:
         pk = pd.to_numeric(fr['p_' + k], errors='coerce')
-        qk = (
-            rp.where(rp.notna(), pk) if k == 'box.yolo' else pk
-        )  # the AF-box key ranks on the RAW model's old p (mg_rank) too
         bk = pd.Series(np.where(lost, 'lost', fr['b_' + k].fillna('nodata').astype(str)), index=fr.index)
-        okk = (~lost) & qk.notna().to_numpy()
+        okk = (~lost) & pk.notna().to_numpy()
         rk = pd.Series(np.nan, index=fr.index)
-        rk[okk] = (qk - (bk == 'wrongpart'))[okk].groupby(fr.burst[okk]).rank(ascending=False, method='first')
+        rk[okk] = pk[okk].groupby(fr.burst[okk]).rank(ascending=False, method='min')
         nk = fr.burst.map(fr[okk].groupby('burst').size()).fillna(0)
         kb[k] = (pk.to_numpy(), bk.to_numpy(), rk.to_numpy(), nk.to_numpy())
         kbest[k] = fr[rk == 1].set_index('burst').file
@@ -210,9 +200,9 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
     pcs = precap.annotate(fr)  # pre-capture state and press frame of each CR3 frame (field/precap.py)
     frames = []
     for i, r in enumerate(
-        fr[frame_cols + ['n', 'rank', 'n_ranked', 'rank_raw', 'sources']].to_dict('records')
+        fr[frame_cols + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
         if 'sources' in fr
-        else fr[frame_cols + ['n', 'rank', 'n_ranked', 'rank_raw']].to_dict('records')
+        else fr[frame_cols + ['n', 'rank', 'n_ranked']].to_dict('records')
     ):
         r = clean(r)
         if not isinstance(r.get('sources'), list):

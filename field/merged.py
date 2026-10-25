@@ -32,7 +32,7 @@ reading (the frames burst_explain scores with the main model); a frame alone or 
 
 Score and levels (merged13, 2026-10-19; spec notes/eagle/2026-10-19-target-roi-score-spec.md section 3). The shown number is the
 absolute score S, 0 to 100; 100 is the best this body and lens can do at the frame's aperture and noise.
-  u_full    u_hat of burst_explain: the burst-centred estimate (an advisory since merged29: the ranking, logit and p_blur3 read the frame's own Stage-A sum with fixed pooled fills, levelv3.PHI_REF)
+  u_full    u_hat of _stage_b: the burst-centred estimate (history: merged12 to merged29 ranked by it; since merged30 nothing reads it but own_uhat, the one-shot fallback level)
   u_abs     (merged27: the frame's OWN blur u_one: the edge reading, or on the fallback path its own u_hat; the lines below are the
             merged13 to merged26 form, kept for the ranking) u_one(b) + (u_hat - u_hat(b)): b is the burst's best frame, u_one(b) the u_hat of b ALONE
             (a burst of one: C = 0, its own z for the medians). Exactly invariant to the other frames of the burst;
@@ -161,7 +161,7 @@ Levels. Since merged12 LEVELS are four (sharp, likely, soft, verysoft); unsure i
 fixed BANDS of the absolute score S (see the module head) by level_index(); the relative rule (du over the burst's best frame) and the absolute
 caps of merged12 are gone. The p of an explain dict is S / 100 (the shown score on a 0-1 scale; the name is kept because the viewer's rows,
 overlays and API carry it as `p`); p_lvl is the chance of the Sharp level, p_level(): sigmoid(K_SLOPE x (log2(100 / BANDS[0]) - e)), above 0.5
-exactly when the level is sharp, a diagnostic. The former p = P(D < 3 px) is kept as p_blur3 (the logit and the ranking stay on it), and
+exactly when the level is sharp, a diagnostic. The former p = P(D < 3 px) (p_blur3, the rank logit) is gone since merged30: the burst order is S itself; and
 merged12p's p (a chance of the Sharp level from the relative rule and the caps) is gone. What follows is the history of the p cuts up to merged11z (sharp >= 0.82, likely >= 0.45,
 else unsure; the user's grades: sharp = sharp, likely = slight, unsure = soft or very soft). The cuts were
 the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
@@ -220,8 +220,8 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged29' + levelv3.TAG
-)  # the tag is empty unless MAGPIE_LEVEL=v3 (field/levelv3.py: the switch and its parts are in every cache key); merged29 (2026-10-26, owner: replace with m27-1): the burst order (rank logit, p_blur3, mg_rank) is the frame's own Stage-A sum with fixed pooled fills (levelv3.PHI_REF), no burst medians, with or without MAGPIE_LEVEL; S, level and bands are bit for bit merged27's (merged28 was retired by the owner and is not reused); merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C; the rank logit / p_blur3 keep the burst u_hat) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (the 4*s edge experiment on sparrow-merged25 was not shipped) (2026-10-24)
+    'merged30' + levelv3.TAG
+)  # merged30 (2026-10-26, owner: merge and enable all of the developments): level v3 is the shipped level (MAGPIE_LEVEL=off: the merged27 level, debug only; the tag is empty then, otherwise it names the parts: field/levelv3.py), and the burst order is the shown score S itself (rawgate.score_frames: competition rank of S, ties share a rank, no tiebreak, a frame without S has no rank); the m27-1 Stage-A order of merged29 (rank logit, p_blur3, u_hat, du, C and the burst-centred term contributions) is gone from burst_explain, the page and the API; S, the level and the bands are bit for bit merged29's with MAGPIE_LEVEL=v3. merged29 (2026-10-26): the order was the frame's own Stage-A sum with fixed pooled fills (m27-1); merged28 was retired by the owner and is not reused; merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -674,7 +674,7 @@ def _factors(uw, L):
 def _stage_b(mf, uw):
     """the Stage-B estimate of the frames mf (the frames of one burst: burst-median z and les, burst-centred C) and every intermediate
     burst_explain shows. Returns (P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit);
-    uhat is the blur u_hat in log2 sensor px and logit the logit of p_blur3. Called with ONE frame it gives that frame's own u_hat (C = 0,
+    uhat is the blur u_hat in log2 sensor px and logit its decision value (burst_explain reads P, L, Z and names only). Called with ONE frame it gives that frame's own u_hat (C = 0,
     its own values as the burst median): the one-shot blur burst_explain uses for a frame without an in-focus edge (merged27)"""
     P, L, Z, les = phi_matrix(mf)
     D, med = centre(P)
@@ -710,16 +710,16 @@ def burst_explain(feats, uw=None):
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), tdf and tdm
     (the Detail SNR, log10 units), box_src ('jpeg' for the embedded JPEG box inputs, else the RAW Box), airy (the diffraction disc in
     sensor px, 0 or absent when unknown) and, for display only, gd_z (Green Detail) and bl_rel (Burst Octaves; advisories, no weight); a
-    missing reading is None or NaN. uw: the user's balances (or a WSet), or None. Each result: model ('main' or 'J5'), p (the shown absolute score S / 100; for J5 its own p, a probability),
-    score (S, 0 to 100, None for J5), p_lvl (the chance of the Sharp level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2
-    px: the burst-anchored estimate, the system limit, their difference; None for J5), p_blur3 (P(D < 3 px), sigmoid of logit, the burst ranking's input; equals p for J5), logit (of p_blur3), bias (the logit without the
-    box terms), intercept, terms [dict(name, value (None: missing), missing, z (the standardised box input, or the term value of
-    les / tdf / tdm), clip, w (the input's total linear weight at the frame's Ln, logit units per unit of z: its own absolute term plus its share of the burst-centred term, the user's factors in), w0 (the same without the user's set), mu, sd, median, term (its
-    logit contribution, its burst-centred part included), centre (the burst median of its main term))], noise (dict(value, ln,
-    clipped, w, w0, term) or None), uhat (log2 sensor px, None for J5), px (2^uhat), c (the burst-centred term C), du (u_hat over
-    the burst's best), level ('sharp'..'verysoft', from the fixed bands of S), capped (the cap reason or ''), airy, advisory (Green Detail and Burst Octaves: name, label, value, z; not in the score). u_abs is the frame's own blur (merged27: an in-focus edge reading, else its own u_hat computed alone, so the level never reads other frames; uhat, c, du, p_blur3 and logit stay burst values and rank only, never enter S or the level). Frames of J5 take no part in the burst. A burst of one frame has C = 0 and its own values as the burst median. The direct terms
-    (fa_p, fa_tile75, x_E, les) enter through the median over the burst's frames (v2): a direct term's term is its weight times its
-    `centre` (the burst median of its z), not times the frame's own z, so the frame's z is shown for reference and ranks nothing. Since merged29 logit and p_blur3 (the order) are not those terms' sum: they are the frame's own Stage-A sum with a missing les / tdf / tdm term at levelv3.PHI_REF, no burst median"""
+    missing reading is None or NaN. uw: the user's balances (or a WSet), or None. Every frame is read alone (one-shot): no result reads
+    another frame of the burst, and the burst order is the shown score S itself (rawgate.score_frames). Each result: model ('main' or 'J5'),
+    p (the shown absolute score S / 100; for J5 its own p, a probability), score (S, 0 to 100, None for J5), p_lvl (the chance of the Sharp
+    level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2 px: the frame's own blur, the system limit, their difference;
+    None for J5), terms [dict(name, value (None: missing), missing, z (the frame's standardised box input, or the term value of les / tdf /
+    tdm), clip, mu, sd, median)] (the readings the page lists; no weights, no contributions), noise (dict(value, ln, clipped) or None),
+    level ('sharp'..'verysoft', from the fixed bands of S; 'noedge' for a frame level v3 cannot measure), capped (the cap reason or ''),
+    airy, u_one (the edge reading's blur, or the frame's own u_hat), l_lens, advisory (Green Detail and Burst Octaves: name, label, value,
+    z; not in the score), motion and v3 (state, rated, noedge, why, u, u1, u2, ue, parts; the level path of field/levelv3.py). u_abs is the
+    frame's own blur (merged27: an in-focus edge reading, else its own u_hat computed alone), so the level never reads other frames"""
     n = len(feats)
     out = [None] * n
     mi = [i for i in range(n) if which(feats[i]) == 'main']
@@ -729,11 +729,15 @@ def burst_explain(feats, uw=None):
     if not mi:
         return out
     mf = [feats[i] for i in mi]
-    P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit = _stage_b(mf, uw)
-    p = 1.0 / (1.0 + np.exp(-np.clip(logit, -700, 700)))  # P(D < P_PX): p_blur3, the ranking and the logit's p
+    st = _stage_b(mf, uw)
+    P, L, Z, names = (
+        st[0],
+        st[1],
+        st[2],
+        st[11],
+    )  # the frame's own standardised readings and Ln (the burst medians are not read)
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
     capped = np.array([bool(cap_why(f)) for f in mf])
-    du = uhat - uhat.min()
     l_lens = np.array([_num(f.get('l_lens')) or 0.0 for f in mf])
     u_abs = np.zeros(len(mf), float)
     u_one_arr = np.zeros(len(mf), float)
@@ -793,30 +797,17 @@ def burst_explain(feats, uw=None):
             sc[k] = min(
                 float(sc[k]), cap_ceil
             )  # motion smear and every other cap: at most likely, no graded penalty below it
-    # merged29: the burst order is the frame's own Stage-A sum (eagle's m27-1), a missing les / tdf / tdm term at its fixed pooled value
-    # (levelv3.PHI_REF) instead of the burst median: one-shot, on with or without MAGPIE_LEVEL. S, the level and the caps never read it.
-    for k in range(len(mf)):
-        pf = np.where(np.isfinite(P[k]), P[k], levelv3.PHI_REF)
-        logit[k] = K_SLOPE * (math.log2(P_PX) - (STAGE_B[0] + bN * L[k] + STAGE_B[2] * float(pf @ wA[k]))) + ec
-        p[k] = 1.0 / (1.0 + math.exp(-max(-700.0, min(700.0, float(logit[k])))))
     v3 = [None] * len(mf)
-    if levelv3.ON:  # level v3 (proposed, MAGPIE_LEVEL): the level and S from the frame's own readings
+    if levelv3.ON:  # level v3 (the default; MAGPIE_LEVEL=off skips it): the level and S from the frame's own readings
         for k, f_k in enumerate(mf):
             v3[k] = r = levelv3.level_of(f_k, bool(motion_smear(f_k)))
             r['rated'] = r['S'] is not None
-            r['noedge'] = (
-                r['state'] == 'not-measurable'
-            )  # no edge: level noedge, no score, the m27-1 order still ranks it
+            r['noedge'] = r['state'] == 'not-measurable'  # no edge: level noedge, no score, no rank
             r['why'] = (
                 ''
                 if r['rated']
                 else _V3_WHY[r['state'] if r['state'] in ('not-measurable', 'noise-limited') else 'none']
             )
-            if r['rated'] and r['u1'] is not None and not levelv3.part('m27order'):
-                logit[k] = K_SLOPE * (
-                    math.log2(P_PX) - r['u1']
-                )  # part m27order off: the order is u1's (monotone in -u1)
-                p[k] = 1.0 / (1.0 + math.exp(-max(-700.0, min(700.0, float(logit[k])))))
             if r['rated']:
                 u_abs[k], u_lim[k], sc[k], capped[k] = r['u'], r['u_lim'], r['S'], r['capped']
                 e_rel[k] = r['u'] - r['u_lim']
@@ -825,34 +816,14 @@ def burst_explain(feats, uw=None):
     for k, i in enumerate(mi):
         f = feats[i]
         raw_ln = math.log2(float(f['sn_ref']) / MAIN['s0'])
-        wn = -K_SLOPE * bN
         noise = dict(
             value=_num(f.get('sn_ref')),
             ln=float(L[k]),
             clipped='low' if raw_ln < MAIN['lo'] else 'high' if raw_ln > MAIN['hi'] else None,
-            w=wn,
-            w0=-K_SLOPE * STAGE_B[1],
-            term=wn * float(L[k]),
         )
-        intercept = K_SLOPE * (math.log2(P_PX) - STAGE_B[0]) + ec
-        bias = intercept + noise['term']
         terms = []
         for name in ('fa_p', 'fa_tile75', 'x_E', 'les', 'tdf', 'tdm'):
-            cols = [j for j, m in enumerate(INPUT_OF) if m == name]
             zi = names.index(name) if name in names else None
-            direct = 0.0
-            if zi is not None:
-                direct = wz[zi] * zf[k, zi] * Zb[k, zi]
-            elif name == 'les':
-                direct = wles * lf[k] * les0[k]
-            term = -K_SLOPE * (direct + STAGE_B[2] * float(contrib[k, cols].sum()))
-            lnf = [
-                float(L[k]) if PHI[j].startswith('Lx_') else 1.0 for j in cols
-            ]  # a term times Ln weighs Ln of its input
-            d0 = -K_SLOPE * (STAGE_B[3 + zi] if zi is not None else wles if name == 'les' else 0.0)
-            w0 = d0 - K_SLOPE * STAGE_B[2] * sum(STAGE_A[j] * x for j, x in zip(cols, lnf))
-            w = d0 * (zf[k, zi] if zi is not None else lf[k] if name == 'les' else 1.0)
-            w -= K_SLOPE * STAGE_B[2] * sum(float(wA[k, j]) * x for j, x in zip(cols, lnf))
             if zi is not None:
                 z, (_nm, mdn, mu, sd) = float(Z[k, zi]), MAIN['z'][zi]
                 v = _num(f.get(name))
@@ -867,20 +838,14 @@ def burst_explain(feats, uw=None):
                     missing=v is None,
                     z=z,
                     clip=(1 if z >= 6.0 else -1 if z <= -6.0 else 0) if (z is not None and zi is not None) else 0,
-                    w=w,
-                    w0=w0,
                     mu=mu,
                     sd=sd,
                     median=mdn,
-                    term=float(term),
-                    centre=float(med[cols[0]]),
                 )
             )
         r3 = v3[k]
         un = r3 is not None and not r3['rated']  # level v3: an unrated frame has no score
-        ne = (
-            un and r3['noedge']
-        )  # level v3 not-measurable: level noedge, no score; the logit and p_blur3 (the burst order) stay
+        ne = un and r3['noedge']  # level v3 not-measurable: level noedge, no score, no rank
         out[i] = dict(
             model='main',
             p=None if un else float(sc[k]) / 100.0,
@@ -889,19 +854,8 @@ def burst_explain(feats, uw=None):
             u_abs=None if un else float(u_abs[k]),
             u_lim=float(u_lim[k]),
             e=None if un else float(e_rel[k]),
-            p_blur3=None if un and not ne else float(p[k]),
-            logit=None if un and not ne else float(logit[k]),
-            logit_own=float(
-                logit[k]
-            ),  # the burst order's logit of every frame, also one level v3 leaves unrated (logit is None there)
-            bias=float(bias),
-            intercept=float(intercept),
             terms=terms,
             noise=noise,
-            uhat=float(uhat[k]),
-            px=float(2.0 ** uhat[k]),
-            c=float(C[k]),
-            du=float(du[k]),
             level='noedge' if ne else '' if un else LEVELS[int(lv[k])],
             capped='' if un else (cap_why(f) if r3 is None or r3['capped'] else ''),
             airy=float(airy[k]),
@@ -932,7 +886,8 @@ def burst_explain(feats, uw=None):
 
 
 def _j5(features):
-    """the explain() dict of a frame the JPEG-only fallback J5 scores (no RAW noise): p and a level from J5_CUTS, no u_hat"""
+    """the explain() dict of a frame the JPEG-only fallback J5 scores (no RAW noise): p and a level from J5_CUTS, no u_hat; its terms keep
+    their weight and logit contribution (J5 is a logistic of the frame's own two JPEG box readings, so the composition is its score)"""
     terms = []
     s = J5['bias']
     for k, w, med, mu, sd in J5['terms']:
@@ -958,7 +913,6 @@ def _j5(features):
     capped = cap_why(
         features
     )  # J5 has no S: a capped frame (motion smear, over-noise, no edge) keeps its p just below the Sharp cut
-    p_b3 = p
     if capped:
         p = min(p, J5_CUTS[0] - 0.001)
     return dict(
@@ -969,16 +923,11 @@ def _j5(features):
         u_abs=None,
         u_lim=None,
         e=None,
-        p_blur3=p_b3,
         logit=s,
         bias=J5['bias'],
         intercept=J5['bias'],
         terms=terms,
         noise=None,
-        uhat=None,
-        px=None,
-        c=0.0,
-        du=0.0,
         level='sharp' if p >= J5_CUTS[0] else 'likely' if p >= J5_CUTS[1] else 'soft',
         capped=capped,
         airy=0.0,
@@ -990,11 +939,6 @@ def explain(features, uw=None):
     """burst_explain() of a frame alone (a burst of one: C = 0, u_abs = u_hat, so its score and level read the system limit and the likely cap only); the
     dict of burst_explain, for a display or a frame measured on its own"""
     return burst_explain([features], uw)[0]
-
-
-def logit(features, uw=None):
-    """decision value of p_blur3: K (log2 3 - u_hat) of the frame alone (explain), the J5 logit without a RAW noise"""
-    return explain(features, uw)['logit']
 
 
 def score(features, uw=None):
