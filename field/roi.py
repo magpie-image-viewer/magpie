@@ -10,7 +10,7 @@ ROI_MIN^2 px. The burst has a Subject target when the geometry passes on at leas
 the ROI is readable on at least max(READ_MIN, READ_SHARE) of them (readable: no empty-target state, and a box tile or an edge / texture
 reading, see readable). A frame without a passing ROI is unrated.
 
-An ROI is a dict(kind ('subject'), box [x0, y0, x1, y1] (its bounding box, image px), mask (x0, y0, x1, y1, bool array of the box's size), area (px)).
+An ROI is a dict(kind ('subject'; 'box' for the user's own box, made in af_viewer.track_roi), box [x0, y0, x1, y1] (its bounding box, image px), mask (x0, y0, x1, y1, bool array of the box's size), area (px)).
 Everything here is numpy; it holds no state."""
 
 import numpy as np
@@ -21,8 +21,11 @@ ROI_AREA_SUBJECT = 1.0  # the covered area the subject mask needs, as a multiple
 ROI_GEOM_SHARE = 0.6  # the ROI's geometry must pass on this share of a burst's subject frames
 READ_SHARE = 0.25  # ... and a reading on this share of them
 READ_MIN = 2  # ... or on this many, whichever is more
-KINDS = ('subject',)  # the ROI kinds (the column roi_kind stays; it is always 'subject')
-KIND_NAME = {'subject': 'Subject mask'}  # the page's wording of a kind
+KINDS = (
+    'subject',
+    'box',
+)  # the ROI kinds (the column roi_kind stays); 'box': the user's own box when the detector finds no mask (af_viewer.track_roi)
+KIND_NAME = {'subject': 'Subject mask', 'box': 'Subject box'}  # the page's wording of a kind
 _DIL_STEP = 4  # the dilation runs on a grid of this many px (the mask's own cells are far coarser)
 
 

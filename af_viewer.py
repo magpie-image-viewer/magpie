@@ -3670,7 +3670,17 @@ def tracked_remeasure(d, key):
         tk = ('remeasure', tuple(sig(x) for x in paths), tuple(tuple(r['box'] or ()) for r in res), nn, tracked_stamp())
         with TRACK_LOCK:
             out = track_burst(
-                track, tk, paths, names, seed_i, ov.get('seed') or [0, 0, 0, 0], nn, fmap, old_tk, res=res
+                track,
+                tk,
+                paths,
+                names,
+                seed_i,
+                ov.get('seed') or [0, 0, 0, 0],
+                nn,
+                fmap,
+                old_tk,
+                res=res,
+                user=not ov.get('auto'),
             )
         out.update(file=seed or out.get('file'), seed=ov.get('seed'), tracker=out.get('tracker') or old_tk)
         new = tracked_overlay(out, ov['burst'], fmap)
@@ -4483,13 +4493,16 @@ def roi_name(kind):
     return roi.KIND_NAME.get(kind, 'Subject mask')
 
 
-def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
+def track_roi(names, paths, fmap, res, meas, stamp, read, ex, user=False):
     """the second stage of a tracked burst: whether the burst has a Subject target, and each frame's Subject ROI measured (field/roi.py).
     names, paths: the burst's frames; fmap: name -> the frame's row; res: the track's per-frame results (box, how); meas: frame -> (stored
     inputs, the frame's measurement with its 'subj' dict: mask, geom, wh); stamp: tracked_stamp() and the nn flag; read(i): (jpeg bytes, W,
     H); ex: a ThreadPoolExecutor the measurements run on. The subject frames are those with a detector mask. The burst has a target when
     the ROI (the dilated subject mask) passes its geometry on ROI_GEOM_SHARE of them and gives readable readings on max(READ_MIN,
-    READ_SHARE) of them; a frame without a passing ROI is unrated. -> dict(kind ('subject', or None: no Subject target), why, n (subject
+    READ_SHARE) of them; a frame without a passing ROI is unrated. user: the selection is the user's own box (T), not an automatic
+    pick: when the detector gives the burst no Subject target (no mask in any frame, or a mask whose geometry or reading fails), the
+    user's box is the target: every tracked frame's own box is its ROI (kind 'box', the whole rectangle), rated by the same pipeline
+    and gated by the same readable count. -> dict(kind ('subject', 'box', or None: no Subject target), why, n (subject
     frames), geom {kind: frames passing}, read {kind: readable frames}, frames {i: the ROI's fa_sm_ dict, with fa_sm_roi_kind and
     fa_sm_roi_src}); nothing is stored"""
     from field import roi
@@ -4498,9 +4511,6 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
     sj = {i: ((meas.get(i) or (None, {}))[1] or {}).get('subj') or {} for i in range(n)}
     sub = [i for i in range(n) if sj[i].get('mask')]
     out = dict(kind=None, why='', n=len(sub), geom={}, read={}, frames={})
-    if not sub:
-        out['why'] = 'no subject mask was found in any frame of the burst'
-        return out
     pool = track_pool()
     flags = trackjob.job_flags()
 
@@ -4528,6 +4538,46 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
             ROI_MEAS.put(key, copy.deepcopy(hit))
         return copy.deepcopy(hit)
 
+    def by_box(why):
+        """the user's box as the target: every tracked frame's box is its ROI -> out, with why the detector gave no target. A box under
+        32 px a side (the measurement's floor) gives its frame no ROI"""
+        rois = {}
+        for i, r in enumerate(res):
+            b = r.get('box')
+            if b is None:
+                continue
+            W, H = read(i)[1:]
+            x0, y0 = max(0, int(round(b[0]))), max(0, int(round(b[1])))
+            x1, y1 = min(int(W), int(round(b[2]))), min(int(H), int(round(b[3])))
+            if x1 - x0 >= 32 and y1 - y0 >= 32:
+                rois[i] = dict(
+                    kind='box',
+                    box=[x0, y0, x1, y1],
+                    mask=(x0, y0, x1, y1, np.ones((y1 - y0, x1 - x0), bool)),
+                    area=(x1 - x0) * (y1 - y0),
+                )
+        out.update(n=len(rois), geom={'box': len(rois)}, read={})
+        if not rois:
+            out['why'] = why + '; the tracked box is under 32 px a side or out of frame'
+            return out
+        fus = {i: f.result() for i, f in [(i, ex.submit(one, i, r)) for i, r in rois.items()]}
+        ok = sum(1 for v in fus.values() if roi.readable(v))
+        out['read']['box'] = ok
+        if ok < roi.need_read(len(rois)):
+            out['why'] = why + '; the box has no usable reading on this burst'
+            return out
+        out.update(kind='box', frames=fus, why='')
+        return out
+
+    miss = (
+        (
+            'no subject mask was found in any frame of the burst'
+            if stamp[1]
+            else 'the neural networks are off: no subject mask'
+        )
+        if not sub
+        else ''
+    )  # stamp[1]: masks can be found at all
     own = {}
     for i in sub:
         if not any((sj[i].get('geom') or {}).values()):
@@ -4536,21 +4586,28 @@ def track_roi(names, paths, fmap, res, meas, stamp, read, ex):
         r = roi.candidates(subject_cpu.unpack_mask(sj[i]['mask']), W, H)['subject']
         if r is not None:
             own[i] = r
-    out['geom']['subject'] = len(own)
-    if len(own) < roi.need_geom(len(sub)):
-        out['why'] = 'the subject mask has no usable geometry on this burst'
+    if sub:
+        out['geom']['subject'] = len(own)
+    if sub and len(own) < roi.need_geom(len(sub)):
+        miss = 'the subject mask has no usable geometry on this burst'
+    if miss:
+        if user:
+            return by_box(miss)
+        out['why'] = miss
         return out
     fus = {i: f.result() for i, f in [(i, ex.submit(one, i, r)) for i, r in own.items()]}
     ok = sum(1 for v in fus.values() if roi.readable(v))
     out['read']['subject'] = ok
     if ok < roi.need_read(len(sub)):
+        if user:
+            return by_box('the subject mask has no usable reading on this burst')
         out['why'] = 'the subject mask has no usable reading on this burst'
         return out
     out.update(kind='subject', frames=fus)
     return out
 
 
-def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False, user=False):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
@@ -4558,7 +4615,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; AutoSubject's picks only)."""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; AutoSubject's picks only). user: the
+    selection is the user's own box (T), not AutoSubject's: where the detector finds no Subject target the box is the target (track_roi)."""
     t0 = time.perf_counter()
     if nn and len(paths) > 1:
         subject.prepare_parallel()  # a second GPU session for the measuring threads (GPU backend only)
@@ -4720,10 +4778,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     rx = ThreadPoolExecutor(
         TRACK_POOL_FRAMES if track_pool() is not None else TRACK_MEASURE_JOBS, thread_name_prefix='track-roi'
     )
-    try:  # stage two: the burst's Subject ROI kind and each frame's ROI measurement (nn only: no detector, no mask, no Subject target)
+    try:  # stage two: the burst's Subject ROI kind and each frame's ROI measurement (no detector, no mask: only the user's own box can be the target)
         rr = (
-            track_roi(names, paths, fmap, ent['res'], ent['meas'], stamp, read, rx)
-            if nn
+            track_roi(names, paths, fmap, ent['res'], ent['meas'], stamp, read, rx, user)
+            if nn or user
             else dict(kind=None, why='the neural networks are off: no subject mask', n=0, geom={}, read={}, frames={})
         )
     finally:
@@ -6198,6 +6256,7 @@ class H(BaseHTTPRequestHandler):
                             cls=subject.COCO.index(pick['cls']) if pick.get('cls') in subject.COCO else None,
                         )
                     ],
+                    user=mine,
                 )
             out['seed'] = r['frames'][0]  # keeps subj_mask: the page draws the mask at once
         except Exception as e:  # the burst track still runs from the pick
@@ -6276,7 +6335,19 @@ class H(BaseHTTPRequestHandler):
         )
         try:
             with TRACK_LOCK:
-                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
+                out = track_burst(
+                    track,
+                    key,
+                    paths,
+                    names,
+                    names.index(name),
+                    box,
+                    nn,
+                    fmap,
+                    tracker,
+                    merge=merge,
+                    user=not q.get('auto'),
+                )
         except track.TrackError as e:
             return self.json(dict(error=str(e)), 422)
         except track.Unavailable as e:

@@ -197,7 +197,7 @@ The measurements overlap the track. A frame's measurement needs only its box and
 
 **Clearing** (Shift+T, `tkClear`, `POST /api/track/undo {d, burst}`). The burst's overlay is removed from `tracked.json`, and the reply is `{ok, dir, burst, undone}`. The page shows the burst's AF-box levels again.
 
-**Without a network.** T still works: the candidate list is empty, the user drags a box, the Template Tracker follows it, and every frame gets the tracked box's measurement with no mask.
+**Without a network.** T still works: the candidate list is empty, the user drags a box, the Template Tracker follows it, and, when no frame has a detector mask, the tracked box of each frame is its Subject ROI (kind `box`, the whole rectangle, label `SUBJECT BOX`; `track_roi`, user selections only) and is rated like a mask.
 
 ## Bursts and box behaviour
 
