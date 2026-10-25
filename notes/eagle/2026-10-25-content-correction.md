@@ -1,6 +1,6 @@
 # Level v3, option (b): the eye-box / card-peak over-read and a content correction (eagle, 2026-10-25)
 
-## Decision sheet for the owner (round 2, 2026-10-25)
+## Decision sheet for the owner (rounds 2-3, 2026-10-25)
 
 The best candidate, **C4**, passes two of the three acceptance sets and fails one diag case. No level ships without you.
 
@@ -16,7 +16,7 @@ What C4 does, in plain words:
 5. **It does not guess on tiny noisy boxes.** A frame with no detectable fine detail, no RAW Edge Width and no cutoff reading (a box
    under 192 px at high ISO) is "not measurable" instead of Very soft.
 6. **It fixes the diffraction units.** The diffraction term now uses the same pixel scale as the rest of the level.
-7. **The burst order does not change.** It stays v3's own order, so pair agreement is unchanged.
+7. **The burst order keeps merged27's own order, computed from the frame alone (round 3).** That order is already one-shot except for how it fills a missing reading. v3's u_abs order is no better (87.3 % against 87.1 %) and flips 24 top-5 pairs.
 
 | check (owner's labels) | v3 as is | C4 |
 |---|---|---|
@@ -25,7 +25,7 @@ What C4 does, in plain words:
 | eye-box rule | KILL | **PASS** |
 | card peaks: in focus read Very soft (rule 0) / controls Soft+ (rule all) | 5/12 / 4/4 | **0/12 / 4/4: PASS** |
 | diag cases 2-9 | Cases 3, 9 and the 2, 4, 6 orders pass; levels of 2, 5, 6, 7, 8 fail | **all pass except Case 8** (R52_0031 reads 53 = Probably sharp; you graded it sharp) |
-| pairs H, C, P, order (1478) | 82.75 % | 82.68 % (3 flips: 1 better, 2 worse; 1 better and 1 worse in the top 5) |
+| burst order on the owner pairs (1478) | the shipped merged27 order: 86.8 % (top 5: 89.1 %) | **keep merged27's order in its one-shot form (round 3)**: 87.1 %, 10 flips (+7, -3), 0 top-5 flips. v3's u1 order: 87.3 %, but 156 flips and 24 top-5 flips |
 
 What each part costs (numbers against v3; "card" = the stack card, Burst Octaves reference):
 
@@ -37,6 +37,7 @@ What each part costs (numbers against v3; "card" = the stack card, Burst Octaves
 | D4 smear held at Soft..Probably sharp (part 4) | 3 smeared eyes move from Very soft to Soft (within one of your "slight") | the smear detector also fires on 30 deep-defocus card frames, which move from Very soft to Soft; card AUC at ISO 6400 -1.3 points (C4 in total 0.998 -> 0.977) |
 | D5 "not measurable" for tiny noisy boxes (part 5) | 2179 (your sharp, ISO 12800, 184 px) is not called Very soft | 4 eye boxes have no level; nothing changes on card, N or pairs. The rule was written after I saw 2179 fail: treat it as post hoc |
 | D6 diffraction units (part 6) | stopped-down frames no longer read sharper than the lens can be | none seen (N levels move up 0.35 oct, closer to your N grades) |
+| D7 burst order (round 3) | **keep merged27's order, computed one-shot** (its own Stage-A sum; a missing reading filled with a fixed value, not the burst median): 87.1 %, top-5 89.1 % | 10 pairs change against what ships, none in the top 5. The alternative, v3's u_abs order (your earlier pick), scores 87.3 % (no gain inside the CI) but flips 24 top-5 pairs. With your rule "noise-limited pairs are ties" every order loses about 4 points (m27-1 83.5 %, u1 82.7 %) |
 
 Still open:
 - Case 8 (0031) fails.
@@ -397,3 +398,67 @@ C4 passes the eye-box rule (post hoc R1b flagged) and the card-peak rule, and fa
 v3 at ISO 800 (-4.7, RAW Edge Width depth scene) and at ISO 6400 (-2.1, R2 smear false fires plus the content term); pairs lose nothing.
 By the brief's rule the kill criterion still fires on Case 8 and on the card AUC; the remaining costs are meaning choices (sections
 D2-D4 of the decision sheet), not estimator errors that a constant could fix.
+
+## 12. Round 3: the burst order (rank half)
+
+Script `<magpie-data>/eagle-content-correction/u_rank.py`, table `rank_r3.md`. Every order is recomputed from the same runtime readings
+of the pair crops (this job's re-collection at main). Owner pairs H, C (full / gap), P (human, 1478); burst bootstrap, 2000 draws.
+Top 5 = both frames in the burst's top 5 by the shipped merged27 logit. Recomputing the shipped merged27 order here gives 86.8 %
+(validate.py at runtime: 86.74 %). Reproduced.
+
+### 12.1 Where 87.5 % came from, and why the runtime gives 82.48 %
+
+- 87.5 % (v3 note, f_pairs.py) is v3's u_abs order **with no noise-limited ties**. Recomputed on the runtime readings it is 87.4 %.
+  u_abs vs u1 makes no difference (87.3 %), and neither do stored vs runtime readings.
+- 82.48 % (validate.py, MAGPIE_LEVEL) counts every pair that touches a noise-limited or not-measurable frame as a tie (0.5), as the
+  owner decided for validation. Recomputed: 82.7 %.
+- About 170 pairs touch such a frame, almost all in H at ISO 6400 and above. Those pairs agree about 90 % when ordered, so the ties cost about 4.6 points.
+- The comparison 82.48 % (v3 with ties) vs 86.74 % (merged27, which has no noise-limited state) is apples to oranges. With the same ties
+  applied, merged27 scores 83.2 %.
+
+### 12.2 Is merged27's rank logit one-shot? (field/merged.py `_stage_b`, `centre`, lines 609-700)
+
+It reads the burst: u_hat = b0 + bN Ln + b_C C + w_z . median_burst(z) + w_les median_burst(les), with C = sum_j A_j (phi_j - median_burst
+phi_j), and the logit is k (log2 3 - u_hat). Inside one burst, however, the medians are one constant and Ln is the frame's own
+(sn_ref). So the **in-burst order is the order of the frame's own Stage-A sum bN Ln + b_C sum_j A_j phi_j**. It reads other frames only
+through `centre`, which gives a missing burst-relative term (les, tdf, tdm) the burst median. Its one-shot form fills that term with a fixed
+reference instead (the pooled median over all pair crops):
+- **m27-1 (one-shot): 87.1 % [85.1, 89.5], 10 flips vs the shipped order (+7, -3), 0 top-5 flips**.
+- So the shipped order is admissible as a one-shot order once the fill is fixed. Its 86.74 % stands as a baseline (87.1 % one-shot).
+- The logit's value, p_blur3, is burst-relative and must not be shown as an absolute number.
+
+### 12.3 One-shot orders compared (agreement [burst CI] (n), top-5 agreement, flips vs the shipped merged27 order)
+
+| order | all | < 1600 | 1600-5000 | >= 6400 | top-5 (348) | flips (+, -) | top-5 flips |
+|---|---|---|---|---|---|---|---|
+| merged27 shipped (burst) | 86.8 [84.7, 89.3] | 92.8 | 94.5 | 85.1 | 89.1 | 0 | 0 |
+| **m27-1, one-shot Stage A** | **87.1 [85.1, 89.5]** | 92.0 | 94.5 | 85.5 | 89.1 | 10 (+7, -3) | **0** |
+| v3 u_abs | 87.4 [84.9, 90.0] | 92.0 | 93.3 | 86.1 | 89.1 | 157 (+83, -74) | 26 |
+| u1 (v3 + source split) | 87.3 [84.5, 90.1] | 91.2 | 93.3 | 86.1 | 89.1 | 156 (+82, -74) | 24 |
+| C4 level u | 81.7 [79.1, 84.2] | 88.8 | 87.9 | 80.1 | 87.1 | 224 (+74, -150) | 33 |
+| with the owner's tie rule (noise-limited / not measurable = 0.5): m27-1 | 83.5 [78.6, 88.1] | 92.0 | 94.5 | 81.1 | 87.4 | 10 | 0 |
+| tie rule: u1 | 82.7 [77.7, 87.5] | 91.2 | 93.3 | 80.3 | 87.4 | 126 (+59, -67) | 24 |
+| tie rule: C4 level u | 77.9 [73.4, 82.3] | - | - | - | 85.6 | 190 | 32 |
+
+Per set (no ties):
+
+| set (band) | m27 shipped | m27-1 | u1 | C4 level u |
+|---|---|---|---|---|
+| H (>= 6400, 1108) | 84.5 | 85.0 (9 flips, 0 top-5) | 85.8 (142 flips, 18 top-5) | 79.5 |
+| C-full 1600-5000 (70) / >= 6400 (51) | 92.9 / 96.1 | 92.9 / 96.1 | 91.4 / 92.2 | 82.9 / 88.2 |
+| C-gap < 1600 (113) / 1600-5000 (66) / >= 6400 (23) | 92.9 / 93.9 / 82.6 | same | 90.3 / 92.4 / 87.0 | 88.5 / 92.4 / 87.0 |
+| P < 1600 (12) / 1600-5000 (29) / >= 6400 (6) | 91.7 / 100 / 100 | 83.3 / 100 / 100 | 100 / 100 / 83.3 | 91.7 / 89.7 / 83.3 |
+
+The C sets carry at most 6 inferred scenes per cell: read their CIs (in `rank_r3.md`) as wide.
+
+### 12.4 Answer for the rank half
+
+- The best one-shot order is a tie between m27-1 (87.1 %) and u1 / u_abs (87.3-87.4 %): the difference is inside the CI.
+- u1 flips 24-26 top-5 pairs and loses 1.5 to 3.9 points in the C cells. It gains 0.8 in H.
+- m27-1 changes 10 pairs and no top-5 pair against what ships.
+- The owner chose "rank by v3's u_abs" on 87.5 % vs 86.7 %. Recomputed, that is 87.3 % vs 86.8 % (87.1 % one-shot): no gain, and 24 top-5 flips.
+- **Recommendation: order bursts by m27-1** (merged27's own Stage-A sum with a fixed fill; one-shot).
+  - The level comes from C4.
+  - Rank and level are then different numbers, as they already are in merged27, where S and the logit differ.
+  - C4's level u is not a usable order (81.7 %).
+- The decision sheet is updated.

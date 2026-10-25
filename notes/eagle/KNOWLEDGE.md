@@ -2649,3 +2649,14 @@ Labels as 5ca; card2 / card3 grades **human**. Stored Box Edges arm refit (u_geo
   Case 8 (0031 S 53); pairs 82.68 vs 82.75 (3 flips, 2 top-5); card AUC ISO 800 0.953 vs 1.000 (best-feature depth scene), 6400 0.977 vs
   0.998; 43/633 card soft frames Probably sharp (content term at high ISO 32, RAW Edge Width 11); N AUC 0.688 vs 0.735 (RAW Edge Width
   lifts 7 owner-slight N frames; S saturation). Without RAW Edge Width eyes KILL; without the content term 20/26 and 2 sharp Very soft.
+
+## 5cc. Burst order, one-shot: merged27's order is one-shot up to its missing-term fill (eagle 2026-10-25; note section 12, script `<magpie-data>/eagle-content-correction/u_rank.py`)
+
+Owner pairs H/C/P **human** (1478), runtime readings at main; burst bootstrap.
+- v3 note's 87.5 % = v3 u_abs order without noise-limited ties (recomputed 87.4 %); the runtime 82.48 % counts ~170 pairs touching a
+  noise-limited / not-measurable frame as ties (owner rule); merged27 with the same ties 83.2 %.
+- merged27 rank logit: u_hat = b0 + bN Ln + b_C C + burst medians; in-burst order = own Stage-A sum bN Ln + b_C sum A_j phi_j, burst-relative
+  only through the burst-median fill of missing les / tdf / tdm. One-shot form (fixed pooled-median fill) m27-1: 87.1 % [85.1, 89.5], 10 flips
+  (+7, -3), 0 top-5 flips vs shipped 86.8 %.
+- u1 87.3 %, u_abs 87.4 % (156-157 flips, 24-26 top-5; H +0.8, C cells -1.5..-3.9); C4 level u 81.7 % (not an order). Best one-shot order:
+  m27-1 (equal agreement, fewest flips).
