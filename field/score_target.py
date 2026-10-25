@@ -178,7 +178,9 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
     gk = pd.Series(rawgate.burst_keys(fr), index=fr.index)  # the burst of the table (one target's frames)
     fr.loc[ok, 'rank'] = fr.fa_p[ok].groupby(gk[ok]).rank(ascending=False, method='min')
     fr['n_ranked'] = gk.map(gk[ok].value_counts()).fillna(0)
-    best = fr[fr['rank'] == 1].set_index('burst').file
+    best = (
+        fr[fr['rank'] == 1].groupby('burst').file.first()
+    )  # equal scores share rank 1: the first of them in file order
     # the nine levels (source_levels): each ranked by its own score within its burst as above; frames without a single AF box are
     # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
     lost = B.lost(fr)
@@ -191,7 +193,7 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
         rk[okk] = pk[okk].groupby(fr.burst[okk]).rank(ascending=False, method='min')
         nk = fr.burst.map(fr[okk].groupby('burst').size()).fillna(0)
         kb[k] = (pk.to_numpy(), bk.to_numpy(), rk.to_numpy(), nk.to_numpy())
-        kbest[k] = fr[rk == 1].set_index('burst').file
+        kbest[k] = fr[rk == 1].groupby('burst').file.first()
         kcnt[k] = pd.DataFrame(dict(burst=fr.burst, b=bk)).groupby('burst').b.value_counts().unstack(fill_value=0)
     cmix = {
         s: (fr['c_mix.' + s].fillna('').astype(str).to_numpy() if 'c_mix.' + s in fr else np.full(len(fr), '', object))
