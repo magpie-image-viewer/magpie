@@ -1,5 +1,7 @@
 # Edge Steepness: where it disagrees, eyes, and what it adds (eagle, 2026-10-25)
 
+**Owner decision (2026-10-25):** "Alright, edge steepness can stay an advisory." Edge Steepness leaves the level and the rank; it is shown in Details as an advisory.
+
 Analysis for magpie, answering the owner's point of 2026-10-25 ("Edge Steepness has its place, it's a good algo. Are there places where it
 disagrees with the other two? How does it fare against eyes?"). No model build; uncommitted.
 
