@@ -1,0 +1,413 @@
+{
+  "card": "2026-10-25 focus-bracket card (100EOSR5), card-wide label",
+  "in_focus_frames": [
+    1,
+    2
+  ],
+  "x0": 1.5,
+  "frame0": "near focus, front side of the in-focus group (frame index grows far-ward)",
+  "source": "owner, 2026-10-25, after looking at the stacks: \"Frames 1-2 are actually consistently the sharpest of the bunch, perhaps Canon focus stacking does a step back of the autofocus before the stack begins?\"",
+  "note": "the label is the owner's; no per-stack peak finding from the readings (circular)",
+  "excluded_reason": "motion smear at slow shutter, owner 2026-10-25 (\"We should probably skip the ISO <800 stacks, motion smear.\")",
+  "excluded_iso_below": 800,
+  "excluded": [
+    {
+      "stack": 1,
+      "iso": 400,
+      "shutter": "1/60"
+    },
+    {
+      "stack": 2,
+      "iso": 400,
+      "shutter": "1/60"
+    },
+    {
+      "stack": 3,
+      "iso": 400,
+      "shutter": "1/60"
+    },
+    {
+      "stack": 4,
+      "iso": 400,
+      "shutter": "1/30",
+      "note": "also dropped earlier: two frames, no bracketing"
+    },
+    {
+      "stack": 5,
+      "iso": 400,
+      "shutter": "1/30"
+    },
+    {
+      "stack": 11,
+      "iso": 100,
+      "shutter": "1/10"
+    },
+    {
+      "stack": 12,
+      "iso": 400,
+      "shutter": "1/60"
+    },
+    {
+      "stack": 18,
+      "iso": 400,
+      "shutter": "1/45"
+    },
+    {
+      "stack": 24,
+      "iso": 100,
+      "shutter": "1/10"
+    },
+    {
+      "stack": 31,
+      "iso": 100,
+      "shutter": "1/15"
+    },
+    {
+      "stack": 32,
+      "iso": 400,
+      "shutter": "1/60"
+    },
+    {
+      "stack": 38,
+      "iso": 100,
+      "shutter": "1/6"
+    },
+    {
+      "stack": 46,
+      "iso": 100,
+      "shutter": "1/20"
+    },
+    {
+      "stack": 47,
+      "iso": 400,
+      "shutter": "1/90"
+    },
+    {
+      "stack": 54,
+      "iso": 100,
+      "shutter": "1/10"
+    }
+  ],
+  "x0_bl_rel": {
+    "source": "per stack: peak frame(s) of Burst Octaves (bl_rel), the reading the owner endorsed as the reference on 2026-10-25: \"I agree with Band Octaves in all if not most of these stacks so you can use that as a frame of reference. I see that some of the sharpest frames land on frames 0 to 3.\"",
+    "rule": "G = the frame(s) where bl_rel is maximal (ties: all tied frames, x0 = their mean); a peak beyond frame 3 flags the stack, which stays out of the primary tables. Kept stacks only (ISO >= 800).",
+    "stacks": {
+      "6": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 1600
+      },
+      "7": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 6400
+      },
+      "8": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 12800
+      },
+      "9": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 25600
+      },
+      "10": {
+        "x0": 0.0,
+        "frames": [
+          0
+        ],
+        "iso": 51200
+      },
+      "13": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 1600
+      },
+      "14": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 6400
+      },
+      "15": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 12800
+      },
+      "16": {
+        "x0": 0.0,
+        "frames": [
+          0
+        ],
+        "iso": 25600
+      },
+      "17": {
+        "x0": 0.0,
+        "frames": [
+          0
+        ],
+        "iso": 51200
+      },
+      "19": {
+        "x0": 3.0,
+        "frames": [
+          3
+        ],
+        "iso": 1600
+      },
+      "20": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 6400
+      },
+      "21": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 12800
+      },
+      "22": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 25600
+      },
+      "23": {
+        "x0": 3.0,
+        "frames": [
+          3
+        ],
+        "iso": 51200
+      },
+      "25": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 800
+      },
+      "26": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 3200
+      },
+      "27": {
+        "x0": 3.0,
+        "frames": [
+          3
+        ],
+        "iso": 6400
+      },
+      "28": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 12800
+      },
+      "29": {
+        "x0": 3.0,
+        "frames": [
+          3
+        ],
+        "iso": 25600
+      },
+      "30": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 51200
+      },
+      "33": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 1600
+      },
+      "34": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 6400
+      },
+      "35": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 12800
+      },
+      "36": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 25600
+      },
+      "39": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 800
+      },
+      "40": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 3200
+      },
+      "41": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 12800
+      },
+      "42": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 6400
+      },
+      "43": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 12800
+      },
+      "44": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 25600
+      },
+      "45": {
+        "x0": 0.0,
+        "frames": [
+          0
+        ],
+        "iso": 51200
+      },
+      "48": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 1600
+      },
+      "49": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 3200
+      },
+      "50": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 6400
+      },
+      "51": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 12800
+      },
+      "52": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 25600
+      },
+      "53": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 51200
+      },
+      "55": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 800
+      },
+      "56": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 3200
+      },
+      "57": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 6400
+      },
+      "58": {
+        "x0": 1.0,
+        "frames": [
+          1
+        ],
+        "iso": 12800
+      },
+      "59": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 25600
+      },
+      "60": {
+        "x0": 2.0,
+        "frames": [
+          2
+        ],
+        "iso": 51200
+      }
+    },
+    "flagged": {
+      "37": {
+        "peak_frames": [
+          4
+        ],
+        "iso": 51200
+      }
+    }
+  }
+}

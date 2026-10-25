@@ -12,8 +12,12 @@ Octaves tile features) on the 480 px square at the box centre (those two are def
 the stack (Burst Octaves bl_rel, burst-relative as in the viewer). NO model output is computed: no Fusion Score, S, u_hat, A5, mg_rank,
 p_blur3 (merged.* is not called). The per-stack JSON files go to --out/scores/, resumable on the score version string.
 
+ROI (--roi): af = the AF zone box of frame 0 (default); c480 = a 480 px square at the centre of that box (same box for every frame), to
+test whether the AF zone's depth range explains the falloff readings (x-zero spike, 2026-10-25). Green Detail and the Burst Octaves
+features are on the 480 px square at the box centre in both, so those two readings do not change between the ROIs.
+
 usage: taskset -c 0-3 $MAGPIE_PY analysis-scripts/stackcard/score_card.py --frames frames.csv --stacks stacks.csv --card DIR --out DIR
-           [--pick 1,2] [--drop 4]"""
+           [--pick 1,2] [--drop 4] [--roi af|c480]"""
 
 import argparse
 import csv
@@ -26,6 +30,9 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
+ROI_SIDE = 480  # px, side of the centre square of --roi c480
 
 
 def num(v):
@@ -45,6 +52,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--pick', default='', help='comma list of stack numbers')
     ap.add_argument('--drop', default='4', help='comma list of stack numbers to skip (4: two frames, no bracketing)')
+    ap.add_argument('--roi', default='af', choices=('af', 'c480'))
     a = ap.parse_args()
     from field import bandladder, framenoise, optics, pairscore, rawcrop, rawgate, regdetail
 
@@ -54,6 +62,8 @@ def main():
     pick = {int(v) for v in a.pick.split(',') if v}
     os.makedirs(os.path.join(a.out, 'scores'), exist_ok=True)
     ver = pairscore.version()
+    if a.roi != 'af':
+        ver += '|' + a.roi  # the resume check keeps the two ROIs apart
     print('score version', ver, flush=True)
     for st in stacks:
         sn = int(st['stack'])
@@ -70,6 +80,9 @@ def main():
         paths = [os.path.join(a.card, n) for n in names]
         r0 = fr_rows[names[0]]
         box = tuple(int(r0[k]) for k in ('af_x0', 'af_y0', 'af_x1', 'af_y1'))  # frame 0's AF zone, JPEG px
+        if a.roi == 'c480':
+            cx0, cy0 = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+            box = (cx0 - ROI_SIDE // 2, cy0 - ROI_SIDE // 2, cx0 + ROI_SIDE // 2, cy0 + ROI_SIDE // 2)
         t0 = time.perf_counter()
         noise = []
         for p in paths:
