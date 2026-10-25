@@ -5,7 +5,7 @@
 usage: python3 tools/check_diagnostic_cases.py
 
 Verifies:
-- Case 1: R52_0055.CR3 (Burst 34) low-contrast optical floor edge is Sharp (S >= 74%)
+- Case 1: RETIRED 2026-10-25 (R52_0055.CR3 missing, owner); not run, numbers of the other cases unchanged
 - Case 2: R52_0608.CR3 vs 0609.CR3 (Burst 391) frequency detail arbitrates 0609 > 0608, Both Sharp
 - Case 3: R52_0805.CR3 (Burst 501) defocused transition is Soft (S < 28%)
 - Case 4: R52_1262.CR3 vs 1261.CR3 (Burst 683) in-focus texture 1262 > 1261
@@ -70,16 +70,7 @@ def score_files(fnames):
 
 
 def check_case1():
-    print("Checking Case 1 (R52_0055.CR3 low-contrast optical floor edge)...")
-    res, missing = score_files(['R52_0055.CR3'])
-    if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
-    s = res[0]['fa_p'] * 100
-    if s < 74.0:
-        print(f"  FAIL: Case 1 score={s:.1f}% (< 74%) level={res[0]['fa_level']}")
-        return False
-    print(f"  PASS: Case 1 score={s:.1f}% >= 74%, level={res[0]['fa_level']}")
+    print("Case 1: RETIRED 2026-10-25 (R52_0055.CR3 missing, owner removed it from the evidence); not run")
     return True
 
 

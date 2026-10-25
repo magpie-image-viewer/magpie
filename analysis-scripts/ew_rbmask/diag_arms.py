@@ -6,7 +6,7 @@ AF box (the target the owner judged), whole bursts as listed in BURSTS. The per-
 pairscore.score_burst with the AF box as the box (same track.measure call, same noise line rules, same merged inputs), with the
 rawedge.read hook of run_arms.py capturing variants x and x5 on the same window. A check, never a tuning target: constants are not
 touched; the explicit expectations of CASES.txt / AGENTS.md (order pairs, S >= 74 sharp, S < 28 soft) are reported pass / fail
-per arm. A listed frame that is missing from the folder is a FAIL (R52_0055 is not in the folder: pre-existing).
+per arm. A listed frame that is missing from the folder is a FAIL (Case 1, R52_0055, is retired 2026-10-25: file missing, owner).
 usage: python diag_arms.py --diag DIR --out FILE"""
 
 import argparse
@@ -34,7 +34,7 @@ BURSTS = (
 ORDER = ((609, 608), (1262, 1261), (1969, 1966))  # (should be sharper, other)
 SHARP = (31, 32, 348, 491, 10, 608, 609, 1145, 1343, 1966, 1969, 2191, 2193)  # S >= 74
 SOFT = (805,)  # S < 28
-MISSING_LISTED = (55,)  # R52_0055 of the Ground Truth Edge Cases table (not in the folder)
+MISSING_LISTED = ()  # Case 1 (R52_0055) retired 2026-10-25, file missing, owner
 ARMS_ = ('ship', 'A', 'B', 'C')
 
 
