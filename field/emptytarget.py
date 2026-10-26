@@ -37,6 +37,7 @@ C_MIN = 0.010  # modulation floor, RMS shared structure over the mean level: sky
 MIN_PLANE = 32  # green-plane px a side below which the rule abstains (too few bins)
 MASK_BLUR = 4  # a mask ROI is blurred by a box of this many green-plane px before it weights the window (Target ROI)
 NBANDS = 3  # coarse, mid, fine
+native = True  # read with libsharp's sharp_raw_empty_target when it has one (False: always numpy; a test switch)
 STATE_EMPTY, STATE_NOISY = 'empty', 'noisy'  # the unrated states (the column tg_state; '' = rated)
 EMPTY_WHY = 'No detail in the target (sky or blank surface)'  # why of an empty target; no advice here: whether a subject is already selected is the page's to say
 NOISY_WHY = 'Too noisy to find detail in the target'  # why of an undetermined target
@@ -124,12 +125,16 @@ def measure(win, ph, origin, black, mask=None):
     mask: bool image on the green-plane grid (rows // 2, cols // 2) of a mask ROI (rawgate.plane_mask), or None. With a mask
     the window is the Tukey window times the mask blurred by a MASK_BLUR box, the plane and the level are fitted with that
     weight, kappa is that of the actual window, and the target needs MIN_PLANE^2 covered plane px (else None)"""
-    from field import rawfeat
+    from field import rawfeat, rawfeat_cpp
 
     try:
         offs = rawfeat.plane_offsets(ph, origin)
     except ValueError:
         return None
+    if native:
+        td = rawfeat_cpp.empty_target(win, ph, origin, black, mask)
+        if td is not False:
+            return td
     H2, W2 = win.shape[0] // 2, win.shape[1] // 2
     if min(H2, W2) < MIN_PLANE:
         return None

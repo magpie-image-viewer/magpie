@@ -133,6 +133,16 @@ def _load():
         ]
         lib.sharp_raw_ob_variance.restype = i32
         lib.sharp_raw_ob_variance.argtypes = [P(imgapi.IcImage), i32, d4]
+        if hasattr(lib, 'sharp_raw_empty_target'):
+            lib.sharp_raw_empty_target.restype = i32
+            lib.sharp_raw_empty_target.argtypes = [
+                P(imgapi.IcImage),
+                i32,
+                d4,
+                P(imgapi.IcImage),
+                P(EmptyTarget),
+            ]
+            globals()['has_empty_target'] = True
         if hasattr(lib, 'sharp_raw_mosaic_gated_cross'):
             lib.sharp_raw_mosaic_gated_cross.restype = i32
             lib.sharp_raw_mosaic_gated_cross.argtypes = [
@@ -178,6 +188,55 @@ def _u16_view(a):
     if a.strides[1] != a.itemsize or a.strides[0] % a.itemsize:
         a = np.ascontiguousarray(a)
     return a, imgapi.view(a, imgapi.IC_CFA_RGGB)[0]
+
+
+class EmptyTarget(ctypes.Structure):
+    """sharp_empty_target of include/sharp/rawfeat.h"""
+
+    _fields_ = [
+        ('version', ctypes.c_int32),
+        ('nb', ctypes.c_int32 * 3),
+        ('s', _d * 3),
+        ('n_px', _d),
+        ('kappa', _d),
+        ('m', _d),
+    ]
+
+
+has_empty_target = False  # the loaded library has sharp_raw_empty_target (set by _load)
+
+
+def empty_target(win, ph, origin, black, mask=None):
+    """the Empty Target reading of one target window (field/emptytarget.py measure, same arguments and dict, to rounding): the
+    dict; None when the rule abstains (window under 32 green-plane px a side, mask too small or not covering 32 x 32 px);
+    False when the library lacks the export or the arguments do not fit it, so the caller reads with numpy"""
+    lib = _load()
+    if lib is None or not has_empty_target:
+        return False
+    v = _u16_view(win)
+    if v is None:
+        return False
+    a, im = v
+    mk = None
+    if mask is not None:
+        mk = np.ascontiguousarray(np.asarray(mask, bool), np.uint8)
+        mim = imgapi.view(mk, imgapi.IC_GREY)[0]
+    blk = (_d * 4)(*[float(x) for x in black])
+    out = EmptyTarget()
+    rc = lib.sharp_raw_empty_target(
+        ctypes.byref(im), _cfa(ph, origin), blk, ctypes.byref(mim) if mk is not None else None, ctypes.byref(out)
+    )
+    if rc == imgapi.IC_E_SMALL:
+        return None
+    if rc != 0:
+        return False
+    return dict(
+        S=[float(x) for x in out.s],
+        nb=[int(x) for x in out.nb],
+        N=int(out.n_px),
+        kappa=float(out.kappa),
+        m=float(out.m),
+    )
 
 
 def ob_variances(ob, ph, origin=(0, 0)):
