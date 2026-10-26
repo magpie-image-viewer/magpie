@@ -251,7 +251,7 @@ def _noise_read(path, row, box_read=False, window=None):
         m = big[by0 - ey0 : by1 - ey0, :X1]
         if (ey0, eX1, ey1) != (by0, X1, by1):
             shared = (big, (0, ey0))
-        ob, blk, note, _ = rawfeat.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
+        ob, blk, note, _ = rawfeat_cpp.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
         if ob is None:  # no measurable dark strip wide enough for the read noise
             raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
         o0, o1 = ob
@@ -486,16 +486,19 @@ def features(path, row, window=None, mask=None):
     rb = box_features(path, _box(row, window), _f(row.get('iso')), inf, shrink=shrink_plan(est, obv, rd['box_read']))
     t2 = time.perf_counter()
 
-    mean = plane_means(win, inf['ph'], (sx0, sy0), inf['black'])
+    lum = None
+    try:
+        lum = rawfeat_cpp.lum_features(
+            win, inf['ph'], inf['black'], obv, float(est['a']), origin=(sx0, sy0), mark_exact=True
+        )
+    except Exception:
+        lum = None
+    # the plane means: the C++ fine-detail call's exact ones when it ran, else plane_means (the same numbers)
+    mean = lum['mean'] if lum and lum.get('mean_exact') else plane_means(win, inf['ph'], (sx0, sy0), inf['black'])
     if (
         mean is None
     ):  # a window under 8 x 8 px is too small for the RAW readings, as it was for the old fine-detail features
         raise Unavailable('the AF box window is too small for the RAW readings')
-    lum = None
-    try:
-        lum = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, float(est['a']), origin=(sx0, sy0))
-    except Exception:
-        lum = None
     pm = None if mask is None else plane_mask(mask, (sx0, sy0), inf['crop'][:2], (win.shape[0] // 2, win.shape[1] // 2))
     try:  # Empty Target: the shared green-pair structure of the window (a failed reading leaves the rule undecided)
         td = emptytarget.measure(win, inf['ph'], (sx0, sy0), inf['black'], mask=pm)

@@ -88,6 +88,43 @@ class RawGatedCross(ctypes.Structure):
     ]
 
 
+class ObParams(ctypes.Structure):
+    """sharp_ob_params of include/sharp/rawfeat.h (the constants of field/rawfeat.py, which stays their owner)"""
+
+    _fields_ = [
+        ('inset0', ctypes.c_int32),
+        ('inset1', ctypes.c_int32),
+        ('min_w', ctypes.c_int32),
+        ('guard', ctypes.c_int32),
+        ('scan_past', ctypes.c_int32),
+        ('ref0', ctypes.c_int32),
+        ('ref1', ctypes.c_int32),
+        ('black_min_w', ctypes.c_int32),
+        ('block', ctypes.c_int32),
+        ('band_min', ctypes.c_int32),
+        ('settle_k', _d),
+        ('step_min', _d),
+    ]
+
+
+class ObMeasure(ctypes.Structure):
+    """sharp_ob_measure of include/sharp/rawfeat.h (SHARP_OB_MEASURE_VERSION 1)"""
+
+    _fields_ = [
+        ('version', ctypes.c_int32),
+        ('kind', ctypes.c_int32),
+        ('why', ctypes.c_int32),
+        ('has_black', ctypes.c_int32),
+        ('has_cols', ctypes.c_int32),
+        ('cols', ctypes.c_int32 * 2),
+        ('black_cols', ctypes.c_int32 * 2),
+        ('edge', ctypes.c_int32),
+        ('skip', ctypes.c_int32),
+        ('black', _d * 4),
+        ('reserved', _d * 4),
+    ]
+
+
 _lib = None
 _tried = False
 reason = ''  # why the C++ path is off ('' when it is on)
@@ -158,11 +195,97 @@ def _load():
                 P(RawGatedCross),
             ]
             _check_gated_size(lib)
+        if hasattr(lib, 'sharp_raw_ob_measure'):
+            try:  # a struct mismatch turns off this export only (the Dark Strip stays numpy)
+                imgapi.check_struct(lib, 'sharp', 54, ObParams)  # OB_PARAMS
+                imgapi.check_struct(lib, 'sharp', 55, ObMeasure)  # OB_MEASURE
+                lib.sharp_raw_ob_measure.restype = i32
+                lib.sharp_raw_ob_measure.argtypes = [P(imgapi.IcImage), i32, i32, P(ObParams), P(ObMeasure)]
+                globals()['has_ob_measure'] = True
+            except imgapi.ImgError:
+                pass
     except (OSError, AttributeError, imgapi.ImgError) as e:
         reason = f'{cppbox.path}: {e}'
         return None
     _lib, reason = lib, ''
     return lib
+
+
+has_ob_measure = False  # the loaded library has sharp_raw_ob_measure (set by _load)
+native_ob = True  # switch: the Dark Strip (measure_rows) through the library when it has the export
+
+
+def _ob_params():
+    R = _ref
+    return ObParams(
+        R.OB_INSET[0],
+        R.OB_INSET[1],
+        R.OB_MIN_W,
+        R.OB_GUARD,
+        R.OB_SCAN_PAST,
+        R.OB_REF[0],
+        R.OB_REF[1],
+        R.OB_BLACK_MIN_W,
+        R.OB_BLOCK,
+        R.OB_BAND_MIN,
+        float(R.OB_SETTLE_K),
+        float(R.OB_STEP_MIN),
+    )
+
+
+def _band_native(m, y0, ph, lm, ptag):
+    """rawfeat._band through sharp_raw_ob_measure: (ob_measure result dict, rows left out), or None when the library
+    path does not apply (no export, a mosaic it does not take, a call that fails); the caller then runs the numpy one"""
+    lib = _load()
+    if lib is None or not (has_ob_measure and native_ob) or int(lm) <= 0:
+        return None
+    v = _u16_view(m)
+    if v is None:
+        return None
+    _a, im = v
+    o = ObMeasure()
+    if lib.sharp_raw_ob_measure(
+        ctypes.byref(im), _cfa(ph, (0, y0)), int(lm), ctypes.byref(_ob_params()), ctypes.byref(o)
+    ):
+        return None
+    R, lm = _ref, int(lm)
+    kind = ('', 'narrow', 'unmeasurable')[o.kind]
+    edge = int(o.edge) if o.edge >= 0 else None
+    black = tuple(float(b) for b in o.black) if o.has_black else None
+    bc = (int(o.black_cols[0]), int(o.black_cols[1])) if o.has_black else None
+    why = {
+        0: '',
+        1: f'the left margin ({lm} columns) is too narrow for a {R.OB_MIN_W}-column dark strip',
+        2: 'the pixels read do not cover the left margin',
+        3: 'the left margin does not hold a flat dark level near its inner edge',
+        4: f'the dark area ends at column {edge}: too narrow for a black level',
+        5: f'the dark area ends at column {edge}: {(bc[1] if bc else 0) - R.OB_INSET[0]} columns, too narrow for the '
+        f'{R.OB_MIN_W}-column read-noise strip',
+    }[o.why]
+    tag_dev = (
+        None if black is None or ptag is None else float(np.abs(np.asarray(black) - np.asarray(ptag, float)).max())
+    )
+    res = dict(
+        cols=(int(o.cols[0]), int(o.cols[1])) if o.has_cols else None,
+        black=black,
+        black_cols=bc,
+        edge=edge,
+        tag_dev=tag_dev,
+        kind=kind,
+        why=why,
+    )
+    return res, int(o.skip)
+
+
+def measure_rows(m, y0, path, lm, ph, tag):
+    """rawfeat.measure_rows with the Dark Strip measured in the library (sharp_raw_ob_measure, the same numbers); the
+    numpy reference when the library path does not apply. Arguments and result as rawfeat.measure_rows"""
+    tagged = np.asarray(tag, np.float32)
+    ptag = (tagged[0], tagged[1], tagged[3], tagged[2])
+    got = _band_native(m, y0, ph, lm, ptag)
+    if got is None:
+        return _ref.measure_rows(m, y0, path, lm, ph, tag)
+    return _ref._digest(got[0], got[1], tagged, lm, path)
 
 
 def available():
@@ -279,12 +402,13 @@ def _ok(a):
         return False
 
 
-def lum_features(win, ph, black, ob, a, origin=(0, 0), threads=1):
+def lum_features(win, ph, black, ob, a, origin=(0, 0), threads=1, mark_exact=False):
     """lum_r2post, lum_z2_log10 and diagnostics of one RAW window; arguments and result as
     field/rawfeat.lum_features. threads: 1 = the calling thread, 0 = up to 4 (one per CFA plane, large
     windows only), n = up to min(n, 4); ignored by the numpy fallback. a: the frame's noise slope (field/framenoise.py);
     NaN or non-positive gives NaN features. The result also carries the sums that do not depend on a (n_B2, n_REF,
-    mean, ob, w2, as field/rawfeat.lum_features), for rawfeat.lum_from_sums."""
+    mean, ob, w2, as field/rawfeat.lum_features), for rawfeat.lum_from_sums. mark_exact: the C++ result carries
+    mean_exact True (its plane means are the exact integer plane sums less black, rawgate.plane_means' numbers)."""
     lib = _load()
     v = _u16_view(win) if lib is not None else None
     if v is None:
@@ -325,6 +449,8 @@ def lum_features(win, ph, black, ob, a, origin=(0, 0), threads=1):
         ob=[float(v) for v in obv],
         w2=f.w2,
     )
+    if mark_exact:
+        out['mean_exact'] = True
     if not _ok(a):
         out.update(lum_r2post=math.nan, lum_z2_log10=math.nan, z_B2=math.nan, z_REF=math.nan, r2=math.nan)
     return out
