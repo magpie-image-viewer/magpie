@@ -761,16 +761,15 @@ def raw_for_view(path, row):
         return None, f'no RAW features: {e}'
 
 
-def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
+def merged_view(fr, row, rawf, why_raw=None, ex=None):
     """the library view's headline score: the merged13 model's absolute score (p = S / 100) of the frame's AF box (field/merged.py), the same
     whichever decode the view measures. fr: the frame's scored row (iso; af_mode; mg_gd and bl_rel of the registration); row: its
     stored row (the lib_* features of the JPEG box and the rb_* features of the RAW Box, cppmodel.scoring_box says which box the
     score reads); rawf: raw_features() or rawgate.stored() or None, with why_raw saying why not; a rawf computed now carries the
-    RAW Box under 'rb', which stands in for the row's rb_* columns; uw: the user's fusion balance per noise band (merged.explain)
-    or None; ex: the frame's merged.burst_explain dict from its burst's scoring (None: the frame is explained alone, a burst of one).
+    RAW Box under 'rb', which stands in for the row's rb_* columns; ex: the frame's merged.burst_explain dict from its burst's scoring (None: the frame is explained alone, a burst of one).
     -> dict(model 'main' / 'J5', p, score, p_lvl, u_abs, u_lim, e, terms (value, z), noise (value, ln, clipped), level, capped,
     airy, iso, rb_sn (display), sn_ref (the Ln input), fa_sn (the JPEG box noise, display), why (J5 only), raw (the RAW features and their timings, or None),
-    version, mine (the user's fusion weights were applied)); None when the frame has no single AF box or no box reading at all"""
+    version); None when the frame has no single AF box or no box reading at all"""
     if not fr or (fr.get('af_mode') != 'single' and not fr.get('zone_box')):
         return None
     r = {**fr, **row}
@@ -781,7 +780,7 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
     raw_box = cppmodel.has_raw_box(r)
     if _f(feats['fa_p']) is None and _f(feats['fa_tile75']) is None and _f(feats['es_n50']) is None:
         return None
-    out = dict(ex) if ex else merged.explain(feats, uw)
+    out = dict(ex) if ex else merged.explain(feats)
     out.update(
         iso=_f(fr.get('iso')),
         rb_sn=_f(r.get('rb_noise_sigma')),
@@ -790,7 +789,6 @@ def merged_view(fr, row, rawf, why_raw=None, uw=None, ex=None):
         version=merged.MODEL_V,
         jpeg_reject=feats.get('jpeg_reject') or '',
         box_src=feats.get('box_src') or 'raw',  # 'jpeg': the box inputs are the embedded JPEG's (sn_ref below 1.70)
-        mine=uw is not None and out['model'] == 'main',
         raw=rawf or None,
     )
     if out['model'] == 'J5':

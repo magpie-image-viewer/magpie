@@ -106,7 +106,7 @@ from field import fastframe  # noqa: E402
 from field import cpus, denoise, framenoise, libheat, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, roi, subject, subject_cpu  # noqa: E402
-from field import bandladder, fusion_user, merged, regdetail  # noqa: E402
+from field import bandladder, merged, regdetail  # noqa: E402
 from field import debugpack, pairscore, sessionlog  # noqa: E402
 from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
@@ -115,7 +115,7 @@ from field import pairs  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 from field import af_target, subject_target  # noqa: E402  (the two targets: parallel, never import each other)
-from field.score_target import clean, jsonable, rescore, score_target  # noqa: E402  (the shared scoring of a target)
+from field.score_target import jsonable, rescore, score_target  # noqa: E402  (the shared scoring of a target)
 
 OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
 # this process's start token (in /api/status and /api/folder): rev numbering starts again after a restart, so a page
@@ -514,9 +514,8 @@ RATE_COLS += ['box_backend'] + SCALE_COLS
 RATE_COLS += list(blurscale.RATING_COLS)
 # Subject mode: appended after those, so an existing file again only gets a longer header line
 RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
-# the id of the user's fusion weight set in force when the frame was rated (field/fusion_user.py), empty when off;
-# appended after those, so an existing file again only gets a longer header line
-RATE_COLS += ['weights_set']
+# the column weights_set (the id of the user's fusion weight set, retired 2026-10-26) is no longer written; an existing
+# file keeps it in its header (Ratings.__init__ keeps the file's own columns first) and old rows read as before
 # 'auto' when the page's rating mode was Auto (the mode column then holds the source that frame showed, box or sub), else empty;
 # appended last, so an existing file only gets a longer header line
 RATE_COLS += ['rmode']
@@ -706,10 +705,9 @@ class Ratings:
         n = self.rated()
         return dict(on=n > 0 if v is None else v, setting=v, rated=n)
 
-    def add(self, path, grade, tags, focus, shown, fr, extra=None, weights_set=''):
+    def add(self, path, grade, tags, focus, shown, fr, extra=None):
         """append one combined rating: grade ('' or a blurscale.GRADE_KEYS key), tags (blurscale.TAGS order),
-        focus ((x, y) image pixels or None). No grade and no tag is a clear: every rating column empty.
-        weights_set: the id of the user's fusion weight set in force ('' when off), stored in the weights_set column"""
+        focus ((x, y) image pixels or None). No grade and no tag is a clear: every rating column empty."""
         fr = fr or {}
         tags = tuple(tags or ())
         rating = blurscale.rating_label(grade, tags)
@@ -730,7 +728,6 @@ class Ratings:
             'rating',
             'shown',
             'model',
-            'weights_set',
         ) + blurscale.RATING_COLS
         row = dict(
             t=time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -742,7 +739,6 @@ class Ratings:
             rating=rating,
             shown=int(bool(shown)),
             model=focus_abs.MODEL_V,
-            weights_set=weights_set or '',
             grade=grade if rating else '',
             tags=';'.join(tags) if rating else '',
             focus_x=int(round(focus[0])) if rating and focus else '',
@@ -2941,8 +2937,7 @@ class Store:
                     self._rgd_publish(st, rg)
                 rg['state'] = 'done'
                 return
-            uw = FUSION.active() if FUSION else None
-            rawgate.score_frames(fr, uw[1] if uw else None)  # the base mg_p, no burst term: it picks the references
+            rawgate.score_frames(fr)  # the base mg_p, no burst term: it picks the references
         sig_of = {os.path.abspath(p): g for p, g in zip(st['paths'], sigs)}
         fsigs = [sig_of.get(os.path.abspath(p)) for p in fr['path']]
         keep = [i for i, g in enumerate(fsigs) if g is not None]
@@ -3237,16 +3232,13 @@ class Store:
                     df[c] = v
             fr0 = B.analyse(df)
             fs = self._target_rows(subject_target.KIND, fr0)  # a copy: the AF table below changes fr0
-            uw = FUSION.active() if FUSION else None  # the user's fusion weights, while Apply is on
-            frames, bursts, mgx = score_target(
-                self._target_rows(af_target.KIND, fr0), self.rgd, uw[1] if uw else None, FRAME_COLS, BURST_COLS
-            )
+            frames, bursts, mgx = score_target(self._target_rows(af_target.KIND, fr0), self.rgd, FRAME_COLS, BURST_COLS)
             sj = None
             if len(fs):
                 sj = dict(
                     zip(
                         ('frames', 'bursts', 'mgx'),
-                        score_target(fs, self.rgd_sj, uw[1] if uw else None, FRAME_COLS, BURST_COLS),
+                        score_target(fs, self.rgd_sj, FRAME_COLS, BURST_COLS),
                     )
                 )
         return self.merge_errors(frames, errs), bursts, mgx, sj
@@ -3347,7 +3339,6 @@ def frame_files(d, names):
 
 STORE = None
 RATES = None
-FUSION = None  # fusion_user.Store: the user's fusion weights (GET/POST /api/fusionweights)
 PAIRS = None  # pairs.Manager: Pair Rating's bursts and picks.csv (GET/POST /api/pair/*, page /pairs.html)
 CULL = None
 
@@ -5100,10 +5091,6 @@ class H(BaseHTTPRequestHandler):
                     'text/html; charset=utf-8',
                     'no-cache',
                 )
-            if u.path == '/weights.html':  # the Model Weights page (experimental; opened from the Settings)
-                return self.send(
-                    200, open(os.path.join(STATIC, 'weights.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
-                )
             if u.path == '/log.html':  # the Session log page (opened from the Settings)
                 return self.send(
                     200, open(os.path.join(STATIC, 'log.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
@@ -5183,7 +5170,6 @@ class H(BaseHTTPRequestHandler):
                     on=blurmeter.ENABLED, fill=(bf['total'] - bf['done']) if bf else 0, total=bf['total'] if bf else 0
                 )
                 out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
-                fu = FUSION.active() if FUSION else None
                 out['levels'] = list(
                     merged.LEVELS
                 )  # the four levels of the Fusion Score, best first (unsure: errored, no score)
@@ -5198,7 +5184,6 @@ class H(BaseHTTPRequestHandler):
                         or f'ORF: display: camera JPEG; analysis: {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).',
                     )
                 out['nn'] = STORE.nn_state()
-                out['fusion'] = dict(active=fu[0] if fu else '', apply=bool(FUSION and FUSION.apply))
                 fps = 0.0
                 if st.get('state') == 'running':
                     samples = st.get('fps_samples')
@@ -5296,12 +5281,6 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(state=CACHE_DIR, sections=caches_info()))
             if u.path == '/api/ratetools':
                 return self.json(RATES.tools())
-            if u.path == '/api/fusionweights':
-                return self.get_fusionweights(q)
-            if u.path == '/api/weightsview':
-                return self.get_weightsview(q)
-            if u.path == '/api/weightsets':
-                return self.get_weightsets()
             if u.path == '/api/autoseedset':
                 return self.json(dict(on=auto_seed_setting()))
             if u.path == '/api/blurmeter':
@@ -5446,10 +5425,6 @@ class H(BaseHTTPRequestHandler):
                 return self.post_engine()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
-            if urlparse(self.path).path == '/api/fusionweights':
-                return self.post_fusionweights()
-            if urlparse(self.path).path == '/api/weightsets':
-                return self.post_weightsets()
             if urlparse(self.path).path == '/api/ratemode':
                 return self.post_ratemode()
             if urlparse(self.path).path == '/api/autoseedset':
@@ -5493,7 +5468,6 @@ class H(BaseHTTPRequestHandler):
                 q.get('shown'),
                 rate_snapshot(fr, STORE.cache.get(sig(p)), q),
                 SCALE.record(p, fr, not q.get('shown')),
-                (FUSION.active() or ('',))[0] if FUSION else '',
             )
             return self.json(
                 dict(
@@ -6964,7 +6938,6 @@ class H(BaseHTTPRequestHandler):
             box = boxbackend.describe(STORE.box)
         except Exception:  # noqa: BLE001
             box = str(STORE.box)
-        uw = FUSION.active() if FUSION else None
         settings = dict(
             config=debugpack.clean_settings(load_config()),
             det_mode=STORE.det_mode,
@@ -6972,7 +6945,6 @@ class H(BaseHTTPRequestHandler):
             subject_reject=subject_cpu.REJECT,
             blur_meter=blurmeter.ENABLED,
             wrongpart=cppmodel.WRONGPART,
-            fusion_weights=uw[0] if uw else None,
             auto_seed=auto_seed_setting(),
             tracked_stamp=tracked_stamp(),
             crxfast_shrink=bool(rawcrop._crx.get('shrink')),
@@ -7265,7 +7237,6 @@ class H(BaseHTTPRequestHandler):
                 zrow = sfu.get('fa_sm_row') or (lb['fusion'] if basis == 'box' else None) or {}
                 cutoff = (zrow.get('raw_cx'), None)
         rawf, why = self.rawf_of(p, s, row, fr)
-        uw = FUSION.active() if FUSION else None
         zoned = bool(zone is not None and ex_arg is not None and fr_in.get('zone_box'))  # scored in the zone burst
         reg = dict(STORE.rgd_sj if zoned else STORE.rgd).get(regdetail.key_of(p))
         peers = [
@@ -7292,7 +7263,6 @@ class H(BaseHTTPRequestHandler):
             row,
             rawf,
             zone.get('fa_sm_mg_why') if zone else why,
-            uw[1] if uw else None,
             geom,
             reg,
             bm=q.get('bm') != '0',
@@ -7330,7 +7300,6 @@ class H(BaseHTTPRequestHandler):
                 subject_score='Subject mask box (Subject Score)',
                 box='Tracked box (no subject mask)',
             )[basis],
-            fusion_user=bool(uw),
         )
         return self.json(libview.clean(out))
 
@@ -7436,10 +7405,9 @@ class H(BaseHTTPRequestHandler):
             return None, fr.get('mg_why') or why
 
         rawf, why = self.rawf_of(p, s, row, fr)
-        uw = FUSION.active() if FUSION else None
         # the frame's explain dict from its burst's scoring (the Registered Green Detail and Burst Octaves terms in), so the headline is mg_p
         ex = (st.get('mgx') or {}).get(os.path.basename(p)) if not fr.get('zone_box') else None
-        m = libview.merged_view(fr, row, rawf, why, uw[1] if uw else None, ex)
+        m = libview.merged_view(fr, row, rawf, why, ex)
         if m:
             m['rgd'], m['p_base'] = regdetail.describe(fr), librows._num(fr.get('mg_p_base'))
         return (
@@ -7555,211 +7523,6 @@ class H(BaseHTTPRequestHandler):
                 dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern', 'noise')})
             )
         return self.send(404, 'not found', 'text/plain')
-
-    def get_fusionweights(self, q, saved=''):
-        """GET /api/fusionweights[?d=FOLDER][&b=b0,b1,b2,b3]: the user's fusion weights (field/fusion_user.py), Edges /
-        Detail per RAW-noise band. -> dict(model (merged.MODEL_V), saved (the id of the set a POST just saved, else ''),
-        apply, active (the id in force or ''), current (the latest set: id, t, b, or None), history (the last 30 sets,
-        newest first), old (sets of an older weight-set model: kept, not applied), b (the balance shown: the query's, else
-        the latest set's, else zeros), s0, lo, hi, bands (fusion_user.bands: Ln and RAW noise sigma edges, and for a loaded
-        FOLDER the median ISO and the frame count of each band), inputs (per row: name, label, group, inputs, shipped and
-        user effective weights at the band centres), preview (12 frames of FOLDER spanning the bands, ordered by noise:
-        file, iso, sn_ref, ln, band, p_old, level_old, p_new, level_new; the shipped weights against the balance b, each frame
-        scored alone: a burst of one, so the level is the absolute caps and the likely cap), nmain
-        (frames the main model scores in FOLDER; J5 frames are not touched)). Read only"""
-        cur = FUSION.current()
-        b = None
-        if q.get('b'):
-            try:
-                b = fusion_user.clean_b([float(x) for x in q['b'].split(',')])
-            except ValueError:
-                b = None
-            if b is None:
-                return self.json(dict(error='b must be four numbers'), 400)
-        if b is None:
-            b = cur['b'] if cur else [0.0] * merged.N_BANDS
-        d = STORE.allowed(q.get('d'), want_dir=True) if q.get('d') else None
-        st = STORE.folders.get(d) if d else None
-        iso_med, counts, preview, nmain = None, None, [], 0
-        if st and st.get('fmap'):
-            with STORE.lock:
-                fmap, paths, sigs = dict(st['fmap']), list(st['paths']), list(st['sigs_now'])
-            sig_of = {os.path.basename(p): sg for p, sg in zip(paths, sigs)}
-            main = []
-            for fn, f in fmap.items():
-                ln = merged.noise_term({'sn_ref': f.get('rb_sn_ref')}) if f.get('mg_model') == 'main' else None
-                if ln is not None:
-                    main.append((ln, fn))
-            main.sort()
-            nmain = len(main)
-            isos = [[] for _ in range(merged.N_BANDS)]
-            for ln, fn in main:
-                v = fnum(fmap[fn].get('iso'))
-                if math.isfinite(v):
-                    isos[merged.band_of(ln)].append(v)
-            iso_med = [float(np.median(v)) if v else None for v in isos]
-            counts = [len(v) for v in isos]
-            if main:
-                pick = sorted({int(round(i)) for i in np.linspace(0, len(main) - 1, min(12, len(main)))})
-                for i in pick:
-                    ln, fn = main[i]
-                    f = fmap[fn]
-                    with STORE.lock:
-                        row = dict(STORE.cache.get(sig_of.get(fn)) or {})
-                    r = {**f, **row, 'raw_a_used': f.get('raw_a_used'), 'raw_step': f.get('raw_step')}
-                    feats, _, _ = rawgate.merged_inputs(r)
-                    if feats is None:
-                        continue
-                    old, new = merged.explain(feats), merged.explain(feats, b)  # each frame alone (a burst of one)
-                    preview.append(
-                        dict(
-                            file=fn,
-                            iso=fnum(f.get('iso')),
-                            sn_ref=fnum(f.get('rb_sn_ref')),
-                            ln=ln,
-                            band=merged.band_of(ln),
-                            p_old=old['p'],
-                            level_old=old['level'],
-                            p_new=new['p'],
-                            level_new=new['level'],
-                        )
-                    )
-        inputs = []
-        for r in fusion_user.table():
-            sgn = -1.0 if r['group'] == 'edges' else 1.0
-            r['user'] = [round(w * 2.0 ** (sgn * b[k]), 4) for k, w in enumerate(r['shipped'])]
-            inputs.append(r)
-        act = FUSION.active()
-        return self.json(
-            clean(
-                dict(
-                    model=merged.MODEL_V,
-                    saved=saved,
-                    apply=FUSION.apply,
-                    active=act[0] if act else '',
-                    current=cur,
-                    history=FUSION.history(),
-                    old=FUSION.old,
-                    b=b,
-                    s0=merged.MAIN['s0'],
-                    lo=merged.MAIN['lo'],
-                    hi=merged.MAIN['hi'],
-                    bands=fusion_user.bands(iso_med, counts),
-                    inputs=inputs,
-                    preview=preview,
-                    nmain=nmain,
-                )
-            )
-        )
-
-    def post_fusionweights(self):
-        """POST /api/fusionweights {b: [b0, b1, b2, b3]} and / or {apply: true|false}: save the user's Edges / Detail
-        balance per RAW-noise band as a new weight set (a set equal to the latest one is not saved again) and / or turn
-        the user's weights on or off. A change of the set while Apply is on, or a change of Apply, re-scores every loaded
-        folder (levels, ranking and filters follow). -> the same body as GET without a folder, plus saved (the id of the
-        set the call saved, or '')"""
-        n = self.clen(4096)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict) or not ('b' in q or 'apply' in q):
-            return self.json(dict(error='expected b and / or apply'), 400)
-        if 'apply' in q and not isinstance(q['apply'], bool):
-            return self.json(dict(error='apply must be true or false'), 400)
-        b = None
-        if 'b' in q:
-            b = fusion_user.clean_b(q['b'])
-            if b is None:
-                return self.json(dict(error='b must be four numbers'), 400)
-        before = FUSION.active()
-        saved = ''
-        if b is not None:
-            cur = FUSION.current()
-            keep = (
-                {k: cur[k] for k in fusion_user.ext_keys(cur) if k != 'name'} if cur else {}
-            )  # the page's extras stay
-            saved = FUSION.put(b, keep)['id'] if not cur or cur['b'] != b else ''
-        if 'apply' in q:
-            FUSION.set_apply(q['apply'])
-        self.fusion_changed(before)
-        return self.get_fusionweights({}, saved)
-
-    @staticmethod
-    def fusion_changed(before):
-        """after a change of the user's weights: when the set in force differs from `before` (FUSION.active()), every loaded
-        folder is scored again from its stored features (levels, ranking and filters follow); True when it did"""
-        if FUSION.active() == before:
-            return False
-        with STORE.lock:
-            for st in STORE.folders.values():
-                st['dirty'] = True
-        return True
-
-    def get_weightsets(self, saved=''):
-        """GET /api/weightsets: the user's weight sets (field/fusion_user.py) for the Model Weights page. -> dict(model
-        (merged.MODEL_V), apply, active (the id in force or ''), sel (the selected id, in force while apply is on), saved
-        (the id a POST just saved, else ''), sets (all sets, newest first: id, t, name, b, w, c, n, cuts), old (sets of an
-        older weight-set model, not applied)). Read only"""
-        cur = FUSION.current()
-        act = FUSION.active()
-        with FUSION.lock:
-            sets = [dict(x) for x in FUSION.sets[::-1]]
-        return self.json(
-            libview.clean(
-                dict(
-                    model=merged.MODEL_V,
-                    apply=FUSION.apply,
-                    active=act[0] if act else '',
-                    sel=cur['id'] if cur else '',
-                    saved=saved,
-                    sets=sets,
-                    old=FUSION.old,
-                )
-            )
-        )
-
-    def post_weightsets(self):
-        """POST /api/weightsets {op: 'save' | 'select' | 'fitted' | 'delete', ...}. save: {b: [4 balances], name, w {input:
-        log2 multiplier}, c, n (noise prior, 1 + n), h (box weight at high noise, 1 + h), cuts [sharp, likely] (a third value is accepted and ignored), apply (default false)} stores a new named set; it is selected unless Apply is on and apply is not true (then the set in force stays)
-        (an identical set is not stored again); select: {id} puts that set in force (Apply on); fitted: Apply off, the
-        fitted model scores again; delete: {id}. A change of the set in force marks every loaded folder for a re-score
-        from the stored features. -> GET /api/weightsets, with saved"""
-        n = self.clen(8192)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        op = q.get('op') if isinstance(q, dict) else None
-        before = FUSION.active()
-        saved = ''
-        if op == 'save':
-            b = fusion_user.clean_b(q.get('b'))
-            ext = fusion_user.clean_ext({k: q.get(k) for k in ('name', 'w', 'c', 'n', 'h', 'cuts')})
-            if b is None or ext is None:
-                return self.json(
-                    dict(error='bad set: b needs four numbers; w, c, n, cuts out of range or malformed'), 400
-                )
-            saved = FUSION.put(b, ext, keep=q.get('apply') is not True)['id']
-            if q.get('apply') is True:
-                FUSION.set_apply(True)
-        elif op == 'select':
-            if not isinstance(q.get('id'), str) or not FUSION.select(q['id']):
-                return self.json(dict(error='no such set'), 404)
-            FUSION.set_apply(True)
-        elif op == 'fitted':
-            FUSION.set_apply(False)
-        elif op == 'delete':
-            if not isinstance(q.get('id'), str) or not FUSION.delete(q['id']):
-                return self.json(dict(error='no such set'), 404)
-        else:
-            return self.json(dict(error='op must be save, select, fitted or delete'), 400)
-        self.fusion_changed(before)
-        return self.get_weightsets(saved)
 
     def get_pair(self, what, q):
         """GET /api/pair/<what> (Pair Rating): preview?k (the blind frame list of a burst before its first pair), sets (the bursts that can be opened: near-miss set with ratable = false for a burst marked not ratable, loaded folders),
@@ -7994,198 +7757,6 @@ class H(BaseHTTPRequestHandler):
         key = pair_key(files)
         b = PAIRS.open(key, label, files, ref, pair_cands, gap, ask, pin)
         return self.json(dict(k=b.sid, **PAIRS.status(b.sid)))
-
-    def get_weightsview(self, q):
-        """GET /api/weightsview?p=FILE[&rmode=box|sub|auto]: the Model Weights page's data for the burst of FILE (read only, nothing
-        is stored). -> dict(file, burst, model, consts (the fitted constants: MAIN with the stage-A / stage-B weights, J5, levels and
-        the level options, noise_max, band edges, the slider ranges, the input groups and labels), limits (the Blur Scale's Sharp / Slight / Soft limits, px), active
-        (the id in force or ''), apply, sel (the selected set), frames [per frame in capture order: file, iso, sn_ref (the Reference-Exposure Noise), level
-        (the viewer's own, under the set in force), mg_p (its stored p), mg_level and mg_cap (the merged level and the reason it is capped at likely, '' when not), capped,
-        feats (the model inputs, or None), rgd (regdetail.describe: the Green Detail and Burst Octaves readings), fitted and mine
-        (merged.burst_explain of the burst under the fitted weights and under the set in force: p, logit, terms with value, z, w, w0, term;
-        noise; intercept; uhat, px, c, du, level, capped), blur
-        (dict(px the Edge Width blur disc diameter 4 sigma, state, eff the limits with this frame's Airy width added, airy))
-        , subject (dict(p, level, how_p, model, why, feats or None (inputs, present for a selection measured since this page
-        existed), fitted, mine, uses) or None), uses ('box' | 'subject': the p the viewer shows in rmode)], tracked (the
-        burst's subject selection: auto, stale, key, time) or None)"""
-        p = STORE.allowed(q.get('p'))
-        if not p:
-            return self.json(dict(error='not under a root'), 403)
-        d, name = os.path.dirname(p), os.path.basename(p)
-        st = STORE.folders.get(d)
-        if not st or not st.get('fmap'):
-            return self.json(dict(error='the folder is not loaded'), 404)
-        with STORE.lock:
-            fmap, paths, sigs, order = dict(st['fmap']), list(st['paths']), list(st['sigs_now']), list(st['forder'])
-        f0 = fmap.get(name)
-        if not f0:
-            return self.json(dict(error='the frame is not scored yet'), 404)
-        burst = f0.get('burst')
-        names = [n for n in order if n in fmap and fmap[n].get('burst') == burst] if burst is not None else [name]
-        sig_of = {os.path.basename(x): sg for x, sg in zip(paths, sigs)}
-        act = FUSION.active()
-        uw = act[1] if act else None
-        sub_mode = q.get('rmode') == 'sub'
-        # the Auto rating mode: the Subject reading of a frame that has one, else the AF box
-        auto_mode = q.get('rmode') == 'auto'
-        with TRACKED_LOCK:
-            ov = tracked_folder(tracked_load(), d).get(str(burst)) if burst is not None else None
-        lim = SCALE.settings()['limits']
-        # merged30: the explain dict carries no logit, p_blur3, u_hat or contribution any more (the order is S); the page's old model port
-        # reads them as None, so its "fitted" model lines stay empty (this page is vestigial: field/levelv3 sets the level and S)
-        short = lambda m: dict(
-            model=m['model'],
-            p=m['p'],
-            p_lvl=m['p'],
-            logit=m.get('logit'),
-            intercept=m.get('intercept'),
-            terms=m['terms'],
-            noise=m['noise'],
-            uhat=None,
-            px=None,
-            c=None,
-            du=None,
-            level=m['level'],
-            capped=m['capped'],
-        )
-        # Auto: an AutoSubject selection whose trace misses a frame of the burst uses the AF box on every frame of it
-        ovf = (ov or {}).get('frames') or {}
-        auto_partial = bool(
-            auto_mode and ov and ov.get('auto') and any(not (ovf.get(m) and ovf[m][1] in SJ_REAL) for m in names)
-        )
-        pre = {}
-        for n in names:
-            f = fmap[n]
-            with STORE.lock:
-                row = dict(STORE.cache.get(sig_of.get(n)) or {})
-            r = {**f, **row, 'raw_a_used': f.get('raw_a_used'), 'raw_step': f.get('raw_step')}
-            pre[n] = rawgate.merged_inputs(r)
-        # the burst's own scoring: the burst-centred term and the levels need every frame of it (the shipped weights, then the user's set)
-        fx = dict(zip(names, merged.burst_explain([pre[n][0] for n in names])))
-        mx = dict(zip(names, merged.burst_explain([pre[n][0] for n in names], uw))) if uw is not None else {}
-        frames = []
-        for n in names:
-            f = fmap[n]
-            feats, rawf, why = pre[n]
-            e = dict(
-                file=n,
-                iso=fnum(f.get('iso')),
-                sn_ref=fnum(f.get('rb_sn_ref')),
-                level=f.get('level'),
-                mg_p=fnum(f.get('mg_p')),
-                mg_level=f.get('mg_level') or '',
-                mg_cap=f.get('mg_cap') or '',
-                af_mode=f.get('af_mode'),
-                capped=bool(f.get('mg_cap')),
-                rgd=regdetail.describe(f),
-                why=why or f.get('mg_why') or '',
-                feats=feats,
-                fitted=short(fx[n]) if feats else None,
-                mine=short(mx[n]) if feats and n in mx else None,
-            )
-            e['blur'] = None
-            try:
-                pitch, _ = SCALE.pitch(os.path.join(d, n), f)
-                op = blurscale.optics(f, lim, pitch)
-                s = fnum(f.get('raw_ew_s'))
-                e['blur'] = dict(
-                    px=4.0 * s if f.get('raw_ew_state') == 'edge' and math.isfinite(s) and s > 0 else None,
-                    state=f.get('raw_ew_state'),
-                    eff=op['eff_px'],
-                    airy=op['airy_px'],
-                )
-            except Exception as ex:  # a frame without a pixel pitch or optics keeps the page working
-                e['blur'] = dict(px=None, state=f.get('raw_ew_state'), eff=list(lim), airy=None, why=str(ex))
-            ent = ((ov or {}).get('frames') or {}).get(n)
-            sj = ent[8] if ent and ent[8] else None
-            uses = 'box'
-            if ent and ent[5] is not None and (sub_mode or (auto_mode and not auto_partial and ent[1] in SJ_REAL)):
-                uses = 'subject'
-            e['uses'] = uses
-            e['subject'] = None
-            if ent and ent[5] is not None:
-                fu = (sj or {}).get('fusion') or {}
-                sf = (
-                    dict(
-                        fa_p=fu.get('fa_sm_fa_p'),
-                        fa_tile75=fu.get('fa_sm_fa_tile75'),
-                        sn_ref=fu.get('fa_sm_sn_ref'),
-                        x_E=fu.get('fa_sm_x_E'),
-                        es_n50=fu.get('fa_sm_es_n50'),
-                        airy=fu.get('fa_sm_airy'),
-                        box_src=fu.get('fa_sm_box_src') or 'raw',
-                        jpeg_reject=fu.get('fa_sm_jpeg_reject') or '',
-                        tdm=fu.get('fa_sm_tdm'),
-                        tdf=fu.get('fa_sm_tdf'),
-                    )
-                    if 'fa_sm_fa_tile75' in fu
-                    else None
-                )
-                e['subject'] = dict(
-                    p=ent[0],
-                    level=ent[1],
-                    how_p=(sj or {}).get('how_p'),
-                    model=fu.get('fa_sm_mg_model'),
-                    why=fu.get('fa_sm_mg_why') or '',
-                    feats=sf,
-                    fitted=short(merged.explain(sf)) if sf else None,
-                    mine=short(merged.explain(sf, uw)) if sf and uw is not None else None,
-                )
-            frames.append(e)
-        cur = FUSION.current()
-        main = dict(
-            merged.MAIN,
-            z=[dict(zip(('name', 'median', 'mu', 'sd'), t)) for t in merged.MAIN['z']],
-            phi=list(merged.PHI),
-            stage_a=[float(v) for v in merged.STAGE_A],
-            stage_b=[float(v) for v in merged.STAGE_B],
-            input_of=list(merged.INPUT_OF),
-            k_slope=merged.K_SLOPE,
-            p_px=merged.P_PX,
-        )
-        j5 = dict(merged.J5, terms=[dict(zip(('name', 'w', 'median', 'mu', 'sd'), t)) for t in merged.J5['terms']])
-        consts = dict(
-            model=merged.MODEL_V,
-            main=main,
-            j5=j5,
-            levels=list(merged.LEVELS),
-            bands=list(merged.BANDS),
-            d_pix=merged.D_PIX,
-            beta=merged.BETA,
-            j5_cuts=list(merged.J5_CUTS),
-            airy_um=merged.AIRY_UM,
-            noise_max=merged.noise_max(),
-            band_edges=merged.band_edges(),
-            band_centres=merged.band_centres(),
-            n_bands=merged.N_BANDS,
-            ranges=dict(b=merged.B_MAX, w=merged.W_MAX, c=merged.C_MAX, n=merged.N_MAX, h=merged.H_MAX),
-            group=merged.GROUP,
-            labels={k: v[0] for k, v in fusion_user.LABELS.items()},
-        )
-        return self.json(
-            libview.clean(
-                dict(
-                    file=name,
-                    burst=burst,
-                    consts=consts,
-                    limits=list(lim),
-                    active=act[0] if act else '',
-                    apply=FUSION.apply,
-                    sel=cur,
-                    frames=frames,
-                    tracked=(
-                        dict(
-                            auto=bool(ov.get('auto')),
-                            stale=bool(ov.get('stale')),
-                            key=ov.get('key'),
-                            time=ov.get('time'),
-                        )
-                        if ov
-                        else None
-                    ),
-                )
-            )
-        )
 
     def post_ratetools(self):
         """POST /api/ratetools {on}: switch the Rating tools setting of the page on or off (config.json
@@ -8507,7 +8078,7 @@ def lan_ip():
 
 
 def main():
-    global STORE, RATES, CULL, FUSION, PAIRS
+    global STORE, RATES, CULL, PAIRS
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument(
@@ -8652,7 +8223,6 @@ def main():
     # the ncnn binding holds the GIL during inference: the GPU session runs in a child process, so this process's
     # HTTP and measuring threads keep running while a frame is on the GPU (field/det_backend.serve_in_process)
     det_backend.serve_child = True
-    FUSION = fusion_user.Store(os.path.join(CACHE_DIR, fusion_user.FILE))
     PAIRS = pairs.Manager(CACHE_DIR)
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced

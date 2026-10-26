@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The shared scoring of a target: score_target(fr, rgd, uw, frame_cols, burst_cols) turns the rows of one target (the AF box
+"""The shared scoring of a target: score_target(fr, rgd, frame_cols, burst_cols) turns the rows of one target (the AF box
 target, field/af_target.py, or the Subject target, field/subject_target.py) into the frames, bursts and explain dicts the viewer
 serves. It runs the whole chain, algorithms (rawgate.score_frames, merged12 per burst group), Burst Registration terms
 (regdetail.apply), the model levels (rescore, source_levels), caps and verdicts (B.verdicts), burst summaries and the rank in
@@ -9,7 +9,7 @@ files (the Burst Registration cache); neither imports the other and this module 
 
 The table fr is the folder's rows after burst.analyse, one row per scored frame, with the target's box in the single-box columns
 (af_mode 'single' for a frame that has a target; rows with another af_mode are unrated: why in mg_why). rgd: the target's
-Burst Registration entries dict key_of(path) -> entry (regdetail.apply). uw: the user's fusion weights or None. frame_cols and
+Burst Registration entries dict key_of(path) -> entry (regdetail.apply). frame_cols and
 burst_cols: the columns of the served frame and burst dicts (af_viewer.FRAME_COLS, BURST_COLS)."""
 
 import math
@@ -145,9 +145,9 @@ def source_levels(df, pb_yolo):
     df['c_mix.yolo'] = case
 
 
-def score_target(fr, rgd, uw, frame_cols, burst_cols):
+def score_target(fr, rgd, frame_cols, burst_cols):
     """score the rows of one target -> (frames, bursts, mgx). fr: the target's table after burst.analyse (changed in place: the
-    scored columns are added); rgd: its Burst Registration entries; uw: the user's fusion balance or None; frame_cols,
+    scored columns are added); rgd: its Burst Registration entries; frame_cols,
     burst_cols: the columns of the served dicts. frames: one dict per row (the frame columns plus n, rank, n_ranked, the
     nine levels as levels {key: [p, level, rank, n]} with the AF+Subject case appended to the mix keys, precap); bursts: the
     burst summary dicts with the best frame of each level key; mgx: file -> the frame's merged.burst_explain dict. The rank is the
@@ -157,8 +157,8 @@ def score_target(fr, rgd, uw, frame_cols, burst_cols):
 
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        rawgate.score_frames(fr, uw)  # the merged p needs the burst focus score (es) of B.analyse
-        regdetail.apply(fr, rgd, uw)  # the registered readings enter the Stage A terms
+        rawgate.score_frames(fr)  # the merged p needs the burst focus score (es) of B.analyse
+        regdetail.apply(fr, rgd)  # the registered readings enter the Stage A terms
         rescore(fr)  # levels from the merged p (cpp rows) or the backend's own model
         B.verdicts(fr)  # level = fa_level
         bu = B.summarise(fr)
