@@ -17,6 +17,17 @@ from .sharp import FLOORS, K_RANGE, _stripes, _top_ratio
 _P = fastbox._p
 
 
+native_dirs = True  # the direction-bin medians run in boxkern (bk_dir_medians); False: the numpy code
+
+
+def _dir_medians_np(m2, r, gx, gy, i):
+    """the median ratio per direction bin of the selected edges i (NaN below 15 edges), numpy"""
+    ratio = np.sqrt(m2[i]) / r[i]
+    g = np.stack([gx[i], gy[i]], 1)
+    bins = ((np.degrees(np.arctan2(g[:, 1], g[:, 0])) % 180 + 22.5) // 45).astype(int) % 4
+    return [float(np.median(ratio[bins == j])) if (bins == j).sum() >= 15 else float('nan') for j in range(4)]
+
+
 def measures(y, box, budget=600_000):
     """sharp.measures"""
     lib = fastbox._lib
@@ -96,10 +107,26 @@ def measures(y, box, budget=600_000):
     if np.isfinite(es[2 * FLOORS.index(40)]):
         # direction bins exactly as sharp._top_ratio, on the selected box edges at floor 40
         i = idx[: nidx.value]
-        ratio = np.sqrt(m2[i]) / r[i]
-        g = np.stack([gx[i], gy[i]], 1)
-        bins = ((np.degrees(np.arctan2(g[:, 1], g[:, 0])) % 180 + 22.5) // 45).astype(int) % 4
-        per = [float(np.median(ratio[bins == j])) if (bins == j).sum() >= 15 else float('nan') for j in range(4)]
+        if native_dirs and hasattr(lib, 'bk_dir_medians'):
+            pm = np.empty(4, np.float64)
+            if (
+                lib.bk_dir_medians(
+                    _P(m2, fastbox._F),
+                    _P(r, fastbox._F),
+                    _P(gx, fastbox._F),
+                    _P(gy, fastbox._F),
+                    _P(i, fastbox._IP),
+                    len(i),
+                    15,
+                    _P(pm, fastbox._D),
+                )
+                == 0
+            ):
+                per = [float(v) for v in pm]
+            else:
+                per = _dir_medians_np(m2, r, gx, gy, i)
+        else:
+            per = _dir_medians_np(m2, r, gx, gy, i)
         if np.isfinite(per).sum() >= 3:
             p = np.array(per)
             out['box_mb'] = float(1 - np.nanmin(p) / np.nanmax(p))
