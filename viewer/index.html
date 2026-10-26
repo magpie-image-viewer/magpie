@@ -6780,10 +6780,10 @@
     function trace(kind, f) { if (TR.on) slog('tr_' + kind, Object.assign({ pms: Math.round(performance.now()) }, f)); }
     function trInit() {
       try {
-        new PerformanceObserver(l => { for (const e of l.getEntries()) { const m = /\/api\/(thumb|prvw|full)\?.*[?&]?p=([^&]*)/.exec(e.name); if (m) trace('res', { ep: m[1], file: decodeURIComponent(m[2]).split('/').pop(), ms: Math.round(e.duration), ttfb: Math.round(e.responseStart - e.requestStart), kb: Math.round(e.encodedBodySize / 1024), net: e.transferSize > 0, start: Math.round(e.startTime) }); } }).observe({ type: 'resource', buffered: true });
+        new PerformanceObserver(l => { for (const e of l.getEntries()) { const m = /\/api\/(thumb|prvw|full)\?.*[?&]?p=([^&]*)/.exec(e.name); if (m) trace('res', { ep: m[1], file: decodeURIComponent(m[2]).split('/').pop(), dur: Math.round(e.duration), ttfb: Math.round(e.responseStart - e.requestStart), kb: Math.round(e.encodedBodySize / 1024), net: e.transferSize > 0, start: Math.round(e.startTime) }); } }).observe({ type: 'resource', buffered: true });
       } catch (e) { /* not supported */ }
       try {
-        new PerformanceObserver(l => { for (const e of l.getEntries()) trace('longtask', { ms: Math.round(e.duration), start: Math.round(e.startTime) }); }).observe({ type: 'longtask', buffered: true });
+        new PerformanceObserver(l => { for (const e of l.getEntries()) trace('longtask', { dur: Math.round(e.duration), start: Math.round(e.startTime) }); }).observe({ type: 'longtask', buffered: true });
       } catch (e) { /* not supported */ }
     }
     // the readable name of a key's handler: its own name, else the first function it calls (an arrow's source text), else the key
@@ -6834,7 +6834,7 @@
       const tq = performance.now();
       return SLOG.fetch(u, o).then(r => {
         const ep = ep0;
-        if (TR.on && !ldQuiet(ep, us)) trace('req', { ep: nm, file: fn, status: r.status, ms: Math.round(performance.now() - tq) });
+        if (TR.on && !ldQuiet(ep, us)) trace('req', { ep: nm, file: fn, status: r.status, dur: Math.round(performance.now() - tq) });
         if (!ldQuiet(ep, us) && ep !== '/api/debug/package' && !LD_JOB.has(nm)) {
           if (r.ok) ldOk(fid);
           else if (r.status >= 500 || LD_FAIL.has(nm)) r.clone().text().then(t => ldFail(fid, `${what} failed: HTTP ${r.status}${t ? ' ' + t.slice(0, 120) : ''}`), () => ldFail(fid, `${what} failed: HTTP ${r.status}`));
@@ -10052,7 +10052,7 @@
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
       ldOk('img:' + fr.file);
-      if (TR.on && TR.sel && TR.sel.file === fr.file) { trace('present', { file: fr.file, via: TR.sel.via, hit: TR.sel.hit, rank1: TR.sel.rank1, full, ms: Math.round(performance.now() - TR.sel.t0) }); TR.sel = null; }
+      if (TR.on && TR.sel && TR.sel.file === fr.file) { trace('present', { file: fr.file, via: TR.sel.via, hit: TR.sel.hit, rank1: TR.sel.rank1, full, dur: Math.round(performance.now() - TR.sel.t0) }); TR.sel = null; }
       render();
       bmcTrim();
       afPanel(fr);
