@@ -2678,3 +2678,24 @@ rb_es_q75 (median 0.000 log2, 1459 targets).
   0.936 vs 0.946, eyes unchanged. Diag Case 2 a tie (|d| < 0.07) under every variant; Cases 4, 6 pass all.
 - Synthetic: tilted plane (11 % in-focus strip) q90/max keep within 0.09 of peak 4 steps on (q75 -0.30); best tile +0.10..+0.12 over
   q75 at 480-940 px, +0.04 at 200 px (box-size offset).
+
+## 5ce. Edge-anchored Box Edges and RAW Edge Areas: both killed; table-floor censoring is the real defect (eagle 2026-10-26; `notes/eagle/2026-10-26-edge-anchored-box-edges.md`, proto `2026-10-26-edge-anchored-box-edges.py`, scripts `<magpie-data>/eagle-box-anchor/`)
+
+Labels: eyes (26), card peaks/controls (12 + 4), N, H/C/P pairs, diag **human** (eyes, peaks, diag acceptance only); u_geo
+**human-derived**; card Burst Octaves peaks agent (owner-endorsed). Readings alone; pairs 1478 / 24 scenes, scene bootstrap.
+- Anchors = RAW Edge Width core px (rawedge.py 238; rawedge.cpp 400-414), already exported per px by sharp_raw_mosaic_heat_edge
+  (heatedge.h; trace = scored call). Counts (G1-plane px): eye box 2968 [1103, 5055], 480 px crop 12.8k, card 7.0k (207/900 none).
+- Anchored Box Edges (union of disks r = 2 sqrt(s^2 + 9) px, top-10 % median v): card soft in range 55/633 (q75 1), u_geo AUC 0.790
+  vs 0.947, pairs -4.9 [-10.4, -1.3] vs q75. Residuals vs q75 +0.81/+0.98, vs ew_s +0.20: it is Box Edges with best-feature anchors.
+  Disk = square. Crest (NMS) median broken by weak noise crests.
+- RAW Edge Areas EA_med (G1 x G2 width per R 24 px circle, median): card AUC 0.668 vs ew_s 0.831, 217/633 soft in range, pairs -12.9
+  [-18.3, -4.4] vs ew_s; 17/24 pinned blank frames re-pin; full-circle sums (EAf) identical: ~450 plane px is too few (rule 2).
+- EA_c (per-area mean of G1 x G2 width and steepness width, offset -0.374 from u_geo): 7/633 (gated z_f >= 3: 2/633), controls 0/4,
+  card AUC 0.989, pairs +7.0 [+1.2, +11.1] vs ew_s, +1.0 [-3.4, +3.5] vs q75; half Box Edges (resid r with q75 +0.52/+0.92), fails
+  diag Case 6; on frames both read ew_s already 0.994 card / 0.986 u_geo (gain = coverage + pin removal, not width).
+- ew_s z_f >= 3 alone: 23/633 soft in range, controls 0/4, card AUC 0.952 (vs ungated 113/633, 2/4, 0.831).
+- Case 2 (0608/0609, ISO 3200, z_f 46-50): >50 % of areas at the 0.40 px table end on both -> EA_med tie; only EA_c orders (0609
+  0.83 px vs 0608 0.98, owner order, from the steepness half). The 0.40 floor on genuine sharp frames is the step table's resolution
+  ceiling (S_GRID min 0.40, clip at L1 0.844), not the blank-frame pin: carry it as censored "<= 0.40" or extend the table (open).
+- Area descriptors: width spread is content (owner-sharp eyes widest, IQR 2.14 log2); in-focus share u_geo AUC 0.50; per-area
+  steepness/width agreement weak (card 0.874, u_geo 0.768). None is a clean level term.
