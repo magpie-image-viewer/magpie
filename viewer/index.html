@@ -8216,7 +8216,7 @@
     // ---------- the folder loader: thumbnail queue, previews of the burst ends and bests, the top bar ----------
     // Thumbnails (<img data-th>) are not loaded by the browser's lazy loading but by this queue, TH_PAR at a time, in the order
     // the owner picked: the first and last frame of every burst, then the best frame of each scored burst, then the rest.
-    const TH = { act: 0, done: 0, t0: 0, last: 0, stall: false, fly: new Map() };   // fly: img -> start time of the loads in flight; last: when a load last ended
+    const TH = { done: 0, t0: 0, last: 0, stall: false, fly: new Map(), get act() { return this.fly.size; } };   // fly: img -> start time of the loads in flight (act counts it, so it cannot drift); last: when a load last ended
     const THQ = '#grid img[data-th], #burstStacksGrid img[data-th]';
     const TH_PAR = 6;
     const PIN_MAX = 12;            // decoded previews kept for the burst ends and bests around the selection
@@ -8224,7 +8224,7 @@
     // a load in flight whose <img> left the page (the grid was rebuilt) or that stalled never fires load or error: release it
     function thumbEnd(im, why) {
       if (!TH.fly.delete(im)) return false;
-      TH.act--; TH.done++;
+      TH.done++;
       TH.last = performance.now(); TH.stall = false;
       if (why && TR.on) trace('thumb_swept', { why, file: im.dataset.tf || '' });
       if (TH.act === 0 && !document.querySelector(THQ)) {
@@ -8244,12 +8244,15 @@
     // names what holds the bar when no load has ended for a while (the owner saw it stop one short)
     function thumbStallCheck() {
       const now = performance.now(), pend = document.querySelectorAll(THQ).length;
-      if (TH.stall || !TR.on || (!TH.act && !pend) || now - TH.last < 8000) return;
+      if (TH.stall || !TR.on || !TH.last || (!TH.act && !pend) || now - TH.last < 8000) return;
       TH.stall = true;
       const fly = [...TH.fly].map(([im, t0]) => ({ file: im.dataset.tf || '', age: Math.round(now - t0), conn: im.isConnected, comp: im.complete, nat: im.naturalWidth }));
       trace('thumb_stall', { act: TH.act, pend, done: TH.done, cells: document.querySelectorAll('#grid img, #burstStacksGrid img').length, fly });
     }
     function thumbKick() {
+      try { thumbKick1(); } catch (e) { if (TR.on) trace('thumb_err', { msg: String(e && e.message || e), stack: String(e && e.stack || '').slice(0, 400) }); }
+    }
+    function thumbKick1() {
       thumbSweep();
       thumbStallCheck();
       const imgs = [...document.querySelectorAll(THQ)];
@@ -8266,7 +8269,6 @@
           if (TH.act >= TH_PAR) break;
           const u = im.dataset.th; delete im.dataset.th;
           if (!TH.t0) TH.t0 = TH.last = performance.now();
-          TH.act++;
           TH.fly.set(im, performance.now());
           const fin = () => { if (thumbEnd(im, '')) thumbKick(); };
           im.addEventListener('load', fin, { once: true });
@@ -8277,6 +8279,21 @@
       if ((TH.act > 0 || document.querySelector(THQ)) && !TH.tick) TH.tick = setTimeout(() => { TH.tick = 0; thumbKick(); }, 2000);   // sweeps loads that never report
       loadbarDraw();
     }
+    // watchdog independent of the queue: when the bar text stays the same for 8 s, trace the whole state and kick the queue
+    let barTxt = '', barAt = 0;
+    setInterval(() => {
+      const el = $('#loadbar');
+      if (!el || el.hidden) { barTxt = ''; return; }
+      const now = performance.now(), txt = el.textContent;
+      if (txt !== barTxt) { barTxt = txt; barAt = now; return; }
+      if (now - barAt < 8000) return;
+      barAt = now;
+      if (TR.on) {
+        const left = [...document.querySelectorAll(THQ)].slice(0, 5).map(im => im.dataset.tf || '');
+        trace('bar_stuck', { txt, act: TH.act, pend: document.querySelectorAll(THQ).length, tick: !!TH.tick, done: TH.done, ld: S.ld || null, frames: S.frames.size, vis: document.visibilityState, left });
+      }
+      thumbKick();
+    }, 3000);
     function pinPreviews() {       // decode the previews of the first, last and best frame of the selected burst and its neighbours
       const fr = S.view[S.sel];
       if (!fr || S.bursts.size === 0) return;
