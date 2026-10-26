@@ -2752,3 +2752,24 @@ acceptance only); u_geo **human-derived**; card Burst Octaves peaks agent (owner
   (eyes 18/26). No physical limit reaches 5 % Sharp (LQK 40 %).
 - Runtime defect: levelv3 caps on fa_tile75 `is None`; NaN passes (posterior skips it): 190/4172 shoot frames, 18 S changes.
 - Open: refit forward lines with KD 0.42 in u_t (0.18 oct of EpK at f/5.6 is a label offset); f/2.8-4 static stack to measure D_PIX.
+
+## 5ch. Case 0504 / 0505: Edge Capture by an outline entering the fixed AF box (eagle 2026-10-26; `notes/eagle/2026-10-26-case-0504-0505.md`, scripts `<magpie-data>/debug-0504-0505/eagle/`)
+
+Owner pair **human** (0504 > 0505, 0505 motion-smeared; acceptance only, never fitted); everything else agent measurement. Burst 156, f/2.8 85 mm,
+ISO 1250, sn_ref 1.56 (JPEG box), camera box 177 px, same box both frames. Main 51000b9 (merged30, level v3).
+- First wrong stage = Box Edges. Head moved ~5 px in the fixed box; the jaw outline vs plaid shirt entered 0505's bottom 20 % (35 % of the
+  selected px vs 9 %; v 0.210 vs eye 0.157). es_q75 JPEG 0.168 / 0.204, without bottom band 0.168 / 0.157; RAW 0.134 / 0.158 -> 0.135 / 0.123.
+  v3 with the eye-only Box Edges: S 36.8 / 34.5 (owner order) vs runtime 36.8 / 48.4. JPEG split not the cause (RAW orders the same).
+- RAW Edge Width same capture: 1.70 / 1.53 full, 1.71 / 1.83 without band, band alone 1.44 px (numpy masked read; parity 0.003 px).
+- Burst 156 eye-only order monotone 0503 > 0504 > 0505 > 0506 > 0507; runtime rank puts the two jaw-captured frames (0505, 0506) above 0504.
+- Capacity (largest es_q75 drop from leaving out one 20 % border band): 102EOSR5 1-in-14 sample 34/145 >= 0.15 log2, 17/145 >= 0.25; eyebox
+  5/29, 3/29. Pair sets H/C/P (registered crops) are immune by construction: they cannot see this defect or its fix.
+- Blur Meter 26.8 px on 0504 = one 56 px tile, lid-line end on cheek, La 4.8 / Lc 1.1 at 17 deg (Case 9 family, content). 0505's real smear is
+  small and local: eye-region power -0.27..-0.45 log2 at phi 0 (0.10-0.40 cy/px); eye-only horizontal-gradient Box Edges bin -0.065 log2.
+- KILLED here: Feature Median (outline eats the global top-10 % quota, lashes never selected: 0.167 vs 0.170); local cell quotas (44-88 px);
+  hard inner crop (fixes the burst but drops every tile on 7/29 eye boxes and Case 3 0805: < 400 candidates).
+- KILLED: Edge Orientation Fit smear check (sigma^2(phi) = s0^2 + L^2/12 cos^2(phi - theta) on selected px; synthetic theta within 6 deg, L
+  +20 %, lines abstain): 0504 8.3 vs 0505 8.5 px; owner-sharp eyes 2-6 px; Case 9 2.0 (no false fire); motion eyes 0273 8.4, rest abstain.
+  Eye anisotropy is as large as the smear.
+- Open (owner decision / test): registered target placement in a burst (one-shot?) or Border Taper (Tukey-weighted candidates, sharplib);
+  needs owner pairs on AF-box rows of moving-subject bursts.
