@@ -101,6 +101,12 @@ def probe_sharplib():
     if lib is None:
         out['reason'] = cppbox.error
         return out
+    miss = cppbox.missing_exports(lib)
+    if miss:  # an older ABI-4 build: the scores need these exports (cppbox.REQUIRED_EXPORTS)
+        out['reason'] = (
+            f'{cppbox.path} (ABI {cppbox.VERSION}) lacks {", ".join(miss)}, which the scores need: rebuild sharplib'
+        )
+        return out
     out.update(available=True, path=cppbox.path, version=cppbox.VERSION, isa=cppbox.isa() or None)
     out['reason'] = f'found {cppbox.path} (ABI {cppbox.VERSION}{", " + out["isa"] if out["isa"] else ""})'
     return out

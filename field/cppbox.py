@@ -263,6 +263,19 @@ error = ''
 debug = False  # the loaded library has the debug API
 jpeg_luma = False  # the loaded library has sharp_jpeg_luma
 has_tile = False  # the loaded library has sharp_measure_tile
+REQUIRED_EXPORTS = (
+    'sharp_measure_tile',
+)  # exports whose values reach a stored reading or the score (two-pass Box Edges, merged32): a build without one is refused at
+# start (boxbackend.probe_sharplib), because a fallback would store other values under the same cache keys; exports that only
+# speed a step up or add a debug view (sharp_jpeg_luma, sharp_jpeg_decode, sharp_measure_debug) stay optional, probed with hasattr
+
+
+def missing_exports(lib=None):
+    """the names in REQUIRED_EXPORTS that the library handle lib (default: the loaded one) lacks; empty when it has them all"""
+    lib = lib if lib is not None else _lib
+    return [n for n in REQUIRED_EXPORTS if lib is None or not hasattr(lib, n)]
+
+
 jpeg_decode_ok = False  # the loaded library has sharp_jpeg_decode
 
 
@@ -412,7 +425,7 @@ def box_edges_2p(img, box, iso):
     mean 2^mean(log2 q75) of the 75th-percentile tile steepness es_q75 at the 120 px and the 240 px tile, as a linear
     steepness (the unit of es_q75, so the diffraction correction applies unchanged). A pass without a qualifying tile
     (NaN es_q75) drops out and the other stands alone; NaN when neither reads. Raises RuntimeError when the library
-    or its sharp_measure_tile export is missing (no silent one-pass fallback)."""
+    or its sharp_measure_tile export is missing (no silent one-pass fallback; a start refuses such a build, REQUIRED_EXPORTS)."""
     v = []
     for t in TWO_PASS_TILES:
         rc, f = measure_u8_tile(img, box, iso, t)
