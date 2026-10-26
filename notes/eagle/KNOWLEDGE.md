@@ -2728,3 +2728,27 @@ Labels: eyes (26), card peaks/controls (12 + 4), N (134), H/C/P pairs (1478), di
 - Contradiction gate (drop floor ue when u2 - u_lim > 2.3 = 3 x combined forward sd 0.77): drops 1/117 gated floor frames, the ISO 51200 pin
   R52_4041 (+4.45, S 73.9); max human-labelled floor frame 1.71. Untested in levelcheck.
 
+
+## 5cg. Strict system limit for level v3; censored RAW Edge Width floor (eagle 2026-10-26; `notes/eagle/2026-10-26-strict-limit.md`, proto `2026-10-26-strict-limit.py`, scripts `<magpie-data>/eagle-strict-limit/`)
+
+Labels: eyes (26), card peaks/controls (12 + 4), N (134), BIF folder grades (116), H/C/P pairs (1478), diag **human** (eyes, peaks, diag
+acceptance only); u_geo **human-derived**; card Burst Octaves peaks agent (owner-endorsed); rated-shoot shares agent measurement (no labels).
+- Shares at 06fa9a1 (af_field, 4156 rated of the merged27 4172-frame set): 49/12/19/20 (target 5/15/35/45), 1643 at S 100; card-101 32/11/27/30,
+  park1 73/14/9/4, park30sep 80/14/3/3; ISO < 1600 54/15/21/9, 1600-5000 36/7/21/36, 6400-12800 62/11/6/21, >= 16000 25/9/13/52; f/5.6 35 %
+  Sharp vs f/7.1+ 71 %. Levelcheck 139/188 at 100.
+- **Limit = calibration floor.** Forward lines fitted on u_t = log2 hypot(0.9, 0.6 airy, D_def), so u_lim(Ln 0) = u_c: in-focus frames read u_c
+  on average; moving D_PIX / KD in labels and limit together leaves S at focus unchanged. In-focus measured floor (77 best-focus stacks):
+  median e +0.02 [0, +0.12], q16 -0.19 [-0.24, -0.07]. Synthetic: one reading 50 % at S 100, min(u2, u_ew) 75 %.
+- **D_PIX 0.9 is not measured:** ugeo.json F piles at 0.89-0.90 (20/59) and ~1.0 (7): F unidentified below the f/5.6 airy disc (optimizer start
+  F = 1). Physics (LSF-peak disc 3.19 sigma, u_geo scale r 1.9): pixel only 0.485, pixel + OLPF 0.5 0.97; 0.9 <=> OLPF sigma 0.45 (inferred).
+- **KD derived 0.42** (= 0.80 / 1.9; range 0.37-0.48 for r 1.66-2.19) vs fitted 0.6 (flat 0.3-0.8): limit -0.05/-0.10/-0.18/-0.22/-0.31/-0.40 oct
+  at f/2.8/4/5.6/7.1/10/16. N AUC 0.688 -> 0.776, BIF AUC 0.692 -> 0.807 (checks, not fits).
+- **Floor censor:** line meets the 0.45 px resolution floor at u -2.71 (useless). Censor at u_c: min form max(u_ew, u_c) ties every floor pair
+  (Case 2 tie under any strict limit); posterior form (floor x Phi(b_ew (u_c - u) / sd_ew)) orders Case 2 by u2, drops floor eyes 0529/0698/0630
+  to 45-61. Steep form at 0.45 px (Er) keeps eyes 65-82 but ties Case 2 under LK.
+- **EpK** (KD_LIM 0.42 + posterior censor): shares 44/15/20/21, n100 873; levelcheck 88/188; pairs +0.30 [-0.08, +0.89], 23 flips (+16/-7),
+  20 top-5 (+15/-5); ties at 100/100 38 -> 12; diag 2-7 pass (2: 90.5 < 97.4); eyes 20/26 (loss 1018: band edge 45.7 -> 44.0, u2 over-read 1.1
+  oct); 0491 / 0010 -> Probably sharp. Killed: LQ/LQK (Case 5 73.6/70.9), LP (Case 4 tie, lenient at f/2.8), all min forms (Case 2 tie), EpQ
+  (eyes 18/26). No physical limit reaches 5 % Sharp (LQK 40 %).
+- Runtime defect: levelv3 caps on fa_tile75 `is None`; NaN passes (posterior skips it): 190/4172 shoot frames, 18 S changes.
+- Open: refit forward lines with KD 0.42 in u_t (0.18 oct of EpK at f/5.6 is a label offset); f/2.8-4 static stack to measure D_PIX.
