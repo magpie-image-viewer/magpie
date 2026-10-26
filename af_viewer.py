@@ -2654,6 +2654,7 @@ class Store:
                 if st.get('cancel'):
                     raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
+                sessionlog.trace('pass1_start', dir=os.path.basename(d), files=len(st['paths']), todo=len(todo))
                 rows = af_field.first_pass(
                     pool,
                     cr3compat.work,
@@ -2673,6 +2674,10 @@ class Store:
                         self.index.add(s, r)  # a copy of this frame under another folder reuses the row
                     st['done'] += 1
                     st['analysed'] += 1
+                    if st['analysed'] in (1, 10) or st['analysed'] % 25 == 0 or st['done'] == len(st['paths']):
+                        sessionlog.trace(
+                            'pass1_rows', done=st['done'], total=len(st['paths']), s=round(time.time() - st['t0'], 3)
+                        )
                     st['dirty'] = True
                     if 'fps_samples' in st:
                         st['fps_samples'].append((time.monotonic(), st['done']))
@@ -2681,6 +2686,9 @@ class Store:
                         t_save = time.time()
                 st['phase'] = ''
                 self.save()
+            sessionlog.trace(
+                'pass1_done', dir=os.path.basename(d), analysed=st['analysed'], s=round(time.time() - st['t0'], 3)
+            )
             self._rgd_load(d, st)  # the registrations of an earlier run: scored in at once, nothing decoded
             self._score(st)
             stale = self._stale(st)
@@ -3135,7 +3143,11 @@ class Store:
                 rows = [dict(self.cache[s]) for s in st['sigs_now'] if s in self.cache]
             good = [r for r in rows if 'error' not in r]
             errs = {r['file']: r for r in rows if 'error' in r}
+            t_sc = time.perf_counter()
             frames, bursts, mgx, sj = self.score(good, errs)
+            sessionlog.trace(
+                'score', rows=len(rows), bursts=len(bursts), ms=round(1e3 * (time.perf_counter() - t_sc), 1)
+            )
             sj = self.sj_set(sj)
             for f in (
                 frames
@@ -5186,7 +5198,13 @@ class H(BaseHTTPRequestHandler):
                     200, open(os.path.join(STATIC, 'log.html'), 'rb').read(), 'text/html; charset=utf-8', 'no-cache'
                 )
             if u.path == '/api/sessionlogs':  # the session files of this viewer's logs folder, newest first
-                return self.json(dict(files=sessionlog.files(), current=os.path.basename(sessionlog.path())))
+                return self.json(
+                    dict(
+                        files=sessionlog.files(),
+                        current=os.path.basename(sessionlog.path()),
+                        trace=sessionlog.trace_on(),
+                    )
+                )
             if (
                 u.path == '/api/sessionlog'
             ):  # ?file=NAME&since=N&limit=M: the records of one session file from line N on
@@ -5433,10 +5451,27 @@ class H(BaseHTTPRequestHandler):
                         self.send_header('ETag', etag)
                         self.send_header('Cache-Control', 'private, max-age=86400')
                         return self.end_headers()
+                    t_img, miss = time.perf_counter(), []
                     if u.path == '/api/thumb':
-                        body = THUMBS.get(s, lambda: thumb_bytes(p))
+                        body = THUMBS.get(s, lambda: miss.append(1) or thumb_bytes(p))
+                        sessionlog.trace(
+                            'img',
+                            ep='thumb',
+                            file=os.path.basename(p),
+                            miss=bool(miss),
+                            kb=len(body or b'') // 1024,
+                            ms=round(1e3 * (time.perf_counter() - t_img), 1),
+                        )
                     elif u.path == '/api/prvw':
-                        body = PRVWS.get(s, lambda: preview_bytes(p))
+                        body = PRVWS.get(s, lambda: miss.append(1) or preview_bytes(p))
+                        sessionlog.trace(
+                            'img',
+                            ep='prvw',
+                            file=os.path.basename(p),
+                            miss=bool(miss),
+                            kb=len(body or b'') // 1024,
+                            ms=round(1e3 * (time.perf_counter() - t_img), 1),
+                        )
                     elif px and (
                         pix := RAWPIX.get((s, raw, tone, ev), lambda: raw_full_rgba(p, raw == 'rawv', tone, ev=ev))
                     ):

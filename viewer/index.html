@@ -6773,6 +6773,19 @@
         if (SLOG.q.length > 1000) SLOG.q.splice(0, SLOG.q.length - 1000);
       } catch (e) { /* the log must not break the page */ }
     }
+    // Trace mode (the server runs with MAGPIE_TRACE=<file>): trace(kind, fields) logs 'tr_<kind>' records with the page clock in
+    // pms (ms since the page start): every request's time to headers, the thumbnail/preview resource timings, long tasks,
+    // the folder open and its deltas, and the time from a frame selection to its picture on screen (kind 'present').
+    const TR = { on: false, sel: null, via: 'nav', fv: false };
+    function trace(kind, f) { if (TR.on) slog('tr_' + kind, Object.assign({ pms: Math.round(performance.now()) }, f)); }
+    function trInit() {
+      try {
+        new PerformanceObserver(l => { for (const e of l.getEntries()) { const m = /\/api\/(thumb|prvw|full)\?.*[?&]?p=([^&]*)/.exec(e.name); if (m) trace('res', { ep: m[1], file: decodeURIComponent(m[2]).split('/').pop(), ms: Math.round(e.duration), ttfb: Math.round(e.responseStart - e.requestStart), kb: Math.round(e.encodedBodySize / 1024), net: e.transferSize > 0, start: Math.round(e.startTime) }); } }).observe({ type: 'resource', buffered: true });
+      } catch (e) { /* not supported */ }
+      try {
+        new PerformanceObserver(l => { for (const e of l.getEntries()) trace('longtask', { ms: Math.round(e.duration), start: Math.round(e.startTime) }); }).observe({ type: 'longtask', buffered: true });
+      } catch (e) { /* not supported */ }
+    }
     // the readable name of a key's handler: its own name, else the first function it calls (an arrow's source text), else the key
     function keyAction(fn, k) {
       if (fn.name && fn.name !== k) return fn.name;
@@ -6818,8 +6831,10 @@
       if (!ldQuiet(ep0, us)) LD.fl.set(id, { label: nm === 'full' && fn ? `loading ${fn} (full size)…` : LD_NAME[nm] || nm || 'data', t0: performance.now() });
       const done = () => { if (LD.fl.delete(id)) ldTick(); };
       const fid = 'req:' + ep0 + '|' + fn, what = (LD_NAME[nm] || nm) + (fn ? ' of ' + fn : '');
+      const tq = performance.now();
       return SLOG.fetch(u, o).then(r => {
         const ep = ep0;
+        if (TR.on && !ldQuiet(ep, us)) trace('req', { ep: nm, file: fn, status: r.status, ms: Math.round(performance.now() - tq) });
         if (!ldQuiet(ep, us) && ep !== '/api/debug/package' && !LD_JOB.has(nm)) {
           if (r.ok) ldOk(fid);
           else if (r.status >= 500 || LD_FAIL.has(nm)) r.clone().text().then(t => ldFail(fid, `${what} failed: HTTP ${r.status}${t ? ' ' + t.slice(0, 120) : ''}`), () => ldFail(fid, `${what} failed: HTTP ${r.status}`));
@@ -6847,6 +6862,7 @@
     setInterval(() => slogFlush(false), 2000);
     window.addEventListener('pagehide', () => slogFlush(true));
     slog('pageload', { w: innerWidth, h: innerHeight, ua: navigator.userAgent });
+    SLOG.fetch('/api/sessionlogs').then(r => r.json()).then(j => { TR.on = !!j.trace; if (TR.on) trInit(); }).catch(() => { });
 
     // ---------- helpers ----------
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -7437,6 +7453,7 @@
 
     // ---------- folder ----------
     async function openDir(d, selFile) {
+      TR.fv = false; trace('open', { dir: d.split('/').pop() });
       clearTimeout(S.poll); clearTimeout(TA.poll);
       asCancel(true); AS.nosub.clear();
       tkReset();                                   // a running track of the old folder must not write into this one
@@ -7785,6 +7802,10 @@
       rebuildList();
       S.view = viewOf();
       xfRender();
+      if (TR.on) {
+        trace('delta', { rev: r.rev, state: r.state, changed: r.frames.length, bursts: r.bursts.length, view: S.view.length });
+        if (!TR.fv && S.view.length) { TR.fv = true; trace('first_view', { view: S.view.length, bursts: r.bursts.length }); }
+      }
       if (S.pendingSel) {
         let pk = S.view.findIndex(f => f.file === S.pendingSel);
         if (pk >= 0) { selFile = S.pendingSel; S.pendingSel = null; }
@@ -8269,6 +8290,7 @@
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
       drawPreview();
       updateStatus();
+      if (TR.on) { TR.sel = { file: S.view[k].file, t0: performance.now(), via: TR.via, mode: S.mode, hit: !!BMC.get(url('prvw', S.view[k].file))?.bmp, rank1: S.view[k].rank === 1 }; TR.via = 'nav'; }
       if (S.mode === 'view') { showFrame(); hudRefresh(); rgUpdate(); }
     }
     function cols() {
@@ -8299,13 +8321,14 @@
         // mid-burst: go to the start of this burst; already at its start: go to the start of the previous burst
         if (k === S.sel && k > 0) { const pb = S.view[k - 1].burst; k--; while (k > 0 && S.view[k - 1].burst === pb) k--; }
       }
+      TR.via = dir > 0 ? 'PageDown' : 'PageUp';
       if (k >= 0 && k < S.view.length) select(k, true);
     }
     function jumpBest(dir) {
       if (!scoresOn()) return toast('Best of burst is hidden with the scores (h)');
       for (let k = S.sel + dir; k >= 0 && k < S.view.length; k += dir) {
         const f = S.view[k];
-        if (f.rank === 1 && f.n_ranked >= 2) return select(k, true);
+        if (f.rank === 1 && f.n_ranked >= 2) { TR.via = dir > 0 ? 'b' : 'B'; return select(k, true); }
       }
     }
 
@@ -10029,6 +10052,7 @@
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
       ldOk('img:' + fr.file);
+      if (TR.on && TR.sel && TR.sel.file === fr.file) { trace('present', { file: fr.file, via: TR.sel.via, hit: TR.sel.hit, rank1: TR.sel.rank1, full, ms: Math.round(performance.now() - TR.sel.t0) }); TR.sel = null; }
       render();
       bmcTrim();
       afPanel(fr);

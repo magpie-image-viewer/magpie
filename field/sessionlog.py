@@ -10,6 +10,10 @@ thread-safe and flushed per line, and nothing here raises into a caller: a log t
 Readers: files() lists the session files, read(name, since, limit) returns records from line number `since` on. A name must be
 a session file's own name, so a request cannot leave the logs folder. The log file lives in the (untracked) state folder and
 holds paths and frame names of the owner's machine; it is never committed.
+
+Trace mode: with MAGPIE_TRACE=<file> set, every record is also appended to that file (outside the state folder, so a reader
+needs no access to it), every HTTP request is logged with its duration (kind 'http') and trace(kind, **fields) records the
+loader's phases (kind names start with 'tr_'). Without the variable none of that runs and nothing changes.
 """
 
 import json
@@ -21,6 +25,7 @@ from datetime import datetime
 
 KEEP = 30  # session files kept in the logs folder (the newest by modified time)
 SLOW_MS = 500  # a request slower than this is logged (kind 'http', slow)
+TRACE_QUIET = ('/api/status', '/api/sessionlog')  # polls and the log's own posts: traced only when slow or failed
 READ_MAX = 5000  # records one read() returns at most
 BATCH_MAX = 2000  # records one client batch may hold (the rest is dropped)
 NAME_RE = re.compile(r'^session-\d{8}-\d{6}-\d+\.jsonl$')  # the only file names the readers accept
@@ -29,6 +34,8 @@ _LOCK = threading.Lock()
 _F = None  # the open file of this process
 _PATH = ''  # its path
 _T0 = time.monotonic()
+TRACE = os.environ.get('MAGPIE_TRACE', '').strip()  # '' = off; else the file the trace is appended to
+_TF = None  # the open trace file
 
 
 def _clean(v):
@@ -87,8 +94,32 @@ def start(state_dir, **startup):
     except OSError:
         _F, _PATH = None, ''
         return ''
-    event('startup', pid=os.getpid(), **startup)
+    _open_trace()
+    event('startup', pid=os.getpid(), trace=bool(_TF), **startup)
     return _PATH
+
+
+def _open_trace():
+    """open the MAGPIE_TRACE file (append); on failure the trace stays off"""
+    global _TF
+    if not TRACE:
+        return
+    try:
+        with _LOCK:
+            _TF = open(TRACE, 'a', encoding='utf-8', buffering=1)
+    except OSError:
+        _TF = None
+
+
+def trace_on():
+    """True when MAGPIE_TRACE is set and its file is open"""
+    return _TF is not None
+
+
+def trace(kind, **fields):
+    """append one 'tr_<kind>' server record, only in trace mode (the loader's phases and image timings)"""
+    if _TF is not None:
+        event('tr_' + kind, **fields)
 
 
 def _prune(d):
@@ -108,12 +139,14 @@ def path():
 
 
 def _write(lines):
-    if _F is None or not lines:
+    if not lines or (_F is None and _TF is None):
         return
     try:
         with _LOCK:
-            _F.write('\n'.join(lines) + '\n')
-            _F.flush()
+            for f in (_F, _TF):
+                if f is not None:
+                    f.write('\n'.join(lines) + '\n')
+                    f.flush()
     except (OSError, ValueError):
         pass
 
@@ -163,9 +196,9 @@ def http_done(method, url, status, ms, tb=None):
     try:
         bad = status is not None and status >= 400
         slow = ms > SLOW_MS
-        if not (bad or slow):
-            return
         ep = url.split('?', 1)[0]
+        if not (bad or slow or (_TF is not None and ep not in TRACE_QUIET)):
+            return
         f = dict(method=method, endpoint=ep, status=status, dur_ms=round(ms, 1), slow=slow)
         if tb:
             f['error'] = tb[-1500:]
