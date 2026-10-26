@@ -749,7 +749,13 @@
     #main {
       display: grid;
       grid-template-columns: 330px 5px 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
       min-height: 0;
+    }
+
+    #main>#left,
+    #main>.split {
+      grid-row: 1 / span 2;
     }
 
     #left {
@@ -865,6 +871,39 @@
     #pinfo {
       overflow: auto;
       padding: 6px 10px;
+    }
+
+    #loadbar {
+      grid-column: 3;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--muted, #888);
+      border-bottom: 1px solid var(--line, #3334);
+      position: relative;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    #loadbar .ph.on {
+      color: var(--fg, inherit);
+      font-weight: 600;
+    }
+
+    #loadbar .ph.ok::before {
+      content: '\2713 ';
+    }
+
+    #loadbar .fill {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 2px;
+      background: var(--accent, #4a8);
+      transition: width 0.3s;
     }
 
     #grid {
@@ -5459,7 +5498,7 @@
     #grid,
     #burstStacksGrid {
       grid-column: 3;
-      grid-row: 1;
+      grid-row: 2;
       min-height: 0;
     }
 
@@ -6300,6 +6339,7 @@
         <div id="pinfo"></div>
       </div>
       <div class="split"></div>
+      <div id="loadbar" hidden></div>
       <div id="grid" tabindex="0"></div>
       <div id="burstStacksGrid" tabindex="0"></div>
     </div>
@@ -7739,6 +7779,7 @@
     }
     // pass 1 and the box re-run go straight into the job list (act)
     function progress(st) {
+      S.ld = { state: st.state, phase: st.phase, done: st.done, total: st.total };
       if (st.fps !== undefined) S.fps = st.fps;
       if (st.read_mb_s !== undefined) S.read_mb_s = st.read_mb_s;
       if (st.drive !== undefined) S.drive = st.drive;
@@ -7757,6 +7798,7 @@
           : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
       act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : '', err: st.state === 'error', tip: [dtip, st.orf ? st.orf.tip : ''].filter(Boolean).join('\n\n') };
       act.draw();
+      loadbarDraw();
     }
     function rebuildList() {
       // analysed frames in burst order (capture time, from the server)
@@ -8167,9 +8209,87 @@
       const sgap = shotGapOf(f), ssi = shotInfo(f);
       const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
       return `<div class="cell${isV ? ' vert' : ''}${sgap ? ' sg' : ''}${markOf(f) === 'r' ? ' rjd' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
-        `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
+        `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
         (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}${mkHTML(f)}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
+    }
+    // ---------- the folder loader: thumbnail queue, previews of the burst ends and bests, the top bar ----------
+    // Thumbnails (<img data-th>) are not loaded by the browser's lazy loading but by this queue, TH_PAR at a time, in the order
+    // the owner picked: the first and last frame of every burst, then the best frame of each scored burst, then the rest.
+    const TH = { act: 0, done: 0, t0: 0 };
+    const TH_PAR = 6;
+    const PIN_MAX = 12;            // decoded previews kept for the burst ends and bests around the selection
+    const PIN = new Set();
+    function thumbKick() {
+      const imgs = [...document.querySelectorAll('#grid img[data-th], #burstStacksGrid img[data-th]')];
+      if (imgs.length && TH.act < TH_PAR) {
+        const ends = new Set();
+        for (const b of S.bursts.values()) { ends.add(b.first_file); ends.add(b.last_file); }
+        const tier = (f, im) => {
+          if (ends.has(f) || im.closest('#burstStacksGrid')) return 0;
+          const fr = S.frames.get(f);
+          return fr && fr.rank === 1 && fr.n_ranked >= 2 ? 1 : 2;
+        };
+        const ord = imgs.map((im, i) => [tier(im.dataset.tf, im), i, im]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        for (const [, , im] of ord) {
+          if (TH.act >= TH_PAR) break;
+          const u = im.dataset.th; delete im.dataset.th;
+          if (!TH.t0) TH.t0 = performance.now();
+          TH.act++;
+          const fin = () => {
+            TH.act--; TH.done++;
+            if (TH.act === 0 && !document.querySelector('img[data-th]')) {
+              if (TR.on) trace('thumbs_done', { n: TH.done, dur: Math.round(performance.now() - TH.t0) });
+              TH.t0 = 0; TH.done = 0;
+              pinSoon();
+            }
+            thumbKick();
+          };
+          im.addEventListener('load', fin, { once: true });
+          im.addEventListener('error', fin, { once: true });
+          im.src = u;
+        }
+      }
+      loadbarDraw();
+    }
+    function pinPreviews() {       // decode the previews of the first, last and best frame of the selected burst and its neighbours
+      const fr = S.view[S.sel];
+      if (!fr || S.bursts.size === 0) return;
+      const bs = [...S.bursts.keys()].sort((a, b) => a - b), i = bs.indexOf(fr.burst);
+      const want = [];
+      for (const j of [i, i + 1, i - 1]) {
+        const b = S.bursts.get(bs[j]);
+        if (!b) continue;
+        want.push(b.first_file, b.last_file);
+        const best = S.view.find(f => f.burst === b.burst && f.rank === 1 && f.n_ranked >= 2);
+        if (best) want.push(best.file);
+      }
+      PIN.clear();
+      for (const f of want) { if (f && PIN.size < PIN_MAX) PIN.add(url('prvw', f)); }
+      for (const u of PIN) bmpGet(u, 120).catch(() => { });
+    }
+    let pinT = 0;
+    function pinSoon() { clearTimeout(pinT); pinT = setTimeout(pinPreviews, 400); }
+    // the top bar: one line of phases while the folder opens, gone when all of it has arrived
+    function loadbarDraw() {
+      const el = $('#loadbar');
+      if (!el) return;
+      const ld = S.ld || {};
+      const total = ld.total || 0, cells = document.querySelectorAll('#grid img, #burstStacksGrid img').length;
+      const left = document.querySelectorAll('#grid img[data-th], #burstStacksGrid img[data-th]').length + TH.act;
+      const running = ld.state === 'running';
+      const on = running || left > 0;
+      el.hidden = !on;
+      if (!on) return;
+      const lay = ld.phase === 'layout';
+      const meas = running ? (lay ? 0 : (ld.done || 0) / Math.max(1, total)) : 1;
+      const thumbs = cells ? 1 - left / cells : 1;
+      const ph = [
+        ['reading headers', lay ? 'on' : 'ok'],
+        [`measuring ${ld.done || 0}/${total}`, running && !lay ? 'on' : running ? '' : 'ok'],
+        [`thumbnails ${cells - left}/${cells}`, left > 0 ? 'on' : cells ? 'ok' : ''],
+      ];
+      el.innerHTML = ph.map(p => `<span class="ph ${p[1]}">${p[0]}</span>`).join('') + `<span class="fill" style="width:${Math.round(100 * (meas + thumbs) / 2)}%"></span>`;
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
     function htmlEl(h) { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstElementChild; }
@@ -8242,6 +8362,7 @@
       }
       const st = g.scrollTop;
       g.replaceChildren(frag);
+      thumbKick();
       if (!changed) return;
       g.scrollTop = st;
       const a = anchor && g.querySelector(`.cell[data-f="${CSS.escape(anchor[0])}"]`);
@@ -8280,6 +8401,7 @@
         return;
       }
       evCancel();                                      // the evidence of the frame left is not wanted: abort it
+      pinSoon();
       cellEl(S.sel)?.classList.remove('sel');
       S.sel = k;
       const el = cellEl(k);
@@ -8777,12 +8899,13 @@
     function bmcKeep() {           // urls of the frames the viewer is using or about to use: never evicted
       const ks = new Set();
       for (const k of [V.bmpKey, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file), CMP.on ? CMP.file : null]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
+      for (const u of PIN) ks.add(u);
       if (CMP.on && CMP.bmpUrl) ks.add(CMP.bmpUrl);   // the bitmap B shows, so a source cycle never closes it before the new one arrives
       return ks;
     }
     function bmcTrim() {           // evict the least recently used bitmaps beyond the per-kind limits
       const keep = bmcKeep();
-      for (const [kind, lim] of [['/api/prvw', BMC_PRVW], ['/api/full', BMC_FULL]]) {
+      for (const [kind, lim] of [['/api/prvw', BMC_PRVW + PIN.size], ['/api/full', BMC_FULL]]) {
         const ks = [...BMC.keys()].filter(k => k.split('?')[0] === kind);
         for (const k of [...ks]) {
           if (ks.length <= lim) break;
@@ -15235,7 +15358,7 @@
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
         `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
-        `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
+        `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
         `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
         `<div class="kv">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join('')}</div></div></div>`;
@@ -15256,6 +15379,7 @@
         : `<p class="note">${S.loading || S.state === 'running' ? '<span class="ispin"></span> Loading folder and analysing bursts…' : S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
       stkSel(false);
       g.scrollTop = st;
+      thumbKick();
     }
     function stkSel(scroll) {
       const g = $('#burstStacksGrid');

@@ -114,7 +114,7 @@ from field import bandladder, merged, regdetail  # noqa: E402
 from field import debugpack, pairscore, sessionlog  # noqa: E402
 from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
-from field import fastmeta  # noqa: E402
+from field import fastmeta, meta  # noqa: E402
 from field import pairs  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
@@ -2634,6 +2634,75 @@ class Store:
         except Exception:
             pass  # a shut-down pool (exit, cache reset): the next use makes a new one
 
+    def _layout(self, d, st, sigs):
+        """the burst layout of the folder from the file headers alone, before the first pass: one light row per file (the
+        cached row's own tags, else crxfast's metadata read of the header, about 0.3 ms), one burst.group call. Publishes
+        pending frames (file, burst, i, t_ms, dt_ms, time, n, pending = 1) and pending burst summaries, so that the page
+        shows every burst at once while the readings are still being measured. Returns False, leaving the folder to the
+        old progressive scoring, when a file is not a CR3 or a header cannot be read"""
+        t0 = time.perf_counter()
+        keys = ('file', 'dir', 'time', 'setting', *fastmeta.KEYS)
+        rows = []
+        for p, s in zip(st['paths'], sigs):
+            if not p.lower().endswith('.cr3'):
+                return False
+            r = self.cache.get(s)
+            if r is None or 'error' in r or fastmeta.lacks_extra(r) or not r.get('time'):
+                try:
+                    e, _ = fastmeta.get(None, os.path.basename(p), cr3.read_head(p), extra=True, path=p)
+                except fastmeta.CrxfastMissing:
+                    raise
+                except Exception:
+                    return False
+                r = dict(
+                    file=os.path.basename(p),
+                    dir=os.path.basename(d),
+                    time=e.get('SubSecDateTimeOriginal'),
+                    setting=meta.settings_key(e),
+                    **{k: e.get(k) for k in fastmeta.KEYS},
+                )
+            rows.append({k: r.get(k) for k in keys})
+        g = B.group(pd.DataFrame(rows))
+        frames, bursts = [], []
+        for b, gb in g.groupby('burst', sort=True):
+            n = len(gb)
+            for r in gb.itertuples():
+                frames.append(
+                    dict(
+                        file=r.file,
+                        burst=int(b),
+                        i=int(r.i),
+                        t_ms=None if r.t_ms != r.t_ms else float(r.t_ms),
+                        dt_ms=None if r.dt_ms != r.dt_ms else float(r.dt_ms),
+                        time=r.time,
+                        n=n,
+                        pending=1,
+                    )
+                )
+            bursts.append(
+                dict(
+                    burst=int(b),
+                    first_file=gb.file.iloc[0],
+                    last_file=gb.file.iloc[-1],
+                    start=gb.time.iloc[0],
+                    n=n,
+                    dur_ms=float(gb.t_ms.max()) if gb.t_ms.max() == gb.t_ms.max() else None,
+                    pending=1,
+                )
+            )
+        fmap = {f['file']: f for f in frames}
+        with self.lock:
+            rev = st['rev'] + 1
+            for n in fmap:
+                st['frev'][n] = rev
+            st['forder'], st['orev'] = [f['file'] for f in frames], rev
+            st['frames'], st['bursts'], st['fmap'], st['rev'] = frames, bursts, fmap, rev
+            st['layout'] = True
+        sessionlog.trace(
+            'layout', files=len(frames), bursts=len(bursts), dur_ms=round(1e3 * (time.perf_counter() - t0), 1)
+        )
+        return True
+
     def _run(self, d, st):
         """box-only analysis of the uncached files in name order; the score loop publishes the frames analysed so far"""
         try:
@@ -2651,6 +2720,14 @@ class Store:
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
             if todo:
+                st['phase'] = 'layout'
+                try:
+                    self._layout(d, st, sigs)
+                except fastmeta.CrxfastMissing:
+                    raise
+                except Exception:
+                    traceback.print_exc()  # no layout: the progressive scoring shows the frames
+                st['phase'] = ''
                 if st.get('cancel'):
                     raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
@@ -2690,6 +2767,7 @@ class Store:
                 'pass1_done', dir=os.path.basename(d), analysed=st['analysed'], s=round(time.time() - st['t0'], 3)
             )
             self._rgd_load(d, st)  # the registrations of an earlier run: scored in at once, nothing decoded
+            st['layout'] = False  # the scored frames replace the pending ones
             self._score(st)
             stale = self._stale(st)
             st['box'] = dict(state='running' if stale else 'done', done=0, total=len(stale))
@@ -3242,6 +3320,7 @@ class Store:
                     and st['sigs_now']
                     and st['done'] > 0  # rows to show: an empty first scoring would only delay the first real one
                     and time.time() - st['t_score'] >= min(SCORE_EVERY, max(SCORE_FIRST, 3 * st.get('score_secs', 0)))
+                    and not (running and st.get('layout'))  # the layout stands until the first pass is done
                     and (running or not loading)
                     and not st['score_lock'].locked()
                 ):

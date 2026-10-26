@@ -99,6 +99,7 @@ Notes:
 
 - The two-pass Box Edges cost about 25 % of the first pass at `merged32` (bif folder, 116 frames: 18 s to 22.5 s). `sharp_measure_tiles` (one library call per box, 2026-10-26) brings it to about 17.6 s (median of 7, `taskset -c 0-3`), with every stored reading bit-identical, so `CACHE_V` did not move. The sharplib build must have the export (probed with `hasattr`; an older ABI-4 build still starts on the old three calls).
 - Biggest lever left: the CR3 decode (about 36 % of cycles). Default worker count is `usable - 2`; a trial with `-j 4` on 4 CPUs read 15.1 s against 22.6 s (single runs, to be repeated).
+- Folder loader (2026-10-26, owner's design: global bar, all bursts at once, thumbnails in a queue): a header scan (`Store._layout`, about 120 ms for 116 frames) publishes every frame and burst as `pending` before the first pass starts; the scores replace them when the pass ends (no partial scores in between, because a subset would number the bursts differently). The page loads thumbnails itself (6 at a time: the first and last frame of each burst, then the best frames, then the rest) and keeps the decoded previews of the first, last and best frame of the selected burst and its neighbours. Display only: no version constant moved.
 - Earlier wins (bit-identical) are in [../notes/2026-10-17-hawk-browse-handoff.md](../notes/2026-10-17-hawk-browse-handoff.md).
 - A corrupted or hostile CR3 cannot take the viewer down:
   - bad files become error rows;
