@@ -7775,7 +7775,7 @@
           } catch (e) { /* next poll retries */ }
         }
         if (S.dir === d && (busy(st) || (st.bmeter && st.bmeter.fill > 0))) pollDir(d); else if (S.dir === d) asKick();
-      }, 700);
+      }, S.frames.size === 0 ? 200 : 700);   // fast until the first layout arrives
     }
     // pass 1 and the box re-run go straight into the job list (act)
     function progress(st) {
@@ -8281,9 +8281,9 @@
       const on = running || left > 0;
       el.hidden = !on;
       if (!on) return;
-      const lay = ld.phase === 'layout';
+      const lay = ld.phase === 'layout' || (running && S.frames.size === 0);
       const meas = running ? (lay ? 0 : (ld.done || 0) / Math.max(1, total)) : 1;
-      const thumbs = cells ? 1 - left / cells : 1;
+      const thumbs = cells ? 1 - left / cells : 0;
       const ph = [
         ['reading headers', lay ? 'on' : 'ok'],
         [`measuring ${ld.done || 0}/${total}`, running && !lay ? 'on' : running ? '' : 'ok'],
@@ -10261,12 +10261,9 @@
       prefetchCull();
       if (V.fullJob && V.fullJob.key !== key) { V.fullJob.ctl.abort(); V.fullJob = null; }
       if (!fr.img_w) {
-        if (S.state === 'running' && !fr.error) {     // not analysed yet: size and rotation unknown, so nothing moves; applyDelta calls present() again
-          V.waitRow = key;
-          busyOn(`${key}: waiting for its analysis`);
-          return;
-        }
-        V.waitRow = null;                // no analysis will come: show the picture at its own size
+        // not analysed yet (size and rotation unknown): show the preview at its own size now; applyDelta calls present() again
+        // when the analysis row arrives, and the frame is laid out properly then
+        V.waitRow = S.state === 'running' && !fr.error ? key : null;
         if (fr.error) ldFail('row:' + key, `${key}: ${fr.note || fr.error}`);
         try {
           const b0 = await loadBmp(url('prvw', key), 120);
