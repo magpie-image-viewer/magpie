@@ -7,6 +7,77 @@ questions. Every result is labelled with its label source: **human** (the user's
 Units: "sensor px" = full-resolution photosite pitch; "half px" = one Bayer-plane sample (2 sensor px); frequencies in
 cycles per half px unless stated.
 
+## 00. Current state, owner rules and working assumptions (as of 2026-10-26, merged32; read first)
+
+Rebuilt by magpie from the owner's own messages of 2026-10-14..26 and the shipped code. When an older section disagrees,
+this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
+
+### 00.1 The shipped level (field/levelv3.py, default since merged30; merged31 EpK; merged32 two-pass Box Edges)
+
+- u in log2 sensor px (equal-disc diameter). Readings per frame, on the user's box or mask only:
+  - Box Edges: `fa_tile75` = 2^mean(log2 q75) of the 120 and 240 px tiles (sharplib `sharp_measure_tile`; `rb_es_q75_2p`). Camera-JPEG box below sn_ref 1.70 with a blur-dependent offset (D1 split), else the RAW Box.
+  - Spectral Cutoff (`raw_cut`, G1xG2), censored at the green Nyquist pin 2.0; its forward line carries the content term g (c_zc - C_REF) (D2).
+  - RAW Edge Width `ew_s` (Gaussian edge sigma, px), only when the fine band is detected (z_f = 10^tdf >= 3); censored at u_floor = log2 hypot(D_PIX, KD airy), KD 0.6; at the table floor (ew_s <= 0.40) it enters the posterior as a censored term, no min (D3, merged31).
+- Posterior over u on a grid (flat prior), median = u2; u = min(u2, max(u_ew, u_floor)) off the floor.
+- Limit (D6): u_lim = log2 hypot(D_PIX 0.9, KD_LIM 0.42 * airy) + BETA Ln. KD_LIM = 0.80/1.9, derived (physical diffraction scale), not fitted. S = 100 * 2^-max(0, u - u_lim). Bands: sharp >= 74, likely >= 45, soft >= 28.
+- Smear (D4): a smear-detected frame is held between Soft and Probably sharp. Unmeasurable (D5: z_f < 3, no smear, no cutoff): no level, no rank, shown as "No edge". Noise-limited (z_f < 3 and sn_ref > SN_CLIP): no S.
+- Burst rank = competition rank of the shown S (ties share, no tiebreak). There is no other rank formula.
+- Numbers at merged32 (validate.py recomputed from the RAWs, 1478 H/C/P pairs, ties 0.5): 1139.5/1478 (77.10 %), no set/band CI below 0 vs merged31; eyes 21/26 within one level (PASS), owner-sharp eyes Soft or worse 0/15; diag Cases 2-7 and 9 pass, Case 8 fails (known); shares on six rated shoots 44.6 / 14.3 / 19.9 / 21.2; N AUC 0.774. The m27-1 order had 87.08 %; the drop to ~77 % is the accepted cost of rank = S.
+
+### 00.2 Algorithms: in, advisory, retired
+
+- **In the level:** Box Edges (two-pass), Spectral Cutoff, RAW Edge Width (gated, censored bound), the fine-band Detail SNR `tdf` (as the z_f gate), Frame Noise / `sn_ref` (limit and drift only), the smear detector (cap).
+- **Advisory only (shown, never in S or rank):** Green Detail, Burst Octaves ("GD/BO - advisory, I insist", 10-19: a bird flying diagonally at the camera with flapping wings gives them no shared detail); Edge Steepness ("edge steepness can stay an advisory", 10-25); Burst Smear (parked 10-24).
+- **Retired / killed:** Band Ratio level (5bq, 5br); RAW Detail as a level input; the RAW Edge Width posterior and Line Width variants (10-25); the merged28 gate ("retire and don't bother"); user fusion sliders (10-26); ResFiLM; Defocus Map; DOF-quantile Box Edges, RAW Edge Areas, edge-anchored Box Edges, EA_c (5cd, 5ce); the ew table extension (5cf). Detail Contrast p and Stage A survive only on the `MAGPIE_LEVEL=off` debug path.
+
+### 00.3 Owner rules (hard; a design that breaks one is rejected)
+
+1. **One-shot.** "Single shot algos only. 100% for all frames is acceptable. That's what a burst being fully in focus is." (10-25). "Burst relativity should have never been added to the fusion score due to AF points instability" (10-22/24). Burst-relative *smear detection* is allowed (10-24), but it is parked.
+2. **Rank = score.** "Ranking vs scoring ... no, we must not [use different formulas]" (10-25).
+3. **Sensor + lens physics.** "Sharpness must only be based on what the lens + sensor can deliver" (10-25). No fixed credits or bonuses; lens, diffraction (past the DLA, from pitch and f-number) and noise are separate terms; px constants scale with the body ("we don't want Canon R6 (20Mp) users to have all their frames rated as soft", 10-17).
+4. **Noise sets the ceiling, it is not a penalty.** "it should limit the max sharpness that's considered 100%, but not affect the score directly" (10-24). The switch factor is a noise value (sn_ref), not EXIF ISO (10-19).
+5. **Motion always counts.** "I don't want frames that are motion blurred reading as sharp, Probably sharp at most" (10-23); heavy smear may drop to Soft: "treat smear on the same scale as sharpness" (10-24).
+6. **Target ROI.** Every algorithm runs on the box or mask the user provides; no AF-box-vs-subject branches; no-target frames stay unrated (10-16, 10-17).
+7. **Strict, not lenient.** "It has to be just right" (10-23); "Stricter limit it is" (10-26). Shares follow the physics limit; the old 5/15/35/45 target is superseded.
+8. **Algorithms, not weights.** "we're only fighting with the weights, and not algos themselves ... nail sharp v soft determination, from there we'll work on the sharpness falloff" (10-24). Run each algorithm individually and find where it peaks before fusing anything.
+9. **Bias towards sharpness inside the crop.** "if the segment of the crop is completely blurred - it gets rejected, and we focus on where the actual texture/edges lie" (10-19).
+10. **High ISO.** "I'd prefer confidence at lower ISO's, I think 25600+ are pretty much lost for most algos and we should not try to stretch them this far" (10-25); favour Spectral Cutoff at high ISO; noise-limited boundary option A (sn_ref 8.94): "if 25600 is shot in a sunny day there might be enough detail to resolve".
+11. **Display fixes never touch scores** ("fix them for the visual layer only to avoid affecting the scores", 10-24).
+12. **Diagnostic cases** are acceptance checks; never fit or sweep a constant against them. Case 6 tie OK; Case 2 strict 0609 > 0608 ("0609 is indeed cleaner").
+
+### 00.4 Ground truth and how to read it
+
+- Pair sets H (high-ISO stacks), C (card stacks), P (AF-pulse bursts): 1478 owner pairs; the only order ground truth. Validate with `analysis-scripts/pairval/validate.py`, recomputed from the RAWs at the commit under test (runner `<data>/bin/val.sh`), and the Ground Truth Order Stability table of docs/RULES.md. Top-5 flips are not acceptable to the owner.
+- Level evidence (`analysis-scripts/levelcheck`, runner `<data>/bin/lc.sh`): eye boxes (26, owner grades; owner: "I'm not certain about the absolute sharpness ratings, but sharp vs soft should be accurate"), card peaks (binary split only), diag cases 2-9, N near-miss grades (info). An owner eye database is coming: validate against it when it lands.
+- u_geo through-focus stacks: the sharp reference for single-shot sharp vs soft. Owner reading rules:
+  - On the new stack card the sharpest frames are 1-2, not 0: "perhaps Canon focus stacking does a step back of the autofocus before the stack begins"; some peaks land on frames 0-3.
+  - Skip stacks below ISO 800 (hand-held motion smear).
+  - Double-peak stacks are invalid: C3 ISO 25600 and 10000, C6 25600, C8 4000, H3 6400/12800/25600, all of H4, H5, H6.
+  - Burst Octaves is an accepted frame of reference on static stacks ("I agree with Band Octaves in all if not most of these stacks").
+- Owner caveats on other labels: small low-res crops disagree with Band Octaves; the 1/120 card is mostly motion-soft (not usable as sharp references); fast shutter does not rule out motion ("I whipped the camera pretty hard"). The 854 set is retired (supplementary only).
+
+### 00.5 Working assumptions (believed, not proven; re-test when evidence arrives)
+
+- Box Edges under-reads in-focus eyes at f/2.8 and wider (5cd): content or lens, unresolved. The owner's hypothesis: "Wider aperture - less DOF - less sharp areas in the frame". A face-print through-focus stack would settle it.
+- Edge Capture (5ch): a fixed AF box catches a high-contrast outline (jaw on shirt) when the subject moves, so Box Edges and RAW Edge Width read it instead of the eye. 23 % of a 145-frame sample are border-sensitive. The owner sees motion smear as making lashes "look thinner".
+- The RAW Edge Width reading floor is about 0.45 px; its step table ends at 0.40 px. Readings at the floor are censored, not exact.
+- The Spectral Cutoff drifts with noise. The drift line comes from the card ISO ladder (5bz).
+- S is uncalibrated at high noise, while the rank is not (5by).
+- Underexposed frames (R52_2706): the JPEG is rejected (tone range 5) and a 4-tile RAW Box reads 0.233 → 100 Sharp. Not yet confirmed by eye. The owner suggested exposure normalisation (+3 EV showed detail).
+
+### 00.6 Recommendations and open questions (ranked)
+
+1. Edge Capture fix: (a) register the box on the same subject content within a burst. The owner must say whether this fits the one-shot rule (registration only, no burst terms). (b) Border Taper in sharplib, which needs ~10 moving-subject bursts with ~6 owner pairs each on AF-box rows to test.
+2. Content classifier (owner, 10-24: "we need a classifier for these three [edge / texture / unreadable], so we can pick the algos that work best on that type of content"): Content Router v2 (5bt) is the start; unreadable → no level.
+3. H set weak cell (74 %); Case 8 (eye pooled with softer hair in a 212 px box).
+4. Sharpness falloff (the level between Sharp and Very soft) is the next stage after sharp vs soft. The thresholds are deferred: "focus on the numerical rating, we can set the sharpness thresholds later" (10-24).
+5. Speed: the two-pass Box Edges costs +25 % of the first pass.
+
+### 00.7 How eagle works with magpie now (2026-10-26)
+
+- magpie writes all code itself (skill `magpie-change`; the sparrow agent is retired) and runs checkpoints itself (skill `checkpoint`; the jay agent is retired). eagle stays an agent for an independent read.
+- eagle is now the **required second reviewer for every model, level or measurement change**. magpie sends the diff range and the numbers. Check: units, the one-shot rule, hidden credits, constants tuned to a named frame, whether the test could see the change (recomputed vs frozen), and in-sample numbers presented as held out. Report findings; do not rewrite the code.
+
 ## 0. The green-pair rule (read before any RAW measurement)
 
 The R5 Mark II (and every RGGB Bayer body) has two green samples in each 2x2 cell: G1 at sensor (2i, 2j+1) and G2 at
@@ -31,6 +102,8 @@ cross-gradient failure), `docs/viewer/ALGORITHMS.md` (rows Frame Noise, RAW Deta
 file (G1 x G2 cross spectrum), and `field/rawfeat.py` / `field/rawedge.py` for the code.
 
 ## 1. Task and evaluation protocol
+
+*History: superseded by section 00 (2026-10-26). Kept for the record of older numbers.*
 
 - Goal: rate the focus of the subject inside the AF zone of a Canon CR3 frame (sharp vs soft), from the RAW and/or the
   embedded JPEG; the reading feeds the Fusion Score and the focus levels.
@@ -1846,6 +1919,8 @@ Picks **human**; R pair-fit u **human-derived**; sweep u **agent-derived**; sn_r
   (merged14n proposed), weights unchanged.
 
 ## 6. Open questions
+
+*History: the current open questions are in section 00.6 (2026-10-26). Items below may be answered or obsolete.*
 
 - Absolute stage (5ak): which per-frame reading places a burst's best frame in px across scenes (none on 26 stacks)? Needs
   through-focus stacks at ISO < 1600 and outdoor scenes, and a subject-ROI pair set (eye / head) to calibrate the ROI offset.
