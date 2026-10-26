@@ -145,6 +145,67 @@ class SharpPatchSaliencyResult(ctypes.Structure):
         return {n: getattr(self, n) for n, _ in self._fields_}
 
 
+BLUR_MAX_KS = 24  # sharp_blur_params.ks capacity
+BLUR_MAX_TILES = 16  # sharp_blur_result.cand capacity
+BLUR_MAX_CAPPED = 256  # sharp_blur_result.capped capacity
+
+
+class SharpBlurParams(ctypes.Structure):
+    _fields_ = [
+        ('n_ks', ctypes.c_int32),
+        ('ks', ctypes.c_int32 * BLUR_MAX_KS),
+        ('lag_full', ctypes.c_int32),
+        ('tile_min', ctypes.c_int32),
+        ('tile_max', ctypes.c_int32),
+        ('work_max', ctypes.c_int32),
+        ('pad', ctypes.c_int32),
+        ('edge_min_floor', ctypes.c_int32),
+        ('edge_min', ctypes.c_int32),
+        ('min_tiles', ctypes.c_int32),
+        ('max_tiles', ctypes.c_int32),
+        ('slope_x', ctypes.c_double),
+        ('gate_g', ctypes.c_double),
+        ('noise_k', ctypes.c_double),
+        ('d_min', ctypes.c_double),
+        ('fit_tol', ctypes.c_double),
+        ('top_q', ctypes.c_double),
+        ('cal', ctypes.c_double * 3),
+    ]
+
+
+class SharpBlurTile(ctypes.Structure):
+    _fields_ = [
+        ('ty', ctypes.c_int32),
+        ('tx', ctypes.c_int32),
+        ('status', ctypes.c_int32),
+        ('la', ctypes.c_double),
+        ('lc', ctypes.c_double),
+        ('u', ctypes.c_double),
+        ('c', ctypes.c_double * 4),
+    ]
+
+
+class SharpBlurResult(ctypes.Structure):
+    _fields_ = [
+        ('scale', ctypes.c_int32),
+        ('tile', ctypes.c_int32),
+        ('tiles', ctypes.c_int32),
+        ('grid', ctypes.c_int32),
+        ('edge_poor', ctypes.c_int32),
+        ('ox0', ctypes.c_int32),
+        ('oy0', ctypes.c_int32),
+        ('n_cand', ctypes.c_int32),
+        ('n_capped', ctypes.c_int32),
+        ('median', ctypes.c_int32),
+        ('blur_px', ctypes.c_double),
+        ('blur_dir', ctypes.c_double),
+        ('blur_la', ctypes.c_double),
+        ('blur_lc', ctypes.c_double),
+        ('cand', SharpBlurTile * BLUR_MAX_TILES),
+        ('capped', (ctypes.c_int32 * 2) * BLUR_MAX_CAPPED),
+    ]
+
+
 class SharpPatchStepResult(ctypes.Structure):
     _fields_ = [
         ('dx', _f),
@@ -266,6 +327,7 @@ has_tile = False  # the loaded library has sharp_measure_tile
 has_tiles = False  # the loaded library has sharp_measure_tiles (measure and the two-pass Box Edges in one pass)
 has_percentiles = False  # the loaded library has sharp_u8_percentiles
 has_tone_m = False  # the loaded library has sharp_tone_m
+has_blur = False  # the loaded library has sharp_blur_region
 REQUIRED_EXPORTS = (
     'sharp_measure_tile',
 )  # exports whose values reach a stored reading or the score (two-pass Box Edges, merged32): a build without one is refused at
@@ -360,6 +422,16 @@ def load(candidates=None):
                     P(imgapi.IcImage),
                     P(ctypes.c_double),
                 ]
+            bl = hasattr(lib, 'sharp_blur_region')  # the Blur Meter (blurmeter.rate_region)
+            if bl:
+                lib.sharp_blur_region.restype = i32
+                lib.sharp_blur_region.argtypes = [
+                    P(imgapi.IcImage),
+                    P(imgapi.IcImage),
+                    ctypes.c_double,
+                    P(SharpBlurParams),
+                    P(SharpBlurResult),
+                ]
             dbg = hasattr(lib, 'sharp_measure_debug')
             if dbg:
                 lib.sharp_measure_debug.restype = i32
@@ -389,6 +461,7 @@ def load(candidates=None):
         globals()['has_tiles'] = tls
         globals()['has_percentiles'] = pc
         globals()['has_tone_m'] = tm
+        globals()['has_blur'] = bl
         globals()['jpeg_decode_ok'] = jd
         if jl or jd:
             from field import tjdec
@@ -515,6 +588,33 @@ def tone_m(y, mid, cap, top, top_q):
     out = np.empty(y.shape, np.uint8)
     oi, _o = imgapi.view(out)
     rc = lib.sharp_tone_m(ctypes.byref(yi), mid, int(bool(cap)), top, top_q, ctypes.byref(oi), None)
+    return out if rc == 0 else None
+
+
+def blur_region(g, mask, min_frac, params):
+    """sharp_blur_region on the grey region g (2-D uint8 or float32, full resolution) and mask (bool or uint8 array of g's
+    shape, or None): the SharpBlurResult of the rating, params a SharpBlurParams (blurmeter.native_params). None when the
+    library lacks the export or the call fails (the caller uses numpy)"""
+    import numpy as np
+
+    lib = _lib or load()
+    if lib is None or not has_blur or g.dtype not in (np.uint8, np.float32) or g.ndim != 2:
+        return None
+    gi, _g = imgapi.view(g)
+    mi = None
+    if mask is not None:
+        m8 = np.ascontiguousarray(mask, dtype=np.uint8)
+        if m8.shape != g.shape:
+            return None
+        mi, _m = imgapi.view(m8)
+    out = SharpBlurResult()
+    rc = lib.sharp_blur_region(
+        ctypes.byref(gi),
+        ctypes.byref(mi) if mi is not None else None,
+        float(min_frac),
+        ctypes.byref(params),
+        ctypes.byref(out),
+    )
     return out if rc == 0 else None
 
 

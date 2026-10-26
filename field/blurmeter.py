@@ -38,6 +38,11 @@ import time
 
 import numpy as np
 
+from . import cppbox
+
+native_blur = (
+    True  # rate_region reads through libsharp's sharp_blur_region when the library has it (False: the numpy code below)
+)
 ENABLED = True  # the viewer sets it from its Motion switch (off by default there); the field tool always rates
 TILE = 192  # largest tile side, full-res px
 TILE_MIN = 48  # smallest tile side: a smaller tile holds too few edge pixels and lags
@@ -392,11 +397,94 @@ def max_px(tile):
     return float(np.interp(tile, xs, ys))
 
 
+STATUS_NAMES = ('kept', 'flat', 'misfit', 'line')  # sharp_blur_tile.status
+
+
+def native_params():
+    """the sharp_blur_params of this module's constants (the library holds none of its own)"""
+    p = cppbox.SharpBlurParams()
+    p.n_ks = len(KS)
+    for i, k in enumerate(KS):
+        p.ks[i] = k
+    p.lag_full, p.tile_min, p.tile_max, p.work_max, p.pad = LAG_FULL, TILE_MIN, TILE, WORK_MAX, PAD
+    p.edge_min_floor, p.edge_min, p.min_tiles, p.max_tiles = EDGE_MIN_FLOOR, EDGE_MIN, MIN_TILES, MAX_TILES
+    p.slope_x, p.gate_g, p.noise_k, p.d_min, p.fit_tol, p.top_q = SLOPE_X, GATE_G, NOISE_K, D_MIN, FIT_TOL, TOP_Q
+    for i, sc in enumerate((1, 2, 4)):
+        p.cal[i] = CAL[sc]
+    return p
+
+
+def _rate_native(g, mask, detail, min_frac):
+    """rate_region on the library: the same dict as rate() returns, or None when the library lacks the export or fails
+    (the caller uses the numpy code). Values equal the numpy ones to float rounding (the library sums rows in float and
+    the rows in double)"""
+    t0 = time.perf_counter()
+    if g.dtype != np.uint8:
+        g = np.asarray(g, np.float32)
+    r = cppbox.blur_region(g, mask, min_frac, native_params())
+    if r is None:
+        return None
+    nan = float('nan')
+    sc, t = r.scale, r.tile // r.scale
+    out = dict(
+        blur_px=r.blur_px,
+        blur_dir=r.blur_dir,
+        blur_lvl='',
+        blur_la=r.blur_la,
+        blur_lc=r.blur_lc,
+        tiles=r.tiles,
+        tile=r.tile,
+        scale=sc,
+        tile_la=[],
+        tile_lc=[],
+        tile_u=[],
+    )
+    kept = [r.cand[i] for i in range(r.n_cand) if r.cand[i].status == 0]
+    if kept:
+        out['tile_la'] = [c.la for c in kept]
+        out['tile_lc'] = [c.lc for c in kept]
+        out['tile_u'] = [c.u for c in kept]
+        out['tile_c'] = [list(c.c) for c in kept]
+    if r.tiles >= MIN_TILES:
+        out['blur_lvl'] = level(out['blur_px'])
+    if detail and r.n_cand:
+        det = []
+        j = 0
+        for i in range(r.n_cand):
+            c = r.cand[i]
+            d = dict(
+                rect=[(r.ox0 + c.tx * t) * sc, (r.oy0 + c.ty * t) * sc, t * sc, t * sc], status=STATUS_NAMES[c.status]
+            )
+            if c.status == 0:
+                d.update(
+                    len=float(CAL[sc] * max(c.la - c.lc, 0.0) * sc),
+                    la=float(c.la * sc),
+                    lc=float(c.lc * sc),
+                    dir=float(c.u),
+                    median=i == r.median,
+                )
+                j += 1
+            det.append(d)
+        for i in range(min(r.n_capped, cppbox.BLUR_MAX_CAPPED)):
+            a, b = r.capped[i][0], r.capped[i][1]
+            det.append(dict(rect=[(r.ox0 + b * t) * sc, (r.oy0 + a * t) * sc, t * sc, t * sc], status='cap'))
+        out['detail'] = det
+        out['grid'] = r.grid
+        out['edge_poor'] = r.edge_poor
+    out['ms'] = 1e3 * (time.perf_counter() - t0)
+    return out
+
+
 def rate_region(g, detail=False, mask=None, min_frac=MIN_FRAC):
     """rate() on a full-resolution grey region g (a box, or a box with its ring): binned to the working scale (work_scale:
     the longest side at most WORK_MAX px, so the cost does not grow with the region), tile from tile_for. mask: bool array
     of the subject on g's grid (None: no mask, the edge gate keeps the tiles of plain background out); it is binned the same
-    way (a binned cell is set when most of its pixels are). min_frac: see rate -> rate()'s dict (detail: see rate)"""
+    way (a binned cell is set when most of its pixels are). min_frac: see rate -> rate()'s dict (detail: see rate).
+    native_blur: the whole call runs in libsharp (sharp_blur_region) when it has it"""
+    if native_blur and cppbox.has_blur is not None:
+        r = _rate_native(g, mask, detail, min_frac)
+        if r is not None:
+            return r
     s = work_scale(g.shape[1], g.shape[0])
     gb = bin_to(g.astype(np.float32), s)
     mb = None if mask is None else bin_to(np.asarray(mask, np.float32), s) > 0.5
