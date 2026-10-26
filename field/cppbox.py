@@ -265,6 +265,7 @@ jpeg_luma = False  # the loaded library has sharp_jpeg_luma
 has_tile = False  # the loaded library has sharp_measure_tile
 has_tiles = False  # the loaded library has sharp_measure_tiles (measure and the two-pass Box Edges in one pass)
 has_percentiles = False  # the loaded library has sharp_u8_percentiles
+has_tone_m = False  # the loaded library has sharp_tone_m
 REQUIRED_EXPORTS = (
     'sharp_measure_tile',
 )  # exports whose values reach a stored reading or the score (two-pass Box Edges, merged32): a build without one is refused at
@@ -347,6 +348,18 @@ def load(candidates=None):
                     i32,
                     P(ctypes.c_double),
                 ]
+            tm = hasattr(lib, 'sharp_tone_m')  # the Scoring Tone (rawcrop.tone_m)
+            if tm:
+                lib.sharp_tone_m.restype = i32
+                lib.sharp_tone_m.argtypes = [
+                    P(imgapi.IcImage),
+                    ctypes.c_double,
+                    i32,
+                    ctypes.c_double,
+                    ctypes.c_double,
+                    P(imgapi.IcImage),
+                    P(ctypes.c_double),
+                ]
             dbg = hasattr(lib, 'sharp_measure_debug')
             if dbg:
                 lib.sharp_measure_debug.restype = i32
@@ -375,6 +388,7 @@ def load(candidates=None):
         globals()['has_tile'] = tl
         globals()['has_tiles'] = tls
         globals()['has_percentiles'] = pc
+        globals()['has_tone_m'] = tm
         globals()['jpeg_decode_ok'] = jd
         if jl or jd:
             from field import tjdec
@@ -485,6 +499,23 @@ def u8_percentiles(img, box, qs):
     out = (ctypes.c_double * len(qs))()
     rc = lib.sharp_u8_percentiles(ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), q, len(qs), out)
     return list(out) if rc == 0 else None
+
+
+def tone_m(y, mid, cap, top, top_q):
+    """u8 grey of the 2-D float32 linear luma y: the gain that puts its median at mid (cap: and its top_q percentile at top
+    at most), then the sRGB gamma, rounded (rawcrop.tone_m). The median is exact, the gamma from a table: a pixel on a
+    rounding boundary may differ by one level from numpy's float32 power. None when the library lacks the export or the
+    window holds a NaN (the caller uses numpy)"""
+    import numpy as np
+
+    lib = _lib or load()
+    if lib is None or not has_tone_m or y.dtype != np.float32:
+        return None
+    yi, _k = imgapi.view(y)
+    out = np.empty(y.shape, np.uint8)
+    oi, _o = imgapi.view(out)
+    rc = lib.sharp_tone_m(ctypes.byref(yi), mid, int(bool(cap)), top, top_q, ctypes.byref(oi), None)
+    return out if rc == 0 else None
 
 
 def box_edges_2p(img, box, iso):
