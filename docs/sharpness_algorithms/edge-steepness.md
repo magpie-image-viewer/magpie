@@ -14,7 +14,7 @@ Column `rb_es_n50` of the RAW Box features.
 
 ## Where it enters the score
 
-As the burst-centred term `les` (and `les x Ln`) of stage A of the [Fusion Score](fusion-score.md) (`merged12n`): weights +1.3779 and -0.7969 (`STAGE_A[9]`, `[10]`, `PHI` at `field/merged.py:220-256`). Stage B puts C into the blur estimate with -0.2599 and has no direct `les` weight (0.0), so the effective weight is about **0.88 - 0.51 Ln logit per unit of `les`** (`merged.weight_at('les', ln)`, `merged.py:479-486`): +0.99 at `Ln` -0.21, +0.37 at `Ln` 1.0 and -0.18 at `Ln` 2.09, positive at low noise and negative at the top of the noise range. A frame with no `es_n50` reading contributes 0 to C. The weights were fitted on the owner's pair picks (`merged12`), so the Fusion Score is in-sample on the sets that fit used.
+As the burst-centred term `les` (and `les x Ln`) of stage A of the [Fusion Score](fusion-score.md) (`merged12n`): weights +1.3779 and -0.7969 (`STAGE_A[9]`, `[10]`, `PHI` at `field/merged.py:220-256`). Stage B puts C into the blur estimate with -0.2599 and has no direct `les` weight (0.0), so the effective weight is about **0.88 - 0.51 Ln logit per unit of `les`** (the stage-A weight times the stage-B slope, plus the interaction with `Ln`; the helper `merged.weight_at` that printed it was removed 2026-10-26): +0.99 at `Ln` -0.21, +0.37 at `Ln` 1.0 and -0.18 at `Ln` 2.09, positive at low noise and negative at the top of the noise range. A frame with no `es_n50` reading contributes 0 to C. The weights were fitted on the owner's pair picks (`merged12`), so the Fusion Score is in-sample on the sets that fit used.
 
 ## Strengths and weaknesses
 

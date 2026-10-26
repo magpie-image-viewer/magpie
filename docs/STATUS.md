@@ -75,9 +75,9 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 ## Off by default and experimental
 
-- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), the User Fusion overlay, Occluder Rejection, Blur Meter, AutoSubject, Defocus Cue.
+- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter, AutoSubject, Defocus Cue.
 - Level v3 is on by default since `merged30` (`MAGPIE_LEVEL=off` is the `merged27` fallback for debugging; parts in `MAGPIE_LEVEL_PARTS`; Level Posterior in `docs/viewer/ALGORITHMS.md`). The burst rank is the competition rank of the shown S; equal scores share a rank and a frame with no S has none.
-- Experimental pages: Model Weights and Pair Rating (Settings, Experimental).
+- Experimental pages: Pair Rating (Settings, Experimental).
 - Names approved 2026-10-18: Burst Registration, Burst Octaves (the Region-Balanced reading since rb1), Green Detail, Target ROI. Noise Ceiling stays *(proposed)*: it is under review in the refit.
 
 ## Open and parked
@@ -92,6 +92,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 | What | When | Commit |
 |---|---|---|
+| User fusion weights (Fusion weights card, Model Weights page, `fusion_user.json`, `weights_set`) | 2026-10-26 | branch `sparrow-retire-weights` (no version bump: S and the level are unchanged) |
 | ResFiLM neural ranker (module, Library View row, `rf_*` fields) | 2026-10-17 | `216f766`, merged in `fdef109` |
 | Clustered multi-point AF zone mode; no-target frames unrated | 2026-10-17 | `0d61da7` (`CACHE_V` c15, `GATE_V` g15) |
 | Body-constant noise fallbacks (per-frame noise only) | 2026-10-17 | `18cb712` (`GATE_V` g14) |
