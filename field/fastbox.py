@@ -144,6 +144,9 @@ def _load():
                 'bk_top_ratios',
             ):
                 getattr(lib, f).restype = _I
+            if hasattr(lib, 'bk_dir_medians'):  # newer export: fastsharp.measures falls back to numpy without it
+                lib.bk_dir_medians.argtypes = [_F, _F, _F, _F, _IP, _I, _I, _D]
+                lib.bk_dir_medians.restype = _I
             if hasattr(lib, 'bk_blur_incr'):  # newer export: an older build still loads without it
                 lib.bk_blur_incr.argtypes = [_F, _F, _I, _I, _IP, _I, _IP, _I, _I, _F, _F]
                 lib.bk_blur_incr.restype = _I

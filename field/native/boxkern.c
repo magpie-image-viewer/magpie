@@ -1256,3 +1256,48 @@ KERN_API int bk_blur_incr(const float *S, const float *Wt, int n, int t, const i
     free(I);
     return 0;
 }
+
+/* ---- the direction bins of fastsharp.measures ------------------------------------------- */
+
+/* The selected box edges idx[0..n) (indices into m2 / r / gx / gy): ratio = sqrt(m2) / r in float32, the gradient
+ * direction in float32 as numpy (degrees(arctan2(gy, gx)) mod 180, shifted 22.5, floor-divided by 45, mod 4), and per
+ * direction bin 0..3 (0, 45, 90, 135 degrees) the median ratio. per[j] = NaN when the bin holds fewer than minn edges.
+ * -> 0, < 0 on error. */
+KERN_API int bk_dir_medians(const float *m2, const float *r, const float *gx, const float *gy, const int *idx, int n,
+                            int minn, double *per)
+{
+    if (n < 0 || !m2 || !r || !gx || !gy || !idx || !per)
+        return -1;
+    float *buf = (float *)malloc((size_t)(n > 0 ? n : 1) * sizeof(float));
+    unsigned char *bin = (unsigned char *)malloc((size_t)(n > 0 ? n : 1));
+    if (!buf || !bin) {
+        free(buf);
+        free(bin);
+        return -2;
+    }
+    int cnt[4] = { 0, 0, 0, 0 };
+    const float deg = (float)(180.0 / 3.14159265358979323846);
+    for (int i = 0; i < n; i++) {
+        float a = atan2f(gy[idx[i]], gx[idx[i]]) * deg;
+        float m = fmodf(a, 180.0f);
+        if (m < 0.0f)
+            m += 180.0f;
+        int b = (int)floorf((m + 22.5f) / 45.0f) % 4;
+        bin[i] = (unsigned char)b;
+        cnt[b]++;
+    }
+    for (int j = 0; j < 4; j++) {
+        if (cnt[j] < minn || cnt[j] < 1) {
+            per[j] = NAN;
+            continue;
+        }
+        int k = 0;
+        for (int i = 0; i < n; i++)
+            if (bin[i] == j)
+                buf[k++] = sqrtf(m2[idx[i]]) / r[idx[i]];
+        per[j] = (double)median32(buf, k);
+    }
+    free(buf);
+    free(bin);
+    return 0;
+}
