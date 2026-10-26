@@ -363,12 +363,12 @@ def box_features(path, box, iso, inf, shrink=None):
         img = rawcrop.box_grey(path, Rd, black=inf['black'], shrink=shrink)
     except rawcrop.Unavailable as e:
         raise Unavailable(str(e))
-    rc, f = cppbox.measure_u8(img, bx, iso)
+    rc, f, be2p = cppbox.measure_u8_2p(img, bx, iso)
     out['rb_rc'] = float(rc)
     if rc == 0:
         d = f.as_dict()
         out.update({f'rb_{k}': _f(d.get(k)) for k in RB_KEYS})
-        out['rb_es_q75_2p'] = cppbox.box_edges_2p(img, bx, iso)  # two-pass Box Edges (g23)
+        out['rb_es_q75_2p'] = be2p  # two-pass Box Edges (g23)
     out['rb_ms'] = 1e3 * (time.perf_counter() - t0)
     return out
 
