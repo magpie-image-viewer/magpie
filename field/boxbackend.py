@@ -123,7 +123,9 @@ def cpp_box_measure(crop, box, iso):
 
     rc, f = cppbox.measure_u8(crop, box, iso)
     if rc == 0:
-        row = cppmodel.row_features(f.as_dict())
+        d = f.as_dict()
+        d['es_q75_2p'] = cppbox.box_edges_2p(crop, box, iso)  # two-pass Box Edges (merged32)
+        row = cppmodel.row_features(d)
     else:  # box under 32 px after clipping: nodata, like focus_abs
         row = cppmodel.row_features({})
         row.update(fa_tiles=0, fa_obn=0)

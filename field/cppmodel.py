@@ -41,8 +41,9 @@ import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16f'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
+MODEL_V = 'lib3g16g'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
+# g: the row stores es_q75_2p (the two-pass Box Edges, cppbox.box_edges_2p), read by scoring_box; the model itself is unchanged;
 # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise);
 # d: Diffraction Correction of the widths es_c50, es_n50, ob_q25 before the model (field/diffraction.py), coefficients unchanged;
 # e: the same correction on the Subject Score's widths (classify_subject, diffraction.subj_row), coefficients unchanged;
@@ -68,6 +69,7 @@ LIB_COLS = (
     'noise_sigma',
     'es_q50',
     'es_q75',
+    'es_q75_2p',
     'tiles',
     'tiles_total',
     'hf_snr',
@@ -234,15 +236,15 @@ def raw_level(r):
 
 def scoring_box(r):
     """(p, level, tile, noise) of the box the Fusion Score reads for row r: the RAW Box when the row has one (p and level of
-    raw_level, tile its es_q75 with the Diffraction Correction, noise its noise sigma, the model's noise input), else the
-    JPEG box (lib_level, fa_tile75, noise NaN: the J5 fallback has no noise term)"""
+    raw_level, tile its two-pass Box Edges es_q75_2p (the mean of log2 q75 at the 120 and 240 px tile) with the Diffraction Correction, noise its noise sigma, the model's noise input), else the
+    JPEG box (lib_level, lib_es_q75_2p, noise NaN: the J5 fallback has no noise term)"""
     from field import diffraction
 
     if has_raw_box(r):
         p, b = raw_level(r)
-        return p, b, diffraction.tile75(r, RAW_PREFIX + 'es_q75'), _f(r.get(RAW_PREFIX + 'noise_sigma'))
+        return p, b, diffraction.tile75(r, RAW_PREFIX + 'es_q75_2p'), _f(r.get(RAW_PREFIX + 'noise_sigma'))
     p, b = lib_level(r)
-    return p, b, diffraction.tile75(r), math.nan
+    return p, b, diffraction.tile75(r, PREFIX + 'es_q75_2p'), math.nan
 
 
 def _wrongpart(r, m=None):

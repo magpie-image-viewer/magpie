@@ -17,8 +17,9 @@ Parts, one per decision of the owner's sheet (D1 to D6):
 Estimators: per reading r (be = -log2 fa_tile75, cut = -log2 raw_cut, ew = log2 ew_s) the blur-like value x_r is Normal(a + b u + drift(Ln)
 + offsets, sd(Ln)); the cutoff is censored at the green Nyquist pin 2.0, Box Edges at its ceiling hi. The posterior over u on U_GRID (flat prior)
 gives u1 and u2 as the median. Units: u in log2 sensor px (equal-disc diameter), Ln = log2(sn_ref / S0), c_zc in log10, S in percent.
-Not implemented: the owner's two-pass Box Edges (a sharplib change); the stored Box Edges reading is used, as eagle's C4 did.
-Constants are eagle's, ported as they are (magpie-data/eagle-content-correction/constants_r2.json 'kd', eagle-level-v3/constants.json 'stored')."""
+Box Edges is the owner's two-pass reading (merged32, notes/eagle/2026-10-26-box-edges-dof.md): fa_tile75 = 2^mean(log2 q75) of the 120 and 240 px tiles. Its lines BE and BE_ONE
+are refitted on it (analysis-scripts/levelcheck/collect_be2p.py, refit_be2p.py: eagle's Tobit protocol, u_geo stacks only, kd 0.6, ladder drift from the card ISO ladder).
+The Spectral Cutoff, Edge Width, Edge Steepness and limit constants are eagle's, ported as they are (magpie-data/eagle-content-correction/constants_r2.json 'kd')."""
 
 import math
 import os
@@ -82,23 +83,23 @@ CAP_S = 73.9  # percent: the cap of a smear-detected frame or one with no Box Ed
 U_GRID = np.arange(-0.5, 7.0, 0.01)  # log2 sensor px: the grid of the posterior
 
 # forward lines per reading: x = a + b u + c0 max(0,Ln) + c1 max(0,Ln)^2 [+ o_jpeg + o_jpeg1 u (Box Edges, JPEG box)] [+ g (c_zc - C_REF) (cutoff)];
-# sg: scatter sqrt(sg0^2 + (sg1 max(0,Ln))^2); hi: Box Edges ceiling. Eagle's 'kd' constant set of constants_r2.json
+# sg: scatter sqrt(sg0^2 + (sg1 max(0,Ln))^2); hi: Box Edges ceiling. BE, BE_ONE: refit on the two-pass Box Edges (merged32); the others: eagle's 'kd' constant set of constants_r2.json
 BE = {
-    'a': 1.9727773536187072,
-    'b': 0.3110259768145677,
-    'c': [-0.1964890400960827, 0.0],
-    'o_jpeg': -0.6413691713957631,
-    'o_jpeg1': 0.3595323912779793,
-    'sg': [0.313075472733378, 5.644164485825582e-06],
-    'hi': 3.491312371328477,
+    'a': 1.995354544212438,
+    'b': 0.29642256825403074,
+    'c': [-0.1982728679403048, 0.0],
+    'o_jpeg': -0.6521104017286029,
+    'o_jpeg1': 0.3691365458811672,
+    'sg': [0.32436398517133147, 0.05035188373333874],
+    'hi': 3.4990682074917903,
 }
-BE_ONE = {  # the split off: v3's one constant JPEG offset ('stored' Box Edges line of eagle-level-v3/constants.json)
-    'a': 1.7597109185456143,
-    'b': 0.39338740477574397,
-    'c': [-0.19212927442523955, 0.0],
-    'o_jpeg': -0.08092998084238992,
-    'sg': [0.3583178103500389, 5.255222817154633e-06],
-    'hi': 3.500937270967258,
+BE_ONE = {  # the split off: v3's one constant JPEG offset (a refit of the same two-pass readings without o_jpeg1)
+    'a': 1.78241054911225,
+    'b': 0.3805986917475488,
+    'c': [-0.1982728679403048, 0.0],
+    'o_jpeg': -0.07374358479037374,
+    'sg': [0.3714049351179203, 0.048887666565066004],
+    'hi': 3.4990682074917903,
 }
 CUT1 = {
     'a': 1.4697853917434913,
