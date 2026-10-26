@@ -81,15 +81,34 @@ def _handle():
     return h
 
 
+def _drop():
+    """destroy this thread's handle after a failed call: a handle that met a damaged JPEG keeps its state (Huffman
+    tables, cropping region) and then fails or misreads the next, good JPEG of the same worker"""
+    h = getattr(_tls, 'h', None)
+    _tls.h = None
+    if h is not None:
+        _lib.tj3Destroy(h)
+
+
 def header(jpg):
     """-> (width, height, subsamp)"""
     h = _handle()
     if _lib.tj3DecompressHeader(h, jpg, len(jpg)):
-        raise ValueError(_lib.tj3GetErrorStr(h).decode())
+        msg = _lib.tj3GetErrorStr(h).decode()
+        _drop()
+        raise ValueError(msg)
     return _lib.tj3Get(h, TJPARAM_JPEGWIDTH), _lib.tj3Get(h, TJPARAM_JPEGHEIGHT), _lib.tj3Get(h, TJPARAM_SUBSAMP)
 
 
 def decode(jpg, region=None, scale=1, gray=True):
+    try:
+        return _decode(jpg, region, scale, gray)
+    except ValueError:
+        _drop()
+        raise
+
+
+def _decode(jpg, region, scale, gray):
     h = _handle()
     W, H, ss = header(jpg)
     sw, sh = -(-W // scale), -(-H // scale)
