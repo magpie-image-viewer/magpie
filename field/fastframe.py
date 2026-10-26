@@ -300,10 +300,10 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
         grey = Image.fromarray(pg).convert('L').convert('F')
     else:  # luma plane only: <= 0.2 grey levels from PIL's RGB->L
         pg = None
-        grey = Image.fromarray(tjdec.decode(prv, gray=True)).convert('F')
-    pw, ph = grey.size
+        grey = tjdec.decode(prv, gray=True)  # uint8: the descriptors resize it in focuskern (PIL's numbers) or PIL
+    pw, ph = (grey.shape[1], grey.shape[0]) if isinstance(grey, np.ndarray) else grey.size
     sx, sy = pw / W, ph / H
-    row['gdesc'] = np.asarray(grey.resize(frame.GDESC, Image.BOX), np.float32).round(1).ravel().tolist()
+    row['gdesc'] = frame._resample_full(grey, frame.GDESC).round(1).ravel().tolist()
     if mbox is not None:
         pb = (mbox[0] * sx, mbox[1] * sy, mbox[2] * sx, mbox[3] * sy)
         row['bdesc'] = frame._resample(grey, pb, frame.DESC).round(1).ravel().tolist()
