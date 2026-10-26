@@ -67,6 +67,12 @@ A frame column travels through up to five places. Take them in order:
 
 ## Testing
 
+### Smoke start
+
+Required for any change to `af_viewer.py`, `af_field.py`, `field/` or `viewer/`: `py_compile` and `check_imports.py` miss start-up crashes. Run `tools/smoke_start.py --port <8101-8119> <folder> [<folder> ...]` (options `--timeout`, `--keep-log`) and it must PASS. It starts a viewer from the current tree on a throwaway state folder and ratings file (created and removed), opens each folder, waits for done and prints PASS or FAIL per folder (state, done/total, err, Traceback count in the log); a viewer that exits at start (for example a bad `MAGPIE_LEVEL`) is a FAIL. It stops the viewer by PID and refuses the ports 8052-8054 and 8060-8061. Use `taskset -c 0-3` for agent runs, for example on `/home/yaro/r52-raws/testsets/bif-bursts-2026-10-24`.
+
+`tools/check_target_rows.py run` treats a Burst Registration state of `idle` with 0/0 bursts (nothing to register, for example an unselected folder) as finished instead of waiting the 900 s limit; it still waits for real work.
+
 ### Bad files
 
 `tools/check_bad_files.py --url <scratch viewer> --src <two or more good CR3> --work <scratch folder> [--crash] [--hang]` builds folders with a broken link, a pipe, a file without read permission, an empty file, random bytes, a JPEG named `.CR3`, a truncated and a byte-flipped copy, and one folder with all of them, opens each in the running viewer and prints PASS or FAIL per case: the folder must be done, the good frames scored, each bad file one error row that names the truth, the image endpoints a 4xx and never a 5xx, and the viewer must still answer. For `--crash` start the viewer with `MAGPIE_TEST_CRASH_ON=crash_me.CR3`, for `--hang` with `MAGPIE_TEST_HANG_ON=hang_me.CR3 MAGPIE_TASK_TIMEOUT=8` (`docs/getting-started/CONFIGURATION.md`). Run it after any change to the first pass, the worker pool, `field/tjdec.py` or `field/cr3compat.py`.
