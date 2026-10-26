@@ -2705,3 +2705,26 @@ Labels: eyes (26), card peaks/controls (12 + 4), N, H/C/P pairs, diag **human** 
   reading) +0.0, 7 top-5 flips (+2/-5), levelcheck unchanged, resid r with Box Edges +0.47/+0.73 (double count). All dropped. Case 2
   stays an S tie in every variant: u_ew at the 0.40 floor (base/B/C) or both u below u_lim (A); u2 orders it right. merged30 baseline
   on 1478 pairs: 76.69 %, top-5 (316 pairs, S order) 82.44 %; 139 of 188 levelcheck frames at S = 100.
+
+## 5cf. RAW Edge Width floor: table extension and censoring both rejected; the S ceiling ties Case 2 (eagle 2026-10-26; `notes/eagle/2026-10-26-ew-floor.md`, proto `2026-10-26-ew-floor.py`, scripts `<magpie-data>/eagle-ew-floor/`)
+
+Labels: eyes (26), card peaks/controls (12 + 4), N (134), H/C/P pairs (1478), diag **human** (eyes, peaks, diag acceptance only); u_geo
+**human-derived**; card Burst Octaves peaks agent (owner-endorsed). Nothing fitted. Replay = C++ ew_s (7e-14 px, 2396 frames); base S = explain.
+- Table origin: ew.calibration() (6 geometries per s, median), ported in 5fa79ec; s is the OPTICAL sigma (pixel box 1/12 folded into the
+  synthetic step), so s 0 = pixel box only. C++ Tables hard-codes 15 entries.
+- Noise-free L1 stops falling below ~0.45 px and is non-monotone: 0.843 / 0.854 / 0.861 / 0.843 / 0.839 at s 0 / 0.1 / 0.2 / 0.3 / 0.4, geometry
+  sd 0.020-0.028 > the whole 0-0.4 change (SF 0.6 plane px aliases at the plane Nyquist). Single-step q99 at s 0: 0.92, max 0.955. One step at
+  cnr 40 cannot tell s 0 from 0.4. Physical optical floor R5 II ~0.52-0.58 px with an OLPF of ~0.5 (inferred) + diffraction 0.15-0.30 (f/2.8-5.6).
+- Real floor frames are out of the step model: L1c (L1 0.5/p) median 0.93-1.01 vs in-focus off-floor 0.565 [0.40, 0.68]; p clipped 0.5. Synthetic:
+  fine scene texture at 10 % of step contrast pins s 0.5 (100 %) and s 1.0 (75 %) at 0.40 (L1 0.89, p 0.5): the floor is not proof of s <= 0.4;
+  shared G1/G2 noise gives L1 1.8-2.1 (blank pin); a thin line beside a step lowers L1 (reads wider).
+- Level v3: floor -> u_ew = -3.08, ~3 oct under u_lim, so every gated floor frame is already S 100; any lower value is invisible. Arms: A (table to
+  0.1 px) 0/2396 S change, 23/23 blank pins read smaller (kill); B1 (censored in min) = base; B2 (censored term x u2 posterior) 13 frames, Case 2
+  still 100/100, 1 owner-sharp eye to Probably; B3 (L1c > 0.92 + 2 se -> u2) Case 2 inverted, pairs 2 flips (-2); B4 (floor -> u2) Case 2 passes,
+  eye rule FAIL (18/26, 3/15 owner-sharp Soft), N AUC 0.688 -> 0.661. Recommendation: neither.
+- Case 2 tie is the S ceiling + no-tiebreak rank (rawgate 897/1023). Tie-break by u2 on the 38 owner pairs tied at S 100: 30/38 (u1 30, L1c 28);
+  passes Cases 2 and 6. Owner decision (reverses "no other reading breaks a tie").
+- Defect: check_diagnostic_cases.py 115 accepts a Case 2 tie (>=) although 1fa5f24 / RULES say 0609 > 0608.
+- Contradiction gate (drop floor ue when u2 - u_lim > 2.3 = 3 x combined forward sd 0.77): drops 1/117 gated floor frames, the ISO 51200 pin
+  R52_4041 (+4.45, S 73.9); max human-labelled floor frame 1.71. Untested in levelcheck.
+

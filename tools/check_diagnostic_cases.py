@@ -112,7 +112,10 @@ def judge_case(n, v):
     sc = lambda f: f"{S[f]:.1f}%"  # noqa: E731
     if n == 2:
         a, b = 'R52_0608.CR3', 'R52_0609.CR3'
-        lv, od = S[a] >= SHARP_S and S[b] >= SHARP_S, key(b) >= key(a)  # owner 2026-10-26: a tie at the limit is OK
+        lv, od = (
+            S[a] >= SHARP_S and S[b] >= SHARP_S,
+            key(b) > key(a),
+        )  # Case 2 needs a strict order (owner 2026-10-26: "0609 is indeed cleaner")
         if not (lv and od):
             return (
                 False,
