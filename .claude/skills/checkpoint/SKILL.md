@@ -50,7 +50,7 @@ Trace each chain one link at a time and write down where it breaks. To save cont
   - every GPU path has a CPU fallback;
   - the ABI checks match `CLAUDE.md`.
 
-Static reading comes first. When a link cannot be settled from the code (timing, an event that may not fire, state after a reload), brief woodpecker with the exact steps to reproduce and the expected result. Its result is evidence; the verdict is yours.
+Runtime evidence comes from the `magpie-harness` scripts: `mh_truth.py gate --base <previous checkpoint tree> --tree <main>` for the numbers, `mh_score.py` for single frames, and `mh_viewer.py` for a quick look at the page. Static reading comes first. When a link cannot be settled from the code (timing, an event that may not fire, state after a reload), brief woodpecker with the exact steps to reproduce and the expected result. Its result is evidence; the verdict is yours.
 
 ## 3. Severity and evidence
 

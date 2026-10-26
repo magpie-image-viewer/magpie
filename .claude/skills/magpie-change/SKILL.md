@@ -65,17 +65,13 @@ Run them in this order and stop at the first FAIL.
 0. Format first: `<checkout>/.venv/bin/ruff format <changed .py>`, clang-format for C/C++, `tools/htmlfmt` for the page. The pre-commit hook blocks an unformatted commit; never `--no-verify`.
 1. `$MAGPIE_PY -m py_compile <changed .py>` and `$MAGPIE_PY tools/check_imports.py`, which must print OK.
 2. Viewer page changes: extract the page script and run `node --check` on it, after the last edit.
-3. Runtime changes (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): `taskset -c 0-3 $MAGPIE_PY tools/smoke_start.py --port <8101-8109> <testsets folder> [...]` must PASS. Use two folders: `$MAGPIE_RAWS/testsets/diag-2026-10` and one bird-in-flight folder.
+3. Runtime changes (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): `taskset -c 0-3 $MAGPIE_PY tools/smoke_start.py --port <8101-8109> <testsets folder> [...]` must PASS. For a look at the page, use `mh_viewer.py start / wait / shot / stop` (magpie-harness). Use two folders: `$MAGPIE_RAWS/testsets/diag-2026-10` and one bird-in-flight folder.
 4. Changes to the first pass, the pool, `field/tjdec.py` or `field/cr3compat.py`: `tools/check_bad_files.py` (see DEVELOPMENT.md).
-5. **Model or level changes** (S, the limit, the bands, a reading the level uses). Run these in the background; each one prints numbers.
-   - Pair agreement, recomputed from the RAWs, base vs new on the same pairs:
-     `../magpie-data/bin/val.sh <main tree> <data>/<topic>/val-base` and then
-     `../magpie-data/bin/val.sh <worktree> <data>/<topic>/val-new 0-7 --base-scores <data>/<topic>/val-base/scores.json --labels new,base`.
-     Report the Ground Truth Order Stability table (docs/RULES.md): all pairs, flips (+better / -worse), top-5 agreement, top-5 flips. Also report per set and ISO band, with any CI below 0.
-   - Level checks (eye, card, diag, n): `../magpie-data/bin/lc.sh <worktree> <tag> <data>/<topic>/lc`. Eyes need PASS (>= 80 % within one level, no owner-sharp eye at Very soft).
-   - `$MAGPIE_PY tools/check_diagnostic_cases.py` from the worktree. Every case passes, except the known Case 8. The cases are acceptance checks: never set or sweep a constant against them.
-   - The level shares on the rated shoots (Sharp / Probably sharp / Soft / Very soft). The accepted reference is about 44 / 15 / 20 / 21.
-   - Show one frame whose value moved, and say why. If nothing moved, the test may be blind to the change.
+5. **Model or level changes** (S, the limit, the bands, a reading the level uses). Use the `magpie-harness` skill (`$H` = `.claude/skills/magpie-harness/scripts`), in background Bash:
+   - `$MAGPIE_PY $H/mh_truth.py gate --base <main checkout> --tree <worktree> --out <data>/<topic>/gate --shares` runs every owner-label check for both trees and writes `summary.md`. It contains the Ground Truth Order Stability table (recomputed from the RAWs), the rows with a paired CI entirely below 0, the top-5 flip count, the eye / card / diag / N level checks, the diagnostic cases and the level shares (accepted reference about 44 / 15 / 20 / 21). Paste the table into the report, laid out as in docs/RULES.md.
+   - `$MAGPIE_PY $H/mh_score.py compare preset:diag preset:eye <frames the change targets> --base <main> --tree <worktree>` lists the frames that moved, with their readings. Name one of them and say why it moved. If nothing moved, the test may be blind to the change.
+   - `$MAGPIE_PY $H/mh_truth.py flips --base .../pairs-base/scores.json --new .../pairs-new/scores.json` lists every top-5 flip with both frames' readings and your pick; render them with `mh_view.py compare --src shared --score`.
+   - Eyes need PASS (>= 80 % within one level, no owner-sharp eye at Very soft). Every diagnostic case passes except the known Case 8. The cases are acceptance checks: never set or sweep a constant against them.
    - Rank = the shown S (competition rank, ties share). There is no separate rank formula.
 6. Speed, when the first pass changes: time the bif folder (116 frames, 22.5 s at merged32) before and after.
 
@@ -95,6 +91,8 @@ Run them in this order and stop at the first FAIL.
 6. A merged sharplib or crxfast change: rebuild the in-place `build/` of that library and check its ABI number.
 
 ## 8. Research spikes (no merge)
+
+- Start from the `magpie-harness` scripts (EXIF, bursts, stacks, scoring, ground truth, sheets, viewers). Add a subcommand there instead of a new throwaway script when a job repeats.
 
 - Write a pre-registered plan first, in the script header or `notes/`: hypothesis, the decision it feeds, the data and label source (owner pairs or grades; anything else is an agent label and says so), the fit (numpy logistic, leave-one-scene-out), the bootstrap unit (scene or stack), the ISO bands (<1600, 1600-5000, >=6400), the baseline on the same rows, and the kill criterion.
 - Check that the test can see the idea's real benefit. Burst ideas are judged on within-burst ranking, level ideas on the level checks.
