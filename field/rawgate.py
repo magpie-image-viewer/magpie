@@ -92,6 +92,7 @@ RAW_COLS = (
     'rb_rc',
     'rb_ms',
     *(f'rb_{k}' for k in RB_KEYS),
+    'rb_es_q75_2p',
 )  # raw_a_used, raw_step and rb_sn_ref are written by score_frames (the Frame Noise chain), the rest by add_to_row
 SN_REF_FRAC = 0.08262460383978454  # reference signal of Reference-Exposure Noise as a share of (white level - G1 black level): the median m_G / (white - black_G) over the 1285 pair-crop frames of eagle's calibration (notes/eagle/2026-10-18-rawnoise-blackstrip.md)
 SN_REF_K = 30.328909648326253  # tone-unit calibration of sn_ref: the median of the Scoring Tone noise sigma over sqrt(a m + b_G) / m on the same frames, so sn_ref is in rb_sn's 8-bit units
@@ -578,6 +579,7 @@ def add_to_row(path, row, window=None, mask=None):
         rb_ms=nan,
         raw_full=nan,
         rb_sn_ref=nan,
+        rb_es_q75_2p=nan,
         **{f'rb_{k}': nan for k in RB_KEYS},
     )
     on, why = gate(row)
