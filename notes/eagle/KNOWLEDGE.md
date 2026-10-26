@@ -2848,3 +2848,28 @@ ISO 1250, sn_ref 1.56 (JPEG box), camera box 177 px, same box both frames. Main 
   Eye anisotropy is as large as the smear.
 - Open (owner decision / test): registered target placement in a burst (one-shot?) or Border Taper (Tukey-weighted candidates, sharplib);
   needs owner pairs on AF-box rows of moving-subject bursts.
+
+## 5ci. First-pass accuracy-for-speed study (eagle 2026-10-26; `<magpie-data>/native-port/ACCURACY-IDEAS.md`, protos `<magpie-data>/native-port/accuracy-study/`)
+
+- Cost (single-core CPU, bif 116 frames, about 225 ms/frame): crxfast window decode 110-124 (43 % of cycles in the CRX entropy line
+  decoder; cost set by the window's bottom row; planes G1+G2 59.5, R+B 66.2, R+B PRUNE_HF 16.2); sharp_measure_tiles 20 (RAW) + 19 (JPEG),
+  of which the two tile passes are 7; Empty Target 12.8 native (two complex double FFTs, Bluestein on sizes like 417 = 3·139); RAW Box grey
+  13.6; JPEG region decode 13.5; RAW Edge Width 9; RAW Detail 4 (unused by level v3). About half the frames (bif 76/116; six rated shoots
+  2415/5075 below ISO 1600) compute a RAW Box that S never reads, and the rest a JPEG `sharp_measure` that S never reads.
+- Noise-first routing (decode greens, own sn_ref, then JPEG route: R/B pruned + no RAW Box; RAW route: no JPEG measure; hysteresis x1.25):
+  S exact on 317 scored first-pass frames (0 flips, 0 rank changes; 4/81 JPEG-route frames move <= 1e-4 S points); JPEG-route frame -84 ms
+  (-33 %), -105 with R/B left out entirely (S identical, n=317; R/B-only clipping untested).
+- R/B carry real scene HF in the RAW Box grey: pruning their finest wavelet level lowers RAW Box Edges by a content-dependent amount (log2
+  median -0.196 on 265 RAW-box frames; bif -0.01, N -0.21, eye -0.15) -> 19/281 level flips. No constant transfer; rejected for the RAW Box.
+- Empty Target: one packed complex FFT (G1 + iG2, Hermitian split) + separable shift twiddles is exact (1.3e-15) and 2.15x faster; a float
+  FFT 3.1x (s within 2e-6). Cropping the plane to a 2,3,5-smooth size changes s by up to 0.9 relative and flipped 1/317 frames
+  (R52_0959 100 -> 5.8): the band sums are not robust to dropping edge rows. Killed.
+- RAW Edge Width in float32: 0 state / core changes, |dlog2 s| <= 1.75e-6 (101 frames). Safe.
+- Smear on the RAW grey instead of the camera JPEG: 41/251 decisions differ (box_mb corr 0.54); the smear thresholds are JPEG-specific.
+- Box Edges is sensitive to the Scoring Tone scale: a median from a 1/4 subsample moves log2 Box Edges by p95 0.021, max 0.080 (218 frames).
+- Exact early exits (derived from levelv3.level_of): RAW Edge Width can only lower u, so skip it when z_f < 3 or u2 <= u_lim (53 % of
+  371 owner-set frames); the Blur Meter cannot reach the 30 px smear rule when exp_s x V_MAX < 30 (exp < 1/1000 s; 62 % of 5075 frames).
+- 2026-10-27 R/B variants (277 RAW-box frames): in the RAW Box luma B has weight -1.3e-5/DN vs R +4.3e-5, G +5.0e-5 (camera matrix), so
+  B adds 0.30x R's noise despite the lowest plane SNR (4.2 vs R 8.0). Dropping B (R full, B sites from greens) saves 30 ms decode,
+  Box Edges log2 +0.012 median, 5 level flips, but pairs 1139.5 -> 1128/1478 with 8 top-5 flips (mostly H): parked. Pruning R costs
+  more than pruning B (BE -0.114 vs -0.077 median); R+B pruned and greens-only both about -0.19.
