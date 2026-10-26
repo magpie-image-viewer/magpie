@@ -128,7 +128,10 @@ def condition(a, name, tracked):
             done = (
                 st['state'] == 'done'
                 and st['box']['state'] == 'done'
-                and st['rgd']['state'] in ('done', 'off', 'error', 'cancelled')
+                and (
+                    st['rgd']['state'] in ('done', 'off', 'error', 'cancelled')
+                    or (st['rgd']['state'] == 'idle' and not st['rgd']['total'])  # nothing to register: pass 2 skipped
+                )
             )
             if st['state'] in ('error', 'cancelled') or done:
                 break
