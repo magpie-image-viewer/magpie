@@ -47,6 +47,7 @@ and differ by 1 DN in one or two channels on 64 (8 %); there grey() differs by a
 import ctypes as C
 import logging
 import os
+import sys
 import threading
 from collections import OrderedDict
 
@@ -396,9 +397,9 @@ class _CrxFrame:
     def __del__(self):
         imc = getattr(self, '_imc', None)
         if imc:  # the facade's frame over this handle (field/facade.py) goes first, with the read it kept
-            from field import facade
-
-            facade.close(imc)
+            fac = sys.modules.get('field.facade')  # loaded whenever _imc is set (no import at interpreter shutdown)
+            if fac is not None:
+                fac.close(imc)
             self._imc = None
         if self.h:
             self.lib.crxfast_close(self.h)

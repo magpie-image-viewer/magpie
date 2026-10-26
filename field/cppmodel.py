@@ -226,6 +226,12 @@ def has_raw_box(r):
     return _f(r.get(RAW_PREFIX + 'rc')) == 0.0
 
 
+def raw_box_skipped(r):
+    """row r's RAW Box was left out by the noise route (rb_rc rawgate.RB_SKIP, raw_route 'jpeg'): the JPEG box carries its box
+    inputs and the main model applies"""
+    return _f(r.get(RAW_PREFIX + 'rc')) == -100.0
+
+
 def raw_level(r):
     """(p, level) of the box-only contrast model on the RAW Box features (columns rb_*), with the Diffraction Correction of
     its widths as lib_level has: the merged model's fa_p feature. Needs has_raw_box(r)"""
