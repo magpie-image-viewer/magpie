@@ -111,6 +111,9 @@ def blur_row(path):
     mode, use, mbox = _use_box(boxes, frame._in_focus_points(e), W, H)
     if mbox is None:
         return None
+    fast = blurmeter.fast_cols(e.get('ExposureTime'))
+    if fast:
+        return fast
     R, b = sharp.region(mbox, W, H)
     crop = tjdec.decode_gray(jpg, R)
     lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
@@ -291,8 +294,9 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
                 row.update(diffraction.row_cols(row))  # flag and terms of the Diffraction Correction the level used
         # Blur Meter on the crop already decoded (the AF box, or the union box of a multi frame, and its ring): no extra
         # decode, display only
-        if blur:
-            row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
+        if blur:  # an exposure faster than 1/1000 s cannot reach the smear rule: not rated (blurmeter.fast_cols)
+            fast = blurmeter.fast_cols(e.get('ExposureTime'))
+            row.update(fast or blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
         else:
             row['blur_skip'] = 1
     if tile_dir or prv is None:  # RGB preview needed (tile) or no PRVW: frame.py's path
