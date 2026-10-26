@@ -535,7 +535,9 @@ def sensor(path, sx0, sy0, sx1, sy1, plane_mask=15):
     """uint16 Bayer mosaic of the sensor window [sx0, sx1) x [sy0, sy1) (sensor coordinates, margins included).
     plane_mask: crxfast plane_mask (default 15 = all 4 planes, full decode). OR with PRUNE_HF (0x80) to skip
     Level 0 high-frequency subbands for ~3x faster decode at the cost of attenuated fine-band energy."""
-    return np.array(_window(path, int(sx0), int(sy0), int(sx1), int(sy1), plane_mask=plane_mask)[1], np.uint16)
+    f, w = _window(path, int(sx0), int(sy0), int(sx1), int(sy1), plane_mask=plane_mask)
+    # a crxfast window is a fresh array of its own (no copy needed); a rawpy one is a view of the cached mosaic
+    return w if isinstance(f, _CrxFrame) else np.array(w, np.uint16)
 
 
 def _conv(a, taps):
