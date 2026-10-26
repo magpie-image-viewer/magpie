@@ -30,8 +30,8 @@ log = logging.getLogger(__name__)
 
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATE_V = (
-    'g22' + _rawcrop.shrink_tag()
-)  # g22: the embedded JPEG box (merged14n) is used only when it holds a tone range (jpeg_reject: p99 - p1 >= 32 grey levels, median 32-223), else the RAW Box; rows store lib_jp_p1, lib_jp_med, lib_jp_p99 and mg_jpeg_reject; g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g23' + _rawcrop.shrink_tag()
+)  # g23: the RAW Box and the JPEG box also store the two-pass Box Edges (rb_es_q75_2p, lib_es_q75_2p: the geometric mean of es_q75 at the 120 and the 240 px tile, cppbox.box_edges_2p), which the Fusion Score reads as Box Edges; g22: the embedded JPEG box (merged14n) is used only when it holds a tone range (jpeg_reject: p99 - p1 >= 32 grey levels, median 32-223), else the RAW Box; rows store lib_jp_p1, lib_jp_med, lib_jp_p99 and mg_jpeg_reject; g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -92,6 +92,7 @@ RAW_COLS = (
     'rb_rc',
     'rb_ms',
     *(f'rb_{k}' for k in RB_KEYS),
+    'rb_es_q75_2p',
 )  # raw_a_used, raw_step and rb_sn_ref are written by score_frames (the Frame Noise chain), the rest by add_to_row
 SN_REF_FRAC = 0.08262460383978454  # reference signal of Reference-Exposure Noise as a share of (white level - G1 black level): the median m_G / (white - black_G) over the 1285 pair-crop frames of eagle's calibration (notes/eagle/2026-10-18-rawnoise-blackstrip.md)
 SN_REF_K = 30.328909648326253  # tone-unit calibration of sn_ref: the median of the Scoring Tone noise sigma over sqrt(a m + b_G) / m on the same frames, so sn_ref is in rb_sn's 8-bit units
@@ -352,6 +353,7 @@ def box_features(path, box, iso, inf, shrink=None):
     cw, ch = inf['crop'][2], inf['crop'][3]
     reg = box_region(box, cw, ch)
     out = {f'rb_{k}': math.nan for k in RB_KEYS}
+    out['rb_es_q75_2p'] = math.nan
     if reg is None:
         out.update(rb_rc=float(cppbox.E_SMALL), rb_ms=0.0)
         return out
@@ -366,6 +368,7 @@ def box_features(path, box, iso, inf, shrink=None):
     if rc == 0:
         d = f.as_dict()
         out.update({f'rb_{k}': _f(d.get(k)) for k in RB_KEYS})
+        out['rb_es_q75_2p'] = cppbox.box_edges_2p(img, bx, iso)  # two-pass Box Edges (g23)
     out['rb_ms'] = 1e3 * (time.perf_counter() - t0)
     return out
 
@@ -576,6 +579,7 @@ def add_to_row(path, row, window=None, mask=None):
         rb_ms=nan,
         raw_full=nan,
         rb_sn_ref=nan,
+        rb_es_q75_2p=nan,
         **{f'rb_{k}': nan for k in RB_KEYS},
     )
     on, why = gate(row)
@@ -782,7 +786,9 @@ def merged_inputs(r, rawf=None):
         if not feats['jpeg_reject']:
             from field import diffraction
 
-            feats.update(fa_p=cppmodel.lib_level(r)[0], fa_tile75=diffraction.tile75(r), box_src='jpeg')
+            feats.update(
+                fa_p=cppmodel.lib_level(r)[0], fa_tile75=diffraction.tile75(r, 'lib_es_q75_2p'), box_src='jpeg'
+            )
             es = _f(r.get('lib_es_n50'))
     feats['es_n50'] = es if math.isfinite(es) else None
     feats['x_E'] = _f(r.get('raw_ew_x'))

@@ -1,8 +1,12 @@
 # Tile Steepness (`fa_tile75`) and the No-Edge Rule
 
-[Index](README.md) · code: `field/diffraction.py` (`tile75`), `field/rawgate.py` (`box_features`), `field/merged.py` (`no_edge`, `cap_why`) · version constants `GATE_V` = `g15`, `MODEL_V` = `merged12b`
+[Index](README.md) · code: `field/diffraction.py` (`tile75`), `field/rawgate.py` (`box_features`), `field/cppbox.py` (`box_edges_2p`), `field/merged.py` (`no_edge`, `cap_why`) · version constants `GATE_V` = `g23`, `MODEL_V` = `merged32`
 
 *Tile Steepness* is a working name on this page for the second Box Edges input; [ALGORITHMS.md](../viewer/ALGORITHMS.md) lists it under Box Edges.
+
+## Two-pass reading (`merged32`, 2026-10-26)
+
+Since `merged32` (owner: "Two boxes - okay"; spec `notes/eagle/2026-10-26-box-edges-dof.md`) the stored input is the two-pass Box Edges, `es_q75_2p` = 2^mean(log2 q75): the 75th percentile of the tile steepness at the 120 px tile and at the 240 px tile, combined as a geometric mean and stored as a linear steepness (columns `rb_es_q75_2p` for the RAW Box, `lib_es_q75_2p` for the JPEG box), so `diffraction.tile75` corrects it unchanged. The library export `sharp_measure_tile` takes the tile size; its floors for a qualifying tile (candidate pixels, edge pixels) scale with the tile area, (tile/160)^2, and the 160 px call is bit for bit the old `sharp_measure`. A pass with no qualifying tile drops out and the other pass stands alone; both missing means no reading (the No-Edge Rule is unchanged). The reading is about twice the library time of one pass. The old single-pass `rb_es_q75` stays stored (parity, heat map). Level v3 reads the two-pass value on both the RAW and the JPEG box (`sn_ref < 1.70`); its Box Edges lines `BE` and `BE_ONE` are refitted on it, leave-one-scene-out, on the u_geo stacks only. The tables below were measured on the single-pass reading (history) and are not recomputed.
 
 ## What it measures
 

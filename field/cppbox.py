@@ -262,6 +262,7 @@ path = None
 error = ''
 debug = False  # the loaded library has the debug API
 jpeg_luma = False  # the loaded library has sharp_jpeg_luma
+has_tile = False  # the loaded library has sharp_measure_tile
 jpeg_decode_ok = False  # the loaded library has sharp_jpeg_decode
 
 
@@ -308,6 +309,10 @@ def load(candidates=None):
             if jd:
                 lib.sharp_jpeg_decode.restype = i32
                 lib.sharp_jpeg_decode.argtypes = [vp, ctypes.c_size_t, P(imgapi.IcBox), i32, P(imgapi.IcImage)]
+            tl = hasattr(lib, 'sharp_measure_tile')  # measure with a chosen tile size (two-pass Box Edges)
+            if tl:
+                lib.sharp_measure_tile.restype = i32
+                lib.sharp_measure_tile.argtypes = lib.sharp_measure.argtypes[:3] + [i32, P(Features)]
             dbg = hasattr(lib, 'sharp_measure_debug')
             if dbg:
                 lib.sharp_measure_debug.restype = i32
@@ -333,6 +338,7 @@ def load(candidates=None):
         _lib, path, error = lib, p, ''
         globals()['debug'] = dbg
         globals()['jpeg_luma'] = jl
+        globals()['has_tile'] = tl
         globals()['jpeg_decode_ok'] = jd
         if jl or jd:
             from field import tjdec
@@ -381,6 +387,39 @@ def measure_u8(img, box, iso):
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
     rc = lib.sharp_measure(ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), iso, ctypes.byref(f))
     return rc, f
+
+
+TWO_PASS_TILES = (120, 240)  # the tile sizes (px) of the two-pass Box Edges
+
+
+def measure_u8_tile(img, box, iso, tile_px):
+    """(rc, Features) as measure_u8 with the tile size tile_px (a multiple of 4, 32..960) instead of 160 px: the
+    qualifying-tile floors scale with (tile_px / 160) squared. Needs the sharp_measure_tile export (has_tile)."""
+    lib = _lib or load()
+    if lib is None:
+        raise RuntimeError(f'libsharp not available: {error}')
+    if not has_tile:
+        raise RuntimeError('libsharp lacks sharp_measure_tile')
+    im, _keep = _grey_view(img, 'measure_u8_tile')
+    f = Features()
+    iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
+    rc = lib.sharp_measure_tile(ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), iso, int(tile_px), ctypes.byref(f))
+    return rc, f
+
+
+def box_edges_2p(img, box, iso):
+    """the two-pass Box Edges of the owner's box (x0, y0, x1, y1, ints, in img pixels as measure_u8): the geometric
+    mean 2^mean(log2 q75) of the 75th-percentile tile steepness es_q75 at the 120 px and the 240 px tile, as a linear
+    steepness (the unit of es_q75, so the diffraction correction applies unchanged). A pass without a qualifying tile
+    (NaN es_q75) drops out and the other stands alone; NaN when neither reads. Raises RuntimeError when the library
+    or its sharp_measure_tile export is missing (no silent one-pass fallback)."""
+    v = []
+    for t in TWO_PASS_TILES:
+        rc, f = measure_u8_tile(img, box, iso, t)
+        q = f.es_q75 if rc == 0 else math.nan
+        if math.isfinite(q) and q > 0:
+            v.append(math.log2(q))
+    return 2.0 ** (sum(v) / len(v)) if v else math.nan
 
 
 def jpeg_luma_u8(jpg, region):

@@ -33,12 +33,12 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c25` | `af_field.py` |
-| `GATE_V` | `g21` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged31` | `field/merged.py` |
+| `CACHE_V` | `c27` | `af_field.py` |
+| `GATE_V` | `g23` | `field/rawgate.py` |
+| merged `MODEL_V` | `merged32` | `field/merged.py` |
 | pairscore `SCORE_V` | `ps12` | `field/pairscore.py` |
 | `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
-| `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |
+| `cppmodel.MODEL_V` | `lib3g16g` | `field/cppmodel.py` |
 | `subject.MODEL_V` | `s4` (plus the model and `+fast` tag) | `field/subject.py` |
 | `SM_V` | `m7` | `field/subject_cpu.py` |
 | track `VERSION` | `t33` | `field/track.py` |
@@ -76,6 +76,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 ## Off by default and experimental
 
 - Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter, AutoSubject, Defocus Cue.
+- `merged32` (2026-10-26, owner: "Two boxes - okay"; spec `notes/eagle/2026-10-26-box-edges-dof.md`): Box Edges is the two-pass reading, the geometric mean of the 75th-percentile tile steepness at the 120 px and 240 px tile (sharplib `sharp_measure_tile`, additive, ABI stays 4; `cppbox.box_edges_2p`; columns `rb_es_q75_2p`, `lib_es_q75_2p`), read by level v3 on the RAW and the JPEG box, whose Box Edges lines `BE` / `BE_ONE` are refitted on it (u_geo stacks only, leave-one-scene-out). Bumps: `CACHE_V` c27, `GATE_V` g23, `cppmodel.MODEL_V` lib3g16g, merged `MODEL_V` merged32. Stage A's `fa_tile75` standardisation is not refitted. The heat map still shows the single-pass `es_q75`.
 - `merged31` (2026-10-26, owner: "go with all three"; spec `notes/eagle/2026-10-26-strict-limit.md`): the level's system limit uses the physical diffraction scale `KD_LIM` 0.42 (the forward lines keep their calibration `KD` 0.6), a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor instead of tying at the floor's score, and a NaN Box Edges reading is capped like a missing one. Frames read stricter: more S below 100 and fewer ties at 100. Case 8 fails (known).
 - Level v3 is on by default since `merged30` (`MAGPIE_LEVEL=off` is the `merged27` fallback for debugging; parts in `MAGPIE_LEVEL_PARTS`; Level Posterior in `docs/viewer/ALGORITHMS.md`). The burst rank is the competition rank of the shown S; equal scores share a rank and a frame with no S has none.
 - Experimental pages: Pair Rating (Settings, Experimental).

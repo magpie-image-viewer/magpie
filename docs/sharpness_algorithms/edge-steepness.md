@@ -1,6 +1,6 @@
 # Outline Steepness (`es_n50`)
 
-[Index](README.md) · code: the library's `SHARP_MODEL_CONTRAST` feature set through `field/cppmodel.py` and `field/rawgate.py` (`box_features`, column `rb_es_n50`) · version constants `cppmodel.MODEL_V` = `lib3g16f` (the reading) and `merged.MODEL_V` = `merged12b` (its use in the score)
+[Index](README.md) · code: the library's `SHARP_MODEL_CONTRAST` feature set through `field/cppmodel.py` and `field/rawgate.py` (`box_features`, column `rb_es_n50`) · version constants `cppmodel.MODEL_V` = `lib3g16g` (the reading) and `merged.MODEL_V` = `merged12b` (its use in the score)
 
 *Outline Steepness* is a working name on this page. [ALGORITHMS.md](../viewer/ALGORITHMS.md) has no row for it: it is the second feature of Detail Contrast, and its sibling Edge Steepness (`es`, `field/sharp.py`) is the older measure behind the AF panel's "Old" rows.
 
