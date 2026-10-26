@@ -84,6 +84,10 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+try:  # a bad MAGPIE_LEVEL / MAGPIE_LEVEL_PARTS is a configuration error: one clean line, exit 1, no traceback
+    from field import levelv3  # noqa: E402,F401
+except ValueError as _e:
+    sys.exit(1 if print(_e, file=sys.stderr) is None else 1)
 import af_field  # noqa: E402
 from field import (
     boxbackend,

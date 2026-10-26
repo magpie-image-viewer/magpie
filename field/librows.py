@@ -578,9 +578,15 @@ def build(
         cutoff_row(cutoff[0], A('window'), cutoff[1], _num(row.get('iso')) or _num(fr.get('iso')), row.get('raw_gate'))
     )
     # RAW Detail: Fourier cross-spectrum of the green Bayer planes ((G1 + G2) x conj(R + B))
-    z2 = _num(fr.get('lum_z2_log10') or row.get('lum_z2_log10') or feats.get('lum_z2_log10'))
-    r2 = _num(fr.get('lum_r2post') or row.get('lum_r2post') or feats.get('lum_r2post'))
-    if z2 is None and rawf:
+    # a Subject frame reads its own zone (feats), never the AF box's readings of fr, row and rawf; with no subject there is no reading
+    if no_area:
+        z2, r2 = None, None
+    elif zone is not None:
+        z2, r2 = _num(feats.get('lum_z2_log10')), _num(feats.get('lum_r2post'))
+    else:
+        z2 = _num(fr.get('lum_z2_log10') or row.get('lum_z2_log10') or feats.get('lum_z2_log10'))
+        r2 = _num(fr.get('lum_r2post') or row.get('lum_r2post') or feats.get('lum_r2post'))
+    if z2 is None and rawf and not no_area and zone is None:
         z2 = _num(rawf.get('lum_z2_log10'))
         r2 = _num(rawf.get('lum_r2post'))
     if z2 is not None or r2 is not None:
