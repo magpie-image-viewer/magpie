@@ -147,11 +147,19 @@ def jpeg_tone(crop, box):
     crop; NaN for an empty box). rawgate.jpeg_reject reads them: a box with no tone range cannot carry the box inputs"""
     import numpy as np
 
+    from field import cppbox
+
     h, w = crop.shape[:2]
     x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
     if x1 <= x0 or y1 <= y0:
         return dict(lib_jp_p1=math.nan, lib_jp_med=math.nan, lib_jp_p99=math.nan)
-    q = np.percentile(crop[y0:y1, x0:x1], (1, 50, 99))
+    q = (
+        cppbox.u8_percentiles(crop, (x0, y0, x1, y1), (1, 50, 99))
+        if crop.dtype == np.uint8 and crop.ndim == 2
+        else None
+    )
+    if q is None:  # a library without the export, or another array type
+        q = np.percentile(crop[y0:y1, x0:x1], (1, 50, 99))
     return dict(lib_jp_p1=float(q[0]), lib_jp_med=float(q[1]), lib_jp_p99=float(q[2]))
 
 
