@@ -144,6 +144,7 @@ The Pan Diff overlay (key N) is experimental and off by default: switch it on in
 | `MAGPIE_BL` | `0` turns Burst Octaves off (read at call time): the reading and its columns are off, the pass stores no features, and the burst term is not added. Unset it is on. | on |
 | `MAGPIE_SUBMEASURE` | `0` turns off the C++ Subject Measure kernels of sharplib (`field/submeasure.py`): the subject measurement runs in numpy with the same numbers, slower. Unset it is on when the library has the exports. | on |
 | `MAGPIE_RGD` | `0` turns Burst Registration off (read at call time): no registration pass, no Registered Green Detail term, the Fusion Score alone. Unset it is on; a sharplib build without `sharp_raw_mosaic_green_detail` or `sharp_match_part` switches it off for the run and the log says why. `af_field.py --no-rgd` does the same for one run. | on |
+| `MAGPIE_TRACE` | A file path. Every session-log record is also appended there (outside the state folder), every HTTP request is logged with its duration, and the loader's phases and image timings are traced (`tr_*` records: folder open, first-pass rows, burst build, thumbnail and preview fetches, select-to-paint latency, long tasks). For load-time analysis; display and diagnostics only, no stored value changes. | off |
 
 ## Command-line options
 
