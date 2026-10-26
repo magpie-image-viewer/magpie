@@ -47,8 +47,8 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 
 ### 00.4 Ground truth and how to read it
 
-- Pair sets H (high-ISO stacks), C (card stacks), P (AF-pulse bursts): 1478 owner pairs; the only order ground truth. Validate with `analysis-scripts/pairval/validate.py`, recomputed from the RAWs at the commit under test (runner `<data>/bin/val.sh`), and the Ground Truth Order Stability table of docs/RULES.md. Top-5 flips are not acceptable to the owner.
-- Level evidence (`analysis-scripts/levelcheck`, runner `<data>/bin/lc.sh`): eye boxes (26, owner grades; owner: "I'm not certain about the absolute sharpness ratings, but sharp vs soft should be accurate"), card peaks (binary split only), diag cases 2-9, N near-miss grades (info). An owner eye database is coming: validate against it when it lands.
+- Pair sets H (high-ISO stacks), C (card stacks), P (AF-pulse bursts): 1478 owner pairs; the only order ground truth. Validate with `analysis-scripts/pairval/validate.py`, recomputed from the RAWs at the commit under test (runner `.claude/skills/magpie-harness/scripts/mh_truth.py pairs` (or `gate` for base vs new)), and the Ground Truth Order Stability table of docs/RULES.md. Top-5 flips are not acceptable to the owner.
+- Level evidence (`analysis-scripts/levelcheck`, runner `.claude/skills/magpie-harness/scripts/mh_truth.py levels`): eye boxes (26, owner grades; owner: "I'm not certain about the absolute sharpness ratings, but sharp vs soft should be accurate"), card peaks (binary split only), diag cases 2-9, N near-miss grades (info). An owner eye database is coming: validate against it when it lands.
 - u_geo through-focus stacks: the sharp reference for single-shot sharp vs soft. Owner reading rules:
   - On the new stack card the sharpest frames are 1-2, not 0: "perhaps Canon focus stacking does a step back of the autofocus before the stack begins"; some peaks land on frames 0-3.
   - Skip stacks below ISO 800 (hand-held motion smear).
