@@ -52,7 +52,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from field import cpus, imgapi, native, paths
+from field import cppbox, cpus, imgapi, native, paths
 
 log = logging.getLogger(__name__)
 
@@ -737,12 +737,20 @@ TONE_TOP = 0.98  # display only: linear luma the 99.9th percentile of the window
 TONE_TOP_Q = 99.9  # display only: percentile of the window the TONE_TOP cap reads
 
 
+native_tone = (
+    True  # tone_m runs in libsharp when it has sharp_tone_m (table gamma: one level off on rounding-boundary pixels)
+)
+
+
 def tone_m(y, cap=False):
     """uint8 grey of linear luma y without any JPEG: a gain that puts the median of y at TONE_MID, then the sRGB
     gamma, rounded to 0..255 (the Scoring Tone, variant M of the raw-first spike). The gain is per window, so the
     grey scale of a frame does not depend on its exposure. cap (display only, the Library View image): the gain is also
     capped so that the TONE_TOP_Q percentile of the window lands at TONE_TOP at most, so a bright subject in a dark box
     does not clip to 255; the scoring grey (cap False) is unchanged"""
+    g8 = cppbox.tone_m(y, TONE_MID, cap, TONE_TOP, TONE_TOP_Q) if native_tone else None
+    if g8 is not None:
+        return g8
     # in place, one float32 buffer per branch: the same values as clip / where / power / rint / clip in float32
     gain = TONE_MID / max(float(np.median(y)), 1e-6)
     if cap:
