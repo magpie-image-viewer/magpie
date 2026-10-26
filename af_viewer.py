@@ -3146,7 +3146,7 @@ class Store:
             t_sc = time.perf_counter()
             frames, bursts, mgx, sj = self.score(good, errs)
             sessionlog.trace(
-                'score', rows=len(rows), bursts=len(bursts), ms=round(1e3 * (time.perf_counter() - t_sc), 1)
+                'score', rows=len(rows), bursts=len(bursts), dur_ms=round(1e3 * (time.perf_counter() - t_sc), 1)
             )
             sj = self.sj_set(sj)
             for f in (
@@ -5460,7 +5460,7 @@ class H(BaseHTTPRequestHandler):
                             file=os.path.basename(p),
                             miss=bool(miss),
                             kb=len(body or b'') // 1024,
-                            ms=round(1e3 * (time.perf_counter() - t_img), 1),
+                            dur_ms=round(1e3 * (time.perf_counter() - t_img), 1),
                         )
                     elif u.path == '/api/prvw':
                         body = PRVWS.get(s, lambda: miss.append(1) or preview_bytes(p))
@@ -5470,7 +5470,7 @@ class H(BaseHTTPRequestHandler):
                             file=os.path.basename(p),
                             miss=bool(miss),
                             kb=len(body or b'') // 1024,
-                            ms=round(1e3 * (time.perf_counter() - t_img), 1),
+                            dur_ms=round(1e3 * (time.perf_counter() - t_img), 1),
                         )
                     elif px and (
                         pix := RAWPIX.get((s, raw, tone, ev), lambda: raw_full_rgba(p, raw == 'rawv', tone, ev=ev))
