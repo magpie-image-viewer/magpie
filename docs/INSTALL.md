@@ -388,7 +388,7 @@ python -c "from field import subject_cpu as s; print(s.available(), s.library_st
 
 `libcrxfast` from the `crxfast` repository (LGPL-2.1-only) reads the CR3 maker notes of every frame (`field/fastmeta.py`, the exports `crxfast_read_meta_buf` and `crxfast_read_meta_path`; the Python parser is gone) and is required: `af_viewer.py` and `af_field.py` exit at startup with the build commands when it is missing, has another ABI or lacks those exports. The library view's *RAW* switch (`field/rawcrop.py`) decodes the sensor window of the analysed region with `libcrxfast` from the `crxfast` repository (LGPL-2.1-only). It decodes only the rows down to the bottom of the window, on up to 8 threads, and gives the same pixels as LibRaw. Where crxfast cannot decode a file, `rawcrop` uses rawpy, which unpacks the whole frame. On a Zen 5, the first RAW request of a frame (`/api/libview?...&dec=raw`, AF-box view) took a median 89 ms with crxfast against 348 ms with rawpy (20 park1 frames).
 
-**Build.** Check the repository out next to this one, so that `../crxfast` exists. It needs CMake 3.16+ and a C++17 compiler; the first configure downloads LibRaw 0.22.1 (SHA-256 checked) and links it in statically, or `-DLIBRAW_DIR=...` compiles a local LibRaw tree.
+**Build.** Check the repository out next to this one, so that `../crxfast` exists. It needs CMake 3.16+ and a C++17 compiler; LibRaw is no longer needed (crxfast opens CR3 files itself since 2026-10-26). `-DCRXFAST_LIBRAW_REFERENCE=ON` fetches LibRaw 0.22.1 only to build the `crxbench` reference tool.
 
 Linux:
 ```

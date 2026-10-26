@@ -1500,7 +1500,7 @@ def build_crxfast(args):
             raise Fail(EXIT_NATIVE, f'crxfast: {reason} {CRXFAST_HELP}')
     if not (cx / 'CMakeLists.txt').exists():
         raise Fail(EXIT_NATIVE, f'crxfast: no checkout at {cx}. {CRXFAST_HELP}')
-    note(f'crxfast at {cx} ({why}); the first configure downloads LibRaw')
+    note(f'crxfast at {cx} ({why})')
     # --portable: x86-64-v3 (AVX2, BMI2, FMA; Intel Skylake and AMD Zen 1 and later) in place of -march=native
     defs = ['CRXFAST_MARCH=x86-64-v3'] if args.portable else []
     if args.portable:

@@ -131,11 +131,11 @@ cmake --build build -j
 cd <repo>
 ```
 
-- It needs CMake 3.16 or later and a C++17 compiler. Like sharplib it fetches imgcore with FetchContent (same switches as above). The first configure downloads the LibRaw 0.22.1 release (checked against its SHA-256 hash) and compiles it into the library; `-DLIBRAW_DIR=<LibRaw source tree>` uses a local LibRaw tree instead, and `-DFETCHCONTENT_BASE_DIR=<folder>` puts the download outside the checkout.
+- It needs CMake 3.16 or later and a C++17 compiler. Like sharplib it fetches imgcore with FetchContent (same switches as above). It opens CR3 files itself and does not need LibRaw (`-DCRXFAST_LIBRAW_REFERENCE=ON` fetches LibRaw 0.22.1 only for the `crxbench` reference tool); `-DFETCHCONTENT_BASE_DIR=<folder>` puts the imgcore download outside the checkout.
 - The default build is tuned for the CPU it is built on (`-march=native`) and runs only on that CPU's class: a library built on an AVX-512 machine does not run on a CPU without AVX-512. The library checks the CPU at its first call and returns the error `this crxfast build needs ...; rebuild with CRXFAST_MARCH=x86-64-v3 or native on this machine` instead of crashing; the viewer then reports it at startup.
 - `python3 launch.py --portable` builds crxfast with `-DCRXFAST_MARCH=x86-64-v3` (AVX2, BMI2, FMA: Intel Skylake and AMD Zen 1 and later) and field/native without `-march=native`. By hand, pass `-DCRXFAST_MARCH=x86-64-v3`. `-DCRXFAST_MARCH=generic` gives a library that runs on any x86-64 CPU, but slower. When you switch between `--portable` and the default, add `--clean-build`.
 - If the library is somewhere else, set `MAGPIE_CANON_CRXFAST` to the library file, its folder or the checkout. `MAGPIE_CANON_CRXFAST=0` is an error.
-- crxfast is licensed under the LGPL 2.1 only; it contains LibRaw.
+- crxfast is licensed under the LGPL 2.1 only; its CR3 decoder and open code derive from LibRaw (credited in its `NOTICE.md`).
 
 Check:
 
