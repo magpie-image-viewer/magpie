@@ -15,6 +15,8 @@
  *     subtraction, clamp and gain in float32, the Malvar-He-Cutler demosaic of rawcrop._demosaic (each filter
  *     only on the sites that use it; the taps are added to 0.0f in the order of rawcrop's tap lists, every
  *     product rounded to float32 first) and the luma weights.
+ *   - fk_demosaic_mhc_f32: rawcrop._demosaic on a float32 white-balanced mosaic (the same filters and tap order), for
+ *     the numpy RAW render and the Pair Rating crops (rawcrop.demosaic).
  *
  * Build (see docs/INSTALL.md):
  *   Linux / macOS:  cc -O3 -shared -fPIC -ffp-contract=off -o field/native/libfocuskern.so field/native/focuskern.c
@@ -432,5 +434,45 @@ KERN_API int fk_luma_mhc_u16(const unsigned short *win, long ws, int h, int w, c
         }
     }
     free(m);
+    return 0;
+}
+
+/* rawcrop._demosaic: m: float32 white-balanced mosaic (h + 4) x (w + 4) with the 2-sample pad, row stride ms floats;
+ * cw[4]: colour index (0 R, 1 G, 2 B) of the mosaic pixel (y, x) at cw[2 * (y & 1) + (x & 1)]. Writes R, G, B as three
+ * h x w float32 planes one after the other in out (3 h w floats), the same values as numpy: each filter only on the sites
+ * that use it, the taps added to 0.0f in rawcrop's order. Returns 0, or -1 on bad arguments. */
+KERN_API int fk_demosaic_mhc_f32(const float *m, long ms, int h, int w, const int *cw, float *out)
+{
+    const int pad = 2;
+    if (!m || !cw || !out || h < 1 || w < 1 || ms < w + 2 * pad)
+        return -1;
+    for (int i = 0; i < 4; i++)
+        if (cw[i] < 0 || cw[i] > 2)
+            return -1;
+    const int s = (int)ms;
+    float *R = out, *G = out + (size_t)h * w, *B = out + 2 * (size_t)h * w;
+    for (int y = 0; y < h; y++) {
+        const int py = y & 1;
+        const float *row = m + (size_t)(y + pad) * ms + pad;
+        const int has_red = cw[2 * py] == 0 || cw[2 * py + 1] == 0;
+        float *r = R + (size_t)y * w, *g = G + (size_t)y * w, *b = B + (size_t)y * w;
+        for (int px = 0; px < 2 && px < w; px++) {
+            const int k = cw[2 * py + px];
+            for (int x = px; x < w; x += 2) {
+                const float *p = row + x;
+                if (k == 1) {
+                    const float rw = c_at_g_row(p, s), cl = c_at_g_col(p, s);
+                    g[x] = p[0];
+                    r[x] = has_red ? rw : cl;
+                    b[x] = has_red ? cl : rw;
+                } else {
+                    const float cc = c_at_c(p, s);
+                    g[x] = g_at_rb(p, s);
+                    r[x] = k == 0 ? p[0] : cc;
+                    b[x] = k == 0 ? cc : p[0];
+                }
+            }
+        }
+    }
     return 0;
 }

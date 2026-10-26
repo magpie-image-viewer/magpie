@@ -602,6 +602,18 @@ def _demosaic(m, cfa):
     return R, G, B
 
 
+def demosaic(m, cfa):
+    """_demosaic(m, cfa) through the compiled kernel (native.demosaic, the same float32 operations: bit-identical) when it
+    is built and cfa is 2 x 2 periodic, else the numpy one. -> (R, G, B) float32 arrays of the interior"""
+    if native.check() and m.shape[0] >= 5 and m.shape[1] >= 5:
+        cw = cfa[:2, :2]
+        if all((cfa[i::2, j::2] == cw[i, j]).all() for i in (0, 1) for j in (0, 1)):
+            out = native.demosaic(m, cw)
+            if out is not None:
+                return out[0], out[1], out[2]
+    return _demosaic(m, cfa)
+
+
 def shrink_available():
     """True when the crxfast library exports the noise-model shrink (crxfast_shrink_hf)"""
     return _crxfast() is not None and bool(_crx['shrink'])

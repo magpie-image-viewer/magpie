@@ -1791,7 +1791,7 @@ class Burst:
         cfa = m['cfa']
         g = m['wb'][cfa] / (m['white'] - float(np.mean(m['black'])))
         w = np.minimum(np.maximum(mos, 0) * (g * gain).astype(np.float32), 1.0)
-        r, gg, b = rawcrop._demosaic(w, cfa)
+        r, gg, b = rawcrop.demosaic(w, cfa)
         return np.clip(np.einsum('ij,jhw->ihw', m['rgb_cam'], np.stack([r, gg, b])), 0.0, 1.0)
 
     def tone(self, lin, chroma):

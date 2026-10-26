@@ -179,7 +179,7 @@ def _linear_strips(path, pruned):
         bk = b[plane]
         mm = np.maximum(win[y0 : y1 + 2 * pad].astype(np.float32) - bk, 0) * (wb[cfa] / (m['white'] - bk))
         np.minimum(mm, 1.0, out=mm)  # highlight clip, before the demosaic
-        r, g, bl = rawcrop._demosaic(mm, cfa)
+        r, g, bl = rawcrop.demosaic(mm, cfa)
         rgb = np.stack([r, g, bl], -1) @ M.T
         yield y0, np.clip(rgb, 0.0, 1.0, out=rgb)
 

@@ -17,7 +17,7 @@ The tools work for any subject, not only birds.
 |---|---|
 | `af_viewer.py`, `af_field.py` | Entry points. Run them as files from the repository root; no `PYTHONPATH` is needed. |
 | `field/` | Runtime package. `field/paths.py` resolves every folder from environment variables. |
-| `field/native/` | Optional C kernels `focuskern.c` (focus steps and the raw luma of `rawcrop.luma`) and `boxkern.c` with a CMake build. |
+| `field/native/` | Optional C kernels `focuskern.c` (focus steps, the raw luma of `rawcrop.luma` and the demosaic of `rawcrop.demosaic`) and `boxkern.c` with a CMake build. |
 | `viewer/` | The viewer page (`index.html`) and the anchor-rating page (`anchor.html`). No vendored JavaScript or CSS. |
 | `launch.py` | Setup and launcher: picks or creates the venv, builds `field/native` and sharplib, checks the detector, starts `af_viewer.py` in its best mode. Standard library only. |
 | `viewer.sh` | Background manager for Linux and macOS (start/stop/status/log, PID file, log); `start` and `fg` run `launch.py`. |
