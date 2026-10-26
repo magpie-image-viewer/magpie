@@ -108,7 +108,7 @@ Case 1 is retired (owner, 2026-10-25): `R52_0055.CR3` is missing, so it cannot b
 ## Docs
 
 - Keep the algorithm map current: a change that adds, removes, renames, rewires, enables or disables an algorithm updates `docs/viewer/ALGORITHMS.md` in the same change (glossary row, diagrams, switches). Give a new algorithm a two-word name, marked *(proposed)* until the owner approves it.
-- Keep [STATUS.md](STATUS.md) current: update it in the same change that ships, retires or re-weights an algorithm.
+- Keep [STATUS.md](STATUS.md) current: update it in the same change that ships, retires or re-weights an algorithm or moves a version constant. `python tools/check_status.py` checks its version table against the code.
 - Update the matching part of `docs/viewer/USER-GUIDE.md` or `docs/viewer/KEYS.md` for a user-visible change.
 - Put agent notes, reports and handoffs in `notes/`, never in `docs/`.
 

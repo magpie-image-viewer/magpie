@@ -55,7 +55,7 @@ source ../magpie-data/agent-env.sh          # MAGPIE_RAWS, MAGPIE_SHARPLIB, MAGP
 
 - A change to values, bands, coefficients or features bumps the matching constant, and the commit message names the bump: `CACHE_V` (`af_field.py`), `MODEL_V` (`field/merged.py`, `field/cppmodel.py`, `field/focus_abs.py`, `field/subject.py`), `GATE_V` (`field/rawgate.py`), `SM_V`, `CAL_V`, track `VERSION`, `RGD_V`, `BL_V`, pairscore `SCORE_V`. A display-only change bumps nothing; say so in the message.
 - An algorithm change updates `docs/viewer/ALGORITHMS.md`: the glossary row (two-word name), the diagram, the switches. A new algorithm is *(proposed)* until the owner approves it.
-- Shipping, retiring or re-weighting anything updates `docs/STATUS.md`, including its version table.
+- Shipping, retiring or re-weighting anything, or moving a version constant, updates `docs/STATUS.md` in the same commit: the chain, the version table, the numbers, the open items (owner, 2026-10-26: "it should be updated regularly"). `$MAGPIE_PY tools/check_status.py` must print OK; a WARN that runtime commits landed after STATUS.md changed means: read it and update what moved.
 - A user-visible change updates `docs/viewer/USER-GUIDE.md` or `KEYS.md`. Agent notes go in `notes/`, never in `docs/`.
 
 ## 5. Checks
@@ -63,7 +63,7 @@ source ../magpie-data/agent-env.sh          # MAGPIE_RAWS, MAGPIE_SHARPLIB, MAGP
 Run them in this order and stop at the first FAIL.
 
 0. Format first: `<checkout>/.venv/bin/ruff format <changed .py>`, clang-format for C/C++, `tools/htmlfmt` for the page. The pre-commit hook blocks an unformatted commit; never `--no-verify`.
-1. `$MAGPIE_PY -m py_compile <changed .py>` and `$MAGPIE_PY tools/check_imports.py`, which must print OK.
+1. `$MAGPIE_PY -m py_compile <changed .py>`, `$MAGPIE_PY tools/check_imports.py` and `$MAGPIE_PY tools/check_status.py`, which must print OK.
 2. Viewer page changes: extract the page script and run `node --check` on it, after the last edit.
 3. Runtime changes (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): `taskset -c 0-3 $MAGPIE_PY tools/smoke_start.py --port <8101-8109> <testsets folder> [...]` must PASS. For a look at the page, use `mh_viewer.py start / wait / shot / stop` (magpie-harness). Use two folders: `$MAGPIE_RAWS/testsets/diag-2026-10` and one bird-in-flight folder.
 4. Changes to the first pass, the pool, `field/tjdec.py` or `field/cr3compat.py`: `tools/check_bad_files.py` (see DEVELOPMENT.md).
