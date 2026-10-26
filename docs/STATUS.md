@@ -35,7 +35,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 |---|---|---|
 | `CACHE_V` | `c25` | `af_field.py` |
 | `GATE_V` | `g21` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged27` | `field/merged.py` |
+| merged `MODEL_V` | `merged31` | `field/merged.py` |
 | pairscore `SCORE_V` | `ps12` | `field/pairscore.py` |
 | `focus_abs.MODEL_V` | `fa4h` (`fa4g` with `MAGPIE_WRONGPART=1`) | `field/focus_abs.py` |
 | `cppmodel.MODEL_V` | `lib3g16f` | `field/cppmodel.py` |
@@ -76,6 +76,7 @@ Bump the one that matches a change in values (see [RULES.md](RULES.md), "Numbers
 ## Off by default and experimental
 
 - Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter, AutoSubject, Defocus Cue.
+- `merged31` (2026-10-26, owner: "go with all three"; spec `notes/eagle/2026-10-26-strict-limit.md`): the level's system limit uses the physical diffraction scale `KD_LIM` 0.42 (the forward lines keep their calibration `KD` 0.6), a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor instead of tying at the floor's score, and a NaN Box Edges reading is capped like a missing one. Frames read stricter: more S below 100 and fewer ties at 100. Case 8 fails (known).
 - Level v3 is on by default since `merged30` (`MAGPIE_LEVEL=off` is the `merged27` fallback for debugging; parts in `MAGPIE_LEVEL_PARTS`; Level Posterior in `docs/viewer/ALGORITHMS.md`). The burst rank is the competition rank of the shown S; equal scores share a rank and a frame with no S has none.
 - Experimental pages: Pair Rating (Settings, Experimental).
 - Names approved 2026-10-18: Burst Registration, Burst Octaves (the Region-Balanced reading since rb1), Green Detail, Target ROI. Noise Ceiling stays *(proposed)*: it is under review in the refit.
