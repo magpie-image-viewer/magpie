@@ -2641,7 +2641,7 @@ class Store:
         shows every burst at once while the readings are still being measured. Returns False, leaving the folder to the
         old progressive scoring, when a file is not a CR3 or a header cannot be read"""
         t0 = time.perf_counter()
-        keys = ('file', 'dir', 'time', 'setting', *fastmeta.KEYS)
+        keys = ('file', 'dir', 'time', 'setting', 'Orientation', *fastmeta.KEYS)
         rows = []
         for p, s in zip(st['paths'], sigs):
             if not p.lower().endswith('.cr3'):
@@ -2659,6 +2659,7 @@ class Store:
                     dir=os.path.basename(d),
                     time=e.get('SubSecDateTimeOriginal'),
                     setting=meta.settings_key(e),
+                    Orientation=e.get('Orientation'),
                     **{k: e.get(k) for k in fastmeta.KEYS},
                 )
             rows.append({k: r.get(k) for k in keys})
@@ -2675,6 +2676,7 @@ class Store:
                         t_ms=None if r.t_ms != r.t_ms else float(r.t_ms),
                         dt_ms=None if r.dt_ms != r.dt_ms else float(r.dt_ms),
                         time=r.time,
+                        Orientation=getattr(r, 'Orientation', None),  # the page turns the preview by it
                         n=n,
                         pending=1,
                     )

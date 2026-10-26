@@ -10522,6 +10522,7 @@
     }
     function viewFit() {
       const fr = shownFrame(), cur = curFrame(); if (S.mode !== 'view' || !fr || !cur) return;
+      if (!cur.img_w) { toast('Zoom is available once the frame is measured.'); return; }   // a pending frame has no image size yet
       const cv = $('#vcanvas'), v = baseView(), st = zoomState(v);
       const tz = st === 'fit' ? targetFitZoom(cur) : 0, c = zoomTarget(cur);
       if (st === 'fit' && tz && c) {   // Fit -> target fit
@@ -15150,7 +15151,7 @@
           '0': () => expReset(),
           i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
-          x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : zoomAt(2, cv.width / 2, cv.height / 2, false, true),
+          x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : curFrame()?.img_w ? zoomAt(2, cv.width / 2, cv.height / 2, false, true) : toast('Zoom is available once the frame is measured.'),
           l: ftCycle, L: ftCycle,
         }[k] || common[k];
       }
