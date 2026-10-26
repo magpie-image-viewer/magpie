@@ -450,6 +450,11 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
 - crxfast PRUNE_HF = the L0 high bands (HL, LH, HH) of the CRX LeGall 5/3 transform of each Bayer plane set to zero:
   a float 5/3 with zeroed L0 reproduces the pruned decode to 0.35 DN rms (ISO 12800, 512 x 512, checked). 5/3 phase =
   window origin / 2 parity (origin multiple of 4 sensor px gives phase 0).
+- PRUNE_HF on R and B only breaks RAW Detail (eagle 2026-10-26, noise-route review): `lum_features` is the (G1+G2) x (R+B)
+  cross spectrum, its B2 band (0.15-0.25 cy/sensor px) is the L0 band of the R/B planes (0.125-0.25 cy/sensor px), and the
+  pruned Dark Strip lowers obv R/B. Measured on 2 bif JPEG-route frames (R5 Mark II, sn_ref 1.03): lum_z2_log10 2.40 -> 1.46 and
+  2.25 -> 1.47, lum_r2post -1.03 -> -1.96 and -1.16 -> -1.92; x_E moved 1.5e-6. merged._box_z reads lum_z2_log10 (x_E fill, ramp)
+  and Pair Rating reads it (parity_inputs): any reading of R/B needs them full.
 - L0 local Wiener shrink (d' = d max(0, 1 - k v_d / E_loc), v_d = (a m + b) g, g 1.078 HL/LH, 2.25 HH, m = LL - black,
   E_loc 3 x 3 mean of d^2, k 1) instead of pruning, RAW Box input (**human**, 835 rows): box-alone within-burst binary
   pair accuracy fa_p 0.827 vs pruned 0.742 (+0.085 [+0.036, +0.118]), tile75 0.861 vs 0.749 (+0.112 [+0.092, +0.141]);
