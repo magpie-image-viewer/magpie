@@ -87,6 +87,8 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `MAGPIE_ORF_CACHE` | Folder for the developed ORF images (JPEG, quality 93). The viewer sets it to `<state-dir>/orf`; `af_field.py` keeps them in memory unless it is set. | |
 | `MAGPIE_CANON_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 2. | |
 | `MAGPIE_GATE_CALIB` | Retired (2026-10-11, `GATE_V` `g8`): the noise gate and its Noise Anchor calibration are gone, so the variable and an old `gate_calib.json` are ignored. | – |
+| `MAGPIE_TASK_TIMEOUT` | Seconds one frame may take in an analysis worker before the worker is ended and the frame becomes an error row ("timed out reading the file"; it is tried again the next time the folder is opened). It catches a read that never returns (stalled storage, a pipe named like a frame). A frame that crashes its worker is also an error row ("the decoder crashed on this file"); the other frames are scored either way. | `90` |
+| `MAGPIE_TEST_CRASH_ON`, `MAGPIE_TEST_HANG_ON` | Test hooks of `tools/check_bad_files.py`, never set in normal use: the analysis worker ends itself with SIGSEGV (crash) or sleeps for ever (hang) on the frame with this file name (`crash_me.CR3`, `hang_me.CR3` in the check). | unset |
 | `MAGPIE_CANON_RAW_THREADS` | crxfast threads per RAW window decode in each analysis worker (the merged model's RAW features, `field/rawgate.py`). The worker pool already fills the cores, so more than 1 rarely helps. | `1` |
 
 ## Subject detector

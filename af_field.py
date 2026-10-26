@@ -38,7 +38,7 @@ verdict colour; plus OUT/sheets/folder_<dir>_NN.jpg when most bursts are single 
 See AF-FIELD-TOOLS.md for validation on the screen raws and the limits.
 """
 
-import argparse, json, os, signal, sys, time, warnings
+import argparse, json, multiprocessing, os, signal, stat, sys, time, warnings, zlib
 from concurrent.futures import ProcessPoolExecutor
 
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
@@ -116,44 +116,231 @@ def _init(tiles, backend=None):
     os.environ.setdefault('MAGPIE_ORT_THREADS', '1')
 
 
+TASK_TIMEOUT = 90.0  # seconds one frame may take in a pool worker before it is ended (MAGPIE_TASK_TIMEOUT overrides)
+MAX_BREAKS = 6  # pool restarts in a row without a frame finishing between them, before the pass gives up
+
+
+def task_timeout():
+    """seconds a pool task may run: MAGPIE_TASK_TIMEOUT when it is a positive number, else TASK_TIMEOUT"""
+    try:
+        v = float(os.environ.get('MAGPIE_TASK_TIMEOUT', ''))
+    except ValueError:
+        return TASK_TIMEOUT
+    return v if v > 0 else TASK_TIMEOUT
+
+
+def error_row(p, msg, **extra):
+    """the row of a frame that could not be read: file, dir, path and the error text; extra adds keys"""
+    return dict(
+        file=os.path.basename(p),
+        dir=os.path.basename(os.path.dirname(os.path.abspath(p))),
+        path=os.path.abspath(p),
+        error=msg,
+        **extra,
+    )
+
+
+def plain_error(e, p=None):
+    """the error text of exception e for a frame row: the read failures of the operating system in words (a
+    permission, a vanished file), anything else as type and message (p: the frame path, taken out of the message)"""
+    if isinstance(e, PermissionError):
+        return 'unreadable file: permission denied'
+    if isinstance(e, FileNotFoundError):
+        return 'unreadable file: it vanished or is a broken link'
+    if isinstance(e, OSError):
+        return f'unreadable file: {e.strerror or e}'
+    msg = str(e)
+    if p:  # the parsers name the file in their messages: the row already has the file name
+        msg = msg.replace(os.path.abspath(p) + ': ', '')
+    if msg in ('', 'No error'):  # libjpeg-turbo reports a failed decode without a message
+        msg = 'the JPEG data is damaged'
+    return f'{type(e).__name__}: {msg}'
+
+
+def _test_hooks(p):
+    """MAGPIE_TEST_CRASH_ON=<file name> ends this worker with SIGSEGV on that file (a native decoder crash) and
+    MAGPIE_TEST_HANG_ON=<file name> sleeps forever on it (a read that never returns): the regression hooks of
+    tools/check_bad_files.py. Unset: nothing happens"""
+    name = os.path.basename(p)
+    if name and name == os.environ.get('MAGPIE_TEST_CRASH_ON'):
+        os.kill(os.getpid(), signal.SIGSEGV)
+        time.sleep(60)
+    if name and name == os.environ.get('MAGPIE_TEST_HANG_ON'):
+        time.sleep(1e6)
+
+
 def _work(p, raw=True, blur=True):
     try:
+        if os.path.islink(p) and not os.path.exists(p):
+            return error_row(p, 'unreadable file: broken link, the file it points to is missing')
+        if not stat.S_ISREG(os.stat(p).st_mode):  # a pipe or device would block in open() for ever
+            return error_row(p, 'unreadable file: not a regular file (a folder, pipe or device)')
+        _test_hooks(p)
         return boxbackend.analyse(p, _TILES, _BACKEND, raw, blur)
     except Exception as e:  # keep going; the row records the error
-        return dict(
-            file=os.path.basename(p),
-            dir=os.path.basename(os.path.dirname(os.path.abspath(p))),
-            path=os.path.abspath(p),
-            error=f'{type(e).__name__}: {e}',
-        )
+        return error_row(p, plain_error(e, p))
 
 
-def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True):
+class Tracker:
+    """what each worker of one process pool is doing, in shared memory: per worker a slot with its pid, the start
+    time (time.monotonic) and a key of the path of the frame it is on (0: idle). The main process reads it to find
+    the frame that a hung or dead worker held (first_pass); each worker writes only its own slot"""
+
+    def __init__(self, n):
+        self.n = n
+        self.pid = multiprocessing.Array('q', n, lock=False)
+        self.t0 = multiprocessing.Array('d', n, lock=False)
+        self.key = multiprocessing.Array('q', n, lock=False)
+        self.next = multiprocessing.Value('i', 0)
+
+    @staticmethod
+    def key_of(p):
+        return zlib.crc32(os.fsencode(os.path.abspath(p))) | (1 << 32)
+
+    def busy(self):
+        """-> list of (key, seconds on it, pid) of the workers on a frame now"""
+        now = time.monotonic()
+        return [(self.key[i], now - self.t0[i], self.pid[i]) for i in range(self.n) if self.key[i]]
+
+
+_TRACK = None  # this worker's Tracker and slot (set by init_tracked)
+_SLOT = 0
+
+
+def init_tracked(tracker, init, *args):
+    """pool initializer of a tracked pool (the viewer's box pool): claim a slot of tracker, then init_no_sigint(init, *args)"""
+    global _TRACK, _SLOT
+    _TRACK = tracker
+    with tracker.next.get_lock():
+        _SLOT = tracker.next.value % tracker.n
+        tracker.next.value += 1
+    init_no_sigint(init, *args)
+
+
+def tracked_work(work, p, raw=True, blur=True):
+    """pool task: work(p, raw, blur), with this worker's slot set to the frame while it runs, so that the main process
+    knows which frame a worker that hangs or dies was on"""
+    t = _TRACK
+    if t is None:
+        return work(p, raw, blur)
+    t.pid[_SLOT], t.t0[_SLOT], t.key[_SLOT] = os.getpid(), time.monotonic(), Tracker.key_of(p)
+    try:
+        return work(p, raw, blur)
+    finally:
+        t.key[_SLOT] = 0
+
+
+def _stop_pid(pid):
+    """end a hung worker (SIGKILL where it exists, else the platform's terminate); never raises"""
+    try:
+        os.kill(int(pid), getattr(signal, 'SIGKILL', signal.SIGTERM))
+    except (OSError, ValueError):
+        pass
+
+
+def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=None):
     """generator over the first pass of the files todo: yields (index into todo, finished row) in the order the
     rows are done. work(path, raw) is the pool worker (_work, or cr3compat.work); pool the process pool; jobs its
     worker count. Every frame runs its analysis and its RAW step as one task (work(path, True)): the RAW scoring
     needs no folder calibration, so the Noise Anchor pass that used to precede or overlap this one is gone. Only
     about jobs + 2 analyses are queued at a time (folder is kept for the callers). cancelled() true stops the pass (the queued tasks are dropped; CancelledError is
-    raised). blur False leaves the Blur Meter out of every row (the viewer's Motion switch)."""
+    raised). blur False leaves the Blur Meter out of every row (the viewer's Motion switch).
+    One bad file never stops the pass. When the pool has a tracker (pool.magpie_tracker, set by the viewer), a frame
+    that has run longer than task_timeout() gets its worker ended and becomes an error row ('timed out reading the
+    file'); a worker that dies (a crash in a native decoder) breaks the whole pool, so renew(old pool) -> new pool
+    is called, the frame the dead worker was on becomes an error row ('the decoder crashed on this file'), and
+    the other frames run again. When several frames were in workers at the break, each of them is run alone
+    first, so that only the one that crashes alone is blamed. Without renew a broken pool raises as before."""
     from collections import deque
-    from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
+    from concurrent.futures import BrokenExecutor, CancelledError, FIRST_COMPLETED, wait
 
-    n = len(todo)
+    queue = deque(range(len(todo)))
     window = max(2, jobs) + 2
-    queue = deque(range(n))
+    solo = deque()  # frames to run alone (after a break with several suspects)
     futs = {}  # future -> index
+    timed_out = set()  # path keys whose worker was ended for taking too long
+    breaks = 0
+    limit = task_timeout()
     try:
         while True:
             if cancelled is not None and cancelled():
                 raise CancelledError
-            while queue and len(futs) < window:
-                i = queue.popleft()
-                futs[pool.submit(work, todo[i], True, blur)] = i
-            if not futs:
+            broken = False
+            src = solo if solo else queue
+            while src and len(futs) < (1 if solo else window):
+                i = src.popleft()
+                try:
+                    futs[pool.submit(tracked_work, work, todo[i], True, blur)] = i
+                except BrokenExecutor:
+                    src.appendleft(i)
+                    broken = True
+                    break
+            if not futs and not broken and not solo and not queue:
                 break
-            done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)
-            for f in done:
-                yield futs.pop(f), f.result()
+            if futs and not broken:
+                done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)
+                for f in done:
+                    try:
+                        r = f.result()
+                    except BrokenExecutor:
+                        broken = True
+                        continue
+                    yield futs.pop(f), r
+                    breaks = 0
+            tr = getattr(pool, 'magpie_tracker', None)
+            if not broken:
+                if tr is not None:
+                    for key, age, pid in tr.busy():
+                        if age > limit and key not in timed_out:
+                            timed_out.add(key)
+                            _stop_pid(pid)  # the pool breaks; the next round blames this frame
+                continue
+            breaks += 1
+            if renew is None or breaks > MAX_BREAKS:
+                raise BrokenExecutor('the worker pool broke' + ('' if renew is None else f' {breaks} times in a row'))
+            busy = {k for k, _, _ in tr.busy()} if tr is not None else set()
+            pending = []
+            for f, i in list(futs.items()):
+                if f.done() and not f.cancelled() and f.exception() is None:
+                    yield i, f.result()  # finished before the break
+                else:
+                    pending.append(i)
+            futs.clear()
+            pool = renew(pool)
+            for i in [i for i in pending if Tracker.key_of(todo[i]) in timed_out]:
+                print(
+                    f'{todo[i]}: no result in {round(limit)} s, worker ended, frame becomes an error row',
+                    file=sys.stderr,
+                )
+                yield (
+                    i,
+                    error_row(
+                        todo[i],
+                        'timed out reading the file (no result in %d s)' % round(limit),
+                        retry=True,
+                        note='Unreadable file: it took too long to read (stalled storage or a damaged file)',
+                    ),
+                )
+                pending.remove(i)
+            suspects = [i for i in pending if Tracker.key_of(todo[i]) in busy]
+            if len(suspects) == 1 or (len(pending) == 1 and not suspects):
+                i = suspects[0] if suspects else pending[0]
+                print(f'{todo[i]}: the worker died on this frame (decoder crash), pool restarted', file=sys.stderr)
+                yield (
+                    i,
+                    error_row(
+                        todo[i],
+                        'the decoder crashed on this file',
+                        note='Damaged file: the decoder crashed on it, so it is not scored',
+                    ),
+                )
+                pending.remove(i)
+            else:
+                for i in suspects:
+                    pending.remove(i)
+                    solo.append(i)
+            for i in reversed(pending):
+                queue.appendleft(i)
     finally:
         for f in futs:
             f.cancel()
