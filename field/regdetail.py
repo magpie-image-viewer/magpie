@@ -730,7 +730,7 @@ def apply_term(p_base, x_rel, w=W_TERM):
     return np.where(np.isfinite(pb), 1 / (1 + np.exp(-z)), np.nan)
 
 
-def apply(fr, reg, uw=None):
+def apply(fr, reg):
     """Burst Registration's readings on a scored frame table: Green Detail and the Burst Octaves enter the Fusion Score as burst-centred terms of
     merged12 (field/merged.py: xrel = ln(max(gd_z, 0) + FLOOR) unclipped, bl = bl_rel / 5 ungated; no logit shift, no clip, no ramp), so this
     writes the readings as columns and scores the table again (rawgate.score_frames). Adds the column mg_p_base (the
@@ -738,7 +738,7 @@ def apply(fr, reg, uw=None):
     frame's xrel minus its burst median, display), rgd_ok (1 registered, 0 not, '' no entry yet), rgd_ref (1 on the burst's reference)
     and rgd_why; with the Burst Octaves bl_x, bl_rel and bl_term (display). Call after rawgate.score_frames and before the levels. fr:
     the table (columns path, burst, af_mode, mg_p), changed in place; reg: dict key_of(path) -> dict(ok, gd_z, ref, why)
-    of the registered frames (a missing key means pending); uw: the user's weights the re-scoring uses (as score_frames). A burst is
+    of the registered frames (a missing key means pending). A burst is
     complete when every single-box frame of it has an entry: an incomplete one keeps the score without the readings. Does nothing
     (no columns, no change) when MAGPIE_RGD is 0 or reg is empty. Returns fr"""
     if not enabled() or not reg or 'mg_p' not in fr:
@@ -776,7 +776,7 @@ def apply(fr, reg, uw=None):
     fr['mg_gd'] = use
     if br is not None:
         fr['bl_rel'] = br
-    rawgate.score_frames(fr, uw)  # the readings enter as burst-centred terms
+    rawgate.score_frames(fr)  # the readings enter as burst-centred terms
     fr['mg_p_base'] = pb
     fr['gd_z'], fr['gd_rel'] = gd, rel
     fr['rgd_ok'] = ['' if e is None else int(bool(e.get('ok'))) for e in ent]

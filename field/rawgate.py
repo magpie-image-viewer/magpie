@@ -892,7 +892,7 @@ def resolve_noise(recs):
     return A, STEP
 
 
-def score_frames(df, uw=None):
+def score_frames(df):
     """the merged12 Fusion Score of the frames of a scored table (after burst.analyse: the burst ids are known), as the columns
     mg_p (the absolute score S / 100, the shown score: the page shows 100 x mg_p without a % sign), mg_p_lvl (the chance of the Sharp level, a diagnostic), mg_e and mg_uabs (log2 px: the estimate over the system limit, the burst-anchored blur estimate u_abs), mg_rank (the burst order: the competition rank of mg_p within the frame's burst, 1 = highest S, equal S = equal rank, so every frame that reads 100 is rank 1; NaN for a frame with no score; no other reading breaks a tie, and no other frame of the burst enters S),
     mg_level ('sharp' / 'likely' / 'soft' / 'verysoft' from merged.burst_explain, 'unsure' for a frame that errored, '' for a
@@ -906,8 +906,7 @@ def score_frames(df, uw=None):
     mg_why says why, and it does not join its burst's statistics.
     Level v3 (the default, field/levelv3.py; MAGPIE_LEVEL=off is the merged27 level) leaves a frame it cannot measure unrated: no score, no rank, mg_why says why; a not-measurable frame reads the level noedge.
     The other rows keep the backend's own model (mg_p NaN, with mg_why saying why). A frame whose box has no data at all (the library
-    gave no steepness) is errored: no score, level 'unsure'. uw: the user's fusion balance per RAW-noise band or a WSet
-    (field/fusion_user.py) or None; it enters mg_p and the levels of the merged27 fallback, not J5. The columns mg_gd (Green Detail the model reads)
+    gave no steepness) is errored: no score, level 'unsure'. The columns mg_gd (Green Detail the model reads)
     and bl_rel (Burst Octaves) are read when present (regdetail.apply writes them and calls this again)"""
     import numpy as np
     from field import cppmodel, diffraction, merged
@@ -996,7 +995,7 @@ def score_frames(df, uw=None):
         feats, rawf, why = merged_inputs(r)
         groups.setdefault(burst[i], []).append((i, feats, why))
     for g in groups.values():
-        res = merged.burst_explain([f for _, f, _ in g], uw)
+        res = merged.burst_explain([f for _, f, _ in g])
         for (i, feats, why), m in zip(g, res):
             if (
                 m.get('v3') and not m['v3']['rated']

@@ -437,7 +437,6 @@ def build(
     row,
     rawf,
     why_raw,
-    uw,
     geom,
     reg,
     bm=True,
@@ -455,8 +454,8 @@ def build(
     cutoff=None,
 ):
     """the reply of GET /api/libview/rows for one frame (the module docstring has the contract). fr: the scored frame row; row:
-    the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view); uw: the active user fusion weights
-    (merged.WSet) or None; geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
+    the stored analysis row; rawf, why_raw: the RAW features and why not (libview.raw_for_view);
+    geom: dict(img, crop, sensor) of regions(); reg: the frame's regdetail registration entry (x0, y0 in
     sensor px) or None; bm: Motion measurements on; blind: hide values; box: the box the areas and the Library View crop are
     taken from (image px; default the AF box of the row, None when the frame has none; an empty tuple: no areas, as a Subject
      frame with no subject must not fall back to the AF box); scored False (a selected subject has its
@@ -504,7 +503,7 @@ def build(
     if off_why is not None:
         ex = None
     elif ex is None:
-        ex = merged.explain(feats, uw)
+        ex = merged.explain(feats)
     L = ex['noise']['ln'] if ex and ex['noise'] else None
     j5 = bool(ex and ex['model'] == 'J5')
     j5_why = 'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading')

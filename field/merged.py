@@ -46,12 +46,6 @@ A frame with no RAW reading (not a CR3, a failed decode, a box under 32 px) is s
 from J5_CUTS: sharp, likely, else soft; merged26: J5 honours the caps of cap_why, a smeared, over-noise or no-edge frame is at most likely, p below the Sharp cut);
 a frame with no score at all is unsure (errored), done by the callers.
 
-User overlay. The user's Edges / Detail balance b (uw, field/fusion_user.py) multiplies the weight of every Edges input (fa_p,
-fa_tile75, x_E, les) by 2^-b and of every Detail input (tdf, tdm) by 2^+b, on both the C terms and the absolute terms, at the
-frame's own Ln (balance_at). A WSet also carries w (log2 multiplier per input), c (a shift of the logit), n (the Ln weight of
-u_hat scaled by 1 + n), h (the Ln x z_fa_tile75 weight scaled by 1 + h) and cuts, which merged12 ignores (levels are not p cuts).
-uw=None is the shipped model.
-
 merged14 (2026-10-19, owner decision: Green Detail and Burst Octaves become burst advisories; design and held-out numbers in
 notes/eagle/2026-10-19-merged14-design.md). Dropping them with no replacement failed the bar, so the Detail SNR (tdf, tdm) joins stage A;
 stage A and stage B are refitted on the owner's pair picks (1 / sqrt(pairs per burst) row weights; stage B on the 285 R frames in 38
@@ -87,8 +81,7 @@ paired +0.006 [-0.013, +0.023]; JPEG-noise tertile 3 0.877 against 0.858; ISO >=
 gets the main model: the Noise Gate (Noise Anchor) is retired. J5 (the JPEG-only model, JPEG inputs fa_p and fa_tile75 of the
 embedded image) scores only a frame without a RAW reading: not a CR3, a decode failure or a box under 32 px; the score says
 why. The levels LEVELS are refitted in merged10b (see Levels). The Diffraction Correction applies to the RAW box widths
-as it did to the JPEG's (scaling it by 0, 0.5 or 1 moves the AUC by under 0.001, so it is kept at 1). The user fusion weights
-stay, reworked for the RAW-only model: one Edges / Detail balance per RAW-noise band (see User overlay).
+as it did to the JPEG's (scaling it by 0, 0.5 or 1 moves the AUC by under 0.001, so it is kept at 1).
 
 Model. A logistic regression on five features of the measured region (the AF box, or another box the caller
 measured):
@@ -116,17 +109,6 @@ same ISO, or a stronger in-camera noise reduction, moves the model as the noise 
 L = log2(ISO / 1600). s0 is the median noise sigma of the labelled ISO 1600 frames; lo and hi (p2 and p98 of Ln on the
 fitted frames) keep a frame noisier or cleaner than any labelled frame at the noise of the
 edge of the labelled set instead of extrapolating the line.
-
-User overlay. score, logit and explain take an optional uw, the user's four Edges / Detail balances b in [-1, +1], one
-per band of Ln (N_BANDS bands of equal width over [lo, hi] of the RAW noise, balance_at interpolates b linearly in Ln
-between the band centres). The effective weight w_i + w'_i Ln of an Edges input (GROUP: fa_p, fa_tile75 of the RAW box and
-the RAW Edge Width x_E) is multiplied by 2^-b and of a Detail input (RAW Detail lum_r2post, lum_z2_log10) by 2^+b
-(user_factor); the intercept and the noise term are unchanged and J5 ignores uw. uw is a runtime preference
-(field/fusion_user.py), not a fit, so MODEL_V does not change; uw=None is the shipped model bit for bit.
-A WSet (a tuple of the four balances that also carries optional hand-tuned extras, the Model Weights page) adds to the main
-model: w, a log2 multiplier per input on its effective weight, c, a shift of the intercept in logit units, n, a log2
-multiplier of the noise weight, and cuts, the two p level cuts the AF-box levels use instead of LEVELS. With every extra
-at its default a WSet scores as the plain balances do.
 
 Fit. L2 logistic (lambda 5 on the standardised weights, bias unpenalised) on the 804 human-labelled frames of the
 study table that the main model scores (ISO >= 1600, both RAW features; 43 bursts; positive = graded sharp; frames
@@ -311,92 +293,6 @@ J5 = dict(
         ('fa_tile75', 1.122098881064105, 0.2510221004486084, 0.2491321812058849, 0.06118594969170665),
     ),
 )
-
-# the user's fusion weights (field/fusion_user.py), a runtime overlay on the model: one balance b in [-1, +1] per RAW-noise band,
-# the band's Edges group scaled by 2^-b and its Detail group by 2^+b. The shipped model is not changed
-GROUP = dict(
-    fa_p='edges', fa_tile75='edges', x_E='edges', les='edges', tdf='detail', tdm='detail'
-)  # input -> group (Edges: the box steepness readings; Detail: the Detail SNR bands; Green Detail and Burst Octaves are advisories since merged14)
-INPUT_OF = tuple(
-    n[2:] if n.startswith('z_') else n for n in (m[3:] if m.startswith('Lx_') else m for m in PHI)
-)  # the GROUP input of each stage-A term
-N_BANDS = 4  # noise bands of the fusion weights: equal widths in Ln over [lo, hi]
-B_MAX = 1.0  # the balance range: |b| <= 1 is a factor of 2 either way
-
-
-def band_edges():
-    """the N_BANDS + 1 Ln edges of the fusion-weight noise bands: equal widths from MAIN lo to MAIN hi (a frame outside
-    the range is clipped into the first or last band, as Ln is)"""
-    return [MAIN['lo'] + (MAIN['hi'] - MAIN['lo']) * k / N_BANDS for k in range(N_BANDS + 1)]
-
-
-def band_centres():
-    """the Ln centre of each fusion-weight band"""
-    e = band_edges()
-    return [(e[k] + e[k + 1]) / 2 for k in range(N_BANDS)]
-
-
-def band_of(ln):
-    """index 0..N_BANDS-1 of the fusion-weight band of an Ln value"""
-    e = band_edges()
-    return min(N_BANDS - 1, max(0, sum(1 for x in e[1:-1] if ln >= x)))
-
-
-def balance_at(uw, ln):
-    """the Edges / Detail balance b of the user weight set uw (N_BANDS values) at Ln: linear in Ln between the band
-    centres, the end values held beyond the first and last centre"""
-    c = band_centres()
-    if ln <= c[0]:
-        return float(uw[0])
-    if ln >= c[-1]:
-        return float(uw[-1])
-    k = max(i for i in range(N_BANDS - 1) if c[i] <= ln)
-    t = (ln - c[k]) / (c[k + 1] - c[k])
-    return float(uw[k]) * (1 - t) + float(uw[k + 1]) * t
-
-
-def user_factor(uw, ln, name):
-    """the factor of the user weight set uw on input `name` at Ln: 2^-b for an Edges input, 2^+b for a Detail one; 1 without a set"""
-    if uw is None:
-        return 1.0
-    b = balance_at(uw, ln)
-    return 2.0 ** (-b if GROUP[name] == 'edges' else b)
-
-
-class WSet(tuple):
-    """a user weight set: the four Edges / Detail balances b (the tuple itself, so balance_at and every caller that passes uw
-    on keep working) plus the Model Weights page's extras as attributes: w {input: log2 multiplier of its weight} (inputs of
-    GROUP), c (shift of the logit, logit units), n (the weight of Ln in u_hat is scaled by 1 + n, n in [-1, 0]), h (the weight of
-    Ln x z_fa_tile75 in the burst-centred term is scaled by 1 + h, h in [-1, 0]) and cuts, kept for a stored set of the p model and
-    ignored by merged12 (its levels are not p cuts). The defaults change nothing"""
-
-    w = {}
-    c = 0.0
-    n = 0.0
-    h = 0.0
-    cuts = None
-
-    def __new__(cls, b, w=None, c=0.0, n=0.0, cuts=None, h=0.0):
-        o = super().__new__(cls, tuple(float(v) for v in b))
-        o.w, o.c, o.n, o.h = dict(w or {}), float(c or 0.0), float(n or 0.0), float(h or 0.0)
-        o.cuts = tuple(float(v) for v in cuts)[:2] if cuts else None
-        return o
-
-
-W_MAX = 2.0  # the page's per-input weight range: |log2 multiplier| <= 2 is a factor of 4 either way
-C_MAX = 2.0  # logit shift range
-N_MAX = 1.0  # noise prior range: the Ln weight of u_hat is scaled by 1 + n
-H_MAX = 1.0  # box weight at high noise range: the Ln x z_fa_tile75 weight is scaled by 1 + h
-
-
-def _extras(uw):
-    """(w dict, c, n, h) of a user set; zeros for a plain balance tuple or None"""
-    return (
-        getattr(uw, 'w', None) or {},
-        getattr(uw, 'c', 0.0) or 0.0,
-        getattr(uw, 'n', 0.0) or 0.0,
-        getattr(uw, 'h', 0.0) or 0.0,
-    )
 
 
 def _num(v):
@@ -649,68 +545,34 @@ def p_level(e, capped):
     return np.where(np.asarray(capped, bool), np.minimum(p, np.nextafter(0.5, 0.0)), p)
 
 
-def weight_at(name, ln):
-    """the shipped total linear weight of the input `name` (a GROUP key: fa_p, fa_tile75, x_E, les, tdf, tdm) at noise level ln, in
-    logit units per unit of its standardised value: its own absolute stage-B weight plus its share of the burst-centred term (the
-    terms times Ln weigh Ln of their input). It is what a frame's explain term w0 reports; the Model Weights card shows it per band"""
-    cols = [j for j, m in enumerate(INPUT_OF) if m == name]
-    d = {'fa_p': STAGE_B[3], 'fa_tile75': STAGE_B[4], 'x_E': STAGE_B[5], 'les': STAGE_B[6]}.get(name, 0.0)
-    c = sum(STAGE_A[j] * (ln if PHI[j].startswith('Lx_') else 1.0) for j in cols)
-    return -K_SLOPE * (d + STAGE_B[2] * c)
-
-
-def _factors(uw, L):
-    """the per-frame multipliers of the user set on each GROUP input -> {input: (n,) array}; None for no set (the shipped model)"""
-    if uw is None:
-        return None
-    ew, _c, _n, _h = _extras(uw)
-    fac = {}
-    for k, g in GROUP.items():
-        s = np.array([2.0 ** ((-1.0 if g == 'edges' else 1.0) * balance_at(uw, float(x))) for x in L])
-        fac[k] = s * (2.0 ** ew[k] if ew.get(k) else 1.0)
-    return fac
-
-
-def _stage_b(mf, uw):
-    """the Stage-B estimate of the frames mf (the frames of one burst: burst-median z and les, burst-centred C) and every intermediate
-    burst_explain shows. Returns (P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit);
-    uhat is the blur u_hat in log2 sensor px and logit its decision value (burst_explain reads P, L, Z and names only). Called with ONE frame it gives that frame's own u_hat (C = 0,
-    its own values as the burst median): the one-shot blur burst_explain uses for a frame without an in-focus edge (merged27)"""
+def _stage_b(mf):
+    """the Stage-B estimate of the frames mf (the frames of one burst: burst-median z and les, burst-centred C). Returns (P, L, Z, names, uhat):
+    the phi matrix, Ln, the standardised box readings, the names of the three box z and the blur u_hat in log2 sensor px (burst_explain reads
+    P, L, Z and names only). Called with ONE frame it gives that frame's own u_hat (C = 0, its own values as the burst median): the one-shot
+    blur burst_explain uses for a frame without an in-focus edge (merged27)"""
     P, L, Z, les = phi_matrix(mf)
     D, med = centre(P)
-    fac = _factors(uw, L)
-    ew, ec, en, eh = _extras(uw)
-    wA = np.tile(STAGE_A, (len(mf), 1))
     wz, wles = np.array(STAGE_B[3:6]), STAGE_B[6]
-    bN = STAGE_B[1] * (1.0 + en)
-    if fac is not None:
-        if eh:
-            wA[:, PHI.index('Lx_z_fa_tile75')] *= 1.0 + eh
-        wA = wA * np.column_stack([fac[k] for k in INPUT_OF])
-    contrib = D * wA  # (n, 12): the frame's share of C per term
-    C = contrib.sum(axis=1) if fac is not None else D @ STAGE_A
+    C = D @ STAGE_A
     names = ('fa_p', 'fa_tile75', 'x_E')
-    zf = np.column_stack([fac[k] for k in names]) if fac is not None else np.ones((len(mf), 3))
-    lf = fac['les'] if fac is not None else np.ones(len(mf))
     Zb = np.tile(med[:3], (len(mf), 1))  # the burst median of each z (the MAIN fill makes every frame's z finite)
     les0 = np.full(len(mf), med[PHI.index('les')])  # the burst median of les (0 when no frame has an es reading)
-    uhat = STAGE_B[0] + bN * L + STAGE_B[2] * C + (Zb * zf) @ wz + wles * lf * les0
-    logit = K_SLOPE * (math.log2(P_PX) - uhat) + ec
-    return P, L, Z, med, ec, wA, wz, wles, bN, contrib, C, names, zf, lf, Zb, les0, uhat, logit
+    uhat = STAGE_B[0] + STAGE_B[1] * L + STAGE_B[2] * C + Zb @ wz + wles * les0
+    return P, L, Z, names, uhat
 
 
-def own_uhat(f, uw=None):
+def own_uhat(f):
     """the blur u_hat (log2 sensor px) of ONE frame read alone: its own z and les, C = 0 (the u_hat of explain(f)); the one-shot blur a
     frame without an in-focus edge takes in burst_explain (merged27)"""
-    return float(_stage_b([f], uw)[16][0])
+    return float(_stage_b([f])[4][0])
 
 
-def burst_explain(feats, uw=None):
+def burst_explain(feats):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), tdf and tdm
     (the Detail SNR, log10 units), box_src ('jpeg' for the embedded JPEG box inputs, else the RAW Box), airy (the diffraction disc in
     sensor px, 0 or absent when unknown) and, for display only, gd_z (Green Detail) and bl_rel (Burst Octaves; advisories, no weight); a
-    missing reading is None or NaN. uw: the user's balances (or a WSet), or None. Every frame is read alone (one-shot): no result reads
+    missing reading is None or NaN. Every frame is read alone (one-shot): no result reads
     another frame of the burst, and the burst order is the shown score S itself (rawgate.score_frames). Each result: model ('main' or 'J5'),
     p (the shown absolute score S / 100; for J5 its own p, a probability), score (S, 0 to 100, None for J5), p_lvl (the chance of the Sharp
     level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2 px: the frame's own blur, the system limit, their difference;
@@ -729,12 +591,8 @@ def burst_explain(feats, uw=None):
     if not mi:
         return out
     mf = [feats[i] for i in mi]
-    st = _stage_b(mf, uw)
-    P, L, Z, names = (
-        st[0],
-        st[1],
-        st[2],
-        st[11],
+    P, L, Z, names, _uhat = _stage_b(
+        mf
     )  # the frame's own standardised readings and Ln (the burst medians are not read)
     airy = np.array([_num(f.get('airy')) or 0.0 for f in mf])
     capped = np.array([bool(cap_why(f)) for f in mf])
@@ -783,7 +641,7 @@ def burst_explain(feats, uw=None):
             s_eff_k = s_edge_k * (2.0**-se_k)
             u_one_k = math.log2(max(D_PIX, airy[k], s_eff_k)) + l_lens[k]
         else:
-            u_one_k = own_uhat(f_k, uw)  # merged27: the frame's own u_hat (own z and les, C = 0), no burst medians
+            u_one_k = own_uhat(f_k)  # merged27: the frame's own u_hat (own z and les, C = 0), no burst medians
 
         u_one_arr[k] = u_one_k
         u_abs[k] = u_one_k
@@ -935,15 +793,15 @@ def _j5(features):
     )
 
 
-def explain(features, uw=None):
+def explain(features):
     """burst_explain() of a frame alone (a burst of one: C = 0, u_abs = u_hat, so its score and level read the system limit and the likely cap only); the
     dict of burst_explain, for a display or a frame measured on its own"""
-    return burst_explain([features], uw)[0]
+    return burst_explain([features])[0]
 
 
-def score(features, uw=None):
-    """the absolute score S / 100 in [0, 1] of a frame alone (explain, p of burst_explain; a burst of one has u_abs = u_hat): features as burst_explain; uw the user's balance per noise band or None"""
-    return explain(features, uw)['p']
+def score(features):
+    """the absolute score S / 100 in [0, 1] of a frame alone (explain, p of burst_explain; a burst of one has u_abs = u_hat): features as burst_explain"""
+    return explain(features)['p']
 
 
 def why_j5(features, rawf, why_raw=None):
