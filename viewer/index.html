@@ -4109,12 +4109,22 @@
       display: flex;
       align-items: center;
       gap: 4px;
-      height: 16px;
+      min-height: 16px;
     }
 
     #libview .alr .ar.term .an {
+      flex: 0 0 auto;
+    }
+
+    /* the value takes the rest of the line and wraps (a narrow window gives 'fa_p 0.908 · fa_tile75 0.354' two lines), never an ellipsis */
+    #libview .alr .ar.term .av {
       flex: 1 1 0;
       min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      overflow: visible;
+      text-overflow: clip;
+      line-height: 1.15;
     }
 
     #libview .alr .ar.term .ab {
