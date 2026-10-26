@@ -17,6 +17,7 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _lib = None
 _luma_ok = False  # the loaded library exports fk_luma_mhc_u16 (an older build does not: rawcrop.luma uses numpy)
+_dem_ok = False  # the loaded library exports fk_demosaic_mhc_f32 (an older build does not: rawcrop.demosaic uses numpy)
 reason = ''
 
 
@@ -45,7 +46,7 @@ _I = ctypes.c_int
 
 
 def _load():
-    global _lib, reason, _luma_ok
+    global _lib, reason, _luma_ok, _dem_ok
     for p in _candidates():
         if not os.path.isfile(p):
             continue
@@ -62,6 +63,10 @@ def _load():
             if _luma_ok:
                 lib.fk_luma_mhc_u16.restype = _I
                 lib.fk_luma_mhc_u16.argtypes = [_US, ctypes.c_long, _I, _I, _IP, _F, _F, _F, _F]
+            _dem_ok = hasattr(lib, 'fk_demosaic_mhc_f32')
+            if _dem_ok:
+                lib.fk_demosaic_mhc_f32.restype = _I
+                lib.fk_demosaic_mhc_f32.argtypes = [_F, ctypes.c_long, _I, _I, _IP, _F]
             _lib = lib
             reason = p
             return
@@ -142,6 +147,27 @@ def luma(win, cw, bk, gain, wy):
     return out if rc == 0 else None
 
 
+def demosaic(m, cw):
+    """rawcrop._demosaic of a float32 mosaic m (h + 4, w + 4) whose colour index is 2 x 2 periodic, cw its 2 x 2 colour
+    index by parity of m's rows and columns -> float32 (3, h, w) R, G, B planes; None when not applicable"""
+    if (
+        not (_lib is not None and _dem_ok)
+        or m.dtype != np.float32
+        or m.ndim != 2
+        or m.shape[0] < 5
+        or m.shape[1] < 5
+        or m.strides[1] != 4
+        or m.strides[0] % 4
+        or m.strides[0] < 0
+    ):
+        return None
+    cwa = np.ascontiguousarray(cw, np.int32).reshape(4)
+    h, w = m.shape[0] - 4, m.shape[1] - 4
+    out = np.empty((3, h, w), np.float32)
+    rc = _lib.fk_demosaic_mhc_f32(m.ctypes.data_as(_F), m.strides[0] // 4, h, w, _ptr(cwa, _IP), _ptr(out, _F))
+    return out if rc == 0 else None
+
+
 def _selftest():
     """compare each kernel with the numpy reference on random data; disable the library on a mismatch"""
     global _lib, reason
@@ -180,6 +206,17 @@ def _selftest():
                     got = luma(win, cw, bk, gain, wy)
                     if got is None or not np.array_equal(got.view(np.uint32), ref.view(np.uint32)):
                         raise ValueError(f'luma cfa={cw} {h}x{w}')
+        if _dem_ok:
+            for cw in ((0, 1, 1, 2), (1, 0, 2, 1), (1, 2, 0, 1), (2, 1, 1, 0)):
+                for h, w in ((1, 1), (1, 6), (7, 1), (6, 9), (13, 14), (20, 21)):
+                    mm = (rng.random((h + 4, w + 9)) * 1.2 - 0.1).astype(np.float32)[:, 2:-3]
+                    cfa = np.reshape(cw, (2, 2))[np.arange(h + 4)[:, None] % 2, np.arange(w + 4)[None, :] % 2]
+                    ref = rawcrop._demosaic(mm, cfa)
+                    got = demosaic(mm, cw)
+                    if got is None or any(
+                        not np.array_equal(got[i].view(np.uint32), ref[i].view(np.uint32)) for i in range(3)
+                    ):
+                        raise ValueError(f'demosaic cfa={cw} {h}x{w}')
     except Exception as e:  # mismatch or crash: numpy only
         _lib = None
         reason = f'self-test failed ({e}); using numpy'
