@@ -48,6 +48,7 @@ source ../magpie-data/agent-env.sh          # MAGPIE_RAWS, MAGPIE_SHARPLIB, MAGP
 | `str.replace` in an edit script hit two lines (Case 6 loosened Case 2 as well) | after a scripted edit, `git diff` the file and count the hunks |
 | Values moved without a version bump, so the owner saw stale caches | see section 4 |
 | Leaked forkserver children after a scratch viewer | after stopping a viewer, `ps --ppid <pid>`; kill leftovers by PID |
+| A relative `../../../.venv/bin/python` from a worktree (sys.prefix warnings) | always `$MAGPIE_PY` after sourcing agent-env.sh |
 | A check read a frozen score file and saw no change | section 5: recompute from the RAWs, and show one frame whose value moved |
 
 ## 4. Version constants and docs (same commit)
@@ -61,6 +62,7 @@ source ../magpie-data/agent-env.sh          # MAGPIE_RAWS, MAGPIE_SHARPLIB, MAGP
 
 Run them in this order and stop at the first FAIL.
 
+0. Format first: `<checkout>/.venv/bin/ruff format <changed .py>`, clang-format for C/C++, `tools/htmlfmt` for the page. The pre-commit hook blocks an unformatted commit; never `--no-verify`.
 1. `$MAGPIE_PY -m py_compile <changed .py>` and `$MAGPIE_PY tools/check_imports.py`, which must print OK.
 2. Viewer page changes: extract the page script and run `node --check` on it, after the last edit.
 3. Runtime changes (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): `taskset -c 0-3 $MAGPIE_PY tools/smoke_start.py --port <8101-8109> <testsets folder> [...]` must PASS. Use two folders: `$MAGPIE_RAWS/testsets/diag-2026-10` and one bird-in-flight folder.
