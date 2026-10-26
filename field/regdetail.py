@@ -234,8 +234,13 @@ def register_burst(frames):
 
 def file_sig(path):
     """signature of a CR3 for the burst cache: absolute path, size and mtime (seconds), no CACHE_V, so a CACHE_V bump does
-    not throw the registrations away; a changed file gets a new signature -> str"""
-    return f'{os.path.abspath(path)}:{os.path.getsize(path)}:{int(os.path.getmtime(path))}'
+    not throw the registrations away; a changed file gets a new signature -> str. A file that cannot be stat'ed (a
+    broken link, a vanished file) gets a signature that names the failure instead of raising, so that one bad file
+    does not stop the registrations of the whole folder"""
+    try:
+        return f'{os.path.abspath(path)}:{os.path.getsize(path)}:{int(os.path.getmtime(path))}'
+    except OSError as e:
+        return f'{os.path.abspath(path)}:{type(e).__name__}'
 
 
 def _clean(v):

@@ -146,6 +146,10 @@ def meta_row(path, err):
     from field import fastmeta, frame, meta, optics
 
     row = dict(err)
+    why = str(err.get('error', ''))
+    if why.startswith('unreadable file'):  # not a CR3 question: the file cannot be opened (never read it again here)
+        row.update(note=why[0].upper() + why[1:], hdr=False, meta_src='')
+        return row
     head = None
     try:
         head = read_head(path)
@@ -161,7 +165,13 @@ def meta_row(path, err):
             except Exception:
                 e, src = {}, ''
     model = e.get('Model') or 'this camera'
-    row['note'] = f"Analysis not available for {model}: {reason(err.get('error', ''), head)}"
+    why_text = reason(err.get('error', ''), head)
+    if why_text == HDR_REASON or 'exiftool is not installed' in why_text:  # a valid file the viewer cannot analyse
+        row['note'] = f'Analysis not available for {model}: {why_text}'
+    elif not head or 'no moov' in str(err.get('error', '')):  # empty, foreign or cut before the CR3 structure
+        row['note'] = 'Not a valid CR3: ' + ('the file is empty' if not head else why_text)
+    else:  # a CR3 whose data failed to decode
+        row['note'] = f'Damaged file: {why_text}'
     row['hdr'] = bool(head and probe(head)['hdr'])
     row['meta_src'] = src
     if not e:

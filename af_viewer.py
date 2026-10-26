@@ -541,6 +541,15 @@ def sig(p):
     return f'{af_field.CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
 
 
+def sig_safe(p):
+    """sig(p), or for a file that cannot be stat'ed (a dangling link, a file that vanished since the listing) a
+    signature that names the failure, so that the folder still lists it and its row says what is wrong"""
+    try:
+        return sig(p)
+    except OSError as e:
+        return f'{af_field.CACHE_V}:{os.path.abspath(p)}:{type(e).__name__}'
+
+
 def file_ver(p):
     """a short signature of a file's size and exact mtime ('' when it cannot be read)"""
     try:
@@ -1781,7 +1790,7 @@ def exif_fields(path):
 
     if path.lower().endswith(('.jpg', '.jpeg')):
         if frame._ET is None:
-            frame._ET = meta.ExifTool()  # OSError without exiftool: the handler answers 500
+            frame._ET = meta.ExifTool()  # OSError without exiftool: the handler answers 422
         e = frame._ET.meta_file(path)
     elif orf.is_orf(path):
         e = orf.read(path)
@@ -2427,10 +2436,9 @@ class Store:
         return st
 
     def sigs(self, paths):
-        try:
-            return [sig(p) for p in paths]
-        except OSError:
-            return None
+        """the cache signatures of paths (sig_safe: a file that cannot be read gets a signature of its own, so one bad
+        file never fails the folder)"""
+        return [sig_safe(p) for p in paths]
 
     def _adopt_moved(self, d, st, sigs):
         """rows cached under another folder (the folder moved, or the disk is mounted elsewhere) for the frames of
@@ -2577,14 +2585,39 @@ class Store:
                 pass
 
     def _box_pool(self):
+        """the box pool, made when there is none or the one there broke (a worker died: every later submit raises).
+        The pool carries its af_field.Tracker as magpie_tracker (which frame each worker is on)"""
         with self.lock:
+            if self.pool is not None and getattr(self.pool, '_broken', False):
+                old, self.pool = self.pool, None
+                self._end_pool(old)
             if self.pool is None:
+                tr = af_field.Tracker(self.jobs + 4)
                 self.pool = ProcessPoolExecutor(
                     self.jobs,
-                    initializer=af_field.init_no_sigint,
-                    initargs=(af_field._init_box, None, self.box['name']),
+                    initializer=af_field.init_tracked,
+                    initargs=(tr, af_field._init_box, None, self.box['name']),
                 )
+                self.pool.magpie_tracker = tr
             return self.pool
+
+    @staticmethod
+    def _end_pool(pool):
+        """drop a broken or replaced pool: shut it down without its queued tasks and end what is left of its workers"""
+        procs = list((getattr(pool, '_processes', None) or {}).values())  # private, so guarded
+        try:
+            pool.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+        af_field.end_processes(procs)
+
+    def _renew_pool(self, old):
+        """first_pass's renew: a new box pool in place of the broken one (see _box_pool)"""
+        with self.lock:
+            if self.pool is old:
+                self.pool = None
+        self._end_pool(old)  # its workers may still be alive (a hung one was killed on purpose)
+        return self._box_pool()
 
     def _warm_pool(self):
         """start the box pool's workers at startup, each with its imports done (af_field.warm), so that the first
@@ -2600,8 +2633,6 @@ class Store:
         """box-only analysis of the uncached files in name order; the score loop publishes the frames analysed so far"""
         try:
             sigs = self.sigs(st['paths'])
-            if sigs is None:
-                raise OSError('a file vanished while listing the folder')
             st['sigs_now'] = sigs
             self._adopt_moved(d, st, sigs)
             # uncached files, and cached CR3 error rows from before cr3compat (no 'note'): those are re-read once
@@ -2610,6 +2641,7 @@ class Store:
                 for p, s in zip(st['paths'], sigs)
                 if s not in self.cache
                 or ('error' in self.cache[s] and 'note' not in self.cache[s] and p.lower().endswith('.cr3'))
+                or self.cache[s].get('retry')  # a timed-out read is tried again
             ]
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
@@ -2625,6 +2657,7 @@ class Store:
                     self.jobs,
                     cancelled=lambda: st.get('cancel'),  # reset_focus: the rows and this state are dropped
                     blur=blurmeter.ENABLED,
+                    renew=self._renew_pool,  # a worker that dies or hangs costs one error row, not the folder
                 )
                 for k, r in rows:
                     p, s = todo[k]
@@ -3331,7 +3364,8 @@ class Store:
 
 
 def frame_files(d, names):
-    """CR3s, plus JPGs that have no CR3 of the same name (as af_field.find)"""
+    """CR3s, plus JPGs that have no CR3 of the same name (as af_field.find). Every such name is listed, whatever it
+    is (a dangling link, a pipe, a folder): the first pass gives it an error row (af_field._work), it never fails the folder"""
     names = [n for n in names if n.lower().endswith(EXT) and not n.startswith('.')]
     cr3 = {os.path.splitext(n)[0] for n in names if n.lower().endswith(('.cr3', '.orf'))}
     return sorted(n for n in names if n.lower().endswith(('.cr3', '.orf')) or os.path.splitext(n)[0] not in cr3)
@@ -4111,7 +4145,9 @@ def track_candidates(p, nn, af=None, motion_blobs=False):
                 files = [f['file'] for f in rows]
             else:
                 ext = os.path.splitext(name)[1].lower()
-                all_files = sorted(f for f in os.listdir(d) if f.lower().endswith(ext))
+                all_files = sorted(
+                    f for f in os.listdir(d) if f.lower().endswith(ext) and os.path.isfile(os.path.join(d, f))
+                )  # regular files only: a pipe or a broken link named like a frame must not be opened here
                 if name in all_files:
                     ni = all_files.index(name)
                     files = all_files[max(0, ni - 16) : min(len(all_files), ni + 17)]
@@ -5080,10 +5116,58 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         return self._logged(self._do_POST)
 
+    # GET endpoints that decode a frame in this process (the pool-less, on-demand ones): they run native decoders
+    # (libjpeg, crxfast, LibRaw), so a frame whose analysis failed is refused here, with the row's own note, and
+    # never reaches them. The cheap image endpoints (thumb, prvw, full) stay open for a damaged frame with a
+    # readable preview (a failure there is a 4xx, see the except below) except the RAW views (r=raw*).
+    FRAME_GATED = (
+        '/api/libview',
+        '/api/libview/img',
+        '/api/libview/atlas',
+        '/api/debug/package',
+        '/api/subject',
+        '/api/focusmap',
+        '/api/blur',
+        '/api/motion',
+    )
+
+    def bad_frame_reply(self, u, q):
+        """True when this GET names a frame that cannot be read or analysed and the reply (a 4xx with a short
+        message) has been sent: a name that is under a root but is not a regular file (a broken link, a pipe, a
+        folder) for any frame endpoint, and a frame with an error row for the endpoints of FRAME_GATED and the
+        RAW views of /api/full. False for everything else (the endpoint runs as usual)"""
+        raw_view = u.path == '/api/full' and q.get('r') in RAW_VIEWS
+        if u.path not in self.FRAME_GATED and u.path not in ('/api/thumb', '/api/prvw', '/api/full', '/api/exif'):
+            return False
+        p = q.get('p') or q.get('path')
+        if not p or '\0' in p or not os.path.isabs(p):
+            return False
+        ap = os.path.abspath(p)
+        if not ap.lower().endswith(EXT) or not any(
+            ap == r or ap.startswith(r.rstrip(os.sep) + os.sep) for r in STORE.roots
+        ):
+            return False
+        if not os.path.isfile(ap):  # allowed() would answer 'not under a root': say what is really wrong
+            if os.path.islink(ap) and not os.path.exists(ap):
+                self.send(422, 'unreadable file: broken link, the file it points to is missing', 'text/plain')
+            elif os.path.lexists(ap):
+                self.send(422, 'unreadable file: not a regular file (a folder, pipe or device)', 'text/plain')
+            else:
+                self.send(404, 'unreadable file: it does not exist any more', 'text/plain')
+            return True
+        if u.path in self.FRAME_GATED or raw_view:
+            row = STORE.cache.get(sig_safe(ap))
+            if row is not None and row.get('error'):
+                self.send(422, row.get('note') or row['error'], 'text/plain')
+                return True
+        return False
+
     def _do_GET(self):
         try:
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if self.bad_frame_reply(u, q):
+                return None
             if u.path in ('/', '/index.html'):
                 return self.send(
                     200,
@@ -5375,6 +5459,16 @@ class H(BaseHTTPRequestHandler):
             self.send(404, 'not found', 'text/plain')
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except (OSError, ValueError) as e:
+            # a file that cannot be read or parsed is the file's fault, not the viewer's: a 4xx with a short message
+            # (permission denied, gone, not a CR3, damaged data), no traceback
+            code = 403 if isinstance(e, PermissionError) else 404 if isinstance(e, FileNotFoundError) else 422
+            msg = af_field.plain_error(e) if isinstance(e, OSError) else f'damaged file: {e}'
+            print(f'{self.path}: {type(e).__name__}: {e} (answered {code})', file=sys.stderr)
+            try:
+                self.send(code, msg, 'text/plain')
+            except Exception:
+                pass
         except Exception as e:
             traceback.print_exc()
             try:
