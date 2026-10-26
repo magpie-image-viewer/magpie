@@ -15,6 +15,8 @@
  *     subtraction, clamp and gain in float32, the Malvar-He-Cutler demosaic of rawcrop._demosaic (each filter
  *     only on the sites that use it; the taps are added to 0.0f in the order of rawcrop's tap lists, every
  *     product rounded to float32 first) and the luma weights.
+ *   - fk_box_resample_u8: PIL's Image.BOX resize of a uint8 grey image converted to 'F' (Pillow's Resample.c maths:
+ *     the same coefficients, double sums stored to float), for the preview descriptors gdesc and bdesc.
  *   - fk_demosaic_mhc_f32: rawcrop._demosaic on a float32 white-balanced mosaic (the same filters and tap order), for
  *     the numpy RAW render and the Pair Rating crops (rawcrop.demosaic).
  *
@@ -25,6 +27,7 @@
  * -ffp-contract=off matters: a fused multiply-add rounds differently from numpy's separate
  * multiply and add. Vectorisation (-O3, -march=native) does not change the results.
  */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -474,5 +477,139 @@ KERN_API int fk_demosaic_mhc_f32(const float *m, long ms, int h, int w, const in
             }
         }
     }
+    return 0;
+}
+
+/* Pillow's BOX resample (src/libImaging/Resample.c: precompute_coeffs with box_filter, then the horizontal pass and the
+ * vertical pass of the FLOAT32 branches, double accumulators stored to float) of a uint8 grey image as PIL computes it
+ * on Image.fromarray(src).convert('F').resize((ow, oh), Image.BOX, box): the same coefficients and the same sums, so the
+ * result equals PIL's. src: H x W uint8, row stride ss bytes; b0..b3: the box (x0, y0, x1, y1) as PIL's float; out:
+ * oh x ow float32. Returns 0, -1 on bad arguments, -2 when out of memory. */
+static double box_w(double x) { return (x > -0.5 && x <= 0.5) ? 1.0 : 0.0; }
+
+static int box_coeffs(int in_size, float in0, float in1, int out_size, int **boundsp, double **kkp)
+{
+    double scale, filterscale, support;
+    filterscale = scale = (double)(in1 - in0) / out_size;
+    if (filterscale < 1.0)
+        filterscale = 1.0;
+    support = 0.5 * filterscale;
+    int ksize = (int)ceil(support) * 2 + 1;
+    double *kk = (double *)malloc((size_t)out_size * ksize * sizeof(double));
+    int *bounds = (int *)malloc((size_t)out_size * 2 * sizeof(int));
+    if (!kk || !bounds) {
+        free(kk);
+        free(bounds);
+        return 0;
+    }
+    for (int xx = 0; xx < out_size; xx++) {
+        double center = in0 + (xx + 0.5) * scale, ww = 0.0, ss = 1.0 / filterscale;
+        int xmin = (int)(center - support + 0.5);
+        if (xmin < 0)
+            xmin = 0;
+        int xmax = (int)(center + support + 0.5);
+        if (xmax > in_size)
+            xmax = in_size;
+        xmax -= xmin;
+        double *k = &kk[(size_t)xx * ksize];
+        int x;
+        for (x = 0; x < xmax; x++) {
+            double w = box_w((x + xmin - center + 0.5) * ss);
+            k[x] = w;
+            ww += w;
+        }
+        for (x = 0; x < xmax; x++)
+            if (ww != 0.0)
+                k[x] /= ww;
+        for (; x < ksize; x++)
+            k[x] = 0;
+        bounds[xx * 2] = xmin;
+        bounds[xx * 2 + 1] = xmax;
+    }
+    *boundsp = bounds;
+    *kkp = kk;
+    return ksize;
+}
+
+KERN_API int fk_box_resample_u8(const unsigned char *src, long ss, int H, int W, float b0, float b1, float b2, float b3,
+                                int ow, int oh, float *out)
+{
+    if (!src || !out || H < 1 || W < 1 || ow < 1 || oh < 1 || ss < W)
+        return -1;
+    int need_h = ow != W || b0 != 0.0f || b2 != (float)ow;
+    int need_v = oh != H || b1 != 0.0f || b3 != (float)oh;
+    int *bh = NULL, *bv = NULL;
+    double *kh = NULL, *kv = NULL;
+    int ksh = box_coeffs(W, b0, b2, ow, &bh, &kh);
+    int ksv = ksh ? box_coeffs(H, b1, b3, oh, &bv, &kv) : 0;
+    if (!ksh || !ksv) {
+        free(bh);
+        free(kh);
+        return -2;
+    }
+    int y_first = bv[0], y_last = bv[oh * 2 - 2] + bv[oh * 2 - 1];
+    /* the image after the horizontal pass (or the input as float): rows y_first .. y_last when need_h, else all */
+    int th = need_h ? y_last - y_first : H, tw = need_h ? ow : W;
+    float *tmp = (float *)malloc((size_t)(th > 0 ? th : 1) * tw * sizeof(float));
+    if (!tmp) {
+        free(bh), free(kh), free(bv), free(kv);
+        return -2;
+    }
+    if (need_h) {
+        for (int i = 0; i < oh; i++)
+            bv[i * 2] -= y_first;
+        /* four rows at a time: four independent sums (each in PIL's order), so the add latency overlaps */
+        int yy = 0;
+        for (; yy + 4 <= th; yy += 4) {
+            const unsigned char *r0 = src + (size_t)(yy + y_first) * ss, *r1 = r0 + ss, *r2 = r1 + ss, *r3 = r2 + ss;
+            for (int xx = 0; xx < ow; xx++) {
+                int xmin = bh[xx * 2], xmax = bh[xx * 2 + 1];
+                const double *k = &kh[(size_t)xx * ksh];
+                double a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0;
+                for (int x = 0; x < xmax; x++) {
+                    double kx = k[x];
+                    a0 += (double)r0[x + xmin] * kx;
+                    a1 += (double)r1[x + xmin] * kx;
+                    a2 += (double)r2[x + xmin] * kx;
+                    a3 += (double)r3[x + xmin] * kx;
+                }
+                tmp[(size_t)yy * tw + xx] = (float)a0;
+                tmp[(size_t)(yy + 1) * tw + xx] = (float)a1;
+                tmp[(size_t)(yy + 2) * tw + xx] = (float)a2;
+                tmp[(size_t)(yy + 3) * tw + xx] = (float)a3;
+            }
+        }
+        for (; yy < th; yy++) {
+            const unsigned char *row = src + (size_t)(yy + y_first) * ss;
+            for (int xx = 0; xx < ow; xx++) {
+                int xmin = bh[xx * 2], xmax = bh[xx * 2 + 1];
+                const double *k = &kh[(size_t)xx * ksh];
+                double acc = 0.0;
+                for (int x = 0; x < xmax; x++)
+                    acc += (double)row[x + xmin] * k[x];
+                tmp[(size_t)yy * tw + xx] = (float)acc;
+            }
+        }
+    } else {
+        for (int yy = 0; yy < H; yy++)
+            for (int x = 0; x < W; x++)
+                tmp[(size_t)yy * tw + x] = (float)src[(size_t)yy * ss + x];
+    }
+    if (need_v) {
+        for (int yy = 0; yy < oh; yy++) {
+            int ymin = bv[yy * 2], ymax = bv[yy * 2 + 1];
+            const double *k = &kv[(size_t)yy * ksv];
+            for (int xx = 0; xx < tw; xx++) {
+                double acc = 0.0;
+                for (int y = 0; y < ymax; y++)
+                    acc += (double)tmp[(size_t)(y + ymin) * tw + xx] * k[y];
+                out[(size_t)yy * ow + xx] = (float)acc;
+            }
+        }
+    } else {
+        for (int yy = 0; yy < oh; yy++)
+            memcpy(out + (size_t)yy * ow, tmp + (size_t)yy * tw, (size_t)ow * sizeof(float));
+    }
+    free(tmp), free(bh), free(kh), free(bv), free(kv);
     return 0;
 }

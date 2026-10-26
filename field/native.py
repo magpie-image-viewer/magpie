@@ -17,6 +17,7 @@ import numpy as np
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _lib = None
 _luma_ok = False  # the loaded library exports fk_luma_mhc_u16 (an older build does not: rawcrop.luma uses numpy)
+_box_ok = False  # the loaded library exports fk_box_resample_u8 (an older build does not: PIL resizes)
 _dem_ok = False  # the loaded library exports fk_demosaic_mhc_f32 (an older build does not: rawcrop.demosaic uses numpy)
 reason = ''
 
@@ -46,7 +47,7 @@ _I = ctypes.c_int
 
 
 def _load():
-    global _lib, reason, _luma_ok, _dem_ok
+    global _lib, reason, _luma_ok, _dem_ok, _box_ok
     for p in _candidates():
         if not os.path.isfile(p):
             continue
@@ -63,6 +64,11 @@ def _load():
             if _luma_ok:
                 lib.fk_luma_mhc_u16.restype = _I
                 lib.fk_luma_mhc_u16.argtypes = [_US, ctypes.c_long, _I, _I, _IP, _F, _F, _F, _F]
+            _box_ok = hasattr(lib, 'fk_box_resample_u8')
+            if _box_ok:
+                _f = ctypes.c_float
+                lib.fk_box_resample_u8.restype = _I
+                lib.fk_box_resample_u8.argtypes = [_U, ctypes.c_long, _I, _I, _f, _f, _f, _f, _I, _I, _F]
             _dem_ok = hasattr(lib, 'fk_demosaic_mhc_f32')
             if _dem_ok:
                 lib.fk_demosaic_mhc_f32.restype = _I
@@ -168,6 +174,22 @@ def demosaic(m, cw):
     return out if rc == 0 else None
 
 
+def box_resample_u8(a, size, box=None):
+    """np.asarray(Image.fromarray(a).convert('F').resize(size, Image.BOX, box=box), np.float32) for a 2-D uint8 a (the
+    same values: Pillow's coefficients and sums); size (ow, oh); box (x0, y0, x1, y1) or None for the whole image.
+    None when not applicable"""
+    if not (_lib is not None and _box_ok) or a.dtype != np.uint8 or a.ndim != 2 or 0 in a.shape:
+        return None
+    if a.strides[1] != 1 or a.strides[0] < a.shape[1]:
+        a = np.ascontiguousarray(a)
+    H, W = a.shape
+    x0, y0, x1, y1 = (0, 0, W, H) if box is None else box
+    ow, oh = int(size[0]), int(size[1])
+    out = np.empty((oh, ow), np.float32)
+    rc = _lib.fk_box_resample_u8(_ptr(a, _U), a.strides[0], H, W, x0, y0, x1, y1, ow, oh, _ptr(out, _F))
+    return out if rc == 0 else None
+
+
 def _selftest():
     """compare each kernel with the numpy reference on random data; disable the library on a mismatch"""
     global _lib, reason
@@ -206,6 +228,23 @@ def _selftest():
                     got = luma(win, cw, bk, gain, wy)
                     if got is None or not np.array_equal(got.view(np.uint32), ref.view(np.uint32)):
                         raise ValueError(f'luma cfa={cw} {h}x{w}')
+        if _box_ok:
+            from PIL import Image
+
+            for shape in ((1080, 1620), (37, 53), (64, 21)):
+                u8 = rng.integers(0, 256, shape, dtype=np.uint8)
+                H, W = shape
+                for size, box in (
+                    ((32, 22), None),
+                    ((12, 12), (W * 0.31, H * 0.27, W * 0.62, H * 0.71)),
+                    ((12, 12), (0.0, 0.5, W - 0.25, H * 1.0)),
+                    ((W, 3), None),
+                    ((5, H), (1.5, 0.0, W - 2.0, H * 1.0)),
+                ):
+                    ref = np.asarray(Image.fromarray(u8).convert('F').resize(size, Image.BOX, box=box), np.float32)
+                    got = box_resample_u8(u8, size, box)
+                    if got is None or not np.array_equal(got.view(np.uint32), ref.view(np.uint32)):
+                        raise ValueError(f'box_resample {shape} {size} {box}')
         if _dem_ok:
             for cw in ((0, 1, 1, 2), (1, 0, 2, 1), (1, 2, 0, 1), (2, 1, 1, 0)):
                 for h, w in ((1, 1), (1, 6), (7, 1), (6, 9), (13, 14), (20, 21)):

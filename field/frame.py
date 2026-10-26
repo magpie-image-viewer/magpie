@@ -23,7 +23,7 @@ Nothing screen-specific (markers, barcode, focus strip) is read.
 import os, re
 import numpy as np
 from PIL import Image, ImageDraw
-from field import cr3, fastmeta, focus_abs, meta, optics, orf, precap, sharp, subject, tjdec
+from field import cr3, fastmeta, focus_abs, meta, native, optics, orf, precap, sharp, subject, tjdec
 
 DESC = 12  # box descriptor: DESC x DESC grey samples of the box area
 GDESC = (32, 22)  # whole-frame descriptor
@@ -42,12 +42,30 @@ def _prvw(head):
 
 
 def _resample(im, box, n):
-    """mean grey of an n x n grid over box (x0, y0, x1, y1) of a PIL 'F' image (area average)"""
-    W, H = im.size
+    """mean grey of an n x n grid over box (x0, y0, x1, y1) of a PIL 'F' image, or of a uint8 grey array (area average:
+    PIL's BOX resize; the array goes through native.box_resample_u8, the same numbers, when focuskern is built)"""
+    arr = isinstance(im, np.ndarray)
+    W, H = (im.shape[1], im.shape[0]) if arr else im.size
     x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(W, box[2]), min(H, box[3])
     if x1 - x0 < 1 or y1 - y0 < 1:
         return np.full((n, n), np.nan, np.float32)
+    if arr:
+        out = native.box_resample_u8(im, (n, n), (x0, y0, x1, y1)) if native.check() else None
+        if out is not None:
+            return out
+        im = Image.fromarray(im).convert('F')
     return np.asarray(im.resize((n, n), Image.BOX, box=(x0, y0, x1, y1)), np.float32)
+
+
+def _resample_full(im, size):
+    """the whole image of a PIL 'F' image or a uint8 grey array resized to size (ow, oh) with PIL's BOX filter (the array
+    through native.box_resample_u8 when focuskern is built, the same numbers) -> float32 (oh, ow)"""
+    if isinstance(im, np.ndarray):
+        out = native.box_resample_u8(im, size) if native.check() else None
+        if out is not None:
+            return out
+        im = Image.fromarray(im).convert('F')
+    return np.asarray(im.resize(size, Image.BOX), np.float32)
 
 
 def _in_focus_points(e):
