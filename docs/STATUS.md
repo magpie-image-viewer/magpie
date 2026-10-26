@@ -97,7 +97,8 @@ Notes:
 
 ## Speed
 
-- The two-pass Box Edges costs about 25 % of the first pass (bif folder, 116 frames: 18 s to 22.5 s). It is a candidate for an optimisation run.
+- The two-pass Box Edges cost about 25 % of the first pass at `merged32` (bif folder, 116 frames: 18 s to 22.5 s). `sharp_measure_tiles` (one library call per box, 2026-10-26) brings it to about 17.6 s (median of 7, `taskset -c 0-3`), with every stored reading bit-identical, so `CACHE_V` did not move. The sharplib build must have the export (probed with `hasattr`; an older ABI-4 build still starts on the old three calls).
+- Biggest lever left: the CR3 decode (about 36 % of cycles). Default worker count is `usable - 2`; a trial with `-j 4` on 4 CPUs read 15.1 s against 22.6 s (single runs, to be repeated).
 - Earlier wins (bit-identical) are in [../notes/2026-10-17-hawk-browse-handoff.md](../notes/2026-10-17-hawk-browse-handoff.md).
 - A corrupted or hostile CR3 cannot take the viewer down:
   - bad files become error rows;
