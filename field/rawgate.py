@@ -920,6 +920,9 @@ def score_frames(df):
     JR = np.full(
         n, '', object
     )  # jpeg_reject: why the JPEG box was not used while the noise rule chose it ('' when it was used or not chosen)
+    TL75 = np.full(
+        n, np.nan
+    )  # mg_tile75: the Box Edges reading (fa_tile75) the score read, of the box_src source (the stored fa_tile75 column is the JPEG box's)
     BS = np.full(n, '', object)  # box_src of the inputs the score read ('raw' / 'jpeg'; '' unscored)
     TG, TL, TU = np.full(n, '', object), np.full(n, np.nan), np.full(n, np.nan)  # Empty Target state, L, U
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
@@ -1004,10 +1007,12 @@ def score_frames(df):
                 if m['v3']['noedge']:
                     LV[i], AIRY[i] = 'noedge', m['airy']
                 BS[i] = feats.get('box_src') or 'raw'
+                TL75[i] = _f(feats.get('fa_tile75'))
                 JR[i] = feats.get('jpeg_reject') or ''
                 continue
             P[i], MOD[i], LV[i], EX[i] = m['p'], m['model'], m['level'], m
             BS[i] = feats.get('box_src') or 'raw'
+            TL75[i] = _f(feats.get('fa_tile75'))
             JR[i] = feats.get('jpeg_reject') or ''
             if m['u_abs'] is not None:
                 AIRY[i] = m['airy']
@@ -1029,6 +1034,7 @@ def score_frames(df):
     df['mg_level'], df['mg_cap'], df['mg_airy'] = LV, CAP, AIRY
     df['mg_ex'] = EX
     df['mg_box_src'] = BS
+    df['mg_tile75'] = TL75
     df['mg_jpeg_reject'] = JR
     df['tg_state'], df['tg_l'], df['tg_u'] = TG, TL, TU
     return df

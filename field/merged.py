@@ -715,7 +715,11 @@ def burst_explain(feats):
             terms=terms,
             noise=noise,
             level='noedge' if ne else '' if un else LEVELS[int(lv[k])],
-            capped='' if un else (cap_why(f) if r3 is None or r3['capped'] else ''),
+            capped=''
+            if un
+            else (
+                (cap_why(f) or (NOEDGE_WHY if r3 else '')) if r3 is None or r3['capped'] else ''
+            ),  # level v3 caps S for a missing Box Edges reading even when a verified RAW edge keeps cap_why empty
             airy=float(airy[k]),
             u_one=float(u_one_arr[k]),
             l_lens=float(l_lens[k]),
