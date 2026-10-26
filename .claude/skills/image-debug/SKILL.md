@@ -9,6 +9,9 @@ Replays the real `field/` functions on one frame and one target with the gates o
 8-bit images, and compares every replayed reading with the package's. The result is agent judgement from the
 code's own measurements, never human ground truth.
 
+
+Companion scripts (skill `magpie-harness`): `mh_score.py score FILE@box` gives the runtime's S, level and readings for the same target; `mh_view.py crops FILE@box --src scoring,display,jpeg` gives the three image arms side by side; `mh_frames.py tags FILE --grep <tag>` lists the raw maker-note fields.
+
 ## 1. Inputs and output folder
 - Find the package zip (`magpie-debug-<h>.zip`), or the CR3 and its target: `--box x0,y0,x1,y1` in image px, or
   `--mask <png>`, or none (the camera's single AF box is used).
