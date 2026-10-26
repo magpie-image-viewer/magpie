@@ -233,6 +233,25 @@ def _ob_params():
     )
 
 
+def ob_why_text(code, lm, edge, black_cols):
+    """the text rawfeat.ob_measure gives for a SHARP_OB_WHY_* code (6, 7: the facade's no-margin and failed-call codes)"""
+    R = _ref
+    if code == 5:
+        n = (black_cols[1] if black_cols else 0) - R.OB_INSET[0]
+        return (
+            f'the dark area ends at column {edge}: {n} columns, too narrow for the {R.OB_MIN_W}-column read-noise strip'
+        )
+    return {
+        0: '',
+        1: f'the left margin ({lm} columns) is too narrow for a {R.OB_MIN_W}-column dark strip',
+        2: 'the pixels read do not cover the left margin',
+        3: 'the left margin does not hold a flat dark level near its inner edge',
+        4: f'the dark area ends at column {edge}: too narrow for a black level',
+        6: 'the file has no left margin to measure',
+        7: 'the margin could not be measured (the library call failed)',
+    }.get(int(code), f'dark strip code {code}')
+
+
 def _band_native(m, y0, ph, lm, ptag):
     """rawfeat._band through sharp_raw_ob_measure: (ob_measure result dict, rows left out), or None when the library
     path does not apply (no export, a mosaic it does not take, a call that fails); the caller then runs the numpy one"""
@@ -248,20 +267,12 @@ def _band_native(m, y0, ph, lm, ptag):
         ctypes.byref(im), _cfa(ph, (0, y0)), int(lm), ctypes.byref(_ob_params()), ctypes.byref(o)
     ):
         return None
-    R, lm = _ref, int(lm)
+    lm = int(lm)
     kind = ('', 'narrow', 'unmeasurable')[o.kind]
     edge = int(o.edge) if o.edge >= 0 else None
     black = tuple(float(b) for b in o.black) if o.has_black else None
     bc = (int(o.black_cols[0]), int(o.black_cols[1])) if o.has_black else None
-    why = {
-        0: '',
-        1: f'the left margin ({lm} columns) is too narrow for a {R.OB_MIN_W}-column dark strip',
-        2: 'the pixels read do not cover the left margin',
-        3: 'the left margin does not hold a flat dark level near its inner edge',
-        4: f'the dark area ends at column {edge}: too narrow for a black level',
-        5: f'the dark area ends at column {edge}: {(bc[1] if bc else 0) - R.OB_INSET[0]} columns, too narrow for the '
-        f'{R.OB_MIN_W}-column read-noise strip',
-    }[o.why]
+    why = ob_why_text(o.why, lm, edge, bc)
     tag_dev = (
         None if black is None or ptag is None else float(np.abs(np.asarray(black) - np.asarray(ptag, float)).max())
     )
