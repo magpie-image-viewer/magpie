@@ -263,6 +263,7 @@ error = ''
 debug = False  # the loaded library has the debug API
 jpeg_luma = False  # the loaded library has sharp_jpeg_luma
 has_tile = False  # the loaded library has sharp_measure_tile
+has_tiles = False  # the loaded library has sharp_measure_tiles (measure and the two-pass Box Edges in one pass)
 REQUIRED_EXPORTS = (
     'sharp_measure_tile',
 )  # exports whose values reach a stored reading or the score (two-pass Box Edges, merged32): a build without one is refused at
@@ -326,6 +327,15 @@ def load(candidates=None):
             if tl:
                 lib.sharp_measure_tile.restype = i32
                 lib.sharp_measure_tile.argtypes = lib.sharp_measure.argtypes[:3] + [i32, P(Features)]
+            tls = hasattr(lib, 'sharp_measure_tiles')  # measure plus es_q75 at several tile sizes in one pass
+            if tls:
+                lib.sharp_measure_tiles.restype = i32
+                lib.sharp_measure_tiles.argtypes = lib.sharp_measure.argtypes[:3] + [
+                    P(i32),
+                    i32,
+                    P(Features),
+                    P(ctypes.c_float),
+                ]
             dbg = hasattr(lib, 'sharp_measure_debug')
             if dbg:
                 lib.sharp_measure_debug.restype = i32
@@ -352,6 +362,7 @@ def load(candidates=None):
         globals()['debug'] = dbg
         globals()['jpeg_luma'] = jl
         globals()['has_tile'] = tl
+        globals()['has_tiles'] = tls
         globals()['jpeg_decode_ok'] = jd
         if jl or jd:
             from field import tjdec
@@ -420,19 +431,47 @@ def measure_u8_tile(img, box, iso, tile_px):
     return rc, f
 
 
+def _two_pass(q75s):
+    """the two-pass Box Edges from the es_q75 of the two passes (NaN or non-positive drops out)"""
+    v = []
+    for q in q75s:
+        if math.isfinite(q) and q > 0:
+            v.append(math.log2(q))
+    return 2.0 ** (sum(v) / len(v)) if v else math.nan
+
+
+def measure_u8_2p(img, box, iso):
+    """(rc, Features, box_edges) : measure_u8 and box_edges_2p in one call, the same values as the two separate
+    calls. With the sharp_measure_tiles export (has_tiles) the image conversion, blurs and gradients are computed
+    once; a library without it runs the separate calls. box_edges is NaN when rc != 0."""
+    lib = _lib or load()
+    if lib is None:
+        raise RuntimeError(f'libsharp not available: {error}')
+    if not has_tiles:
+        rc, f = measure_u8(img, box, iso)
+        return rc, f, (box_edges_2p(img, box, iso) if rc == 0 else math.nan)
+    im, _keep = _grey_view(img, 'measure_u8_2p')
+    f = Features()
+    iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
+    tiles = (ctypes.c_int32 * len(TWO_PASS_TILES))(*TWO_PASS_TILES)
+    q75 = (ctypes.c_float * len(TWO_PASS_TILES))()
+    rc = lib.sharp_measure_tiles(
+        ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), iso, tiles, len(TWO_PASS_TILES), ctypes.byref(f), q75
+    )
+    return rc, f, (_two_pass(list(q75)) if rc == 0 else math.nan)
+
+
 def box_edges_2p(img, box, iso):
     """the two-pass Box Edges of the owner's box (x0, y0, x1, y1, ints, in img pixels as measure_u8): the geometric
     mean 2^mean(log2 q75) of the 75th-percentile tile steepness es_q75 at the 120 px and the 240 px tile, as a linear
     steepness (the unit of es_q75, so the diffraction correction applies unchanged). A pass without a qualifying tile
     (NaN es_q75) drops out and the other stands alone; NaN when neither reads. Raises RuntimeError when the library
     or its sharp_measure_tile export is missing (no silent one-pass fallback; a start refuses such a build, REQUIRED_EXPORTS)."""
-    v = []
+    q75s = []
     for t in TWO_PASS_TILES:
         rc, f = measure_u8_tile(img, box, iso, t)
-        q = f.es_q75 if rc == 0 else math.nan
-        if math.isfinite(q) and q > 0:
-            v.append(math.log2(q))
-    return 2.0 ** (sum(v) / len(v)) if v else math.nan
+        q75s.append(f.es_q75 if rc == 0 else math.nan)
+    return _two_pass(q75s)
 
 
 def jpeg_luma_u8(jpg, region):

@@ -127,10 +127,10 @@ def cpp_box_measure(crop, box, iso):
     version-1 features, and the box-only fa_p / fa_level of the contrast model (field/cppmodel.py)"""
     from field import cppbox, cppmodel
 
-    rc, f = cppbox.measure_u8(crop, box, iso)
+    rc, f, be2p = cppbox.measure_u8_2p(crop, box, iso)
     if rc == 0:
         d = f.as_dict()
-        d['es_q75_2p'] = cppbox.box_edges_2p(crop, box, iso)  # two-pass Box Edges (merged32)
+        d['es_q75_2p'] = be2p  # two-pass Box Edges (merged32)
         row = cppmodel.row_features(d)
     else:  # box under 32 px after clipping: nodata, like focus_abs
         row = cppmodel.row_features({})
