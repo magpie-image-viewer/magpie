@@ -34,5 +34,13 @@ noise frame in one call). C. Bit-identical C++ ports of the Python-only steps: `
 the retained band when the new window lies inside it). E. Python binding `field/imgapi.py` -> facade, then LTO
 across crxfast + sharplib needs static builds (the earlier flag study found no gain on the shared libs).
 
+## Done 2026-10-26 evening (native-port9)
+`imc_frame_adopt` (wraps rawcrop's crxfast handle: the facade shares the process's crxfast and sharplib by soname,
+checked with `imc_linked_symbol`), `imc_raw_read` (rawgate._noise_read in one call, identical values on bif and diag),
+the retained read and `imc_rate` / `imc_rerate` (RAW side; JPEG and blur still `IMC_E_UNSUPPORTED`). Binding
+`field/facade.py`, wired into `rawgate._noise_read`, off when the facade is not built. First pass: no measurable change
+(96.3 / 97.9 against 96.6 / 97.0 ms on 50 bif frames, interleaved); re-rate inside the read 1.5-5 ms against ~50.
+Left: `launch.py` does not build the facade yet; the JPEG side (`fastframe.analyse`) is still Python orchestration.
+
 ## Open
 Measure the boundary cost (calls, bytes copied, Python time per frame on diag and bif) before stage C.

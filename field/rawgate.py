@@ -223,6 +223,9 @@ def _noise_read(path, row, box_read=False, window=None):
     if not framenoise.available():  # an older sharplib build: no per-frame noise slope, so no RAW readings
         raise Unavailable(framenoise.reason)
     t0 = time.perf_counter()
+    got = _noise_read_facade(path, box, box_read)
+    if got is not None:
+        return got
     try:
         inf = rawcrop.info(path, measure=False)
         W, H = inf['sensor']
@@ -287,6 +290,69 @@ def _noise_read(path, row, box_read=False, window=None):
         box_read=shared,
         ms_decode=1e3 * (t1 - t0),
         ms_noise=1e3 * (t2 - t1),
+    )
+
+
+def _noise_read_facade(path, box, box_read):
+    """_noise_read through the imgcore facade (facade.raw_read: the same geometry, decode, Dark Strip, read-noise variances
+    and Frame Noise in one call, the same numbers), or None when the facade is off or cannot serve the frame (then the
+    Python path runs). Raises Unavailable as _noise_read does"""
+    from field import facade, rawcrop, rawfeat_cpp
+
+    if not facade.available():
+        return None
+    try:
+        inf = rawcrop.info(path, measure=False)
+        f = rawcrop._frame(path)
+    except rawcrop.Unavailable:
+        return None
+    if not isinstance(f, rawcrop._CrxFrame):
+        return None
+    widen = bool(box_read and rawcrop.BOX_SHRINK > 0 and rawcrop.shrink_available())
+    with f.dec:
+        got = facade.raw_read(f, box, widen, rawcrop.THREADS)
+    if got is None:
+        return None
+    r, read = got
+    if r.why == facade.OUTSIDE:
+        raise Unavailable('the AF box lies outside the sensor crop')
+    lm = int(inf['ob_extra']['margins'][1])
+    edge = int(r.ob_edge) if r.ob_edge >= 0 else None
+    bc = (int(r.ob_black_cols[0]), int(r.ob_black_cols[1])) if r.ob_has_black else None
+    note = rawfeat_cpp.ob_why_text(r.ob_why, lm, edge, bc)
+    name = os.path.basename(path)
+    if not r.black_measured:  # rawfeat._digest's log lines
+        tag = inf['ob_extra']['tag_black']
+        log.warning('%s: dark strip not measured (%s); black level from the decoder tags %s', name, note, list(tag))
+    elif note:
+        log.warning('%s: %s', name, note)
+    if r.why == facade.NO_STRIP:
+        raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
+    inf['black'] = tuple(float(v) for v in r.black)
+    sx0, sy0, sx1, sy1 = (int(v) for v in r.window)
+    ey0 = int(r.read[1])
+    est = dict(
+        a=r.nf_a,
+        a_se=r.nf_a_se,
+        n_tiles=r.nf_tiles,
+        n_bins=r.nf_bins,
+        status=r.nf_status,
+        resid=r.nf_resid,
+        contam=r.nf_contam,
+        b_g=r.nf_b_g,
+        m_lo=r.nf_m_lo,
+        m_hi=r.nf_m_hi,
+        ms=r.nf_ms,
+    )
+    return dict(
+        inf=inf,
+        window=(sx0, sy0, sx1, sy1),
+        win=read[sy0 - ey0 : sy1 - ey0, sx0:sx1],
+        obv=[float(v) for v in r.obv],
+        est=est,
+        box_read=(read, (0, ey0)) if r.widened else None,
+        ms_decode=float(r.ms_decode),
+        ms_noise=float(r.ms_noise),
     )
 
 
