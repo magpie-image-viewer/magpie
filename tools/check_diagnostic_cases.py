@@ -12,7 +12,7 @@ Verifies:
 - Case 5: R52_1343.CR3 (Burst 709) in-focus frame is Sharp (S >= 74%)
 - Case 6: R52_1966.CR3 vs 1969.CR3 (Burst 878) 1969 >= 1966 (a tie at the limit is OK, owner 2026-10-26), Both Sharp (S >= 74%)
 - Case 7: R52_2193.CR3 vs 2191.CR3 (Burst 976 vs 975) Both Sharp (S >= 74%)
-- Case 8: R52_0031.CR3 vs 0032.CR3 vs 0033.CR3 block heterogeneity isolates eye, All Sharp (S >= 74%)
+- Case 8: R52_0031.CR3 vs 0032.CR3 (the owner's pair, CASES.txt) block heterogeneity isolates eye, Both Sharp (S >= 74%)
 - Case 9: R52_0004.CR3 stationary straight line / knife edge does not trigger false motion blur
 
 Exit status 1 on failure.
@@ -29,15 +29,8 @@ from field import fastframe, blurmeter, tjdec, meta, frame, sharp, rawgate, boxb
 
 
 CARD_CANDIDATES = [
-    os.path.join(
-        os.environ.get('MAGPIE_RAWS', ''), 'testsets', 'diag-2026-10'
-    ),  # the owner's diag frames first: names repeat across cards
-    '/run/media/yaro/EOS_DIGITAL/DCIM/101EOSR5',
-    '/home/yaro/r52-raws/shoots/card-101EOSR5',
-    '/home/yaro/r52-raws',
-    os.path.join(ROOT, '..', 'scratch'),
-    os.path.join(ROOT, 'scratch'),
-]
+    os.path.join(os.environ.get('MAGPIE_RAWS', ''), 'testsets', 'diag-2026-10'),
+]  # the owner's diag folder only: R52_xxxx names repeat across cards, so no other card or a walk of the raws may answer (2026-10-26)
 
 
 def find_raw(fname):
@@ -86,7 +79,10 @@ DIAG_CASES = {
     5: ('R52_1343.CR3',),
     6: ('R52_1966.CR3', 'R52_1969.CR3'),
     7: ('R52_2191.CR3', 'R52_2193.CR3'),
-    8: ('R52_0031.CR3', 'R52_0032.CR3', 'R52_0033.CR3'),
+    8: (
+        'R52_0031.CR3',
+        'R52_0032.CR3',
+    ),  # the owner's pair (CASES.txt); R52_0033 is not in the diag folder (2026-10-26)
 }  # the frames each case reads, in the order its check lists them (frame names repeat across cards: resolve by explicit folder)
 
 
@@ -180,8 +176,8 @@ def _run_case(n, title):
     print(title)
     res, missing = score_files(list(DIAG_CASES[n]))
     if res is None:
-        print(f"  SKIP: {missing} not found")
-        return True
+        print(f"  FAIL: {missing} not found in {CARD_CANDIDATES} (a missing file is a FAIL)")
+        return False
     v = {f: dict(S=r['fa_p'] * 100) for f, r in zip(DIAG_CASES[n], res)}
     ok, msg, _parts = judge_case(n, v)
     print(msg)
@@ -213,7 +209,7 @@ def check_case7():
 
 
 def check_case8():
-    return _run_case(8, "Checking Case 8 (R52_0031.CR3 vs 0032.CR3 vs 0033.CR3 block heterogeneity)...")
+    return _run_case(8, "Checking Case 8 (R52_0031.CR3 vs 0032.CR3 block heterogeneity)...")
 
 
 def case9_verdict(raw_p):
@@ -241,8 +237,8 @@ def check_case9():
     print("Checking Case 9 (R52_0004.CR3 stationary straight line)...")
     raw_p = find_raw('R52_0004.CR3')
     if not raw_p:
-        print("  SKIP: R52_0004.CR3 not found")
-        return True
+        print(f"  FAIL: R52_0004.CR3 not found in {CARD_CANDIDATES} (a missing file is a FAIL)")
+        return False
     ok, msg = case9_verdict(raw_p)
     print(msg)
     return ok
