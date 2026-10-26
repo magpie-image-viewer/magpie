@@ -512,6 +512,35 @@ def rate_crop(crop, box, ring=True, detail=False):
     return r
 
 
+SMEAR_PX = 30.0  # px: the smear rule's threshold (merged.motion_smear: blur_px >= 30 caps the level); the meter is skipped below it
+
+
+def fast_cols(exp_s):
+    """the frame-row columns of a frame the Blur Meter skips, or None when it must rate: an exposure so short that the image
+    cannot move SMEAR_PX in it (exp_s x V_MAX < SMEAR_PX, faster than 1/1000 s) can never reach the smear rule, since row_cols
+    caps blur_px at exp_s x V_MAX. The skipped row has no length and no level (blur_px NaN, blur_lvl '', blur_tiles 0) and
+    blur_cap, the longest smear the exposure allows"""
+    try:
+        cap = float(exp_s) * V_MAX
+    except (TypeError, ValueError):
+        return None
+    if not (cap > 0 and cap < SMEAR_PX):
+        return None
+    nan = float('nan')
+    return dict(
+        blur_px=nan,
+        blur_dir=nan,
+        blur_lvl='',
+        blur_la=nan,
+        blur_lc=nan,
+        blur_tiles=0,
+        blur_max=nan,
+        blur_region='',
+        blur_meas=nan,
+        blur_cap=round(cap, 1),
+    )
+
+
 def row_cols(r, exp_s=None):
     """the frame-row columns of a rate() result r: blur_px, blur_dir, blur_lvl, blur_la, blur_lc (the page's and the CSV's
     names; px rounded to 0.1, the level '' when nothing was rated) and blur_tiles, the number of tiles rated. exp_s is the

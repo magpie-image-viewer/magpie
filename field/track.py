@@ -2009,7 +2009,7 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     try:  # the Blur Meter of the measured box on the crop already decoded for its sharpness (no second decode)
         if not blurmeter.ENABLED:  # the viewer's Motion switch is off: not rated
             raise RuntimeError('Blur Meter off')
-        blur = blurmeter.row_cols(
+        blur = blurmeter.fast_cols(row.get('exp_s')) or blurmeter.row_cols(
             blurmeter.rate_region(
                 crop_d[ib[1] - Rd[1] : ib[3] - Rd[1], ib[0] - Rd[0] : ib[2] - Rd[0]],
                 mask=None if mask is None else mask_in(mask, ib),
