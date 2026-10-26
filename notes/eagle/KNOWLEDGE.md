@@ -2699,3 +2699,9 @@ Labels: eyes (26), card peaks/controls (12 + 4), N, H/C/P pairs, diag **human** 
   ceiling (S_GRID min 0.40, clip at L1 0.844), not the blank-frame pin: carry it as censored "<= 0.40" or extend the table (open).
 - Area descriptors: width spread is content (owner-sharp eyes widest, IQR 2.14 log2); in-focus share u_geo AUC 0.50; per-area
   steepness/width agreement weak (card 0.874, u_geo 0.768). None is a clean level term.
+- 5ce follow-up, EA_c inside level v3 (levelv3.level_of, six parts; baseline = merged30, parity with sparrow's validate run on 792
+  frames, |dS| < 0.5 all): A (as u_ew, z_f >= 3, u_geo LOSO line x = 0.295 + 0.362 u) pairs +0.3 [-0.5, +1.3], 27 top-5 flips,
+  eye rule FAIL 17/26, diag 5 and 7 FAIL, N AUC 0.757 vs 0.688; B (in place of Box Edges) -2.2 [-3.9, -1.0] (kill); C (third posterior
+  reading) +0.0, 7 top-5 flips (+2/-5), levelcheck unchanged, resid r with Box Edges +0.47/+0.73 (double count). All dropped. Case 2
+  stays an S tie in every variant: u_ew at the 0.40 floor (base/B/C) or both u below u_lim (A); u2 orders it right. merged30 baseline
+  on 1478 pairs: 76.69 %, top-5 (316 pairs, S order) 82.44 %; 139 of 188 levelcheck frames at S = 100.

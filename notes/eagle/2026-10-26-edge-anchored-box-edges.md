@@ -252,3 +252,119 @@ Notes on the table:
   - that table extension below 0.40 px separates Case 2 (untested).
   - Area cap: 4000 areas in raster order, which affects some N texture frames (q90 at the cap). It biases those frames to the top of
     the box. N is not decisive here.
+
+## 6. EA_c inside the real level (owner, 2026-10-26: "Let's investigate it.")
+
+Scripts and outputs: `<magpie-data>/eagle-box-anchor/level/`:
+
+- `cand_eac.py`: the levelcheck adapter. It reads the frame with the runtime (`readings.read_frame`), computes the areas of the same read,
+  and gives the baseline `levelv3.level_of` with all six parts.
+- `inputs.md`: the baseline levelcheck.
+- `k_level.py`: the variants -> `pairs.md`, `var_*.scores.json`.
+- `lc_{base,A,B,C}.md`: levelcheck per variant.
+
+Baseline:
+
+- Main fbf1737, merged30, rank = S, ties 0.5.
+- On the levelcheck sets the adapter reproduces sparrow's merged30 levelcheck (`sparrow-v3-on/lc/v3on.md`) row for row.
+- On the pairs, S was recomputed from today's RAW reads (`rows_pair.json`; c_zc from the stored cross spectrum of `eagle-box-dof`). It
+  matches sparrow's merged30 validate run on 792 frames with S (|dS| < 0.5 on all, none rated on one side only). The rows carry every
+  input `level_of` reads.
+
+Forward lines of EA_c (x = log2 width, blur-like):
+
+- Fitted on u_geo only (human-derived), leave-one-scene-out over 13 scenes. A frame outside u_geo uses the all-scene line.
+- A (z_f >= 3): x = 0.295 + 0.362 u, sd 0.474 (+0.208 max(0, Ln)), n 215.
+- B / C (all): x = 0.484 + 0.242 u, sd 0.514 (+0.226 max(0, Ln)), n 294.
+- For comparison, EW is 0.088 + 0.458 u, sd 0.623, and Box Edges is 1.973 + 0.311 u, sd 0.313.
+- No noise drift was fitted (c = 0, as EW).
+- No constant was set on eyes, diag or card peaks.
+
+Variants:
+
+- **A.** EA_c replaces u_ew, gated z_f >= 3.
+- **B.** EA_c replaces Box Edges in u1 / u2; the "no Box Edges" cap reads "no EA_c".
+- **C.** EA_c is a third Gaussian reading in the posterior.
+
+### Ground Truth Order Stability (1478 pairs; top 5 = both frames in the baseline top 5 of their burst, 316 pairs)
+
+| Adjustment Step | All Pairs Agreement | All Pairs Flips vs Baseline | Top-5 Pairs Agreement | Top-5 Flips vs Baseline |
+| :--- | :--- | :--- | :--- | :--- |
+| Baseline (main fbf1737, merged30) | 1133.5/1478 (76.69%) | 0 (0.00%) | 260.5/316 (82.44%) | 0 (0.00%) |
+| A: EA_c replaces u_ew | 1137.5/1478 (76.96%) | 54 (3.65%) (+30, -24) | 259.5/316 (82.12%) | 27 (8.54%) (+14, -13) |
+| B: EA_c replaces Box Edges | 1101/1478 (74.49%) | 72 (4.87%) (+19, -53) | 251/316 (79.43%) | 21 (6.65%) (+5, -16) |
+| C: EA_c as a third reading | 1134/1478 (76.73%) | 24 (1.62%) (+12, -12) | 258/316 (81.65%) | 7 (2.22%) (+2, -5) |
+
+The RULES.md table's 258 top-5 pairs belong to the merged11z order. Under the merged30 S order the baseline top-5 set has 316 pairs.
+
+### Paired difference vs baseline (points, scene bootstrap 95 % CI, 2000 draws)
+
+| variant | all (1478) | H (1108) | C-full (121) | C-gap (202) | P (47) | <1600 (125) | 1600-5000 (165) | >=6400 (1188) |
+|---|---|---|---|---|---|---|---|---|
+| baseline agreement % | 76.7 | 74.2 | 81.8 | 85.6 | 84.0 | 88.4 | 84.8 | 74.3 |
+| A | +0.3 [-0.5, +1.3] | +0.1 [-0.8, +0.9] | -1.2 [-3.6, -0.5] | +0.0 [-1.7, +1.9] | +9.6 [+0.0, +15.9] | +0.0 [-3.1, +3.7] | +1.8 [-1.1, +7.8] | +0.1 [-0.8, +0.9] |
+| B | -2.2 [-3.9, -1.0] | -1.5 [-3.3, -0.4] | -4.5 [-4.8, -3.6] | -4.2 [-8.1, +0.0] | -3.2 [-8.8, +3.7] | -6.0 [-13.1, +0.0] | -4.8 [-8.7, +0.6] | -1.4 [-2.9, -0.3] |
+| C | +0.0 [-0.7, +0.6] | +0.0 [-1.2, +0.8] | +0.8 [+0.0, +1.1] | -0.2 [-0.9, +0.0] | +0.0 [+0.0, +0.0] | -0.4 [-1.5, +0.0] | +0.0 [+0.0, +0.0] | +0.1 [-1.0, +0.8] |
+
+Pairs with S = 100 on both frames: base 38, A 29, B 36, C 39.
+
+### Levelcheck (owner labels; eyes, card peaks and diag acceptance only)
+
+| check | base (merged30) | A | B | C |
+|---|---|---|---|---|
+| eyes within one level (4 unrated = misses) | 21/26 PASS | **17/26 FAIL** | 21/26 PASS | 21/26 PASS |
+| owner-sharp eyes Soft or Very soft / Very soft | 0 / 0 | 4 / 0 | 0 / 0 | 0 / 0 |
+| eye AUC sharp v slight | 0.809 | 0.733 | 0.803 | 0.809 |
+| card peaks Very soft / controls Soft+ | 0/12 / 4/4 | 0/12 / 4/4 | 0/12 / 4/4 | 0/12 / 4/4 |
+| diag Case 2 (0609 > 0608 needed) | tie 100 = 100 | tie 100 = 100 (u -1.56 v -0.89: right) | tie 100 = 100 | tie 100 = 100 |
+| diag Cases 3, 4, 6 (tie ok), 9 | pass | pass | pass | pass |
+| diag Case 5 (1343 Sharp) | 84 pass | **61 FAIL** | 92 pass | 84 pass |
+| diag Case 7 (2191 / 2193 Sharp) | 100 / 90 pass | 100 / **59 FAIL** | 100 / 90 pass | 100 / 90 pass |
+| diag Case 8 (0031 / 0032 Sharp) | 53 / 100 FAIL | 43 / 68 FAIL | 53 / 100 FAIL | 53 / 100 FAIL |
+| N AUC sharp v rest (96/38) | 0.688 | 0.757 | 0.659 | 0.689 |
+| N within-burst graded pairs | 70.7 % | 74.5 % | 68.9 % | 71.1 % |
+| frames at S = 100 (of 188 rated) | 139 | 120 | 140 | 137 |
+
+The 65 N files missing at their listed path are the same in every run, as in sparrow's merged30 levelcheck; N is scored on the local
+copies.
+
+**Case 2.** No variant separates the pair on S.
+
+- In base, B and C, u = min(u2, u_ew), and u_ew reads the 0.40 px table floor (u -3.08) on both frames.
+- In A the order is right on u (0609 -1.56 vs 0608 -0.89), but both are below u_lim, so S = 100 on both.
+- u2 orders the pair correctly in every variant (base 0.146 vs 0.308).
+- The tie is S saturating at the limit plus the ew floor, not a missing reading. Passing Case 2 on S needs the floor fix and an order
+  that does not saturate below u_lim.
+
+### Independence (u_geo crops; residual = the reading's own u estimate minus u_geo; Pearson r, in focus / soft)
+
+| readings combined | in focus | soft |
+|---|---|---|
+| today: u2 v u_ew | +0.46 (44) | +0.68 (83) |
+| A: u2 v u_EA_c | +0.62 (44) | +0.63 (82) |
+| B: EA_c v cutoff (posterior) | +0.52 (18) | +0.47 (152) |
+| B: u2(EA_c + cut) v u_ew | +0.50 (44) | +0.67 (83) |
+| C: EA_c v Box Edges (posterior) | +0.47 (41) | +0.73 (119) |
+| C: EA_c v cutoff | +0.52 (18) | +0.47 (152) |
+| today: Box Edges v cutoff (posterior) | +0.54 (17) | +0.54 (116) |
+
+The posterior multiplies the readings as if independent. In C, EA_c's error moves with Box Edges' (+0.47 / +0.73), so C counts the
+Box Edges steepness twice.
+
+### Recommendation per variant
+
+- **A, EA_c as u_ew: drop.**
+  - Pairs +0.3 [-0.5, +1.3], with 27 top-5 flips (+14, -13).
+  - It fails the eye rule (17/26) and two diag acceptance cases that pass today (5, 7). Its u_ew reads more in-focus frames as blurrier
+    than RAW Edge Width does, and the min() then pulls them down.
+  - It is also more correlated with u2 in focus (+0.62 vs +0.46).
+  - Its N gain (AUC 0.757 vs 0.688) does not outweigh the eye and diag failures.
+- **B, EA_c in place of Box Edges: drop (kill rule).** The paired CI is entirely below 0 overall (-2.2 [-3.9, -1.0]), in H, C-full and
+  ISO >= 6400, with 53 worse flips.
+- **C, EA_c as a third reading: drop.**
+  - No measurable effect: +0.0 [-0.7, +0.6], 24 flips (+12, -12), 7 top-5 flips (+2, -5).
+  - Levelcheck is unchanged.
+  - It double-counts a reading half made of Box Edges.
+- The table-floor fix (`notes/eagle/2026-10-26-ew-floor.md`) had not landed when this section was written, so no variant was re-run
+  with it. Variant C, the only one that does not fail a check, has no gain to carry to that run. The floor fix is better tested on its
+  own against merged30.
