@@ -9901,7 +9901,7 @@
           ['Length', `${fmt(b.dur_ms, 0, ' ms')} · ${fmt(b.fps, 1)} fps`],
           sc ? ['Sharp / likely / soft / very soft', `${b.level_sharp ?? 0} / ${b.level_likely ?? 0} / ${b.level_soft ?? 0} / ${b.level_verysoft ?? 0} of ${b.n - (b.lost || 0)} tracked`] : null,
           isSub(fr) ? null : ['Head/eye box share', fin(b.head_share) ? fmt(100 * b.head_share, 0, ' %') : '–'],
-          ['Unsure (no target) / frozen / jumps', `${sc ? b.lost : '–'} / ${b.frozen} / ${b.jumps}`],   // blind / hidden scores: which frames cannot be rated stays hidden (owner, 2026-10-27)
+          sc ? ['Unsure (no target) / frozen / jumps', `${b.lost} / ${b.frozen} / ${b.jumps}`] : ['Frozen / jumps', `${b.frozen} / ${b.jumps}`],   // blind / hidden scores: which frames cannot be rated stays hidden (owner, 2026-10-27)
           ['First lost', fin(b.first_lost_ms) ? fmt(b.first_lost_ms, 0, ' ms') : '–'],
           isSub(fr) ? null : ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
