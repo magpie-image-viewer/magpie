@@ -1,6 +1,6 @@
 # Detail Contrast (`fa_p`)
 
-[Index](README.md) · code: `field/cppmodel.py` (`classify`, `lib_level`), the sharplib model `SHARP_MODEL_CONTRAST` · version constant `MODEL_V` = `lib3g16g`
+[Index](README.md) · code: `field/cppmodel.py` (`classify`, `lib_level`), the sharplib model `SHARP_MODEL_CONTRAST` · version constant `MODEL_V` = `lib3g16h`
 
 > **Older figures.** The tables and agreement numbers on this page are from the 2026-10-17 pilot (2382 pairs, `merged11z`, the old set split). The recomputed 2026-10-18 figures (2453 pairs, `merged12b`) are in the summary tables of [README.md](README.md) and on the pages of the other readings; this page was not yet redone.
 

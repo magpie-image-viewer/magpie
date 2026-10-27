@@ -9067,14 +9067,9 @@
       if (k === 0) return `<div class="pcap press" title="${esc('Press frame: the first frame taken after the full press (\u00b11 frame). ' + rule)}">${PRE_ICON}<span class="ptag">press</span></div>`;
       return `<div class="pcap after" title="${esc(`Pre-capture on. Taken ${k} frame${k === 1 ? '' : 's'} after the full press (press frame: ${p.press_idx + 1} of this press). ` + rule)}">${PRE_ICON}</div>`;
     }
-    // where the box inputs of a Fusion Score came from: 'JPEG box' below noise 1.70 (merged14n, box_src 'jpeg'), else 'RAW'
-    const BOX_SRC_TIP = 'When the frame\'s Reference-Exposure Noise is below 1.70 (about ISO 1600 on the R5 Mark II) and the JPEG box holds a tone range (grey range at least 32, median 32 to 223) the box inputs are read from the embedded JPEG (merged14n); noise, edge width and Detail SNR stay RAW';
-    const boxWord = (src, rej) => src === 'jpeg' ? 'JPEG box' : rej ? `RAW (JPEG box unusable: ${rej})` : 'RAW';
-    // hover tip of the box source: the switch rule, and on a rejected frame the reason it fell back to the RAW Box
-    const boxTip = (src, rej) => src === 'jpeg' ? BOX_SRC_TIP : rej ? `The embedded JPEG box was not used (${rej}); the box inputs are the RAW Box. ` + BOX_SRC_TIP : '';
     // the name of the method behind the active reading's score, for the Sharpness summary and the tip: {name, tip}
     function methodOf(fr) {
-      const r = rd(fr), main = r.mg_model === 'main' ? boxWord(r.mg_box_src, r.mg_jpeg_reject) : 'JPEG only (no RAW reading)';
+      const r = rd(fr), main = r.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)';
       if (isSub(fr)) return fin(r.mg_p) ? { name: 'Subject Fusion', more: main } : { name: 'Subject Score', more: '' };
       return fin(r.mg_p) ? { name: 'Fusion Score', more: main } : { name: 'Detail Contrast', more: '' };
     }
@@ -12191,7 +12186,7 @@
       const n = v => fmt(v, 3);
       const zs = fr && fr._sjn && fin(fr._sjn.fa_p) ? fr._sjn : null, zl = zs ? zs.level : null, zp = zs ? zs.fa_p : null;   // the Subject reading (fr.sj)
       const fusRows = [
-        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : 'reading not ready, subject ' + (av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask')} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? boxWord(av[8].fusion.fa_sm_box_src, av[8].fusion.fa_sm_jpeg_reject) : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
+        sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${zs ? `${esc(VNAME[zl] || zl)} · score ${n(zp)} on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : 'reading not ready, subject ' + (av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask')} (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the subject ${av[8].fusion.fa_sm_roi_kind === 'box' ? 'box' : 'mask'}` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
         sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · score ${n(av[8].sp)}`] : null,
       ];
       if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
@@ -12986,7 +12981,7 @@
     // the selected subject's headline: the Fusion Score of its zone (Subject Fusion), else the Subject Score
     function lvSelSrc(sel) {
       const f = sel.fusion;
-      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' ROI' : 'ROI') + ' · ' + (f.fa_sm_mg_model === 'main' ? boxWord(f.fa_sm_box_src, f.fa_sm_jpeg_reject) : 'JPEG only (no RAW reading)');
+      if (sel.how_p === 'fusion') return 'Subject Fusion · ' + (f.part ? f.part + ' ROI' : 'ROI') + ' · ' + (f.fa_sm_mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)');
       return 'Subject Score' + (f && f.fa_sm_mg_why ? ' · no Fusion Score: ' + f.fa_sm_mg_why : '');
     }
     function lvSelTitle(sel) {
@@ -13007,8 +13002,8 @@
     function lvVerdict(d) {
       const mg = d.merged, sel = d.selected;
       let p, src, lev = null, tip = '';
-      if (sel && fin(sel.p)) { p = sel.p; src = lvSelSrc(sel); lev = sel.level; tip = sel.how_p === 'fusion' && sel.fusion ? boxTip(sel.fusion.fa_sm_box_src, sel.fusion.fa_sm_jpeg_reject) : ''; }
-      else if (mg && fin(mg.p)) { p = mg.p; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? boxWord(mg.box_src, mg.jpeg_reject) : 'JPEG only (no RAW reading)'); tip = mg.model === 'main' ? boxTip(mg.box_src, mg.jpeg_reject) : ''; }
+      if (sel && fin(sel.p)) { p = sel.p; src = lvSelSrc(sel); lev = sel.level; tip = ''; }
+      else if (mg && fin(mg.p)) { p = mg.p; lev = mg.level; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); tip = ''; }
       else if (!lvTargetRead(d)) return !scoresOn() ? `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>` : `<div class="lvv"><span class="dim">${esc(lvNoTargetWhy(d))}</span></div>`;
       else if (!scoresOn()) return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
       else return `<div class="lvv"><span class="dim">${esc(d.merged_why || 'No score for this frame')}</span></div>`;   // unrated: the frame's own reason (Empty Target, no target)
@@ -13159,18 +13154,18 @@
     function mergedTag(fr) {
       const r = rd(fr);
       if (!fin(r.mg_p)) return '';
-      const t = r.mg_model === 'main' ? boxWord(r.mg_box_src, r.mg_jpeg_reject) : 'JPEG only (no RAW reading)';
-      return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? roiName(fr) : 'AF box') + (r.mg_why ? ': ' + r.mg_why : '') + (r.mg_model === 'main' && boxTip(r.mg_box_src, r.mg_jpeg_reject) ? '. ' + boxTip(r.mg_box_src, r.mg_jpeg_reject) : ''))}">merged · ${t}</span>`;
+      const t = r.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)';
+      return ` <span class="note" title="${esc('Fusion Score of the ' + (isSub(fr) ? roiName(fr) : 'AF box') + (r.mg_why ? ': ' + r.mg_why : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
-      return `Fusion Score of the AF box: ${m.model === 'main' ? (m.box_src === 'jpeg' ? 'JPEG box inputs (noise below 1.70), RAW noise, edge width and Detail SNR (the merged model). ' + BOX_SRC_TIP : 'RAW Box features (the merged model with the RAW noise term)' + (m.jpeg_reject ? '. ' + boxTip('raw', m.jpeg_reject) : '')) : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Your own fusion weights (Fusion weights card) have no effect on the score since merged30.' : ''}`;
+      return `Fusion Score of the AF box: ${m.model === 'main' ? 'RAW Box features (the merged model with the RAW noise term)' : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Your own fusion weights (Fusion weights card) have no effect on the score since merged30.' : ''}`;
     }
     function lvMerged(d) {
       const m = d.merged;
       if (!m) return d.merged_why ? `<h4>Fusion Score · merged model</h4><div class="dim">No merged score: ${esc(d.merged_why)}. The library score below is the only one.</div>` : '';
       const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(m.model === 'J5' ? t.term : t.z, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
       const advRows = (m.advisory || []).map(a => `<tr class="dim" title="${esc(a.label + ': burst advisory, not in the score. ' + (LV_MF[a.name] || ''))}"><td>${esc(a.label)}</td><td class="r">${a.value == null ? 'no reading' : lvF(a.value, 3)}</td><td class="r"></td><td>burst advisory, not in the score</td></tr>`).join('');
-      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">${lvPill(m.p, m.level, m.model === 'J5')}<span class="dim"${m.model === 'main' && boxTip(m.box_src, m.jpeg_reject) ? ` title="${esc(boxTip(m.box_src, m.jpeg_reject))}"` : ''}>${m.model === 'main' ? (boxWord(m.box_src, m.jpeg_reject)) : 'JPEG only (no RAW reading)'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
+      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">${lvPill(m.p, m.level, m.model === 'J5')}<span class="dim">${m.model === 'main' ? ('RAW') : 'JPEG only (no RAW reading)'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
       if (m.noise?.clipped === 'high') h += `<div class="note" title="${esc(extrapTip({ rb_sn_ref: m.noise.value }))}">Extrapolated: the reference-exposure noise σ ${lvF(m.noise.value, 2)} is above the noise the Fusion Score was fitted on (≤ ${lvF(S.noiseMax, 1)}); the model reads it at that limit.</div>`;
       const noiseRow = m.noise ? `<tr title="${esc('Reference-exposure noise level of the frame (Ln): it sets the noise limit u_lim (the 100 point) and the ISO noise the readings are read against')}"><td>RAW noise</td><td class="r">σ ${lvF(m.noise.value, 2)}</td><td class="r"></td><td>Ln ${lvF(m.noise.ln, 2)}</td></tr>` : '';
@@ -13178,7 +13173,7 @@
       h += blurLine;
       h += `<table>${m.model === 'J5' ? `<tr><td>intercept</td><td></td><td class="r">${lvF(m.intercept, 2)}</td><td></td></tr>` : ''}${noiseRow}${rows}` +
         `${m.model === 'J5' ? `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr>` : ''}${advRows}</table>` +
-        `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. The third column is each reading's z. Green Detail and Burst Octaves are burst advisories: shown under the table, not in the score (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
+        `<div class="dim">Same value in the JPEG and RAW views. ${m.model === 'J5' ? 'JPEG box terms from the stored row (J5)' : 'Box terms from the RAW Box of the stored row'}${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. The third column is each reading's z. Green Detail and Burst Octaves are burst advisories: shown under the table, not in the score (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
       return h;
     }
     function lvGeo(cv, d, r) {
