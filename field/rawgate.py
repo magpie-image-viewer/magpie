@@ -746,7 +746,7 @@ def merged_inputs(r, rawf=None):
     )  # the frame's Reference-Exposure Noise, not the box's own noise sigma (rb_sn)
     feats = dict(fa_p=lp, fa_tile75=tile, sn_ref=sn if math.isfinite(sn) else None)
     es = _f(r.get('rb_es_n50')) if raw_box else math.nan
-    if not math.isfinite(es):
+    if not raw_box:  # J5: the JPEG box's; a RAW Box frame never reads the JPEG box (merged33)
         es = _f(r.get('lib_es_n50'))
     feats['box_src'] = 'raw'
     feats['es_n50'] = es if math.isfinite(es) else None

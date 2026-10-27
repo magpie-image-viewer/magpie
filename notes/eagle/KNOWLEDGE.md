@@ -7,7 +7,7 @@ questions. Every result is labelled with its label source: **human** (the user's
 Units: "sensor px" = full-resolution photosite pitch; "half px" = one Bayer-plane sample (2 sensor px); frequencies in
 cycles per half px unless stated.
 
-## 00. Current state, owner rules and working assumptions (as of 2026-10-26, merged32; read first)
+## 00. Current state, owner rules and working assumptions (as of 2026-10-27, merged33 on branch retire-jpeg; read first)
 
 Rebuilt by magpie from the owner's own messages of 2026-10-14..26 and the shipped code. When an older section disagrees,
 this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
@@ -15,7 +15,7 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 ### 00.1 The shipped level (field/levelv3.py, default since merged30; merged31 EpK; merged32 two-pass Box Edges)
 
 - u in log2 sensor px (equal-disc diameter). Readings per frame, on the user's box or mask only:
-  - Box Edges: `fa_tile75` = 2^mean(log2 q75) of the 120 and 240 px tiles (sharplib `sharp_measure_tile`; `rb_es_q75_2p`). Camera-JPEG box below sn_ref 1.70 with a blur-dependent offset (D1 split), else the RAW Box.
+  - Box Edges: `fa_tile75` = 2^mean(log2 q75) of the 120 and 240 px tiles (sharplib `sharp_measure_tile`; `rb_es_q75_2p`). Since merged33 (owner 2026-10-27: "Alright, retire the JPEG path.") the RAW Box at every noise level; the JPEG Box Switch, JPEG Tone Gate and noise route are retired, the embedded JPEG box feeds J5 only (non-CR3 / no RAW Box). The BE offsets o_jpeg, o_jpeg1 stay in the dict but no CR3 frame applies them; BE's a, b are identified by the RAW rows alone (free JPEG intercept and slope in the Tobit fit), so no refit is needed for them; the RAW line's low-noise end (sn < 1.70) has no u_geo RAW rows (fit rows ISO >= 800 were JPEG below 1.70) and is an extrapolation at Ln <= 0 (drift term 0 there).
   - Spectral Cutoff (`raw_cut`, G1xG2), censored at the green Nyquist pin 2.0; its forward line carries the content term g (c_zc - C_REF) (D2).
   - RAW Edge Width `ew_s` (Gaussian edge sigma, px), only when the fine band is detected (z_f = 10^tdf >= 3); censored at u_floor = log2 hypot(D_PIX, KD airy), KD 0.6; at the table floor (ew_s <= 0.40) it enters the posterior as a censored term, no min (D3, merged31).
 - Posterior over u on a grid (flat prior), median = u2; u = min(u2, max(u_ew, u_floor)) off the floor.
@@ -73,7 +73,11 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 4. Sharpness falloff (the level between Sharp and Very soft) is the next stage after sharp vs soft. The thresholds are deferred: "focus on the numerical rating, we can set the sharpness thresholds later" (10-24).
 5. Speed: the two-pass Box Edges costs +25 % of the first pass.
 6. JPEG Box Switch (5cj, 2026-10-27): at merged32 the Camera JPEG box is no better than the RAW Box below sn 1.70 (Box Edges S - J
-   +0.8 [-1.1, +2.8], 1285 owner pairs); recommended: retire the switch (RAW Box everywhere), no new Own Render tone; owner to decide.
+   +0.8 [-1.1, +2.8], 1285 owner pairs); owner decided to retire it (merged33). Gate vs merged32 (H/C/P, owner pairs, recomputed):
+   1135.5/1478 (-4), 11 flips (+3/-8), top-5 10 flips (+3/-7), all on C/P pairs below ISO 1600 (125 pairs: -3.2, scene CI
+   [-6.6, -0.4], burst CI touches 0; exact sign test on the 11 discordant pairs p = 0.23 two-sided); eye 21/26 both, diag
+   identical, N AUC 0.774 -> 0.770; shares sharp 44.6 -> 46.6, frames at S 100 877 -> 1076. Open: the card rule was not run (SSD
+   unmounted); check the RAW line on the ISO 800-1250 u_geo stacks' RAW Box readings (mean residual within +-0.1 log2).
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

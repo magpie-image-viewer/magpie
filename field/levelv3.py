@@ -84,7 +84,8 @@ U_GRID = np.arange(-0.5, 7.0, 0.01)  # log2 sensor px: the grid of the posterior
 
 # forward lines per reading: x = a + b u + c0 max(0,Ln) + c1 max(0,Ln)^2 [+ o_jpeg + o_jpeg1 u (Box Edges, JPEG box)] [+ g (c_zc - C_REF) (cutoff)].
 # The JPEG offsets o_jpeg, o_jpeg1 apply only to box_src 'jpeg', which no CR3 frame has since merged33 (the JPEG Box Switch is retired:
-# the RAW Box at every noise level); they stay with the fit they came from (the RAW line a, b, sg was fitted jointly with them);
+# the RAW Box at every noise level); they stay with the fit they came from (a and b are set by the RAW rows alone, the JPEG rows
+# having their own free intercept and slope; only the shared scatter sg saw JPEG rows);
 # sg: scatter sqrt(sg0^2 + (sg1 max(0,Ln))^2); hi: Box Edges ceiling. BE, BE_ONE: refit on the two-pass Box Edges (merged32); the others: eagle's 'kd' constant set of constants_r2.json
 BE = {
     'a': 1.995354544212438,
