@@ -78,6 +78,21 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    [-6.6, -0.4], burst CI touches 0; exact sign test on the 11 discordant pairs p = 0.23 two-sided); eye 21/26 both, diag
    identical, N AUC 0.774 -> 0.770; shares sharp 44.6 -> 46.6, frames at S 100 877 -> 1076. Open: the card rule was not run (SSD
    unmounted); check the RAW line on the ISO 800-1250 u_geo stacks' RAW Box readings (mean residual within +-0.1 log2).
+7. Box Edges Noise Range Floor (be-darkgate, merged34 candidate, eagle review 2026-10-27; `notes/2026-10-27-box-edges-noise-floor.md`):
+   floor max(40, 8 x sd_lut), sd_lut from synthetic flat patches through the box pipeline. Real-frame check (eagle probe, far-defocused
+   boxes, unclipped 11x11 windows, range/sd_lut): lossless ISO 6400-25600 (H, 5 frames) q50 5.5-6.2, q99 8.2-9.7 vs synthetic 4.9/7.5
+   (model 15-25 % low; NRF passes 0-8 % of samples vs 96-100 % at the fixed 40); C-RAW ISO 100-2500 (card3, 7 frames) q50 2.7-5.2
+   (model up to 1.8x high on tone-lifted boxes, effective K 9-14 real sd). In-focus lossless high-ISO boxes (7 frames): x +0.00..+0.03
+   log2, tiles kept. Agent probe, no labels. Gate: pairs +3 (5 flips +4/-1, top-5 +1/-0), eye/diag/N unchanged; st24/25 deviation.
+8. Box Edges Tone Anchor REFUTED (eagle proposal 5.5; branch be-gainanchor, `notes/2026-10-27-box-edges-gain-anchor.md`, card3,
+   agent labels): gain 0.79/p99 or min(0.18/median, 0.79/p99) for the Box Edges grey. Cause confirmed (same luma, only gain:
+   st27/28/20/21/15 20/20 -> 0/20) but every arm also drops all readings on the S6/S7 black-object scene at every exposure
+   (st23 ISO 100, st29-32 well exposed; R52_5080 Sharp -> Probably sharp), breaks st18's focus curve (capbe); p99 arms move
+   flat far_res -0.06..-0.21; synthetic noise-only box reads equally in every arm at sd >= 12 grey (anchor needs bright
+   content in the box). Reason: any exposure-invariant tone + fixed 40-grey range gate = a fixed scene-contrast threshold;
+   st23 vs st28 (same scene, 2 EV) differ only in SNR, so only a noise-referenced floor (item 7) separates them. Combo
+   capbe + nrf: presence is monotone in the floor (legacy_es_q75 tile test is absolute: c >= min_cand, need(c) monotone;
+   two-pass = OR), so on card3 combo <= capbe on S6/S7 and = nrf on flat: dominated by nrf.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
