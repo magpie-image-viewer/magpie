@@ -23,7 +23,7 @@ An input of the [Fusion Score](fusion-score.md) (`merged12n`), standardised with
 ## Strengths and weaknesses
 
 - **Very good on card stacks.** 90.4 % on C and 88.6 % on P (35 scored pairs), 79.0 % below ISO 1600 and 78.3 % from 1600 to 5000; 2.8 points under the Fusion Score on C (paired -2.8 [-5.5, +0.0]).
-- **Silent at high noise.** On the high-ISO set H only 326 of the 1108 pairs have the reading (69.0 %), and 806 of the 1600 pairs at ISO 6400 and above (66.5 %); the cap at *likely* is what keeps the frames without it from a top level.
+- **Silent at high noise.** On the high-ISO set H only 326 of the 1108 pairs have the reading (69.0 %), and 806 of the 1600 pairs at ISO 6400 and above (66.5 %); until `merged35` the cap at *likely* kept the frames without it from a top level; since `merged35` (owner, 2026-10-28) level v3 scores them from their other readings with no cap.
 - **Weaker on field bursts**: 66.7 % on R (851 scored pairs) against 70.0 % for the Fusion Score on all of R's pairs, 67.7 % on V2 (62 pairs, wide interval).
 - **Over all sets 72.5 %** on the 1607 pairs where it exists.
 - **Needs a clean edge in the box.** A box on fur, feathers or foliage often has none. That is a limit of the rule, not of the tile measurement.
@@ -56,4 +56,4 @@ Owner pair picks, scored only where `fa_tile75` exists; the pair counts above ar
 
 ## Open questions and history
 
-Open: whether a frame the cap holds at *likely* could be rescued by a texture reading. Two variants that fill the missing edge were tried in the overnoise spike (at `merged11u`) and gave false-sharp rates of about 16 to 28 % above the old Noise Ceiling (agent physical labels, not pairs; see [noise-ceiling.md](noise-ceiling.md)). Sources: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md), [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).
+Resolved by the owner on 2026-10-28 (`merged35`): the cap is lifted for level v3 with no new gate; the Texture Width Gate *(proposed)* of `notes/eagle/2026-10-27-texture-ladders-result.md` is the follow-up if false Sharps show. Earlier question: whether a frame the cap holds at *likely* could be rescued by a texture reading. Two variants that fill the missing edge were tried in the overnoise spike (at `merged11u`) and gave false-sharp rates of about 16 to 28 % above the old Noise Ceiling (agent physical labels, not pairs; see [noise-ceiling.md](noise-ceiling.md)). Sources: [../../notes/2026-10-14-overnoise-spike.md](../../notes/2026-10-14-overnoise-spike.md), [../../notes/eagle/2026-10-18-refit-design.md](../../notes/eagle/2026-10-18-refit-design.md).

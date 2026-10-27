@@ -519,9 +519,10 @@ def build(
     feats, raw_box = zone_inputs(zone) if zone is not None else inputs(fr, row, rawf)[:2]
     single = fr.get('af_mode') == 'single'
     scoring = single or zone is not None
-    # the No-Edge Rule row shows the cap the level applies: level v3 holds a frame with no Box Edges reading (fa_tile75) at most at
-    # Probably sharp whatever its RAW Edge Width reads (levelv3.level_of), so the row follows that rule, not merged.no_edge
-    noedge = scoring and (_num(feats.get('fa_tile75')) is None if levelv3.ON else merged.no_edge(feats))
+    # the No-Edge Rule row shows the cap the level applies: level v3 caps no frame for a missing Box Edges reading since merged35 (a
+    # texture-only target reads its RAW Edge Width, Spectral Cutoff and Detail SNR), so the row warns only on the merged27 level
+    texture = scoring and levelv3.ON and _num(feats.get('fa_tile75')) is None
+    noedge = scoring and not levelv3.ON and merged.no_edge(feats)
     over = merged.over_noise(feats)
     g = regdetail.describe(fr)
     off_why = None
@@ -533,7 +534,7 @@ def build(
         off_why = fr['mg_why']  # Empty Target: the target has no detail (or is too noisy to tell), the frame is unrated
     elif all(_num(feats.get(k)) is None for k in BOX_READINGS):
         # no reading at all; a box with no Box Edges tile (fa_p, fa_tile75 and es_n50 missing) is still scored from its other
-        # readings (level v3, capped at Probably sharp), so its rows stay on
+        # readings (level v3, a texture-only target), so its rows stay on
         off_why = 'no box reading'
     if off_why is not None:
         ex = None
@@ -572,7 +573,7 @@ def build(
                     row_t['value_txt'] = f'q75 {t75:.3f}' if t75 is not None else 'q75 –'
                     if t75 is None:  # level v3 has no median stand-in: the reading is left out and S is capped
                         row_t['why'] = (
-                            'no edge tile qualified: Box Edges is left out of the level and S is held at most Probably sharp'
+                            'no edge tile qualified: Box Edges is left out of the level, which reads the other readings (texture only)'
                         )
                 _comp(row_t, bd['rows']['be'], rated, 'Box Edges')
                 fp = _num(feats.get('fa_p'))
@@ -627,7 +628,7 @@ def build(
             why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
         )
     terms.append(nrow)
-    # the level cap (motion smear, or no Box Edges reading): its change of S in log2; always listed under level v3, so blind mode
+    # the level cap (motion smear; since merged35 not a missing Box Edges reading): its change of S in log2; always listed under level v3, so blind mode
     # cannot tell a frame without a composition by a missing row
     if bd is None and levelv3.ON:
         terms.append(
@@ -642,20 +643,14 @@ def build(
         if not rated:
             crow.update(value_txt='', state='off', why='no score: nothing to cap')
         else:
-            what = (
-                'motion smear: S held between Soft and Probably sharp'
-                if sm
-                else 'no Box Edges reading: S at most Probably sharp'
-                if lv3['capped']
-                else ''
-            )
+            what = 'motion smear: S held between Soft and Probably sharp' if sm else ''
             crow.update(
                 value=bd['cap'],
                 value_txt='cap' if bd['cap'] < 0 else 'floor' if bd['cap'] > 0 else 'none' if not what else 'no change',
                 state='ok',
-                why=what or 'no cap: no motion smear and a Box Edges reading',
+                why=what or 'no cap: no motion smear',
                 weight_txt='rule',
-                weight_why='a rule, not a weight: a smear-detected frame or one with no Box Edges reading is held at most at '
+                weight_why='a rule, not a weight: a smear-detected frame is held at most at '
                 f'{levelv3.CAP_S:g}; a smeared frame at least at {levelv3.BANDS[2]:g}',
                 contrib=bd['cap'],
             )
@@ -901,10 +896,22 @@ def build(
             state='warn' if (noedge or weak) else 'pass' if scoring else 'off',
             why=merged.NOEDGE_WHY
             if noedge
+            else 'no edge tile: a texture-only target, rated from its other readings with no cap'
+            if texture
             else (f'weak edge tile steepness {tile:.3f}' if weak else 'a measurable edge tile')
             if scoring
             else 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone',
-            badge=('no edge: capped at likely' if noedge else 'weak edge' if weak else 'edges ok') if scoring else None,
+            badge=(
+                'no edge: capped at likely'
+                if noedge
+                else 'texture only'
+                if texture
+                else 'weak edge'
+                if weak
+                else 'edges ok'
+            )
+            if scoring
+            else None,
             area=None,
             layer=None,
         )

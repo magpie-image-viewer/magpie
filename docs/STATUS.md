@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-27, main after `merged34u`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-10-28, main after `merged35`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -30,6 +30,7 @@ flowchart LR
    - Parts (`MAGPIE_LEVEL_PARTS`): split, content, ew, smear, unmeas, diffr. All are on.
 4. **Score and level.** S = 100 · 2^-max(0, u - u_lim). It is one-shot: S never reads another frame. Bands: sharp at 74, likely at 45, soft at 28, else very soft.
    - Confirmed motion smear caps a frame at *likely* and holds it at Soft or better. Smear counts with the Blur Meter off.
+   - A texture-only target (no Box Edges tile: `fa_tile75` missing) is not capped since `merged35` (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp. I'll review more shots and see if anything is failing egregiously."): it is scored from its Spectral Cutoff, RAW Edge Width and Detail SNR and may read Sharp. No gate was added; the Texture Width Gate *(proposed)* is the follow-up if false Sharps show.
    - A frame with no fine band, no smear and no Spectral Cutoff reading is *not measurable*: no S, no rank, level `noedge`.
    - Above the noise clip, a frame without a detected fine band is *noise-limited*: no S, no rank, level `unsure` (`merged34u`).
    - **Unsure** (owner, 2026-10-27: "Unsure is okay. I think we need to change the logic a bit and avoid the no-edge/noise uncalibrated and all that stuff and instead just show "Unsure" and elaborate the reason in the help message. But yeah, unsure is fine unless other algos can determine is better."; "Unsure for all can't-rate states."): the page shows every can't-rate state (not measurable, noise-limited, no reading, errored, no target, no subject, no data) as one level, *Unsure*, with the reason and what would make it rateable in the note and the tip; one *Unsure* filter chip finds them all. No other algorithm rates them (eagle's low-noise study: none beats Box Edges).
@@ -48,7 +49,7 @@ Bump the one that matches a change in values (RULES.md, "Numbers and models"). `
 |---|---|---|
 | `CACHE_V` | `c31` | `af_field.py` |
 | `GATE_V` | `g26` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged34u` | `field/merged.py` |
+| merged `MODEL_V` | `merged35` | `field/merged.py` |
 | `cppmodel.MODEL_V` | `lib3g16h` | `field/cppmodel.py` |
 | `focus_abs.MODEL_V` | `fa4h` | `field/focus_abs.py` |
 | `subject.MODEL_V` | `s4` | `field/subject.py` |

@@ -202,8 +202,10 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged34u' + levelv3.TAG
-)  # merged34u (2026-10-27, owner: "Unsure for all can't-rate states."): a frame level v3 leaves unrated for another reason than
+    'merged35' + levelv3.TAG
+)  # merged35 (2026-10-28, owner: "uncap the texture only frames, let them rise to sharp"): level v3 no longer caps S at
+# CAP_S 73.9 for a frame with no Box Edges reading (fa_tile75 missing: a texture-only target); only motion smear caps it. A texture-only
+# target with RAW Edge Width, Spectral Cutoff and noise readings can read Sharp; stored readings are unchanged. merged34u (2026-10-27, owner: "Unsure for all can't-rate states."): a frame level v3 leaves unrated for another reason than
 # no edge (noise-limited, no reading) reads the level unsure (no S, no rank) instead of '', which fell through to the library's
 # box-only contrast level in cppmodel.box_level; S, rank and every stored reading are unchanged. merged34 (2026-10-27, owner: "we need to fix the dark boxes regardless"; notes/2026-10-27-box-edges-noise-floor.md): Box Edges (rb_es_q75_2p) is read with the Noise Range Floor (GATE_V g26), so tone-lifted noise on a dark box no longer reads as sharp edges; the model and its lines are unchanged. merged33 (2026-10-27, owner: "Alright, retire the JPEG path."; notes/eagle/2026-10-27-own-render.md): the JPEG Box Switch and the JPEG Tone Gate are retired: a frame with a RAW Box reads fa_p, fa_tile75 and es_n50 from it at every noise level (box_src 'raw'), so level v3's JPEG offsets o_jpeg, o_jpeg1 no longer apply to a CR3 frame; the embedded JPEG box is measured and read only for a frame with no RAW Box (J5). merged32 (2026-10-26, owner: two boxes, notes/eagle/2026-10-26-box-edges-dof.md): Box Edges is the two-pass reading, the mean of log2 q75 at the 120 and 240 px tile (rb_es_q75_2p, lib_es_q75_2p), on the RAW and the JPEG box; the level v3 Box Edges line is refitted on it; Stage A's standardisation of fa_tile75 is not refitted. merged31 (2026-10-26, owner: stricter limit, censored RAW Edge Width floor and the NaN cap fix, notes/eagle/2026-10-26-strict-limit.md): the system limit uses KD_LIM 0.42 (physics) instead of KD 0.6; a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor (u2 posterior pulled to it, no min), one above it cannot read below it; a NaN Box Edges reading is capped like a missing one. merged30 (2026-10-26, owner: merge and enable all of the developments): level v3 is the shipped level (MAGPIE_LEVEL=off: the merged27 level, debug only; the tag is empty then, otherwise it names the parts: field/levelv3.py), and the burst order is the shown score S itself (rawgate.score_frames: competition rank of S, ties share a rank, no tiebreak, a frame without S has no rank); the m27-1 Stage-A order of merged29 (rank logit, p_blur3, u_hat, du, C and the burst-centred term contributions) is gone from burst_explain, the page and the API; S, the level and the bands are bit for bit merged29's with MAGPIE_LEVEL=v3. merged29 (2026-10-26): the order was the frame's own Stage-A sum with fixed pooled fills (m27-1); merged28 was retired by the owner and is not reused; merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (2026-10-24)
 LEVELS = (
@@ -717,8 +719,8 @@ def burst_explain(feats):
             capped=''
             if un
             else (
-                (cap_why(f) or (NOEDGE_WHY if r3 else '')) if r3 is None or r3['capped'] else ''
-            ),  # level v3 caps S for a missing Box Edges reading even when a verified RAW edge keeps cap_why empty
+                cap_why(f) if r3 is None or r3['capped'] else ''
+            ),  # level v3 caps S only for motion smear (merged35: a missing Box Edges reading caps nothing)
             airy=float(airy[k]),
             u_one=float(u_one_arr[k]),
             l_lens=float(l_lens[k]),
