@@ -106,11 +106,11 @@ Notes:
   |---|---|
   | Pair agreement | 1138.5/1478 (77.03 %); vs merged33: 5 flips (+4, -1), top-5 (447 pairs, baseline top 5) 1 flip (+1, -0); no set or band with a paired CI below 0 |
   | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15: unchanged |
-  | Card rule | not run: the external SSD with the card frames was not mounted |
-  | N | 132/134 within one level on the frames present (65 of 199 on the unmounted SSD), unchanged; in-burst graded pairs 77.2 to 77.4 %; one owner-soft frame moved from likely to soft |
+  | Card rule | PASS, 16/16 within one level, no in-focus peak Very soft, every control Soft or Very soft: unchanged (rerun with the SSD mounted) |
+  | N | 196/199 within one level (full set, SSD mounted), unchanged; AUC owner-sharp vs rest 0.727 to 0.726; in-burst graded pairs 73.1 to 72.9 % (765 pairs; 77.2 to 77.4 % on the 460 pairs of frames at their listed path); one owner-soft frame moved from likely to soft, no owner-graded frame moved the wrong way |
   | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
   | Level shares, six rated shoots (agent measurement) | 46.5 / 13.0 / 18.8 / 21.6 % (was 46.6 / 13.1 / 18.9 / 21.5); frames at 100: 1072 (was 1076) |
-  | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp) |
+  | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp); st25 R52_5078 reads 73.9, accepted by the owner |
 
 - The m27-1 order of `merged29` had 87.1 % pair agreement. The drop to about 77 % is the accepted cost of the owner's rule that the rank is the shown score.
 
@@ -149,6 +149,10 @@ Notes:
 3. **Case 8**: the eye pooled with softer hair in a 212 px box.
 4. The owner's **eye database**, to validate the eye-box path when it lands.
 5. **f/2.8 face-print** through-focus stack, to settle the Box Edges under-read at wide apertures (spec in `notes/eagle/2026-10-26-box-edges-dof.md` section 4).
+6. **Spectral Cutoff refit** (branch `cutoff-refit`): result is keep the coefficients as shipped; retest on `merged34`, since the Noise Range Floor changes which frames carry Box Edges.
+7. **Burst anchoring** (branch `burst-anchor`): negative; burst measures stay advisory only (one-shot rule).
+8. **Texture study** (branch `texture-design`): in progress.
+9. **Box Edges Tone Anchor** (branch `be-gainanchor`): refuted by eagle (`notes/eagle/KNOWLEDGE.md` 00.6 item 8); the Noise Range Floor shipped instead.
 
 ## Parked
 
