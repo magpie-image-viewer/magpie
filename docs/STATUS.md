@@ -95,8 +95,8 @@ Notes:
   |---|---|
   | Pair agreement | 1135.5/1478 (76.83 %); vs merged32: 11 flips (+3, -8), top-5 (447 pairs, baseline top 5) 10 flips (+3, -7). Paired CI below 0 on the scene bootstrap for all pairs (-0.3 [-0.8, -0.0]) and below ISO 1600 (125 pairs: -3.2 [-6.6, -0.4]); the burst bootstrap touches 0. Every move is in C and P below ISO 1600; H, C-full and the 1600+ bands are unchanged. 9 of the 10 top-5 flips are pairs of two sharp frames that now tie at 100. eagle's larger low-noise set (1285 owner pairs, L, C, R, V2) reads the change as neutral, +0.1 [-1.4, +1.7]. The owner accepted this cost with the decision |
   | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15: unchanged |
-  | Card rule | not run: the card stack frames are on the external SSD, which was not mounted (base and new alike) |
-  | N | 132/134 within one level on the frames present (65 of 199 on the unmounted SSD); AUC 0.770 against 0.774 at merged32; one owner-likely frame moved from likely to sharp |
+  | Card rule | PASS, unchanged: 0/12 in-focus peaks read Very soft or Soft, 4/4 controls Soft or Very soft, AUC 1.000 (run 2026-10-27 once the external SSD was mounted) |
+  | N | 196/199 within one level, unchanged; AUC 0.727 against 0.725 at merged32 (0.770 against 0.774 on the frames at their listed path); one owner-likely frame moved from likely to sharp |
   | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
   | Level shares, six rated shoots (agent measurement) | 46.6 / 13.1 / 18.9 / 21.5 % (was 44.6 / 14.3 / 19.9 / 21.2); frames at 100: 1076 (was 877) |
 
@@ -135,9 +135,8 @@ Notes:
    - (b) a Border Taper in sharplib. Testing it needs about 10 moving-subject bursts with about 6 pair picks each.
 2. **R52_2706** (underexposed): reads 100 Sharp from a 4-tile RAW Box reading. Is that right by eye?
 3. **Case 8**: the eye pooled with softer hair in a 212 px box.
-4. **Card rule for merged33**: run `mh_truth.py levels --sets card` once the external SSD with the card stacks is mounted (it was not on 2026-10-27).
-5. The owner's **eye database**, to validate the eye-box path when it lands.
-6. **f/2.8 face-print** through-focus stack, to settle the Box Edges under-read at wide apertures (spec in `notes/eagle/2026-10-26-box-edges-dof.md` section 4).
+4. The owner's **eye database**, to validate the eye-box path when it lands.
+5. **f/2.8 face-print** through-focus stack, to settle the Box Edges under-read at wide apertures (spec in `notes/eagle/2026-10-26-box-edges-dof.md` section 4).
 
 ## Parked
 
