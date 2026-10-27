@@ -57,7 +57,7 @@ readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT
 page) it binds to 127.0.0.1 unless --host says otherwise.
 """
 
-import argparse, base64, copy, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
+import argparse, base64, copy, csv, glob, hashlib, io, json, math, os, signal, socket, stat, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
 from concurrent.futures import BrokenExecutor, CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -2637,22 +2637,31 @@ class Store:
         """the burst layout of the folder from the file headers alone, before the first pass: one light row per file (the
         cached row's own tags, else crxfast's metadata read of the header, about 0.3 ms), one burst.group call. Publishes
         pending frames (file, burst, i, t_ms, dt_ms, time, n, pending = 1) and pending burst summaries, so that the page
-        shows every burst at once while the readings are still being measured. Returns False, leaving the folder to the
-        old progressive scoring, when a file is not a CR3 or a header cannot be read"""
+        shows every burst at once while the readings are still being measured. A file the header read cannot place (a JPG
+        or ORF without a cached row, a CR3 whose header does not read) is laid out as an untimed single at the end, so one
+        such file no longer hides the folder's bursts until the first pass ends. Returns False, leaving the folder to the
+        old progressive scoring, when the folder holds no CR3 at all. The caller sets st['layout'] before the call (the
+        score loop then starts no scoring); the publish waits for a scoring already running, so it cannot overwrite the
+        layout with the cached rows alone"""
         t0 = time.perf_counter()
         keys = ('file', 'dir', 'time', 'setting', 'Orientation', *fastmeta.KEYS)
+        if not any(p.lower().endswith('.cr3') for p in st['paths']):
+            return False
         rows = []
         for p, s in zip(st['paths'], sigs):
-            if not p.lower().endswith('.cr3'):
-                return False
             r = self.cache.get(s)
-            if r is None or 'error' in r or fastmeta.lacks_extra(r) or not r.get('time'):
+            if not p.lower().endswith('.cr3'):
+                if r is None or 'error' in r:
+                    r = dict(file=os.path.basename(p), dir=os.path.basename(d))  # untimed: a single at the end
+            elif r is None or 'error' in r or fastmeta.lacks_extra(r) or not r.get('time'):
                 try:
+                    if not stat.S_ISREG(os.stat(p).st_mode):  # a pipe or device would block in open() for ever
+                        raise OSError('not a regular file')
                     e, _ = fastmeta.get(None, os.path.basename(p), cr3.read_head(p), extra=True, path=p)
                 except fastmeta.CrxfastMissing:
                     raise
                 except Exception:
-                    return False
+                    e = {}  # an unreadable header: an untimed single; its error row comes from the first pass
                 r = dict(
                     file=os.path.basename(p),
                     dir=os.path.basename(d),
@@ -2692,7 +2701,7 @@ class Store:
                 )
             )
         fmap = {f['file']: f for f in frames}
-        with self.lock:
+        with st['score_lock'], self.lock:  # after a scoring of the cached rows that began before st['layout'] was set
             rev = st['rev'] + 1
             for n in fmap:
                 st['frev'][n] = rev
@@ -2718,16 +2727,23 @@ class Store:
                 or ('error' in self.cache[s] and 'note' not in self.cache[s] and p.lower().endswith('.cr3'))
                 or self.cache[s].get('retry')  # a timed-out read is tried again
             ]
+            # set before 'done' counts the cached rows: the score loop must not publish them alone while the header scan
+            # runs (the page then showed part of the folder scored and the rest as a count, and the layout replaced it)
+            st['layout'] = bool(todo)
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
             if todo:
                 st['phase'] = 'layout'
+                laid = False
                 try:
-                    self._layout(d, st, sigs)
+                    laid = self._layout(d, st, sigs)
                 except fastmeta.CrxfastMissing:
+                    st['layout'] = False
                     raise
                 except Exception:
                     traceback.print_exc()  # no layout: the progressive scoring shows the frames
+                if not laid:
+                    st['layout'] = False
                 st['phase'] = ''
                 if st.get('cancel'):
                     raise CancelledError

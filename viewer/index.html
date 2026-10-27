@@ -5542,72 +5542,6 @@
       border-color: var(--seledge);
     }
 
-    .sk.sk-pending {
-      cursor: default;
-      background: var(--panel);
-      border: 1px dashed var(--edge);
-      opacity: 0.85;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 110px;
-      padding: 16px 12px;
-    }
-
-    .sk.sk-pending:hover {
-      background: var(--panel);
-    }
-
-    .sk-pending-inner {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      text-align: center;
-      color: var(--dim);
-      font-size: 12px;
-    }
-
-    .sk-pending-inner .ispin {
-      width: 18px;
-      height: 18px;
-      border-width: 2.5px;
-    }
-
-    .sk-pending-ttl {
-      font-weight: 500;
-      color: var(--fg);
-    }
-
-    .sk-pending-sub {
-      font-size: 11px;
-      color: var(--dim);
-    }
-
-    .unproc-loader {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 18px;
-      margin: 12px 8px 24px;
-      background: var(--panel);
-      border: 1px dashed var(--edge);
-      border-radius: 4px;
-      color: var(--dim);
-      font-size: 12px;
-      width: fit-content;
-    }
-
-    .unproc-loader .ispin {
-      width: 15px;
-      height: 15px;
-      border-width: 2px;
-    }
-
-    .unproc-loader b {
-      color: var(--fg);
-    }
-
     /* the hero thumbnail for a burst in Stacks view */
     .sk .deck {
       position: relative;
@@ -8155,13 +8089,14 @@
       if (!b) return '';
       const sc = scoresOn();
       const parts = [`<b>Burst ${b.burst}</b>`, `<span>${b.n} frames${shown !== b.n ? ` (${shown} shown)` : ''}</span>`,
-      S.state === 'running' && b.burst === S.lastBurst ? '<span class="d">still analysing</span>' : '',
-      `<span class="d">${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms, 0)} ms</span>`,
+      `<span class="d">${fin(b.fps) ? `${fmt(b.fps, 1)} fps · ` : ''}${fmt(b.dur_ms, 0)} ms</span>`,
       fin(b.shot_last) && b.shot_last > 1 ? `<span class="${b.shot_missing > 0 ? 'miss' : 'd'}" title="Camera shot counter (BurstShotNumber, R5 Mark II): this folder holds ${b.n} of the ${b.shot_last} shots of the camera's burst">shots ${fmt(b.shot_first, 0)}–${fmt(b.shot_last, 0)}${b.shot_missing > 0 ? ` · ${fmt(b.shot_missing, 0)} missing` : ''}</span>` : '',
       `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
       const nt = b.n - (b.lost || 0);
       const noSel = S.rmode === 'sub' && !taBurst(b.burst) && !(b.level_sharp || b.level_likely || b.level_soft || b.level_verysoft || b.level_wrong);
-      if (noSel && sc && nt > 0 && !asCleared(b.burst) && !asNoSubj(b.burst)) parts.push('<span class="d">no subject selected · T or AutoSubject</span>');
+      // a burst of the header layout (pending) has no counts yet: they fill in when its scores arrive
+      if (b.pending) { /* no counts */ }
+      else if (noSel && sc && nt > 0 && !asCleared(b.burst) && !asNoSubj(b.burst)) parts.push('<span class="d">no subject selected · T or AutoSubject</span>');
       else if (sc && nt > 0 && !noSel) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_soft ? ` · soft ${b.level_soft}` : ''}${b.level_verysoft ? ` · very soft ${b.level_verysoft}` : ''}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
       if (S.rmode !== 'box' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + asClrTip() + '">subject cleared</span>');
       else if (S.rmode !== 'box' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="AutoSubject tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
@@ -8198,7 +8133,8 @@
     }
     // ---------- the folder loader: thumbnail queue, previews of the burst ends and bests, the top bar ----------
     // Thumbnails (<img data-th>) are not loaded by the browser's lazy loading but by this queue, TH_PAR at a time, in the order
-    // the owner picked: the first and last frame of every burst, then the best frame of each scored burst, then the rest.
+    // the owner picked (2026-10-27): the hero of every burst (its hero mark, else its best frame), then the first frame, then
+    // the last, then the rest.
     const TH = { done: 0, t0: 0, last: 0, stall: false, fly: new Map(), got: new Set(), get act() { return this.fly.size; } };   // fly: img -> start time of the loads in flight (act counts it, so it cannot drift); last: when a load last ended; got: the files of this folder whose thumbnail has arrived once
     const THQ = '#grid img[data-th], #burstStacksGrid img[data-th]';
     const TH_PAR = 6;
@@ -8241,12 +8177,14 @@
       thumbStallCheck();
       const imgs = [...document.querySelectorAll(THQ)];
       if (imgs.length && TH.act < TH_PAR) {
-        const ends = new Set();
-        for (const b of S.bursts.values()) { ends.add(b.first_file); ends.add(b.last_file); }
+        const first = new Set(), last = new Set(), sc = scoresOn();
+        for (const b of S.bursts.values()) { first.add(b.first_file); last.add(b.last_file); }
+        // the owner's order: the hero (a Stacks card's frame, the burst's hero mark, else its best frame while scores show),
+        // then the first frame of each burst, then the last, then the rest
         const tier = (f, im) => {
-          if (ends.has(f) || im.closest('#burstStacksGrid')) return 0;
           const fr = S.frames.get(f);
-          return fr && fr.rank === 1 && fr.n_ranked >= 2 ? 1 : 2;
+          if (im.closest('#burstStacksGrid') || isHero(fr) || (sc && fr && fr.rank === 1 && fr.n_ranked >= 2)) return 0;
+          return first.has(f) ? 1 : last.has(f) ? 2 : 3;
         };
         const ord = imgs.map((im, i) => [tier(im.dataset.tf, im), i, im]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
         for (const [, , im] of ord) {
@@ -8278,7 +8216,7 @@
       }
       thumbKick();
     }, 3000);
-    function pinPreviews() {       // decode the previews of the first, last and best frame of the selected burst and its neighbours
+    function pinPreviews() {       // decode the previews of the hero (hero mark, else best), first and last frame of the selected burst and its neighbours
       const fr = S.view[S.sel];
       if (!fr || S.bursts.size === 0) return;
       const bs = [...S.bursts.keys()].sort((a, b) => a - b), i = bs.indexOf(fr.burst);
@@ -8286,9 +8224,9 @@
       for (const j of [i, i + 1, i - 1]) {
         const b = S.bursts.get(bs[j]);
         if (!b) continue;
+        const hero = S.view.find(f => f.burst === b.burst && isHero(f)) || S.view.find(f => f.burst === b.burst && f.rank === 1 && f.n_ranked >= 2);
+        if (hero) want.push(hero.file);   // the same order as the thumbnails: the hero, the first frame, the last
         want.push(b.first_file, b.last_file);
-        const best = S.view.find(f => f.burst === b.burst && f.rank === 1 && f.n_ranked >= 2);
-        if (best) want.push(best.file);
       }
       PIN.clear();
       for (const f of want) { if (f && PIN.size < PIN_MAX) PIN.add(url('prvw', f)); }
@@ -8361,7 +8299,6 @@
       }
       const shownPer = new Map();
       for (const f of S.view) shownPer.set(f.burst, (shownPer.get(f.burst) || 0) + 1);
-      S.lastBurst = S.order.length ? S.frames.get(S.order[S.order.length - 1])?.burst : null;
       const frag = document.createDocumentFragment();
       // runs of consecutive frames of one burst; a run of 1..PACK_MAX frames of a known burst is packed
       const runs = [];
@@ -8394,17 +8331,8 @@
         if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(r.burst))));
         frag.append(cellsOf(r.ks));
       }
-      const unproc = Math.max(0, S.files.length - S.frames.size);
-      if (unproc > 0 && (S.state === 'running' || S.loading)) {
-        frag.append(htmlEl(`
-          <div class="unproc-loader" title="Analysing remaining frames into bursts">
-            <span class="ispin"></span>
-            <span>Analysing remaining <b>${unproc}</b> frame${unproc > 1 ? 's' : ''} into bursts…</span>
-          </div>
-        `));
-      }
-      if (!S.view.length && (S.loading || S.state === 'running')) frag.append(htmlEl('<p class="note"><span class="ispin"></span> Loading folder and analysing bursts…</p>'));
-      else if (!S.view.length) {
+      // while the folder loads the grid stays empty until the burst layout arrives: the loading text is the bar above the grid
+      if (!S.view.length && !(S.loading || S.state === 'running')) {
         const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
         frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.' +
           (deeper > 0 ? ` Its subfolders hold ${deeper}; open one on the left.` : '')}</p>`));
@@ -15408,7 +15336,7 @@
       const t = (b ? b.start : f.time) || '';
       if (t) rows.push(['Time', esc(t.slice(11, 22))]);
       if (b && n > 1 && fin(b.fps)) rows.push(['Rate', `${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms / 1000, 2)} s`]);
-      if (sc && b) {   // the burst's counts, or the shown frames' own when a filter hides some (the card then counts the same frames as its title)
+      if (sc && b && !b.pending) {   // the burst's counts (none while the burst is pending), or the shown frames' own when a filter hides some (the card then counts the same frames as its title)
         const fs = n < b.n ? c.ks.map(k => S.view[k]).filter(v => v.level !== 'lost') : null;
         rows.push(['Sharp', fs ? `${fs.filter(v => v.level === 'sharp').length} of ${fs.length}` : `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)}`]);
       }
@@ -15426,18 +15354,9 @@
     }
     function renderStacks() {
       const g = $('#burstStacksGrid'), st = g.scrollTop, cards = stkCards();
-      const unproc = Math.max(0, S.files.length - S.frames.size);
-      const loaderHtml = (unproc > 0 && (S.state === 'running' || S.loading))
-        ? `<div class="sk sk-pending" title="Analysing remaining frames into bursts">
-             <div class="sk-pending-inner">
-               <span class="ispin"></span>
-               <div class="sk-pending-ttl">Analysing ${unproc} more frame${unproc > 1 ? 's' : ''}…</div>
-               <div class="sk-pending-sub">Burst filling in progress</div>
-             </div>
-           </div>`
-        : '';
-      g.innerHTML = cards.length ? cards.map(stkCardHTML).join('') + loaderHtml
-        : `<p class="note">${S.loading || S.state === 'running' ? '<span class="ispin"></span> Loading folder and analysing bursts…' : S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
+      // while the folder loads and before the burst layout arrives there is no card: the loading text is the bar above the grid
+      g.innerHTML = cards.length ? cards.map(stkCardHTML).join('')
+        : S.loading || S.state === 'running' ? '' : `<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
       stkSel(false);
       g.scrollTop = st;
       thumbKick();
@@ -15445,7 +15364,7 @@
     function stkSel(scroll) {
       const g = $('#burstStacksGrid');
       g.querySelectorAll('.sk.sel').forEach(e => e.classList.remove('sel'));
-      for (const e of g.querySelectorAll('.sk:not(.sk-pending)')) {
+      for (const e of g.querySelectorAll('.sk')) {
         if (S.sel >= +e.dataset.k0 && S.sel <= +e.dataset.k1) { e.classList.add('sel'); if (scroll) e.scrollIntoView({ block: 'nearest' }); break; }
       }
     }
