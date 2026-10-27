@@ -416,8 +416,6 @@ def status_of(fr, bm=True):
     if _num(fr.get('mg_p')) is not None:
         raw = fr.get('mg_model') == 'main'
         word = 'JPEG box' if fr.get('mg_box_src') == 'jpeg' else 'RAW'
-        if word == 'RAW' and fr.get('mg_jpeg_reject'):
-            word = f"RAW (JPEG box unusable: {fr['mg_jpeg_reject']})"
         mod = dict(
             short='Fusion Score · ' + (word if raw else 'J5'),
             detail='Fusion Score · '

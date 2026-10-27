@@ -7,12 +7,12 @@ Inputs of the measured region (the target the user gives: a box or a mask, else 
   z_fa_p, z_fa_tile75, z_x_E   the box p, the steepness of the sharpest tiles and the RAW Edge Width, standardised with the
                                MAIN constants (clip +-6, a missing value at its median); these three come from the one box
   Ln                           clip(log2(sn_ref / s0), lo, hi): the reference-exposure noise of the frame (Frame Noise at a fixed exposure)
-  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50; the JPEG box's lib_es_n50 when sn_ref < 1.70)
+  les                          ln(es_n50): the box's edge steepness at the median tile (rb_es_n50, else lib_es_n50 for a J5 frame)
   tdf, tdm                     the Detail SNR: log10(max(z, 0.3)) of the detection SNR of the structure the two green planes share in the fine [0.08, 0.25]
                                and mid [0.03, 0.08) bands (field/emptytarget.py detail_snr, from the stored Empty Target reading raw_td and the noise line)
 Green Detail (xrel = ln(max(gd_z, 0) + 0.1)) and the Burst Octaves (bl = bl_rel / 5) are burst advisories since merged14: measured and
-shown (advisory()), no weight in the score. When the frame's sn_ref is below SN_JPEG_MAX (about ISO 1600 on the R5 Mark II) the box inputs fa_p, fa_tile75 and es_n50 are those of the embedded
-JPEG box (box_src 'jpeg'; z against J5's own mean and sd), sn_ref, x_E and the Detail SNR stay RAW.
+shown (advisory()), no weight in the score. Since merged33 the box inputs fa_p, fa_tile75 and es_n50 of a frame with a RAW Box are
+those of the RAW Box at every noise level (the JPEG Box Switch of merged14n is retired; the embedded JPEG box feeds J5 only).
 RAW Detail (lum_r2post, lum_z2_log10) has no weight in the Stage A or Stage B sums (2026-10-18 lum study: no variant earns a place), but
 _box_z still reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and raw_cut (the ramp), so every scoring path must carry them
 (rawgate.parity_inputs).
@@ -61,7 +61,7 @@ The score form, D_PIX, BETA, BANDS, SN_MAX, the caps and J5 are unchanged.
 merged14n (2026-10-20, eagle's spec notes/eagle/2026-10-20-noise-switch.md, KNOWLEDGE 5ax): the JPEG box / RAW Box switch is keyed on the frame's
 Reference-Exposure Noise, sn_ref < SN_JPEG_MAX 1.70 (about ISO 1600 on the R5 Mark II), instead of EXIF ISO < 1600; ISO stays the fallback when
 sn_ref is missing. Decided per frame, not per burst. Of 12,012 local frames one differs (park30sep R52_1065, ISO 1000, sn_ref 1.748, now RAW).
-Stage A, stage B and K_SLOPE are unchanged; no GATE_V or CACHE_V bump.
+Stage A, stage B and K_SLOPE are unchanged; no GATE_V or CACHE_V bump. (Retired in merged33, 2026-10-27: the RAW Box at every noise level.)
 
 History. The text below is the merged11z documentation, kept as history: the five-input p model, its p cuts and the withheld levels
 (noedge, overnoise, nodata) no longer exist. s0, lo, hi and the standardisation of fa_p, fa_tile75 and x_E are still those of merged11.
@@ -202,8 +202,8 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged32' + levelv3.TAG
-)  # merged32 (2026-10-26, owner: two boxes, notes/eagle/2026-10-26-box-edges-dof.md): Box Edges is the two-pass reading, the mean of log2 q75 at the 120 and 240 px tile (rb_es_q75_2p, lib_es_q75_2p), on the RAW and the JPEG box; the level v3 Box Edges line is refitted on it; Stage A's standardisation of fa_tile75 is not refitted. merged31 (2026-10-26, owner: stricter limit, censored RAW Edge Width floor and the NaN cap fix, notes/eagle/2026-10-26-strict-limit.md): the system limit uses KD_LIM 0.42 (physics) instead of KD 0.6; a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor (u2 posterior pulled to it, no min), one above it cannot read below it; a NaN Box Edges reading is capped like a missing one. merged30 (2026-10-26, owner: merge and enable all of the developments): level v3 is the shipped level (MAGPIE_LEVEL=off: the merged27 level, debug only; the tag is empty then, otherwise it names the parts: field/levelv3.py), and the burst order is the shown score S itself (rawgate.score_frames: competition rank of S, ties share a rank, no tiebreak, a frame without S has no rank); the m27-1 Stage-A order of merged29 (rank logit, p_blur3, u_hat, du, C and the burst-centred term contributions) is gone from burst_explain, the page and the API; S, the level and the bands are bit for bit merged29's with MAGPIE_LEVEL=v3. merged29 (2026-10-26): the order was the frame's own Stage-A sum with fixed pooled fills (m27-1); merged28 was retired by the owner and is not reused; merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (2026-10-24)
+    'merged33' + levelv3.TAG
+)  # merged33 (2026-10-27, owner: "Alright, retire the JPEG path."; notes/eagle/2026-10-27-own-render.md): the JPEG Box Switch and the JPEG Tone Gate are retired: a frame with a RAW Box reads fa_p, fa_tile75 and es_n50 from it at every noise level (box_src 'raw'), so level v3's JPEG offsets o_jpeg, o_jpeg1 no longer apply to a CR3 frame; the embedded JPEG box is measured and read only for a frame with no RAW Box (J5). merged32 (2026-10-26, owner: two boxes, notes/eagle/2026-10-26-box-edges-dof.md): Box Edges is the two-pass reading, the mean of log2 q75 at the 120 and 240 px tile (rb_es_q75_2p, lib_es_q75_2p), on the RAW and the JPEG box; the level v3 Box Edges line is refitted on it; Stage A's standardisation of fa_tile75 is not refitted. merged31 (2026-10-26, owner: stricter limit, censored RAW Edge Width floor and the NaN cap fix, notes/eagle/2026-10-26-strict-limit.md): the system limit uses KD_LIM 0.42 (physics) instead of KD 0.6; a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor (u2 posterior pulled to it, no min), one above it cannot read below it; a NaN Box Edges reading is capped like a missing one. merged30 (2026-10-26, owner: merge and enable all of the developments): level v3 is the shipped level (MAGPIE_LEVEL=off: the merged27 level, debug only; the tag is empty then, otherwise it names the parts: field/levelv3.py), and the burst order is the shown score S itself (rawgate.score_frames: competition rank of S, ties share a rank, no tiebreak, a frame without S has no rank); the m27-1 Stage-A order of merged29 (rank logit, p_blur3, u_hat, du, C and the burst-centred term contributions) is gone from burst_explain, the page and the API; S, the level and the bands are bit for bit merged29's with MAGPIE_LEVEL=v3. merged29 (2026-10-26): the order was the frame's own Stage-A sum with fixed pooled fills (m27-1); merged28 was retired by the owner and is not reused; merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -222,8 +222,6 @@ SN_MAX = 13.1123  # sn_ref above which no labelled frame exists (the maximum ove
 P_PX = 3.0  # the owner's sharp / slight line in sensor px: p = P(D < P_PX)
 J5_CUTS = (0.82, 0.45)  # level cuts of the JPEG-only fallback p: sharp, likely, else soft
 
-SN_JPEG_MAX = 1.70  # Reference-Exposure Noise sn_ref in 8-bit rb_sn units; equals EXIF ISO < 1600 on the R5 Mark II (1 of 12,012 frames differ). A frame with sn_ref below this takes the JPEG box; decided per frame (merged14n)
-JPEG_ISO_MAX = 1600  # fallback when sn_ref is missing: EXIF ISO below this: the box inputs fa_p and fa_tile75 are those of the embedded JPEG box (z of J5's own mu and sd), es_n50 its lib_es_n50; sn_ref, x_E and the Detail SNR stay RAW
 JPEG = ('fa_p', 'fa_tile75')  # the box inputs (of the RAW box; of the JPEG in J5); the name is historic
 RAW = ()  # RAW Detail readings have no weight in merged12; the stored readings stay
 EDGE = ('x_E',)  # RAW Edge Width (field/rawedge.py): an input of the main model; missing = median, not a J5 trigger
@@ -426,12 +424,8 @@ def which(features):
 
 
 def _box_z(features):
-    """the three standardised box inputs (z_fa_p, z_fa_tile75, z_x_E) of one frame. A frame with box_src 'jpeg' (the embedded JPEG
-    box, sn_ref below SN_JPEG_MAX; rawgate.merged_inputs) has fa_p and fa_tile75 read against J5's own mean and sd,
-    z = clip((x - mu_J5) / sd_J5, -6, 6), the same as moving x onto the RAW Box scale of MAIN; a missing reading stands at the MAIN
-    median in both cases"""
-    jp = features.get('box_src') == 'jpeg'
-    j5 = {k: (mu, sd) for k, _w, _med, mu, sd in J5['terms']}
+    """the three standardised box inputs (z_fa_p, z_fa_tile75, z_x_E) of one frame, on the RAW Box scale of MAIN; a missing reading
+    stands at the MAIN median (merged33: no JPEG box inputs reach the main model, so no J5-scale branch)"""
     xe = _num(features.get('x_E'))
     z2 = _num(features.get('lum_z2_log10'))
     fcut = _num(features.get('raw_cut'))
@@ -441,9 +435,7 @@ def _box_z(features):
 
     z = []
     for k, med, mu, sd in MAIN['z']:
-        if jp and k in j5 and _num(features.get(k)) is not None:
-            z.append(min(6.0, max(-6.0, (_num(features.get(k)) - j5[k][0]) / j5[k][1])))
-        elif k == 'fa_tile75':
+        if k == 'fa_tile75':
             zt = _z(features.get(k), med, mu, sd)
             if ramp > 0.0:
                 zt *= 1.0 - 0.35 * ramp
@@ -570,7 +562,7 @@ def own_uhat(f):
 def burst_explain(feats):
     """the Fusion Score of every frame of ONE burst, one dict per feature dict of feats (the frames of the burst that have a measured
     region), in order. feats: dicts with fa_p, fa_tile75, x_E, sn_ref (the reference-exposure noise), es_n50 (the edge steepness), tdf and tdm
-    (the Detail SNR, log10 units), box_src ('jpeg' for the embedded JPEG box inputs, else the RAW Box), airy (the diffraction disc in
+    (the Detail SNR, log10 units), box_src ('raw': the RAW Box; merged33 reads no JPEG box inputs in the main model), airy (the diffraction disc in
     sensor px, 0 or absent when unknown) and, for display only, gd_z (Green Detail) and bl_rel (Burst Octaves; advisories, no weight); a
     missing reading is None or NaN. Every frame is read alone (one-shot): no result reads
     another frame of the burst, and the burst order is the shown score S itself (rawgate.score_frames). Each result: model ('main' or 'J5'),

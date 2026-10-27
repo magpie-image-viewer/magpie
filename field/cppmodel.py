@@ -226,10 +226,20 @@ def has_raw_box(r):
     return _f(r.get(RAW_PREFIX + 'rc')) == 0.0
 
 
-def raw_box_skipped(r):
-    """row r's RAW Box was left out by the noise route (rb_rc rawgate.RB_SKIP, raw_route 'jpeg'): the JPEG box carries its box
-    inputs and the main model applies"""
-    return _f(r.get(RAW_PREFIX + 'rc')) == -100.0
+def raw_fa(r):
+    """the fa_* box columns of row r from its RAW Box (rb_*), for a frame whose JPEG box is not measured (merged33,
+    boxbackend._finish_box): fa_tile75 = rb_es_q75 (1/px, no Diffraction Correction, as legacy_fa), fa_tiles = rb_tiles,
+    fa_sn = rb_noise_sigma (grey levels), fa_ob = rb_ob_med, fa_obn = round(rb_ob_n / 0.45); fa_hf NaN (the RAW Box keeps no
+    hf_snr). Needs has_raw_box(r)"""
+    t, obn = _f(r.get(RAW_PREFIX + 'tiles')), _f(r.get(RAW_PREFIX + 'ob_n'))
+    return dict(
+        fa_tile75=_f(r.get(RAW_PREFIX + 'es_q75')),
+        fa_tiles=int(t) if t == t else 0,
+        fa_hf=math.nan,
+        fa_sn=_f(r.get(RAW_PREFIX + 'noise_sigma')),
+        fa_ob=_f(r.get(RAW_PREFIX + 'ob_med')),
+        fa_obn=int(round(obn / 0.45)) if obn == obn else 0,
+    )
 
 
 def raw_level(r):
