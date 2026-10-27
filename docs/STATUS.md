@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 1. **Target.** Every algorithm reads the box or mask the frame is rated on: its single camera AF box, or the box or subject mask the user selected (Box, Subject or Auto mode, M). A frame with several AF points, manual focus or no AF data, and no selection, stays unrated and the page asks for a subject. **Empty Target** leaves a target with no shared green-plane structure (sky, a blank wall) unrated.
-2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. sharplib (ABI 4, required; builds that lack `sharp_measure_tile` are refused at start, `field/cppbox.py` `REQUIRED_EXPORTS`) and crxfast (ABI 2) measure the target on the RAW Box grey (full crxfast decode, Box Shrink, Scoring Tone). The readings:
+2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. sharplib (ABI 4, required; builds that lack `sharp_measure_tile` or `sharp_measure_tiles_nf` are refused at start, `field/cppbox.py` `REQUIRED_EXPORTS`) and crxfast (ABI 2) measure the target on the RAW Box grey (full crxfast decode, Box Shrink, Scoring Tone). The readings:
    - **Box Edges**: the 75th-percentile tile steepness, the geometric mean of the 120 px and 240 px tile passes (`merged32`), read on the RAW Box at every noise level (`merged33`: the JPEG Box Switch is retired); a pixel enters the two passes only when its local range reaches the Noise Range Floor, the range the frame's own noise reaches at its grey (`merged34`).
    - **Spectral Cutoff**: G1 x G2 cross-spectrum cutoff.
    - **RAW Edge Width**: Gaussian edge sigma in px, used only when the fine band is detected.
