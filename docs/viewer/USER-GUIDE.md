@@ -448,8 +448,8 @@ The level is the main verdict for each frame. It is computed in `field/focus_abs
 
 | Reason (API level) | Note |
 |---|---|
-| no edge (`noedge`) | No fine-band detail, no edge width and no spectral cutoff in the target: usually defocus, sometimes a featureless target. A box or mask on a part with clear edges can be rated. |
-| too noisy to measure (`unsure`, level v3 noise-limited) | No fine-band detail at this noise. A lower ISO or a brighter exposure would make it rateable. |
+| no edge (`noedge`) | No fine-band detail, no edge width and no spectral cutoff in the target: defocus or a featureless target. A box or mask on a part with clear edges can be rated. |
+| cannot tell blur from noise (`unsure`, level v3 noise-limited) | No fine-band detail above the noise at this ISO. More light on the subject (a longer shutter or a wider aperture, so a lower ISO at the same brightness), or a box or mask on a part with stronger edges, would make it rateable. |
 | no reading (`unsure`) | No Box Edges or Spectral Cutoff reading in the target. |
 | errored (`unsure`) | The library read nothing in the box. |
 | no subject near the box (`unsure`) | The box reads crisp, but the detector found no subject near it. Select the subject (T). |

@@ -315,8 +315,8 @@ OVERNOISE_WHY = (
     'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
 )
 _V3_WHY = {  # level v3: why a frame is unrated (no score, no rank; the level noedge or unsure, shown as Unsure), and what would make it rateable
-    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target, usually defocus, sometimes a featureless target; a box or mask on a part with clear edges can be rated',
-    'noise-limited': 'too noisy to measure: no fine-band detail in the target at this noise; a lower ISO or a brighter exposure would make it rateable',
+    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target: defocus or a featureless target; a box or mask on a part with clear edges can be rated',
+    'noise-limited': 'cannot tell blur from noise: no fine-band detail above the noise at this ISO; more light on the subject (a longer shutter or a wider aperture, so a lower ISO at the same brightness) or a box or mask on a part with stronger edges would make it rateable',
     'none': 'no Box Edges or Spectral Cutoff reading in the target; a box or mask on a part with clear edges can be rated',
 }
 MOTION_WHY = 'directional motion smear detected: level capped at most likely'
