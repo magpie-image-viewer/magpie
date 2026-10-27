@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-27, main after `merged33`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-10-27, main after `merged34`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -17,7 +17,7 @@ flowchart LR
 
 1. **Target.** Every algorithm reads the box or mask the frame is rated on: its single camera AF box, or the box or subject mask the user selected (Box, Subject or Auto mode, M). A frame with several AF points, manual focus or no AF data, and no selection, stays unrated and the page asks for a subject. **Empty Target** leaves a target with no shared green-plane structure (sky, a blank wall) unrated.
 2. **Analysis pass**, stored per frame and keyed by `CACHE_V`. sharplib (ABI 4, required; builds that lack `sharp_measure_tile` are refused at start, `field/cppbox.py` `REQUIRED_EXPORTS`) and crxfast (ABI 2) measure the target on the RAW Box grey (full crxfast decode, Box Shrink, Scoring Tone). The readings:
-   - **Box Edges**: the 75th-percentile tile steepness, the geometric mean of the 120 px and 240 px tile passes (`merged32`), read on the RAW Box at every noise level (`merged33`: the JPEG Box Switch is retired).
+   - **Box Edges**: the 75th-percentile tile steepness, the geometric mean of the 120 px and 240 px tile passes (`merged32`), read on the RAW Box at every noise level (`merged33`: the JPEG Box Switch is retired); a pixel enters the two passes only when its local range reaches the Noise Range Floor, the range the frame's own noise reaches at its grey (`merged34`).
    - **Spectral Cutoff**: G1 x G2 cross-spectrum cutoff.
    - **RAW Edge Width**: Gaussian edge sigma in px, used only when the fine band is detected.
    - **Detail SNR**: the fine band, z_f = 10^tdf.
@@ -44,9 +44,9 @@ Bump the one that matches a change in values (RULES.md, "Numbers and models"). `
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c30` | `af_field.py` |
-| `GATE_V` | `g25` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged33` | `field/merged.py` |
+| `CACHE_V` | `c31` | `af_field.py` |
+| `GATE_V` | `g26` | `field/rawgate.py` |
+| merged `MODEL_V` | `merged34` | `field/merged.py` |
 | `cppmodel.MODEL_V` | `lib3g16h` | `field/cppmodel.py` |
 | `focus_abs.MODEL_V` | `fa4h` | `field/focus_abs.py` |
 | `subject.MODEL_V` | `s4` | `field/subject.py` |
@@ -99,6 +99,18 @@ Notes:
   | N | 196/199 within one level, unchanged; AUC 0.727 against 0.725 at merged32 (0.770 against 0.774 on the frames at their listed path); one owner-likely frame moved from likely to sharp |
   | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
   | Level shares, six rated shoots (agent measurement) | 46.6 / 13.1 / 18.9 / 21.5 % (was 44.6 / 14.3 / 19.9 / 21.2); frames at 100: 1076 (was 877) |
+
+- **merged34 numbers** (2026-10-27, Noise Range Floor, `mh_truth.py gate` against merged33 at 650a7cc, recomputed from the RAWs; outputs `be-darkgate/` with the bulk data; note `notes/2026-10-27-box-edges-noise-floor.md`):
+
+  | Check | Result |
+  |---|---|
+  | Pair agreement | 1138.5/1478 (77.03 %); vs merged33: 5 flips (+4, -1), top-5 (447 pairs, baseline top 5) 1 flip (+1, -0); no set or band with a paired CI below 0 |
+  | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15: unchanged |
+  | Card rule | not run: the external SSD with the card frames was not mounted |
+  | N | 132/134 within one level on the frames present (65 of 199 on the unmounted SSD), unchanged; in-burst graded pairs 77.2 to 77.4 %; one owner-soft frame moved from likely to soft |
+  | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
+  | Level shares, six rated shoots (agent measurement) | 46.5 / 13.0 / 18.8 / 21.6 % (was 46.6 / 13.1 / 18.9 / 21.5); frames at 100: 1072 (was 1076) |
+  | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp) |
 
 - The m27-1 order of `merged29` had 87.1 % pair agreement. The drop to about 77 % is the accepted cost of the owner's rule that the rank is the shown score.
 

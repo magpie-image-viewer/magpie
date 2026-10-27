@@ -25,13 +25,14 @@ import time
 
 from field import cutofflib, emptytarget
 from field import rawcrop as _rawcrop  # BOX_SHRINK and shrink_tag for GATE_V (rawcrop does not import rawgate)
+from field import begate as _begate  # MODE and tag for GATE_V (the Box Edges gate study switch)
 
 log = logging.getLogger(__name__)
 
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATE_V = (
-    'g25' + _rawcrop.shrink_tag()
-)  # g25: the JPEG Box Switch, the JPEG Tone Gate and the noise route are retired (owner, 2026-10-27: "Alright, retire the JPEG path."; notes/eagle/2026-10-27-own-render.md): every CR3 frame measures its RAW Box and the score reads it at every noise level; rows no longer store raw_route, and the JPEG box tone columns lib_jp_* are gone (boxbackend.analyse measures the JPEG box only for a frame with no RAW Box, the J5 fallback); g24: the noise route (route_of): a frame whose own noise is clearly below the JPEG switch (own_ok, sn_ref < SN_JPEG_MAX / ROUTE_K, a measured JPEG box with a tone range, a box of RAW Box size) skips the RAW Box (rb_rc RB_SKIP, rb_* NaN); rows store raw_route ('jpeg' or 'both'); '+noroute' marks MAGPIE_RAW_ROUTE=0; g23: the RAW Box and the JPEG box also store the two-pass Box Edges (rb_es_q75_2p, lib_es_q75_2p: the geometric mean of es_q75 at the 120 and the 240 px tile, cppbox.box_edges_2p), which the Fusion Score reads as Box Edges; g22: the embedded JPEG box (merged14n) is used only when it holds a tone range (jpeg_reject: p99 - p1 >= 32 grey levels, median 32-223), else the RAW Box; rows store lib_jp_p1, lib_jp_med, lib_jp_p99 and mg_jpeg_reject; g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
+    'g26' + _rawcrop.shrink_tag() + _begate.tag()
+)  # g26: the two-pass Box Edges of the RAW Box reads only pixels whose local range reaches the Noise Range Floor, the range the frame's own noise reaches at their grey (rawcrop.noise_range_floor, sharp_measure_tiles_nf; owner, 2026-10-27: "we need to fix the dark boxes regardless"; notes/2026-10-27-box-edges-noise-floor.md): tone-lifted correlated noise on dark content no longer reads as edges; a frame with no noise slope (no shrink plan) keeps the fixed 40-level floor; g25: the JPEG Box Switch, the JPEG Tone Gate and the noise route are retired (owner, 2026-10-27: "Alright, retire the JPEG path."; notes/eagle/2026-10-27-own-render.md): every CR3 frame measures its RAW Box and the score reads it at every noise level; rows no longer store raw_route, and the JPEG box tone columns lib_jp_* are gone (boxbackend.analyse measures the JPEG box only for a frame with no RAW Box, the J5 fallback); g24: the noise route (route_of): a frame whose own noise is clearly below the JPEG switch (own_ok, sn_ref < SN_JPEG_MAX / ROUTE_K, a measured JPEG box with a tone range, a box of RAW Box size) skips the RAW Box (rb_rc RB_SKIP, rb_* NaN); rows store raw_route ('jpeg' or 'both'); '+noroute' marks MAGPIE_RAW_ROUTE=0; g23: the RAW Box and the JPEG box also store the two-pass Box Edges (rb_es_q75_2p, lib_es_q75_2p: the geometric mean of es_q75 at the 120 and the 240 px tile, cppbox.box_edges_2p), which the Fusion Score reads as Box Edges; g22: the embedded JPEG box (merged14n) is used only when it holds a tone range (jpeg_reject: p99 - p1 >= 32 grey levels, median 32-223), else the RAW Box; rows store lib_jp_p1, lib_jp_med, lib_jp_p99 and mg_jpeg_reject; g21: the Box Shrink strength is k = rawcrop.BOX_SHRINK (1) at every ISO again (Gemini's dynamic Wiener attenuation of e61adc4 is removed; rows scored with it carry g20); g20: Spectral Cutoff (field/cutofflib.py): the RAW step also stores raw_cx (the 40-bin cross-spectrum sums S and V of the centred square, the window side and the mask flag) and raw_cut (the reading, cycles per sensor px; NaN when the window is under the minimum side or the library has no export); g19: a mask ROI (the Subject target: eye, head or mask) is read through its mask: Empty Target with the masked Tukey window, RAW Edge Width inside the mask (numpy reference), the box features still on the ROI bounding box (roi_mask 0); g18: Empty Target (field/emptytarget.py): the RAW step stores the target's shared green-pair structure (raw_td) and score_frames leaves a frame with no detail (or too noisy to tell) unrated, tg_state / tg_l / tg_u; g17: sn_ref also takes the frame's own measured slope (framenoise.line_ok) when the Frame Noise chain has none, so a whole folder with no trusted slope keeps the main model; g16: the RAW step also stores raw_full (white level minus the G1 black level) and score_frames writes rb_sn_ref, the Reference-Exposure Noise (sn_ref) the Fusion Score's Ln reads, from the frame's Frame Noise line and Dark Strip; rb_sn stays stored for display; g15: no clustered AF zone mode (a multi-point frame has no score without a selection, NO_TARGET_WHY); g14: no body constants: a frame with no noise line of its own is measured from its own file (framenoise.measure_file), else it has no RAW reading (STEP_NONE is 4 again); no silent fallbacks in _noise_read, noise_of and stored
 # g13: RAW readings run for clustered AF zones; J5 strictly non-CR3/decode failure
 # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
@@ -339,6 +340,42 @@ def shrink_plan(est, obv, read=None):
     return dict(a=a, obv=ov, k=k, read=read)
 
 
+def box_floor_map(path, img, gain, Rd, inf, shrink):
+    """the half-grid range floor of the two-pass Box Edges of the RAW Box grey img (field/begate.py, begate.MODE): the Noise
+    Range Floor ('nrf', shipped), the Coherent Contrast gate ('coh'), the larger of the two ('both'); None for 'off' or a frame
+    with no shrink plan (no noise slope: the library's fixed floor stands alone). gain: the tone gain of img; Rd: the JPEG-px
+    region of img; inf: rawcrop.info() of the frame with its black levels; shrink: shrink_plan()"""
+    import numpy as np
+
+    from field import begate, rawcrop
+
+    if shrink is None or begate.MODE == 'off':
+        return None
+    maps = []
+    if begate.MODE in ('nrf', 'both'):
+        maps.append(begate.lut_map(img, rawcrop.noise_range_floor(path, inf['black'], shrink, gain)))
+    if begate.MODE in ('coh', 'both'):
+        cl, ct = inf['crop'][0], inf['crop'][1]
+        read = shrink.get('read')
+        if read is None:
+            X0, Y0, X1, Y1 = rawcrop.shrink_box(Rd, inf['crop'], inf['sensor'])
+            read = (rawcrop.sensor(path, X0, Y0, X1, Y1), (X0, Y0))
+        arr, org = read
+        maps.append(
+            begate.coherent_map(
+                arr,
+                org,
+                inf['ph'],
+                inf['black'],
+                shrink['obv'],
+                shrink['a'],
+                (Rd[0] + cl, Rd[1] + ct),
+                begate.half_shape(img),
+            )
+        )
+    return maps[0] if len(maps) == 1 else np.maximum(maps[0], maps[1])
+
+
 def box_features(path, box, iso, inf, shrink=None):
     """the library's box features of the RAW itself (RAW Box): a grey image of the AF window made from the pruned decode
     of the RAW (crxfast PRUNE_HF) or, with shrink, from the full decode with the finest wavelet level shrunk by the noise
@@ -360,10 +397,12 @@ def box_features(path, box, iso, inf, shrink=None):
     Rd, ib, bx = reg
     t0 = time.perf_counter()
     try:
-        img = rawcrop.box_grey(path, Rd, black=inf['black'], shrink=shrink)
+        img, gain = rawcrop.box_grey_gain(path, Rd, inf['black'], shrink)
+        fmap = box_floor_map(path, img, gain, Rd, inf, shrink)
     except rawcrop.Unavailable as e:
         raise Unavailable(str(e))
-    rc, f, be2p = cppbox.measure_u8_2p(img, bx, iso)
+    # the two-pass Box Edges admits only local ranges above the frame's own noise (field/begate.py, g26)
+    rc, f, be2p = cppbox.measure_u8_2p(img, bx, iso, range_floor=fmap)
     out['rb_rc'] = float(rc)
     if rc == 0:
         d = f.as_dict()

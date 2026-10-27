@@ -756,15 +756,16 @@ native_tone = (
 )
 
 
-def tone_m(y, cap=False):
+def tone_m(y, cap=False, with_gain=False):
     """uint8 grey of linear luma y without any JPEG: a gain that puts the median of y at TONE_MID, then the sRGB
     gamma, rounded to 0..255 (the Scoring Tone, variant M of the raw-first spike). The gain is per window, so the
     grey scale of a frame does not depend on its exposure. cap (display only, the Library View image): the gain is also
     capped so that the TONE_TOP_Q percentile of the window lands at TONE_TOP at most, so a bright subject in a dark box
-    does not clip to 255; the scoring grey (cap False) is unchanged"""
-    g8 = cppbox.tone_m(y, TONE_MID, cap, TONE_TOP, TONE_TOP_Q) if native_tone else None
-    if g8 is not None:
-        return g8
+    does not clip to 255; the scoring grey (cap False) is unchanged. with_gain: (grey, gain) instead of the grey, gain the
+    linear factor applied to y before the gamma (noise_range_floor reads it)"""
+    r = cppbox.tone_m(y, TONE_MID, cap, TONE_TOP, TONE_TOP_Q, with_gain=with_gain) if native_tone else None
+    if r is not None:
+        return r
     # in place, one float32 buffer per branch: the same values as clip / where / power / rint / clip in float32
     gain = TONE_MID / max(float(np.median(y)), 1e-6)
     if cap:
@@ -782,7 +783,7 @@ def tone_m(y, cap=False):
     np.rint(g, out=g)
     np.maximum(g, 0, out=g)
     np.minimum(g, 255, out=g)
-    return g.astype(np.uint8)
+    return (g.astype(np.uint8), gain) if with_gain else g.astype(np.uint8)
 
 
 NOTCH_SD = 0.04  # cycles / px: sd of the Gaussian notches at the Bayer frequencies (bayer_notch)
@@ -852,6 +853,88 @@ def box_grey(path, R, black=None, shrink=None, display=False):
     View image only): the Carrier Notch (bayer_notch) and the capped tone (tone_m cap=True), never fed to a score"""
     y = box_luma(path, R, black=black, shrink=shrink)
     return tone_m(bayer_notch(y), cap=True) if display else tone_m(y)
+
+
+def box_grey_gain(path, R, black, shrink):
+    """(scoring grey, tone gain) of the RAW Box: box_grey with display False, and the linear gain of its Scoring Tone (the
+    gain noise_range_floor reads)"""
+    return tone_m(box_luma(path, R, black=black, shrink=shrink), with_gain=True)
+
+
+NRF_K = 8.0  # Noise Range Floor: multiple of the binned grey noise sd; the 11 x 11 half-res local range of pure synthetic noise through the box pipeline stays below it in about 99 % of the windows (pooled q99 7.5, per-level q99 up to 8.4; label-free). The synthetic sd reads real noise 15-25 % low on lossless RAW and up to 1.8x high on tone-lifted C-RAW boxes (eagle's real-frame check, notes/2026-10-27-box-edges-noise-floor.md)
+NRF_V = (
+    0.002,
+    0.005,
+    0.01,
+    0.02,
+    0.05,
+    0.1,
+    0.2,
+    0.4,
+    0.8,
+)  # linear levels after the tone gain (0..1) of the synthetic flat patches
+NRF_PATCH = 128  # sensor px a side of one synthetic flat patch
+NRF_EDGE = 24  # sensor px of each patch left out of the noise measure (the shrink transform and the demosaic reach)
+NRF_SEED = 20261027  # fixed seed of the synthetic noise: the floor of a frame is reproducible
+
+
+def noise_patches(path, black, shrink, gain, levels=NRF_V, side=NRF_PATCH, edge=NRF_EDGE, seed=NRF_SEED):
+    """the 2 x 2 binned scoring grey (float64, grey levels) of synthetic flat patches that carry only the frame's own noise:
+    a list of arrays, one per linear level v of levels (after the tone gain). Each patch is a neutral grey (every plane at its
+    white-balance share of the luma v / gain) with Gaussian noise of variance a D + read_var (DN^2, D the DN above black: the
+    frame's noise line, shrink['a'] and shrink['obv']), put through the steps of the RAW Box grey: shrink_mosaic with
+    shrink['k'], the luma demosaic, the Scoring Tone with the box's gain (sRGB gamma, rounding), then a 2 x 2 bin as the
+    library's half-res grid; edge px of each side are left out. black: the frame's 4 black levels (R, G1, G2, B); shrink:
+    rawgate.shrink_plan(); gain: the tone gain of the box (tone_m with_gain)"""
+    from field import rawfeat
+
+    m = _frame(path).meta
+    ph = m['ph']
+    bl = np.array([black[0], black[1], black[3], black[2]], np.float64)  # luma order (R, G, B, G2)
+    wbg = np.asarray(m['wb'], np.float64)[:3] / (float(m['white']) - bl.mean())  # luma per DN above black, per colour
+    offs = rawfeat.plane_offsets(ph, (0, 0))
+    colour = (0, 1, 1, 2)  # R, G1, G2, B -> colour of wbg
+    P, E, n = int(side), int(edge), len(levels)
+    rng = np.random.default_rng(seed)
+    a = float(shrink['a'])
+    obv = [float(v) for v in shrink['obv']]
+    mos = np.empty((P, P * n), np.float64)
+    for i, v in enumerate(levels):
+        y = float(v) / max(float(gain), 1e-9)
+        sub = mos[:, i * P : (i + 1) * P]
+        for p, (r, c) in enumerate(offs):
+            d = y / wbg[colour[p]]  # DN above black of plane p for a neutral luma y
+            sd = np.sqrt(max(a * d + obv[p], 0.0))
+            sub[r::2, c::2] = float(black[p]) + d + rng.standard_normal(sub[r::2, c::2].shape, np.float32) * sd
+    mos16 = np.clip(np.rint(mos), 0, 65535).astype(np.uint16)
+    sh16 = shrink_mosaic(mos16, (0, 0), ph, black, obv, a, shrink['k'])
+    cw = np.asarray(ph)[np.arange(2)[:, None], np.arange(2)[None, :]]
+    bk = bl[:3].astype(np.float32)
+    wy = np.array([0.299, 0.587, 0.114], np.float32) @ m['rgb_cam']
+    lum = native.luma(sh16, cw, bk, wbg.astype(np.float32), wy) if native.check() else None
+    if lum is None:
+        lum = _luma_np(sh16, cw, bk, wbg.astype(np.float32), wy)
+    v = np.clip(lum.astype(np.float64) * float(gain), 0.0, 1.0)  # the Scoring Tone (tone_m) with the box's gain
+    g = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.power(v, 1 / 2.4) - 0.055)
+    g = np.clip(np.rint(g * 255.0), 0, 255)
+    out = []
+    for i in range(n):  # g pixel (0, 0) is mosaic pixel (2, 2)
+        q = g[E - 2 : P - E - 2, i * P + E - 2 : (i + 1) * P - E - 2]
+        h, w = (q.shape[0] // 2) * 2, (q.shape[1] // 2) * 2
+        out.append(q[:h, :w].reshape(h // 2, 2, w // 2, 2).mean((1, 3)))
+    return out
+
+
+def noise_range_floor(path, black, shrink, gain):
+    """float32[256] Noise Range Floor of a RAW Box grey (box_grey with shrink), grey levels by binned grey g: NRF_K times the
+    noise sd that the frame's own noise line leaves in the 2 x 2 binned scoring grey at g, the local range a Box Edges
+    candidate pixel must reach (cppbox.measure_u8_2p range_floor). The sd is measured on noise_patches (mean grey and sd of
+    each patch), linearly interpolated in grey and held flat past the darkest and the brightest patch. Arguments as
+    noise_patches"""
+    pts = sorted((float(b.mean()), float(b.std())) for b in noise_patches(path, black, shrink, gain))
+    gm = np.maximum.accumulate(np.array([p[0] for p in pts])) + np.arange(len(pts)) * 1e-9
+    sd = np.array([p[1] for p in pts])
+    return (NRF_K * np.interp(np.arange(256, dtype=np.float64), gm, sd)).astype(np.float32)
 
 
 def box_grey_pair(path, R, black=None, shrink=None):
