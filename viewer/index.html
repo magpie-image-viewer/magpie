@@ -13371,13 +13371,13 @@
         m: 'The rule that holds the score: a frame with confirmed motion smear is held between Soft and Probably sharp (28 to 73.9). A frame with no Box Edges reading (a texture-only target) is not held.',
         e: 'Stops a smeared frame from reading Sharp.',
         ec: [],
-        a: 'Fires on motion smear or a missing Box Edges reading; its contribution is the change of the score in log2.',
+        a: 'Fires on motion smear only; its contribution is the change of the score in log2.',
       },
       noedge: {
         m: 'Whether the box has any tile with a measurable edge.',
-        e: 'Stops a frame with nothing to judge from being called Sharp.',
+        e: 'Tells a texture-only target (no edge tile) from one with edges.',
         ec: [],
-        a: 'Fires when no tile has an edge: the frame is still ranked, and its level is capped at Probably sharp.',
+        a: 'When no tile has an edge the target is texture only: it is scored from its other readings with no cap and may read Sharp. The JPEG-only fallback still caps it at Probably sharp.',
       },
       noceil: {
         m: 'Whether the frame\'s reference-exposure noise is above that of every frame the model was fitted and checked on (13.11).',
