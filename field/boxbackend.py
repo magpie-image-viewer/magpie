@@ -7,7 +7,9 @@ fastframe.analyse(box_measure=cpp_box_measure, classify=cppmodel.classify_row): 
 decodes anyway (with the library's 32 px margin) goes to sharp_measure, so the JPEG is decoded once. Its
 rows keep the library's features (lib_*) plus the fa_* columns mapped from its version-1 features, and their
 level comes from field/cppmodel.py (the library's contrast model, with focus_abs's subject stage on top when
-the detector ran). The sharpness pass of the preview still uses the optional libboxkern kernels
+the detector ran). Since merged33 (owner, 2026-10-27: "Alright, retire the JPEG path.") analyse() keeps that crop
+and measures it only when the RAW step gave the frame no RAW Box (the J5 fallback); a frame with a RAW Box has
+lib_* NaN with lib_skip 1, and its fa_* columns come from the RAW Box (cppmodel.raw_fa). The sharpness pass of the preview still uses the optional libboxkern kernels
 (field/native/boxkern.c) and runs in numpy without them.
 
 There is no Python or numpy fallback any more: the python and numpy box backends of earlier versions are
@@ -138,29 +140,7 @@ def cpp_box_measure(crop, box, iso):
         if rc != cppbox.E_SMALL:
             row['lib_error'] = cppbox.ERRORS.get(rc, f'error {rc}')
     row['fa_p'], row['fa_level'] = cppmodel.lib_level(row)
-    row.update(jpeg_tone(crop, box))
     return row
-
-
-def jpeg_tone(crop, box):
-    """the tone range of the JPEG box, as row keys lib_jp_p1, lib_jp_med, lib_jp_p99 (grey levels, 0 to 255, of the box clipped to the
-    crop; NaN for an empty box). rawgate.jpeg_reject reads them: a box with no tone range cannot carry the box inputs"""
-    import numpy as np
-
-    from field import cppbox
-
-    h, w = crop.shape[:2]
-    x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
-    if x1 <= x0 or y1 <= y0:
-        return dict(lib_jp_p1=math.nan, lib_jp_med=math.nan, lib_jp_p99=math.nan)
-    q = (
-        cppbox.u8_percentiles(crop, (x0, y0, x1, y1), (1, 50, 99))
-        if crop.dtype == np.uint8 and crop.ndim == 2
-        else None
-    )
-    if q is None:  # a library without the export, or another array type
-        q = np.percentile(crop[y0:y1, x0:x1], (1, 50, 99))
-    return dict(lib_jp_p1=float(q[0]), lib_jp_med=float(q[1]), lib_jp_p99=float(q[2]))
 
 
 cpp_box_measure.margin = 32  # fastframe decodes at least the box plus this margin: the library's own region
@@ -212,13 +192,54 @@ def analyse(path, tile_dir=None, name='cpp', raw=True, blur=True):
 
     if cppbox.load() is None or not cpp_enabled():
         raise SharplibMissing(f'the C++ library does not load in this process ({cppbox.error})\n{BUILD_HELP}')
-    row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row, blur=blur)
+    lazy = _LazyBox()  # the JPEG box measure waits for the RAW step: only a frame with no RAW Box needs it (J5)
+    row = fastframe.analyse(path, tile_dir, box_measure=lazy, classify=cppmodel.classify_row, blur=blur)
     if raw and row.get('af_mode') == 'single' and 'error' not in row:
         from field import rawgate  # the merged model's RAW readings (every CR3 frame, no noise gate)
 
         rawgate.add_to_row(path, row)
+    if lazy.args is not None:
+        _finish_box(row, lazy.args)
     row['box_backend'] = 'cpp'
     return row
+
+
+class _LazyBox:
+    """fastframe.analyse's box_measure hook that keeps the JPEG crop instead of measuring it (merged33, owner 2026-10-27: "Alright,
+    retire the JPEG path."): the score of a frame with a RAW Box never reads the JPEG box, so analyse measures it afterwards only for
+    a frame without one (_finish_box). Returns the stub row of an unmeasured JPEG box (lib_* NaN, lib_model set, lib_skip 1)"""
+
+    margin = cpp_box_measure.margin
+
+    def __init__(self):
+        self.args = None
+
+    def __call__(self, crop, box, iso):
+        from field import cppmodel
+
+        self.args = (crop, box, iso)
+        nan = math.nan
+        row = {cppmodel.PREFIX + k: (0 if k in cppmodel.LIB_INT else nan) for k in cppmodel.LIB_COLS}
+        row.update(lib_model=cppmodel.MODEL_V, lib_skip=1)
+        row.update(fa_tile75=nan, fa_tiles=0, fa_hf=nan, fa_sn=nan, fa_ob=nan, fa_obn=0)
+        return row
+
+
+def _finish_box(row, args):
+    """the box columns of a first-pass row once the RAW step has run (analyse). With a measured RAW Box (cppmodel.has_raw_box) the
+    JPEG box stays unmeasured (lib_* NaN, lib_skip 1) and the fa_* box columns are the RAW Box's (raw_fa: the box the score reads);
+    else (a file that is not a CR3, a failed RAW decode, a box under 32 px, the RAW step left out) the JPEG box is measured now
+    (cpp_box_measure on the kept crop, lib_skip 0): the J5 fallback reads it. fa_p, fa_level and the Diffraction Correction columns
+    are then made again, as fastframe.analyse made them. args: (crop, box, iso) as _LazyBox kept them"""
+    from field import cppmodel, diffraction
+
+    if cppmodel.has_raw_box(row):
+        row.update(cppmodel.raw_fa(row))
+    else:
+        row.update(cpp_box_measure(*args))
+        row['lib_skip'] = 0
+    row['fa_p'], row['fa_level'] = cppmodel.classify_row(row)
+    row.update(diffraction.row_cols(row))
 
 
 def row_backend(r):

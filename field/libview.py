@@ -166,7 +166,9 @@ def _same32(a, b):
 def _stored(row, feat):
     """the stored row next to the library's result: its level, and whether its library features match"""
     out = dict(backend=row.get('box_backend') or 'numpy', level=row.get('fa_level'), p=_f(row.get('fa_p')))
-    if cppmodel.has_features(row):
+    if cppmodel.has_features(row) and not _f(
+        row.get('lib_skip')
+    ):  # lib_skip: the JPEG box was not measured (a RAW Box frame)
         p, b = cppmodel.lib_level(row)
         out.update(box_p=_f(p), box_level=b)
         diff = [k for k in cppmodel.LIB_COLS if k != 'ms' and not _same32(row.get(cppmodel.PREFIX + k), feat.get(k))]
@@ -787,8 +789,7 @@ def merged_view(fr, row, rawf, why_raw=None, ex=None):
         sn_ref=_f(feats.get('sn_ref')),
         fa_sn=_f(row.get('fa_sn', fr.get('fa_sn'))),
         version=merged.MODEL_V,
-        jpeg_reject=feats.get('jpeg_reject') or '',
-        box_src=feats.get('box_src') or 'raw',  # 'jpeg': the box inputs are the embedded JPEG's (sn_ref below 1.70)
+        box_src=feats.get('box_src') or 'raw',  # always 'raw' since merged33 (the JPEG Box Switch is retired)
         raw=rawf or None,
     )
     if out['model'] == 'J5':

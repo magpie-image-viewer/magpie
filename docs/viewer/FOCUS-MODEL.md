@@ -582,6 +582,7 @@ What changed:
   - `x_E`: 0.3936, -0.1677 (median -0.3930, mu -0.3621, sd 0.5552)
 - No gate. Every CR3 frame with a single AF box and a usable dark strip gets the main model. J5 (the two JPEG box features) scores only a frame with no RAW reading: a file that is not a CR3, a decode failure, a box under 32 px. `mg_why` says why. A RAW Box with RAW features missing falls to J5 on its RAW-box inputs (rare, not validated).
 - No-Edge Rule and Noise Ceiling are decided on the RAW Box tiles and the RAW noise.
+- The low-noise JPEG Box Switch (`merged14n`: the embedded JPEG box below Exposure Noise 1.70, with its JPEG Tone Gate) ran from 2026-10-20 to `merged33` and is retired (owner, 2026-10-27: "Alright, retire the JPEG path."; `notes/eagle/2026-10-27-own-render.md`). A frame with a RAW Box reads it at every noise level, and level v3's JPEG offsets no longer apply to a CR3 frame.
 - Fit. The form, lambda 5, the standardisation and the ISO >= 1600 fit rows are those of `merged9`, refitted on the 835 usable rows of the 854 human-graded frames (`analysis-scripts/rawnoise/rawscore/p1_fit.py`, throwaway; protocol T4.Fus, leave-one-burst-out, 1000-burst bootstrap, seed 20261006). Level cuts first kept (0.78 / 0.31 / 0.14), refitted in `merged10b` (next section).
 - Within-burst ranking. The burst rank, the best-frame mark and the Best key use the RAW model's p (`mg_rank`) for every frame with a RAW reading, including frames whose level is withheld. Frames with no RAW reading stay unranked.
 
