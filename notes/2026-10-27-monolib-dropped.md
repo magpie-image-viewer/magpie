@@ -1,0 +1,5 @@
+# Monolib and imgcore facade dropped (2026-10-27)
+
+Owner, 2026-10-27: "revert the monolib efforts then, not worth it to keep the extra complexity. Monolib, facade, all can be reset."
+
+The facade (`field/facade.py`, imgcore `facade/`: `imc_raw_read`, `imc_frame_adopt`, `imc_rate` / `imc_rerate`, `imc_jpeg_read`) saved about 0 ms a frame on the first pass (bif, 116 frames), and LTO inside each library saved nothing either: 94 % of the first pass runs inside long native kernels and there are only a few library calls per frame. Its only measured gain was an in-process re-rate (Subject mask switch 114 -> 69 ms, RAW re-rate inside a kept read ~2 ms instead of ~50), which the pooled viewer did not use yet. Numbers: the bulk-data ledger `native-port/LEDGER.md` (Monolib section and stage 5). Reverted on magpie (merges 7d641de, e8fae20, dcb53f8) and imgcore (14f6a83, e815f3e, 016c257). Do not retry without new evidence, for example a profile showing the per-call overhead or a re-rate path that a pool can actually route to the worker holding the frame.

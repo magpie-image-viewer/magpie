@@ -41,9 +41,7 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      ../crxfast, or in the checkout MAGPIE_CANON_CRXFAST names. A missing checkout is cloned (remote:
      MAGPIE_CRXFAST_GIT); a missing checkout, a failed build or MAGPIE_CANON_CRXFAST=0 stops the launcher (exit 13)
      with the commands that fix it. Both libraries fetch imgcore with CMake FetchContent: MAGPIE_IMGCORE (a folder)
-     or ../imgcore replaces the download, and after the first fetch the configure runs offline. When that imgcore checkout
-     is there, it also builds the imgcore facade (optional, <imgcore>/facade/build): one library over both that the viewer
-     loads for its single-call reads (field/facade.py).
+     or ../imgcore replaces the download, and after the first fetch the configure runs offline.
      MAGPIE_CANON_CRXFAST naming a library file is used as it is.
   5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
      $MAGPIE_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
@@ -1538,49 +1536,7 @@ def build_all(args, tools):
 
     problems += build_sharplib(args)
     problems += build_crxfast(args)
-    problems += build_facade(args)
     return problems
-
-
-def imgcore_checkout():
-    """(folder or None, why) of the imgcore checkout the facade builds from: MAGPIE_IMGCORE, else ../imgcore"""
-    v = os.environ.get('MAGPIE_IMGCORE', '').strip()
-    if v:
-        p = Path(v).expanduser()
-        return (
-            (p, 'MAGPIE_IMGCORE')
-            if (p / 'facade' / 'CMakeLists.txt').exists()
-            else (None, f'MAGPIE_IMGCORE={v} has no facade/')
-        )
-    p = REPO.parent / 'imgcore'
-    return (
-        (p, 'the sibling checkout')
-        if (p / 'facade' / 'CMakeLists.txt').exists()
-        else (None, 'no imgcore checkout next to this repository')
-    )
-
-
-def build_facade(args):
-    """step 4, optional: the imgcore facade (libimgcore_facade, field/facade.py), one library over crxfast and sharplib that
-    serves the first pass's RAW and JPEG reads in single calls and keeps a frame's decodes for a re-rate. Built in
-    <imgcore>/facade/build from the imgcore checkout (MAGPIE_IMGCORE or ../imgcore) against the sharplib and crxfast checkouts
-    used above, as they are (no pins). -> list of problems: a missing checkout or a failed build leaves the facade off, and
-    the viewer runs the same readings through the separate libraries."""
-    ic, why = imgcore_checkout()
-    if ic is None:
-        note(f'imgcore facade: {why}; skipped (optional: the viewer reads through the separate libraries)')
-        return []
-    sl, _ = sharplib_checkout()
-    cx, _ = crxfast_checkout()
-    if not (sl and (sl / 'CMakeLists.txt').exists() and cx and (cx / 'CMakeLists.txt').exists()):
-        note('imgcore facade: needs the sharplib and crxfast checkouts; skipped')
-        return []
-    note(f'imgcore facade from {ic} ({why})')
-    defs = [f'IMC_SHARPLIB_DIR={sl.resolve()}', f'IMC_CRXFAST_DIR={cx.resolve()}', 'IMC_BUILD_TESTS=OFF']
-    defs += ['SHARP_BUILD_TESTS=OFF'] + (['CRXFAST_MARCH=x86-64-v3'] if args.portable else [])
-    if not cmake_build(ic / 'facade', ic / 'facade' / 'build', defs, 'imgcore facade', args.clean_build):
-        return ['the imgcore facade did not build: it stays off, the separate libraries serve every reading']
-    return []
 
 
 def build_sharplib(args):
