@@ -145,6 +145,18 @@ python -c "from field import rawcrop; print(rawcrop.available())"
 
 With the library it prints, for example, `(True, 'crxfast 0.3.0 (znver5, 8 threads) from .../crxfast/build/libcrxfast.so')`; without it, the reason (the viewer does not start).
 
+## Optional: the imgcore facade (one library over sharplib and crxfast)
+
+The facade (`libimgcore_facade`, the `facade/` folder of the imgcore checkout) serves the first pass's RAW read and JPEG box read in single calls and keeps a frame's decodes, so a re-rate of the same frame (a new box, a Subject mask) decodes nothing again. Without it the viewer reads through the separate libraries with the same numbers. `launch.py` builds it when an imgcore checkout is next to this repository (`<repo>/../imgcore`) or named by `MAGPIE_IMGCORE`. By hand:
+
+```sh
+cmake -S ../imgcore/facade -B ../imgcore/facade/build -DCMAKE_BUILD_TYPE=Release -DIMC_SHARPLIB_DIR=$PWD/../sharplib -DIMC_CRXFAST_DIR=$PWD/../crxfast -DIMC_BUILD_TESTS=OFF
+cmake --build ../imgcore/facade/build --config Release
+```
+
+- It builds sharplib and crxfast again inside its build folder. At run time the viewer loads its own sharplib and crxfast first, and the facade uses those same libraries: `field/facade.py` checks that, and turns the facade off when they differ.
+- `MAGPIE_FACADE` names another build (a library file or a build folder); `0` turns it off. Check: `python -c "from field import facade; print(facade.available(), facade.reason)"`.
+
 ## 5. Optional: subject detector
 
 The subject selection (T in the viewer) uses onnxruntime (or ncnn) and a YOLO11 segmentation model to offer candidates and to cut out the subject's mask. Without them T still works with a dragged box. See [DETECTOR.md](DETECTOR.md).
