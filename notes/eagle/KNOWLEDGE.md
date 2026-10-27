@@ -44,6 +44,7 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 10. **High ISO.** "I'd prefer confidence at lower ISO's, I think 25600+ are pretty much lost for most algos and we should not try to stretch them this far" (10-25); favour Spectral Cutoff at high ISO; noise-limited boundary option A (sn_ref 8.94): "if 25600 is shot in a sunny day there might be enough detail to resolve".
 11. **Display fixes never touch scores** ("fix them for the visual layer only to avoid affecting the scores", 10-24).
 12. **Diagnostic cases** are acceptance checks; never fit or sweep a constant against them. Case 6 tie OK; Case 2 strict 0609 > 0608 ("0609 is indeed cleaner").
+13. **Unsure for every can't-rate state** ("Unsure for all can't-rate states.", 10-27): no edge, noise-limited, no reading, errored, no target, no subject and no data all show Unsure, with the reason and the remedy in the note and the tip; never fall back to the retired library box-only level (merged34u gives noise-limited and no-reading frames mg_level unsure). Empty Target and multi-point no-target frames keep mg_level '' but get fa_level nodata / level lost in af_field.rescore_merged, score_target.rescore and burst.verdicts, so they never show a library level. Noise-limited is sn_ref > 8.94 (set by ISO, not exposure) with z_f < 3: blur and noise cannot be told apart (eagle review, 10-27).
 
 ### 00.4 Ground truth and how to read it
 

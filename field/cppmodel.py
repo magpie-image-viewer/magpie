@@ -277,7 +277,8 @@ def _wrongpart(r, m=None):
 def box_level(r):
     """(p, level) of the AF box alone for a cpp row: the merged12 Fusion Score's P(sharp) and its level (field/merged.py LEVELS: sharp,
     likely, soft, verysoft) from the scored row (mg_p and mg_level, field/rawgate.py score_frames). A frame that errored (the box has
-    no data, mg_level 'unsure') gets no p and the level unsure. A frame without a merged score (a row of a removed backend, not yet
+    no data) or that level v3 leaves unrated for another reason than no edge (noise-limited, no reading; merged34u) has mg_level
+    'unsure' and gets no p and the level unsure. A frame without a merged score (a row of a removed backend, not yet
     scored) keeps the box-only contrast level of the box the Fusion Score reads (scoring_box: the RAW box, else the JPEG box), where
     noedge and nodata read as unsure (no merged12 level is withheld any more: a no-edge or over-noise frame is ranked and capped at
     likely inside the score). The wrong-part rule applies to a passing merged level as to the library's"""
@@ -358,7 +359,8 @@ def classify_row(r, src='yolo'):
     p_bird < 0.5 turns a passing level into wrongpart, no subject near the box caps it at unsure; p stays the
     merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features). A box without a
     measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its level. A frame the Fusion Score
-    could not measure (mg_level 'noedge': level v3 not measurable; 'unsure': errored, no box data) keeps that verdict: the old
+    could not measure (mg_level 'noedge': level v3 not measurable; 'unsure': errored, no box data, or level v3 noise-limited or
+    without a reading) keeps that verdict: the old
     subject model cannot rate it (lib3g16h, owner 2026-10-27)."""
     from field import focus_abs
 
