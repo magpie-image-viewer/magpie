@@ -191,41 +191,6 @@ def blur_detail(path, region=None):
     return out
 
 
-def _iso(e):
-    """the EXIF ISO as a float, NaN when missing"""
-    try:
-        return float(e.get('ISO'))
-    except (TypeError, ValueError):
-        return float('nan')
-
-
-def _facade_box(path, jpg, Rd, ib, iso):
-    """(crop_d, row keys) of the single AF box through the imgcore facade (facade.jpeg_read: the grey of Rd and the library box
-    measurement in one call, the frame keeping the grey), the keys boxbackend.cpp_box_measure gives; None when the facade cannot
-    serve the frame (not a CR3, no facade, an older build): the caller decodes and measures as before"""
-    from field import boxbackend, cppbox, facade, rawcrop
-
-    if not path.lower().endswith('.cr3') or not facade.available() or not facade.jpeg_ok:
-        return None
-    try:
-        f = rawcrop._frame(path)
-    except Exception:
-        return None
-    if not isinstance(f, rawcrop._CrxFrame):
-        return None
-    box = (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1])
-    got = facade.jpeg_read(f, jpg, Rd, box, iso, cppbox.TWO_PASS_TILES, boxbackend.TONE_Q)
-    if got is None:
-        return None
-    crop_d, rc, feats, q75, pct = got
-    row = boxbackend.cpp_box_row(rc, feats, cppbox._two_pass(q75) if rc == 0 else float('nan'))
-    h, w = crop_d.shape
-    if min(w, box[2]) <= max(0, box[0]) or min(h, box[3]) <= max(0, box[1]):  # an empty box: jpeg_tone's NaN
-        pct = [float('nan')] * 3
-    row.update(boxbackend.tone_cols(pct))
-    return crop_d, row
-
-
 def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
     """frame.analyse(path, tile_dir): the same row keys, faster (module docstring).
     box_measure(crop, box, iso) -> dict replaces fastbox.measure (the fa_* box features) when given, e.g. the
@@ -305,10 +270,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
                 min(W, max(R[2], ib[2] + margin)),
                 min(H, max(R[3], ib[3] + margin)),
             )
-            # the imgcore facade decodes and measures the box in one call (the same library calls, the same numbers),
-            # and the frame keeps the grey for a re-rate; else the separate decode and box_measure below
-            fac = _facade_box(path, jpg, Rd, ib, _iso(e)) if getattr(box_measure, 'facade', False) else None
-            crop_d = fac[0] if fac is not None else tjdec.decode_gray(jpg, Rd)
+            crop_d = tjdec.decode_gray(jpg, Rd)
             crop = crop_d[R[1] - Rd[1] : R[3] - Rd[1], R[0] - Rd[0] : R[2] - Rd[0]]
         lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
         m = fastsharp.measures(crop, lb)
@@ -323,8 +285,6 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None, blur=True):
                 iso = float('nan')
             if margin is None:
                 row.update((box_measure or fastbox.measure)(crop, lb, iso))
-            elif fac is not None:
-                row.update(fac[1])
             else:
                 row.update(box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
             # the first pass rates on the AF box alone (no subject stage); a selected subject comes later

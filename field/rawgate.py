@@ -224,9 +224,6 @@ def _noise_read(path, row, box_read=False, window=None):
     if not framenoise.available():  # an older sharplib build: no per-frame noise slope, so no RAW readings
         raise Unavailable(framenoise.reason)
     t0 = time.perf_counter()
-    got = _noise_read_facade(path, box, box_read)
-    if got is not None:
-        return got
     try:
         inf = rawcrop.info(path, measure=False)
         W, H = inf['sensor']
@@ -291,69 +288,6 @@ def _noise_read(path, row, box_read=False, window=None):
         box_read=shared,
         ms_decode=1e3 * (t1 - t0),
         ms_noise=1e3 * (t2 - t1),
-    )
-
-
-def _noise_read_facade(path, box, box_read):
-    """_noise_read through the imgcore facade (facade.raw_read: the same geometry, decode, Dark Strip, read-noise variances
-    and Frame Noise in one call, the same numbers), or None when the facade is off or cannot serve the frame (then the
-    Python path runs). Raises Unavailable as _noise_read does"""
-    from field import facade, rawcrop, rawfeat_cpp
-
-    if not facade.available():
-        return None
-    try:
-        inf = rawcrop.info(path, measure=False)
-        f = rawcrop._frame(path)
-    except rawcrop.Unavailable:
-        return None
-    if not isinstance(f, rawcrop._CrxFrame):
-        return None
-    widen = bool(box_read and rawcrop.BOX_SHRINK > 0 and rawcrop.shrink_available())
-    with f.dec:
-        got = facade.raw_read(f, box, widen, rawcrop.THREADS)
-    if got is None:
-        return None
-    r, read = got
-    if r.why == facade.OUTSIDE:
-        raise Unavailable('the AF box lies outside the sensor crop')
-    lm = int(inf['ob_extra']['margins'][1])
-    edge = int(r.ob_edge) if r.ob_edge >= 0 else None
-    bc = (int(r.ob_black_cols[0]), int(r.ob_black_cols[1])) if r.ob_has_black else None
-    note = rawfeat_cpp.ob_why_text(r.ob_why, lm, edge, bc)
-    name = os.path.basename(path)
-    if not r.black_measured:  # rawfeat._digest's log lines
-        tag = inf['ob_extra']['tag_black']
-        log.warning('%s: dark strip not measured (%s); black level from the decoder tags %s', name, note, list(tag))
-    elif note:
-        log.warning('%s: %s', name, note)
-    if r.why == facade.NO_STRIP:
-        raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
-    inf['black'] = tuple(float(v) for v in r.black)
-    sx0, sy0, sx1, sy1 = (int(v) for v in r.window)
-    ey0 = int(r.read[1])
-    est = dict(
-        a=r.nf_a,
-        a_se=r.nf_a_se,
-        n_tiles=r.nf_tiles,
-        n_bins=r.nf_bins,
-        status=r.nf_status,
-        resid=r.nf_resid,
-        contam=r.nf_contam,
-        b_g=r.nf_b_g,
-        m_lo=r.nf_m_lo,
-        m_hi=r.nf_m_hi,
-        ms=r.nf_ms,
-    )
-    return dict(
-        inf=inf,
-        window=(sx0, sy0, sx1, sy1),
-        win=read[sy0 - ey0 : sy1 - ey0, sx0:sx1],
-        obv=[float(v) for v in r.obv],
-        est=est,
-        box_read=(read, (0, ey0)) if r.widened else None,
-        ms_decode=float(r.ms_decode),
-        ms_noise=float(r.ms_noise),
     )
 
 
@@ -679,14 +613,14 @@ def worker_init():
     rawcrop.THREADS = WORKER_THREADS
 
 
-def add_to_row(path, row, window=None, mask=None, keep=False):
+def add_to_row(path, row, window=None, mask=None):
     """the analysis-pass step for a cpp row of a single-box frame: the RAW readings of every CR3 frame (no gate since GATE_V g8),
     as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; the rb_* columns NaN unless
     computed). The RAW Box (rb_*: the library's features of the RAW grey image, box_features) is what the Fusion Score reads.
     The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets the frame's own
     noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits), the Empty Target reading (raw_td), the Spectral Cutoff (raw_cx, raw_cut) and the
     RAW Edge Width reading made with that slope (raw_ew_*; the x_E, s and se columns stay NaN where the state is none or
-    lowsnr). window, mask: as features (a mask ROI). keep: leave the frame open with the facade's kept reads (at most rawcrop.KEEP frames) instead of dropping it, for a caller that re-rates the same frame (track.measure). RAW Detail (lum_r2post, lum_z2_log10 of features()) is stored: it has no weight of its own, but merged._box_z reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and the ramp reads raw_cut."""
+    lowsnr). window, mask: as features (a mask ROI). RAW Detail (lum_r2post, lum_z2_log10 of features()) is stored: it has no weight of its own, but merged._box_z reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and the ramp reads raw_cut."""
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V, raw_route='')
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
@@ -737,14 +671,13 @@ def add_to_row(path, row, window=None, mask=None, keep=False):
         except Exception as e:  # a decoder or library error must not lose the row
             out.update(raw_gate='fail', raw_why=f'no RAW reading: the RAW decode or the library failed ({e})')
         out['raw_ms'] = 1e3 * (time.perf_counter() - t0)
-        if not keep:  # keep: the caller re-rates this frame soon (track.measure): its open frame and kept reads stay
-            try:
-                from field import rawcrop
+        try:
+            from field import rawcrop
 
-                with rawcrop._lock:
-                    rawcrop._frames.clear()
-            except Exception:
-                pass
+            with rawcrop._lock:
+                rawcrop._frames.clear()
+        except Exception:
+            pass
     row.update(out)
     return row
 
