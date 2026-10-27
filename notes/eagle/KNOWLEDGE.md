@@ -78,6 +78,12 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    [-6.6, -0.4], burst CI touches 0; exact sign test on the 11 discordant pairs p = 0.23 two-sided); eye 21/26 both, diag
    identical, N AUC 0.774 -> 0.770; shares sharp 44.6 -> 46.6, frames at S 100 877 -> 1076. Open: the card rule was not run (SSD
    unmounted); check the RAW line on the ISO 800-1250 u_geo stacks' RAW Box readings (mean residual within +-0.1 log2).
+7. Box Edges Noise Range Floor (be-darkgate, merged34 candidate, eagle review 2026-10-27; `notes/2026-10-27-box-edges-noise-floor.md`):
+   floor max(40, 8 x sd_lut), sd_lut from synthetic flat patches through the box pipeline. Real-frame check (eagle probe, far-defocused
+   boxes, unclipped 11x11 windows, range/sd_lut): lossless ISO 6400-25600 (H, 5 frames) q50 5.5-6.2, q99 8.2-9.7 vs synthetic 4.9/7.5
+   (model 15-25 % low; NRF passes 0-8 % of samples vs 96-100 % at the fixed 40); C-RAW ISO 100-2500 (card3, 7 frames) q50 2.7-5.2
+   (model up to 1.8x high on tone-lifted boxes, effective K 9-14 real sd). In-focus lossless high-ISO boxes (7 frames): x +0.00..+0.03
+   log2, tiles kept. Agent probe, no labels. Gate: pairs +3 (5 flips +4/-1, top-5 +1/-0), eye/diag/N unchanged; st24/25 deviation.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
