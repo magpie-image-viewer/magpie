@@ -141,7 +141,6 @@ def zone_inputs(zone):
         es_n50=_num(zone.get('fa_sm_es_n50')),
         airy=_num(zone.get('fa_sm_airy')) or 0.0,
         box_src=zone.get('fa_sm_box_src') or 'raw',
-        jpeg_reject=zone.get('fa_sm_jpeg_reject') or '',
         tdm=_num(zone.get('fa_sm_tdm')),
         tdf=_num(zone.get('fa_sm_tdf')),
     )
@@ -415,7 +414,7 @@ def status_of(fr, bm=True):
         )
     if _num(fr.get('mg_p')) is not None:
         raw = fr.get('mg_model') == 'main'
-        word = 'JPEG box' if fr.get('mg_box_src') == 'jpeg' else 'RAW'
+        word = 'RAW'  # a main-model frame reads its RAW Box (merged33); J5 is named below
         mod = dict(
             short='Fusion Score · ' + (word if raw else 'J5'),
             detail='Fusion Score · '
@@ -793,7 +792,7 @@ def build(
         noise=dict(ln=L, sn_ref=sn),
         box_src=(feats.get('box_src') or 'raw')
         if ex
-        else None,  # 'jpeg': box inputs from the embedded JPEG (sn_ref below 1.70, about ISO 1600 on the R5 Mark II)
+        else None,  # always 'raw' since merged33 (the JPEG Box Switch is retired)
         scorer=ex['model'] if ex else None,
         blur=blur,
         status=status_of(fr, bm),

@@ -9,7 +9,11 @@ rawgate.jpeg_box patched to read the EXIF ISO only), and compares the two featur
 frame: sn_ref, the RAW and the JPEG box inputs, the EXIF ISO of the burst), picks the box by each rule through the same rawgate.jpeg_box
 and compares the same way; those are the stored crop inputs, not af_field rows. Prints counts and every frame that switches.
 
-Usage: python analysis-scripts/pairval/noise_switch_check.py --cache park1=.../cache.json ... --scores .../scores.json"""
+Usage: python analysis-scripts/pairval/noise_switch_check.py --cache park1=.../cache.json ... --scores .../scores.json
+
+RECORD ONLY since merged33 (2026-10-27, owner: "Alright, retire the JPEG path."): the runtime has no JPEG Box Switch any
+more (merged.JPEG_ISO_MAX, merged.SN_JPEG_MAX and rawgate.jpeg_box are removed), so this script cannot run on main; main() says so and exits. To rerun it, check out
+ff16856 (merged32), the last commit with the switch."""
 
 import argparse
 import json
@@ -114,6 +118,12 @@ def part_b(path):
 
 
 def main():
+    from field import merged, rawgate
+
+    if not hasattr(merged, 'JPEG_ISO_MAX') or not hasattr(rawgate, 'jpeg_box'):  # retired with merged33: record only
+        sys.exit(
+            'noise_switch_check.py: record only; the JPEG Box Switch it checks was retired in merged33 (run it at ff16856, merged32)'
+        )
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--cache', action='append', default=[], help='NAME=af_field cache.json (part A)')
     ap.add_argument('--scores', help='pairval scores.json (part B)')

@@ -41,8 +41,10 @@ import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16g'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
+MODEL_V = 'lib3g16h'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
+# h: classify_row keeps the Fusion Score's noedge / unsure verdict (the fa4 subject stage cannot rate a frame level v3 could not
+#    measure); the first pass measures the JPEG box only for a frame with no RAW Box (boxbackend.LazyBox); the model is unchanged;
 # g: the row stores es_q75_2p (the two-pass Box Edges, cppbox.box_edges_2p), read by scoring_box; the model itself is unchanged;
 # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise);
 # d: Diffraction Correction of the widths es_c50, es_n50, ob_q25 before the model (field/diffraction.py), coefficients unchanged;
@@ -228,7 +230,7 @@ def has_raw_box(r):
 
 def raw_fa(r):
     """the fa_* box columns of row r from its RAW Box (rb_*), for a frame whose JPEG box is not measured (merged33,
-    boxbackend._finish_box): fa_tile75 = rb_es_q75 (1/px, no Diffraction Correction, as legacy_fa), fa_tiles = rb_tiles,
+    boxbackend.finish_box): fa_tile75 = rb_es_q75 (1/px, no Diffraction Correction, as legacy_fa), fa_tiles = rb_tiles,
     fa_sn = rb_noise_sigma (grey levels), fa_ob = rb_ob_med, fa_obn = round(rb_ob_n / 0.45); fa_hf NaN (the RAW Box keeps no
     hf_snr). Needs has_raw_box(r)"""
     t, obn = _f(r.get(RAW_PREFIX + 'tiles')), _f(r.get(RAW_PREFIX + 'ob_n'))
@@ -355,10 +357,14 @@ def classify_row(r, src='yolo'):
     kernels in). With a merged p (mg_p) the box level is the merged level and the subject stage only vetoes it:
     p_bird < 0.5 turns a passing level into wrongpart, no subject near the box caps it at unsure; p stays the
     merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features). A box without a
-    measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its level."""
+    measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its level. A frame the Fusion Score
+    could not measure (mg_level 'noedge': level v3 not measurable; 'unsure': errored, no box data) keeps that verdict: the old
+    subject model cannot rate it (lib3g16h, owner 2026-10-27)."""
     from field import focus_abs
 
     p, b = box_level(r)
+    if r.get('mg_level') in ('noedge', 'unsure'):  # the Fusion Score's own verdict: no level from the fa4 subject stage
+        return p, b
     if src != 'yolo':
         r = src_row(r, src)
     s_bbn, s_conf = _num(r, 'fa_s_bbn', 0), _num(r, 'fa_s_conf')

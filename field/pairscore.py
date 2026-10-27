@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-SCORE_V = 'ps13'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps13: logit_crop, logit_base, logit_crop_nr, p_crop, logit_af are gone, the order is s_crop; ps12: the crop carries the same inputs as an AF-box row: RAW Detail (lum_z2_log10, lum_r2post), RAW Edge Width (ew_s, ew_se, ew_state), raw_cut, fa_tiles, so the z_x_E fill and ramp and the no-edge path apply; ps11: the crop's box_mb, box_mb_dir and box_es_dirs reach the score, so the smear cap applies; ps10: merged25, no registration-gated Stage A (STAGE_A on every page), no graded smear penalty; ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
+SCORE_V = 'ps14'  # version of the layout of the stored scores: bump when a column is added, removed or read differently (ps14: es_n50 is the RAW Box's (the JPEG box's only for J5), never the JPEG box's lib_es_n50 on a RAW Box crop; ps13: logit_crop, logit_base, logit_crop_nr, p_crop, logit_af are gone, the order is s_crop; ps12: the crop carries the same inputs as an AF-box row: RAW Detail (lum_z2_log10, lum_r2post), RAW Edge Width (ew_s, ew_se, ew_state), raw_cut, fa_tiles, so the z_x_E fill and ramp and the no-edge path apply; ps11: the crop's box_mb, box_mb_dir and box_es_dirs reach the score, so the smear cap applies; ps10: merged25, no registration-gated Stage A (STAGE_A on every page), no graded smear penalty; ps9: merged14, tdm and tdf (the Detail SNR) and box_src added, fa_p, fa_tile75 and es_n50 are the box inputs the score read (the JPEG box's when sn_ref is below 1.70); ps8: merged13, s_crop (the absolute score S, 0 to 100), e_crop and uabs_crop added, level_crop from the fixed score bands, p_lvl_crop the chance of the Sharp level kept as a diagnostic; ps7: p_lvl_crop, the chance of the Sharp level, added; p_crop is the old P(D < 3 px); ps6: Empty Target, a crop with no detail or too noisy to tell is withheld from the burst: tg_state, tg_l, tg_u, logit_crop_nr the in-burst score with no frame withheld; ps5: sn_ref may come from the frame's own slope or, on a crop whose own slope is too short, the frame's or the burst's noise line; ps4: the sn_ref column, the Fusion Score's noise input since merged12n; ps3: merged12, logit_crop is the in-burst score)
 CS = 480  # side of the pair crop, sensor px (field/pairs.py CS)
 KEYS = (
     'tg_state',
@@ -166,7 +166,6 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
         ro = {}
         m = _read(p, jpg, row, (sx - cl, sy - ct, sx - cl + side, sy - ct + side), ro)
         if m is not None:
-            es = _num(ro.get('rb_es_n50'))
             sn_ref = _num(m.get('sn_ref'))
             if (
                 sn_ref is None and noise[k] is not None
@@ -179,8 +178,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
             ):  # no slope of the crop's own: Empty Target reads the frame's (or the burst's) line
                 tg, tl, tu = rawgate.target_state(ro, noise[k][0])
                 tl, tu = _num(tl), _num(tu)
-            jpeg = m.get('box_src') == 'jpeg'  # merged14n: sn_ref below 1.70: the JPEG box's inputs
-            es_in = _num(ro.get('lib_es_n50')) if jpeg else _num(m.get('es_n50'))
+            es_in = _num(m.get('es_n50'))  # the RAW Box's (rawgate.merged_inputs; the JPEG box's only for J5)
             nz = noise[k] if noise[k] is not None else (None, None)
             tdm, tdf = (
                 _num(v) for v in rawgate.detail_snr_of(ro, nz[0], nz[1])
@@ -206,7 +204,7 @@ def score_burst(paths, crop, reg, ok, noise=None, say=None):
                 p_lvl_crop=_num(m.get('p_lvl')),
                 fa_p=feats[k]['fa_p'],
                 fa_tile75=feats[k]['fa_tile75'],
-                es_n50=es_in if jpeg else (es if es is not None else _num(ro.get('lib_es_n50'))),
+                es_n50=es_in,
                 x_E=_num(m.get('x_E')),
                 rb_sn=_num(m.get('rb_sn')),
                 sn_ref=sn_ref,

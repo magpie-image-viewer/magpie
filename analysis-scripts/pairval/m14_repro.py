@@ -16,7 +16,11 @@ are read only for their burst keys, crops and registration (validate.read_picks)
 usage: python analysis-scripts/pairval/m14_repro.py --set H=picks.csv [--set C=...] --root DIR [--root DIR ...] [--per-set 4]
            [--low-iso 3] [--tol 1e-6] [--out repro.json]
 
-Prototype code, throwaway in the sense of the project's research-tool rule."""
+Prototype code, throwaway in the sense of the project's research-tool rule.
+
+RECORD ONLY since merged33 (2026-10-27, owner: "Alright, retire the JPEG path."): the runtime has no JPEG Box Switch any
+more (merged.JPEG_ISO_MAX are removed), so this script cannot run on main; main() says so and exits. To rerun it, check out
+ff16856 (merged32), the last commit with the switch."""
 
 import argparse
 import importlib.util
@@ -67,6 +71,12 @@ def proto_scores(P, paths, crop, reg, iso):
 
 
 def main():
+    from field import merged
+
+    if not hasattr(merged, 'JPEG_ISO_MAX'):  # retired with merged33: record only
+        sys.exit(
+            'm14_repro.py: record only; the JPEG Box Switch it checks was retired in merged33 (run it at ff16856, merged32)'
+        )
     ap = argparse.ArgumentParser()
     ap.add_argument(
         '--set', action='append', default=[], help='NAME=picks.csv (a copy of the owner picks, read for bursts only)'

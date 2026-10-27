@@ -325,7 +325,6 @@ debug = False  # the loaded library has the debug API
 jpeg_luma = False  # the loaded library has sharp_jpeg_luma
 has_tile = False  # the loaded library has sharp_measure_tile
 has_tiles = False  # the loaded library has sharp_measure_tiles (measure and the two-pass Box Edges in one pass)
-has_percentiles = False  # the loaded library has sharp_u8_percentiles
 has_tone_m = False  # the loaded library has sharp_tone_m
 has_blur = False  # the loaded library has sharp_blur_region
 REQUIRED_EXPORTS = (
@@ -400,16 +399,6 @@ def load(candidates=None):
                     P(Features),
                     P(ctypes.c_float),
                 ]
-            pc = hasattr(lib, 'sharp_u8_percentiles')  # numpy.percentile of a u8 box, bit-identical
-            if pc:
-                lib.sharp_u8_percentiles.restype = i32
-                lib.sharp_u8_percentiles.argtypes = [
-                    P(imgapi.IcImage),
-                    P(imgapi.IcBox),
-                    P(ctypes.c_double),
-                    i32,
-                    P(ctypes.c_double),
-                ]
             tm = hasattr(lib, 'sharp_tone_m')  # the Scoring Tone (rawcrop.tone_m)
             if tm:
                 lib.sharp_tone_m.restype = i32
@@ -459,7 +448,6 @@ def load(candidates=None):
         globals()['jpeg_luma'] = jl
         globals()['has_tile'] = tl
         globals()['has_tiles'] = tls
-        globals()['has_percentiles'] = pc
         globals()['has_tone_m'] = tm
         globals()['has_blur'] = bl
         globals()['jpeg_decode_ok'] = jd
@@ -558,20 +546,6 @@ def measure_u8_2p(img, box, iso):
         ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), iso, tiles, len(TWO_PASS_TILES), ctypes.byref(f), q75
     )
     return rc, f, (_two_pass(list(q75)) if rc == 0 else math.nan)
-
-
-def u8_percentiles(img, box, qs):
-    """the percentiles qs (percent, at most 16) of the box (x0, y0, x1, y1, clipped to img) of the 2-D uint8 array img, the
-    values numpy.percentile(img[y0:y1, x0:x1], qs) returns (linear interpolation, bit-identical), as a list of floats (NaN for an empty
-    clipped box); None when the loaded library lacks the export (the caller uses numpy)"""
-    lib = _lib or load()
-    if lib is None or not has_percentiles:
-        return None
-    im, _keep = _grey_view(img, 'u8_percentiles')
-    q = (ctypes.c_double * len(qs))(*qs)
-    out = (ctypes.c_double * len(qs))()
-    rc = lib.sharp_u8_percentiles(ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), q, len(qs), out)
-    return list(out) if rc == 0 else None
 
 
 def tone_m(y, mid, cap, top, top_q):

@@ -77,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't35'  # t35: a user box with no detector mask is the Subject ROI (kind 'box', the whole rectangle), so a stored selection with no target is rated; t34: the Subject ROI's row stores fa_sm_jpeg_reject (why its box inputs are RAW and not the JPEG box); t33: no measured change; the zone and crop scoring paths read the RAW Detail and Edge Width columns of their row (rawgate.parity_inputs); t32: the Subject ROI's row carries its frame's Frame Noise line (fn_a, fn_step), so it takes the main model, not J5; t31: the box anisotropy readings (box_mb, box_mb_dir, box_es_dirs) are read on every measured ROI, so the smear cap of merged.motion_smear fires on a user box, a Subject zone and a Pair Rating crop; t30: the Subject ROI is the subject mask only: no eye or head kind, no Part Stage on the Subject path, no borrowed ROIs (t29 placed frames without an own ROI by interpolation or holding)
+VERSION = 't36'  # t36: a zone row measures the JPEG box only when it has no RAW Box (boxbackend.LazyBox, owner 2026-10-27: "JPEG code - ensure that it only fires for JPEG images."): lib_* NaN with lib_skip 1 and fa_* from the RAW Box otherwise; fa_sm_jpeg_reject is gone; t35: a user box with no detector mask is the Subject ROI (kind 'box', the whole rectangle), so a stored selection with no target is rated; t34: the Subject ROI's row stores fa_sm_jpeg_reject (why its box inputs are RAW and not the JPEG box); t33: no measured change; the zone and crop scoring paths read the RAW Detail and Edge Width columns of their row (rawgate.parity_inputs); t32: the Subject ROI's row carries its frame's Frame Noise line (fn_a, fn_step), so it takes the main model, not J5; t31: the box anisotropy readings (box_mb, box_mb_dir, box_es_dirs) are read on every measured ROI, so the smear cap of merged.motion_smear fires on a user box, a Subject zone and a Pair Rating crop; t30: the Subject ROI is the subject mask only: no eye or head kind, no Part Stage on the Subject path, no borrowed ROIs (t29 placed frames without an own ROI by interpolation or holding)
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -1968,11 +1968,11 @@ def mask_in(mask, ib):
 
 
 def measure(path, jpg, row, box, row_out=None, mask=None):
-    """the AF analysis of the cpp box backend on box instead of the AF box: the library's box features of the JPEG (the
-    Blur Meter and the display), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Edge Width), the box-only p
+    """the AF analysis of the cpp box backend on box instead of the AF box: the Blur Meter and the box anisotropy on the JPEG crop, the library's JPEG box features only for a zone with no RAW Box (J5;
+    boxbackend.LazyBox), the RAW readings of every CR3 frame (rawgate.add_to_row: RAW Box, RAW Edge Width), the box-only p
     of the box the score reads (cppmodel.scoring_box) and the merged P(sharp) with its level (field/merged.py). row: the
     frame's stored row (iso, Model). Display only: nothing is stored.
-    -> dict(box, lib_p, lib_level, p, level, model, es_n50, airy, fa_sn (JPEG noise), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, box_src ('raw' or 'jpeg'), in_fa_p, in_fa_tile75, tdm, tdf (the box inputs and the Detail SNR the score read), blur, ms) or dict(box, error). blur: the Blur
+    -> dict(box, lib_p, lib_level, p, level, model, es_n50, airy, fa_sn (the noise sigma of the box the row measured: the RAW Box's, or the JPEG box's for J5), rb_sn (RAW noise of the box), sn_ref (Reference-Exposure Noise, the Fusion Score's noise input), raw_gate, raw_why, box_src ('raw' or 'jpeg'), in_fa_p, in_fa_tile75, tdm, tdf (the box inputs and the Detail SNR the score read), blur, ms) or dict(box, error). blur: the Blur
     Meter of the box (blurmeter.row_cols: blur_px, blur_dir, blur_lvl, ..., rated on the crop the sharpness decodes; None
     when it failed), so the page's motion-blur row reads the zone the focus measure rates. row_out: a dict, or None; a dict is
     filled with the measured row's own columns (the library's box features, the RAW readings and the frame's noise line: what
@@ -2021,7 +2021,8 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     t1b = time.perf_counter()
     r = {k: row.get(k) for k in ROW_KEYS}
     r.update(af_mode='single', af_boxes='%d,%d,%d,%d' % ib, iso=iso)
-    r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
+    lazy = boxbackend.LazyBox()  # the JPEG box is measured after the RAW step, only when the zone has no RAW Box (J5)
+    r.update(lazy(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
     try:  # the box's edge anisotropy (box_mb, box_mb_dir, box_es_dirs) that merged.motion_smear reads, from the same function and grey
         # crop (the box and its sharp.region margin) as the AF box path (fastframe.analyse), so the smear cap holds on every ROI
         cx0, cy0 = R[0] - Rd[0], R[1] - Rd[1]
@@ -2036,6 +2037,9 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     rawgate.add_to_row(
         path, r, window=ib if mask is not None else None, mask=mask
     )  # the RAW readings of every CR3 frame (RAW Box, RAW Edge Width); a file that is not a CR3 is off
+    boxbackend.finish_box(
+        r, lazy.args
+    )  # the RAW Box's fa_* columns, or the JPEG box measured now for a zone without one
     rawf = None
     if (
         r.get('raw_gate') == 'on'
@@ -2096,12 +2100,11 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     out['es_n50'], out['airy'] = num(feats.get('es_n50')), num(feats.get('airy'))
     out.update(
         box_src=feats.get('box_src'),
-        jpeg_reject=feats.get('jpeg_reject') or '',
         in_fa_p=num(feats.get('fa_p')),
         in_fa_tile75=num(feats.get('fa_tile75')),
         tdm=num(feats.get('tdm')),
         tdf=num(feats.get('tdf')),
-    )  # merged14: the box inputs the score read (the JPEG box's when sn_ref is below 1.70) and the Detail SNR
+    )  # the box inputs the score read (the RAW Box's; the JPEG box's only for J5) and the Detail SNR
     tg, out['tg_l'], out['tg_u'] = rawgate.target_state(
         r, num(r.get('raw_a_used')) or math.nan
     )  # Empty Target (field/emptytarget.py)
@@ -2154,7 +2157,7 @@ def measure_zone(path, jpg, row, zone, mask=None, kind='', src=''):
     (subject_cpu sm_zone; '' or None: no zone); row as in measure(). The RAW window of the zone is decoded
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'), fa_sm_level (its merged12 level),
-    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75 (these two the box inputs the score read: the JPEG box's when sn_ref is below 1.70), fa_sm_box_src, fa_sm_tdm, fa_sm_tdf (merged14), fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
+    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_fa_tile75 (these two the box inputs the score read: the RAW Box's, the JPEG box's for J5), fa_sm_box_src, fa_sm_tdm, fa_sm_tdf (merged14), fa_sm_rb_sn, fa_sm_sn_ref (the Reference-Exposure Noise the score reads), fa_sm_x_E, fa_sm_es_n50, fa_sm_airy (the zone's inputs, for the Model Weights page), fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur),
     fa_sm_roi_kind, fa_sm_roi_src (the Subject ROI kind 'eye', 'head' or 'subject', and 'own', 'between <file> and <file>', 'held from <file>' or 'fallback subject'), fa_sm_roi_mask (0: the RAW Box stays on the ROI bounding box), fa_sm_tg_state (the Empty Target state of the ROI: '' detail, else the rule's state),
     fa_sm_row (the zone's measured row, measure()'s row_out as JSON values: scored as the frame's box when the frame has several AF
     points and no single box, field/subject_target.py; absent when the zone is not measured)"""
@@ -2187,7 +2190,6 @@ def measure_zone(path, jpg, row, zone, mask=None, kind='', src=''):
         fa_sm_fa_p=m.get('in_fa_p'),
         fa_sm_fa_tile75=m.get('in_fa_tile75'),
         fa_sm_box_src=m.get('box_src'),
-        fa_sm_jpeg_reject=m.get('jpeg_reject') or '',
         fa_sm_tdm=m.get('tdm'),
         fa_sm_tdf=m.get('tdf'),
         fa_sm_rb_sn=m.get('rb_sn'),
