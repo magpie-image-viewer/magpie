@@ -7506,7 +7506,7 @@
       S.dir = d; S.nf = false; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sjb = new Map(); S.sel = -1;
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
-      S.files = []; S.fv = {}; S.list = []; S.view = []; S.loading = true;
+      S.files = []; S.fv = {}; S.list = []; S.view = []; S.loading = true; S.ld = null; TH.got.clear();
       TA.dir = ''; TA.b = {}; TA.pending = false; TA.left = TA.of = 0; SP.clear(); SJ.clear(); bmReset();
       patchGrid(null); stripLayout(); drawPreview(); updateStatus();
       await RT.ready;
@@ -7787,8 +7787,7 @@
       if (st.fps !== undefined) S.fps = st.fps;
       if (st.read_mb_s !== undefined) S.read_mb_s = st.read_mb_s;
       if (st.drive !== undefined) S.drive = st.drive;
-      if (st.state === 'running') act.set('pass1', st.phase || `analysing ${st.done}/${st.total}`, st.done / Math.max(1, st.total), 2);
-      else act.clear('pass1');
+      // pass 1 shows in the folder load job that loadbarDraw sets (its share is the slower of pass 1 and the thumbnails, so the bars move together)
       const b = st.box || {};
       if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
       else act.clear('rebox');
@@ -8220,7 +8219,7 @@
     // ---------- the folder loader: thumbnail queue, previews of the burst ends and bests, the top bar ----------
     // Thumbnails (<img data-th>) are not loaded by the browser's lazy loading but by this queue, TH_PAR at a time, in the order
     // the owner picked: the first and last frame of every burst, then the best frame of each scored burst, then the rest.
-    const TH = { done: 0, t0: 0, last: 0, stall: false, fly: new Map(), get act() { return this.fly.size; } };   // fly: img -> start time of the loads in flight (act counts it, so it cannot drift); last: when a load last ended
+    const TH = { done: 0, t0: 0, last: 0, stall: false, fly: new Map(), got: new Set(), get act() { return this.fly.size; } };   // fly: img -> start time of the loads in flight (act counts it, so it cannot drift); last: when a load last ended; got: the files of this folder whose thumbnail has arrived once
     const THQ = '#grid img[data-th], #burstStacksGrid img[data-th]';
     const TH_PAR = 6;
     const PIN_MAX = 12;            // decoded previews kept for the burst ends and bests around the selection
@@ -8229,6 +8228,7 @@
     function thumbEnd(im, why) {
       if (!TH.fly.delete(im)) return false;
       TH.done++;
+      if (why !== 'detached' && im.dataset.tf) TH.got.add(im.dataset.tf);   // a cell rebuilt later for this file does not count it again
       TH.last = performance.now(); TH.stall = false;
       if (why && TR.on) trace('thumb_swept', { why, file: im.dataset.tf || '' });
       if (TH.act === 0 && !document.querySelector(THQ)) {
@@ -8316,27 +8316,49 @@
     }
     let pinT = 0;
     function pinSoon() { clearTimeout(pinT); pinT = setTimeout(pinPreviews, 400); }
-    // the top bar: one line of phases while the folder opens, gone when all of it has arrived
-    function loadbarDraw() {
+    // The one count of the folder load, read by the bar above the grid and the loader in the top bar alike: the frames whose
+    // thumbnail has arrived, of the frames of the folder. A frame counts once per folder, by file (a cell rebuilt when its row
+    // changes loads again without taking the count back), and the total counts each file once (the burst cards show some
+    // files a second time); frames pass 1 has not published yet count in the total, so it does not grow while the folder fills.
+    // left: thumbnail loads still queued or in flight; the bar stays until it is 0 (the queue sweeps lost loads, so it gets there).
+    function loadCount() {
+      const ld = S.ld || {}, running = ld.state === 'running';
+      const all = new Set(), done = new Set();
+      let left = TH.act;
+      for (const im of document.querySelectorAll('#grid img[data-tf], #burstStacksGrid img[data-tf]')) {
+        const f = im.dataset.tf || '';
+        all.add(f);
+        if (im.dataset.th) left++;
+        if (TH.got.has(f) || (!im.dataset.th && !TH.fly.has(im))) done.add(f);
+      }
+      const total = all.size + (running ? Math.max(0, (ld.total || S.files.length) - S.frames.size) : 0);
+      const shown = Math.min(done.size, total);
+      // the share: a frame is loaded when it is measured and its thumbnail has arrived, so the bar follows the slower of the
+      // two (the thumbnails while pass 1 publishes faster than they load; pass 1 when the header layout showed every frame first)
+      const frac = Math.min(shown / Math.max(1, total), running ? (ld.done || 0) / Math.max(1, ld.total || 0) : 1);
+      return { ld, running, left, total, shown, frac };
+    }
+    // the top bar: one line of phases while the folder opens, gone when all of it has arrived. Drawn at most every 100 ms
+    // (it runs at every thumbnail that arrives, and counting walks every cell).
+    let lbT = 0;
+    function loadbarDraw() { if (!lbT) lbT = setTimeout(() => { lbT = 0; loadbarDraw1(); }, 100); }
+    function loadbarDraw1() {
       const el = $('#loadbar');
       if (!el) return;
       thumbSweep();
-      const ld = S.ld || {};
-      const total = ld.total || 0, cells = document.querySelectorAll('#grid img, #burstStacksGrid img').length;
-      const left = document.querySelectorAll('#grid img[data-th], #burstStacksGrid img[data-th]').length + TH.act;
-      const running = ld.state === 'running';
+      const { ld, running, left, total, shown, frac } = loadCount();
       const on = running || left > 0;
       el.hidden = !on;
-      if (!on) return;
+      if (!on) { act.clear('load'); return; }
       const lay = ld.phase === 'layout' || (running && S.frames.size === 0);
-      const meas = running ? (lay ? 0 : (ld.done || 0) / Math.max(1, total)) : 1;
-      const thumbs = cells ? 1 - left / cells : 0;
       const ph = [
         ['reading headers', lay ? 'on' : 'ok'],
-        [`measuring ${ld.done || 0}/${total}`, running && !lay ? 'on' : running ? '' : 'ok'],
-        [`thumbnails ${cells - left}/${cells}`, left > 0 ? 'on' : cells ? 'ok' : ''],
+        [`measuring ${ld.done || 0}/${ld.total || 0}`, running && !lay ? 'on' : running ? '' : 'ok'],
+        [`thumbnails ${shown}/${total}`, left > 0 || running ? 'on' : 'ok'],
       ];
-      el.innerHTML = ph.map(p => `<span class="ph ${p[1]}">${p[0]}</span>`).join('') + `<span class="fill" style="width:${Math.round(100 * (meas + thumbs) / 2)}%"></span>`;
+      el.innerHTML = ph.map(p => `<span class="ph ${p[1]}">${p[0]}</span>`).join('') + `<span class="fill" style="width:${Math.round(100 * frac)}%"></span>`;
+      // the loader in the top bar moves with the same count (the same share), not with pass 1 alone
+      act.set('load', `${lay ? 'reading headers' : running ? `measuring ${ld.done || 0}/${ld.total || 0}` : 'measured'} · thumbnails ${shown}/${total}`, frac, 2);
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
     function htmlEl(h) { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstElementChild; }
