@@ -115,6 +115,18 @@ Notes:
   | Level shares, six rated shoots (agent measurement) | 46.5 / 13.0 / 18.8 / 21.6 % (was 46.6 / 13.1 / 18.9 / 21.5); frames at 100: 1072 (was 1076) |
   | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp); st25 R52_5078 reads 73.9, accepted by the owner |
 
+- **merged35 numbers** (2026-10-28, texture-only targets uncapped, `mh_truth.py gate` against merged34u at 04477a2, recomputed from the RAWs; outputs `texture-uncap/` with the bulk data):
+
+  | Check | Result |
+  |---|---|
+  | Pair agreement | 1138.5/1478 (77.03 %), unchanged: 0 flips, top-5 0 flips; no set or band with a paired CI below 0. The pair crops with no Box Edges tile were all below 73.9 or already tied |
+  | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15: unchanged |
+  | Card rule | PASS, unchanged; two card peaks move from Probably sharp to Sharp (R52_3875 owner sharp, R52_3855 owner likely) |
+  | N | 196/199 within one level, AUC 0.726: unchanged |
+  | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
+  | Level shares, six rated shoots (agent measurement) | 46.8 / 12.8 / 18.8 / 21.6 % (was 46.5 / 13.0 / 18.8 / 21.6); 9 frames move to Sharp (5 below ISO 1600, 1 at 1600-5000, 3 at 6400 and above), none move down; capped frames 956 to 823 |
+  | Texture through-focus ladders (agent labels: step from the B peak, valid peaks, flat texture zones) | Sharp at step 0 / 1 / 2 / 3 / 4-8: 82 / 79 / 67 / 46 / 8 % (n 68 / 136 / 119 / 87 / 356; base 0 % at every step); 45 of 1368 far zone-frames (5 to 18 steps off) read Sharp: 8 from a narrow RAW Edge Width far from focus (the 7 known gate leaks and one leaf edge), 36 blur-evidenced frames with the Spectral Cutoff at its pin and little coarse content, where the cutoff's content term is extrapolated below its fit (eagle review, open item 10) |
+
 - The m27-1 order of `merged29` had 87.1 % pair agreement. The drop to about 77 % is the accepted cost of the owner's rule that the rank is the shown score.
 
 ## Subjects and tracking
@@ -156,6 +168,7 @@ Notes:
 7. **Burst anchoring** (branch `burst-anchor`): negative; burst measures stay advisory only (one-shot rule).
 8. **Texture study** (branch `texture-design`): in progress.
 9. **Box Edges Tone Anchor** (branch `be-gainanchor`): refuted by eagle (`notes/eagle/KNOWLEDGE.md` 00.6 item 8); the Noise Range Floor shipped instead.
+10. **Texture-only Sharp, false Sharps** (`merged35`, owner reviewing shots): if texture zones read Sharp one or more focus steps off, the follow-up is eagle's Texture Width Gate *(proposed)* (S uncapped >= 74, w_tx <= 1.25 px, sn_ref < 3.7; the threshold is fitted on the agent-labelled ladders, not physics). Separately, eagle's review found that a frame with the Spectral Cutoff at its pin and c_zc below about 0.5 reads S 100 through the cutoff's content term extrapolated below its fit (36 far ladder frames; 0 of the 9 shoot frames that moved); the proposed guard leaves the cutoff out there, so such a frame reads Unsure.
 
 ## Parked
 

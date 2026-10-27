@@ -521,6 +521,7 @@ def build(
     scoring = single or zone is not None
     # the No-Edge Rule row shows the cap the level applies: level v3 caps no frame for a missing Box Edges reading since merged35 (a
     # texture-only target reads its RAW Edge Width, Spectral Cutoff and Detail SNR), so the row warns only on the merged27 level
+    # and for J5 (set below, once the model is known)
     texture = scoring and levelv3.ON and _num(feats.get('fa_tile75')) is None
     noedge = scoring and not levelv3.ON and merged.no_edge(feats)
     over = merged.over_noise(feats)
@@ -543,6 +544,8 @@ def build(
     L = ex['noise']['ln'] if ex and ex['noise'] else None
     j5 = bool(ex and ex['model'] == 'J5')
     j5_why = 'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading')
+    if j5:  # J5 has no texture readings to fall back on and still caps a no-edge frame (merged.cap_why): the row warns
+        texture, noedge = False, scoring and merged.no_edge(feats)
     terms = []
     # the composition of S (level v3's readings, their weights and contributions; display only, levelv3.breakdown)
     bd = None
