@@ -2428,11 +2428,6 @@
       display: block;
     }
 
-    .sb .dot.pat svg,
-    .si .so .dot.pat svg {
-      filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
-    }
-
     /* the other target's reading, shown because the rating target has none */
     .sb .dot.oth,
     .si .so .dot.oth {
@@ -6083,7 +6078,7 @@
 
 <body>
   <svg id="icons" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <!-- level shapes: the nine levels differ by shape as well as colour (stroke and fill use currentColor) -->
+    <!-- level shapes: the four levels, Unsure (every can't-rate state) and wrong part differ by shape as well as colour (stroke and fill use currentColor) -->
     <symbol id="lv-sharp" viewBox="0 0 16 16">
       <path fill="currentColor" fill-rule="evenodd"
         d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM4.2 8.2 5.6 6.8 7 8.2 10.4 4.8 11.8 6.2 7 11z" />
@@ -6104,29 +6099,9 @@
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" />
       <path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor" />
     </symbol>
-    <symbol id="lv-noedge" viewBox="0 0 16 16">
-      <rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7"
-        stroke-dasharray="2.6 2" />
-    </symbol>
-    <symbol id="lv-overnoise" viewBox="0 0 16 16">
-      <rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" />
-      <path d="M4.6 9.6l1.6-2.4 1.6 3 1.6-4.2 1.6 3.6" fill="none" stroke="currentColor" stroke-width="1.5" />
-    </symbol>
     <symbol id="lv-wrongpart" viewBox="0 0 16 16">
       <circle cx="6" cy="6" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7" />
       <circle cx="11.5" cy="11.5" r="2.4" fill="currentColor" />
-    </symbol>
-    <symbol id="lv-nosubject" viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" />
-      <path d="M3.8 12.2 12.2 3.8" stroke="currentColor" stroke-width="1.7" />
-    </symbol>
-    <symbol id="lv-lost" viewBox="0 0 16 16">
-      <path d="M8 1.8 14.2 8 8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="1.7"
-        stroke-dasharray="2.6 2" />
-    </symbol>
-    <symbol id="lv-nodata" viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2" />
-      <path d="M5.2 8h5.6" stroke="currentColor" stroke-width="1.7" />
     </symbol>
     <!-- target glyphs, one copy for the Tools bar (Rating, Follow) and the strip marker: the AF box (Canon surround) and the
          Subject (person); reasons of a grey marker: pending (clock), no target (crossed box); the loading indicator's check -->
@@ -6566,10 +6541,10 @@
         <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your
           own pair picks. The Fusion Score is an absolute score S from 0 to 100. The four levels are cut from fixed
           bands of S:
-          Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Not sure" = the frame errored or could
-          not be scored. A frame with no edge tile ("Nothing to judge"), too much noise ("Too noisy to judge", noise
-          above σ ≤ <span class="h-nmax">13.1</span>) or motion smear is still ranked, but its level is capped at
-          Probably sharp.
+          Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Unsure" = the frame cannot be rated:
+          no edge to measure, too noisy to measure, no target or no subject, no data, or an error. It has no score and
+          no rank; the note under the level and the level's tip say which reason applies and what would make it
+          rateable. A frame with motion smear is still rated, but its level is capped at Probably sharp.
           "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
           not (the "wrong part" level is set automatically only when the server runs with MAGPIE_WRONGPART=1; off by
           default).
@@ -6596,8 +6571,8 @@
           the viewer selects one in every burst by itself (the most confident detected subject). Tiles where
           something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
           The four levels are the same in every mode: Sharp / Probably sharp / Soft / Very soft, from the bands of S
-          above. "No edge" (no measurable tile, or every tile rejected) and "no subject" (none selected, none found, or
-          out of frame in this frame) show where nothing could be rated; a frame with no target stays unrated.
+          above. "Unsure" shows where nothing could be rated (no measurable tile, every tile rejected, no subject
+          selected, found or in frame, no target); the note says which.
           M cycles AF box, Subject, Auto; L swaps the shown reading between AF box and Subject.
         </div>
       </div>
@@ -6630,34 +6605,37 @@
     // a CSS token of the page (themes), read when a canvas is drawn
     const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
     const THEME = document.documentElement.dataset.theme || 'dark';
-    // Level colours. The four levels run cool to warm: sharp teal, likely blue, soft amber, very soft rose; Unsure (an errored frame)
-    // is a dashed outline in neutral grey, never a sharpness colour. Not levels, off the spectrum: withheld (no edge, over noise) =
-    // slate grey stripes, wrong part = violet, no subject = dotted violet. VCOL_D is the set for the grey strip, the photos and the
+    // Level colours. The four levels run cool to warm: sharp teal, likely blue, soft amber, very soft rose; Unsure (every can't-rate
+    // state: UNSURE_IDS) is a dashed outline in neutral grey, never a sharpness colour. Not a level, off the spectrum: wrong part =
+    // violet. VCOL_D is the set for the grey strip, the photos and the
     // Dark, OLED and Cobalt panels (>= 3:1 on the strip #4a4c52 and on every dark panel); the Light panel needs darker ones
     // (>= 4.5:1 on white, so a white word on a pill reads too). Contrast figures: docs/viewer/USER-GUIDE.md, Level colours.
     const VCOL_T = {
-      light: { sharp: '#0f7a6c', likely: '#1f6fb5', soft: '#a85d00', verysoft: '#c0233f', unsure: '#6b7280', noedge: '#5f6773', overnoise: '#5f6773', wrongpart: '#6f42c1', nosubject: '#6f42c1', lost: '#626a74', nodata: '#8c959f' },
+      light: { sharp: '#0f7a6c', likely: '#1f6fb5', soft: '#a85d00', verysoft: '#c0233f', unsure: '#6b7280', noedge: '#6b7280', overnoise: '#6b7280', wrongpart: '#6f42c1', nosubject: '#6b7280', lost: '#6b7280', nodata: '#8c959f' },
     };
     const BCOL_T = { light: { none: '#0e7490', slight: '#4f46e5', visible: '#9333ea', heavy: '#c2410c' } };
-    const VCOL_D = { sharp: '#2fb9a6', likely: '#7fb6e8', soft: '#e8a33d', verysoft: '#f0738a', unsure: '#a3aab4', noedge: '#aab1bc', overnoise: '#aab1bc', wrongpart: '#b79cf0', nosubject: '#b79cf0', lost: '#8d8f96', nodata: '#6b6d73' };
+    const VCOL_D = { sharp: '#2fb9a6', likely: '#7fb6e8', soft: '#e8a33d', verysoft: '#f0738a', unsure: '#a3aab4', noedge: '#a3aab4', overnoise: '#a3aab4', wrongpart: '#b79cf0', nosubject: '#a3aab4', lost: '#a3aab4', nodata: '#6b6d73' };
     const VCOL = Object.assign({}, VCOL_D, VCOL_T[THEME]); // VCOL_D stays for the grey strip and for drawing on photos (dark label boxes, box outlines)
     const VINK = THEME === 'light' ? '#fff' : '#111';   // the word on a solid level colour (pill, chip)
-    const VSTR2 = THEME === 'light' ? '#4a515c' : '#959ca8';   // the second stripe of a withheld chip
+    // Unsure: one readable name and one look for every can't-rate state (owner, 2026-10-27: "Unsure for all can't-rate states."; "just
+    // show "Unsure" and elaborate the reason in the help message"). The internal ids (technical names) stay: unsure (errored, or
+    // level v3 noise-limited / no reading), noedge (level v3 not measurable), overnoise (older rows), nosubject, lost (no target),
+    // nodata. unsureWhy gives the reason and what would make the frame rateable (tips, the note under the levels)
+    const UNSURE_IDS = new Set(['unsure', 'noedge', 'overnoise', 'nosubject', 'lost', 'nodata']);
+    const lvLook = k => UNSURE_IDS.has(k) ? 'unsure' : k;
     // The look of a level as inline CSS, one place for every bar, swatch, tick and chip. strip: the colour for the grey strip
-    // (VCOL_D); else the theme's. Solid for the four levels, wrong part and lost; Unsure = dashes; withheld = diagonal stripes;
-    // no subject = dots.
+    // (VCOL_D); else the theme's. Solid for the four levels and wrong part; Unsure (every can't-rate state) = dashes.
     function lvFill(k, strip) {
+      k = lvLook(k);
       const c = (strip ? VCOL_D : VCOL)[k] || VCOL.nodata;
       if (k === 'unsure') return `background:repeating-linear-gradient(90deg,${c} 0 6px,transparent 6px 10px)`;
-      if (k === 'noedge' || k === 'overnoise') return `background:repeating-linear-gradient(135deg,${c} 0 3px,${strip ? '#6e7580' : VSTR2} 3px 6px)`;
-      if (k === 'nosubject') return `background:repeating-linear-gradient(90deg,${c} 0 2px,transparent 2px 4px)`;
       return `background:${c}`;
     }
-    // the same for a chip or pill (rounded, with text): Unsure and no subject are outlines (dashed, dotted) in the text colour
+    // the same for a chip or pill (rounded, with text): Unsure is a dashed outline in the text colour
     function lvChip(k) {
+      k = lvLook(k);
       const c = VCOL[k] || VCOL.nodata;
-      if (k === 'unsure' || k === 'nosubject') return `background:transparent;border:1.5px ${k === 'unsure' ? 'dashed' : 'dotted'} ${c};color:var(--text);padding:0 4.5px;margin:-1.5px 0`;
-      if (k === 'noedge' || k === 'overnoise') return `${lvFill(k)};color:${VINK}`;
+      if (k === 'unsure') return `background:transparent;border:1.5px dashed ${c};color:var(--text);padding:0 4.5px;margin:-1.5px 0`;
       return `background:${c};color:${VINK}`;
     }
     // Subject-sourced levels and scores are provisional until an offset for the subject mask is fitted on the owner's pair ratings
@@ -6666,9 +6644,9 @@
     const PROV_WORD = 'provisional';
     const PROV_TIP = 'Provisional: the Subject reading (the subject mask) is not calibrated yet. Its score can sit about half a level away from the AF box reading of the same frame; an offset is still to be fitted on your pair ratings.';
     // Plain words of the levels, one table for every pill, legend, filter, tip and label (the internal ids and the API keep the old names)
-    const VNAME = { sharp: 'Sharp', likely: 'Probably sharp', soft: 'Soft', verysoft: 'Very soft', unsure: 'Not sure', noedge: 'Nothing to judge', overnoise: 'Too noisy to judge', wrongpart: 'Wrong part is sharp', nosubject: 'No subject found', lost: 'No target', nodata: 'No data' };
-    // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
-    const lvIco = (k, px) => VCOL[k] ? `<svg class="lvi"${px ? ` width="${px}" height="${px}"` : ''} aria-hidden="true"><use href="#lv-${k}"/></svg>` : '';
+    const VNAME = { sharp: 'Sharp', likely: 'Probably sharp', soft: 'Soft', verysoft: 'Very soft', unsure: 'Unsure', noedge: 'Unsure', overnoise: 'Unsure', wrongpart: 'Wrong part is sharp', nosubject: 'Unsure', lost: 'Unsure', nodata: 'Unsure' };
+    // the shape of a level (sprite in the page head): sharp = filled check circle ... Unsure = the dashed circle of lv-unsure
+    const lvIco = (k, px) => VCOL[k] ? `<svg class="lvi"${px ? ` width="${px}" height="${px}"` : ''} aria-hidden="true"><use href="#lv-${lvLook(k)}"/></svg>` : '';
     const VSHORT = { sharp: VNAME.sharp, likely: VNAME.likely, soft: VNAME.soft, verysoft: VNAME.verysoft, unsure: VNAME.unsure, noedge: VNAME.noedge, overnoise: VNAME.overnoise, wrongpart: VNAME.wrongpart, nosubject: VNAME.nosubject };   // the levels that carry a rating (no lost, no nodata)
     // the number of the verdict pill: the absolute sharpness score S, 0 to 100 (merged13; the server sends S / 100 as mg_p / fa_p, no % sign),
     // the same score (mg_p) of a withheld level (no edge, over noise); '' when there is none, the frame is JPEG-only (J5 has no score) or the
@@ -7930,9 +7908,10 @@
     const AP_STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
     const bkt = (edges, v) => { let k = -1; for (let i = 0; i < edges.length; i++) if (v >= edges[i] * 0.99) k = i; return k; };
     const dateOf = t => /^\d{4}[-:]\d\d[-:]\d\d/.test(t || '') ? t.slice(0, 10).replace(/:/g, '-') : null;
-    // the Level and My ratings sections: a frame can match several options (a frozen box with its level, a rating with its tags), so key returns a list
-    const LV_KEYS = ['sharp', 'likely', 'soft', 'verysoft', 'unsure', 'noedge', 'overnoise', 'wrongpart', 'nosubject', 'lost', 'frozen'];
-    const LV_NAMES = { sharp: VNAME.sharp, likely: VNAME.likely, soft: VNAME.soft, verysoft: VNAME.verysoft, unsure: VNAME.unsure, noedge: VNAME.noedge, overnoise: VNAME.overnoise, wrongpart: VNAME.wrongpart, nosubject: VNAME.nosubject, lost: VNAME.lost, frozen: 'Frozen box' };
+    // the Level and My ratings sections: a frame can match several options (a frozen box with its level, a rating with its tags), so key returns a list.
+    // Unsure finds every can't-rate state (UNSURE_IDS: errored, noise-limited, no edge, no subject, no target, no data); the tip says why
+    const LV_KEYS = ['sharp', 'likely', 'soft', 'verysoft', 'unsure', 'wrongpart', 'frozen'];
+    const LV_NAMES = { sharp: VNAME.sharp, likely: VNAME.likely, soft: VNAME.soft, verysoft: VNAME.verysoft, unsure: VNAME.unsure, wrongpart: VNAME.wrongpart, frozen: 'Frozen box' };
     const MR_KEYS = ['rated', 'unrated', 'disagree', 'tagged', 'nopoint'];
     const MR_NAMES = { rated: 'rated', unrated: 'tracked, not rated', disagree: 'disagree with level', tagged: 'with a situation tag', nopoint: 'wrong part / no subject, no point' };
     const XF = [
@@ -7956,9 +7935,9 @@
       { id: 'LensModel', name: 'Lens', key: f => f.LensModel || null, label: k => k },
       { id: 'date', name: 'Date', key: f => dateOf(f.time), label: k => k },
       {
-        id: 'level', name: 'Level', order: LV_KEYS, label: k => LV_NAMES[k], blind: k => k !== 'lost' && k !== 'frozen',
+        id: 'level', name: 'Level', order: LV_KEYS, label: k => LV_NAMES[k], blind: k => k !== 'frozen',
         key: f => {
-          const a = [], l = f.level;
+          const a = [], l = lvLook(f.level);
           if (LV_KEYS.includes(l) && (l !== 'wrongpart' || S.wrongpart)) a.push(l);
           if (f.frozen === 1) a.push('frozen');
           return a;
@@ -9110,25 +9089,41 @@
       return k === 'wait' ? 'The subject of this burst is selected; the Subject reading of this frame is not ready yet (Burst Registration is still working on it).'
         : 'No subject is selected on this frame: no Subject reading. Press T to select the subject of this burst.';
     }
+    // why a frame's level is Unsure (every can't-rate state, UNSURE_IDS) and what would make it rateable: one plain text for the note
+    // under the levels and the level tips (owner, 2026-10-27: "just show "Unsure" and elaborate the reason in the help message"). v: the
+    // level id, sub: the active reading is the Subject. '' for a rated level, or when there is nothing to add
+    function unsureWhy(fr, v, sub) {
+      if (!UNSURE_IDS.has(v)) return '';
+      const r = rd(fr), cap = t => t ? t[0].toUpperCase() + t.slice(1) + (/[.)]$/.test(t) ? '' : '.') : '';
+      if (sub) {
+        if (!fr.sj) return noSjWhy(fr);
+        if (v === 'nosubject') return `${SRC_NAME[S.src]} found no subject: no Subject rating. Press T and select one.`;
+        if (v === 'noedge' && !r.mg_why) return 'No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.';
+        return cap(r.mg_why) || 'The Subject reading of this frame is unrated.';
+      }
+      if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) return 'The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed). Select the subject (T) to rate it.';
+      if (v === 'overnoise') return `Beyond calibrated noise: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.`;
+      if ((v === 'noedge' || v === 'unsure') && fr.mg_why) return cap(fr.mg_why);   // level v3's own reason (no edge, too noisy, no reading) or the errored frame's
+      if (v === 'noedge') return 'No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes a featureless subject. A box or mask on a part with clear edges (T) can be rated.';
+      if (v === 'nodata' && fr.af_mode === 'single') return 'Box too small, or the noise level could not be measured.';
+      if (fr.tg_state && fr.mg_why) return cap(fr.mg_why);
+      if (fr.af_mode === 'multi') return taShown(fr.burst) ? (fr.sj && SJ_REAL.has(fr.sj.level) ? 'This frame has no single AF box (no AF-box rating); the subject you selected is rated in Subject mode (M).' : noSjWhy(fr)) : fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.';
+      if (fr.af_mode === 'none') return fr.af_note || 'No AF data: no focus rating.';
+      return cap(fr.mg_why);
+    }
+    // the level tip of a pill: the reason of an Unsure level (unsureWhy), else the tip t
+    const lvTip = (fr, v, sub, t) => UNSURE_IDS.has(v) && unsureWhy(fr, v, sub) ? 'Unsure: ' + unsureWhy(fr, v, sub) : t;
     function warnOf(fr, v, sub) {
       let warn = '';
-      const r = rd(fr);
+      const r = rd(fr), u = unsureWhy(fr, v, sub);
       if (sub) {
         if (!fr.sj) warn = `<div class="note">${esc(noSjWhy(fr))}</div>`;
-        else if (v === 'nodata') warn = `<div class="note">${esc(r.mg_why || 'The Subject reading of this frame is unrated.')}</div>`;
-        else if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
-        else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
+        else if (u) warn = `<div class="note">${esc(u)}</div>`;
         else if (fin(r.fa_p)) warn = `<div class="note">Subject mode: the subject's whole ${r.zone_src === 'box' ? 'box (your box is the Subject ROI: the detector found no mask)' : 'mask (the Subject ROI)'}${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
       } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
         ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (Subject score ${scNum(fr.fa_p)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
         : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
-      else if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) warn = '<div class="note">The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed): capped at unsure.</div>';
-      else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
-      else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
-      else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
-      else if (fr.tg_state && fr.mg_why) warn = `<div class="note">${esc(fr.mg_why)}</div>`;
-      else if (fr.af_mode === 'multi') warn = `<div class="note">${esc(taShown(fr.burst) ? (fr.sj && SJ_REAL.has(fr.sj.level) ? 'This frame has no single AF box (no AF-box rating); the subject you selected is rated in Subject mode (M).' : noSjWhy(fr)) : fr.zone_why || 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.')}</div>`;
-      else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
+      else if (u) warn = `<div class="note">${esc(u)}</div>`;
       if (r.zone_box) warn = `<div class="note">Subject: scored on the ${roiName(fr).toLowerCase()} ROI${r.roi_src && r.roi_src !== 'own' ? ' (' + esc(r.roi_src) + ')' : ''}${r.roi_mask === 0 && r.zone_src !== 'box' ? '; box readings use its bounding box' : ''}.</div>` + warn;
       return warn;
     }
@@ -9321,7 +9316,7 @@
       const v = levelOf(fr), sub = isSub(fr);
       const on = (name, tip) => `<span class="note" title="${esc(tip)}">rated on: <b>${esc(name)}</b></span>`;
       const how = on(modeNameOf(fr), 'Rating mode (M): the reading of this target sets the level, the rank and the motion row');
-      const lines = [`<div>${verdictPill(v, lvPct(v, fr), `Focus level and the sharpness score, 0 to 100 (${fin(fr.fa_p) ? fmt(100 * fr.fa_p, 1) : '–'}; Sharp from 74, Probably sharp from 45, Soft from 28)`, 0, false, sub)}${extrapNote(fr)} ${how}</div>`];
+      const lines = [`<div>${verdictPill(v, lvPct(v, fr), lvTip(fr, v, sub, `Focus level and the sharpness score, 0 to 100 (${fin(fr.fa_p) ? fmt(100 * fr.fa_p, 1) : '–'}; Sharp from 74, Probably sharp from 45, Soft from 28)`), 0, false, sub)}${extrapNote(fr)} ${how}</div>`];
       const pnote = fin(fr.fa_p) ? mergedTag(fr).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
@@ -9391,12 +9386,13 @@
           return `<span class="note" title="${esc(who + ' reading: ' + why)}">—</span>`;
         }
         const pc = lvPct(n.level, fr, t);
-        if (n.level === 'lost') {   // a 'No target' pill gets the reading's own reason (Empty Target, or the no-target text) as its tip and a short note
+        if (n.level === 'lost') {   // a no-target pill (Unsure) gets the reading's own reason (Empty Target, or the no-target text) as its tip and a short note
           const why = r.mg_why || (t === 'af' ? fr.zone_why || '' : '');
-          return verdictPill('lost', '', why, 0, !act) + (why && r.tg_state ? ` <span class="note" title="${esc(why)}">${r.tg_state === 'empty' ? 'no detail in the target' : 'too noisy to tell'}</span>` : '');
+          return verdictPill('lost', '', why ? 'Unsure: ' + why : '', 0, !act) + (why && r.tg_state ? ` <span class="note" title="${esc(why)}">${r.tg_state === 'empty' ? 'no detail in the target' : 'too noisy to tell'}</span>` : '');
         }
-        return act ? verdictPill(n.level, pc, `Rating mode (M). Score ${fmt(100 * n.fa_p, 1)} of 100 · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`, 0, false, t === 'sj') + (spOf(fr) ? ` <span class="note">${SP_TXT}</span>` : '') + extrapNote(fr)
-          : verdictPill(n.level, pc, `The ${who} reading, not the rating target (M switches). Score ${fmt(100 * n.fa_p, 1)} of 100`, 0, true, t === 'sj');
+        const uw = UNSURE_IDS.has(n.level) ? r.mg_why || (t === 'af' ? fr.zone_why || fr.af_note || '' : '') : '';   // an Unsure level: its reason leads the tip
+        return act ? verdictPill(n.level, pc, `${uw ? 'Unsure: ' + uw + '. ' : ''}Rating mode (M). Score ${fmt(100 * n.fa_p, 1)} of 100 · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`, 0, false, t === 'sj') + (spOf(fr) ? ` <span class="note">${SP_TXT}</span>` : '') + extrapNote(fr)
+          : verdictPill(n.level, pc, `${uw ? 'Unsure: ' + uw + '. ' : ''}The ${who} reading, not the rating target (M switches). Score ${fmt(100 * n.fa_p, 1)} of 100`, 0, true, t === 'sj');
       };
       const sharp = [['AF box', cell('af')], ['Subject', cell('sj')]];
       const trk = [], tb = taBurst(fr.burst), e = taOf(fr);
@@ -10898,8 +10894,8 @@
       FS.xs = xs; FS.segs = segs; FS.total = x;
     }
     // The marker under a thumbnail (filmstrip item and folder-view cell, one row `.sb`): a circle that every frame has. Left = the
-    // frame's rating, in the level colour and pattern of lvFill (solid for the four levels, a dashed ring for Not sure, stripes for
-    // withheld ones), carrying the glyph of the target it was read on: the person for the Subject, the AF surround for the AF box
+    // frame's rating, in the level colour and pattern of lvFill (solid for the four levels, a dashed ring for Unsure: every can't-rate
+    // level, UNSURE_IDS), carrying the glyph of the target it was read on: the person for the Subject, the AF surround for the AF box
     // (srcOf, so Auto names the source per frame). A frame with no reading from the rating target but one from the other shows that
     // one greyed (dashed outline, faded) with the other target's glyph. A frame with no reading from either is a plain grey circle
     // with the reason: a clock (pending: not analysed yet, or the analysis still running) or a crossed box (no target). Hidden levels
@@ -10911,7 +10907,7 @@
       const known = S.frames.has(f.file) && !!f.levels;
       const got = s => { const n = known ? rdNum(f, tg(s)) : null; return n && SJ_REAL.has(n.level) ? n : null; };
       const me = got(src), ot = me ? null : got(oth);
-      const one = (s, n) => `${VNAME[n.level]}${lvPct(n.level, f, tg(s)) ? ' · ' + lvPct(n.level, f, tg(s)) : ''}`;
+      const one = (s, n, w = UNSURE_IDS.has(n.level) ? rdOf(f, tg(s)).mg_why : '') => `${VNAME[n.level]}${w ? ': ' + w : ''}${lvPct(n.level, f, tg(s)) ? ' · ' + lvPct(n.level, f, tg(s)) : ''}`;   // an Unsure level names its reason
       const cut = t => String(t).replace(/\.$/, '');
       if (spOf(f)) {   // the Subject of this burst is being rated: the grey clock with the person; the reading it has (Auto: the AF box) is in the tip
         const cur = me ? `${one(src, me)} · ${MODE_NAME[src]} (not final)` : 'no reading yet';
@@ -10934,9 +10930,9 @@
       const grey = d.k === 'blind' || d.k === 'pend' || d.k === 'none';
       let st = '';
       if (grey) st = `background:${strip ? VCOL_D.nodata : VCOL.nodata};color:${strip ? '#e6e8ec' : '#fff'}`;
-      else if (d.lvl === 'unsure') st = `background:${strip ? 'rgba(20,22,26,.6)' : 'transparent'};border:2px dashed ${(strip ? VCOL_D : VCOL).unsure};color:${strip ? '#e6e8ec' : 'var(--text)'}`;
+      else if (lvLook(d.lvl) === 'unsure') st = `background:${strip ? 'rgba(20,22,26,.6)' : 'transparent'};border:2px dashed ${(strip ? VCOL_D : VCOL).unsure};color:${strip ? '#e6e8ec' : 'var(--text)'}`;
       else st = `${lvFill(d.lvl, strip)};color:${strip ? '#111' : VINK}`;
-      return `<div class="dot ${d.k}${!grey && (d.lvl === 'noedge' || d.lvl === 'overnoise') ? ' pat' : ''}" style="${st}" title="${esc(d.tip)}"><svg aria-hidden="true"><use href="#${d.sym}"/></svg></div>`;
+      return `<div class="dot ${d.k}" style="${st}" title="${esc(d.tip)}"><svg aria-hidden="true"><use href="#${d.sym}"/></svg></div>`;
     }
     // sbBars: the row under a thumbnail: the rating circle (grid cards only; the strip draws it on the thumbnail) and the blur bar
     function sbBars(f, strip) {
@@ -14223,7 +14219,7 @@
       const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
       const mo = !bmOn() ? '' : !b ? '≋ –' : b.weak ? '≋ ?'
         : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
-      return `<div>${verdictPill(v, lvPct(v, fr), 'Focus level and its sharpness score (0 to 100)', 0, false, isSub(fr))}</div>` +
+      return `<div>${verdictPill(v, lvPct(v, fr), lvTip(fr, v, isSub(fr), 'Focus level and its sharpness score (0 to 100)'), 0, false, isSub(fr))}</div>` +
         `<div>${mo}${mo ? ' · ' : ''}<span class="ps">${esc(how)}</span></div>`;
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); toast('Filmstrip: ' + (stripOn() ? 'on' : 'off') + '. W switches it.'); }

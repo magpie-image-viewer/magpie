@@ -202,8 +202,10 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged34' + levelv3.TAG
-)  # merged34 (2026-10-27, owner: "we need to fix the dark boxes regardless"; notes/2026-10-27-box-edges-noise-floor.md): Box Edges (rb_es_q75_2p) is read with the Noise Range Floor (GATE_V g26), so tone-lifted noise on a dark box no longer reads as sharp edges; the model and its lines are unchanged. merged33 (2026-10-27, owner: "Alright, retire the JPEG path."; notes/eagle/2026-10-27-own-render.md): the JPEG Box Switch and the JPEG Tone Gate are retired: a frame with a RAW Box reads fa_p, fa_tile75 and es_n50 from it at every noise level (box_src 'raw'), so level v3's JPEG offsets o_jpeg, o_jpeg1 no longer apply to a CR3 frame; the embedded JPEG box is measured and read only for a frame with no RAW Box (J5). merged32 (2026-10-26, owner: two boxes, notes/eagle/2026-10-26-box-edges-dof.md): Box Edges is the two-pass reading, the mean of log2 q75 at the 120 and 240 px tile (rb_es_q75_2p, lib_es_q75_2p), on the RAW and the JPEG box; the level v3 Box Edges line is refitted on it; Stage A's standardisation of fa_tile75 is not refitted. merged31 (2026-10-26, owner: stricter limit, censored RAW Edge Width floor and the NaN cap fix, notes/eagle/2026-10-26-strict-limit.md): the system limit uses KD_LIM 0.42 (physics) instead of KD 0.6; a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor (u2 posterior pulled to it, no min), one above it cannot read below it; a NaN Box Edges reading is capped like a missing one. merged30 (2026-10-26, owner: merge and enable all of the developments): level v3 is the shipped level (MAGPIE_LEVEL=off: the merged27 level, debug only; the tag is empty then, otherwise it names the parts: field/levelv3.py), and the burst order is the shown score S itself (rawgate.score_frames: competition rank of S, ties share a rank, no tiebreak, a frame without S has no rank); the m27-1 Stage-A order of merged29 (rank logit, p_blur3, u_hat, du, C and the burst-centred term contributions) is gone from burst_explain, the page and the API; S, the level and the bands are bit for bit merged29's with MAGPIE_LEVEL=v3. merged29 (2026-10-26): the order was the frame's own Stage-A sum with fixed pooled fills (m27-1); merged28 was retired by the owner and is not reused; merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (2026-10-24)
+    'merged34u' + levelv3.TAG
+)  # merged34u (2026-10-27, owner: "Unsure for all can't-rate states."): a frame level v3 leaves unrated for another reason than
+# no edge (noise-limited, no reading) reads the level unsure (no S, no rank) instead of '', which fell through to the library's
+# box-only contrast level in cppmodel.box_level; S, rank and every stored reading are unchanged. merged34 (2026-10-27, owner: "we need to fix the dark boxes regardless"; notes/2026-10-27-box-edges-noise-floor.md): Box Edges (rb_es_q75_2p) is read with the Noise Range Floor (GATE_V g26), so tone-lifted noise on a dark box no longer reads as sharp edges; the model and its lines are unchanged. merged33 (2026-10-27, owner: "Alright, retire the JPEG path."; notes/eagle/2026-10-27-own-render.md): the JPEG Box Switch and the JPEG Tone Gate are retired: a frame with a RAW Box reads fa_p, fa_tile75 and es_n50 from it at every noise level (box_src 'raw'), so level v3's JPEG offsets o_jpeg, o_jpeg1 no longer apply to a CR3 frame; the embedded JPEG box is measured and read only for a frame with no RAW Box (J5). merged32 (2026-10-26, owner: two boxes, notes/eagle/2026-10-26-box-edges-dof.md): Box Edges is the two-pass reading, the mean of log2 q75 at the 120 and 240 px tile (rb_es_q75_2p, lib_es_q75_2p), on the RAW and the JPEG box; the level v3 Box Edges line is refitted on it; Stage A's standardisation of fa_tile75 is not refitted. merged31 (2026-10-26, owner: stricter limit, censored RAW Edge Width floor and the NaN cap fix, notes/eagle/2026-10-26-strict-limit.md): the system limit uses KD_LIM 0.42 (physics) instead of KD 0.6; a RAW Edge Width reading at its 0.40 px floor is censored at the calibration floor (u2 posterior pulled to it, no min), one above it cannot read below it; a NaN Box Edges reading is capped like a missing one. merged30 (2026-10-26, owner: merge and enable all of the developments): level v3 is the shipped level (MAGPIE_LEVEL=off: the merged27 level, debug only; the tag is empty then, otherwise it names the parts: field/levelv3.py), and the burst order is the shown score S itself (rawgate.score_frames: competition rank of S, ties share a rank, no tiebreak, a frame without S has no rank); the m27-1 Stage-A order of merged29 (rank logit, p_blur3, u_hat, du, C and the burst-centred term contributions) is gone from burst_explain, the page and the API; S, the level and the bands are bit for bit merged29's with MAGPIE_LEVEL=v3. merged29 (2026-10-26): the order was the frame's own Stage-A sum with fixed pooled fills (m27-1); merged28 was retired by the owner and is not reused; merged27: one-shot fallback level (a frame without an in-focus edge reads its OWN u_hat: own z and les, no burst medians, no C) with feature parity (pair crops and zone rows carry the AF-box row's inputs, so they take the same path); merged26: J5 honours the caps (motion smear, over-noise, no edge): level at most likely, p below the Sharp cut; merged25: rule fixes: no graded smear penalty, no fabricated blur_px, no registration-gated Stage A (2026-10-24)
 LEVELS = (
     'sharp',
     'likely',
@@ -312,10 +314,10 @@ NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely' 
 OVERNOISE_WHY = (
     'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
 )
-_V3_WHY = {  # level v3: why a frame is unrated (no score; a not-measurable frame reads the level noedge and keeps its burst rank)
-    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target; no score, ranked by its own Stage-A sum',
-    'noise-limited': 'not measurable at this noise: no fine-band detail in the target',
-    'none': 'no Box Edges or Spectral Cutoff reading in the target',
+_V3_WHY = {  # level v3: why a frame is unrated (no score, no rank; the level noedge or unsure, shown as Unsure), and what would make it rateable
+    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target, usually defocus, sometimes a featureless target; a box or mask on a part with clear edges can be rated',
+    'noise-limited': 'too noisy to measure: no fine-band detail in the target at this noise; a lower ISO or a brighter exposure would make it rateable',
+    'none': 'no Box Edges or Spectral Cutoff reading in the target; a box or mask on a part with clear edges can be rated',
 }
 MOTION_WHY = 'directional motion smear detected: level capped at most likely'
 MB_MOTION_THRESH = 0.20  # directional edge steepness anisotropy threshold for motion smear
@@ -570,7 +572,8 @@ def burst_explain(feats):
     level, above 0.5 exactly when the level is sharp), u_abs, u_lim, e (log2 px: the frame's own blur, the system limit, their difference;
     None for J5), terms [dict(name, value (None: missing), missing, z (the frame's standardised box input, or the term value of les / tdf /
     tdm), clip, mu, sd, median)] (the readings the page lists; no weights, no contributions), noise (dict(value, ln, clipped) or None),
-    level ('sharp'..'verysoft', from the fixed bands of S; 'noedge' for a frame level v3 cannot measure), capped (the cap reason or ''),
+    level ('sharp'..'verysoft', from the fixed bands of S; 'noedge' for a frame level v3 cannot measure, 'unsure' for one it leaves
+    unrated for another reason: noise-limited or no reading), capped (the cap reason or ''),
     airy, u_one (the edge reading's blur, or the frame's own u_hat), l_lens, advisory (Green Detail and Burst Octaves: name, label, value,
     z; not in the score), motion and v3 (state, rated, noedge, why, u, u1, u2, ue, parts; the level path of field/levelv3.py). u_abs is the
     frame's own blur (merged27: an in-focus edge reading, else its own u_hat computed alone), so the level never reads other frames"""
@@ -706,7 +709,11 @@ def burst_explain(feats):
             e=None if un else float(e_rel[k]),
             terms=terms,
             noise=noise,
-            level='noedge' if ne else '' if un else LEVELS[int(lv[k])],
+            level='noedge'
+            if ne
+            else 'unsure'
+            if un
+            else LEVELS[int(lv[k])],  # level v3 unrated: noedge (not measurable) or unsure (noise-limited, no reading)
             capped=''
             if un
             else (
