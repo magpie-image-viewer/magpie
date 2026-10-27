@@ -167,6 +167,15 @@ TERMS = (
 )
 
 
+# the box readings a score can be made of: with none of them the score rows are off ('no box reading'); Box Edges (fa_p, fa_tile75,
+# es_n50) alone missing is not enough, the level reads the others
+BOX_READINGS = ('fa_p', 'fa_tile75', 'es_n50', 'x_E', 'ew_s', 'tdf', 'tdm', 'raw_cut')
+# log2 sensor px: how far the composition's recomputed u may sit from the scored u_abs and still be shown. A Subject zone's inputs come
+# from its fa_sm_ columns, rounded to 4 decimals (sn_ref, airy, tdf, raw_cut), which moves u by about 1e-6; inputs of another frame or
+# reading move it by far more than 1e-4 (0.007 % of the blur diameter)
+U_TOL = 1e-4
+
+
 def _off_row(rid, name, area, why):
     """a term row that is off (no model term, no reading), with its reason"""
     return dict(
@@ -510,7 +519,9 @@ def build(
     feats, raw_box = zone_inputs(zone) if zone is not None else inputs(fr, row, rawf)[:2]
     single = fr.get('af_mode') == 'single'
     scoring = single or zone is not None
-    noedge = scoring and merged.no_edge(feats)
+    # the No-Edge Rule row shows the cap the level applies: level v3 holds a frame with no Box Edges reading (fa_tile75) at most at
+    # Probably sharp whatever its RAW Edge Width reads (levelv3.level_of), so the row follows that rule, not merged.no_edge
+    noedge = scoring and (_num(feats.get('fa_tile75')) is None if levelv3.ON else merged.no_edge(feats))
     over = merged.over_noise(feats)
     g = regdetail.describe(fr)
     off_why = None
@@ -520,8 +531,10 @@ def build(
         off_why = 'the Fusion Score reads the AF box of single-box frames, or the Subject Fusion zone'
     elif zone is None and fr.get('tg_state') and fr.get('mg_why'):
         off_why = fr['mg_why']  # Empty Target: the target has no detail (or is too noisy to tell), the frame is unrated
-    elif _num(feats.get('fa_p')) is None and _num(feats.get('fa_tile75')) is None and _num(feats.get('es_n50')) is None:
-        off_why = 'no AF box reading'
+    elif all(_num(feats.get(k)) is None for k in BOX_READINGS):
+        # no reading at all; a box with no Box Edges tile (fa_p, fa_tile75 and es_n50 missing) is still scored from its other
+        # readings (level v3, capped at Probably sharp), so its rows stay on
+        off_why = 'no box reading'
     if off_why is not None:
         ex = None
     elif ex is None:
@@ -535,7 +548,7 @@ def build(
     if ex is not None and not j5 and levelv3.ON:
         bd = levelv3.breakdown(feats, bool(merged.motion_smear(feats)))
         bu = bd['level']['u']
-        if ex.get('u_abs') is not None and (bu is None or abs(bu - ex['u_abs']) > 1e-9):
+        if ex.get('u_abs') is not None and (bu is None or abs(bu - ex['u_abs']) > U_TOL):
             bd = None  # the explain dict came from other inputs than these: show no composition rather than a wrong one
     rated = bd is not None and bd['total'] is not None
     adv_es = None
@@ -557,6 +570,10 @@ def build(
                 t75 = _num(feats.get('fa_tile75'))
                 if row_t['state'] == 'ok':  # the reading level v3 reads (fa_p, the library p, stays in the tip)
                     row_t['value_txt'] = f'q75 {t75:.3f}' if t75 is not None else 'q75 –'
+                    if t75 is None:  # level v3 has no median stand-in: the reading is left out and S is capped
+                        row_t['why'] = (
+                            'no edge tile qualified: Box Edges is left out of the level and S is held at most Probably sharp'
+                        )
                 _comp(row_t, bd['rows']['be'], rated, 'Box Edges')
                 fp = _num(feats.get('fa_p'))
                 if row_t['state'] == 'ok' and fp is not None:
