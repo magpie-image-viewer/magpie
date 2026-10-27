@@ -687,7 +687,7 @@ def build(
         crw.update(group='term', weight_why='', sub='')
         if crw['state'] == 'ok' and crw['value'] is not None:
             crw['value_txt'] = f"{crw['value']:.3f} c/px"  # the share of Nyquist stays in the tip (why)
-        if off_why is not None and crw['state'] == 'ok':
+        if off_why is not None:  # the frame's own reason (no target, not scored) wins over a missing-reading reason
             crw.update(state='off', why=off_why)
         if bd is not None:
             _comp(crw, bd['rows']['cut'], rated, 'Spectral Cutoff')
