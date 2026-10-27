@@ -125,9 +125,22 @@ def cpp_box_measure(crop, box, iso):
     """fastframe.analyse's box_measure hook for the C++ library: crop is the uint8 grey decode region, box the
     AF box (ints, crop pixels). -> row keys: lib_* (the library's features), the fa_* columns mapped from its
     version-1 features, and the box-only fa_p / fa_level of the contrast model (field/cppmodel.py)"""
-    from field import cppbox, cppmodel
+    from field import cppbox
 
     rc, f, be2p = cppbox.measure_u8_2p(crop, box, iso)
+    row = cpp_box_row(rc, f, be2p)
+    row.update(jpeg_tone(crop, box))
+    return row
+
+
+cpp_box_measure.facade = True  # fastframe.analyse may run its decode and measurement through the imgcore facade
+
+
+def cpp_box_row(rc, f, be2p):
+    """the row keys of one library box measurement (rc, the cppbox.Features f, the two-pass Box Edges be2p): lib_*, the fa_*
+    columns of its version-1 features and the box-only fa_p / fa_level (cpp_box_measure without the tone range)"""
+    from field import cppbox, cppmodel
+
     if rc == 0:
         d = f.as_dict()
         d['es_q75_2p'] = be2p  # two-pass Box Edges (merged32)
@@ -138,8 +151,15 @@ def cpp_box_measure(crop, box, iso):
         if rc != cppbox.E_SMALL:
             row['lib_error'] = cppbox.ERRORS.get(rc, f'error {rc}')
     row['fa_p'], row['fa_level'] = cppmodel.lib_level(row)
-    row.update(jpeg_tone(crop, box))
     return row
+
+
+TONE_Q = (1, 50, 99)  # percent: the tone range of the JPEG box (jpeg_tone)
+
+
+def tone_cols(q):
+    """jpeg_tone's row keys from its three percentiles"""
+    return dict(lib_jp_p1=float(q[0]), lib_jp_med=float(q[1]), lib_jp_p99=float(q[2]))
 
 
 def jpeg_tone(crop, box):
@@ -153,14 +173,10 @@ def jpeg_tone(crop, box):
     x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
     if x1 <= x0 or y1 <= y0:
         return dict(lib_jp_p1=math.nan, lib_jp_med=math.nan, lib_jp_p99=math.nan)
-    q = (
-        cppbox.u8_percentiles(crop, (x0, y0, x1, y1), (1, 50, 99))
-        if crop.dtype == np.uint8 and crop.ndim == 2
-        else None
-    )
+    q = cppbox.u8_percentiles(crop, (x0, y0, x1, y1), TONE_Q) if crop.dtype == np.uint8 and crop.ndim == 2 else None
     if q is None:  # a library without the export, or another array type
-        q = np.percentile(crop[y0:y1, x0:x1], (1, 50, 99))
-    return dict(lib_jp_p1=float(q[0]), lib_jp_med=float(q[1]), lib_jp_p99=float(q[2]))
+        q = np.percentile(crop[y0:y1, x0:x1], TONE_Q)
+    return tone_cols(q)
 
 
 cpp_box_measure.margin = 32  # fastframe decodes at least the box plus this margin: the library's own region

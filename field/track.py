@@ -2004,7 +2004,12 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
         min(W, max(R[2], ib[2] + mg)),
         min(H, max(R[3], ib[3] + mg)),
     )
-    crop_d = tjdec.decode_gray(jpg, Rd)
+    # the imgcore facade decodes and measures the box in one call and keeps the grey on the frame, so a re-rate of the same
+    # frame inside it decodes nothing (fastframe._facade_box: the same library calls, the same numbers); else the separate calls
+    from field import fastframe
+
+    fac = fastframe._facade_box(path, jpg, Rd, ib, iso)
+    crop_d = fac[0] if fac is not None else tjdec.decode_gray(jpg, Rd)
     t1 = time.perf_counter()
     try:  # the Blur Meter of the measured box on the crop already decoded for its sharpness (no second decode)
         if not blurmeter.ENABLED:  # the viewer's Motion switch is off: not rated
@@ -2021,7 +2026,11 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
     t1b = time.perf_counter()
     r = {k: row.get(k) for k in ROW_KEYS}
     r.update(af_mode='single', af_boxes='%d,%d,%d,%d' % ib, iso=iso)
-    r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
+    r.update(
+        fac[1]
+        if fac is not None
+        else boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso)
+    )
     try:  # the box's edge anisotropy (box_mb, box_mb_dir, box_es_dirs) that merged.motion_smear reads, from the same function and grey
         # crop (the box and its sharp.region margin) as the AF box path (fastframe.analyse), so the smear cap holds on every ROI
         cx0, cy0 = R[0] - Rd[0], R[1] - Rd[1]
@@ -2034,8 +2043,9 @@ def measure(path, jpg, row, box, row_out=None, mask=None):
         pass
     t2 = time.perf_counter()
     rawgate.add_to_row(
-        path, r, window=ib if mask is not None else None, mask=mask
-    )  # the RAW readings of every CR3 frame (RAW Box, RAW Edge Width); a file that is not a CR3 is off
+        path, r, window=ib if mask is not None else None, mask=mask, keep=True
+    )  # the RAW readings of every CR3 frame (RAW Box, RAW Edge Width); a file that is not a CR3 is off. keep: the frame stays
+    # open with its kept reads (rawcrop.KEEP frames), so a re-rate of it on another box or mask decodes nothing
     rawf = None
     if (
         r.get('raw_gate') == 'on'

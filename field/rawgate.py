@@ -679,14 +679,14 @@ def worker_init():
     rawcrop.THREADS = WORKER_THREADS
 
 
-def add_to_row(path, row, window=None, mask=None):
+def add_to_row(path, row, window=None, mask=None, keep=False):
     """the analysis-pass step for a cpp row of a single-box frame: the RAW readings of every CR3 frame (no gate since GATE_V g8),
     as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; the rb_* columns NaN unless
     computed). The RAW Box (rb_*: the library's features of the RAW grey image, box_features) is what the Fusion Score reads.
     The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets the frame's own
     noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits), the Empty Target reading (raw_td), the Spectral Cutoff (raw_cx, raw_cut) and the
     RAW Edge Width reading made with that slope (raw_ew_*; the x_E, s and se columns stay NaN where the state is none or
-    lowsnr). window, mask: as features (a mask ROI). RAW Detail (lum_r2post, lum_z2_log10 of features()) is stored: it has no weight of its own, but merged._box_z reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and the ramp reads raw_cut."""
+    lowsnr). window, mask: as features (a mask ROI). keep: leave the frame open with the facade's kept reads (at most rawcrop.KEEP frames) instead of dropping it, for a caller that re-rates the same frame (track.measure). RAW Detail (lum_r2post, lum_z2_log10 of features()) is stored: it has no weight of its own, but merged._box_z reads lum_z2_log10 (the z_x_E fill of a frame with no edge reading) and the ramp reads raw_cut."""
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V, raw_route='')
     out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
@@ -737,13 +737,14 @@ def add_to_row(path, row, window=None, mask=None):
         except Exception as e:  # a decoder or library error must not lose the row
             out.update(raw_gate='fail', raw_why=f'no RAW reading: the RAW decode or the library failed ({e})')
         out['raw_ms'] = 1e3 * (time.perf_counter() - t0)
-        try:
-            from field import rawcrop
+        if not keep:  # keep: the caller re-rates this frame soon (track.measure): its open frame and kept reads stay
+            try:
+                from field import rawcrop
 
-            with rawcrop._lock:
-                rawcrop._frames.clear()
-        except Exception:
-            pass
+                with rawcrop._lock:
+                    rawcrop._frames.clear()
+            except Exception:
+                pass
     row.update(out)
     return row
 
