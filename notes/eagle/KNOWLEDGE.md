@@ -94,6 +94,14 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    st23 vs st28 (same scene, 2 EV) differ only in SNR, so only a noise-referenced floor (item 7) separates them. Combo
    capbe + nrf: presence is monotone in the floor (legacy_es_q75 tile test is absolute: c >= min_cand, need(c) monotone;
    two-pass = OR), so on card3 combo <= capbe on S6/S7 and = nrf on flat: dominated by nrf.
+9. Texture uncap (merged35, owner 2026-10-28 "uncap the texture only frames, let them rise to sharp"): capped = smear only.
+   Ladder rescore through read_frame + merged.explain (agent labels, valid peaks, flat texture) reproduces Part 2: S >= 74 at
+   step 0/1/2/3/4-8 = 82/79/67/46/8 % (n 68/136/119/87/356), u bit-identical on 754 frames. Far frames |di| >= 5 reading Sharp:
+   45/1368; 8 RAW Edge Width gate leaks (brief 5.2 + leaf edge run 6); 36 a hidden credit of the CUT2 content term: raw_cut at
+   the 1/128 pin with c_zc < 0.5, blur-evidenced, g -1.91 extrapolated below the fit support puts u2 at -0.3..+0.1 (S 100) where
+   CUT1 reads 6.67. Guard 'pin and c_zc < 0.5 -> cutoff left out' removes 36/45 far Sharp at a cost of 2/176 near-peak Sharp
+   (threshold from the ladders; check against the CUT2 fit rows' min c_zc first). Gate: pairs 0 flips, eye/card/N/diag
+   unchanged, 9 of 4172 shoot frames to Sharp (none at the pin). Owner decision pending: guard and Texture Width Gate.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

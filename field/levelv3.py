@@ -79,7 +79,8 @@ Z_F_MIN = 3.0  # fine-band detection SNR (z_f = 10^tdf) of a measured frame, and
 X_NYQ = 2.0  # -log2(0.25): the Spectral Cutoff pin at the green Nyquist (a censored reading)
 C_REF = 2.5  # log10 coarse-band z at which the cutoff's content line is quoted
 EW_PIN = math.log2(0.40)  # RAW Edge Width floor (sensor px): a reading at the floor reads 'at or below'
-CAP_S = 73.9  # percent: the cap of a smear-detected frame or one with no Box Edges reading (at most Probably sharp)
+CAP_S = 73.9  # percent: the cap of a smear-detected frame (at most Probably sharp); since merged35 a frame with no Box Edges reading
+# (a texture-only target) is not capped (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp")
 U_GRID = np.arange(-0.5, 7.0, 0.01)  # log2 sensor px: the grid of the posterior
 
 # forward lines per reading: x = a + b u + c0 max(0,Ln) + c1 max(0,Ln)^2 [+ o_jpeg + o_jpeg1 u (Box Edges, JPEG box)] [+ g (c_zc - C_REF) (cutoff)].
@@ -232,7 +233,8 @@ def level_of(f, smear):
     box_src, airy, tdf, ew_s, c_zc; smear: merged.motion_smear of the frame. Returns dict(state, S, u, u1, u2, ue, u_lim, ln, capped):
     state 'measured' (z_f >= 3), 'blur-evidenced' (z_f < 3 below SN_CLIP), 'noise-limited' (z_f < 3 above it: no S) or 'not-measurable'
     (part unmeas: no S); S (percent) and u are None for the last two and for a frame with no reading at all; u1 is the burst order's
-    reading (higher = blurrier); capped True when S was held at most CAP_S (smear, or no Box Edges reading)"""
+    reading (higher = blurrier); capped True when S was held at most CAP_S (smear only: a frame with no Box Edges reading is not capped
+    since merged35)"""
     ln = math.log2(f['sn_ref'] / S0)
     be = BE if part('split') else BE_ONE
     u1 = posterior(f, be, CUT1, ln)
@@ -257,7 +259,7 @@ def level_of(f, smear):
     S, capped = None, False
     if u is not None and state in ('measured', 'blur-evidenced'):
         S = 100.0 * 2.0 ** -max(0.0, u - ul)
-        capped = bool(smear) or _lg(f.get('fa_tile75')) is None
+        capped = bool(smear)  # merged35: no Box Edges reading (a texture-only target) no longer caps S
         if capped:
             S = min(S, CAP_S)
         if smear and part('smear'):
@@ -295,7 +297,7 @@ def breakdown(f, smear):
     median is off the mode), base = the noise-free limit log2 hypot(D_PIX, KD_LIM airy). When the RAW Edge Width reads sharper than the
     posterior (u = ue < u2) it alone sets u: weight 1, c = base - ue, the posterior readings weight 0. RAW Noise adds BETA max(0, Ln) to the
     limit (weight BETA per Ln). So sum c + noise = u_lim - u (rest is the rounding left) and S = 100 * 2^min(0, sum),
-    then the cap: smear or no Box Edges reading hold S at most CAP_S, smear holds it at least BANDS[2] (cap = log2 of that change).
+    then the cap: smear holds S at most CAP_S and at least BANDS[2] (cap = log2 of that change; no Box Edges reading caps nothing since merged35).
     Units: u, c, base, noise, rest in log2 sensor px (equal-disc diameter); a reading's sd_u = sd / b in log2 px.
     f, smear: as level_of. Returns dict(level (level_of's dict), base, noise, rows {be, cut, ew: dict(w, c, m (the reading's own blur,
     None for a censored one), sd_u, censored, used, why)}, binding ('post', 'ew', 'ew-floor' or None), cap, rest, total) or the same with rows of weight None when the frame has no S"""

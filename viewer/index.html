@@ -13305,7 +13305,7 @@
         m: 'How steep the sharpest edges in the box are, on a grey made from the RAW, the 75th-percentile tile steepness of the 120 px and 240 px tile passes (fa_tile75). Level v3 turns it into a blur estimate through its own calibrated line; w is its share of the blur estimate.',
         e: 'Clean outlines: subject against sky, twigs, card targets.',
         ec: [['ISO <1600', '72.8 %', 'm'], ['1600-5000', '69.5 %', 'b'], ['6400+', '63.2 %', 'b'], ['all', '66.0 %', 'b']],
-        a: 'Every CR3 frame with a RAW reading. Needs at least one tile with a measurable edge; without one the score is held at most at Probably sharp (Level Cap).',
+        a: 'Every CR3 frame with a RAW reading that has at least one tile with a measurable edge; without one (a texture-only target) it is left out and the level reads the other readings.',
       },
       edgewidth: {
         m: 'How wide the edges are, in sensor pixels, from the product of the two green planes\' gradients, so the noise of each plane cancels.',
@@ -13368,16 +13368,16 @@
         a: 'Always, on every frame the main model scores.',
       },
       levelcap: {
-        m: 'The rule that holds the score: a frame with confirmed motion smear is held between Soft and Probably sharp (28 to 73.9); one with no Box Edges reading at most at Probably sharp (73.9).',
-        e: 'Stops a smeared or edgeless frame from reading Sharp.',
+        m: 'The rule that holds the score: a frame with confirmed motion smear is held between Soft and Probably sharp (28 to 73.9). A frame with no Box Edges reading (a texture-only target) is not held.',
+        e: 'Stops a smeared frame from reading Sharp.',
         ec: [],
-        a: 'Fires on motion smear or a missing Box Edges reading; its contribution is the change of the score in log2.',
+        a: 'Fires on motion smear only; its contribution is the change of the score in log2.',
       },
       noedge: {
         m: 'Whether the box has any tile with a measurable edge.',
-        e: 'Stops a frame with nothing to judge from being called Sharp.',
+        e: 'Tells a texture-only target (no edge tile) from one with edges.',
         ec: [],
-        a: 'Fires when no tile has an edge: the frame is still ranked, and its level is capped at Probably sharp.',
+        a: 'When no tile has an edge the target is texture only: it is scored from its other readings with no cap and may read Sharp. The JPEG-only fallback still caps it at Probably sharp.',
       },
       noceil: {
         m: 'Whether the frame\'s reference-exposure noise is above that of every frame the model was fitted and checked on (13.11).',
