@@ -4210,6 +4210,13 @@
       opacity: .6;
     }
 
+    /* a score row's signed contribution to S (log2 px), right of its reading */
+    #libview .alr .ar.term .ac {
+      flex: 0 0 38px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
     #libview .alr .aaxis {
       display: flex;
       justify-content: space-between;
@@ -13295,28 +13302,28 @@
     // from docs/viewer/ALGORITHMS.md and docs/sharpness_algorithms/. They carry no frame value, so blind mode keeps them and the chips.
     const LR_BRIEF = {
       afbox: {
-        m: 'How steep the sharpest edges in the box are, on a grey made from the RAW, with the blur that the aperture alone adds taken out. Adds the library\'s own probability that the box is sharp.',
+        m: 'How steep the sharpest edges in the box are, on a grey made from the RAW, the 75th-percentile tile steepness of the 120 px and 240 px tile passes (fa_tile75). Level v3 turns it into a blur estimate through its own calibrated line; w is its share of the blur estimate.',
         e: 'Clean outlines: subject against sky, twigs, card targets.',
         ec: [['ISO <1600', '72.8 %', 'm'], ['1600-5000', '69.5 %', 'b'], ['6400+', '63.2 %', 'b'], ['all', '66.0 %', 'b']],
-        a: 'Every CR3 frame with a RAW reading. Needs at least one tile with a measurable edge; without one the frame has no score and no rank.',
+        a: 'Every CR3 frame with a RAW reading. Needs at least one tile with a measurable edge; without one the score is held at most at Probably sharp (Level Cap).',
       },
       edgewidth: {
         m: 'How wide the edges are, in sensor pixels, from the product of the two green planes\' gradients, so the noise of each plane cancels.',
         e: 'Outlines against sky and card stacks.',
         ec: [['ISO <1600', '74.8 %', 'm'], ['1600-5000', '76.0 %', 'm'], ['6400+', '55.5 %', 'b'], ['all', '61.7 %', 'b']],
-        a: 'Every CR3 frame. With too few clean edge pixels (most frames at ISO 6400 and above) it returns the typical value, so it stops moving the score.',
+        a: 'Only when the fine band is detected (Detail SNR, z_f at least 3). It sets the blur alone when it reads sharper than Box Edges and the Spectral Cutoff (w 1); at its 0.40 px floor it joins them as a bound.',
       },
       edgesteep: {
-        m: 'How steep the big outline edges are (the middle tile of the box), as against the fine edges Box Edges reads.',
+        m: '(Advisory, not in the score: level v3 does not read it.) How steep the big outline edges are (the middle tile of the box), as against the fine edges Box Edges reads.',
         e: 'Clean stacks and outlines at low ISO.',
         ec: [['ISO <1600', '78.7 %', 'm'], ['1600-5000', '76.4 %', 'm'], ['6400+', '51.2 %', 'b'], ['all', '60.2 %', 'b']],
-        a: 'Every frame with an edge reading. Noise steepens edges, so at high noise its weight turns around and it counts against a frame.',
+        a: 'Every frame with an edge reading. Shown only; noise steepens edges, so read it with care at high noise.',
       },
       detailsnr: {
-        m: 'How far the fine and the mid band of the box\'s detail stand above their own noise: the Empty Target band sums of the RAW over the noise the frame\'s Frame Noise line predicts, log10 of the ratio (at least 0.3), against the burst\'s median.',
+        m: 'How far the fine band of the box\'s detail stands above its own noise: the Empty Target band sum of the RAW over the noise the frame\'s Frame Noise line predicts, z_f = 10^tdf.',
         e: 'Telling a sharp frame from a blurred one when the edges are weak: the fine band falls first when focus is missed.',
         ec: [],
-        a: 'Every CR3 frame with an Empty Target reading and a noise line. A frame without one counts as the burst median.',
+        a: 'A gate, not a weight: at z_f 3 or more the frame is measured and the RAW Edge Width may join the level; below it the score comes from Box Edges and the Spectral Cutoff, and above the noise clip the frame is Unsure.',
       },
       greendetail: {
         m: '(Burst-relative advisory, not in the score.) Fine detail of the two green planes above their own noise, on the same 480 px of scene in every frame of the burst, against the burst\'s median.',
@@ -13331,10 +13338,10 @@
         a: 'Registered bursts only, at every noise level (no noise gate since merged12). A moving subject or clutter that moves between frames can fool it.',
       },
       cutoff: {
-        m: '(Advisory, not in the score.) The highest detail frequency at which the two green planes of the target still share signal above their noise, read on the centred square of the target window (up to 480 px). Cycles per sensor pixel; Nyquist is 0.5.',
-        e: 'Nothing yet: a proposed reading, shown to be judged beside the pairs.',
+        m: 'The highest detail frequency at which the two green planes of the target still share signal above their noise, read on the centred square of the target window (up to 480 px). Cycles per sensor pixel; Nyquist is 0.5.',
+        e: 'Fine detail the edges miss: level v3 reads it beside Box Edges, each through its own calibrated line; w is its share of the blur estimate.',
         ec: [],
-        a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the mask\'s bounding box, not through the mask. A reading at 0.250 is only a lower bound.',
+        a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the mask\'s bounding box, not through the mask. A reading at 0.250 is only a lower bound. Its line carries the coarse-band content term; a frame without a coarse band leaves it out.',
       },
       rawdetail: {
         m: 'Fourier cross-spectrum of the green Bayer planes ((G1 + G2) × conj(R + B)), reading subpixel detail without spatial smoothing.',
@@ -13355,10 +13362,16 @@
         a: 'Every CR3 frame with a RAW reading.',
       },
       rawnoise: {
-        m: 'The frame\'s noise at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count.',
+        m: 'The frame\'s noise at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count. Its contribution is the rise of the limit, 0.12 log2 px per Ln unit.',
         e: 'Nothing on its own: as a ranking reading it is near chance, because both frames of a pair share the noise.',
         ec: [['ISO <1600', '53.1 %', 'b'], ['1600-5000', '55.0 %', 'b'], ['6400+', '55.5 %', 'b'], ['all', '55.2 %', 'b']],
         a: 'Always, on every frame the main model scores.',
+      },
+      levelcap: {
+        m: 'The rule that holds the score: a frame with confirmed motion smear is held between Soft and Probably sharp (28 to 73.9); one with no Box Edges reading at most at Probably sharp (73.9).',
+        e: 'Stops a smeared or edgeless frame from reading Sharp.',
+        ec: [],
+        a: 'Fires on motion smear or a missing Box Edges reading; its contribution is the change of the score in log2.',
       },
       noedge: {
         m: 'Whether the box has any tile with a measurable edge.',
@@ -13464,7 +13477,7 @@
       const blind = !scoresOn(), rows = d.rows || [];
       const terms = rows.filter(r => r.group === 'term'), advs = rows.filter(r => r.group === 'advisory'), maps = rows.filter(r => r.group === 'map'), rules = rows.filter(r => r.group === 'rule');
       const sn = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2);
-      const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area ? '' : ' noarea');
+      const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area || blind ? '' : ' noarea');  // blind: a frame without areas (no target) looks like any other
       const att = r => ` data-lr="${esc(r.id)}"`;
       // the ? button (explains the row; never selects it) and, when open, the brief under the row
       const hb = r => LR_BRIEF[r.id] ? `<button type="button" class="ahelp${LR.open[r.id] ? ' on' : ''}" data-lrh="${esc(r.id)}" title="Explain this row (click only, no hotkey)">?</button>` : '';
@@ -13474,22 +13487,32 @@
         const chips = b.ec.length ? `<div class="achips">${b.ec.map(([t, v, c]) => `<span class="achip ${c}">${esc(t)} ${esc(v)}</span>`).join('')}</div>` : '';
         return `<dl class="abrief"><dt>Measures</dt><dd>${esc(b.m)}</dd><dt>Excels</dt><dd>${esc(b.e)}${chips}</dd><dt>Activates</dt><dd>${esc(b.a)}</dd></dl>`;
       };
-      const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
+      const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area && !blind ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
-      h += `<h4 title="${esc('Name and the reading of each algorithm the Fusion Score reads (the frame alone; no other frame of the burst enters). Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion mask ROI (or the Subject Score\'s mask box when the mask has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
+      const sc = d.bar_log2 || 3;  // one fixed scale for every row and frame: -sc..+sc log2 sensor px across the bar
+      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the score, in log2 sensor px, of each reading level v3 reads (the frame alone; no other frame of the burst enters). Green pushes the score up, red down; the contributions add up to the limit minus the blur (u_lim − u_abs), and the score is 100 · 2^(that sum) up to 100, then the Level Cap. Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion mask ROI (or the Subject Score\'s mask box when the mask has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
       for (const r of terms) {
         const show = !blind && r.state !== 'off';
-        h += `<div class="${cls(r)} term"${att(r)} title="${tip(r, '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
-          `<span class="av">${show ? esc(r.value_txt || '') : r.state === 'off' ? 'off' : ''}</span>${hb(r)}</div></div>${hr(r)}`;
+        const has = show && fin(r.contrib);
+        const w = has ? Math.min(50, 50 * Math.abs(r.contrib) / sc) : 0;
+        const bar = `<span class="ab"><i class="${r.contrib < 0 ? 'neg' : 'pos'}" style="${r.contrib < 0 ? 'right' : 'left'}:50%;width:${w.toFixed(1)}%"></i></span>`;
+        const wt = show ? (r.weight_txt || (fin(r.weight) ? 'w ' + r.weight.toFixed(2) : '')) : '';
+        h += `<div class="${cls(r)} term"${att(r)} title="${tip(r, !blind && r.weight_why ? 'weight: ' + r.weight_why : '')}"><div class="al"><span class="an">${esc(r.name)}</span>` +
+          `<span class="aw">${esc(wt)}</span>` +
+          `<span class="av">${show ? esc(r.value_txt || '') : r.state === 'off' ? 'off' : ''}</span>` +
+          `<span class="ac">${has ? sn(r.contrib) : ''}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
       }
+      if (terms.some(r => fin(r.contrib) || r.weight_txt)) h += `<div class="aaxis" title="${esc('The scale of every bar above, the same for every row and frame: log2 sensor px: −1 halves the score, +1 doubles it; the score stops at 100.')}"><span>−${sc}</span><span>0 log2</span><span>+${sc}</span></div>`;
       const bl = d.blur;
-      if (bl && !blind && fin(bl.u_abs)) h += `<div class="dim" title="${esc('u_abs is the blur size and u_lim the limit of this body, lens and ISO noise, in log2 sensor px; the score is 100 at the limit and halves with every log2 over it (e). The frame is read alone.')}">u_abs ${bl.u_abs.toFixed(2)} · u_lim ${bl.u_lim.toFixed(2)} · over limit ${fin(bl.e) ? bl.e.toFixed(2) : '–'} log2 · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
-      if (advs.length) h += `<h4 title="${esc('Burst-relative readings shown for the owner, outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), and Spectral Cutoff.')}">Advisories · burst relative (not in the score)</h4>`;
+      if (bl && !blind && fin(bl.u_abs)) h += `<div class="dim" title="${esc('u_abs is the blur size and u_lim the limit of this body, lens and ISO noise, in log2 sensor px; the score is 100 at the limit and halves with every log2 over it (e). The frame is read alone.' + (fin(bl.total) ? ` The contributions above sum to ${bl.total.toFixed(2)} (= u_lim − u_abs${Math.abs(bl.rest || 0) > 0.005 ? `, ${bl.rest.toFixed(2)} left over` : ''}); ${bl.binding === 'ew' ? 'the RAW Edge Width alone sets u_abs (it reads sharper than the other readings).' : bl.binding === 'ew-floor' ? 'the RAW Edge Width at its 0.40 px floor joins Box Edges and the Spectral Cutoff as a bound.' : 'Box Edges and the Spectral Cutoff set u_abs together.'}` : ''))}">u_abs ${bl.u_abs.toFixed(2)} · u_lim ${bl.u_lim.toFixed(2)} · over limit ${fin(bl.e) ? bl.e.toFixed(2) : '–'} log2 · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
+      if (advs.length) h += `<h4 title="${esc('Readings shown for the owner, outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), Edge Steepness and the Fourier readings.')}">Advisories · burst relative (not in the score)</h4>`;
       for (const r of advs) {
         const isOff = !blind && r.state === 'off';
         const show = !blind && r.state !== 'off';
         let bar = '';
-        if (r.id === 'cutoff') {
+        if (r.id === 'edgesteep') {
+          bar = '';  // a reading level v3 does not read: no scale to draw it on
+        } else if (r.id === 'cutoff') {
           const w = show && fin(r.value) ? Math.min(100, Math.max(0, 200 * r.value)) : 0;
           bar = `<span class="ab map"><i style="left:0;width:${w.toFixed(1)}%"></i></span>`;
         } else {
@@ -13500,7 +13523,7 @@
         const valTxt = show
           ? (r.value_txt || (r.id === 'cutoff' && fin(r.value) ? (200 * r.value).toFixed(0) + ' %' : fin(r.value) ? sn(r.value) : ''))
           : (isOff ? 'off' : '');
-        const rowTip = tip(r, blind ? '' : r.id === 'cutoff' || r.id === 'rawdetail' || r.id === 'lum_z2' || r.id === 'lum_r2' ? (r.why || 'advisory reading, not in the score') : (r.why ? r.why + ' (burst relative, not in the score)' : 'burst-relative advisory against burst median, not in the score'));
+        const rowTip = tip(r, blind ? '' : r.id === 'edgesteep' ? (r.weight_why || 'not in the score') : r.id === 'cutoff' || r.id === 'rawdetail' || r.id === 'lum_z2' || r.id === 'lum_r2' ? (r.why || 'advisory reading, not in the score') : (r.why ? r.why + ' (burst relative, not in the score)' : 'burst-relative advisory against burst median, not in the score'));
         h += `<div class="${cls(r)} term adv"${att(r)} title="${rowTip}"><div class="al"><span class="an">${esc(r.name)}</span>` +
           `<span class="av">${valTxt}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
       }

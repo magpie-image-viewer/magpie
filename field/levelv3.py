@@ -263,3 +263,109 @@ def level_of(f, smear):
         if smear and part('smear'):
             S = max(S, BANDS[2])
     return dict(state=state, S=S, u=u, u1=u1, u2=u2, ue=ue, u_lim=ul, ln=ln, capped=capped)
+
+
+BAR_LOG2 = 3.0  # log2 px: the reach of the Library View's contribution bars, -3 to +3 on every row and frame (S falls to 12.5 % at -3)
+
+
+def _line_ll(k, x, ln, f, kind, uu):
+    """log p(x | u) of one reading over the u values uu (log2 sensor px), as posterior() and the floor term compute it. k: the line
+    (BE / BE_ONE, CUT1 / CUT2, EW); kind 'be', 'cut' or 'floor' (x is then log2 u_floor of the censored RAW Edge Width)"""
+    if kind == 'floor':
+        return _norm_logcdf(EW['b'] * (x - uu) / _sigma(EW['sg'], ln))
+    mu = k['a'] + k['b'] * uu + _drift(k['c'], ln)
+    if kind == 'be' and (f.get('box_src') or 'raw') == 'jpeg':
+        mu = mu + k.get('o_jpeg', 0.0) + k.get('o_jpeg1', 0.0) * uu
+    if kind == 'cut' and k.get('g'):
+        mu = mu + k['g'] * (f['c_zc'] - C_REF)
+    sd = _sigma(k['sg'], ln)
+    if kind == 'cut':
+        return _loglik(x, mu, sd, X_NYQ, None)
+    return _loglik(x, mu, sd, None, k.get('hi'))
+
+
+def breakdown(f, smear):
+    """the composition of ONE frame's S for the Library View (display only: it calls level_of unchanged and reads nothing else, so S, the
+    level and the rank cannot move). The shown blur u is split into the readings that set it: in the posterior (Box Edges, Spectral
+    Cutoff, the censored RAW Edge Width at its floor) each reading r is replaced by its local Gaussian at u, curvature I_r =
+    -d2/du2 log p(x_r | u) and centre m_r = u + s_r / I_r (s_r the slope; for an uncensored reading m_r is its own blur estimate
+    (x_r - a - drift - content) / b and I_r = (b / sd)^2); its weight is w_r = I_r / sum I and its contribution
+    c_r = w_r (base - u) + w_r (ubar - m_r), its share of the gap plus its pull against the readings' centre ubar = sum w m (for Gaussian
+    readings at the posterior mode this is w_r (base - m_r) exactly; centring on ubar keeps the sum exact when a reading is censored or the
+    median is off the mode), base = the noise-free limit log2 hypot(D_PIX, KD_LIM airy). When the RAW Edge Width reads sharper than the
+    posterior (u = ue < u2) it alone sets u: weight 1, c = base - ue, the posterior readings weight 0. RAW Noise adds BETA max(0, Ln) to the
+    limit (weight BETA per Ln). So sum c + noise = u_lim - u (rest is the rounding left) and S = 100 * 2^min(0, sum),
+    then the cap: smear or no Box Edges reading hold S at most CAP_S, smear holds it at least BANDS[2] (cap = log2 of that change).
+    Units: u, c, base, noise, rest in log2 sensor px (equal-disc diameter); a reading's sd_u = sd / b in log2 px.
+    f, smear: as level_of. Returns dict(level (level_of's dict), base, noise, rows {be, cut, ew: dict(w, c, m (the reading's own blur,
+    None for a censored one), sd_u, censored, used, why)}, binding ('post', 'ew', 'ew-floor' or None), cap, rest, total) or the same with rows of weight None when the frame has no S"""
+    r = level_of(f, smear)
+    ln = r['ln']
+    a = f.get('airy') or 0.0
+    base = math.log2(math.hypot(D_PIX, KD_LIM * a)) if part('diffr') else math.log2(max(D_PIX, a))
+    noise = BETA * max(0.0, ln)
+    be = BE if part('split') else BE_ONE
+    cut = CUT2 if part('content') else CUT1
+    rows = {k: dict(w=None, c=None, m=None, sd_u=None, censored=False, used=False, why='') for k in ('be', 'cut', 'ew')}
+    out = dict(level=r, base=base, noise=noise, rows=rows, binding=None, cap=0.0, rest=0.0, total=None)
+    xb, xc = _lg(f.get('fa_tile75')), _lg(f.get('raw_cut'))
+    if xb is not None:
+        rows['be'].update(sd_u=_sigma(be['sg'], ln) / be['b'], censored=xb >= be['hi'] - 1e-9)
+    else:
+        rows['be']['why'] = 'no Box Edges reading'
+    if xc is not None and not (cut.get('g') and f.get('c_zc') is None):
+        rows['cut'].update(sd_u=_sigma(cut['sg'], ln) / cut['b'], censored=xc <= X_NYQ + 1e-9)
+    else:
+        rows['cut']['why'] = 'no Spectral Cutoff reading' if xc is None else 'no coarse band: the cutoff line needs it'
+        xc = None
+    ue = r['ue']
+    if ue is None:
+        rows['ew']['why'] = (
+            'not used: no reading, or the fine band is not detected (z_f < 3)' if part('ew') else 'part ew off'
+        )
+    if r['S'] is None or r['u'] is None:
+        return out
+    u = r['u']
+    at_floor = part('ew') and ue is not None and f['ew_s'] <= 0.40 + 1e-9
+    if part('ew') and ue is not None and not at_floor and (r['u2'] is None or ue <= r['u2']):
+        out['binding'] = 'ew'
+        rows['ew'].update(w=1.0, c=base - ue, m=ue, sd_u=_sigma(EW['sg'], ln) / EW['b'], used=True)
+        for k in ('be', 'cut'):
+            if rows[k]['sd_u'] is not None:
+                rows[k].update(w=0.0, c=0.0, why='not used: the RAW Edge Width reads sharper, u = min(u2, ue)')
+    else:
+        out['binding'] = 'ew-floor' if at_floor else 'post'
+        if part('ew') and ue is not None and not at_floor:
+            rows['ew'].update(w=0.0, c=0.0, m=ue, why='not used: the posterior u2 reads sharper, u = min(u2, ue)')
+        terms = []
+        if rows['be']['sd_u'] is not None:
+            terms.append(('be', be, xb, 'be'))
+        if xc is not None:
+            terms.append(('cut', cut, xc, 'cut'))
+        if at_floor:
+            terms.append(('ew', None, u_floor(f.get('airy')), 'floor'))
+            rows['ew'].update(censored=True, sd_u=_sigma(EW['sg'], ln) / EW['b'])
+        h = 0.02  # log2 px: the step of the finite differences
+        uu = np.array([u - h, u, u + h])
+        info = []
+        for key, k, x, kind in terms:
+            ll = _line_ll(k, x, ln, f, kind, uu)
+            s = (ll[2] - ll[0]) / (2 * h)
+            i2 = max(1e-6, -(ll[2] - 2 * ll[1] + ll[0]) / (h * h))
+            info.append((key, i2, u + s / i2))
+        tot = sum(i for _, i, _ in info)
+        ws = {key: (i2 / tot if tot > 0 else 0.0) for key, i2, _ in info}
+        ubar = sum(
+            ws[key] * m for key, _, m in info
+        )  # the readings' weighted centre (= u for Gaussian readings at the mode)
+        for key, _, m in info:
+            w = ws[key]
+            cen = rows[key]['censored'] or key == 'ew'
+            rows[key].update(w=w, c=w * (base - u) + w * (ubar - m), m=None if cen else m, used=True)
+    cs = sum(v['c'] for v in rows.values() if v['c'] is not None)
+    out['rest'] = (base - u) - cs  # 0 up to rounding: the pulls are taken about the readings' centre
+    out['total'] = base + noise - u  # = -(u - u_lim)
+    s_pre = 100.0 * 2.0 ** -max(0.0, u - r['u_lim'])
+    if r['S'] != s_pre and r['S'] > 0:
+        out['cap'] = math.log2(r['S'] / s_pre)
+    return out

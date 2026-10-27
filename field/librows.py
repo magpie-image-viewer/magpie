@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Library View rows (GET /api/libview/rows): one row per algorithm of the frame the Library View explains, with its name,
 its readings, its state and the image area it evaluates (display only: no version bump, nothing here feeds a score). Three
-families: the score terms (Box Edges, RAW Edge Width, Edge Steepness, Detail SNR, RAW Noise), the rules that
+families: the score terms (Box Edges, Spectral Cutoff, RAW Edge Width, Detail SNR, RAW Noise, Level Cap), the rules that
 cap a level at likely (Noise Ceiling, No-Edge Rule: the frame is still scored and ranked) and the
-display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels). Since merged30
-the rows carry no weight and no contribution: the shown score is level v3's S of the frame's own readings and the burst order is S itself.
+display maps (Band Detail, Texture Map, Alias Map, Noise Map: the area and the Library View layer id only, no pixels). The score terms
+are the readings level v3 reads (Box Edges, Spectral Cutoff, RAW Edge Width, the Detail SNR gate, RAW Noise, the Level Cap); each
+carries its weight and its contribution to S in log2 sensor px from levelv3.breakdown (display only: the composition is computed
+beside level_of, S and the rank are not touched). Edge Steepness is not read by level v3 and is listed with the advisories.
 
 The reply's p is S / 100 (the scored row's mg_p when the caller passes the frame's explain dict ex). The reply's blur dict (u_abs, u_lim, e,
 airy, level, capped) is the blur estimate behind the level: u_abs the frame's blur and u_lim the limit of the body, lens and noise, both in
@@ -16,7 +18,7 @@ geometry), so field/ stays free of the server's state."""
 
 import math
 
-from field import bandladder, cppmodel, cutofflib, libview, merged, rawcrop, rawfeat, rawgate, regdetail
+from field import bandladder, cppmodel, cutofflib, levelv3, libview, merged, rawcrop, rawfeat, rawgate, regdetail
 
 EDGE_ZONE_MARGIN = 16  # sensor px the RAW Edge Width zone lies inside the RAW window (rawedge.ZONE_MARGIN half px)
 ZONE_PX = 2 * bandladder.ZONE_PL  # sensor px of the Burst Octaves zone side (288)
@@ -212,6 +214,27 @@ def _term_row(rid, name, keys, ex, L, area, blind, off_why=None, miss_off=None):
     )
 
 
+def _comp(row, b, rated, name):
+    """add the composition of S to a term row (display only): weight (w, the reading's share of the posterior's curvature at u, or 1 / 0
+    when the RAW Edge Width alone sets u), contrib (c in log2 sensor px, levelv3.breakdown: the reading's share of the gap to the noise-free limit plus its pull; positive pushes S up), weight_why (the reading's
+    own blur m and its scatter sd_u). b: one entry of levelv3.breakdown()['rows']; rated: the frame has an S"""
+    if row.get('state') != 'ok' or not rated or b['w'] is None:
+        if row.get('state') == 'ok' and b['why']:
+            row['weight_why'] = b['why']
+        return row
+    bits = [f"{b['w']:.2f} of the blur u"]
+    if b['m'] is not None:
+        bits.append(
+            f"its own blur {b['m']:.2f} log2 px" + (' (a bound: the reading is at its pin)' if b['censored'] else '')
+        )
+    if b['sd_u'] is not None and b['w'] > 0:
+        bits.append(f"scatter ± {b['sd_u']:.2f} log2 px")
+    if b['why']:
+        bits.append(b['why'])
+    row.update(weight=b['w'], contrib=b['c'], weight_why=f'{name}: ' + '; '.join(bits))
+    return row
+
+
 def _adv_why(why, g, *keys):
     """the reason a burst advisory row is off: why when given, else a missing reading of g (the registration readings)"""
     if why:
@@ -337,9 +360,11 @@ def map_value(rid, v):
 
 def _blind(row):
     """a row with the readings that hint at the level removed (names, ids and areas stay)"""
-    for k in ('value', 'z'):
+    for k in ('value', 'z', 'weight', 'contrib'):
         row[k] = None
     row['value_txt'] = ''
+    row.pop('weight_txt', None)
+    row.pop('weight_why', None)
     if 'bar' in row:
         row['bar'] = None
     if row['group'] in (
@@ -505,16 +530,59 @@ def build(
     j5 = bool(ex and ex['model'] == 'J5')
     j5_why = 'the frame is scored by the JPEG-only fallback: ' + (why_raw or 'no RAW reading')
     terms = []
+    # the composition of S (level v3's readings, their weights and contributions; display only, levelv3.breakdown)
+    bd = None
+    if ex is not None and not j5 and levelv3.ON:
+        bd = levelv3.breakdown(feats, bool(merged.motion_smear(feats)))
+        bu = bd['level']['u']
+        if ex.get('u_abs') is not None and (bu is None or abs(bu - ex['u_abs']) > 1e-9):
+            bd = None  # the explain dict came from other inputs than these: show no composition rather than a wrong one
+    rated = bd is not None and bd['total'] is not None
+    adv_es = None
     # the score terms
     for rid, name, keys, ak in TERMS:
         area = A(ak) or A('box')
         if j5 and rid != 'afbox':
-            terms.append(_off_row(rid, name, area, j5_why))
+            row_t = _off_row(rid, name, area, j5_why)
         else:
-            terms.append(_term_row(rid, name, keys, ex, L, area, blind, off_why))
+            row_t = _term_row(rid, name, keys, ex, L, area, blind, off_why)
         if rid == 'afbox' and A('shrink') and raw_box:
-            terms[-1]['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
-    # RAW noise: the reference-exposure noise sn_ref and its Ln (the noise limit's input; it adds no term to S)
+            row_t['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
+        if rid == 'edgesteep' and levelv3.ON:  # not read by level v3: shown with the advisories, outside the score
+            row_t.update(group='advisory', weight_why='not read by the level (level v3): advisory, not in the score')
+            adv_es = row_t
+            continue
+        if bd is not None:
+            if rid == 'afbox':
+                t75 = _num(feats.get('fa_tile75'))
+                if row_t['state'] == 'ok':  # the reading level v3 reads (fa_p, the library p, stays in the tip)
+                    row_t['value_txt'] = f'q75 {t75:.3f}' if t75 is not None else 'q75 –'
+                _comp(row_t, bd['rows']['be'], rated, 'Box Edges')
+                fp = _num(feats.get('fa_p'))
+                if row_t['state'] == 'ok' and fp is not None:
+                    row_t['weight_why'] = (
+                        row_t.get('weight_why') or ''
+                    ) + f' (fa_p {fp:.3g}, the library p, is not read by the level)'
+            elif rid == 'edgewidth':
+                ew = _num(feats.get('ew_s'))
+                if row_t['state'] == 'ok' and ew is not None:
+                    row_t['value'], row_t['value_txt'] = ew, f'{ew:.2f} px'
+                _comp(row_t, bd['rows']['ew'], rated, 'RAW Edge Width')
+            elif rid == 'detailsnr' and row_t['state'] == 'ok':
+                tdf = _num(feats.get('tdf'))
+                zf = 10.0**tdf if tdf is not None else None
+                row_t['weight_txt'] = 'gate'
+                row_t['weight_why'] = (
+                    'a gate, not a weight: the fine band is detected when z_f = 10^tdf reaches '
+                    f'{levelv3.Z_F_MIN:g}; then the frame is measured and the RAW Edge Width may join the level'
+                )
+                if zf is not None:
+                    row_t['value_txt'] = f'z_f {zf:.1f}'
+                    row_t['weight_why'] += (
+                        '; ' + ('detected' if zf >= levelv3.Z_F_MIN else 'not detected') + ' on this frame'
+                    )
+        terms.append(row_t)
+    # RAW noise: the reference-exposure noise sn_ref and its Ln; it raises the limit by BETA Ln (its contribution to S)
     nz = ex['noise'] if ex else None
     nrow = dict(id='rawnoise', name='RAW Noise', group='term', area=A('raw_box') or A('box'), layer=None)
     if nz:
@@ -525,6 +593,14 @@ def build(
             state='ok',
             why=f"Ln clipped ({nz['clipped']})" if nz['clipped'] else '',
         )
+        if bd is not None:
+            nrow.update(
+                weight=levelv3.BETA,
+                weight_txt=f'w {levelv3.BETA:.2f}/Ln',
+                weight_why=f"the limit rises by {levelv3.BETA:g} log2 px per Ln unit of noise (Ln {bd['level']['ln']:.2f}, "
+                'floored at 0); the noise also widens the scatter of every reading, which sets their weights',
+                contrib=bd['noise'] if rated else None,
+            )
     else:
         nrow.update(
             value=_num(feats.get('sn_ref')),
@@ -534,6 +610,39 @@ def build(
             why=off_why or 'the frame is scored by the JPEG-only fallback: it has no noise term',
         )
     terms.append(nrow)
+    # the level cap (motion smear, or no Box Edges reading): its change of S in log2; always listed under level v3, so blind mode
+    # cannot tell a frame without a composition by a missing row
+    if bd is None and levelv3.ON:
+        terms.append(
+            _off_row(
+                'levelcap', 'Level Cap', None, off_why or (j5_why if j5 else 'no level v3 composition for this frame')
+            )
+        )
+    if bd is not None:
+        lv3 = bd['level']
+        sm = bool(merged.motion_smear(feats))
+        crow = dict(id='levelcap', name='Level Cap', group='term', area=None, layer=None, value=None, z=None)
+        if not rated:
+            crow.update(value_txt='', state='off', why='no score: nothing to cap')
+        else:
+            what = (
+                'motion smear: S held between Soft and Probably sharp'
+                if sm
+                else 'no Box Edges reading: S at most Probably sharp'
+                if lv3['capped']
+                else ''
+            )
+            crow.update(
+                value=bd['cap'],
+                value_txt='cap' if bd['cap'] < 0 else 'floor' if bd['cap'] > 0 else 'none' if not what else 'no change',
+                state='ok',
+                why=what or 'no cap: no motion smear and a Box Edges reading',
+                weight_txt='rule',
+                weight_why='a rule, not a weight: a smear-detected frame or one with no Box Edges reading is held at most at '
+                f'{levelv3.CAP_S:g}; a smeared frame at least at {levelv3.BANDS[2]:g}',
+                contrib=bd['cap'],
+            )
+        terms.append(crow)
 
     # the burst terms (Green Detail, Burst Octaves): the frame's registration readings against its burst, centred in the score
     ga, ba = (None, None) if burst_why or no_area else green_areas(reg, geom)
@@ -571,9 +680,22 @@ def build(
     advs.append(adv)
     if cutoff is None:  # an AF box: its own analysis row
         cutoff = (row.get('raw_cx') or fr.get('raw_cx'), None)
-    advs.append(
-        cutoff_row(cutoff[0], A('window'), cutoff[1], _num(row.get('iso')) or _num(fr.get('iso')), row.get('raw_gate'))
+    crw = cutoff_row(
+        cutoff[0], A('window'), cutoff[1], _num(row.get('iso')) or _num(fr.get('iso')), row.get('raw_gate')
     )
+    if levelv3.ON and not j5:  # level v3 reads the Spectral Cutoff (raw_cut): a score term, after Box Edges
+        crw.update(group='term', weight_why='', sub='')
+        if crw['state'] == 'ok' and crw['value'] is not None:
+            crw['value_txt'] = f"{crw['value']:.3f} c/px"  # the share of Nyquist stays in the tip (why)
+        if off_why is not None:  # the frame's own reason (no target, not scored) wins over a missing-reading reason
+            crw.update(state='off', why=off_why)
+        if bd is not None:
+            _comp(crw, bd['rows']['cut'], rated, 'Spectral Cutoff')
+        terms.insert(1, crw)
+    else:
+        advs.append(crw)
+    if adv_es is not None:
+        advs.append(adv_es)
     # RAW Detail: Fourier cross-spectrum of the green Bayer planes ((G1 + G2) x conj(R + B))
     # a Subject frame reads its own zone (feats), never the AF box's readings of fr, row and rawf; with no subject there is no reading
     if no_area:
@@ -785,6 +907,10 @@ def build(
                 level=ex['level'],
                 capped=ex['capped'],
             )
+            if (
+                bd is not None and rated
+            ):  # the composition's check figures (display only): the rows sum to total less rest, before the cap
+                blur.update(base=bd['base'], total=bd['total'], rest=bd['rest'], cap=bd['cap'], binding=bd['binding'])
     out = dict(
         model=merged.MODEL_V,
         p=p,
@@ -801,6 +927,7 @@ def build(
         crop_left=geom['crop'][0] if geom.get('crop') else None,
         crop_top=geom['crop'][1] if geom.get('crop') else None,
         coords='image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)',
+        bar_log2=levelv3.BAR_LOG2,
     )
     if blind:
         out.update(p=None, level=None, blur=None, blind=True)
