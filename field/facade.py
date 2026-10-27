@@ -8,7 +8,8 @@ frame (one frame per process), so a later read inside it, the AF box -> subject 
 instead of about 50). The numbers equal the Python path's.
 
 Loading. MAGPIE_FACADE names the library file or its build folder (0 turns the facade off); without it the build folder
-facade/build of the imgcore checkout next to this repository is tried. The facade links crxfast and sharplib; it is used
+facade/build of the imgcore checkout (MAGPIE_IMGCORE, else the one next to this repository) is tried, where launch.py
+builds it. The facade links crxfast and sharplib; it is used
 only when it shares the very instances this process loaded (imc_linked_symbol against the addresses of our own
 crxfast_open and sharp_abi_version: on Linux and macOS the loader reuses a library already loaded under the same
 soname, so the facade is loaded after cppbox and rawcrop loaded theirs). Otherwise it stays off and reason says why,
@@ -147,8 +148,9 @@ def candidates():
         if not p.is_dir():
             return [p]
         dirs = [p, p / 'build', p / 'build' / 'Release']
-    else:
-        base = paths.repo_root().parent / 'imgcore' / 'facade'
+    else:  # the build launch.py makes: <MAGPIE_IMGCORE or ../imgcore>/facade/build
+        ic = os.environ.get('MAGPIE_IMGCORE', '').strip()
+        base = (Path(ic).expanduser() if ic else paths.repo_root().parent / 'imgcore') / 'facade'
         dirs = [base / 'build', base / 'build' / 'Release']
     return [d / n for d in dirs for n in _names()]
 

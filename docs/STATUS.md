@@ -62,6 +62,8 @@ Notes:
 - merged `MODEL_V` carries the level v3 parts (`+v3:split,...`).
 - `focus_abs.MODEL_V` is `fa4g` with `MAGPIE_WRONGPART=1`.
 - ABI numbers: sharplib 4, crxfast 2.
+- crxfast opens CR3 files natively since 2026-10-26 (crxfast 33a501d): LibRaw is no longer a dependency of the library; `-DCRXFAST_LIBRAW_REFERENCE=ON` fetches LibRaw 0.22.1 only for the `crxbench` reference tool. The decoded pixels are the same.
+- The imgcore facade (`libimgcore_facade`, ABI 0 unstable) is optional: `launch.py` builds it in `<imgcore>/facade/build` when an imgcore checkout is next to the repository or named by `MAGPIE_IMGCORE`, against the sharplib and crxfast checkouts as they are (no pins in development); `field/facade.py` loads it from there or from `MAGPIE_FACADE`, else the viewer reads through the separate libraries.
 
 ## Ground truth and the numbers
 
