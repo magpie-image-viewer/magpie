@@ -613,6 +613,7 @@ Press `h` or click *Scores* in the toolbar to hide the focus model's output (`to
 - the *Focus map* (G) and the *Motion view* (D) are hidden and their buttons greyed; your choice comes back with the levels;
 - Level picks in the Filter window are kept but ignored, and the *Filter* count leaves them out;
 - the burst header and panel leave out the level counts and the best frame;
+- which frames cannot be rated, and why, is hidden too (owner, 2026-10-27): the burst header leaves out its *N unsure: no target* count, the burst table shows – for it, the rating marker of a frame with no target looks like any other hidden marker, and the reason notes under the level are left out; all of it returns when the scores are shown again;
 - the filmstrip focus bar becomes plain grey without its icon, and the motion-blur bar and the Motion view are hidden;
 - every rating you give is stored with `shown = 0`.
 

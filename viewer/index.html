@@ -8165,7 +8165,7 @@
       else if (sc && nt > 0 && !noSel) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_soft ? ` · soft ${b.level_soft}` : ''}${b.level_verysoft ? ` · very soft ${b.level_verysoft}` : ''}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
       if (S.rmode !== 'box' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + asClrTip() + '">subject cleared</span>');
       else if (S.rmode !== 'box' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="AutoSubject tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
-      if (b.lost) parts.push(`<span class="d" title="Frames with no target to rate (no single AF box and no subject selected, or a target with no detail): Unsure. Press T to select the subject.">${b.lost} unsure: no target</span>`);
+      if (b.lost && sc) parts.push(`<span class="d" title="Frames with no target to rate (no single AF box and no subject selected, or a target with no detail): Unsure. Press T to select the subject.">${b.lost} unsure: no target</span>`);
       if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
       if (sc && b.best) parts.push(`<span class="best">${SVGI('ic-star')} ${esc(b.best)}</span>`);
       return `<div class="bh" data-b="${b.burst}">${parts.join('')}</div>`;
@@ -9125,6 +9125,7 @@
         ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (Subject score ${scNum(fr.fa_p)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
         : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
       else if (u) warn = `<div class="note">${esc(u)}</div>`;
+      if (!scoresOn()) warn = '';   // blind / hidden scores: no reason note (which frames cannot be rated, and why, stays hidden; owner, 2026-10-27)
       if (r.zone_box) warn = `<div class="note">Subject: scored on the ${roiName(fr).toLowerCase()} ROI${r.roi_src && r.roi_src !== 'own' ? ' (' + esc(r.roi_src) + ')' : ''}${r.roi_mask === 0 && r.zone_src !== 'box' ? '; box readings use its bounding box' : ''}.</div>` + warn;
       return warn;
     }
@@ -9900,7 +9901,7 @@
           ['Length', `${fmt(b.dur_ms, 0, ' ms')} · ${fmt(b.fps, 1)} fps`],
           sc ? ['Sharp / likely / soft / very soft', `${b.level_sharp ?? 0} / ${b.level_likely ?? 0} / ${b.level_soft ?? 0} / ${b.level_verysoft ?? 0} of ${b.n - (b.lost || 0)} tracked`] : null,
           isSub(fr) ? null : ['Head/eye box share', fin(b.head_share) ? fmt(100 * b.head_share, 0, ' %') : '–'],
-          ['Unsure (no target) / frozen / jumps', `${b.lost} / ${b.frozen} / ${b.jumps}`],
+          ['Unsure (no target) / frozen / jumps', `${sc ? b.lost : '–'} / ${b.frozen} / ${b.jumps}`],   // blind / hidden scores: which frames cannot be rated stays hidden (owner, 2026-10-27)
           ['First lost', fin(b.first_lost_ms) ? fmt(b.first_lost_ms, 0, ' ms') : '–'],
           isSub(fr) ? null : ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
@@ -10922,6 +10923,7 @@
       }
       const wait = !known || S.nf || (src === 'sub' && noSjState(f) === 'wait');
       if (wait) return { k: 'pend', lvl: null, sym: 'rs-pending', tip: `${MODE_NAME[src]} · pending: ${!known ? (S.state === 'running' ? 'not analysed yet, the analysis is running' : 'not analysed') : 'the analysis is still running'}` };
+      if (!sc) return { k: 'blind', lvl: null, sym: DOT_SYM[src], tip: `${MODE_NAME[src]} reading · levels hidden (h)` };   // blind / hidden scores: a can't-rate frame looks like any other (owner, 2026-10-27)
       const why = src === 'sub' ? noSjWhy(f) : f.zone_why || f.af_note || f.mg_why || 'no AF box to rate';
       return { k: 'none', lvl: null, sym: 'rs-none', tip: `Unsure · ${MODE_NAME[src]} · no target: ${cut(why)}` };
     }
