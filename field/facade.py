@@ -17,6 +17,7 @@ because a crxfast handle of one instance cannot be used by another.
 
 import ctypes as C
 import logging
+import math
 import os
 import sys
 import threading
@@ -109,6 +110,25 @@ class RawRead(C.Structure):
         ('decoded', C.c_int32),
         ('reserved', C.c_int32 * 7),
     ]
+
+
+class JpegRead(C.Structure):
+    """imc_jpeg_result of facade.h (IMC_JPEG_READ_VERSION 1)"""
+
+    _fields_ = [
+        ('version', C.c_int32),
+        ('rc', C.c_int32),
+        ('decoded', C.c_int32),
+        ('n_q', C.c_int32),
+        ('es_q75', C.c_float * 8),
+        ('pct', C.c_double * 16),
+        ('ms_decode', C.c_double),
+        ('ms_measure', C.c_double),
+        ('reserved', C.c_int32 * 8),
+    ]
+
+
+jpeg_ok = False  # the loaded facade has imc_jpeg_read (the JPEG side of the first pass in one call)
 
 
 def _names():
@@ -225,6 +245,26 @@ def _load():
                 lib.imc_frame_drop_band.restype = None
                 lib.imc_frame_drop_band.argtypes = [C.c_void_p]
                 lib.imc_buf_release.argtypes = [C.c_void_p]
+                if hasattr(lib, 'imc_jpeg_read') and hasattr(lib, 'imc_frame_jpeg'):
+                    lib.imc_jpeg_read.restype = C.c_int32
+                    lib.imc_jpeg_read.argtypes = [
+                        C.c_void_p,
+                        C.c_char_p,
+                        C.c_size_t,
+                        P(imgapi.IcBox),
+                        P(imgapi.IcBox),
+                        C.c_float,
+                        P(C.c_int32),
+                        C.c_int32,
+                        P(C.c_double),
+                        C.c_int32,
+                        C.c_void_p,
+                        C.c_size_t,
+                        P(JpegRead),
+                    ]
+                    lib.imc_frame_jpeg.restype = C.c_int32
+                    lib.imc_frame_jpeg.argtypes = [C.c_void_p, P(C.c_void_p), P(imgapi.IcBox)]
+                    globals()['jpeg_ok'] = True
                 _lib, reason = lib, str(p)
                 globals()['_P'] = _params()
                 log.info('imgcore facade: on (%s)', p)
@@ -255,16 +295,77 @@ class _Buf:
         im = imgapi.IcImage()
         if lib.imc_buf_view(b, C.byref(im)):
             raise RuntimeError('imc_buf_view failed')
-        if im.pixel != imgapi.IC_U16:
-            raise RuntimeError('imc_buf_view: not a uint16 buffer')
+        es = {imgapi.IC_U16: 2, imgapi.IC_U8: 1}.get(im.pixel)
+        if es is None:
+            raise RuntimeError('imc_buf_view: not a uint8 or uint16 buffer')
         self.__array_interface__ = dict(
-            shape=(im.height, im.width), typestr='<u2', data=(im.data, True), strides=(im.stride * 2, 2), version=3
+            shape=(im.height, im.width),
+            typestr='<u2' if es == 2 else '|u1',
+            data=(im.data, True),
+            strides=(im.stride * es, es),
+            version=3,
         )
 
     def __del__(self):
         if self.b:
             self.lib.imc_buf_release(self.b)
             self.b = None
+
+
+def _adopt(lib, frame):
+    """the facade frame over rawcrop's crxfast frame (kept on it, closed with it), or None"""
+    h = getattr(frame, '_imc', None)
+    if h is None:
+        hp = C.c_void_p()
+        if lib.imc_frame_adopt(C.c_void_p(frame.h), C.byref(hp)):
+            return None
+        h = frame._imc = hp.value
+    return h
+
+
+def jpeg_read(frame, jpg, region, box, iso, tiles, qs):
+    """the JPEG side of the first pass through imc_jpeg_read on a crxfast frame (rawcrop._CrxFrame): the grey decode of
+    region (image px), Box Edges on box (region px) at the tile sizes tiles and the percentiles qs of box -> (crop, rc,
+    features, es_q75 list, percentiles list) with crop the read-only uint8 grey of region (the frame keeps it, so a later
+    box inside it decodes nothing) and features a cppbox.Features; None when the facade cannot serve it (the caller decodes
+    and measures with the separate calls, the same numbers)"""
+    from field import cppbox
+
+    lib = _load()
+    if lib is None or not (enabled and jpeg_ok):
+        return None
+    h = _adopt(lib, frame)
+    if h is None:
+        return None
+    f = cppbox.Features()
+    r = JpegRead()
+    tl = (C.c_int32 * len(tiles))(*tiles)
+    ql = (C.c_double * len(qs))(*[float(v) for v in qs])
+    rg, bx = imgapi.box(*region), imgapi.box(*box)
+    iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
+    if lib.imc_jpeg_read(
+        h,
+        jpg,
+        len(jpg),
+        C.byref(rg),
+        C.byref(bx),
+        iso,
+        tl,
+        len(tiles),
+        ql,
+        len(qs),
+        C.byref(f),
+        C.sizeof(f),
+        C.byref(r),
+    ):
+        return None
+    b, rect = C.c_void_p(), imgapi.IcBox()
+    if lib.imc_frame_jpeg(h, C.byref(b), C.byref(rect)) or not b.value:
+        return None
+    a = np.asarray(_Buf(lib, b.value))
+    a.flags.writeable = False
+    crop = a[region[1] - rect.y0 : region[3] - rect.y0, region[0] - rect.x0 : region[2] - rect.x0]
+    return crop, int(r.rc), f, [float(v) for v in r.es_q75[: len(tiles)]], [float(v) for v in r.pct[: len(qs)]]
 
 
 def raw_read(frame, box, widen, threads):
@@ -281,10 +382,9 @@ def raw_read(frame, box, widen, threads):
         lib.imc_frame_drop_band(prev._imc)  # one kept read per process: the memory of one band, not of every open frame
     _last = weakref.ref(frame)
     if h is None:
-        hp = C.c_void_p()
-        if lib.imc_frame_adopt(C.c_void_p(frame.h), C.byref(hp)):
+        h = _adopt(lib, frame)
+        if h is None:
             return None
-        h = frame._imc = hp.value
     r = RawRead()
     bx = imgapi.box(*box)
     if lib.imc_raw_read(h, C.byref(_P), C.byref(bx), WIDEN if widen else 0, int(threads), C.byref(r)):
