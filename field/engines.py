@@ -27,7 +27,13 @@ from . import paths
 
 # variables the settings write (first entry of each spec's env), and MAGPIE_NCNN_FP16, which wins over the mode
 _MODE_ENV = ('MAGPIE_NCNN_FP16',)
-ENV_MANAGED = ('MAGPIE_DET_BACKEND', 'MAGPIE_SUBJECT_MODEL', 'MAGPIE_ORT_PROVIDERS', 'MAGPIE_ORT_THREADS') + _MODE_ENV
+ENV_MANAGED = (
+    'MAGPIE_DET_BACKEND',
+    'MAGPIE_SUBJECT_MODEL',
+    'MAGPIE_ORT_PROVIDERS',
+    'MAGPIE_ORT_THREADS',
+    'MAGPIE_TRACK_DET_LONG',
+) + _MODE_ENV
 ENV0 = {
     k: os.environ.get(k)
     for k in ENV_MANAGED
@@ -89,6 +95,20 @@ SPECS = (
         'with the results of the old one. Models without “seg” give boxes only. Saved in the viewer config',
     ),
     (
+        'track_det_long',
+        'Tracking resolution',
+        'track_det_long',
+        'MAGPIE_TRACK_DET_LONG',
+        'server',
+        'models',
+        AUTO,
+        'The detector input size of the Detector Tracker\u2019s searches, long side in px: the region around the '
+        'subject on every frame and the whole-frame search after a loss. Automatic: 640. Larger finds smaller or '
+        'more distant subjects and costs time on every frame; the subject masks and the T candidates keep their own '
+        'size. A track made at another size is kept apart, never mixed. The next subject selection (T) uses it. '
+        'Saved in the viewer config',
+    ),
+    (
         'ort_provider',
         'onnxruntime provider',
         'ort_provider',
@@ -135,7 +155,7 @@ def apply_env(cfg):
             os.environ.pop(k, None)
         else:
             os.environ[k] = ENV0[k]
-    for sid in ('det_backend', 'det_model', 'ort_provider', 'ort_threads'):
+    for sid in ('det_backend', 'det_model', 'ort_provider', 'ort_threads', 'track_det_long'):
         s = SPEC[sid]
         v = cfg.get(s[CFG])
         if ENV0.get(s[ENV]) is None and isinstance(v, str) and v and v != AUTO:
@@ -297,6 +317,16 @@ def _opts_ort_provider(ctx):
     return opts
 
 
+TRACK_DET_LONGS = ('960', '1280', '1920')  # the Tracking resolution choices besides Automatic (640), px
+
+
+def _opts_track_det_long(ctx):
+    cost = {'960': 'about 2x', '1280': 'about 4x', '1920': 'about 9x'}
+    return [_o(AUTO, 'Automatic (640)')] + [
+        _o(v, f'{v} px', True, '', f'Detector work per frame {cost[v]} that of 640 px.') for v in TRACK_DET_LONGS
+    ]
+
+
 def _opts_ort_threads(ctx):
     return [_o(AUTO, 'Automatic')] + [_o(t, t) for t in ORT_THREADS]
 
@@ -364,6 +394,7 @@ _OPTS = dict(
     det_model=_opts_det_model,
     ort_provider=_opts_ort_provider,
     ort_threads=_opts_ort_threads,
+    track_det_long=_opts_track_det_long,
     det_mode=lambda c: [
         _o(
             'fast',

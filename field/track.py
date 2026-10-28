@@ -331,7 +331,22 @@ def detections(jpg, R):
 
     if not subject.available():
         return []
-    return subject._run_region(jpg, tuple(int(round(v)) for v in R), subject.DET_LONG, True)
+    return subject._run_region(jpg, tuple(int(round(v)) for v in R), subject.track_long(), True)
+
+
+def det_tag():
+    """'' when the tracker's detector input is the default (subject.DET_LONG), else '+d<px>' (MAGPIE_TRACK_DET_LONG,
+    see field/subject.py). Appended to VERSION in the viewer's track keys and in a stored selection's version, so a
+    track made at another detector resolution is never taken for this one; the default leaves every key as it was"""
+    from field import subject
+
+    n = subject.track_long()
+    return '' if n == subject.DET_LONG else f'+d{n}'
+
+
+def version():
+    """VERSION plus det_tag(): the version of a track's boxes"""
+    return VERSION + det_tag()
 
 
 # ---- tracking ---------------------------------------------------------------------------------------------

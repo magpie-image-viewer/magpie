@@ -14592,7 +14592,7 @@
         : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
       b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">YOLO subject masks for T. Off: boxes only, nothing loaded</span>', '',
         `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
-      b += engRows(['det_mode', 'det_model'], 'det');
+      b += engRows(['det_mode', 'det_model', 'track_det_long'], 'det');
       b += '<h4>Burst tracker</h4>';
       b += engRows(['tracker'], 'trk');
       b += trackerRows();
@@ -14697,7 +14697,8 @@
       toast(`${e ? e.label : id}: ${o ? o.label : value}. ` + ({
         det_mode: 'The next subject selection (T) uses it.',
         det_backend: 'The next subject selection (T) uses it.', ort_provider: 'The next subject selection (T) uses it.', ort_threads: 'The next subject selection (T) uses it.',
-        det_model: 'The next subject selection (T) uses this model.'
+        det_model: 'The next subject selection (T) uses this model.',
+        track_det_long: 'The next subject selection (T) uses it.'
       }[id] || ''));
       setRender();
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
