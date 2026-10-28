@@ -21,7 +21,8 @@ meta(head, strict=False) is the partial reader for a machine without exiftool: a
 becomes exiftool's own "Unknown (N)" text, and a frame without AF information returns the other tags (no
 ValidAFPoints, so the frame has no AF box). get() uses it, with source 'fast-partial', only when exiftool cannot be
 started. meta(head, extra=True) also returns the second-tier keys (KEYS below and the keys listed in
-crxfast/meta.h: lens limits, focus bracketing, RawBitDepth, focal-plane resolution, Canon_0x0099_010c).
+crxfast/meta.h: lens limits, focus bracketing, RawBitDepth, focal-plane resolution, the body and lens serial numbers, the
+body firmware, Canon_0x0099_010c).
 """
 
 import ctypes as C
@@ -66,6 +67,9 @@ KEYS = (
     'AFTrackingArea',
     'AFEyeUsed',
     'RawBitDepth',  # bits per sample of the coded RAW (CMP1 box); any CRX body
+    'SerialNumber',  # body serial (Exif BodySerialNumber); any body. Shown in the AF panel only, never in a Debug package
+    'LensSerialNumber',  # lens serial (Exif); '0000000000' when the lens reports none. As SerialNumber
+    'CanonFirmwareVersion',  # body firmware text ("Firmware Version 1.3.2", Canon maker notes 0x0007); any body
 )
 
 

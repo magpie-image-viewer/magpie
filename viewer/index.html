@@ -6864,6 +6864,8 @@
     const R5K = ['Extender', 'ExitPupilCode', 'CameraTemperature2', 'CameraTemperature3', 'BlackoutFreeShooting', 'LensFocusDriveCount',
       'LensDriveCount2', 'LensInitializationCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',
       'BurstShotNumber', 'ImageStabilizationMode', 'AFSamplingRate', 'AFDetectedSubject', 'AFTrackingTarget', 'AFDetectedParts', 'AFTrackingArea', 'AFEyeUsed'];
+    // body and lens keys of every CRX body (field/fastmeta.py KEYS), shown in the AF panel's Lens and Camera sections
+    const BODYK = ['RawBitDepth', 'SerialNumber', 'LensSerialNumber', 'CanonFirmwareVersion'];
     const rxHas5 = fr => fr._r5 || !/R5m2$/.test(fr.Model || '') || fr.BurstShotNumber != null;
     const rxNone = v => v == null || v === 'None' || v === 'n/a';
     // The in-camera shot counter (R5 Mark II BurstShotNumber: 1 for a single shot and the first frame of a burst, then +1
@@ -6914,7 +6916,6 @@
       { id: 'shutmode', label: 'Shutter mode', lv: 3, set: true, r: fr => fr.ShutterMode && rxD('shutter', esc(fr.ShutterMode)) },
       { id: 'is', label: 'IS', lv: 3, set: true, r: fr => fr.ImageStabilization && rxD('IS', esc(fr.ImageStabilization)) },
       { id: 'quality', label: 'Quality', lv: 3, set: true, r: fr => fr.Quality && esc(fr.Quality) },
-      { id: 'rawbits', label: 'RAW bit depth', lv: 3, r: fr => fin(fr.RawBitDepth) && rxD('RAW', `${fr.RawBitDepth}-bit`) },   // CMP1 box; null on a row from an older cache until the server fills it
       { id: 'focusmode', label: 'Focus mode', lv: 3, set: true, r: fr => fr.FocusMode && esc(fr.FocusMode) },
       { id: 'areamode', label: 'AF area', lv: 3, set: true, r: fr => fr.AFAreaMode && esc(fr.AFAreaMode) },
       { id: 'subj', label: 'Subject to detect', lv: 3, set: true, r: fr => fr.SubjectToDetect && rxD('subject', esc(fr.SubjectToDetect)) },
@@ -6923,33 +6924,19 @@
       { id: 'pstyle', label: 'Picture style', lv: 3, set: true, r: fr => fr.PictureStyle && rxD('style', esc(fr.PictureStyle)) },
       { id: 'sharp', label: 'Sharpness', lv: 3, set: true, r: fr => fr.Sharpness != null && rxD('sharpness', esc(fr.Sharpness)) },
       { id: 'nr', label: 'Noise reduction', lv: 3, set: true, r: fr => fr.HighISONoiseReduction && rxD('NR', esc(fr.HighISONoiseReduction)) },
-      // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies)
+      // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies). Body and lens data (bit depth, temperature, power-on,
+      // lens counters, exit pupil, extender, IS mode) are in the AF panel's Lens, Camera and Capture sections only (owner, 2026-10-28)
       { id: 'camburst', label: 'Camera burst shot number (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.BurstShotNumber) && rxD('camera burst', shotInfo(fr) ? shotInfo(fr).text : '#' + fr.BurstShotNumber) },
-      { id: 'ext', label: 'Extender (R5 Mark II)', lv: 3, r5: true, r: fr => !rxNone(fr.Extender) && rxD('ext', esc(fr.Extender.replace(/^Extender /, ''))) },
-      { id: 'ismode', label: 'IS mode (R5 Mark II)', lv: 3, r5: true, r: fr => !rxNone(fr.ImageStabilizationMode) && rxD('IS mode', esc(fr.ImageStabilizationMode)) },
       {
         id: 'afsees', label: 'AF subject, target, eye (R5 Mark II)', lv: 3, r5: true, r: fr => {
           const a = [fr.AFDetectedSubject, fr.AFTrackingTarget, fr.AFEyeUsed].filter(v => !rxNone(v));
           return a.length ? rxD('AF sees', esc(a.join(' / '))) : '';
         }
       },
-      { id: 'temp', label: 'Camera temperature (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.CameraTemperature2) && rxD('temp', `${fr.CameraTemperature2}${fin(fr.CameraTemperature3) ? ' / ' + fr.CameraTemperature3 : ''} °C`) },
-      {
-        id: 'poweron', label: 'Power-on time and file number (R5 Mark II)', lv: 3, r5: true, r: fr => {
-          const a = [fr.PowerOnTime ? exifTime(fr.PowerOnTime) : '', fin(fr.PowerOnFileNumber) ? 'file ' + fr.PowerOnFileNumber : ''].filter(Boolean);
-          return a.length ? rxD('power-on', esc(a.join(' · '))) : '';
-        }
-      },
-      {
-        id: 'lensdrive', label: 'Lens drive counts (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.LensFocusDriveCount)
-          && rxD('lens drives', `${fr.LensFocusDriveCount} / ${fr.LensDriveCount2 ?? '–'} / ${fr.LensInitializationCount ?? '–'}`)
-      },
-      { id: 'exitpupil', label: 'Exit pupil code (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.ExitPupilCode) && rxD('exit pupil', fr.ExitPupilCode) },
-      { id: 'blackout', label: 'Blackout-free shooting (R5 Mark II)', lv: 3, r5: true, r: fr => fr.BlackoutFreeShooting && rxD('blackout-free', esc(fr.BlackoutFreeShooting)) },
     ];
     const RX_DEF = ['file', 'br1', 'time', 'burst', 'br2', 'fl', 'shutter', 'fnum', 'iso', 'ec', 'br3', 'lens', 'body', 'br4', 'mode', 'ecs', 'meter', 'wb',
-      'br5', 'drive', 'shutmode', 'is', 'quality', 'rawbits', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr',
-      'br8', 'camburst', 'ext', 'ismode', 'afsees', 'br9', 'temp', 'poweron', 'lensdrive', 'exitpupil', 'blackout'];
+      'br5', 'drive', 'shutmode', 'is', 'quality', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr',
+      'br8', 'camburst', 'afsees'];
     const RX = {
       order: [].concat(store.get('ui.rorder', [])), hidden: [].concat(store.get('ui.rhidden', [])), lvl: store.get('ui.rlevel', {}) || {},
       edit: false, prev: 0, dragId: null,
@@ -6994,9 +6981,10 @@
         EX.pending.delete(key);
         const row = S.frames.get(fr.file) || fr;
         for (const k of EX.KEYS) if (row[k] === undefined) row[k] = e[k] !== undefined ? e[k] : null;
-        for (const k of R5K) if (row[k] == null && e[k] !== undefined) row[k] = e[k];
+        for (const k of R5K.concat(BODYK)) if (row[k] == null && e[k] !== undefined) row[k] = e[k];
         row._r5 = 1;
         if (vFrame() === row || vFrame()?.file === fr.file || (cmpOn() && CMP.file === fr.file)) exifUpdate();
+        if (S.mode === 'view' && vFrame()?.file === fr.file) afPanel(vFrame());   // the Capture and Camera sections read the same keys
       });
     }
     function exifCycle() {
@@ -9529,10 +9517,55 @@
       if (o) { const r = $('#t-more').getBoundingClientRect(); m.style.top = (r.bottom + 2) + 'px'; m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px'; }
     }
     // --- shooting-info rows: id, group, label, value ---
+    // Groups are the AF panel sections: exp Exposure, lens Lens, cam Camera (body data), cap Capture, af Autofocus. A row whose
+    // value is undefined, null or '' is left out, so a body without a tag shows no row for it (the R5 Mark II-only tags are null
+    // on other bodies). The serial numbers are shown here only: the EXIF readout (E) has no serial field and a Debug package
+    // leaves them out (field/debugpack.py).
     const sgnv = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
+    const exHas = v => !rxNone(v) && v !== '';
+    const grp = v => fin(v) ? Math.round(v).toLocaleString('en-US') : undefined;   // 723558 -> 723,558
+    const LENS_CNT_TIP = 'Canon documents none of the three lens counters; the names say what they seem to count (field/fastmeta.py)';
+    const lensCnt = v => fin(v) ? `<span title="${esc(LENS_CNT_TIP)}">${grp(v)}</span>` : undefined;
+    const lensSerial = fr => exHas(fr.LensSerialNumber) && !/^0+$/.test(String(fr.LensSerialNumber)) ? esc(fr.LensSerialNumber) : undefined;   // all zeros: the lens reports none
+    const fwText = fr => exHas(fr.CanonFirmwareVersion) ? esc(String(fr.CanonFirmwareVersion).replace(/^Firmware Version\s*/i, '')) : undefined;
+    const bodyShort = fr => exHas(fr.Model) ? String(fr.Model).replace(/^Canon EOS\s*/i, '') : '';
+    const tempText = fr => fin(fr.CameraTemperature2) ? `${fr.CameraTemperature2}${fin(fr.CameraTemperature3) ? ' / ' + fr.CameraTemperature3 : ''} °C` : undefined;
     const EXF = [
+      ['fl', 'exp', 'Focal length', fr => fin(fr.fl) ? fmt(fr.fl, 0, ' mm') : undefined],
+      ['shutter', 'exp', 'Shutter', fr => fin(fr.exp_s) ? shutter(fr.exp_s) : undefined],
+      ['aperture', 'exp', 'Aperture', fr => fin(fr.fnum) ? `f/${fmt(fr.fnum, 1)}` : undefined],
+      ['iso', 'exp', 'ISO', fr => fin(fr.iso) ? String(fr.iso) : undefined],
+      ['comp', 'exp', 'Exposure comp.', fr => fin(fr.expcomp) ? `${rxSgn(fr.expcomp)} EV` : undefined],
+      ['lens', 'lens', 'Lens', fr => exHas(fr.LensModel) ? esc(fr.LensModel) : undefined],
+      ['lensdrives', 'lens', 'Focus drives', fr => lensCnt(fr.LensFocusDriveCount)],
+      ['lensdrive2', 'lens', 'Drive count 2', fr => lensCnt(fr.LensDriveCount2)],
+      ['lensinit', 'lens', 'Initialisations', fr => lensCnt(fr.LensInitializationCount)],
+      ['exitpupil', 'lens', 'Exit pupil', fr => fin(fr.ExitPupilCode) ? `<span title="ExitPupilCode, the lens's exit pupil code as stored (no unit)">${fr.ExitPupilCode}</span>` : undefined],
+      ['extender', 'lens', 'Extender', fr => exHas(fr.Extender) ? esc(String(fr.Extender).replace(/^Extender /, '')) : undefined],
+      ['lensserial', 'lens', 'Lens serial', lensSerial],
+      ['body', 'cam', 'Body', fr => exHas(fr.Model) ? esc(fr.Model) : undefined],
+      ['bodyserial', 'cam', 'Body serial', fr => exHas(fr.SerialNumber) ? esc(fr.SerialNumber) : undefined],
+      ['firmware', 'cam', 'Firmware', fwText],
+      ['rawbits', 'cam', 'RAW bit depth', fr => fin(fr.RawBitDepth) ? `${fr.RawBitDepth}-bit` : undefined],
+      ['temp', 'cam', 'Camera temperature', tempText],
+      ['poweron', 'cam', 'Power-on', fr => {
+        const a = [exHas(fr.PowerOnTime) ? exifTime(fr.PowerOnTime) : '', fin(fr.PowerOnFileNumber) ? 'file ' + fr.PowerOnFileNumber : ''].filter(Boolean);
+        return a.length ? esc(a.join(' · ')) : undefined;
+      }],
+      ['mode', 'cap', 'Exposure mode', fr => exHas(fr.CanonExposureMode) ? esc(fr.CanonExposureMode) : undefined],
+      ['meter', 'cap', 'Metering', fr => exHas(fr.MeteringMode) ? esc(fr.MeteringMode) : undefined],
+      ['wb', 'cap', 'White balance', fr => exHas(fr.WhiteBalance) ? esc(fr.WhiteBalance) : undefined],
+      ['drive', 'cap', 'Drive', fr => exHas(fr.ContinuousDrive) ? esc(fr.ContinuousDrive) : undefined],
+      ['shuttype', 'cap', 'Shutter type', fr => exHas(fr.ShutterMode) ? esc(fr.ShutterMode) : undefined],
+      ['is', 'cap', 'IS', fr => exHas(fr.ImageStabilization) ? esc(fr.ImageStabilization) : undefined],
+      ['ismode', 'cap', 'IS mode', fr => exHas(fr.ImageStabilizationMode) ? esc(fr.ImageStabilizationMode) : undefined],
+      ['quality', 'cap', 'Quality', fr => exHas(fr.Quality) ? esc(fr.Quality) : undefined],
+      ['pstyle', 'cap', 'Picture style', fr => exHas(fr.PictureStyle) ? esc(fr.PictureStyle) : undefined],
+      ['sharp', 'cap', 'Sharpness', fr => fr.Sharpness != null && fr.Sharpness !== '' ? esc(fr.Sharpness) : undefined],
+      ['nr', 'cap', 'Noise reduction', fr => exHas(fr.HighISONoiseReduction) ? esc(fr.HighISONoiseReduction) : undefined],
+      ['level', 'cap', 'Level (roll / pitch)', fr => fin(fr.roll) || fin(fr.pitch) ? `${fmt(fr.roll, 1)}° / ${fmt(fr.pitch, 1)}°` : undefined],
       ['focusmode', 'af', 'Focus mode', fr => esc(fr.FocusMode)],
-      ['servo', 'af', 'Servo', fr => esc(fr.ServoAFCharacteristics)],
+      ['servo', 'af', 'Servo case', fr => esc(fr.ServoAFCharacteristics)],
       ['caseauto', 'af', 'Case Auto', fr => fr.ServoAFCharacteristics === 'Case Auto' ? esc(fr.CaseAutoSetting) : undefined],
       ['tracksens', 'af', 'Tracking sensitivity', fr => sgnv(fr.AFTrackingSensitivity)],
       ['accel', 'af', 'Accel/decel tracking', fr => sgnv(fr.AFAccelDecelTracking)],
@@ -9540,19 +9573,18 @@
       ['subjdetect', 'af', 'Subject to detect', fr => esc(fr.SubjectToDetect)],
       ['eyedet', 'af', 'Eye detection', fr => esc(fr.EyeDetection)],
       ['wat', 'af', 'Whole-area tracking', fr => esc(fr.WholeAreaTracking)],
+      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record; usually 60 Hz, lower when the live view image is dark">${fr.AFSamplingRate} Hz</span>` : undefined],
       ['subjsw', 'af', 'Subject switching', fr => esc(fr.SubjectSwitching)],
       ['servoimg', 'af', 'Servo 1st / 2nd image', fr => `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
       ['initpt', 'af', 'Initial AF point', fr => esc(fr.InitialAFPointInServo)],
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
-      ['shutter', 'exp', 'Shutter', fr => `${shutter(fr.exp_s)} · ${esc(fr.ShutterMode)}`],
-      ['apiso', 'exp', 'Aperture / ISO', fr => `f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}`],
-      ['lens', 'exp', 'Lens', fr => `${esc(fr.LensModel)} @ ${fmt(fr.fl, 0, ' mm')}${rxNone(fr.Extender) || /extender/i.test(fr.LensModel) ? '' : ` + ${esc(String(fr.Extender).replace(/^Extender /, ''))}`}`],
-      ['is', 'exp', 'IS', fr => `${esc(fr.ImageStabilization)}${rxNone(fr.ImageStabilizationMode) ? '' : ` · ${esc(String(fr.ImageStabilizationMode).toLowerCase())}`}`],
-      ['drive', 'exp', 'Drive', fr => esc(fr.ContinuousDrive)],
-      ['pstyle', 'exp', 'Picture style', fr => `${esc(fr.PictureStyle)} · sharpness ${esc(fr.Sharpness)}`],
-      ['level', 'exp', 'Level (roll / pitch)', fr => `${fmt(fr.roll, 1)}° / ${fmt(fr.pitch, 1)}°`],
-      ['body', 'exp', 'Body', fr => esc(fr.Model)],
     ];
+    // the one-line summaries of the folded sections (parts with no value are left out)
+    const sumJoin = a => a.filter(Boolean).join(' \u00b7 ');
+    const lensSum = fr => sumJoin([exHas(fr.LensModel) ? esc(String(fr.LensModel).split(/\s+/)[0]) : '', fin(fr.LensFocusDriveCount) ? 'drives ' + grp(fr.LensFocusDriveCount) : '']);
+    const camSum = fr => sumJoin([esc(bodyShort(fr)), tempText(fr) || '']);
+    const capSum = fr => sumJoin([exHas(fr.ServoAFCharacteristics) ? esc(fr.ServoAFCharacteristics) : '', exHas(fr.ImageStabilization) ? 'IS ' + esc(fr.ImageStabilization) : '',
+    exHas(fr.MeteringMode) ? esc(fr.MeteringMode) : '', exHas(fr.WhiteBalance) ? 'WB ' + esc(fr.WhiteBalance) : '']);
     function exfIdx(id) { const i = UI.order.indexOf(id); return i >= 0 ? i : 1000 + EXF.findIndex(e => e[0] === id); }
     function exfOrdered(group) { return EXF.filter(e => e[1] === group).sort((a, b) => exfIdx(a[0]) - exfIdx(b[0])); }
     function exfSave() { store.set('ui.order', UI.order); store.set('ui.hidden', UI.hidden); }
@@ -9805,13 +9837,17 @@
       dockPaint(fr && fr.file ? fr : null);
       infoCard(fr);
       if (!fr) { el.innerHTML = ''; return; }
+      if (!rxHas(fr) || !rxHas5(fr)) exifFetch(fr);   // a cache row from before the camera-settings or R5 Mark II tags: read them once
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
       el.innerHTML = `<div style="color:var(--strong);font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
         `<div class="note">${esc(S.dir)}</div>` + burstPos(fr) + precapLine(fr) +
-        sect('exp', 'Exposure & lens', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
-        ratingSect(fr) +
+        sect('exp', 'Exposure', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
+        sect('lens', 'Lens', exfBlock('lens', fr), lensSum(fr)) +
+        sect('cam', 'Camera', exfBlock('cam', fr), camSum(fr)) +
+        sect('cap', 'Capture', exfBlock('cap', fr), capSum(fr)) +
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
+        ratingSect(fr) +
         sect('box', isSub(fr) ? 'Target' : 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
           ['Mode', rd(fr).zone_box ? roiName(fr) : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
