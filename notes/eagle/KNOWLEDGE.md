@@ -101,7 +101,22 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    the 1/128 pin with c_zc < 0.5, blur-evidenced, g -1.91 extrapolated below the fit support puts u2 at -0.3..+0.1 (S 100) where
    CUT1 reads 6.67. Guard 'pin and c_zc < 0.5 -> cutoff left out' removes 36/45 far Sharp at a cost of 2/176 near-peak Sharp
    (threshold from the ladders; check against the CUT2 fit rows' min c_zc first). Gate: pairs 0 flips, eye/card/N/diag
-   unchanged, 9 of 4172 shoot frames to Sharp (none at the pin). Owner decision pending: guard and Texture Width Gate.
+   unchanged, 9 of 4172 shoot frames to Sharp (none at the pin). Shipped as merged36 with item 10's G1 (owner 2026-10-28).
+10. Collaborator (Gemini) edge / Fourier findings, eagle review 2026-10-28 (`notes/eagle/2026-10-28-edge-fourier-review.md`;
+   recomputed from stored features with S parity 869/869 pair frames, 2840/2840 ladder rows). PIN guard alone moves 0 pair
+   frames. Cutoff gate G1 (raw_cut < 0.08 cy/px, the fine band's lower edge -> drop ew_s) on texture-only targets (no Box Edges
+   tile): pairs +3 (+4/-1, owner), top-5 +3/-1 (the -1 an ISO 51200 H pair); with PIN, ladder far Sharps 45 -> 3 (agent
+   labels), texture |di| <= 1 Sharp 176 -> 174/231. Its "sn < S0" leg adds only 2 deep-soft C pairs and was scoped post hoc
+   around eye R52_0044. Floor cliff in level v3 (D3): at ew_s <= 0.40 only a censored term (sd 1.36 log2 in u) enters, off the
+   floor the hard min(u2, max(ue, uf)) binds: synthetic S 17 at 0.400 vs 92 at 0.405 (and up to ~1.1 px at Airy 1.0);
+   non-monotone, open design question. Selected-noise excess in rawedge: 2.97 is the slope c = (2d^2/(s^2+d^2))^2 at SF; the
+   G1xG2 energy carries c^2 (~8.8 theory, 8.0 discrete; SC 0.026). Rejected: F2 Case 8 block pooling (fitted to the diag case;
+   0.405 clamp = hidden credit), F3 (in-sample on the low-noise pairs, top-5 losses), F4 smear cap veto (rule 5: directional
+   motion keeps the radial cutoff and ew). Open: F1 one-bin notch bridging (sound, pair-tuned), F5 border taper (item 1(b)),
+   a fourth scale. SHIPPED merged36 (owner 2026-10-28: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it.
+   As I stated, we limit the workable range between 12800 and 25600, that's roughly where the detail turns to mush."):
+   levelv3.gate = PIN guard (part content; c_zc 0.5 lies below the CUT2 fit support, min c_zc 1.254 on the 447 u_geo rows,
+   0 fit rows pinned with c_zc < 0.5) + G1 texture-only, no sn leg (part ew). MODEL_V only.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-28, main after `merged35`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-10-28, main after `merged36`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -26,11 +26,12 @@ flowchart LR
 3. **Level v3** (`field/levelv3.py`, default since `merged30`; `MAGPIE_LEVEL=off` is the `merged27` debug fallback):
    - Each reading gives a blur estimate through its own calibrated line. The posterior over u (log2 sensor px, equal-disc diameter) gives u2.
    - The RAW Edge Width bounds it: u = min(u2, u_ew), censored at the calibration floor.
+   - Input guards (`merged36`, `levelv3.gate`): a Spectral Cutoff at its 1/128 c/px pin with c_zc < 0.5 is left out (PIN guard: the content line was fitted on c_zc >= 1.25 and read such frames as S 100), and on a texture-only target a cutoff below the fine band (0.08 c/px) leaves the RAW Edge Width out (Texture Width Gate). Owner, 2026-10-28: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the workable range between 12800 and 25600, that's roughly where the detail turns to mush."
    - The limit is u_lim = log2 hypot(0.9, 0.42 · Airy) + β Ln (physical diffraction scale, `merged31`).
    - Parts (`MAGPIE_LEVEL_PARTS`): split, content, ew, smear, unmeas, diffr. All are on.
 4. **Score and level.** S = 100 · 2^-max(0, u - u_lim). It is one-shot: S never reads another frame. Bands: sharp at 74, likely at 45, soft at 28, else very soft.
    - Confirmed motion smear caps a frame at *likely* and holds it at Soft or better. Smear counts with the Blur Meter off.
-   - A texture-only target (no Box Edges tile: `fa_tile75` missing) is not capped since `merged35` (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp. I'll review more shots and see if anything is failing egregiously."): it is scored from its Spectral Cutoff, RAW Edge Width and Detail SNR and may read Sharp. No gate was added; the Texture Width Gate *(proposed)* is the follow-up if false Sharps show.
+   - A texture-only target (no Box Edges tile: `fa_tile75` missing) is not capped since `merged35` (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp. I'll review more shots and see if anything is failing egregiously."): it is scored from its Spectral Cutoff, RAW Edge Width and Detail SNR and may read Sharp. Since `merged36` the two input guards above apply to it.
    - A frame with no fine band, no smear and no Spectral Cutoff reading is *not measurable*: no S, no rank, level `noedge`.
    - Above the noise clip, a frame without a detected fine band is *noise-limited*: no S, no rank, level `unsure` (`merged34u`).
    - **Unsure** (owner, 2026-10-27: "Unsure is okay. I think we need to change the logic a bit and avoid the no-edge/noise uncalibrated and all that stuff and instead just show "Unsure" and elaborate the reason in the help message. But yeah, unsure is fine unless other algos can determine is better."; "Unsure for all can't-rate states."): the page shows every can't-rate state (not measurable, noise-limited, no reading, errored, no target, no subject, no data) as one level, *Unsure*, with the reason and what would make it rateable in the note and the tip; one *Unsure* filter chip finds them all. No other algorithm rates them (eagle's low-noise study: none beats Box Edges).
@@ -49,7 +50,7 @@ Bump the one that matches a change in values (RULES.md, "Numbers and models"). `
 |---|---|---|
 | `CACHE_V` | `c31` | `af_field.py` |
 | `GATE_V` | `g26` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged35` | `field/merged.py` |
+| merged `MODEL_V` | `merged36` | `field/merged.py` |
 | `cppmodel.MODEL_V` | `lib3g16h` | `field/cppmodel.py` |
 | `focus_abs.MODEL_V` | `fa4h` | `field/focus_abs.py` |
 | `subject.MODEL_V` | `s4` | `field/subject.py` |
@@ -115,6 +116,18 @@ Notes:
   | Level shares, six rated shoots (agent measurement) | 46.5 / 13.0 / 18.8 / 21.6 % (was 46.6 / 13.1 / 18.9 / 21.5); frames at 100: 1072 (was 1076) |
   | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp); st25 R52_5078 reads 73.9, accepted by the owner |
 
+- **merged36 numbers** (2026-10-28, PIN guard and Texture Width Gate, `mh_truth.py gate` against merged35 at 101c582, recomputed from the RAWs; outputs `pin-g1/` with the bulk data; eagle's review `notes/eagle/2026-10-28-edge-fourier-review.md`):
+
+  | Check | Result |
+  |---|---|
+  | Pair agreement | 1141.5/1478 (77.23 %); vs merged35: 5 flips (+4, -1), all in set H at ISO 51200; top-5 (447 pairs, baseline top 5) 4 flips (+3, -1); no set or band with a paired CI below 0. R52_6370 (texture-only, S 63.4 to 21.8) fixes 3 top-5 pairs; the wrong one is R52_6608 (S 40.1 to 12.3) against R52_6603, accepted by the owner |
+  | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15: unchanged |
+  | Card rule | PASS, unchanged; R52_3855 (owner likely) still reads Sharp 100 through the cutoff's content term (the gate drops its RAW Edge Width, which did not bind) |
+  | N | 196/199 within one level, AUC 0.726: unchanged |
+  | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
+  | Level shares, six rated shoots (agent measurement) | 46.7 / 12.8 / 18.9 / 21.6 % (was 46.8 / 12.8 / 18.8 / 21.6); 16 frames move, 1 leaves Sharp for Unsure (card-101 R52_3281, Box Edges present, cutoff pinned); the 9 merged35 newcomers stay Sharp (card-102 R52_1439 100 to 84.3) |
+  | Texture through-focus ladders (agent labels, rescored through read_frame + merged.explain) | far zone-frames (5+ steps off) reading Sharp 45 to 3; texture zone-frames within one step of the peak reading Sharp 176 to 174 of 231; 150 zone-frames become Unsure (46 were Sharp, 36 of them far) |
+
 - **merged35 numbers** (2026-10-28, texture-only targets uncapped, `mh_truth.py gate` against merged34u at 04477a2, recomputed from the RAWs; outputs `texture-uncap/` with the bulk data):
 
   | Check | Result |
@@ -168,7 +181,7 @@ Notes:
 7. **Burst anchoring** (branch `burst-anchor`): negative; burst measures stay advisory only (one-shot rule).
 8. **Texture study** (branch `texture-design`): in progress.
 9. **Box Edges Tone Anchor** (branch `be-gainanchor`): refuted by eagle (`notes/eagle/KNOWLEDGE.md` 00.6 item 8); the Noise Range Floor shipped instead.
-10. **Texture-only Sharp, false Sharps** (`merged35`, owner reviewing shots): if texture zones read Sharp one or more focus steps off, the follow-up is eagle's Texture Width Gate *(proposed)* (S uncapped >= 74, w_tx <= 1.25 px, sn_ref < 3.7; the threshold is fitted on the agent-labelled ladders, not physics). Separately, eagle's review found that a frame with the Spectral Cutoff at its pin and c_zc below about 0.5 reads S 100 through the cutoff's content term extrapolated below its fit (36 far ladder frames; 0 of the 9 shoot frames that moved); the proposed guard leaves the cutoff out there, so such a frame reads Unsure.
+10. **Texture-only Sharp, false Sharps** (`merged35`, `merged36`): the PIN guard and the Texture Width Gate shipped as `merged36`. Left open: the cutoff's content term can still read a texture-only frame Sharp where CUT1 reads it blurred (R52_3855, owner likely: u2 -0.02 against u1 4.06 log2 px); the level v3 floor cliff (eagle review, S 17 at ew_s 0.400 against 92 at 0.405); F1 one-bin notch bridging, H1-a noise-excess subtraction (needs c^2, not c), S2 fourth scale, F5 border taper (item 1(b)).
 
 ## Parked
 

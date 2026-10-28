@@ -14,6 +14,9 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD_LIM airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
+Input guards (gate(), merged36): with part content, a Spectral Cutoff at its 1/128 c/px pin with c_zc < 0.5 is left out (PIN guard);
+with part ew, a texture-only target (no Box Edges reading) whose cutoff is below the fine band (0.08 c/px) leaves the RAW Edge Width out
+(Texture Width Gate).
 Estimators: per reading r (be = -log2 fa_tile75, cut = -log2 raw_cut, ew = log2 ew_s) the blur-like value x_r is Normal(a + b u + drift(Ln)
 + offsets, sd(Ln)); the cutoff is censored at the green Nyquist pin 2.0, Box Edges at its ceiling hi. The posterior over u on U_GRID (flat prior)
 gives u1 and u2 as the median. Units: u in log2 sensor px (equal-disc diameter), Ln = log2(sn_ref / S0), c_zc in log10, S in percent.
@@ -25,6 +28,8 @@ import math
 import os
 
 import numpy as np
+
+from field import emptytarget
 
 PARTS_ALL = (
     'split',
@@ -79,6 +84,16 @@ Z_F_MIN = 3.0  # fine-band detection SNR (z_f = 10^tdf) of a measured frame, and
 X_NYQ = 2.0  # -log2(0.25): the Spectral Cutoff pin at the green Nyquist (a censored reading)
 C_REF = 2.5  # log10 coarse-band z at which the cutoff's content line is quoted
 EW_PIN = math.log2(0.40)  # RAW Edge Width floor (sensor px): a reading at the floor reads 'at or below'
+CUT_PIN = (
+    1.0 / 128.0
+)  # cycles per sensor px: the Spectral Cutoff's lowest bin, where a cutoff with no detail above it pins
+CZC_PIN = 0.5  # log10 coarse-band z: below it a pinned cutoff is left out (PIN guard, merged36). The CUT2 content line was fitted on
+# c_zc >= 1.25 (447 u_geo rows, min 1.254); at the pin with c_zc < 0.5 its g (c_zc - C_REF) term is extrapolated and reads the frame
+# sharp (u2 near 0) where CUT1 reads blur (KNOWLEDGE 00.6 item 9)
+F_FINE = emptytarget.F_EDGES[
+    1
+]  # = 0.08 cycles per sensor px: the fine band's lower edge, where z_f (tdf) and the RAW Edge Width
+# gate start; a texture-only target whose cutoff lies below it has no detail in the band the edge width needs (Texture Width Gate, merged36)
 CAP_S = 73.9  # percent: the cap of a smear-detected frame (at most Probably sharp); since merged35 a frame with no Box Edges reading
 # (a texture-only target) is not capped (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp")
 U_GRID = np.arange(-0.5, 7.0, 0.01)  # log2 sensor px: the grid of the posterior
@@ -228,13 +243,49 @@ def limit(airy, ln):
     return math.log2(base) + BETA * max(0.0, ln)
 
 
+PIN_WHY = 'left out: the cutoff sits at its lowest bin (1/128 c/px) with too little coarse content (c_zc < 0.5) for the content line'
+TWG_WHY = 'left out: a texture-only target whose Spectral Cutoff lies below the fine band (0.08 c/px), where the edge width reads'
+
+
+def gate(f):
+    """the readings of ONE frame that level v3 reads, after the two input guards of merged36 (owner, 2026-10-28: "51200 ISO flips - eh,
+    if lower ISO frames turn out better - worth it"; eagle's review notes/eagle/2026-10-28-edge-fourier-review.md). Both only leave a
+    reading out, they never add one, and read only the frame's own readings.
+      PIN guard (part content): a Spectral Cutoff at its 1/128 c/px pin with c_zc < CZC_PIN (or no coarse band) is left out (raw_cut
+        None): the content line would be extrapolated below its fit support and read the frame sharp.
+      Texture Width Gate (part ew): on a texture-only target (no Box Edges reading) whose cutoff (after the PIN guard) is below the fine
+        band's lower edge F_FINE, the RAW Edge Width is left out (ew_s None): the radial cutoff and a fine-band edge reading disagree,
+        and with no Box Edges tile there is no edge to vouch for the width.
+    f: dict with fa_tile75, raw_cut, c_zc, ew_s (others pass through). Returns (g, why): g = f itself when nothing was left out, else a
+    copy with the reading set to None; why = dict(cut=PIN_WHY or '', ew=TWG_WHY or '') for the Library View"""
+    why = dict(cut='', ew='')
+    cut = f.get('raw_cut')
+    g = f
+    if part('content') and cut is not None and cut <= CUT_PIN * (1 + 1e-9):
+        cz = f.get('c_zc')
+        if cz is None or cz < CZC_PIN:
+            g = dict(f, raw_cut=None)
+            why['cut'], cut = PIN_WHY, None
+    if (
+        part('ew')
+        and cut is not None
+        and cut < F_FINE
+        and _lg(f.get('fa_tile75')) is None
+        and g.get('ew_s') is not None
+    ):
+        g = dict(g, ew_s=None)
+        why['ew'] = TWG_WHY
+    return g, why
+
+
 def level_of(f, smear):
-    """the level v3 of ONE main-model frame from its own readings, the parts of PARTS applied. f: dict with fa_tile75, raw_cut, sn_ref,
-    box_src, airy, tdf, ew_s, c_zc; smear: merged.motion_smear of the frame. Returns dict(state, S, u, u1, u2, ue, u_lim, ln, capped):
+    """the level v3 of ONE main-model frame from its own readings, the parts of PARTS applied, after the input guards of gate(). f: dict
+    with fa_tile75, raw_cut, sn_ref, box_src, airy, tdf, ew_s, c_zc; smear: merged.motion_smear of the frame. Returns dict(state, S, u, u1, u2, ue, u_lim, ln, capped):
     state 'measured' (z_f >= 3), 'blur-evidenced' (z_f < 3 below SN_CLIP), 'noise-limited' (z_f < 3 above it: no S) or 'not-measurable'
     (part unmeas: no S); S (percent) and u are None for the last two and for a frame with no reading at all; u1 is the burst order's
     reading (higher = blurrier); capped True when S was held at most CAP_S (smear only: a frame with no Box Edges reading is not capped
     since merged35)"""
+    f = gate(f)[0]
     ln = math.log2(f['sn_ref'] / S0)
     be = BE if part('split') else BE_ONE
     u1 = posterior(f, be, CUT1, ln)
@@ -301,6 +352,7 @@ def breakdown(f, smear):
     Units: u, c, base, noise, rest in log2 sensor px (equal-disc diameter); a reading's sd_u = sd / b in log2 px.
     f, smear: as level_of. Returns dict(level (level_of's dict), base, noise, rows {be, cut, ew: dict(w, c, m (the reading's own blur,
     None for a censored one), sd_u, censored, used, why)}, binding ('post', 'ew', 'ew-floor' or None), cap, rest, total) or the same with rows of weight None when the frame has no S"""
+    f, gwhy = gate(f)  # the guarded readings: a reading gate() left out shows its reason, not a weight
     r = level_of(f, smear)
     ln = r['ln']
     a = f.get('airy') or 0.0
@@ -318,11 +370,13 @@ def breakdown(f, smear):
     if xc is not None and not (cut.get('g') and f.get('c_zc') is None):
         rows['cut'].update(sd_u=_sigma(cut['sg'], ln) / cut['b'], censored=xc <= X_NYQ + 1e-9)
     else:
-        rows['cut']['why'] = 'no Spectral Cutoff reading' if xc is None else 'no coarse band: the cutoff line needs it'
+        rows['cut']['why'] = gwhy['cut'] or (
+            'no Spectral Cutoff reading' if xc is None else 'no coarse band: the cutoff line needs it'
+        )
         xc = None
     ue = r['ue']
     if ue is None:
-        rows['ew']['why'] = (
+        rows['ew']['why'] = gwhy['ew'] or (
             'not used: no reading, or the fine band is not detected (z_f < 3)' if part('ew') else 'part ew off'
         )
     if r['S'] is None or r['u'] is None:
