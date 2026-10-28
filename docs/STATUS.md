@@ -205,6 +205,8 @@ Notes:
 8. **Texture study** (branch `texture-design`): in progress.
 9. **Box Edges Tone Anchor** (branch `be-gainanchor`): refuted by eagle (`notes/eagle/KNOWLEDGE.md` 00.6 item 8); the Noise Range Floor shipped instead.
 10. **Texture-only Sharp, false Sharps** (`merged35`, `merged36`): the PIN guard and the Texture Width Gate shipped as `merged36`. Left open: the cutoff's content term can still read a texture-only frame Sharp where CUT1 reads it blurred (R52_3855, owner likely: u2 -0.02 against u1 4.06 log2 px); the level v3 floor cliff (eagle review, S 17 at ew_s 0.400 against 92 at 0.405); F1 one-bin notch bridging, H1-a noise-excess subtraction (needs c^2, not c), S2 fourth scale, F5 border taper (item 1(b)).
+11. **H1-a** (debiased RAW Edge Width, merged37 item 2): built and refuted on the RAWs (eye R52_0044 100 to 16, Case 7 and Case 5 fail); not shipped, branch `m37-h1a` kept. Why and the next forms: `notes/2026-10-28-merged37.md`.
+12. **RAW Detail in the level** (`merged37r`, part `rd`): on as asked; it moves no owner-labelled frame and the measurement says it reads mostly noise. Recommendation: switch it off (`MAGPIE_LEVEL_PARTS` without `rd`).
 
 ## Parked
 
