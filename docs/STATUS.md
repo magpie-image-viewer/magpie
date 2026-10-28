@@ -126,6 +126,7 @@ Notes:
   | N | 196/199 within one level, unchanged; AUC owner-sharp vs rest 0.726 to 0.733; in-burst graded pairs 72.9 to 73.7 % |
   | Diagnostic cases | unchanged: 2-7 and 9 PASS (Case 2: R52_0608 92.5 to 99.1, R52_0609 stays 100), Case 8 FAILS (R52_0031 reads 51) |
   | Level shares, six rated shoots (agent measurement) | 46.9 / 12.6 / 18.8 / 21.6 % (was 46.7 / 12.8 / 18.9 / 21.6) |
+  | Texture through-focus ladders and card3 (2867 zone and frame reads, agent labels: step from the B peak) | 7 move, all up and all at the peak or one step from it (two cardboard edge zones 65 to 96, Probably sharp to Sharp); no far zone-frame gains |
 - **merged36 numbers** (2026-10-28, PIN guard and Texture Width Gate, `mh_truth.py gate` against merged35 at 101c582, recomputed from the RAWs; outputs `pin-g1/` with the bulk data; eagle's review `notes/eagle/2026-10-28-edge-fourier-review.md`):
 
   | Check | Result |
