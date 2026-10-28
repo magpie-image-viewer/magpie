@@ -11599,10 +11599,10 @@
     };
     const TK_COL = '#ff4fd8';
     const TK_SEL_MSG = 'Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.';   // the toast of a selection in progress
-    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark Tracker', pdiff: 'Pan Diff Motion Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark Tracker', pdiff: 'Pan Diff Motion Tracker', anchor: 'Anchor Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
-    const TK_ORDER = ['combined', 'classic', 'landmark', 'pdiff'];
+    const TK_ORDER = ['combined', 'classic', 'landmark', 'pdiff', 'anchor'];
     // the Landmark and Pan Diff Motion Trackers are experimental: they show in the cycle and the settings only with the Pan Diff overlay switch on
     const TK_EXP = ['landmark', 'pdiff'];
     const tkOrder = () => TK_ORDER.filter(k => !TK_EXP.includes(k) || S.mvx);
@@ -11611,6 +11611,7 @@
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 50 ms per frame; drifts when the subject changes shape',
       landmark: 'Experimental. Follows a textured patch of the subject, the camera pan taken out. A box only, no mask. Non-neural, about 700 ms per frame; loses a subject that moves more than about 100 px against the background between frames and can stop with an error',
       pdiff: 'Experimental. Follows the moving blob that holds the seed box after the camera pan is taken out. A box only, no mask. Non-neural, about 120 ms per frame; a subject that stops moving is coasted, then lost',
+      anchor: 'Follows the centre of your box by template matching (the C++ Point Runner, the camera pan taken out) and moves the box with it. No neural network: works on any subject, also ones the detector does not know (a drawing, text, a texture). A box only, no mask, no loss test. About 40 ms per frame',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());
@@ -12023,7 +12024,7 @@
         ctx.strokeStyle = act ? TK_COL : '#a3a5ab'; ctx.lineWidth = Math.max(1, (act ? 1.8 : 1) * dpr); ctx.stroke();
       }
 
-      const stCol = !act ? '#a3a5ab' : (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
+      const stCol = !act ? '#a3a5ab' : (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'anchor' ? '#ffd23f' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
 
       if (drawBox && S.subjMode === 'box') {
         lightBox(ctx, dpr, x0, y0, w, h, stCol);
@@ -14673,7 +14674,7 @@
       for (const k of tkOrder()) {
         const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
         const why = av ? '' : (o && o.why) || 'not available in this viewer';
-        const cost = { combined: '200 ms', classic: '50 ms', landmark: '700 ms', pdiff: '120 ms' }[k];
+        const cost = { combined: '200 ms', classic: '50 ms', landmark: '700 ms', pdiff: '120 ms', anchor: '40 ms' }[k];
         const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
         const on = tkOn(k);
         h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +

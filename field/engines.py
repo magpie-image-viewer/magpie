@@ -326,6 +326,10 @@ TRACKER_INFO = {
         'the seed frame. A box only, no mask. About 120 ms per frame; shown only while the experimental Pan Diff '
         'overlay is on.',
     ),
+    'anchor': (
+        'Anchor Tracker',
+        'Follows the centre of your box by template matching (the C++ Point Runner, the camera pan taken out) and moves the box with it. No neural network: works on any subject, also ones the detector does not know (a drawing, text, a texture). A box only, no mask, no loss test. About 40 ms per frame.',
+    ),
 }
 
 
@@ -342,7 +346,7 @@ def _opts_tracker(ctx):
             'Picks the Detector Tracker with the neural networks on, else the Template Tracker.',
         )
     ]
-    for k in ('combined', 'classic', 'landmark', 'pdiff'):
+    for k in ('combined', 'classic', 'landmark', 'pdiff', 'anchor'):
         name, tip = TRACKER_INFO[k]
         w = (
             ''

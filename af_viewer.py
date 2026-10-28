@@ -3619,7 +3619,7 @@ def track_clean(v):
 
 
 def track_pick(track, want, nn):
-    """the tracker a track request runs: want ('combined', 'classic', 'landmark', 'pdiff', 'crawl') when it can run here, else the
+    """the tracker a track request runs: want ('combined', 'classic', 'landmark', 'pdiff', 'anchor', 'crawl') when it can run here, else the
     default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
     ok = track.trackers(nn)
     dflt = 'combined' if nn else 'classic'
@@ -3636,6 +3636,8 @@ def track_pick(track, want, nn):
         if want == 'landmark'
         else 'Pan Diff cannot run here'
         if want == 'pdiff'
+        else 'the library has no sharp_ptrack_open (the Point Runner)'
+        if want == 'anchor'
         else 'unknown tracker'
     )
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'

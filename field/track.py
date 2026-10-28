@@ -81,7 +81,7 @@ VERSION = 't36'  # t36: a zone row measures the JPEG box only when it has no RAW
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('combined', 'classic', 'crawl', 'landmark', 'pdiff')
+TRACKERS = ('combined', 'classic', 'crawl', 'landmark', 'pdiff', 'anchor')
 
 _lib = None
 _state = None
@@ -140,7 +140,8 @@ def status():
 
 def trackers(nn=True):
     """-> the trackers that can run here: combined (needs the neural networks, nn), classic, crawl (needs a
-    library with sharp_crawl_at), landmark (needs a library with sharp_patch_step), and pdiff (Pan Diff)"""
+    library with sharp_crawl_at), landmark (needs a library with sharp_patch_step), pdiff (Pan Diff), and anchor (the
+    Anchor Tracker: needs a library with sharp_ptrack_open, the Point Runner)"""
     from field import motion
 
     if _load() is None:
@@ -152,6 +153,7 @@ def trackers(nn=True):
         and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
         and (t != 'landmark' or hasattr(_lib, 'sharp_patch_step'))
         and (t != 'pdiff' or motion.available()['ok'])
+        and (t != 'anchor' or hasattr(_lib, 'sharp_ptrack_open'))
     ]
 
 
@@ -692,11 +694,12 @@ def track(
     and nothing inside holds the subject) or is not found for MAX_COAST frames in a row ('lost'); those frames
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
-    tracker 'crawl': the Crawl Tracker; 'landmark': Generic Landmark/Patch Tracker.
+    tracker 'crawl': the Crawl Tracker; 'landmark': Generic Landmark/Patch Tracker; 'anchor': the Anchor Tracker
+    (field/anchortrack.py, the Point Runner's H3 carry of the box centre, no neural network).
     merge (combined tracker only; AutoSubject): Seed Merge, see _merge_ends: a second track from the burst's far end
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
-    -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired / landmark), ncc,
+    -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired / landmark / anchor), ncc,
     second, conf, cls, vis (share of the prediction inside the frame), ms
     on_frame(i, row): called as the track places each frame's row, before Seed Merge, which may replace rows
     (the returned list is the result; the calls only let the caller start work early)"""
@@ -735,6 +738,8 @@ def track(
         elif tracker == 'landmark':
             ah = _Ahead(read, order)
             _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
+        elif tracker == 'anchor':
+            _anchor_seeded(read, n, out, W, H, seed_i, seed_box)
         elif tracker == 'pdiff':
             _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
         else:
@@ -754,6 +759,7 @@ HOW_RANK = {
     'reacquired': 3,
     'landmark': 3,
     'pdiff': 3,
+    'anchor': 2,
     'ncc': 2,
     'coast': 1,
 }  # Seed Merge: a detection link beats NCC beats a coast
@@ -1928,6 +1934,36 @@ def _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1
                 conf=1.0 if st == 'ok' else 0.5,
                 cls=None,
                 ms=dict(pdiff=ms),
+            )
+
+
+def _anchor_seeded(read, n, out, W, H, seed_i, seed_box):
+    """track() for the Anchor Tracker (field/anchortrack.py): the seed frame keeps the user's box ('seed'); every
+    other frame gets the box moved with the Point Runner's H3 carry of its centre ('anchor'), or no box ('out') once
+    the carried centre has left the image in that direction. No class, no mask"""
+    from field import anchortrack
+
+    try:
+        boxes, ms = anchortrack.follow(read, n, seed_i, seed_box)
+    except anchortrack.Unavailable as e:
+        raise Unavailable(str(e)) from None
+    per = dict(anchor=ms['wall'] / n)
+    for k in range(n):
+        b = boxes[k]
+        if k == seed_i:
+            out[k] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', conf=1.0, cls=None, ms=per)
+        elif b is None:
+            out[k] = dict(box=None, how='out', conf=0.0, cls=None, ms={})
+        else:
+            bc = _clip(b, W, H)
+            ok = bc[2] - bc[0] >= 1 and bc[3] - bc[1] >= 1
+            out[k] = dict(
+                box=tuple(int(round(v)) for v in bc) if ok else None,
+                how='anchor' if ok else 'out',
+                conf=1.0 if ok else 0.0,
+                cls=None,
+                vis=((bc[2] - bc[0]) * (bc[3] - bc[1])) / max(1.0, (b[2] - b[0]) * (b[3] - b[1])),
+                ms=per if ok else {},
             )
 
 
