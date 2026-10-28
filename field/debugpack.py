@@ -540,6 +540,10 @@ def build(
     os.makedirs(out_dir, exist_ok=True)
     target, mask, overlay, region, g = make_target(fr, row, subject, geom, tags, mode, src)
     gaps += g
+    readings = dict(readings)  # the frame rows carry the body and lens serial numbers (fastmeta.KEYS): kept out
+    for k in ('frame_row', 'frame_row_sj', 'cache_row'):
+        if isinstance(readings.get(k), dict):
+            readings[k] = tags_clean(readings[k])
     versions, g = collect_versions(extra_modules)
     gaps += g
     libs, g = collect_libs((settings or {}).get('box_backend'))

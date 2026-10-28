@@ -226,7 +226,7 @@ E cycles a small readout in the top-left corner of the image, in the viewer and 
 |---|---|
 | basic | The file name. The capture time to hundredths of a second (`SubSecDateTimeOriginal`), the burst number and the frame's position in it (`frame 3 / 7`). A frame the analysis could not read shows `not analysed` instead of the burst. |
 | shooting | Focal length, shutter speed (`1/1600 s`), aperture, ISO, and the exposure compensation when it is not 0. The lens (`LensModel`) and the body (`Model`). |
-| settings | Exposure mode (`CanonExposureMode`), exposure compensation, metering mode and white balance. Drive mode, shutter type (`ShutterMode`: Electronic, Electronic First Curtain or Mechanical), image stabilization, the raw quality (`CRAW` or `RAW`) and the RAW bit depth (`RAW 14-bit`, read from the CR3 header; the RAW noise model assumes 14-bit, see the Bit Depth Guard in [ALGORITHMS.md](ALGORITHMS.md)). The AF mode, AF area, subject to detect, the Servo case (`Case Auto` or `TS`/`AD` values) and whole-area tracking. Picture style, its sharpness and the high-ISO noise reduction. On an R5 Mark II, two more lines: the camera's own burst shot number (`camera burst #2`), the extender (`ext RF2x`), the IS mode (`Mode 1` to `Mode 3`) and what the AF saw (`AF sees Animal (dog or bird) / Eye / Left`: detected subject, tracking target, eye used; the AF panel shows them as small chips under *AF box*). The extender (`+ RF2x`) and the IS mode (`· mode 2`) also join the *Lens* and *IS* rows of *Exposure & lens*; the camera temperature in degrees Celsius (two sensors), the power-on time and power-on file number, the lens drive counts (focus drive, second drive counter, lens power-on count), the exit pupil code and blackout-free shooting. A field the file lacks is left out. |
+| settings | Exposure mode (`CanonExposureMode`), exposure compensation, metering mode and white balance. Drive mode, shutter type (`ShutterMode`: Electronic, Electronic First Curtain or Mechanical), image stabilization and the raw quality (`CRAW` or `RAW`). The AF mode, AF area, subject to detect, the Servo case (`Case Auto` or `TS`/`AD` values) and whole-area tracking. Picture style, its sharpness and the high-ISO noise reduction. On an R5 Mark II, one more line: the camera's own burst shot number (`camera burst #2`) and what the AF saw (`AF sees Animal (dog or bird) / Eye / Left`: detected subject, tracking target, eye used; the AF panel shows them as small chips under *AF box*). A field the file lacks is left out. The body and lens data (RAW bit depth, camera temperature, power-on time, lens counters, exit pupil, extender, IS mode, serial numbers, firmware) are not in the readout: they are in the *Lens*, *Camera* and *Capture* sections of the AF panel. |
 
 Every value comes from the CR3 maker notes that the analysis reads anyway (read by crxfast through `field/fastmeta.py`, the frame rows of `/api/folder`), so the readout follows the arrow keys without any request per frame. Frames analysed before the camera-settings tags were added to the cache lack the settings line in their rows; the page then asks `GET /api/exif?p=FILE` once for the frame (under a millisecond on the server) and shows `reading settings…` until the answer arrives. A tag the camera did not write is left out of its line. The R5 Mark II tags (crxfast) come from the CMT3 maker notes in the header and from the CameraInfo block of the CR3's timed-metadata track, which a small read of about 17 KB per frame fetches; the same request fills them for a row of an older cache. The same values are columns of the frame rows and of `frames.csv` from `af_field.py` (empty for other bodies), see [R5 Mark II maker-note tags](../CR3-COMPATIBILITY.md#r5-mark-ii-maker-note-tags).
 
@@ -295,8 +295,8 @@ The *Caches* section of the settings page (closed at first) lists what the viewe
 
 These behaviours are fixed (earlier versions had a switch for each):
 
-- *Shooting-info rows*: *Edit rows* under the Autofocus and Exposure & lens sections of the AF panel opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* (or leaving the image view) to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout).
-- *Collapsible details*: the AF panel groups its tables into sections (*Exposure & lens*, *Rating*, *Autofocus*, *AF box*, *Focus distance*, *Burst*, *Subject*). Each section header is a band across the panel, and the key / value tables of all sections share one label column. Each section shows a one-line summary and opens on a click. *Exposure & lens* and *Rating* are open at first; each section remembers open or closed. The file head at the top (name, folder, burst position bar, pre-capture mark) is always visible.
+- *Shooting-info rows*: *Edit rows* under the Exposure, Lens, Camera, Capture and Autofocus sections of the AF panel opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* (or leaving the image view) to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout).
+- *Collapsible details*: the AF panel groups its tables into sections (*Exposure*, *Lens*, *Camera*, *Capture*, *Autofocus*, *Rating*, *AF box*, *Focus distance*, *Burst*, *Subject*). Each section header is a band across the panel, and the key / value tables of all sections share one label column. Each section shows a one-line summary and opens on a click. *Exposure* and *Rating* are open at first; each section remembers open or closed. The file head at the top (name, folder, burst position bar, pre-capture mark) is always visible.
 - Compact style: small toolbar and buttons, tight rows, a narrow AF panel.
 - One term per concept: *Levels* (toolbar), *Focus levels* (settings), *My in-focus mark*, *My ratings* (Filter panel section), *Library view*. The rating switch is *Rating* everywhere, the follow switch is *AF box / Subject*, and the AF panel calls the tracker's rectangle *Subject box*.
 - Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
@@ -313,9 +313,9 @@ I (or *Info*, or *Settings, Viewer layout, AF panel*) cycles three states. *Hidd
 The panel on the right in viewer mode (`afPanel`) has these parts, in this order:
 
 - *The file head*, always visible: the file name, the folder, the **burst position bar** and the pre-capture mark (when there is one). The bar has one tick per frame of the burst: grey before this frame, white on it, dim after it. It reads `frame k of n` and the burst's frame rate. A burst of more than 60 frames gets a continuous fill bar instead (the ticks would be too thin). On a pre-capture burst whose press frame is known, frames count from the press: frame 0 is the first frame taken after the full press, the buffered frames before it are negative and amber, and a gap (a notch on the fill bar) marks the press. A pre-capture burst without a found press frame is numbered from 1. A small amber triangle above the press tick (frame 0), or above the notch on the fill bar, marks the press.
-- *Exposure & lens*, the shooting-info table.
-- *Rating*, below. Its summary line reads `<Level> · <source>` in the level colour, for example `Sharp · Subject`, and stays visible when the section is open.
-- *Autofocus*, *AF box*, *Focus distance*, *Burst* and, once you selected a subject, *Subject*.
+- *Exposure*, *Lens*, *Camera*, *Capture* and *Autofocus*, the shooting-info tables (below). *Exposure* is open at first; the others show a one-line summary while folded: Lens `RF100-500mm · drives 723,558` (the lens name and its focus-drive counter), Camera `R5m2 · 43 / 37 °C` (body and temperature), Capture `Case Manual · IS On (2) · Evaluative · WB Auto` (Servo case, IS, metering, white balance), Autofocus the Servo case. A row whose tag the file lacks is left out, so the R5 Mark II-only rows do not show on other bodies.
+- *Rating*. Its summary line reads `<Level> · <source>` in the level colour, for example `Sharp · Subject`, and stays visible when the section is open.
+- *AF box*, *Focus distance*, *Burst* and, once you selected a subject, *Subject*.
 - The numbers behind P(sharp) (the method, Fusion Score, RAW detail, the Subject Detector) are no longer a section of this panel: the Library view (V) lists them as the *Algorithms* panel, with the weight of each.
 
 **The Rating section** follows the Rating mode (M) and shows what the viewer applies to this frame, in three groups:
@@ -353,7 +353,7 @@ The camera settings, read from the maker notes with exiftool:
 | Row | Meaning |
 |---|---|
 | Focus mode | One-shot or Servo. |
-| Servo | Servo AF characteristics: Case Auto or a Case. |
+| Servo case | Servo AF characteristics: Case Auto or a Case. |
 | Case Auto | The Case Auto setting (shown only in Case Auto). |
 | Tracking sensitivity | Servo tracking sensitivity (shown with a sign). |
 | Accel/decel tracking | Servo acceleration/deceleration tracking (shown with a sign). |
@@ -361,6 +361,7 @@ The camera settings, read from the maker notes with exiftool:
 | Subject to detect | Subject detection setting. |
 | Eye detection | Eye detection setting. |
 | Whole-area tracking | On or off. |
+| AF sampling rate | How often the camera wrote an AF tracking record (`AFSamplingRate`, R5 Mark II): usually 60 Hz, 30, 15 or 8 Hz when the live view image is dark. |
 | Subject switching | Subject switching setting. |
 | Servo 1st / 2nd image | Servo first-image and second-image priority. |
 | Initial AF point | Initial Servo AF point. |
@@ -411,18 +412,59 @@ The "Old" rows, ring, motion and smear rows come from `field/sharp.py` and `fiel
 
 With *Motion measurements* on (Settings, *Experimental*; off by default, then no badge), on every frame with an AF box a second badge sits under the level badge on the thumbnail: the blur length in px (*no blur* when it is below 15 px), in a colour scale of its own (blue-green none, blue slight, violet visible, orange heavy) so that it is not mistaken for a level. The levels are none below 15 px, slight 15 to 30, visible 30 to 60 and heavy from 60 px. A grey *blur ?* means fewer than 3 tiles of the box could be rated, so no level is given; a frame with no AF box has no badge. A small box (an eye box) is rated on smaller tiles and, if that is not enough, on the box and its surroundings; a smear longer than the tiles can read shows as *≥ N px* (at least N px). A smear cannot be longer than the image moves during the exposure, so the value is limited to the shutter time times 30,000 px/s (about 120 px at 1/250 s, 30 at 1/1000, 9 at 1/3200); when the limit applies, the tooltip says "limited by the 1/N s exposure" and gives the measured length. Hover the badge for the level, the length, the direction, La and Lc (the smooth length along and across the blur direction; a large Lc means the box is soft whatever the cause) and the number of tiles used. The Sharpness section of the panel has the same in its *Motion blur* row. The Blur Meter reads the AF box, finding along which direction the image is smooth and for how long, and rates only the excess along over across. It is a display aid: it does not change a level, P(sharp) or any stored value, and the levels were set against shutter-speed proxies and synthetic smears, not against human ratings. Readings below about 20 px are noisy. A subject that is out of focus can still read as blur, mainly a large, heavily defocused subject, so read it next to the level: a soft level with *none* blur is defocus, a sharp or likely level with a long blur is a subject that moved. With scores hidden (h) the badge and the row are hidden. The values are cached with the frame row, so folders analysed before this version are measured again once.
 
-### Exposure & lens
+### Exposure
 
 | Row | Meaning |
 |---|---|
-| Shutter | Exposure time and shutter mode. |
-| Aperture / ISO | f-number and ISO. |
-| Lens | Lens model at the focal length in mm. |
-| IS | Image stabilisation mode. |
+| Focal length | Focal length in mm. |
+| Shutter | Exposure time. |
+| Aperture | f-number. |
+| ISO | ISO. |
+| Exposure comp. | Exposure compensation in EV. |
+
+### Lens
+
+| Row | Meaning |
+|---|---|
+| Lens | Lens model (`LensModel`). |
+| Focus drives | `LensFocusDriveCount` (R5 Mark II): a lens counter that grows with focus motor travel, not with shots, and changes only at power cycles. |
+| Drive count 2 | `LensDriveCount2` (R5 Mark II): a second lens drive counter. |
+| Initialisations | `LensInitializationCount` (R5 Mark II): a lens counter that seems to count lens start-ups. Canon documents none of the three counters; the hover tip says so. |
+| Exit pupil | `ExitPupilCode` (R5 Mark II): the lens's exit pupil code as stored, no unit. |
+| Extender | The extender (`RF1.4x`, `RF2x`; R5 Mark II), when one is mounted. |
+| Lens serial | `LensSerialNumber` (Exif). Left out when the lens reports none (all zeros). |
+
+### Camera
+
+Body data.
+
+| Row | Meaning |
+|---|---|
+| Body | Camera model (`Model`). |
+| Body serial | `SerialNumber` (Exif BodySerialNumber). |
+| Firmware | Body firmware (`CanonFirmwareVersion`). |
+| RAW bit depth | `RawBitDepth`, read from the CR3 header (`14-bit`). The RAW noise model assumes 14-bit, see the Bit Depth Guard in [ALGORITHMS.md](ALGORITHMS.md). |
+| Camera temperature | `CameraTemperature2` / `CameraTemperature3` in °C, two sensors (R5 Mark II). |
+| Power-on | The time the camera was switched on and the file number at power-on (`PowerOnTime`, `PowerOnFileNumber`; R5 Mark II). |
+
+The serial numbers are shown on screen only: the EXIF readout (E) has no field for them and a Debug package leaves them out of its readings. No CR3 in the sample set carries a shutter count for the R5 Mark II or the R1 (the R5 and R8 write one in their timed-metadata track, which the reader does not decode), and no CR3 carries the lens firmware, so the panel has neither row.
+
+### Capture
+
+| Row | Meaning |
+|---|---|
+| Exposure mode | `CanonExposureMode` (Program AE, Manual, ...). |
+| Metering | Metering mode. |
+| White balance | White balance setting. |
 | Drive | Continuous drive mode. |
-| Picture style | Picture style and its sharpness setting (the embedded JPEG is processed with it). |
+| Shutter type | `ShutterMode`: Electronic, Electronic First Curtain or Mechanical. |
+| IS | Image stabilisation on or off. |
+| IS mode | `ImageStabilizationMode` (`Mode 1` to `Mode 3`; R5 Mark II). |
+| Quality | `CRAW` or `RAW`. |
+| Picture style | Picture style (the embedded JPEG is processed with it). |
+| Sharpness | Its sharpness setting. |
+| Noise reduction | High-ISO noise reduction. |
 | Level (roll / pitch) | Camera level in degrees. |
-| Body | Camera model. |
 
 ### Burst
 
