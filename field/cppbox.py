@@ -413,6 +413,19 @@ def load(candidates=None):
                     P(ctypes.c_float),
                     P(imgapi.IcImage),
                 ]
+            if hasattr(
+                lib, 'sharp_measure_tiles_tp'
+            ):  # the Border Taper (field/bordertaper.py, experimental, off by default)
+                lib.sharp_measure_tiles_tp.restype = i32
+                lib.sharp_measure_tiles_tp.argtypes = lib.sharp_measure.argtypes[:3] + [
+                    P(i32),
+                    i32,
+                    P(Features),
+                    P(ctypes.c_float),
+                    P(imgapi.IcImage),
+                    ctypes.c_float,
+                    ctypes.c_float,
+                ]
             tm = hasattr(lib, 'sharp_tone_m')  # the Scoring Tone (rawcrop.tone_m)
             if tm:
                 lib.sharp_tone_m.restype = i32
@@ -553,6 +566,37 @@ def measure_u8_2p(img, box, iso, range_floor=None):
     lib = _lib or load()
     if lib is None:
         raise RuntimeError(f'libsharp not available: {error}')
+    from field import bordertaper
+
+    if bordertaper.ON:  # the Border Taper (experimental): its rows carry '+tp' in their keys, so no silent fallback
+        if not hasattr(lib, 'sharp_measure_tiles_tp'):
+            raise RuntimeError('MAGPIE_BORDER_TAPER=on needs sharp_measure_tiles_tp: rebuild sharplib')
+        import numpy as np
+
+        fi = None
+        if range_floor is not None:
+            fm = np.ascontiguousarray(range_floor, np.float32)
+            if fm.ndim != 2 or fm.shape[0] < (img.shape[0] + 1) // 2 or fm.shape[1] < (img.shape[1] + 1) // 2:
+                raise ValueError('range_floor must be a 2-D map covering the half grid of img')
+            fi, _fk = imgapi.view(fm)
+        im, _keep = _grey_view(img, 'measure_u8_2p')
+        f = Features()
+        iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
+        tiles = (ctypes.c_int32 * len(TWO_PASS_TILES))(*TWO_PASS_TILES)
+        q75 = (ctypes.c_float * len(TWO_PASS_TILES))()
+        rc = lib.sharp_measure_tiles_tp(
+            ctypes.byref(im),
+            ctypes.byref(imgapi.box_of(box)),
+            iso,
+            tiles,
+            len(TWO_PASS_TILES),
+            ctypes.byref(f),
+            q75,
+            ctypes.byref(fi) if fi is not None else None,
+            bordertaper.ALPHA,
+            bordertaper.W_MIN,
+        )
+        return rc, f, (_two_pass(list(q75)) if rc == 0 else math.nan)
     if range_floor is not None:
         import numpy as np
 

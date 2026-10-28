@@ -175,7 +175,7 @@ Notes:
 
 ## Off by default and experimental
 
-- Off by default: the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter (its smear cap still counts), AutoSubject, Defocus Cue.
+- Off by default: the Border Taper *(proposed, experimental, `MAGPIE_BORDER_TAPER=on`; see open item 1)*, the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter (its smear cap still counts), AutoSubject, Defocus Cue.
 - Experimental pages: Pair Rating (Settings, Experimental).
 - *(proposed)* names awaiting approval: Exposure Noise, Part Stage, Edge Capture (see below).
 
@@ -183,7 +183,7 @@ Notes:
 
 1. **Edge Capture** (`notes/eagle/2026-10-26-case-0504-0505.md`): a fixed AF box catches a high-contrast outline (a jaw on a shirt) when the subject moves, and Box Edges and RAW Edge Width read it instead of the eye. Two fixes need a decision:
    - (a) register the box on the same subject content within a burst. Does that fit the one-shot rule?
-   - (b) a Border Taper in sharplib. Testing it needs about 10 moving-subject bursts with about 6 pair picks each.
+   - (b) a Border Taper in sharplib. Built as the collaborator's F5 (owner, 2026-10-28: "Implement Floor cliff, H1-a, F5 (I'll check it on the moving subjects a bit later)"), **off by default** (`MAGPIE_BORDER_TAPER=on`, sharplib `sharp_measure_tiles_tp`). Switched on against merged36 (recomputed from the RAWs): pairs 1146/1478 (+15, -10), top-5 +8 / -7, eye 19/26 FAIL (2 owner-sharp eyes Soft), Case 5 FAIL (R52_1343 81 to 64), card PASS, N 195/199, shares Sharp 46.9 to 45.7 %. It fixes the debug pair (R52_0504 43.4 > R52_0505 41.8, was 45.7 < 58.3). On the bif bursts (116 frames, moving birds; agent smoke, no labels) 31 frames move, 27 down, 6 Sharp to Probably sharp. Still needs about 10 moving-subject bursts with owner pair picks, read this way (eagle's review): camera AF-box rows only (on a Subject or mask target the taper also weighs down the subject's own outline at the ROI border); burst 156 (R52_0504 / R52_0505, which set the constants) left out of pass/fail; paired against taper off, bootstrapped by burst. With the switch on RAW Edge Width runs through the numpy reference, so the on numbers also carry any numpy / C++ drift; compare against an off baseline read the same way. Switched off, the new library gives the same S and readings as the old one (42 diag and eye frames, 0 differ).
 2. **R52_2706** (underexposed): reads 100 Sharp from a 4-tile RAW Box reading. Is that right by eye?
 3. **Case 8**: the eye pooled with softer hair in a 212 px box.
 4. The owner's **eye database**, to validate the eye-box path when it lands.

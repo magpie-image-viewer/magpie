@@ -37,7 +37,7 @@ import math
 
 import numpy as np
 
-from field import imgapi
+from field import bordertaper, imgapi
 
 SD = 1.5  # detection scale
 BAND = 5  # dilation of the confirmed core for the measurement band
@@ -214,6 +214,13 @@ def edge_mask(planes, a, b, off=OFFSET, excl=None, mask=None):
     cos = (g1y * g2y + g1x * g2x) / np.maximum(h1 * h2, 1e-12)
     zone = np.zeros(G1.shape, bool)
     zone[ZONE_MARGIN:-ZONE_MARGIN, ZONE_MARGIN:-ZONE_MARGIN] = True
+    taper = None
+    if bordertaper.ON:  # Border Taper (experimental, off by default): the detection z leans to the zone centre
+        taper = np.zeros(G1.shape)
+        taper[ZONE_MARGIN:-ZONE_MARGIN, ZONE_MARGIN:-ZONE_MARGIN] = bordertaper.weights_2d(
+            G1.shape[0] - 2 * ZONE_MARGIN, G1.shape[1] - 2 * ZONE_MARGIN
+        )
+        z1, z2 = z1 * taper, z2 * taper
     if excl is not None:
         zone &= ~excl
     if mask is not None:
@@ -232,7 +239,7 @@ def edge_mask(planes, a, b, off=OFFSET, excl=None, mask=None):
         t, n_al, n_op = counts[-1]
         return dict(
             core=None, band=None, t=None, n_core=0, n_op=n_op, fdr=n_op / max(n_al, 1), state='none', share=0.0,
-            zone_px=zpx, grad=(g1y, g1x, g2y, g2x),
+            zone_px=zpx, grad=(g1y, g1x, g2y, g2x), taper=taper,
         )  # fmt: skip
     t, n_al, n_op, fdr = chosen
     core = (z1 >= t) & (z2 >= t) & (cos >= COS_MIN) & zone
@@ -249,7 +256,7 @@ def edge_mask(planes, a, b, off=OFFSET, excl=None, mask=None):
             band &= block_cover(mask)
     return dict(
         core=core, band=band, t=t, n_core=n_al, n_op=n_op, fdr=fdr, state=state, share=share, zone_px=zpx,
-        grad=(g1y, g1x, g2y, g2x),
+        grad=(g1y, g1x, g2y, g2x), taper=taper,
     )  # fmt: skip
 
 
@@ -282,15 +289,20 @@ def cross_energy_maps(planes, off=OFFSET, band=None, grad=None):
     return maps
 
 
-def band_sums(maps, band):
-    """per-block sums of each scale's map over the band: array (n_blocks, n_scales), the blocks that hold band pixels"""
+def band_sums(maps, band, weight=None):
+    """per-block sums of each scale's map over the band: array (n_blocks, n_scales), the blocks that hold band pixels. weight:
+    None, or a float image of per-pixel weights (the Border Taper, edge_mask's taper) the sums then use"""
     H, W = band.shape
     rows = []
     for i0 in range(0, H, BLOCK):
         for j0 in range(0, W, BLOCK):
             m = band[i0 : i0 + BLOCK, j0 : j0 + BLOCK]
             if m.any():
-                rows.append([mp[i0 : i0 + BLOCK, j0 : j0 + BLOCK][m].sum() for mp in maps])
+                if weight is None:
+                    rows.append([mp[i0 : i0 + BLOCK, j0 : j0 + BLOCK][m].sum() for mp in maps])
+                else:
+                    wb = weight[i0 : i0 + BLOCK, j0 : j0 + BLOCK][m]
+                    rows.append([(mp[i0 : i0 + BLOCK, j0 : j0 + BLOCK][m] * wb).sum() for mp in maps])
     return np.array(rows).reshape(-1, len(maps))
 
 
@@ -376,7 +388,7 @@ def read_numpy(win, ph, origin, a, obv, black, white, mask=None):
     )  # fmt: skip
     if mk['state'] == 'none':
         return out
-    B = band_sums(cross_energy_maps(planes, off, mk['band'], mk['grad']), mk['band'])
+    B = band_sums(cross_energy_maps(planes, off, mk['band'], mk['grad']), mk['band'], mk.get('taper'))
     if B.shape[0] < MIN_BLOCKS:
         out['state'] = 'none'
         return out
@@ -495,7 +507,7 @@ def read(win, ph, origin, a, obv, black, white, mask=None):
     """the RAW Edge Width reading (same arguments and result as read_numpy): the C++ port when the library has it, else
     the numpy reference. A mask ROI (mask, see read_numpy) is read by the numpy reference: the library has no masked
     export yet (the C++ port takes the whole window), and the two agree where both run"""
-    if mask is not None:
+    if mask is not None or bordertaper.ON:  # the Border Taper (experimental) runs in the numpy reference only
         return read_numpy(win, ph, origin, a, obv, black, white, mask)
     r = read_cpp(win, ph, origin, a, obv, black, white)
     return r if r is not None else read_numpy(win, ph, origin, a, obv, black, white)
