@@ -84,16 +84,14 @@ Z_F_MIN = 3.0  # fine-band detection SNR (z_f = 10^tdf) of a measured frame, and
 X_NYQ = 2.0  # -log2(0.25): the Spectral Cutoff pin at the green Nyquist (a censored reading)
 C_REF = 2.5  # log10 coarse-band z at which the cutoff's content line is quoted
 EW_PIN = math.log2(0.40)  # RAW Edge Width floor (sensor px): a reading at the floor reads 'at or below'
-CUT_PIN = (
-    1.0 / 128.0
-)  # cycles per sensor px: the Spectral Cutoff's lowest bin, where a cutoff with no detail above it pins
+# cycles per sensor px: the Spectral Cutoff's lowest bin, where a cutoff with no detail above it pins
+CUT_PIN = 1.0 / 128.0
 CZC_PIN = 0.5  # log10 coarse-band z: below it a pinned cutoff is left out (PIN guard, merged36). The CUT2 content line was fitted on
 # c_zc >= 1.25 (447 u_geo rows, min 1.254); at the pin with c_zc < 0.5 its g (c_zc - C_REF) term is extrapolated and reads the frame
 # sharp (u2 near 0) where CUT1 reads blur (KNOWLEDGE 00.6 item 9)
-F_FINE = emptytarget.F_EDGES[
-    1
-]  # = 0.08 cycles per sensor px: the fine band's lower edge, where z_f (tdf) and the RAW Edge Width
-# gate start; a texture-only target whose cutoff lies below it has no detail in the band the edge width needs (Texture Width Gate, merged36)
+# = 0.08 cycles per sensor px: the fine band's lower edge, where z_f (tdf) and the RAW Edge Width gate start; a texture-only target
+# whose cutoff lies below it has no detail in the band the edge width needs (Texture Width Gate, merged36)
+F_FINE = emptytarget.F_EDGES[1]
 CAP_S = 73.9  # percent: the cap of a smear-detected frame (at most Probably sharp); since merged35 a frame with no Box Edges reading
 # (a texture-only target) is not capped (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp")
 U_GRID = np.arange(-0.5, 7.0, 0.01)  # log2 sensor px: the grid of the posterior
