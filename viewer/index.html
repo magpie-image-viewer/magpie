@@ -13344,10 +13344,10 @@
         a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the mask\'s bounding box, not through the mask. A reading at 0.250 is only a lower bound. Its line carries the coarse-band content term; a frame without a coarse band leaves it out.',
       },
       rawdetail: {
-        m: 'Fourier cross-spectrum of the green Bayer planes ((G1 + G2) × conj(R + B)), reading subpixel detail without spatial smoothing.',
-        e: 'Organic subpixel features (eyelashes, irises, feathers) where single edge tiles are scarce.',
-        ec: [['ISO <1600', '76.2 %', 'm'], ['1600-5000', '77.5 %', 'm'], ['6400+', '71.0 %', 'm'], ['all', '75.1 %', 'm']],
-        a: 'Every CR3 frame with a RAW reading. Active subpixel detail detection and fallback for no-edge boxes.',
+        m: 'Fine detail shared by the green and the red / blue Bayer planes ((G1 + G2) × conj(R + B), 0.15-0.25 cycles per sensor pixel), as a signal-to-noise ratio z2 against the frame\'s own noise. The Hann window makes its noise spread 1.94, so detected means z2 at least 3 × 1.94 = 5.8.',
+        e: 'Weak: on plain targets of the through-focus ladders (agent labels) it is detected near focus about a third of the time and far from focus about 2 % of the time, but its size says little about the blur (its line has a scatter of about 3.9 log2 px). At high noise it is mostly not detected.',
+        ec: [],
+        a: 'Not in the score by default: shown as an advisory. When the level part rd is switched on (a setting for testing), it counts only on a plain target (no Box Edges reading, little coarse content, c_zc below 1.25) and only when it passes its detection test, beside another reading such as the Spectral Cutoff; it never rates a frame on its own.',
       },
       lum_z2: {
         m: 'Fourier cross-spectrum z-score (lum_z2_log10) measuring high-frequency cross-plane correlation across Bayer color channels.',
