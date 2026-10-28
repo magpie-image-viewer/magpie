@@ -754,7 +754,7 @@ def track(
             ah = _Ahead(read, order)
             _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
         elif tracker == 'anchor':
-            _anchor_seeded(read, n, out, W, H, seed_i, seed_box)
+            _anchor_seeded(read, n, out, jpg, W, H, seed_i, seed_box)
         elif tracker == 'pdiff':
             _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
         else:
@@ -1952,34 +1952,37 @@ def _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1
             )
 
 
-def _anchor_seeded(read, n, out, W, H, seed_i, seed_box):
+def _anchor_seeded(read, n, out, jpg, W, H, seed_i, seed_box):
     """track() for the Anchor Tracker (field/anchortrack.py): the seed frame keeps the user's box ('seed'); every
-    other frame gets the box moved with the Point Runner's H3 carry of its centre ('anchor'), or no box ('out') once
-    the carried centre has left the image in that direction. No class, no mask"""
+    other frame gets the box moved with the Point Runner's H3 carry of its anchor: 'anchor' where the M2 carry agrees,
+    'coast' where it does not (the box kept, as the Detector Tracker's coast), no box after MAX_COAST coast frames in
+    a row ('lost') or once the anchor has left the image ('out'). conf: None (no detector score); dis holds the H3-M2
+    disagreement in % of the width. No class, no mask"""
     from field import anchortrack
 
     try:
-        boxes, ms = anchortrack.follow(read, n, seed_i, seed_box)
+        boxes, states, dis, ms = anchortrack.follow(read, n, seed_i, seed_box, jpg=jpg, max_coast=MAX_COAST)
     except anchortrack.Unavailable as e:
         raise Unavailable(str(e)) from None
     per = dict(anchor=ms['wall'] / n)
     for k in range(n):
-        b = boxes[k]
+        b, st = boxes[k], states[k]
         if k == seed_i:
             out[k] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', conf=1.0, cls=None, ms=per)
-        elif b is None:
-            out[k] = dict(box=None, how='out', conf=0.0, cls=None, ms={})
-        else:
-            bc = _clip(b, W, H)
-            ok = bc[2] - bc[0] >= 1 and bc[3] - bc[1] >= 1
-            out[k] = dict(
-                box=tuple(int(round(v)) for v in bc) if ok else None,
-                how='anchor' if ok else 'out',
-                conf=1.0 if ok else 0.0,
-                cls=None,
-                vis=((bc[2] - bc[0]) * (bc[3] - bc[1])) / max(1.0, (b[2] - b[0]) * (b[3] - b[1])),
-                ms=per if ok else {},
-            )
+            continue
+        bc = _clip(b, W, H) if b is not None else None
+        if bc is None or bc[2] - bc[0] < 1 or bc[3] - bc[1] < 1:
+            out[k] = dict(box=None, how='out' if st == 'out' or b is not None else st, conf=None, cls=None, ms={})
+            continue
+        out[k] = dict(
+            box=tuple(int(round(v)) for v in bc),
+            how=st,
+            conf=None,
+            dis=None if not math.isfinite(dis[k]) else round(dis[k], 2),
+            cls=None,
+            vis=((bc[2] - bc[0]) * (bc[3] - bc[1])) / max(1.0, (b[2] - b[0]) * (b[3] - b[1])),
+            ms=per,
+        )
 
 
 # ---- sharpness of a tracked box ---------------------------------------------------------------------------

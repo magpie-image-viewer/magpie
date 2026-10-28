@@ -11611,7 +11611,7 @@
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 50 ms per frame; drifts when the subject changes shape',
       landmark: 'Experimental. Follows a textured patch of the subject, the camera pan taken out. A box only, no mask. Non-neural, about 700 ms per frame; loses a subject that moves more than about 100 px against the background between frames and can stop with an error',
       pdiff: 'Experimental. Follows the moving blob that holds the seed box after the camera pan is taken out. A box only, no mask. Non-neural, about 120 ms per frame; a subject that stops moving is coasted, then lost',
-      anchor: 'Follows the centre of your box by template matching (the C++ Point Runner, the camera pan taken out) and moves the box with it. No neural network: works on any subject, also ones the detector does not know (a drawing, text, a texture). A box only, no mask, no loss test. About 40 ms per frame',
+      anchor: 'Follows the most detailed spot of your box by template matching (the C++ Point Runner, the camera pan taken out) and moves the box with it. No neural network: works on any subject, also ones the detector does not know (a drawing, text, a texture). A frame where a second motion estimate disagrees coasts; after 5 in a row the subject counts as lost. A box only, no mask. About 40 ms per frame',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());

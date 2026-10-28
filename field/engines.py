@@ -358,7 +358,7 @@ TRACKER_INFO = {
     ),
     'anchor': (
         'Anchor Tracker',
-        'Follows the centre of your box by template matching (the C++ Point Runner, the camera pan taken out) and moves the box with it. No neural network: works on any subject, also ones the detector does not know (a drawing, text, a texture). A box only, no mask, no loss test. About 40 ms per frame.',
+        'Follows the most detailed spot of your box by template matching (the C++ Point Runner, the camera pan taken out) and moves the box with it. No neural network: works on any subject, also ones the detector does not know (a drawing, text, a texture). A frame where a second motion estimate disagrees coasts; after 5 in a row the subject counts as lost. A box only, no mask. About 40 ms per frame.',
     ),
 }
 

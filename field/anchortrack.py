@@ -14,12 +14,17 @@ anchor point, and makes the box from it:
               frame, frame by frame: an NCC search of the 128 x 128 template (1/2 grey px) cut at the point, within
               +-32 1/2 grey px of a prediction (the pan plus a blend of the local KLT motion and the recent moves), with
               the seed patch looked for near the result so the point does not drift away from the seed's look
+  anchor      not the box centre but the centre of the most textured 128 x 128 window (1/2 grey px) inside the box
+              (gradient energy), so a box over blank paper around a drawing still carries on detail
   box         the user's box moved with the anchor: box_i = seed_box + (p_i - p_seed), the size kept
+  loss test   the M2 carry (the median KLT motion around the point) runs beside H3; a frame where they disagree by more
+              than DISAGREE (3 %) of the width is 'coast', and after MAX_COAST coast frames in a row the rest of that
+              direction is 'lost' (no box), the Detector Tracker's coast and loss rule. H3-vs-M2 disagreement was the
+              best loss signal of the point-track spikes (AUC 0.84, 95 % CI 0.57-0.97, 8 bird bursts, owner point labels,
+              notes/2026-10-05-point-track-spike3.md); both carries can drift together on a smooth background
 
-The frames after the seed run forward from it, the frames before it on the reversed burst (one runner each). A frame
-whose anchor leaves the image is 'out' and so is every later frame of that direction; every other frame is 'anchor'.
-H3 has no loss test: on a frame where the subject is gone the carry still places a box (on the background). A box only,
-no mask, no class. Nothing here reads a row, a level or a cache: the boxes go through the same measurement path as the
+The frames after the seed run forward from it, the frames before it on the reversed burst (two runners each). A frame
+whose anchor leaves the image is 'out' and so is every later frame of that direction. A box only, no mask, no class. Nothing here reads a row, a level or a cache: the boxes go through the same measurement path as the
 other trackers' boxes (af_viewer.track_burst). The Point Runner must exist in the loaded sharplib (sharp_ptrack_open,
 probed with hasattr; ABI 4); without it available() is False and status() says why.
 """
@@ -34,6 +39,13 @@ import numpy as np
 from field import cpus, imgapi, tjdec
 
 RUN_H3 = dict(mode=0, pan_src=1, threads=1)  # Point Runner: the H3 carry (mode 0), the pan from the KLT background (1)
+RUN_M2 = dict(
+    mode=1, pan_src=1, threads=1
+)  # the M2 carry (median KLT motion around the point): the loss test's second opinion
+DISAGREE = 3.0  # loss test: H3 and M2 points further apart than this, % of the full width, make a 'coast' frame (the
+# Point Runner's own carry agreement limit, agree A = 3, and the point-track spikes' loss distance)
+PATCH = 128  # the H3 template side, 1/2 grey px (the Point Runner's default patch): the window the anchor is picked by
+STEP = 8  # anchor pick: window grid step, 1/2 grey px
 G2_BYTES = 4e9  # the 1/2 and 1/4 greys of the burst held at once, bytes; a longer burst is refused
 WORKERS = 4  # frames decoded at once
 _PTRACK = (30, 31, 32, 33)  # SHARP_STRUCT_PTRACK_PARAMS, _CAND, _INPUT, _TIMES
@@ -228,20 +240,53 @@ def _greys(jpg):
     return _mean4(g2), g2, int(W), int(H)
 
 
-def follow(read, n, seed_i, seed_box):
+def _anchor_point(g2, seed_box, W0):
+    """the anchor of the seed box: the centre of the 128 x 128 window (PATCH, 1/2 grey px) with the most gradient energy
+    (sum of squared central differences) inside the box, on a STEP grid; the box centre when the box is not larger than
+    the window. g2: the seed frame's 1/2 grey; seed_box full px; W0 the full width -> (x, y) full px"""
+    s2 = W0 / g2.shape[1]  # full px per 1/2 grey px
+    x0, y0, x1, y1 = (int(round(v / s2)) for v in seed_box)
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(g2.shape[1], x1), min(g2.shape[0], y1)
+    c = ((seed_box[0] + seed_box[2]) / 2.0, (seed_box[1] + seed_box[3]) / 2.0)
+    if x1 - x0 <= PATCH or y1 - y0 <= PATCH:
+        return c
+    a = g2[y0:y1, x0:x1].astype(np.float32)
+    e = np.zeros_like(a)
+    e[1:-1, 1:-1] = (a[1:-1, 2:] - a[1:-1, :-2]) ** 2 + (a[2:, 1:-1] - a[:-2, 1:-1]) ** 2
+    ii = np.zeros((e.shape[0] + 1, e.shape[1] + 1), np.float64)
+    ii[1:, 1:] = e.cumsum(0).cumsum(1)
+    ys = np.arange(0, e.shape[0] - PATCH + 1, STEP)
+    xs = np.arange(0, e.shape[1] - PATCH + 1, STEP)
+    win = ii[ys[:, None] + PATCH, xs[None, :] + PATCH] - ii[ys[:, None], xs[None, :] + PATCH]
+    win -= ii[ys[:, None] + PATCH, xs[None, :]] - ii[ys[:, None], xs[None, :]]
+    k = np.unravel_index(int(np.argmax(win)), win.shape)
+    return ((x0 + xs[k[1]] + PATCH / 2.0) * s2, (y0 + ys[k[0]] + PATCH / 2.0) * s2)
+
+
+def follow(read, n, seed_i, seed_box, jpg=None, max_coast=5):
     """the Anchor Tracker over frames 0 .. n - 1 of a burst. read(i) -> (jpeg bytes, W, H), the frame's full-size JPEG
-    (as track.track reads it); seed_box (x0, y0, x1, y1) full px on frame seed_i, clipped by the caller.
-    -> (boxes, ms): boxes = n entries, each the box (x0, y0, x1, y1) full px as floats or None (the anchor left the
-    image on this frame or an earlier one of its direction); ms = dict of the stage times in ms per frame (decode,
-    klt, run) and the wall time. Raises Unavailable when the library has no Point Runner, the burst does not fit in
-    memory or its frames differ in size"""
+    (as track.track reads it); seed_box (x0, y0, x1, y1) full px on frame seed_i, clipped by the caller; jpg: the seed
+    frame's JPEG when the caller has read it already. The anchor is the most textured 128 x 128 window (1/2 grey px)
+    inside the box (_anchor_point); the box keeps its offset from it. Loss test: per direction the Point Runner runs
+    twice, the H3 carry and the M2 carry (the median KLT motion around the point); a frame where the two disagree by
+    more than DISAGREE % of the width is 'coast' (its box still the H3 one), and after max_coast coast frames in a row
+    the rest of that direction is 'lost' (no box). A frame whose H3 point has left the image is 'out', and so is the
+    rest of that direction.
+    -> (boxes, states, dis, ms): boxes = n entries, the box (x0, y0, x1, y1) full px as floats or None; states = n of
+    'seed', 'anchor', 'coast', 'lost', 'out'; dis = n floats, the H3-M2 disagreement in % of the width (NaN on the
+    seed and where there is no point); ms = dict of the stage times in ms per frame (decode, klt, run) and the wall
+    time. Raises Unavailable when the library has no Point Runner, the burst does not fit in memory or its frames
+    differ in size"""
     if _load() is None:
         raise Unavailable(_state)
     t_wall = time.perf_counter()
-    jpg, W0, H0 = read(seed_i)
+    if jpg is None:
+        jpg = read(seed_i)[0]
+    W0, H0, _ = tjdec.header(jpg)
+    W0, H0 = int(W0), int(H0)
     if n * (W0 // 2 * (H0 // 2) + W0 // 4 * (H0 // 4)) > G2_BYTES:
         raise Unavailable(f'{n} frames of {W0} x {H0} px do not fit in memory for the Anchor Tracker')
-    p0 = ((seed_box[0] + seed_box[2]) / 2.0, (seed_box[1] + seed_box[3]) / 2.0)
     t_dec = []
 
     def prep(i):
@@ -256,34 +301,52 @@ def follow(read, n, seed_i, seed_box):
         g = dict(zip(range(n), pool.map(prep, range(n))))
     if any(g[i][0].shape != g[seed_i][0].shape or g[i][1].shape != g[seed_i][1].shape for i in range(n)):
         raise Unavailable('the frames of the burst differ in size')
+    p0 = _anchor_point(g[seed_i][1], seed_box, W0)
+    off = (p0[0] - (seed_box[0] + seed_box[2]) / 2.0, p0[1] - (seed_box[1] + seed_box[3]) / 2.0)
 
-    def direction(idx):
-        """one direction's carry over the frames idx (idx[0] the seed frame) -> (points (len(idx), 2), Times or None,
-        KLT ms)"""
+    def direction(idx, params):
+        """one direction's carry over the frames idx (idx[0] the seed frame) -> (points (len(idx), 2), run ms, KLT ms)"""
         if len(idx) < 2:
-            return np.array([p0], np.float64), None, 0.0
-        R = Runner([g[i][0] for i in idx], [g[i][1] for i in idx], W0, RUN_H3)
+            return np.array([p0], np.float64), 0.0, 0.0
+        R = Runner([g[i][0] for i in idx], [g[i][1] for i in idx], W0, params)
         try:
             p, tm = R.run(len(idx), p0)
         finally:
             R.close()
-        return p, tm, R.klt_ms
+        return p, tm.total, R.klt_ms
 
-    with ThreadPoolExecutor(2, thread_name_prefix='anchor-run') as ex:
-        outs = [f.result() for f in [ex.submit(direction, fwd), ex.submit(direction, rev)]]
-    boxes = [None] * n
+    jobs = [(idx, prm) for idx in (fwd, rev) for prm in (RUN_H3, RUN_M2)]
+    with ThreadPoolExecutor(len(jobs), thread_name_prefix='anchor-run') as ex:
+        outs = [f.result() for f in [ex.submit(direction, *j) for j in jobs]]
+    boxes, states, dis = [None] * n, ['lost'] * n, [float('nan')] * n
     bw, bh = seed_box[2] - seed_box[0], seed_box[3] - seed_box[1]
-    for idx, (p, _, _) in zip((fwd, rev), outs):
-        gone = False
-        for i, (x, y) in zip(idx, p):
-            gone = gone or not (np.isfinite(x) and np.isfinite(y) and 0 <= x < W0 and 0 <= y < H0)
-            if not gone:
-                boxes[i] = (x - bw / 2.0, y - bh / 2.0, x + bw / 2.0, y + bh / 2.0)
-    boxes[seed_i] = tuple(float(v) for v in seed_box)
+    for d, idx in enumerate((fwd, rev)):
+        ph, pm = outs[2 * d][0], outs[2 * d + 1][0]
+        state, run = None, 0
+        for j, i in enumerate(idx):
+            if j == 0:
+                continue
+            x, y = ph[j]
+            if state in ('out', 'lost'):
+                states[i] = state
+                continue
+            if not (np.isfinite(x) and np.isfinite(y) and 0 <= x < W0 and 0 <= y < H0):
+                state = states[i] = 'out'
+                continue
+            dj = 100.0 * float(np.hypot(*(ph[j] - pm[j]))) / W0
+            dis[i] = dj
+            run = run + 1 if not dj <= DISAGREE else 0  # NaN (no M2 point) counts as a disagreement
+            if run > max_coast:
+                state = states[i] = 'lost'
+                continue
+            states[i] = 'coast' if run else 'anchor'
+            cx, cy = x - off[0], y - off[1]
+            boxes[i] = (cx - bw / 2.0, cy - bh / 2.0, cx + bw / 2.0, cy + bh / 2.0)
+    boxes[seed_i], states[seed_i] = tuple(float(v) for v in seed_box), 'seed'
     ms = dict(
         decode=1e3 * sum(t_dec) / n,
         klt=sum(o[2] for o in outs) / n,
-        run=sum(o[1].total for o in outs if o[1] is not None) / n,
+        run=sum(o[1] for o in outs) / n,
         wall=1e3 * (time.perf_counter() - t_wall),
     )
-    return boxes, ms
+    return boxes, states, dis, ms
