@@ -53,7 +53,9 @@ def rows(fr, overlays_of):
     """the Subject target's table. fr: the folder's rows after burst.analyse (columns path, burst, af_mode, af_boxes); a copy is
     changed and returned, fr itself is not. overlays_of(folder) -> dict burst id (str) -> the applied selection overlay of that burst
     (tracked_folder: the frames' entries [p, level, rank, n, how, box, af_level, af_p, subject]); the caller holds the lock of
-    tracked.json while it reads it. A frame whose entry has a box is a Subject frame: its row takes the measured columns of the zone
+    tracked.json while it reads it. A frame the Anchor Tracker coasted (overlay tracker 'anchor', how 'coast') is a Subject frame
+    held unsure: zone_hold carries rawgate.ANCHOR_COAST_WHY and rawgate gives it no score and no rank (owner option C, 2026-10-28);
+    with no measured zone its zone is the tracked box. A frame whose entry has a box is a Subject frame: its row takes the measured columns of the zone
     (the Subject ROI the tracker measured, fa_sm_row of the subject's fusion dict; no tracked-box stand-in), and af_mode 'single', af_boxes and mbox the zone, box_cx, box_cy, box_w and box_h its
     geometry, zone_box the zone 'x0,y0,x1,y1', zone_src the Subject ROI's kind ('eye', 'head' or 'subject'), roi_src its source ('own', 'between <file> and <file>', 'held from <file>', 'fallback subject') and roi_mask 1 / 0 (the reading used the ROI's mask, or only its bounding box; field/roi.py) and cam_box
     the frame's own camera AF box when it had one ('' otherwise). A selected frame the subject is not in, or whose selection has no
@@ -66,6 +68,7 @@ def rows(fr, overlays_of):
     fr['roi_mask'] = float('nan')
     fr['roi_poly'] = ''
     fr['zone_why'] = ''
+    fr['zone_hold'] = ''
     fr['cam_box'] = ''
     if not len(fr):
         return fr
@@ -76,10 +79,11 @@ def rows(fr, overlays_of):
         if d not in ovs:
             ovs[d] = overlays_of(d)
         ov = ovs[d].get(str(fr['burst'].iat[i]))
-        row, zone, blur, roi = None, None, None, ('', '', None, '')
+        row, zone, blur, roi, hold = None, None, None, ('', '', None, ''), ''
         if ov:
             ent = (ov.get('frames') or {}).get(os.path.basename(p))
             if ent and ent[5] is not None:
+                hold = rawgate.ANCHOR_COAST_WHY if ov.get('tracker') == 'anchor' and ent[4] == 'coast' else ''
                 sj = (ent[8] if len(ent) > 8 else None) or {}
                 fu = sj.get('fusion') or {}
                 zone = _box(fu.get('fa_sm_zone') or '')
@@ -92,6 +96,11 @@ def rows(fr, overlays_of):
                         fu.get('fa_sm_roi_mask'),
                         fu.get('fa_sm_roi_poly') or '',
                     )
+        if (
+            row is None and hold
+        ):  # an Anchor Tracker coast frame has no measured zone: it still gets a Subject row, held
+            # unsure with its reason (rawgate reads zone_hold before any reading), so the page shows why instead of waiting
+            row, zone, roi = {}, [float(v) for v in ent[5]], ('', 'anchor coast', None, '')
         if row is None:
             continue
         z = [int(round(v)) for v in zone]
@@ -109,6 +118,7 @@ def rows(fr, overlays_of):
             af_boxes=zs,
             mbox=zs,
             zone_box=zs,
+            zone_hold=hold,
             zone_src=roi[0],
             roi_src=roi[1],
             roi_mask=np.nan if roi[2] is None else roi[2],

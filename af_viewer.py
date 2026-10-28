@@ -177,6 +177,7 @@ FRAME_COLS = [
     'roi_mask',
     'roi_poly',
     'zone_why',
+    'zone_hold',
     'cam_box',
     'focus_pts',
     'af_in_focus',
@@ -4343,14 +4344,23 @@ def tracked_overlay(out, burst, fmap):
     caches are not touched: the page shows the overlay in place of the burst's levels until it is undone.
     ids: every frame's identity (frame_id, from fmap) for tracked_folder; stamp: tracked_stamp()"""
     fr = out.get('frames') or []
+    hold = lambda f: (
+        out.get('tracker') == 'anchor' and f.get('how') == 'coast'
+    )  # owner option C (2026-10-28): an Anchor Tracker coast frame is unsure and out of the rank
     key = lambda f: f['p'] - (f.get('level') == 'wrongpart')
-    ok = [f for f in fr if f.get('box') is not None and isinstance(f.get('p'), (int, float)) and math.isfinite(f['p'])]
+    ok = [
+        f
+        for f in fr
+        if f.get('box') is not None and not hold(f) and isinstance(f.get('p'), (int, float)) and math.isfinite(f['p'])
+    ]
     order = sorted(ok, key=key, reverse=True)
     rank = {f['file']: i + 1 for i, f in enumerate(order)}
     frames, cnt = {}, dict(sharp=0, likely=0, soft=0, verysoft=0, wrong=0)
     for f in fr:
         if f.get('box') is None:
             b, p = 'nosubject', None
+        elif hold(f):
+            b, p = 'unsure', None
         else:
             p = f.get('p')
             b = f.get('level') or 'nodata'
@@ -4365,8 +4375,8 @@ def tracked_overlay(out, burst, fmap):
                 conf=f.get('subj_conf'),
                 cls=f.get('subj_cls'),
                 how_p=f.get('how_p'),
-                sp=f.get('sub_p'),
-                slevel=f.get('sub_level'),
+                sp=None if hold(f) else f.get('sub_p'),
+                slevel='unsure' if hold(f) else f.get('sub_level'),
                 fusion=f.get('fusion'),
                 box_row=f.get('box_row'),
                 parts=f.get('parts'),

@@ -30,6 +30,10 @@ from field import bordertaper as _bordertaper  # tag for GATE_V (the Border Tape
 
 log = logging.getLogger(__name__)
 
+ANCHOR_COAST_WHY = (
+    'Anchor Tracker coasting: its two motion estimates disagree on this frame, so the box may not hold the subject. '
+    'Not rated; draw the subject box on this frame (T) to rate it.'
+)  # why of a Subject frame the Anchor Tracker coasted (subject_target.rows sets zone_hold; owner option C, 2026-10-28)
 NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.'  # why of a frame with no target (the user's box or mask, or one camera AF box)
 GATE_V = (
     'g26' + _rawcrop.shrink_tag() + _begate.tag() + _bordertaper.tag()
@@ -985,6 +989,10 @@ def score_frames(df):
                 str(df['zone_why'].iat[i]) if 'zone_why' in df else ''
             )  # a multi-point frame: why it has no zone (field/subject_target.py)
             WHY[i] = zw or NO_TARGET_WHY
+            continue
+        zh = str(df['zone_hold'].iat[i]) if 'zone_hold' in df else ''
+        if zh:  # a Subject frame its tracker could not vouch for (Anchor Tracker coast): unsure, no score, no rank
+            WHY[i], LV[i] = zh, 'unsure'
             continue
         if not cpp[i]:
             WHY[i] = 'the merged model needs the C++ library\'s box features (cpp box backend)'
