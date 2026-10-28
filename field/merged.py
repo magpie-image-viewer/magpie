@@ -205,7 +205,7 @@ MODEL_V = (
     'merged36' + levelv3.TAG
 )  # merged36 (2026-10-28, owner: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the
 # workable range between 12800 and 25600, that's roughly where the detail turns to mush."; notes/eagle/2026-10-28-edge-fourier-review.md):
-# level v3's input guards (levelv3.gate): a Spectral Cutoff at its 1/128 c/px pin with c_zc < 0.5 is left out (PIN guard), and on a
+# level v3's input guards (levelv3.gate): a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard), and on a
 # texture-only target a cutoff below the fine band (0.08 c/px) leaves the RAW Edge Width out (Texture Width Gate); stored readings are
 # unchanged. merged35 (2026-10-28, owner: "uncap the texture only frames, let them rise to sharp"): level v3 no longer caps S at
 # CAP_S 73.9 for a frame with no Box Edges reading (fa_tile75 missing: a texture-only target); only motion smear caps it. A texture-only

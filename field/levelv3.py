@@ -14,7 +14,7 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD_LIM airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
-Input guards (gate(), merged36): with part content, a Spectral Cutoff at its 1/128 c/px pin with c_zc < 0.5 is left out (PIN guard);
+Input guards (gate(), merged36): with part content, a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard);
 with part ew, a texture-only target (no Box Edges reading) whose cutoff is below the fine band (0.08 c/px) leaves the RAW Edge Width out
 (Texture Width Gate).
 Estimators: per reading r (be = -log2 fa_tile75, cut = -log2 raw_cut, ew = log2 ew_s) the blur-like value x_r is Normal(a + b u + drift(Ln)
@@ -29,7 +29,7 @@ import os
 
 import numpy as np
 
-from field import emptytarget
+from field import cutofflib, emptytarget
 
 PARTS_ALL = (
     'split',
@@ -84,9 +84,10 @@ Z_F_MIN = 3.0  # fine-band detection SNR (z_f = 10^tdf) of a measured frame, and
 X_NYQ = 2.0  # -log2(0.25): the Spectral Cutoff pin at the green Nyquist (a censored reading)
 C_REF = 2.5  # log10 coarse-band z at which the cutoff's content line is quoted
 EW_PIN = math.log2(0.40)  # RAW Edge Width floor (sensor px): a reading at the floor reads 'at or below'
-# cycles per sensor px: the Spectral Cutoff's lowest bin, where a cutoff with no detail above it pins
-CUT_PIN = 1.0 / 128.0
-CZC_PIN = 0.5  # log10 coarse-band z: below it a pinned cutoff is left out (PIN guard, merged36). The CUT2 content line was fitted on
+# cycles per sensor px: the Spectral Cutoff's floor (cutofflib state 'floor': half the centre of bin K0, = 1/128), the value of a cutoff
+# whose first bin already fails; derived from cutofflib's rule so the guard follows any change of BINS, F_MAX or K0
+CUT_PIN = cutofflib.F_MAX / cutofflib.BINS * (cutofflib.K0 + 0.5) / 2
+CZC_PIN = 0.5  # log10 coarse-band z: below it a cutoff at its floor is left out (PIN guard, merged36). The CUT2 content line was fitted on
 # c_zc >= 1.25 (447 u_geo rows, min 1.254); at the pin with c_zc < 0.5 its g (c_zc - C_REF) term is extrapolated and reads the frame
 # sharp (u2 near 0) where CUT1 reads blur (KNOWLEDGE 00.6 item 9)
 # = 0.08 cycles per sensor px: the fine band's lower edge, where z_f (tdf) and the RAW Edge Width gate start; a texture-only target
@@ -241,7 +242,7 @@ def limit(airy, ln):
     return math.log2(base) + BETA * max(0.0, ln)
 
 
-PIN_WHY = 'left out: the cutoff sits at its lowest bin (1/128 c/px) with too little coarse content (c_zc < 0.5) for the content line'
+PIN_WHY = 'left out: the cutoff sits at its lowest-bin floor (1/128 c/px) with too little coarse content (c_zc < 0.5) for the content line'
 TWG_WHY = 'left out: a texture-only target whose Spectral Cutoff lies below the fine band (0.08 c/px), where the edge width reads'
 
 
@@ -249,7 +250,7 @@ def gate(f):
     """the readings of ONE frame that level v3 reads, after the two input guards of merged36 (owner, 2026-10-28: "51200 ISO flips - eh,
     if lower ISO frames turn out better - worth it"; eagle's review notes/eagle/2026-10-28-edge-fourier-review.md). Both only leave a
     reading out, they never add one, and read only the frame's own readings.
-      PIN guard (part content): a Spectral Cutoff at its 1/128 c/px pin with c_zc < CZC_PIN (or no coarse band) is left out (raw_cut
+      PIN guard (part content): a Spectral Cutoff at its 1/128 c/px floor with c_zc < CZC_PIN (or no coarse band) is left out (raw_cut
         None): the content line would be extrapolated below its fit support and read the frame sharp.
       Texture Width Gate (part ew): on a texture-only target (no Box Edges reading) whose cutoff (after the PIN guard) is below the fine
         band's lower edge F_FINE, the RAW Edge Width is left out (ew_s None): the radial cutoff and a fine-band edge reading disagree,
