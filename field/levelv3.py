@@ -10,7 +10,7 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   split    D1  Box Edges reads the camera-JPEG box with a blur-dependent offset o_jpeg + o_jpeg1 u (off: v3's one constant offset,
                the 'stored' Box Edges line of magpie-data/eagle-level-v3/constants.json, for both sources)
   content  D2  the Spectral Cutoff's forward line carries the content-to-noise term g (c_zc - C_REF): u2 instead of u1 (off: u1)
-  ew       D3  the RAW Edge Width, through its own line and only where the fine band is detected (z_f >= 3), joins the level, censored at the calibration floor u_floor (off the floor u = min(u2, max(u_ew, u_floor)); at the floor ew_s <= 0.40 u is the u2 posterior pulled to the floor, no min)
+  ew       D3  the RAW Edge Width, through its own line and only where the fine band is detected (z_f >= 3), joins the level, censored at the calibration floor u_floor (off the floor u = min(u2, max(u_ew, u_floor)); at the floor ew_s <= 0.40 u = min(u2 posterior pulled to the floor, max(u_ew, u_floor)): since merged37 the floor reading keeps the bound too, so a narrower reading never reads blurrier (no floor cliff)
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD_LIM airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
@@ -300,10 +300,13 @@ def level_of(f, smear):
     u = u2
     if part('ew') and ue is not None:
         uf = u_floor(f.get('airy'))
-        if f['ew_s'] <= 0.40 + 1e-9:  # at the floor: censored reading, the posterior is pulled to the floor, no min
-            u = uf if u2 is None else posterior(f, be, CUT2 if part('content') else CUT1, ln, floor=uf)
-        else:  # off the floor: the reading cannot read below the calibration floor
-            ue = max(ue, uf)
+        ue = max(ue, uf)  # the reading cannot read below the calibration floor
+        if (
+            f['ew_s'] <= 0.40 + 1e-9
+        ):  # at the floor: the censored term pulls the posterior to the floor, and the floor reading
+            # bounds u as a reading just off the floor does (merged37: no floor cliff, a narrower reading never reads blurrier)
+            u = ue if u2 is None else min(posterior(f, be, CUT2 if part('content') else CUT1, ln, floor=uf), ue)
+        else:  # off the floor: the hard bound
             u = ue if u2 is None else min(u2, ue)
     ul = limit(f.get('airy'), ln)
     S, capped = None, False
@@ -382,9 +385,11 @@ def breakdown(f, smear):
         return out
     u = r['u']
     at_floor = part('ew') and ue is not None and f['ew_s'] <= 0.40 + 1e-9
-    if part('ew') and ue is not None and not at_floor and (r['u2'] is None or ue <= r['u2']):
+    if (
+        part('ew') and ue is not None and abs(u - ue) <= 1e-12
+    ):  # the RAW Edge Width bound sets u (at the floor too, merged37)
         out['binding'] = 'ew'
-        rows['ew'].update(w=1.0, c=base - ue, m=ue, sd_u=_sigma(EW['sg'], ln) / EW['b'], used=True)
+        rows['ew'].update(w=1.0, c=base - ue, m=ue, sd_u=_sigma(EW['sg'], ln) / EW['b'], censored=at_floor, used=True)
         for k in ('be', 'cut'):
             if rows[k]['sd_u'] is not None:
                 rows[k].update(w=0.0, c=0.0, why='not used: the RAW Edge Width reads sharper, u = min(u2, ue)')

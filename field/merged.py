@@ -202,8 +202,10 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged36' + levelv3.TAG
-)  # merged36 (2026-10-28, owner: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the
+    'merged37' + levelv3.TAG
+)  # merged37 (2026-10-28, owner: "Implement Floor cliff, H1-a, F5"): no floor cliff in level v3: a RAW Edge Width at its 0.40 px floor
+# keeps the censored pull of the posterior and also takes the hard bound max(u_ew, u_floor) that a reading just off the floor takes, so a
+# narrower edge reading never reads blurrier (S 17 at ew_s 0.400 against 92 at 0.405 before); stored readings are unchanged. merged36 (2026-10-28, owner: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the
 # workable range between 12800 and 25600, that's roughly where the detail turns to mush."; notes/eagle/2026-10-28-edge-fourier-review.md):
 # level v3's input guards (levelv3.gate): a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard), and on a
 # texture-only target a cutoff below the fine band (0.08 c/px) leaves the RAW Edge Width out (Texture Width Gate); stored readings are
