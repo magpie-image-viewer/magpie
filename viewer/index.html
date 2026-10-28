@@ -9862,9 +9862,9 @@
         `<div class="note">${esc(S.dir)}</div>` + burstPos(fr) + precapLine(fr) +
         sect('exp', 'Exposure', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
         sect('cap', 'Capture', exfBlock('cap', fr), capSum(fr)) +
-        // one Autofocus section with three submenus (owner, 2026-10-28); rows in each: what the photographer set, then what the
+        // one Autofocus section with three submenus, AF Settings, AF box and Focus distance (owner, 2026-10-28); rows in each: what the photographer set, then what the
         // camera saw or did, then the measured values
-        sect('afg', 'Autofocus', sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
+        sect('afg', 'Autofocus', sect('af', 'AF Settings', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
           sect('box', isSub(fr) ? 'Target' : 'AF box', kv([
             ['Mode', rd(fr).zone_box ? roiName(fr) : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
             fr.af_note ? ['Note', esc(fr.af_note)] : null,
