@@ -127,6 +127,10 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    draws, nu_f / nu_m 8.86 = c^2) books the noise-only excess to signal-selected core pixels: weak real synthetic edges all go
    lowsnr, s 1.0 at amp 30 reads 2.34; RAWs: eye R52_0044 100 -> 15.8, R52_0759 99 -> 21.9, Case 7 81 -> 47.6, Case 5 81 -> 63. The
    band sums carry most of the excess (nu_band 4.37 vs nu_core 0.73 per core px at SF). Far-frame protection rests on the z_f gate.
+12. F5 Border Taper ported (merged37 item 3, off by default, MAGPIE_BORDER_TAPER, '+tp' keys): Tukey taper (alpha 0.25, w_min 0.15,
+   set on 0504/0505, not derived) on the RAW Edge Width detection z and block weights and on the Box Edges selection key. On vs
+   merged36 from the RAWs: pairs 1146/1478 (+15/-10), top-5 +8/-7, eye 19/26 FAIL, Case 5 81 -> 64, N AUC 0.735, bif 27/31 movers
+   down. Pending: moving-subject AF-box bursts without burst 156, against an off baseline read through the numpy reference too.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
