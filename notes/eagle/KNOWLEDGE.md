@@ -131,6 +131,12 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    set on 0504/0505, not derived) on the RAW Edge Width detection z and block weights and on the Box Edges selection key. On vs
    merged36 from the RAWs: pairs 1146/1478 (+15/-10), top-5 +8/-7, eye 19/26 FAIL, Case 5 81 -> 64, N AUC 0.735, bif 27/31 movers
    down. Pending: moving-subject AF-box bursts without burst 156, against an off baseline read through the numpy reference too.
+13. RAW Detail on plain targets (merged37 item 4, owner "re-add raw details ... plain non textured subjects"), level part rd, OFF
+   by default: line x = -log10 z2 = -1.213 + 0.058 u, sg 0.226 (sd_u 3.9 log2 px), only with no Box Edges reading, c_zc < 1.25,
+   z2 >= 5.82 (3 null sd), never alone. Ladders (agent labels, 747 plain reads): detection informative (29-36 % near focus vs 2 %
+   at 3+ log2 px), size not (LOGO 2.97 vs 3.19 log2 px, 7 %, under the 10 % kill; 42 reads, 2-3 targets). The line fitted on
+   detected reads only turns a weak detection into blur (u ~ 7.7 at threshold; peak frame 89.8 -> 73.3); owner sets see nothing
+   (0 frames move). Next: a detection-probability term with Ln, and owner pairs on plain targets.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

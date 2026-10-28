@@ -4,7 +4,7 @@
 is one-shot: a frame's level reads only the frame's own readings, and the burst order is the shown score S (rawgate.score_frames).
 
     MAGPIE_LEVEL        v3 (default, unset) | off (the merged27 level, debug only)
-    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default all of split,content,ew,smear,unmeas,diffr
+    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default split,content,ew,smear,unmeas,diffr (rd only when named)
 
 Parts, one per decision of the owner's sheet (D1 to D6):
   split    D1  Box Edges reads the camera-JPEG box with a blur-dependent offset o_jpeg + o_jpeg1 u (off: v3's one constant offset,
@@ -14,7 +14,8 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD_LIM airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
-  rd           RAW Detail (lum_z2_log10, the G x RB cross spectrum in 0.15-0.25 c/px) joins the posterior through its own line RD on a
+  rd           OFF by default (name it in MAGPIE_LEVEL_PARTS to turn it on). RAW Detail (lum_z2_log10, the G x RB cross spectrum in
+               0.15-0.25 c/px) joins the posterior through its own line RD on a
                plain target only (no Box Edges reading, coarse content c_zc < RD_CZC) and only when it passes its own detection test
                (z2 >= 3 null sd, RD_Z); it never rates a frame alone (owner, 2026-10-28: "re-add raw details to the algorithm stack,
                let it run on plain non textured subjects"; merged37)
@@ -44,6 +45,10 @@ PARTS_ALL = (
     'diffr',
     'rd',
 )  # the six level parts in the owner's order D1 .. D6, and RAW Detail (rd, merged37)
+PARTS_DEFAULT = tuple(
+    p for p in PARTS_ALL if p != 'rd'
+)  # rd is off unless MAGPIE_LEVEL_PARTS names it (eagle's review: its line
+# reads a weak detection as blur, and the pre-registered information test failed; notes/2026-10-28-merged37.md)
 
 
 def _parse():
@@ -53,7 +58,9 @@ def _parse():
         raise ValueError(f'MAGPIE_LEVEL={mode!r}: use off or v3')
     raw = os.environ.get('MAGPIE_LEVEL_PARTS')
     parts = (
-        PARTS_ALL if raw is None or not raw.strip() else tuple(x.strip().lower() for x in raw.split(',') if x.strip())
+        PARTS_DEFAULT
+        if raw is None or not raw.strip()
+        else tuple(x.strip().lower() for x in raw.split(',') if x.strip())
     )
     bad = [x for x in parts if x not in PARTS_ALL]
     if bad:
