@@ -740,6 +740,9 @@ def build(
         if r2 is not None:
             txt.append(f'r2 {r2:+.2f}')
         detected = z2 is not None and z2 >= levelv3.RD_Z
+        # merged38: with part rd on, a plain target's read below the detection test still enters the level, censored
+        used = rd_on and bd is not None and bd['rows']['rd']['sd_u'] is not None
+        shown = detected or used
         rdr = dict(
             id='rawdetail',
             name='RAW Detail',
@@ -747,21 +750,22 @@ def build(
             weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B) in 0.15-0.25 c/px; read by the level on plain targets only'
             if rd_on
             else 'Fourier cross-spectrum (G1+G2) x conj(R+B); not in the score',
-            value=z2 if detected else None,
-            value_txt=' · '.join(txt) if detected else 'not detected',
+            value=z2 if shown else None,
+            value_txt=(' · '.join(txt) + ('' if detected else ' · not detected')) if shown else 'not detected',
             z=z2,
-            state='ok' if detected else 'off',
+            state='ok' if shown else 'off',
             why=(
                 (
                     'fine-band detail between the green and the red/blue planes; it joins the level only on a plain target '
-                    '(no Box Edges reading, little coarse content) and only when it passes its own detection test '
-                    '(3 null sd); it never rates a frame on its own'
+                    '(no Box Edges reading, little coarse content): detected (3 null sd) with its value, not detected as a '
+                    'censored reading (detail that should show near focus is missing: weak blur evidence); it never rates a '
+                    'frame on its own'
                 )
                 if rd_on
                 else 'fine-band detail between the green and the red/blue planes, detected (3 null sd); advisory, not in the '
                 'score (the level part rd is off)'
             )
-            if detected
+            if shown
             else (
                 f'not detected: z2 {10.0**z2:.1f} is below 3 null sd ({10.0**levelv3.RD_Z:.1f}); the fine band reads noise here'
                 if z2 is not None
@@ -772,8 +776,11 @@ def build(
         )
         if off_why is not None:
             rdr.update(state='off', why=off_why)
+        if rd_on and bd is not None and not shown and off_why is None and bd['rows']['rd']['why']:
+            # not detected and not used (not a plain target): say why it is not used, not only that it is not detected
+            rdr['why'] = bd['rows']['rd']['why'] + '; ' + rdr['why']
         if rd_on and bd is not None:
-            if rdr['state'] == 'ok' and bd['rows']['rd']['sd_u'] is None:  # detected, but not a plain target
+            if rdr['state'] == 'ok' and bd['rows']['rd']['sd_u'] is None:  # detected, but not a plain target (or no S)
                 rdr['weight_why'] = bd['rows']['rd']['why']
             _comp(rdr, bd['rows']['rd'], rated, 'RAW Detail')
         _put_rd(terms, advs, rd_on, rdr)

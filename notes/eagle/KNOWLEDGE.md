@@ -29,7 +29,7 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 
 - **In the level:** Box Edges (two-pass), Spectral Cutoff, RAW Edge Width (gated, censored bound), the fine-band Detail SNR `tdf` (as the z_f gate), Frame Noise / `sn_ref` (limit and drift only), the smear detector (cap).
 - **Advisory only (shown, never in S or rank):** Green Detail, Burst Octaves ("GD/BO - advisory, I insist", 10-19: a bird flying diagonally at the camera with flapping wings gives them no shared detail); Edge Steepness ("edge steepness can stay an advisory", 10-25); Burst Smear (parked 10-24).
-- **Retired / killed:** Band Ratio level (5bq, 5br); RAW Detail as a level input; the RAW Edge Width posterior and Line Width variants (10-25); the merged28 gate ("retire and don't bother"); user fusion sliders (10-26); ResFiLM; Defocus Map; DOF-quantile Box Edges, RAW Edge Areas, edge-anchored Box Edges, EA_c (5cd, 5ce); the ew table extension (5cf). Detail Contrast p and Stage A survive only on the `MAGPIE_LEVEL=off` debug path.
+- **Retired / killed:** Band Ratio level (5bq, 5br); RAW Detail as a level input (back since merged38 on plain targets only, item 00.6-14); the RAW Edge Width posterior and Line Width variants (10-25); the merged28 gate ("retire and don't bother"); user fusion sliders (10-26); ResFiLM; Defocus Map; DOF-quantile Box Edges, RAW Edge Areas, edge-anchored Box Edges, EA_c (5cd, 5ce); the ew table extension (5cf). Detail Contrast p and Stage A survive only on the `MAGPIE_LEVEL=off` debug path.
 
 ### 00.3 Owner rules (hard; a design that breaks one is rejected)
 
@@ -137,6 +137,15 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    at 3+ log2 px), size not (LOGO 2.97 vs 3.19 log2 px, 7 %, under the 10 % kill; 42 reads, 2-3 targets). The line fitted on
    detected reads only turns a weak detection into blur (u ~ 7.7 at threshold; peak frame 89.8 -> 73.3); owner sets see nothing
    (0 frames move). Next: a detection-probability term with Ln, and owner pairs on plain targets.
+14. merged38 (owner 2026-10-28 "Turn on the rest of the rd improvements, turn it on in the main score"): rd ON by default, RD refit
+   as a Tobit on ALL 747 plain valid-peak ladder reads (agent labels), x = -log10 z2 = -0.816 + 0.125 u + 0.207 max(0,Ln), sg 0.466;
+   detected (z2 >= 5.82) -> Gaussian density, not detected -> censored log P(x > -RD_Z | u, Ln) (levelv3.rd_ll). Pre-registered
+   logistic P(det | u, Ln) failed its kill (b CI [-0.83, 0.43], LOTO = Ln-only: low-noise detections all far, 6 targets); Tobit
+   (added after, named the forking path): LOTO 0.2296 vs 0.2434 without u, b CI [-0.023, 0.184] (kill fires narrowly), shipped as
+   the unbiased form on the owner's direction. Gate vs merged37 from the RAWs: pairs/eye/card/N/diag/shares unchanged (0 flips; 0 of
+   5075 shoot frames); owner card peak R52_3875 (sharp) 78.7 -> 96.7. Ladders: 553 plain reads move (mean -0.3..-1.2 S), merged37's
+   dropped peak 98.1, 6 leave Sharp (1 near-peak not-detected 0.36 log2 px off, 5 far), within-run Spearman 0.732 -> 0.731.
+   notes/2026-10-28-merged38.md.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
