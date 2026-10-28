@@ -202,8 +202,12 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged35' + levelv3.TAG
-)  # merged35 (2026-10-28, owner: "uncap the texture only frames, let them rise to sharp"): level v3 no longer caps S at
+    'merged36' + levelv3.TAG
+)  # merged36 (2026-10-28, owner: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the
+# workable range between 12800 and 25600, that's roughly where the detail turns to mush."; notes/eagle/2026-10-28-edge-fourier-review.md):
+# level v3's input guards (levelv3.gate): a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard), and on a
+# texture-only target a cutoff below the fine band (0.08 c/px) leaves the RAW Edge Width out (Texture Width Gate); stored readings are
+# unchanged. merged35 (2026-10-28, owner: "uncap the texture only frames, let them rise to sharp"): level v3 no longer caps S at
 # CAP_S 73.9 for a frame with no Box Edges reading (fa_tile75 missing: a texture-only target); only motion smear caps it. A texture-only
 # target with RAW Edge Width, Spectral Cutoff and noise readings can read Sharp; stored readings are unchanged. merged34u (2026-10-27, owner: "Unsure for all can't-rate states."): a frame level v3 leaves unrated for another reason than
 # no edge (noise-limited, no reading) reads the level unsure (no S, no rank) instead of '', which fell through to the library's
@@ -317,7 +321,7 @@ OVERNOISE_WHY = (
     'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely'
 )
 _V3_WHY = {  # level v3: why a frame is unrated (no score, no rank; the level noedge or unsure, shown as Unsure), and what would make it rateable
-    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target: defocus or a featureless target; a box or mask on a part with clear edges can be rated',
+    'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target (or only one at its lowest bin with too little coarse content): defocus or a featureless target; a box or mask on a part with clear edges can be rated',
     'noise-limited': 'cannot tell blur from noise: no fine-band detail above the noise at this ISO; more light on the subject (a longer shutter or a wider aperture, so a lower ISO at the same brightness) or a box or mask on a part with stronger edges would make it rateable',
     'none': 'no Box Edges or Spectral Cutoff reading in the target; a box or mask on a part with clear edges can be rated',
 }

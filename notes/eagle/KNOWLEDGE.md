@@ -12,7 +12,7 @@ cycles per half px unless stated.
 Rebuilt by magpie from the owner's own messages of 2026-10-14..26 and the shipped code. When an older section disagrees,
 this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 
-### 00.1 The shipped level (field/levelv3.py, default since merged30; merged31 EpK; merged32 two-pass Box Edges)
+### 00.1 The shipped level (field/levelv3.py, default since merged30; merged31 EpK; merged32 two-pass Box Edges; merged35 uncap; merged36 input guards)
 
 - u in log2 sensor px (equal-disc diameter). Readings per frame, on the user's box or mask only:
   - Box Edges: `fa_tile75` = 2^mean(log2 q75) of the 120 and 240 px tiles (sharplib `sharp_measure_tile`; `rb_es_q75_2p`). Since merged33 (owner 2026-10-27: "Alright, retire the JPEG path.") the RAW Box at every noise level; the JPEG Box Switch, JPEG Tone Gate and noise route are retired, the embedded JPEG box feeds J5 only (non-CR3 / no RAW Box). The BE offsets o_jpeg, o_jpeg1 stay in the dict but no CR3 frame applies them; BE's a, b are identified by the RAW rows alone (free JPEG intercept and slope in the Tobit fit), so no refit is needed for them; the RAW line's low-noise end (sn < 1.70) has no u_geo RAW rows (fit rows ISO >= 800 were JPEG below 1.70) and is an extrapolation at Ln <= 0 (drift term 0 there).
@@ -21,6 +21,7 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
 - Posterior over u on a grid (flat prior), median = u2; u = min(u2, max(u_ew, u_floor)) off the floor.
 - Limit (D6): u_lim = log2 hypot(D_PIX 0.9, KD_LIM 0.42 * airy) + BETA Ln. KD_LIM = 0.80/1.9, derived (physical diffraction scale), not fitted. S = 100 * 2^-max(0, u - u_lim). Bands: sharp >= 74, likely >= 45, soft >= 28.
 - Smear (D4): a smear-detected frame is held between Soft and Probably sharp. Unmeasurable (D5: z_f < 3, no smear, no cutoff): no level, no rank, shown as "No edge". Noise-limited (z_f < 3 and sn_ref > SN_CLIP): no S.
+- Input guards (merged36, `levelv3.gate`, before D1-D6; item 00.6-10): PIN guard, a cutoff at its lowest-bin floor 1/128 c/px (cutofflib state 'floor') with c_zc < 0.5 or None is no reading (so D5 can fire although Box Edges is present: card-101 R52_3281, Box Edges alone would give S ~75-89; D5 ignores Box Edges by design, same as a too-small cutoff window); Texture Width Gate G1, no Box Edges tile and raw_cut < 0.08 c/px -> ew_s dropped. merged35 (texture uncap): capped = smear only.
 - Burst rank = competition rank of the shown S (ties share, no tiebreak). There is no other rank formula.
 - Numbers at merged32 (validate.py recomputed from the RAWs, 1478 H/C/P pairs, ties 0.5): 1139.5/1478 (77.10 %), no set/band CI below 0 vs merged31; eyes 21/26 within one level (PASS), owner-sharp eyes Soft or worse 0/15; diag Cases 2-7 and 9 pass, Case 8 fails (known); shares on six rated shoots 44.6 / 14.3 / 19.9 / 21.2; N AUC 0.774. The m27-1 order had 87.08 %; the drop to ~77 % is the accepted cost of rank = S.
 
@@ -101,7 +102,22 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    the 1/128 pin with c_zc < 0.5, blur-evidenced, g -1.91 extrapolated below the fit support puts u2 at -0.3..+0.1 (S 100) where
    CUT1 reads 6.67. Guard 'pin and c_zc < 0.5 -> cutoff left out' removes 36/45 far Sharp at a cost of 2/176 near-peak Sharp
    (threshold from the ladders; check against the CUT2 fit rows' min c_zc first). Gate: pairs 0 flips, eye/card/N/diag
-   unchanged, 9 of 4172 shoot frames to Sharp (none at the pin). Owner decision pending: guard and Texture Width Gate.
+   unchanged, 9 of 4172 shoot frames to Sharp (none at the pin). Shipped as merged36 with item 10's G1 (owner 2026-10-28).
+10. Collaborator (Gemini) edge / Fourier findings, eagle review 2026-10-28 (`notes/eagle/2026-10-28-edge-fourier-review.md`;
+   recomputed from stored features with S parity 869/869 pair frames, 2840/2840 ladder rows). PIN guard alone moves 0 pair
+   frames. Cutoff gate G1 (raw_cut < 0.08 cy/px, the fine band's lower edge -> drop ew_s) on texture-only targets (no Box Edges
+   tile): pairs +3 (+4/-1, owner), top-5 +3/-1 (the -1 an ISO 51200 H pair); with PIN, ladder far Sharps 45 -> 3 (agent
+   labels), texture |di| <= 1 Sharp 176 -> 174/231. Its "sn < S0" leg adds only 2 deep-soft C pairs and was scoped post hoc
+   around eye R52_0044. Floor cliff in level v3 (D3): at ew_s <= 0.40 only a censored term (sd 1.36 log2 in u) enters, off the
+   floor the hard min(u2, max(ue, uf)) binds: synthetic S 17 at 0.400 vs 92 at 0.405 (and up to ~1.1 px at Airy 1.0);
+   non-monotone, open design question. Selected-noise excess in rawedge: 2.97 is the slope c = (2d^2/(s^2+d^2))^2 at SF; the
+   G1xG2 energy carries c^2 (~8.8 theory, 8.0 discrete; SC 0.026). Rejected: F2 Case 8 block pooling (fitted to the diag case;
+   0.405 clamp = hidden credit), F3 (in-sample on the low-noise pairs, top-5 losses), F4 smear cap veto (rule 5: directional
+   motion keeps the radial cutoff and ew). Open: F1 one-bin notch bridging (sound, pair-tuned), F5 border taper (item 1(b)),
+   a fourth scale. SHIPPED merged36 (owner 2026-10-28: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it.
+   As I stated, we limit the workable range between 12800 and 25600, that's roughly where the detail turns to mush."):
+   levelv3.gate = PIN guard (part content; c_zc 0.5 lies below the CUT2 fit support, min c_zc 1.254 on the 447 u_geo rows,
+   0 fit rows pinned with c_zc < 0.5) + G1 texture-only, no sn leg (part ew). MODEL_V only.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
