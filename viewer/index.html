@@ -6909,7 +6909,6 @@
         id: 'mode', label: 'Exposure mode', lv: 3, set: true, r: fr => fr.CanonExposureMode ? esc(fr.CanonExposureMode)
           : !rxHas(fr) && !fin(fr.expcomp) && !fr.MeteringMode && !fr.WhiteBalance ? (EX.pending.size ? rxD('', 'reading settings…') : rxD('', 'settings not available')) : ''
       },
-      { id: 'ecs', label: 'Exposure compensation (always)', lv: 3, r: fr => fin(fr.expcomp) ? `${rxSgn(fr.expcomp)} EV` : '' },
       { id: 'meter', label: 'Metering', lv: 3, set: true, r: fr => fr.MeteringMode && rxD('metering', esc(fr.MeteringMode)) },
       { id: 'wb', label: 'White balance', lv: 3, set: true, r: fr => fr.WhiteBalance && rxD('WB', esc(fr.WhiteBalance)) },
       { id: 'drive', label: 'Drive', lv: 3, set: true, r: fr => fr.ContinuousDrive && rxD('drive', esc(fr.ContinuousDrive)) },
@@ -6934,7 +6933,7 @@
         }
       },
     ];
-    const RX_DEF = ['file', 'br1', 'time', 'burst', 'br2', 'fl', 'shutter', 'fnum', 'iso', 'ec', 'br3', 'lens', 'body', 'br4', 'mode', 'ecs', 'meter', 'wb',
+    const RX_DEF = ['file', 'br1', 'time', 'burst', 'br2', 'fl', 'shutter', 'fnum', 'iso', 'ec', 'br3', 'lens', 'body', 'br4', 'mode', 'meter', 'wb',
       'br5', 'drive', 'shutmode', 'is', 'quality', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr',
       'br8', 'camburst', 'afsees'];
     const RX = {
@@ -9548,6 +9547,7 @@
       ['firmware', 'cam', 'Firmware', fwText],
       ['rawbits', 'cam', 'RAW bit depth', fr => fin(fr.RawBitDepth) ? `${fr.RawBitDepth}-bit` : undefined],
       ['temp', 'cam', 'Camera temperature', tempText],
+      ['blackout', 'cam', 'Blackout-free shooting', fr => exHas(fr.BlackoutFreeShooting) ? esc(fr.BlackoutFreeShooting) : undefined],
       ['poweron', 'cam', 'Power-on', fr => {
         const a = [exHas(fr.PowerOnTime) ? exifTime(fr.PowerOnTime) : '', fin(fr.PowerOnFileNumber) ? 'file ' + fr.PowerOnFileNumber : ''].filter(Boolean);
         return a.length ? esc(a.join(' · ')) : undefined;
