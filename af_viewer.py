@@ -3619,7 +3619,7 @@ def track_clean(v):
 
 
 def track_pick(track, want, nn):
-    """the tracker a track request runs: want ('combined', 'classic', 'landmark', 'pdiff', 'crawl') when it can run here, else the
+    """the tracker a track request runs: want ('combined', 'classic', 'landmark', 'pdiff', 'anchor', 'crawl') when it can run here, else the
     default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
     ok = track.trackers(nn)
     dflt = 'combined' if nn else 'classic'
@@ -3636,6 +3636,8 @@ def track_pick(track, want, nn):
         if want == 'landmark'
         else 'Pan Diff cannot run here'
         if want == 'pdiff'
+        else 'the library has no sharp_ptrack_open (the Point Runner)'
+        if want == 'anchor'
         else 'unknown tracker'
     )
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
@@ -4981,7 +4983,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             seed=[int(round(v)) for v in box],
             nn=nn,
             tracker=tracker or ('combined' if nn else 'classic'),
-            version=track.VERSION,
+            version=track.version(),
             frames=rows,
             ms=dict(track=ent['ms'], measure=1e3 * (t1b - t1), roi=1e3 * (t1c - t1b), n=len(paths)),
             roi=dict(kind=rr['kind'], why=rr['why'], n=rr['n'], geom=rr['geom'], read=rr['read']),
@@ -6431,7 +6433,7 @@ class H(BaseHTTPRequestHandler):
             if not track.available():
                 raise RuntimeError(f'tracker unavailable ({track.status()})')
             box = pick['box']
-            key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.version(), cppmodel.MODEL_V)
+            key = ('autoseed', sig(sp), tuple(box), nn, track.version(), subject.version(), cppmodel.MODEL_V)
             with TRACK_LOCK:
                 r = track_burst(
                     track,
@@ -6522,7 +6524,7 @@ class H(BaseHTTPRequestHandler):
             tuple(int(round(v)) for v in box),
             nn,
             tracker,
-            track.VERSION,
+            track.version(),
             subject.version(),
             cppmodel.MODEL_V,
             merge,

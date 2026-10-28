@@ -46,6 +46,11 @@ Environment:
                       model FAST_CPU_MODEL on onnxruntime when it is in the models folder and
                       MAGPIE_SUBJECT_MODEL is not set. The viewer sets it (default fast); the
                       mode is part of version(), so fast and exact results never mix.
+  MAGPIE_TRACK_DET_LONG  the detector input, long side in px, of the burst tracker's searches (track.detections:
+                      the region around the prediction, the whole-frame re-acquisition, Seed Merge); empty
+                      or 'auto': DET_LONG (640). A multiple of 32 from 320 to 4096 (TRACK_LONGS); any other
+                      value counts as unset. Not the masks (REFINE_LONG) and not the T candidates. A value
+                      other than DET_LONG tags the track keys (track.det_tag), so results never mix.
   MAGPIE_SUBJECT_CLASSES COCO class ids or names the detector looks for, comma-separated
                       (default: SUBJECT_CLASSES; 'bird' gives the bird-only detector of s1)
   MAGPIE_SUBJECT=0       disables the detector.
@@ -175,6 +180,20 @@ def _classes(env='MAGPIE_SUBJECT_CLASSES'):
 CLASSES = _classes()
 DET_LONG = int(os.environ.get('MAGPIE_DET_LONG') or 640)  # pass-1 detector input, long side (px)
 REFINE_LONG = int(os.environ.get('MAGPIE_REFINE_LONG') or 640)  # pass-2 (refine) input, long side (px)
+TRACK_LONGS = (320, 4096)  # MAGPIE_TRACK_DET_LONG: least and largest tracker detector input, long side (px)
+
+
+def track_long():
+    """the detector input long side (px) of the burst tracker's searches: MAGPIE_TRACK_DET_LONG when it is a multiple of
+    32 within TRACK_LONGS, else DET_LONG. Read on every call, so a settings change applies to the next track"""
+    v = (os.environ.get('MAGPIE_TRACK_DET_LONG') or '').strip().lower()
+    if v.isdigit():
+        n = int(v)
+        if TRACK_LONGS[0] <= n <= TRACK_LONGS[1] and n % 32 == 0:
+            return n
+    return DET_LONG
+
+
 SEARCH_GROW = 1.5  # search region: box + SEARCH_GROW x box size on every side ...
 SHIFT_MAX = 1.0  # ... shifted along the box motion by up to SHIFT_MAX box sizes
 FROZEN_GROW = 2.5  # no motion (frozen / held box, no previous box): wider, unbiased
