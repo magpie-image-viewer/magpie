@@ -13345,9 +13345,9 @@
       },
       rawdetail: {
         m: 'Fine detail shared by the green and the red / blue Bayer planes ((G1 + G2) × conj(R + B), 0.15-0.25 cycles per sensor pixel), as a signal-to-noise ratio z2 against the frame\'s own noise. The Hann window makes its noise spread 1.94, so detected means z2 at least 3 × 1.94 = 5.8.',
-        e: 'Weak: on plain targets of the through-focus ladders (agent labels) it is detected near focus about a third of the time and far from focus about 2 to 4 % of the time; its size says little about the blur (a scatter of about 3.7 log2 px). So mostly the detection counts: detected pulls the blur estimate a little toward focus, not detected a little away. At high noise it is mostly not detected and then says almost nothing.',
+        e: 'Weak: on plain targets of the through-focus ladders (agent labels) it is detected near focus about a third of the time and far from focus about 2 to 4 % of the time; its size says little about the blur (a scatter of about 10 log2 px around its line), so its weight in the score is tiny. More detail pulls the blur estimate a little toward focus, less a little away.',
         ec: [],
-        a: 'In the score since merged38, on a plain target only (no Box Edges reading, little coarse content, c_zc below 1.25), beside another reading such as the Spectral Cutoff; it never rates a frame on its own. A read below its detection test counts as a censored reading. Elsewhere it shows why it is not used. Level part rd (MAGPIE_LEVEL_PARTS).',
+        a: 'In the score since merged38, on a plain target only (no Box Edges reading, little coarse content, c_zc below 1.25), beside another reading such as the Spectral Cutoff; it never rates a frame on its own. Detected or not, its value counts; only a read at its floor (z2 0.3) counts as a censored reading. Elsewhere it shows why it is not used. Level part rd (MAGPIE_LEVEL_PARTS).',
       },
       lum_z2: {
         m: 'Fourier cross-spectrum z-score (lum_z2_log10) measuring high-frequency cross-plane correlation across Bayer color channels.',

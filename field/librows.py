@@ -740,7 +740,7 @@ def build(
         if r2 is not None:
             txt.append(f'r2 {r2:+.2f}')
         detected = z2 is not None and z2 >= levelv3.RD_Z
-        # merged38: with part rd on, a plain target's read below the detection test still enters the level, censored
+        # merged38: with part rd on, a plain target's read enters the level whether detected or not (censored only at the stored floor)
         used = rd_on and bd is not None and bd['rows']['rd']['sd_u'] is not None
         shown = detected or used
         rdr = dict(
@@ -757,9 +757,9 @@ def build(
             why=(
                 (
                     'fine-band detail between the green and the red/blue planes; it joins the level only on a plain target '
-                    '(no Box Edges reading, little coarse content): detected (3 null sd) with its value, not detected as a '
-                    'censored reading (detail that should show near focus is missing: weak blur evidence); it never rates a '
-                    'frame on its own'
+                    '(no Box Edges reading, little coarse content), detected (3 null sd) or not, with its value (a read at '
+                    'its floor as a censored reading); its scatter is about 10 log2 px, so its weight is tiny; it never rates '
+                    'a frame on its own'
                 )
                 if rd_on
                 else 'fine-band detail between the green and the red/blue planes, detected (3 null sd); advisory, not in the '

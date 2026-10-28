@@ -204,8 +204,8 @@ log = logging.getLogger(__name__)
 MODEL_V = (
     'merged38' + levelv3.TAG
 )  # merged38 (2026-10-28, owner: "Turn on the rest of the rd improvements, turn it on in the main score"): level v3 part rd is on by
-# default, with a new RD line: a Tobit fitted on every plain ladder read (agent labels), a read below the detection test entering
-# censored, so detection now reads as focus evidence, not blur (merged37's line, fitted on detected reads only, read a just-detected z2
+# default, with a new RD line: a Tobit fitted on the plain ladder reads the level applies it to (agent labels), every read with its value
+# and only a read at the stored floor censored, so a detection no longer reads as blur (merged37's line, fitted on detected reads only, read a just-detected z2
 # as u 7.7 log2 px); stored readings are unchanged. merged37 RAW Detail (2026-10-28, owner: "re-add raw details to the algorithm stack, let it run on plain non textured subjects"):
 # level v3 part rd, off by default (MAGPIE_LEVEL_PARTS names it; its parts tag then changes every key); default values unchanged, so
 # MODEL_V stays merged37. merged37 (2026-10-28, owner: "Implement Floor cliff, H1-a, F5"): no floor cliff in level v3: a RAW Edge Width at its 0.40 px floor

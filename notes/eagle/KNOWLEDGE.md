@@ -146,6 +146,24 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    5075 shoot frames); owner card peak R52_3875 (sharp) 78.7 -> 96.7. Ladders: 553 plain reads move (mean -0.3..-1.2 S), merged37's
    dropped peak 98.1, 6 leave Sharp (1 near-peak not-detected 0.36 log2 px off, 5 far), within-run Spearman 0.732 -> 0.731.
    notes/2026-10-28-merged38.md.
+   eagle review (10-28, same ladder data, agent labels, 6 targets): (a) 120 of the 747 fit reads (17 of 42 detections, all
+   s3e-leaf) have no raw_cut, so posterior() never applies rd to them; s3e-leaf alone holds 22/42 detections and 10/13 near-focus
+   ones. On the 627 raw_cut reads the threshold Tobit's u fails both kill legs (LOTO 0.1655 with u vs 0.1599 Ln-only; b
+   lower CI bound -0.02, 200-rep target bootstrap; notes/eagle/proto/2026-10-28-rd-tobit-censor-review.py). Also u-only LOTO 0.2040 beat u+Ln 0.2296 on all 747. (b) Censoring at the detection test is a cliff: z2 5.7
+   vs 5.9 moves the posterior median 0.03-0.16 log2 px (synthetic cut posterior sd 0.4-0.8, Ln 0-2; larger at high Ln), and the
+   ladder peak s3g-cardboard|6|1|2 sits at log10 z2 0.79 vs threshold 0.766. (c) Censoring at the stored floor (Z_FLOOR 0.3,
+   x >= 0.523; 285/747 floored) uses every sub-threshold value and is near-continuous (Mills ratio): raw_cut reads a -0.301,
+   b 0.048, c 0.043, sg 0.483, b CI [0.010, 0.111], LOTO 0.7120 vs 0.7166 Ln-only (both legs pass, barely; sd_u ~10 log2 px,
+   near-zero weight). Third forking path, eagle's, post hoc. (d) z2 does not follow 1/sn_ref^2 (physics c = 0.602 per Ln;
+   fitted 0.04-0.40, fixed 0.602 worse LOTO): on the ladders z2 is not a clean fine-detail SNR; open why.
+   SHIPPED form (magpie after the review, merged38 final): floor censoring (c) on the exact population the level applies rd to
+   (plain, c_zc present, raw_cut left after the PIN guard: 439 reads, 277 above the floor), Ln clamped to [0, 2.0] (RD_LN_MAX) in fit
+   and level: a -0.289, b 0.069, c 0.094, sg 0.729 (sd_u 10.6 log2 px), LOTO 1.0412 vs 1.0429 Ln-only, b CI [-0.003, 0.172] (touches
+   0: kill fires narrowly; eagle's 627-read version passes narrowly). Gate vs merged37 from the RAWs: pairs/eye/card/N/diag/shares
+   unchanged (0 of 5075 shoot frames); R52_3875 (owner sharp, z2 13.3 detected, Ln 2.0) 78.7 -> 84.6. Ladders (in-sample): 596
+   move, |dS| <= 5.6; peak s3g-cardboard|6|1|2 89.8 -> 93.0 (no penalty), near-peak s2b-drawing|5|0|2 78.1 -> 78.7, 1 far read
+   (3.9 log2 px off) 73.9 -> 75.6 enters Sharp; within-run Spearman 0.732 -> 0.730 [-0.007, +0.003]. The threshold form above
+   (first paragraph) was the first commit of the branch, not shipped.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
