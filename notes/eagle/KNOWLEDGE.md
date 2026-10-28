@@ -168,7 +168,8 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
     through the Subject zones like the Detector Tracker's (subject_target.rows). Prior record (human point labels, 19 runs / 8 bird bursts,
     spike3/4): H3 hit@3 56.8 % [35.7, 75.7], first loss median 15 frames, never lost 42 %. Lost-score AUC: NCC 0.559, log peak ratio 0.711,
     H3-vs-M2 disagreement 0.839 [0.573, 0.971]. Built after review: disagreement > 3 % width -> 'coast', MAX_COAST in a row -> 'lost'.
-    OPEN owner decision (STATUS open item 13): may a user-seeded tracker box rate frames in S (A as built / B advisory / C test-gated)?
+    DECIDED 10-28, option C (owner: "Anchor tracker should go through the same processing as the subject tracker from the sharpness ranking perspective. Looks like the C option to me."): anchor frames feed S, level and rank like the
+    Detector Tracker's; Anchor coast frames are Unsure (zone_hold, rawgate.ANCHOR_COAST_WHY) and out of the rank. Detector coast unchanged.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

@@ -21,6 +21,7 @@ ZONE_COLS = (
     'roi_mask',
     'roi_poly',
     'zone_why',
+    'zone_hold',
     'cam_box',
 )  # the Subject target's columns: blank on every AF row
 
@@ -43,6 +44,7 @@ def rows(fr):
     fr['roi_mask'] = float('nan')
     fr['roi_poly'] = ''
     fr['zone_why'] = ''
+    fr['zone_hold'] = ''
     fr['cam_box'] = ''
     if len(fr):
         fr.loc[fr['af_mode'].isin(['multi', 'none']), 'zone_why'] = rawgate.NO_TARGET_WHY
