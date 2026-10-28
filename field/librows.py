@@ -752,9 +752,14 @@ def build(
             z=z2,
             state='ok' if detected else 'off',
             why=(
-                'fine-band detail between the green and the red/blue planes; it joins the level only on a plain target '
-                '(no Box Edges reading, little coarse content) and only when it passes its own detection test '
-                '(3 null sd); it never rates a frame on its own'
+                (
+                    'fine-band detail between the green and the red/blue planes; it joins the level only on a plain target '
+                    '(no Box Edges reading, little coarse content) and only when it passes its own detection test '
+                    '(3 null sd); it never rates a frame on its own'
+                )
+                if rd_on
+                else 'fine-band detail between the green and the red/blue planes, detected (3 null sd); advisory, not in the '
+                'score (the level part rd is off)'
             )
             if detected
             else (

@@ -13345,9 +13345,9 @@
       },
       rawdetail: {
         m: 'Fine detail shared by the green and the red / blue Bayer planes ((G1 + G2) × conj(R + B), 0.15-0.25 cycles per sensor pixel), as a signal-to-noise ratio z2 against the frame\'s own noise. The Hann window makes its noise spread 1.94, so detected means z2 at least 3 × 1.94 = 5.8.',
-        e: 'Weak: on plain targets of the through-focus ladders (agent labels) it is detected near focus about a third of the time and far from focus about 2 % of the time, but its size says little about the blur (its line has a scatter of about 3.9 log2 px), so its weight in the score is small. At high noise it is mostly not detected.',
+        e: 'Weak: on plain targets of the through-focus ladders (agent labels) it is detected near focus about a third of the time and far from focus about 2 % of the time, but its size says little about the blur (its line has a scatter of about 3.9 log2 px). At high noise it is mostly not detected.',
         ec: [],
-        a: 'Only on a plain target: no Box Edges reading and little coarse content (c_zc below 1.25), and only when it passes its detection test. It joins another reading (Spectral Cutoff), never rates a frame on its own. Elsewhere it shows why it is not used. Level part rd (MAGPIE_LEVEL_PARTS).',
+        a: 'Not in the score by default: shown as an advisory. When the level part rd is switched on (a setting for testing), it counts only on a plain target (no Box Edges reading, little coarse content, c_zc below 1.25) and only when it passes its detection test, beside another reading such as the Spectral Cutoff; it never rates a frame on its own.',
       },
       lum_z2: {
         m: 'Fourier cross-spectrum z-score (lum_z2_log10) measuring high-frequency cross-plane correlation across Bayer color channels.',
