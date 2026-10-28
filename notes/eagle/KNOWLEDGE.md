@@ -164,6 +164,11 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    move, |dS| <= 5.6; peak s3g-cardboard|6|1|2 89.8 -> 93.0 (no penalty), near-peak s2b-drawing|5|0|2 78.1 -> 78.7, 1 far read
    (3.9 log2 px off) 73.9 -> 75.6 enters Sharp; within-run Spearman 0.732 -> 0.730 [-0.007, +0.003]. The threshold form above
    (first paragraph) was the first commit of the branch, not shipped.
+15. Anchor Tracker (branch anchor-revive, eagle review 10-28): H3 carry of a textured anchor in the user's box, box translated. Its boxes feed S
+    through the Subject zones like the Detector Tracker's (subject_target.rows). Prior record (human point labels, 19 runs / 8 bird bursts,
+    spike3/4): H3 hit@3 56.8 % [35.7, 75.7], first loss median 15 frames, never lost 42 %. Lost-score AUC: NCC 0.559, log peak ratio 0.711,
+    H3-vs-M2 disagreement 0.839 [0.573, 0.971]. Built after review: disagreement > 3 % width -> 'coast', MAX_COAST in a row -> 'lost'.
+    OPEN owner decision (STATUS open item 13): may a user-seeded tracker box rate frames in S (A as built / B advisory / C test-gated)?
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
