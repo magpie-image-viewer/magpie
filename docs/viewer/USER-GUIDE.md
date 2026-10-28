@@ -226,7 +226,7 @@ E cycles a small readout in the top-left corner of the image, in the viewer and 
 |---|---|
 | basic | The file name. The capture time to hundredths of a second (`SubSecDateTimeOriginal`), the burst number and the frame's position in it (`frame 3 / 7`). A frame the analysis could not read shows `not analysed` instead of the burst. |
 | shooting | Focal length, shutter speed (`1/1600 s`), aperture, ISO, and the exposure compensation when it is not 0. The lens (`LensModel`) and the body (`Model`). |
-| settings | Exposure mode (`CanonExposureMode`), metering mode and white balance. Drive mode, shutter type (`ShutterMode`: Electronic, Electronic First Curtain or Mechanical), image stabilization and the raw quality (`CRAW` or `RAW`). The AF mode, AF area, subject to detect, the Servo case (`Case Auto` or `TS`/`AD` values) and whole-area tracking. Picture style, its sharpness and the high-ISO noise reduction. On an R5 Mark II, one more line: the camera's own burst shot number (`camera burst #2`) and what the AF saw (`AF sees Animal (dog or bird) / Eye / Left`: detected subject, tracking target, eye used; the AF panel shows them as small chips under *AF box*). A field the file lacks is left out. The body and lens data (RAW bit depth, camera temperature, power-on time, lens counters, exit pupil, extender, IS mode, serial numbers, firmware) are not in the readout: they are in the *Lens*, *Camera* and *Capture* sections of the AF panel. |
+| settings | Exposure mode (`CanonExposureMode`), metering mode and white balance. Drive mode, shutter type (`ShutterMode`: Electronic, Electronic First Curtain or Mechanical), image stabilization and the raw quality (`CRAW` or `RAW`). The AF mode, AF area, subject to detect, the Servo case (`Case Auto` or `TS`/`AD` values) and whole-area tracking. Picture style, its sharpness and the high-ISO noise reduction. On an R5 Mark II, one more line: the camera's own burst shot number (`camera burst #2`) and what the AF saw (`AF sees Animal (dog or bird) / Eye / Left`: detected subject, tracking target, eye used; the AF panel shows them as small chips in its *Autofocus* submenu, row *AF sees*). A field the file lacks is left out. The body and lens data (RAW bit depth, camera temperature, power-on time, lens counters, exit pupil, extender, IS mode, serial numbers, firmware) are not in the readout: they are in the *Lens*, *Camera* and *Capture* sections of the AF panel. |
 
 Every value comes from the CR3 maker notes that the analysis reads anyway (read by crxfast through `field/fastmeta.py`, the frame rows of `/api/folder`), so the readout follows the arrow keys without any request per frame. Frames analysed before the camera-settings tags were added to the cache lack the settings line in their rows; the page then asks `GET /api/exif?p=FILE` once for the frame (under a millisecond on the server) and shows `reading settings…` until the answer arrives. A tag the camera did not write is left out of its line. The R5 Mark II tags (crxfast) come from the CMT3 maker notes in the header and from the CameraInfo block of the CR3's timed-metadata track, which a small read of about 17 KB per frame fetches; the same request fills them for a row of an older cache. The same values are columns of the frame rows and of `frames.csv` from `af_field.py` (empty for other bodies), see [R5 Mark II maker-note tags](../CR3-COMPATIBILITY.md#r5-mark-ii-maker-note-tags).
 
@@ -313,9 +313,13 @@ I (or *Info*, or *Settings, Viewer layout, AF panel*) cycles three states. *Hidd
 The panel on the right in viewer mode (`afPanel`) has these parts, in this order:
 
 - *The file head*, always visible: the file name, the folder, the **burst position bar** and the pre-capture mark (when there is one). The bar has one tick per frame of the burst: grey before this frame, white on it, dim after it. It reads `frame k of n` and the burst's frame rate. A burst of more than 60 frames gets a continuous fill bar instead (the ticks would be too thin). On a pre-capture burst whose press frame is known, frames count from the press: frame 0 is the first frame taken after the full press, the buffered frames before it are negative and amber, and a gap (a notch on the fill bar) marks the press. A pre-capture burst without a found press frame is numbered from 1. A small amber triangle above the press tick (frame 0), or above the notch on the fill bar, marks the press.
-- *Exposure*, *Lens*, *Camera*, *Capture* and *Autofocus*, the shooting-info tables (below). *Exposure* is open at first; the others show a one-line summary while folded: Lens `RF100-500mm · drives 723,558` (the lens name and its focus-drive counter), Camera `R5m2 · 43 / 37 °C` (body and temperature), Capture `Case Manual · IS On (2) · Evaluative · WB Auto` (Servo case, IS, metering, white balance), Autofocus the Servo case. A row whose tag the file lacks is left out, so the R5 Mark II-only rows do not show on other bodies.
+- *Exposure* and *Capture*, shooting-info tables (below). *Exposure* is open at first; the others show a one-line summary while folded: Capture `Case Manual · IS On (2) · Evaluative · WB Auto` (Servo case, IS, metering, white balance).
+- *Autofocus*, one section with three submenus, each folding on its own: *Autofocus* (the AF settings, what the camera's AF saw and its AF rate), *AF box* (*Target* on a frame rated on the Subject) and *Focus distance*. Folded, it reads `Case Auto · HEAD/EYE · 14.32 m` (Servo case, box kind, lag-corrected focus distance); each submenu has its own summary. Inside each submenu the rows run from what the photographer set, to what the camera saw or did, to what Magpie measured. The section opens by itself when one of its submenus was open before the three were merged.
 - *Rating*. Its summary line reads `<Level> · <source>` in the level colour, for example `Sharp · Subject`, and stays visible when the section is open.
-- *AF box*, *Focus distance*, *Burst* and, once you selected a subject, *Subject*.
+- *Burst* and, once you selected a subject, *Subject*.
+- *Lens* and *Camera*, at the bottom: Lens `RF100-500mm · drives 723,558` (the lens name and its focus-drive counter), Camera `R5m2 · 43 / 37 °C` (body and temperature).
+
+A row whose tag the file lacks is left out, so the R5 Mark II-only rows do not show on other bodies. The panel never scrolls: when it is taller than the window, open sections and submenus close from the bottom up (not saved), but never the one you opened last nor the section that holds it.
 - The numbers behind P(sharp) (the method, Fusion Score, RAW detail, the Subject Detector) are no longer a section of this panel: the Library view (V) lists them as the *Algorithms* panel, with the weight of each.
 
 **The Rating section** follows the Rating mode (M) and shows what the viewer applies to this frame, in three groups:
@@ -348,46 +352,57 @@ This section appears after you select a subject with T ([Selecting the subject (
 
 ### Autofocus
 
-The camera settings, read from the maker notes with exiftool:
+One section with three submenus: *Autofocus*, *AF box* and *Focus distance*.
+
+#### Autofocus (submenu)
+
+The camera settings, read from the maker notes, first the ones that pick the AF method, then the Servo tuning, then what the camera saw:
 
 | Row | Meaning |
 |---|---|
 | Focus mode | One-shot or Servo. |
-| Servo case | Servo AF characteristics: Case Auto or a Case. |
-| Case Auto | The Case Auto setting (shown only in Case Auto). |
-| Tracking sensitivity | Servo tracking sensitivity (shown with a sign). |
-| Accel/decel tracking | Servo acceleration/deceleration tracking (shown with a sign). |
 | AF area | AF area mode. |
 | Subject to detect | Subject detection setting. |
 | Eye detection | Eye detection setting. |
 | Whole-area tracking | On or off. |
-| AF sampling rate | How often the camera wrote an AF tracking record (`AFSamplingRate`, R5 Mark II): usually 60 Hz, 30, 15 or 8 Hz when the live view image is dark. |
 | Subject switching | Subject switching setting. |
-| Servo 1st / 2nd image | Servo first-image and second-image priority. |
 | Initial AF point | Initial Servo AF point. |
+| Servo case | Servo AF characteristics: Case Auto or a Case. |
+| Case Auto | The Case Auto setting (shown only in Case Auto). |
+| Tracking sensitivity | Servo tracking sensitivity (shown with a sign). |
+| Accel/decel tracking | Servo acceleration/deceleration tracking (shown with a sign). |
+| Servo 1st / 2nd image | Servo first-image and second-image priority. |
 | Action priority | Action priority setting. |
+| AF sees | What the R5 Mark II autofocus saw, as small chips: the subject it detected, the part it tracked and the eye it used (`AFDetectedSubject`, `AFTrackingTarget`, `AFEyeUsed`). |
+| AF sampling rate | How often the camera wrote an AF tracking record (`AFSamplingRate`, R5 Mark II): usually 60 Hz, 30, 15 or 8 Hz when the live view image is dark. |
 
-### AF box
+#### AF box (submenu)
+
+What the camera reported, then what Magpie measured on the box:
 
 | Row | Unit | Meaning |
 |---|---|---|
 | Mode | | `subject box` (single), `N in-focus points` (multi) or `none`. |
-| Kind | | `HEAD/EYE` or `BODY`. If the smoothed kind (majority over 5 frames, `KIND_WIN`) differs, it is shown as `(smoothed: ...)`. Canon's head and eye boxes are square, which is how head is detected. |
 | Size | % of image width · px | Box width as a share of the image width, and the box size in pixels. |
-| Frozen / jump | | *Frozen*: the box coordinates stayed identical for at least 3 frames while more than 2.5 % of the frame outside the box changed (`FREEZE_RUN = 2`, `FREEZE_OUT = 0.025`, measured on a 32 × 22 grey grid with a change threshold of 6 grey levels). It means the camera probably left the box where it last had the subject. A whole-frame change from panning also passes the test. *Jump*: the box centre moved more than the mean size of the two boxes since a frame at most 0.1 s earlier. `same for N frames` counts identical boxes in a row. |
+| Kind | | `HEAD/EYE` or `BODY`. If the smoothed kind (majority over 5 frames, `KIND_WIN`) differs, it is shown as `(smoothed: ...)`. Canon's head and eye boxes are square, which is how head is detected. |
 | Box speed | px/s | Speed of the box centre in image pixels per second, from the previous tracked frame at most 100 ms earlier. |
+| Frozen / jump | | *Frozen*: the box coordinates stayed identical for at least 3 frames while more than 2.5 % of the frame outside the box changed (`FREEZE_RUN = 2`, `FREEZE_OUT = 0.025`, measured on a 32 × 22 grey grid with a change threshold of 6 grey levels). It means the camera probably left the box where it last had the subject. A whole-frame change from panning also passes the test. *Jump*: the box centre moved more than the mean size of the two boxes since a frame at most 0.1 s earlier. `same for N frames` counts identical boxes in a row. |
 
 In the park1 field data, *frozen* was a specific but insensitive flag: when set it usually meant a lost subject, but most losses were not flagged (see `notes/FIELD-PARK1-BOX.md`).
 
-### Focus distance
+#### Focus distance (submenu)
+
+What the lens reported, then the lag-corrected distance and its motion, then the optics derived from it:
 
 | Row | Unit | Meaning |
 |---|---|---|
-| At exposure (lag-corrected) | m | The lens focus distance at the moment of exposure. The camera's focus-distance tag lags the image by about 2.5 frames (`FD_LAG`), so the value is interpolated from later frames of the burst. |
 | Tag / bracket | m | The raw tag value (`fd_mm`), the lens distance bracket (lower to upper, in m), and the source: the float value from tag 0x4058 if it is plausible, else the bracket midpoint. |
-| Depth of field | mm | Total depth of field at the lag-corrected distance, from 2·N·c·s²/f² with a circle of confusion `c` of 0.03 mm. |
+| At exposure (lag-corrected) | m | The lens focus distance at the moment of exposure. The camera's focus-distance tag lags the image by about 2.5 frames (`FD_LAG`), so the value is interpolated from later frames of the burst. |
 | Focus speed | m/s | Rate of change of the focus distance. |
 | Direction reversal | | `yes` at a turning point of the focus distance with swings of at least half the depth of field on both sides (`REV_DOF = 0.5`). Swings under a quarter of the depth of field are treated as noise (`REV_NOISE = 0.25`). This flags hunting. |
+| Depth of field | mm | Total depth of field at the lag-corrected distance, from 2·N·c·s²/f² with a circle of confusion `c` of 0.03 mm. |
+| Magnification | ratio | `1:N` at the lag-corrected distance, and the effective f-number at that magnification. |
+| Sensor / pitch | mm · µm | Sensor diagonal and pixel pitch. |
 
 ### Sharpness
 

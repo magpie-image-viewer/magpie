@@ -4818,6 +4818,18 @@
       display: block;
     }
 
+    /* a submenu inside a section (Autofocus: Autofocus, AF box, Focus distance) */
+    #afpanel details.fold details.fold {
+      border-top: 0;
+      margin-left: 8px;
+    }
+
+    #afpanel details.fold details.fold>summary {
+      background: none;
+      font-size: 10.5px;
+      padding: 2px 4px;
+    }
+
     /* Rating section: three small sub-headings, each a compact key / value grid; the four-step indicator of the sharpness and motion rows */
     #afpanel .rsub {
       color: var(--dim);
@@ -9565,19 +9577,20 @@
       ['nr', 'cap', 'Noise reduction', fr => exHas(fr.HighISONoiseReduction) ? esc(fr.HighISONoiseReduction) : undefined],
       ['level', 'cap', 'Level (roll / pitch)', fr => fin(fr.roll) || fin(fr.pitch) ? `${fmt(fr.roll, 1)}° / ${fmt(fr.pitch, 1)}°` : undefined],
       ['focusmode', 'af', 'Focus mode', fr => esc(fr.FocusMode)],
-      ['servo', 'af', 'Servo case', fr => esc(fr.ServoAFCharacteristics)],
-      ['caseauto', 'af', 'Case Auto', fr => fr.ServoAFCharacteristics === 'Case Auto' ? esc(fr.CaseAutoSetting) : undefined],
-      ['tracksens', 'af', 'Tracking sensitivity', fr => sgnv(fr.AFTrackingSensitivity)],
-      ['accel', 'af', 'Accel/decel tracking', fr => sgnv(fr.AFAccelDecelTracking)],
       ['areamode', 'af', 'AF area', fr => esc(fr.AFAreaMode)],
       ['subjdetect', 'af', 'Subject to detect', fr => esc(fr.SubjectToDetect)],
       ['eyedet', 'af', 'Eye detection', fr => esc(fr.EyeDetection)],
       ['wat', 'af', 'Whole-area tracking', fr => esc(fr.WholeAreaTracking)],
-      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record; usually 60 Hz, lower when the live view image is dark">${fr.AFSamplingRate} Hz</span>` : undefined],
       ['subjsw', 'af', 'Subject switching', fr => esc(fr.SubjectSwitching)],
-      ['servoimg', 'af', 'Servo 1st / 2nd image', fr => `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
       ['initpt', 'af', 'Initial AF point', fr => esc(fr.InitialAFPointInServo)],
+      ['servo', 'af', 'Servo case', fr => esc(fr.ServoAFCharacteristics)],
+      ['caseauto', 'af', 'Case Auto', fr => fr.ServoAFCharacteristics === 'Case Auto' ? esc(fr.CaseAutoSetting) : undefined],
+      ['tracksens', 'af', 'Tracking sensitivity', fr => sgnv(fr.AFTrackingSensitivity)],
+      ['accel', 'af', 'Accel/decel tracking', fr => sgnv(fr.AFAccelDecelTracking)],
+      ['servoimg', 'af', 'Servo 1st / 2nd image', fr => `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
+      ['afsees', 'af', 'AF sees', fr => afSeesChips(fr) || undefined],
+      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record; usually 60 Hz, lower when the live view image is dark">${fr.AFSamplingRate} Hz</span>` : undefined],
     ];
     // the one-line summaries of the folded sections (parts with no value are left out)
     const sumJoin = a => a.filter(Boolean).join(' \u00b7 ');
@@ -9585,6 +9598,7 @@
     const camSum = fr => sumJoin([esc(bodyShort(fr)), tempText(fr) || '']);
     const capSum = fr => sumJoin([exHas(fr.ServoAFCharacteristics) ? esc(fr.ServoAFCharacteristics) : '', exHas(fr.ImageStabilization) ? 'IS ' + esc(fr.ImageStabilization) : '',
     exHas(fr.MeteringMode) ? esc(fr.MeteringMode) : '', exHas(fr.WhiteBalance) ? 'WB ' + esc(fr.WhiteBalance) : '']);
+    const afgSum = fr => sumJoin([exHas(fr.ServoAFCharacteristics) ? esc(fr.ServoAFCharacteristics) : '', esc(kindLabel(fr) || ''), fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') : '']);
     function exfIdx(id) { const i = UI.order.indexOf(id); return i >= 0 ? i : 1000 + EXF.findIndex(e => e[0] === id); }
     function exfOrdered(group) { return EXF.filter(e => e[1] === group).sort((a, b) => exfIdx(a[0]) - exfIdx(b[0])); }
     function exfSave() { store.set('ui.order', UI.order); store.set('ui.hidden', UI.hidden); }
@@ -9719,7 +9733,11 @@
       }).join('') + '</table>' +
         `<div class="uiedit"><button data-uied="">Done</button><button data-fmreset="1" title="Original order, all rows shown">Reset order</button></div>`;
     }
-    function uiOpen(id) { return id in UI.open ? !!UI.open[id] : id === 'exp' || id === 'rate'; }
+    const AFG_SUB = ['af', 'box', 'fd'];   // the submenus of the combined Autofocus section ('afg')
+    function uiOpen(id) {
+      if (id in UI.open) return !!UI.open[id];
+      return id === 'exp' || id === 'rate' || (id === 'afg' && AFG_SUB.some(k => UI.open[k]));   // a submenu opened before the merge opens its section
+    }
     // a titled section: a <details> with a heading, a one-line summary and its table
     // keep: the summary line stays when the section is open (the Rating section's title)
     function sect(id, title, body, hint, keep) {
@@ -9803,7 +9821,7 @@
       const shut = keep => {
         for (const d of [...el.querySelectorAll('details.fold[open]')].reverse()) {
           if (!fitOver(el)) return true;
-          if (!keep.includes(d.dataset.fold)) { d.dataset.auto = '1'; d.open = false; }
+          if (!keep.includes(d.dataset.fold) && !keep.some(k => k && d.querySelector(`details.fold[data-fold="${k}"]`))) { d.dataset.auto = '1'; d.open = false; }
         }
         return !fitOver(el);
       };
@@ -9843,29 +9861,28 @@
       el.innerHTML = `<div style="color:var(--strong);font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
         `<div class="note">${esc(S.dir)}</div>` + burstPos(fr) + precapLine(fr) +
         sect('exp', 'Exposure', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
-        sect('lens', 'Lens', exfBlock('lens', fr), lensSum(fr)) +
-        sect('cam', 'Camera', exfBlock('cam', fr), camSum(fr)) +
         sect('cap', 'Capture', exfBlock('cap', fr), capSum(fr)) +
-        sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
+        // one Autofocus section with three submenus (owner, 2026-10-28); rows in each: what the photographer set, then what the
+        // camera saw or did, then the measured values
+        sect('afg', 'Autofocus', sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
+          sect('box', isSub(fr) ? 'Target' : 'AF box', kv([
+            ['Mode', rd(fr).zone_box ? roiName(fr) : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
+            fr.af_note ? ['Note', esc(fr.af_note)] : null,
+            ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
+            ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
+            ['Box speed', fin(fr.box_speed) ? fmt(fr.box_speed, 0, ' px/s') : undefined],
+            ['Frozen / jump', `${fr.frozen === 1 ? '<b>frozen</b>' : 'no'} / ${fr.jump === 1 ? '<b>jump</b>' : 'no'}${fin(fr.box_run) && fr.box_run > 1 ? ` · same for ${fr.box_run} frames` : ''}`],
+          ]), `${kindLabel(fr)}${fin(fr.box_size_img) ? ' \u00b7 ' + fmt(100 * fr.box_size_img, 1, ' %') : ''}`) +
+          sect('fd', 'Focus distance', kv([
+            ['Tag / bracket', `${fin(fr.fd_mm) ? fmt(fr.fd_mm / 1000, 3, ' m') : '–'} · ${fmt(fr.fd_lo, 2)}–${fmt(fr.fd_hi, 2)} m (${fdSrc(fr.fd_src)})`],
+            ['At exposure (lag-corrected)', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 3, ' m') : '–'],
+            ['Focus speed', fin(fr.fd_vel) ? fmt(fr.fd_vel / 1000, 2, ' m/s') : undefined],
+            ['Direction reversal', fr.fd_rev === 1 ? '<b>yes</b>' : 'no'],
+            ['Depth of field', (fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)) + (fin(fr.coc_mm) ? ` (CoC ${fmt(fr.coc_mm * 1000, 1, ' µm')})` : '')],
+            ['Magnification', fin(fr.mag) ? `1:${fmt(1 / fr.mag, fr.mag > 0.1 ? 2 : 0)} · f/${fmt(fr.fnum, 1)} acts as f/${fmt(fr.fnum * (1 + fr.mag), 1)}` : unkOptics(fr)],
+            ['Sensor / pitch', fin(fr.sensor_mm) && fin(fr.img_w) && fin(fr.img_h) ? `${fmt(fr.sensor_mm, 1, ' mm')} diagonal · ${fmt(1000 * fr.sensor_mm / Math.hypot(fr.img_w, fr.img_h), 2, ' µm')} pitch` : undefined],
+          ]), fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') : '\u2013'), afgSum(fr)) +
         ratingSect(fr) +
-        sect('box', isSub(fr) ? 'Target' : 'AF box', kv([
-          ['AF sees', afSeesChips(fr)],
-          ['Mode', rd(fr).zone_box ? roiName(fr) : fr.af_mode === 'single' ? 'camera AF box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
-          fr.af_note ? ['Note', esc(fr.af_note)] : null,
-          ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
-          ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
-          ['Frozen / jump', `${fr.frozen === 1 ? '<b>frozen</b>' : 'no'} / ${fr.jump === 1 ? '<b>jump</b>' : 'no'}${fin(fr.box_run) && fr.box_run > 1 ? ` · same for ${fr.box_run} frames` : ''}`],
-          ['Box speed', fin(fr.box_speed) ? fmt(fr.box_speed, 0, ' px/s') : undefined],
-        ]), `${kindLabel(fr)}${fin(fr.box_size_img) ? ' \u00b7 ' + fmt(100 * fr.box_size_img, 1, ' %') : ''}`) +
-        sect('fd', 'Focus distance', kv([
-          ['At exposure (lag-corrected)', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 3, ' m') : '–'],
-          ['Tag / bracket', `${fin(fr.fd_mm) ? fmt(fr.fd_mm / 1000, 3, ' m') : '–'} · ${fmt(fr.fd_lo, 2)}–${fmt(fr.fd_hi, 2)} m (${fdSrc(fr.fd_src)})`],
-          ['Depth of field', (fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)) + (fin(fr.coc_mm) ? ` (CoC ${fmt(fr.coc_mm * 1000, 1, ' µm')})` : '')],
-          ['Magnification', fin(fr.mag) ? `1:${fmt(1 / fr.mag, fr.mag > 0.1 ? 2 : 0)} · f/${fmt(fr.fnum, 1)} acts as f/${fmt(fr.fnum * (1 + fr.mag), 1)}` : unkOptics(fr)],
-          ['Sensor / pitch', fin(fr.sensor_mm) && fin(fr.img_w) && fin(fr.img_h) ? `${fmt(fr.sensor_mm, 1, ' mm')} diagonal · ${fmt(1000 * fr.sensor_mm / Math.hypot(fr.img_w, fr.img_h), 2, ' µm')} pitch` : undefined],
-          ['Focus speed', fin(fr.fd_vel) ? fmt(fr.fd_vel / 1000, 2, ' m/s') : undefined],
-          ['Direction reversal', fr.fd_rev === 1 ? '<b>yes</b>' : 'no'],
-        ]), fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') : '\u2013') +
         (b ? sect('burst', 'Burst', kv([
           ['Burst', `${b.burst}: frame ${fr.i + 1} of ${b.n} · ${fmt(fr.t_ms, 0, ' ms')}`],
           (si => si ? ['Camera shot', `<span title="${esc(shotTip(si))}">${esc(si.text)}</span>`] : null)(shotInfo(fr)),
@@ -9877,7 +9894,9 @@
           isSub(fr) ? null : ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
           sc && b.best ? ['Best frame', SVGI('ic-star') + ' ' + esc(b.best)] : null,
-        ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc);
+        ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc) +
+        sect('lens', 'Lens', exfBlock('lens', fr), lensSum(fr)) +
+        sect('cam', 'Camera', exfBlock('cam', fr), camSum(fr));
     }
     function updateStatus() {
       const fr0 = S.view[S.sel], fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
