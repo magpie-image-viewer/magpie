@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-28, main after `merged36`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-10-28, main after `merged37`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -25,7 +25,7 @@ flowchart LR
    - **Motion smear**: `box_mb`, `box_es_dirs`.
 3. **Level v3** (`field/levelv3.py`, default since `merged30`; `MAGPIE_LEVEL=off` is the `merged27` debug fallback):
    - Each reading gives a blur estimate through its own calibrated line. The posterior over u (log2 sensor px, equal-disc diameter) gives u2.
-   - The RAW Edge Width bounds it: u = min(u2, u_ew), censored at the calibration floor.
+   - The RAW Edge Width bounds it: u = min(u2, u_ew), censored at the calibration floor. Since `merged37` (owner, 2026-10-28: "Implement Floor cliff, H1-a, F5") a reading at the 0.40 px floor keeps the bound too (u = min(u2 pulled to the floor, max(u_ew, u_floor))), so a narrower edge reading never reads blurrier: the floor cliff (S 17 at ew_s 0.400 against 92 at 0.405, eagle's review) is gone.
    - Input guards (`merged36`, `levelv3.gate`): a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard: the content line was fitted on c_zc >= 1.25 and read such frames as S 100), and on a texture-only target a cutoff below the fine band (0.08 c/px) leaves the RAW Edge Width out (Texture Width Gate). Owner, 2026-10-28: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the workable range between 12800 and 25600, that's roughly where the detail turns to mush."
    - The limit is u_lim = log2 hypot(0.9, 0.42 · Airy) + β Ln (physical diffraction scale, `merged31`).
    - Parts (`MAGPIE_LEVEL_PARTS`): split, content, ew, smear, unmeas, diffr. All are on.
@@ -50,7 +50,7 @@ Bump the one that matches a change in values (RULES.md, "Numbers and models"). `
 |---|---|---|
 | `CACHE_V` | `c31` | `af_field.py` |
 | `GATE_V` | `g26` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged36` | `field/merged.py` |
+| merged `MODEL_V` | `merged37` | `field/merged.py` |
 | `cppmodel.MODEL_V` | `lib3g16h` | `field/cppmodel.py` |
 | `focus_abs.MODEL_V` | `fa4h` | `field/focus_abs.py` |
 | `subject.MODEL_V` | `s4` | `field/subject.py` |
@@ -116,6 +116,17 @@ Notes:
   | Level shares, six rated shoots (agent measurement) | 46.5 / 13.0 / 18.8 / 21.6 % (was 46.6 / 13.1 / 18.9 / 21.5); frames at 100: 1072 (was 1076) |
   | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp); st25 R52_5078 reads 73.9, accepted by the owner |
 
+- **merged37 numbers** (2026-10-28, no floor cliff, `mh_truth.py gate` against merged36 at e187468, recomputed from the RAWs; outputs `merged37/floor/` with the bulk data):
+
+  | Check | Result |
+  |---|---|
+  | Pair agreement | 1141.5/1478 (77.23 %), unchanged: 0 flips, top-5 (451 pairs, baseline top 5) 0 flips; no set or band with a paired CI below 0 |
+  | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15; three owner-sharp eyes move from Probably sharp to Sharp (R52_0529 54 to 100, R52_0630 62 to 100, R52_0698 47 to 100) and one owner-likely eye too (R52_0700 68 to 100); AUC owner-sharp vs slight 0.794 to 0.809 |
+  | Card rule | PASS, unchanged |
+  | N | 196/199 within one level, unchanged; AUC owner-sharp vs rest 0.726 to 0.733; in-burst graded pairs 72.9 to 73.7 % |
+  | Diagnostic cases | unchanged: 2-7 and 9 PASS (Case 2: R52_0608 92.5 to 99.1, R52_0609 stays 100), Case 8 FAILS (R52_0031 reads 51) |
+  | Level shares, six rated shoots (agent measurement) | 46.9 / 12.6 / 18.8 / 21.6 % (was 46.7 / 12.8 / 18.9 / 21.6) |
+  | Texture through-focus ladders and card3 (2867 zone and frame reads, agent labels: step from the B peak) | 7 move, all up and all at the peak or one step from it (two cardboard edge zones 65 to 96, Probably sharp to Sharp); no far zone-frame gains |
 - **merged36 numbers** (2026-10-28, PIN guard and Texture Width Gate, `mh_truth.py gate` against merged35 at 101c582, recomputed from the RAWs; outputs `pin-g1/` with the bulk data; eagle's review `notes/eagle/2026-10-28-edge-fourier-review.md`):
 
   | Check | Result |

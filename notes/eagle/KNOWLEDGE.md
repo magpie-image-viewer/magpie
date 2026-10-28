@@ -118,6 +118,15 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
    As I stated, we limit the workable range between 12800 and 25600, that's roughly where the detail turns to mush."):
    levelv3.gate = PIN guard (part content; c_zc 0.5 lies below the CUT2 fit support, min c_zc 1.254 on the 447 u_geo rows,
    0 fit rows pinned with c_zc < 0.5) + G1 texture-only, no sn leg (part ew). MODEL_V only.
+11. merged37 (owner 2026-10-28 "Implement Floor cliff, H1-a, F5", eagle-reviewed): floor cliff removed (opt_a2). At ew_s <= 0.40,
+   u = min(posterior with the censored floor term, max(u_ew, u_floor)); monotone by construction (the censored term only lowers the
+   median). Gate vs merged36 from the RAWs: pairs unchanged, 0 flips; eye 21/26, AUC 0.794 -> 0.809, owner-sharp R52_0529/0630/0698
+   -> 100; N AUC 0.726 -> 0.733; diag unchanged (Case 2 0608 99.1 < 0609 100). Ladders + card3: 7/2867 moved, all at or next to the
+   peak; far ew_s 0.40 pins are held out by z_f >= 3. opt_a alone inverted Case 2.
+   H1-a refuted (numpy reference, branch m37-h1a, not merged): subtracting n_core sqrt(v1 v2) nu_core(t) (nu from 240 unit-noise
+   draws, nu_f / nu_m 8.86 = c^2) books the noise-only excess to signal-selected core pixels: weak real synthetic edges all go
+   lowsnr, s 1.0 at amp 30 reads 2.34; RAWs: eye R52_0044 100 -> 15.8, R52_0759 99 -> 21.9, Case 7 81 -> 47.6, Case 5 81 -> 63. The
+   band sums carry most of the excess (nu_band 4.37 vs nu_core 0.73 per core px at SF). Far-frame protection rests on the z_f gate.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
