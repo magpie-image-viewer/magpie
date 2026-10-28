@@ -14,6 +14,10 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD_LIM airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
+  rd           RAW Detail (lum_z2_log10, the G x RB cross spectrum in 0.15-0.25 c/px) joins the posterior through its own line RD on a
+               plain target only (no Box Edges reading, coarse content c_zc < RD_CZC) and only when it passes its own detection test
+               (z2 >= 3 null sd, RD_Z); it never rates a frame alone (owner, 2026-10-28: "re-add raw details to the algorithm stack,
+               let it run on plain non textured subjects"; merged37)
 Input guards (gate(), merged36): with part content, a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard);
 with part ew, a texture-only target (no Box Edges reading) whose cutoff is below the fine band (0.08 c/px) leaves the RAW Edge Width out
 (Texture Width Gate).
@@ -38,7 +42,8 @@ PARTS_ALL = (
     'smear',
     'unmeas',
     'diffr',
-)  # the six level parts in the owner's order D1 .. D6
+    'rd',
+)  # the six level parts in the owner's order D1 .. D6, and RAW Detail (rd, merged37)
 
 
 def _parse():
@@ -93,6 +98,10 @@ CZC_PIN = 0.5  # log10 coarse-band z: below it a cutoff at its floor is left out
 # = 0.08 cycles per sensor px: the fine band's lower edge, where z_f (tdf) and the RAW Edge Width gate start; a texture-only target
 # whose cutoff lies below it has no detail in the band the edge width needs (Texture Width Gate, merged36)
 F_FINE = emptytarget.F_EDGES[1]
+# RAW Detail (part rd, merged37): z2 is the G x RB fine-band cross-spectrum SNR (field/rawfeat.py), stored as log10 max(z2, 0.3); the
+# Hann window makes its null sd 1.94 (KNOWLEDGE 5ac), so detection at 3 null sd is z2 >= 5.82
+RD_Z = math.log10(3.0 * 1.94)  # log10 z2: the detection test of RAW Detail (0.766)
+RD_CZC = 1.25  # log10 coarse-band z: below it a target with no Box Edges reading is plain (the CUT2 content line is fitted on c_zc >= 1.254)
 CAP_S = 73.9  # percent: the cap of a smear-detected frame (at most Probably sharp); since merged35 a frame with no Box Edges reading
 # (a texture-only target) is not capped (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp")
 U_GRID = np.arange(-0.5, 7.0, 0.01)  # log2 sensor px: the grid of the posterior
@@ -131,6 +140,15 @@ CUT2 = {  # u2: the content term replaces the ladder drift
     'c': [0.0, 0.0],
     'g': -1.9132511340355833,
     'sg': [0.4098379109983509, 0.10459470308609604],
+}
+RD = {  # RAW Detail (part rd): x = -lum_z2_log10 = a + b u, fitted on the 42 detected plain zone reads of the texture ladders (6 targets,
+    # AGENT labels: u_geo of the thin-lens disc of the focus offset to the zone's B peak; analysis script in the bulk data,
+    # merged37/rd/rd_fit.py). Its precision in u, sg / b = 3.9 log2 px, is weak: the leave-one-target-out u error is 2.97 log2 px
+    # against 3.19 for no reading (notes/2026-10-28-merged37.md), so its weight in the posterior is small
+    'a': -1.2126956393836141,
+    'b': 0.05782052272983387,
+    'c': [0.0, 0.0],
+    'sg': [0.22611579992173753, 0.0],
 }
 EW = {
     'a': 0.08759491878892721,
@@ -190,6 +208,31 @@ def _lg(v):
     return -math.log2(v) if (v is not None and v == v and v > 0) else None
 
 
+def rd_x(f):
+    """(x, why) of RAW Detail for ONE frame: x = -lum_z2_log10 (the blur-like value of the RD line) when part rd is on, the target is plain
+    (no Box Edges reading, c_zc < RD_CZC or no coarse band) and z2 passes its detection test (log10 z2 >= RD_Z), else None with the
+    reason. f: dict with fa_tile75, c_zc, lum_z2_log10"""
+    if not part('rd'):
+        return None, 'part rd off'
+    z2 = f.get('lum_z2_log10')
+    if z2 is None or z2 != z2:
+        return None, 'no RAW Detail reading'
+    if _lg(f.get('fa_tile75')) is not None:
+        return None, 'not used: the target has edges (Box Edges reads); RAW Detail runs on plain targets only'
+    cz = f.get('c_zc')
+    if cz is not None and cz >= RD_CZC:
+        return (
+            None,
+            f'not used: the target has coarse content (c_zc {cz:.2f} >= {RD_CZC}); RAW Detail runs on plain targets only',
+        )
+    if z2 < RD_Z:
+        return (
+            None,
+            f'not detected: z2 {10.0**z2:.1f} is below 3 null sd ({10.0**RD_Z:.2f}); at this noise the fine band reads noise',
+        )
+    return -z2, ''
+
+
 def posterior(f, be, cut, ln, floor=None):
     """the posterior median u (log2 sensor px) of one frame from Box Edges (fa_tile75) and the Spectral Cutoff (raw_cut), None with no
     reading. be, cut: forward lines (BE / BE_ONE, CUT1 / CUT2); ln: Ln of the frame. A cutoff line with a content term g needs
@@ -212,6 +255,9 @@ def posterior(f, be, cut, ln, floor=None):
         used = True
     if floor is not None:
         logp = logp + _norm_logcdf(EW['b'] * (floor - U_GRID) / _sigma(EW['sg'], ln))
+    xr = rd_x(f)[0]
+    if xr is not None and used:  # RAW Detail refines a posterior, it is not a reading on its own (as the floor term)
+        logp = logp + _loglik(xr, RD['a'] + RD['b'] * U_GRID + _drift(RD['c'], ln), _sigma(RD['sg'], ln))
     if not used:
         return None
     p = np.exp(logp - logp.max())
@@ -329,6 +375,8 @@ def _line_ll(k, x, ln, f, kind, uu):
     if kind == 'floor':
         return _norm_logcdf(EW['b'] * (x - uu) / _sigma(EW['sg'], ln))
     mu = k['a'] + k['b'] * uu + _drift(k['c'], ln)
+    if kind == 'rd':
+        return _loglik(x, mu, _sigma(k['sg'], ln))
     if kind == 'be' and (f.get('box_src') or 'raw') == 'jpeg':
         mu = mu + k.get('o_jpeg', 0.0) + k.get('o_jpeg1', 0.0) * uu
     if kind == 'cut' and k.get('g'):
@@ -352,7 +400,7 @@ def breakdown(f, smear):
     limit (weight BETA per Ln). So sum c + noise = u_lim - u (rest is the rounding left) and S = 100 * 2^min(0, sum),
     then the cap: smear holds S at most CAP_S and at least BANDS[2] (cap = log2 of that change; no Box Edges reading caps nothing since merged35).
     Units: u, c, base, noise, rest in log2 sensor px (equal-disc diameter); a reading's sd_u = sd / b in log2 px.
-    f, smear: as level_of. Returns dict(level (level_of's dict), base, noise, rows {be, cut, ew: dict(w, c, m (the reading's own blur,
+    f, smear: as level_of. Returns dict(level (level_of's dict), base, noise, rows {be, cut, ew, rd: dict(w, c, m (the reading's own blur,
     None for a censored one), sd_u, censored, used, why)}, binding ('post', 'ew', 'ew-floor' or None), cap, rest, total) or the same with rows of weight None when the frame has no S"""
     f, gwhy = gate(f)  # the guarded readings: a reading gate() left out shows its reason, not a weight
     r = level_of(f, smear)
@@ -362,7 +410,10 @@ def breakdown(f, smear):
     noise = BETA * max(0.0, ln)
     be = BE if part('split') else BE_ONE
     cut = CUT2 if part('content') else CUT1
-    rows = {k: dict(w=None, c=None, m=None, sd_u=None, censored=False, used=False, why='') for k in ('be', 'cut', 'ew')}
+    rows = {
+        k: dict(w=None, c=None, m=None, sd_u=None, censored=False, used=False, why='')
+        for k in ('be', 'cut', 'ew', 'rd')
+    }
     out = dict(level=r, base=base, noise=noise, rows=rows, binding=None, cap=0.0, rest=0.0, total=None)
     xb, xc = _lg(f.get('fa_tile75')), _lg(f.get('raw_cut'))
     if xb is not None:
@@ -376,6 +427,11 @@ def breakdown(f, smear):
             'no Spectral Cutoff reading' if xc is None else 'no coarse band: the cutoff line needs it'
         )
         xc = None
+    xr, rwhy = rd_x(f)
+    if xr is not None:
+        rows['rd']['sd_u'] = _sigma(RD['sg'], ln) / RD['b']
+    else:
+        rows['rd']['why'] = rwhy
     ue = r['ue']
     if ue is None:
         rows['ew']['why'] = gwhy['ew'] or (
@@ -390,7 +446,7 @@ def breakdown(f, smear):
     ):  # the RAW Edge Width bound sets u (at the floor too, merged37)
         out['binding'] = 'ew'
         rows['ew'].update(w=1.0, c=base - ue, m=ue, sd_u=_sigma(EW['sg'], ln) / EW['b'], censored=at_floor, used=True)
-        for k in ('be', 'cut'):
+        for k in ('be', 'cut', 'rd'):
             if rows[k]['sd_u'] is not None:
                 rows[k].update(w=0.0, c=0.0, why='not used: the RAW Edge Width reads sharper, u = min(u2, ue)')
     else:
@@ -402,6 +458,8 @@ def breakdown(f, smear):
             terms.append(('be', be, xb, 'be'))
         if xc is not None:
             terms.append(('cut', cut, xc, 'cut'))
+        if xr is not None and terms:  # with another posterior reading only, as posterior() adds it
+            terms.append(('rd', RD, xr, 'rd'))
         if at_floor:
             terms.append(('ew', None, u_floor(f.get('airy')), 'floor'))
             rows['ew'].update(censored=True, sd_u=_sigma(EW['sg'], ln) / EW['b'])

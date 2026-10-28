@@ -202,8 +202,10 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged37' + levelv3.TAG
-)  # merged37 (2026-10-28, owner: "Implement Floor cliff, H1-a, F5"): no floor cliff in level v3: a RAW Edge Width at its 0.40 px floor
+    'merged37r' + levelv3.TAG
+)  # merged37r (2026-10-28, owner: "re-add raw details to the algorithm stack, let it run on plain non textured subjects"): level v3
+# part rd: RAW Detail (lum_z2_log10) joins the posterior through its own line on a plain target (no Box Edges reading, c_zc < 1.25)
+# when it passes its detection test (z2 >= 3 null sd); it never rates a frame alone; stored readings are unchanged. merged37 (2026-10-28, owner: "Implement Floor cliff, H1-a, F5"): no floor cliff in level v3: a RAW Edge Width at its 0.40 px floor
 # keeps the censored pull of the posterior and also takes the hard bound max(u_ew, u_floor) that a reading just off the floor takes, so a
 # narrower edge reading never reads blurrier (S 17 at ew_s 0.400 against 92 at 0.405 before); stored readings are unchanged. merged36 (2026-10-28, owner: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the
 # workable range between 12800 and 25600, that's roughly where the detail turns to mush."; notes/eagle/2026-10-28-edge-fourier-review.md):

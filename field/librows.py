@@ -244,6 +244,15 @@ def _comp(row, b, rated, name):
     return row
 
 
+def _put_rd(terms, advs, rd_on, row):
+    """place the RAW Detail row: a score term before RAW Noise when level v3 reads it (part rd), else an advisory"""
+    if not rd_on:
+        advs.append(row)
+        return
+    i = next((k for k, t in enumerate(terms) if t.get('id') == 'rawnoise'), len(terms))
+    terms.insert(i, row)
+
+
 def _adv_why(why, g, *keys):
     """the reason a burst advisory row is off: why when given, else a missing reading of g (the registration readings)"""
     if why:
@@ -723,34 +732,58 @@ def build(
     if z2 is None and rawf and not no_area and zone is None:
         z2 = _num(rawf.get('lum_z2_log10'))
         r2 = _num(rawf.get('lum_r2post'))
+    rd_on = levelv3.ON and levelv3.part('rd') and not j5
     if z2 is not None or r2 is not None:
         txt = []
         if z2 is not None:
-            txt.append(f'z2 {z2:.2f}')
+            txt.append(f'z2 {10.0**z2:.1f} ({10.0**z2 / 1.94:.1f} null sd)')
         if r2 is not None:
             txt.append(f'r2 {r2:+.2f}')
-        advs.append(
-            dict(
-                id='rawdetail',
-                name='RAW Detail',
-                group='advisory',
-                weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); subpixel detail without spatial smoothing',
-                value=z2,
-                value_txt=' · '.join(txt),
-                z=z2,
-                state='ok',
-                why='subpixel organic texture detection; active fallback when edges are absent',
-                area=A('window') or A('box'),
-                layer=None,
+        detected = z2 is not None and z2 >= levelv3.RD_Z
+        rdr = dict(
+            id='rawdetail',
+            name='RAW Detail',
+            group='term' if rd_on else 'advisory',
+            weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B) in 0.15-0.25 c/px; read by the level on plain targets only'
+            if rd_on
+            else 'Fourier cross-spectrum (G1+G2) x conj(R+B); not in the score',
+            value=z2 if detected else None,
+            value_txt=' · '.join(txt) if detected else 'not detected',
+            z=z2,
+            state='ok' if detected else 'off',
+            why=(
+                'fine-band detail between the green and the red/blue planes; it joins the level only on a plain target '
+                '(no Box Edges reading, little coarse content) and only when it passes its own detection test '
+                '(3 null sd); it never rates a frame on its own'
             )
+            if detected
+            else (
+                f'not detected: z2 {10.0**z2:.1f} is below 3 null sd ({10.0**levelv3.RD_Z:.1f}); the fine band reads noise here'
+                if z2 is not None
+                else 'no z2 reading'
+            ),
+            area=A('window') or A('box'),
+            layer=None,
         )
+        if off_why is not None:
+            rdr.update(state='off', why=off_why)
+        if rd_on and bd is not None:
+            if rdr['state'] == 'ok' and bd['rows']['rd']['sd_u'] is None:  # detected, but not a plain target
+                rdr['weight_why'] = bd['rows']['rd']['why']
+            _comp(rdr, bd['rows']['rd'], rated, 'RAW Detail')
+        _put_rd(terms, advs, rd_on, rdr)
     else:
-        advs.append(
+        _put_rd(
+            terms,
+            advs,
+            rd_on,
             dict(
                 id='rawdetail',
                 name='RAW Detail',
-                group='advisory',
-                weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); subpixel detail without spatial smoothing',
+                group='term' if rd_on else 'advisory',
+                weight_why='Fourier cross-spectrum (G1+G2) x conj(R+B); read by the level on plain targets only'
+                if rd_on
+                else 'Fourier cross-spectrum (G1+G2) x conj(R+B); not in the score',
                 value=None,
                 value_txt='',
                 z=None,
@@ -758,7 +791,7 @@ def build(
                 why='no RAW Detail reading',
                 area=A('window') or A('box'),
                 layer=None,
-            )
+            ),
         )
 
     # Individual re-added algorithm rows: lum_z2 and lum_r2
@@ -773,7 +806,7 @@ def build(
                 value_txt=f'{z2:.2f}',
                 z=z2,
                 state='ok',
-                why='subpixel organic texture detection; active signal on fine eyelashes and hair',
+                why='advisory, not in the score: the raw z of RAW Detail (log10), before its detection test',
                 area=A('window') or A('box'),
                 layer=None,
             )
