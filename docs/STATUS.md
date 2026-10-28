@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-28, main after `merged37`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-10-28, main after `merged38`. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -28,8 +28,8 @@ flowchart LR
    - The RAW Edge Width bounds it: u = min(u2, u_ew), censored at the calibration floor. Since `merged37` (owner, 2026-10-28: "Implement Floor cliff, H1-a, F5") a reading at the 0.40 px floor keeps the bound too (u = min(u2 pulled to the floor, max(u_ew, u_floor))), so a narrower edge reading never reads blurrier: the floor cliff (S 17 at ew_s 0.400 against 92 at 0.405, eagle's review) is gone.
    - Input guards (`merged36`, `levelv3.gate`): a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard: the content line was fitted on c_zc >= 1.25 and read such frames as S 100), and on a texture-only target a cutoff below the fine band (0.08 c/px) leaves the RAW Edge Width out (Texture Width Gate). Owner, 2026-10-28: "51200 ISO flips - eh, if lower ISO frames turn out better - worth it. As I stated, we limit the workable range between 12800 and 25600, that's roughly where the detail turns to mush."
    - The limit is u_lim = log2 hypot(0.9, 0.42 · Airy) + β Ln (physical diffraction scale, `merged31`).
-   - **RAW Detail** (part `rd`, merged37 item 4, **off by default**; owner, 2026-10-28: "re-add raw details to the algorithm stack, let it run on plain non textured subjects"): `lum_z2_log10` joins the posterior through its own line on a plain target only (no Box Edges reading and c_zc < 1.25) and only when it passes its own detection test (z2 >= 3 null sd = 5.82; the Hann null sd is 1.94); it never rates a frame on its own. Its line (fitted on 42 detected plain zone reads of the texture ladders, agent labels) has a scatter of 3.9 log2 px in u, so its weight is small; eagle's review found that this line reads a weak detection as blur and the pre-registered information test failed, so `rd` is off unless `MAGPIE_LEVEL_PARTS` names it, and the Library View shows RAW Detail as an advisory row (not detected below its test).
-   - Parts (`MAGPIE_LEVEL_PARTS`): split, content, ew, smear, unmeas, diffr are on by default; rd only when named.
+   - **RAW Detail** (part `rd`, **on by default since `merged38`**; owner, 2026-10-28: "re-add raw details to the algorithm stack, let it run on plain non textured subjects" (merged37, off) and "Turn on the rest of the rd improvements, turn it on in the main score" (merged38)): `lum_z2_log10` joins the posterior on a plain target only (no Box Edges reading and c_zc < 1.25), beside another reading; it never rates a frame on its own. Its line is a Tobit fitted on the 439 plain zone reads of the texture ladders the level applies it to (agent labels, 6 targets): every read enters with its value, detected (z2 >= 3 null sd = 5.82) or not, and only a read at the stored floor (z2 0.3) as censored, so there is no step at the detection test; the line is read at Ln clamped to 2.0, its fit range. Its scatter in u is about 10.6 log2 px, so its weight is tiny. merged37's line, fitted on the detected reads only, read a just-detected z2 as blur (eagle); that penalty is gone. The evidence that the reading carries defocus information stays weak (slope CI [-0.003, 0.172] on 6 targets, the kill rule fires narrowly; `notes/2026-10-28-merged38.md`). The Library View shows RAW Detail as a score row with weight, contribution and bar on plain targets.
+   - Parts (`MAGPIE_LEVEL_PARTS`): split, content, ew, smear, unmeas, diffr, rd are all on by default.
 4. **Score and level.** S = 100 · 2^-max(0, u - u_lim). It is one-shot: S never reads another frame. Bands: sharp at 74, likely at 45, soft at 28, else very soft.
    - Confirmed motion smear caps a frame at *likely* and holds it at Soft or better. Smear counts with the Blur Meter off.
    - A texture-only target (no Box Edges tile: `fa_tile75` missing) is not capped since `merged35` (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp. I'll review more shots and see if anything is failing egregiously."): it is scored from its Spectral Cutoff, RAW Edge Width and Detail SNR and may read Sharp. Since `merged36` the two input guards above apply to it.
@@ -51,7 +51,7 @@ Bump the one that matches a change in values (RULES.md, "Numbers and models"). `
 |---|---|---|
 | `CACHE_V` | `c31` | `af_field.py` |
 | `GATE_V` | `g26` | `field/rawgate.py` |
-| merged `MODEL_V` | `merged37` | `field/merged.py` |
+| merged `MODEL_V` | `merged38` | `field/merged.py` |
 | `cppmodel.MODEL_V` | `lib3g16h` | `field/cppmodel.py` |
 | `focus_abs.MODEL_V` | `fa4h` | `field/focus_abs.py` |
 | `subject.MODEL_V` | `s4` | `field/subject.py` |
@@ -117,7 +117,17 @@ Notes:
   | Level shares, six rated shoots (agent measurement) | 46.5 / 13.0 / 18.8 / 21.6 % (was 46.6 / 13.1 / 18.9 / 21.5); frames at 100: 1072 (was 1076) |
   | card3 low-ISO stacks (620 frames, agent labels) | the dark stacks lose the constant Box Edges (st27, st28: 20 to 0 frames; st21 20 to 0; st20 20 to 2; mean S of frames 6-16: st28 52 to 20, st27 57 to 21, st21 82 to 46, st20 70 to 36); flat stacks unchanged but st10 (far residual +0.053); st24 and st25 in-focus frames read up to 0.36 log2 blurrier, R52_5080 loses Box Edges (Sharp to Probably sharp); st25 R52_5078 reads 73.9, accepted by the owner |
 
-- **RAW Detail numbers, part `rd` switched on** (2026-10-28, `mh_truth.py gate` against merged37 (the floor branch at cb1ae99), recomputed from the RAWs; outputs `merged37/rd/` with the bulk data; off by default, so the shipped values are merged37's):
+- **merged38 numbers** (2026-10-28, RAW Detail in the score with the floor-censored line, `mh_truth.py gate` against merged37 at 5e0fae7, recomputed from the RAWs; outputs `merged38/rd/` with the bulk data; note `notes/2026-10-28-merged38.md`):
+
+  | Check | Result |
+  |---|---|
+  | Pair agreement | 1141.5/1478 (77.23 %), unchanged: 0 flips, top-5 (451 pairs) 0 flips; no set or band with a paired CI below 0. No owner pair holds a plain target without Box Edges, so the pairs cannot see this change |
+  | Eye boxes, card rule, N, diagnostic cases | unchanged (eye 21/26 PASS, AUC 0.809; card PASS; N 196/199, AUC 0.733; diag 2-7 and 9 PASS, Case 8 fails) |
+  | Owner-labelled frames that move | one: card peak R52_3875 (owner sharp, plain texture-only, z2 13.3 detected) 78.7 to 84.6. R52_3855 stays 100, R52_0044 100, R52_3281 Unsure, card-102 R52_1439 84.3 |
+  | Level shares, six rated shoots (agent measurement) | 46.9 / 12.6 / 18.8 / 21.6 %, unchanged; 0 of 5075 frames move |
+  | Texture ladders (2840 zone reads, agent labels; the line is fitted on them, in-sample) | 596 reads move, at most 5.6 S points; merged37's dropped peak frame (s3g-cardboard run 6 zone 1 frame 2) reads 93.0 (89.8 with rd off, 73.3 with merged37's line); one far read (3.9 log2 px off) enters Sharp, 73.9 to 75.6, none leaves it; within-run Spearman against the labels 0.732 to 0.730 [-0.007, +0.003] |
+
+- **RAW Detail numbers, merged37's line, part `rd` switched on** (2026-10-28, `mh_truth.py gate` against merged37 (the floor branch at cb1ae99), recomputed from the RAWs; outputs `merged37/rd/` with the bulk data; off by default, so the shipped values are merged37's):
 
   | Check | Result |
   |---|---|
@@ -206,7 +216,7 @@ Notes:
 9. **Box Edges Tone Anchor** (branch `be-gainanchor`): refuted by eagle (`notes/eagle/KNOWLEDGE.md` 00.6 item 8); the Noise Range Floor shipped instead.
 10. **Texture-only Sharp, false Sharps** (`merged35`, `merged36`): the PIN guard and the Texture Width Gate shipped as `merged36`. Left open: the cutoff's content term can still read a texture-only frame Sharp where CUT1 reads it blurred (R52_3855, owner likely: u2 -0.02 against u1 4.06 log2 px); the level v3 floor cliff (eagle review, S 17 at ew_s 0.400 against 92 at 0.405); F1 one-bin notch bridging, H1-a noise-excess subtraction (needs c^2, not c), S2 fourth scale, F5 border taper (item 1(b)).
 11. **H1-a** (debiased RAW Edge Width, merged37 item 2): built and refuted on the RAWs (eye R52_0044 100 to 16, Case 7 and Case 5 fail); not shipped, branch `m37-h1a` kept. Why and the next forms: `notes/2026-10-28-merged37.md`.
-12. **RAW Detail in the level** (part `rd`): built as asked but **off by default**: the measurement says its size reads mostly noise and its line reads a weak detection as blur (eagle). Turn it on with `MAGPIE_LEVEL_PARTS=split,content,ew,smear,unmeas,diffr,rd`. Decision for the owner: keep it off, or shoot plain targets with pair picks for a detection-based version.
+12. **RAW Detail in the level** (part `rd`): on by default since `merged38` with a line fitted on the plain reads it is applied to, censored only at the stored floor (no more blur penalty for a weak detection, no step at the detection test). Its evidence is weak (6 ladder targets, agent labels; no owner pairs on plain targets). Next evidence: plain targets (cardboard, wall, paper) with owner pair picks. Leave it out with `MAGPIE_LEVEL_PARTS=split,content,ew,smear,unmeas,diffr`.
 
 ## Parked
 
@@ -221,7 +231,7 @@ Notes:
 | JPEG Box Switch, JPEG Tone Gate, Noise Route (owner: "Alright, retire the JPEG path.") | 2026-10-27 | `merged33`, `notes/eagle/2026-10-27-own-render.md` |
 | User fusion weights (sliders, Weight Page, `fusion_user.json`) | 2026-10-26 | `3c51d3e` |
 | Burst order by Stage A (m27-1, `PHI_REF`): rank is the rank of S | 2026-10-26 | `merged30` |
-| Band Ratio level, RAW Edge Width posterior / Line Width variants, RAW Detail as a level input (re-added on plain targets as part `rd`, off by default, merged37), the merged28 gate | 2026-10-25 | owner decisions, `notes/eagle/` 5bq-5br |
+| Band Ratio level, RAW Edge Width posterior / Line Width variants, RAW Detail as a level input (re-added on plain targets as part `rd`: merged37 off by default, merged38 on), the merged28 gate | 2026-10-25 | owner decisions, `notes/eagle/` 5bq-5br |
 | Burst relativity in the score (burst-centred C, burst medians) | 2026-10-22..25 | `merged25`-`merged27` |
 | ResFiLM neural ranker | 2026-10-17 | `fdef109` |
 | 854 graded set as ground truth | 2026-10-17 | owner decision |

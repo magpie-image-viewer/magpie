@@ -4,7 +4,7 @@
 is one-shot: a frame's level reads only the frame's own readings, and the burst order is the shown score S (rawgate.score_frames).
 
     MAGPIE_LEVEL        v3 (default, unset) | off (the merged27 level, debug only)
-    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default split,content,ew,smear,unmeas,diffr (rd only when named)
+    MAGPIE_LEVEL_PARTS  comma list of the parts that are on when MAGPIE_LEVEL=v3, default split,content,ew,smear,unmeas,diffr,rd (all)
 
 Parts, one per decision of the owner's sheet (D1 to D6):
   split    D1  Box Edges reads the camera-JPEG box with a blur-dependent offset o_jpeg + o_jpeg1 u (off: v3's one constant offset,
@@ -14,11 +14,12 @@ Parts, one per decision of the owner's sheet (D1 to D6):
   smear    D4  a smear-detected frame is held between Soft and Probably sharp: S >= BANDS[2] (the smear cap at likely stays)
   unmeas   D5  no fine band (z_f < 3), no smear and no Spectral Cutoff reading: not measurable, no level and no rank
   diffr    D6  the system limit u_lim = log2 hypot(D_PIX, KD_LIM airy) + BETA Ln (off: log2 max(D_PIX, airy) + BETA Ln)
-  rd           OFF by default (name it in MAGPIE_LEVEL_PARTS to turn it on). RAW Detail (lum_z2_log10, the G x RB cross spectrum in
-               0.15-0.25 c/px) joins the posterior through its own line RD on a
-               plain target only (no Box Edges reading, coarse content c_zc < RD_CZC) and only when it passes its own detection test
-               (z2 >= 3 null sd, RD_Z); it never rates a frame alone (owner, 2026-10-28: "re-add raw details to the algorithm stack,
-               let it run on plain non textured subjects"; merged37)
+  rd           RAW Detail (lum_z2_log10, the G x RB cross spectrum in 0.15-0.25 c/px) joins the posterior through its own censored
+               line RD on a plain target only (no Box Edges reading, coarse content c_zc < RD_CZC); it never rates a frame alone
+               (owner, 2026-10-28: "re-add raw details to the algorithm stack, let it run on plain non textured subjects"; merged37,
+               off by default there). On by default since merged38 (owner, 2026-10-28: "Turn on the rest of the rd improvements, turn
+               it on in the main score"): RD is a Tobit line fitted on the plain reads the level applies it to, every read entering
+               with its value and only a read at the stored floor (z2 0.3) censored, so there is no step at the detection test
 Input guards (gate(), merged36): with part content, a Spectral Cutoff at its 1/128 c/px floor with c_zc < 0.5 is left out (PIN guard);
 with part ew, a texture-only target (no Box Edges reading) whose cutoff is below the fine band (0.08 c/px) leaves the RAW Edge Width out
 (Texture Width Gate).
@@ -34,7 +35,7 @@ import os
 
 import numpy as np
 
-from field import cutofflib, emptytarget
+from field import cutofflib, emptytarget, rawfeat
 
 PARTS_ALL = (
     'split',
@@ -45,10 +46,8 @@ PARTS_ALL = (
     'diffr',
     'rd',
 )  # the six level parts in the owner's order D1 .. D6, and RAW Detail (rd, merged37)
-PARTS_DEFAULT = tuple(
-    p for p in PARTS_ALL if p != 'rd'
-)  # rd is off unless MAGPIE_LEVEL_PARTS names it (eagle's review: its line
-# reads a weak detection as blur, and the pre-registered information test failed; notes/2026-10-28-merged37.md)
+PARTS_DEFAULT = PARTS_ALL  # every part is on by default; rd since merged38 (it was off in merged37: its line, fitted on detected reads
+# only, read a weak detection as blur; the merged38 line is fitted on every plain read with the non-detected ones censored)
 
 
 def _parse():
@@ -108,6 +107,10 @@ F_FINE = emptytarget.F_EDGES[1]
 # RAW Detail (part rd, merged37): z2 is the G x RB fine-band cross-spectrum SNR (field/rawfeat.py), stored as log10 max(z2, 0.3); the
 # Hann window makes its null sd 1.94 (KNOWLEDGE 5ac), so detection at 3 null sd is z2 >= 5.82
 RD_Z = math.log10(3.0 * 1.94)  # log10 z2: the detection test of RAW Detail (0.766)
+RD_X_FLOOR = -math.log10(
+    rawfeat.Z_FLOOR
+)  # -log10 z2 at the stored floor of lum_z2_log10 (0.523): a read there is censored
+RD_LN_MAX = 2.0  # Ln: the RD line is read at min(Ln, RD_LN_MAX), the top of the ladders' noise range it was fitted on
 RD_CZC = 1.25  # log10 coarse-band z: below it a target with no Box Edges reading is plain (the CUT2 content line is fitted on c_zc >= 1.254)
 CAP_S = 73.9  # percent: the cap of a smear-detected frame (at most Probably sharp); since merged35 a frame with no Box Edges reading
 # (a texture-only target) is not capped (owner, 2026-10-28: "uncap the texture only frames, let them rise to sharp")
@@ -148,14 +151,18 @@ CUT2 = {  # u2: the content term replaces the ladder drift
     'g': -1.9132511340355833,
     'sg': [0.4098379109983509, 0.10459470308609604],
 }
-RD = {  # RAW Detail (part rd): x = -lum_z2_log10 = a + b u, fitted on the 42 detected plain zone reads of the texture ladders (6 targets,
-    # AGENT labels: u_geo of the thin-lens disc of the focus offset to the zone's B peak; analysis script in the bulk data,
-    # merged37/rd/rd_fit.py). Its precision in u, sg / b = 3.9 log2 px, is weak: the leave-one-target-out u error is 2.97 log2 px
-    # against 3.19 for no reading (notes/2026-10-28-merged37.md), so its weight in the posterior is small
-    'a': -1.2126956393836141,
-    'b': 0.05782052272983387,
-    'c': [0.0, 0.0],
-    'sg': [0.22611579992173753, 0.0],
+RD = {  # RAW Detail (part rd, merged38): x = -lum_z2_log10 = a + b u + c0 min(max(0, Ln), RD_LN_MAX), a Tobit fitted on the 439 plain
+    # zone reads of the texture ladders the level applies rd to (no Box Edges reading, c_zc < 1.25, a Spectral Cutoff left after the
+    # PIN guard; 6 targets; AGENT labels: u_geo of the thin-lens disc of the focus offset to the zone's valid B peak), each read with its
+    # density and only a read at the stored floor (z2 0.3) censored (eagle's review: censoring at the detection test made a step there
+    # and the earlier fit population held reads the level never uses). merged37's line, fitted on the 42 detected reads only, had b 0.058
+    # and read a just-detected z2 as u 7.7 log2 px. Fit script in the bulk data, merged38/rd/rd_floor_fit.py: leave-one-target-out nll
+    # 1.0412 against 1.0429 without u; target-bootstrap 95 % CI of b [-0.003, 0.172] (touches 0: weak evidence, notes/2026-10-28-merged38.md).
+    # Its precision in u, sg / b, is 10.6 log2 px: it is in the score as the owner asked, with almost no weight
+    'a': -0.2888694650654835,
+    'b': 0.06879797989547626,
+    'c': [0.09391046608032859, 0.0],
+    'sg': [0.7285670898857726, 0.0],
 }
 EW = {
     'a': 0.08759491878892721,
@@ -216,9 +223,9 @@ def _lg(v):
 
 
 def rd_x(f):
-    """(x, why) of RAW Detail for ONE frame: x = -lum_z2_log10 (the blur-like value of the RD line) when part rd is on, the target is plain
-    (no Box Edges reading, c_zc < RD_CZC or no coarse band) and z2 passes its detection test (log10 z2 >= RD_Z), else None with the
-    reason. f: dict with fa_tile75, c_zc, lum_z2_log10"""
+    """(x, why) of RAW Detail for ONE frame: x = -lum_z2_log10 (the blur-like value of the RD line) when part rd is on and the target is
+    plain (no Box Edges reading, c_zc < RD_CZC or no coarse band), else None with the reason. A read at the stored floor enters censored
+    (rd_ll); why then says so, and a read below the detection test says it is not detected. f: dict with fa_tile75, c_zc, lum_z2_log10"""
     if not part('rd'):
         return None, 'part rd off'
     z2 = f.get('lum_z2_log10')
@@ -232,12 +239,25 @@ def rd_x(f):
             None,
             f'not used: the target has coarse content (c_zc {cz:.2f} >= {RD_CZC}); RAW Detail runs on plain targets only',
         )
+    if -z2 >= RD_X_FLOOR - 1e-9:
+        return -z2, f'at its floor (z2 <= {rawfeat.Z_FLOOR}): enters censored, P(z2 at or below the floor | u)'
     if z2 < RD_Z:
-        return (
-            None,
-            f'not detected: z2 {10.0**z2:.1f} is below 3 null sd ({10.0**RD_Z:.2f}); at this noise the fine band reads noise',
-        )
+        return -z2, f'not detected (z2 {10.0**z2:.1f} below 3 null sd, {10.0**RD_Z:.2f}): its value still enters'
+
     return -z2, ''
+
+
+def rd_ll(x, mu, sd):
+    """log p(RAW Detail | u) over the grid: the Gaussian density of a read above the stored floor (x < RD_X_FLOOR), the censored
+    log P(X >= RD_X_FLOOR) of a read at the floor. x: -lum_z2_log10; mu, sd: the RD line and scatter at u"""
+    if x < RD_X_FLOOR - 1e-9:
+        return -0.5 * ((x - mu) / sd) ** 2 - math.log(sd * math.sqrt(2 * math.pi))
+    return _norm_logcdf((mu - RD_X_FLOOR) / sd)
+
+
+def _rd_mu(uu, ln):
+    """the RD line at u values uu and noise Ln, read at Ln clamped to RD_LN_MAX (the fit's range)"""
+    return RD['a'] + RD['b'] * uu + _drift(RD['c'], min(ln, RD_LN_MAX))
 
 
 def posterior(f, be, cut, ln, floor=None):
@@ -264,7 +284,7 @@ def posterior(f, be, cut, ln, floor=None):
         logp = logp + _norm_logcdf(EW['b'] * (floor - U_GRID) / _sigma(EW['sg'], ln))
     xr = rd_x(f)[0]
     if xr is not None and used:  # RAW Detail refines a posterior, it is not a reading on its own (as the floor term)
-        logp = logp + _loglik(xr, RD['a'] + RD['b'] * U_GRID + _drift(RD['c'], ln), _sigma(RD['sg'], ln))
+        logp = logp + rd_ll(xr, _rd_mu(U_GRID, ln), _sigma(RD['sg'], ln))
     if not used:
         return None
     p = np.exp(logp - logp.max())
@@ -381,9 +401,9 @@ def _line_ll(k, x, ln, f, kind, uu):
     (BE / BE_ONE, CUT1 / CUT2, EW); kind 'be', 'cut' or 'floor' (x is then log2 u_floor of the censored RAW Edge Width)"""
     if kind == 'floor':
         return _norm_logcdf(EW['b'] * (x - uu) / _sigma(EW['sg'], ln))
-    mu = k['a'] + k['b'] * uu + _drift(k['c'], ln)
     if kind == 'rd':
-        return _loglik(x, mu, _sigma(k['sg'], ln))
+        return rd_ll(x, _rd_mu(uu, ln), _sigma(k['sg'], ln))
+    mu = k['a'] + k['b'] * uu + _drift(k['c'], ln)
     if kind == 'be' and (f.get('box_src') or 'raw') == 'jpeg':
         mu = mu + k.get('o_jpeg', 0.0) + k.get('o_jpeg1', 0.0) * uu
     if kind == 'cut' and k.get('g'):
@@ -436,7 +456,7 @@ def breakdown(f, smear):
         xc = None
     xr, rwhy = rd_x(f)
     if xr is not None:
-        rows['rd']['sd_u'] = _sigma(RD['sg'], ln) / RD['b']
+        rows['rd'].update(sd_u=_sigma(RD['sg'], ln) / RD['b'], censored=xr >= RD_X_FLOOR - 1e-9, why=rwhy)
     else:
         rows['rd']['why'] = rwhy
     ue = r['ue']

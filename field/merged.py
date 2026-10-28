@@ -202,8 +202,11 @@ from field import levelv3
 log = logging.getLogger(__name__)
 
 MODEL_V = (
-    'merged37' + levelv3.TAG
-)  # merged37 RAW Detail (2026-10-28, owner: "re-add raw details to the algorithm stack, let it run on plain non textured subjects"):
+    'merged38' + levelv3.TAG
+)  # merged38 (2026-10-28, owner: "Turn on the rest of the rd improvements, turn it on in the main score"): level v3 part rd is on by
+# default, with a new RD line: a Tobit fitted on the plain ladder reads the level applies it to (agent labels), every read with its value
+# and only a read at the stored floor censored, so a detection no longer reads as blur (merged37's line, fitted on detected reads only, read a just-detected z2
+# as u 7.7 log2 px); stored readings are unchanged. merged37 RAW Detail (2026-10-28, owner: "re-add raw details to the algorithm stack, let it run on plain non textured subjects"):
 # level v3 part rd, off by default (MAGPIE_LEVEL_PARTS names it; its parts tag then changes every key); default values unchanged, so
 # MODEL_V stays merged37. merged37 (2026-10-28, owner: "Implement Floor cliff, H1-a, F5"): no floor cliff in level v3: a RAW Edge Width at its 0.40 px floor
 # keeps the censored pull of the posterior and also takes the hard bound max(u_ew, u_floor) that a reading just off the floor takes, so a
