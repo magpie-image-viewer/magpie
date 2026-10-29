@@ -545,7 +545,7 @@ What it does not protect against:
 - **Browser side.**
   - The grid uses `loading="lazy"` images.
   - The filmstrip builds only the items near the visible window.
-  - Arrow-key browsing in the viewer shows the preview first and fetches full-size JPEGs only after a 180 ms dwell.
+  - Arrow-key browsing in the viewer shows the preview first. At fit no full-size JPEG is fetched on selection or dwell (owner, 2026-10-29: "Only on zoom intent (zoom key / wheel / hover on zoom); least bandwidth, first zoom slower"): `fullIntent` fetches the selected frame's `/api/full` blob, once per `present`, on a pointer move over the image, a press on it, or the pointer entering the Zoom control (`#lt-fit`, `#t-fit`); a zoom key or the wheel loads it through `present`/`ensureFull`. The RAW views (Shift+S) always need the full image, also at fit, and are unchanged. Measured on the 116-frame bif folder: eight fitted steps went from 8 `/api/full` requests (30.5 MB) to none at 500 ms and from 1 (4.0 MB) to none at 80 ms; the first zoom-in after a 2 s dwell (key to full-size paint, localhost) went from a median 103 ms to 117 ms.
   - The next and previous frames' full images are fetched and decoded after a zoomed commit (bitmap cache); the grid-hidden preview canvas is not drawn in the viewer.
   - `/api/full` responses are kept in the server's `FULLS` LRU (6 entries, single-flight), so a prefetch and the request that follows it read the CR3 once.
   - HTTP caching with ETags makes revisits free.

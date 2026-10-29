@@ -9946,7 +9946,7 @@
     // view: the committed view; sw: the file whose subject is still loading (the view is held, then re-centred); req: the
     // requested view ({view, manual}) until commit(); fullJob: the full-size fetch and decode in flight; waitRow: the file whose analysis row present() awaits
     const V = {
-      view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null,
+      view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, intentTok: -1, waitRow: null, busyT: 0, drag: null,
       zpct: (z => fin(z) && z >= 0.05 && z <= 8 ? z : null)(store.get('zpct', null)),
       ev: 0.0
     };   // zpct: the zoom the user last chose (device px per sensor px), kept in localStorage
@@ -10410,14 +10410,22 @@
       if (!want) {
         for (let i = 1; i <= PF_AHEAD; i++) prefetch(S.sel + d * i);
         prefetch(S.sel - d);
-        // the full-size blob ahead of a later zoom-in (no 45 MP decode until a view needs it)
-        setTimeout(() => { if (tok === V.tok && S.mode === 'view') fetchBlob(url('full', key), 6).catch(() => { }); }, 180);
+        // at fit the full size is not fetched on selection: it starts on zoom intent only (fullIntent; owner 2026-10-29)
       } else {
         // zoomed: the full images of the next and then the previous frame are fetched and decoded ahead, one after the other
         prefetchFull(S.sel + d).then(() => tok === V.tok && S.mode === 'view' ? prefetchFull(S.sel - d) : null);
         for (let i = 1; i <= PF_AHEAD; i++) prefetch(S.sel + d * i);
         prefetch(S.sel - d);
       }
+    }
+    function fullIntent() {
+      // zoom intent at fit (the pointer moves on the image or enters a zoom control, a press on the image): the full-size blob
+      // of the selected frame is fetched ahead of the zoom (no 45 MP decode until a view needs it); a zoom key or the wheel
+      // zooms at once and present() loads the full size itself
+      const fr = curFrame(); if (S.mode !== 'view' || !fr || !fr.img_w || V.fullJob || V.intentTok === V.tok) return;
+      V.intentTok = V.tok;           // once per present(): a pointer moving on the image asks once per frame
+      const u = url('full', fr.file);
+      if (!BMC.get(u)?.bmp) fetchBlob(u, 6).catch(() => { });   // a decoded full image needs no fetch
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
       ldOk('tk-nocand'); ldOk('tk-notgt');   // the kept subject reasons end with a frame change
@@ -10733,6 +10741,10 @@
         }
         else zoomFit();
       });
+      // zoom intent at fit: the full size of the selected frame loads ahead of a click-to-zoom or the Zoom control
+      cv.addEventListener('mousemove', fullIntent, { passive: true });
+      cv.addEventListener('mousedown', fullIntent);
+      for (const id of ['lt-fit', 't-fit']) document.getElementById(id)?.addEventListener('mouseenter', fullIntent);
       cv.addEventListener('wheel', e => {
         e.preventDefault();
         if (cmpUnl()) {       // unlinked Compare: the wheel moves the half under the pointer
