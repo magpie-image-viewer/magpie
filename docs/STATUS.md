@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-29, `merged38` scoring with the Sensor readout Camera row. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-10-30, `merged38` scoring with the Sensor readout Camera row. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -186,6 +186,7 @@ Notes:
 
 ## Speed
 
+- Performance work merged through `f1f940e` (2026-10-30): worker controls and the slow-drive warning passed independent QA; idle/reopened folders clear both the warning and stale rates. All 23 drive checks and the merged-tree 116-frame smoke test pass. Saved context, limitations and regression pitfalls: [performance handoff](../notes/2026-10-30-performance-handoff.md).
 - The two-pass Box Edges cost about 25 % of the first pass at `merged32` (bif folder, 116 frames: 18 s to 22.5 s). `sharp_measure_tiles` (one library call per box, 2026-10-26) brings it to about 17.6 s (median of 7, `taskset -c 0-3`), with every stored reading bit-identical, so `CACHE_V` did not move. The sharplib build must have the export (probed with `hasattr`; an older ABI-4 build still starts on the old three calls).
 - Biggest lever left: the CR3 decode (about 36 % of cycles). Default worker count is `usable - 2`; repeated on 2026-10-29 (bif, `taskset -c 0-3`, 7 interleaved reps, warm page cache): `-j 4` 10.70 s against the default `-j 2` 13.69 s; on all 32 CPUs `-j 24` to `-j 32` tie (about 4.9 s) while each worker costs about 280 MB, so the default is unchanged; scored rows identical across all configurations. Each worker runs its native libraries on one thread. `tools/bench_workers.py` (2026-10-29) measures the sustained, throttle-aware frames/s per worker count on a given machine and recommends the smallest `-j` within 5 % of the best; see `docs/viewer/DEVELOPMENT.md` (Browsing benchmarks).
 - Worker count at runtime (2026-10-29, owner request): Settings > Performance has an *Analysis workers* slider (applies to a running pass within a second or two: more workers start at once, fewer free their memory when the pass ends; kept in `workers.json`, `-j` wins), *Find best worker count* (Measure, about 1 min on the open folder, offers *Use N* = the smallest count within 5 % of the best, since past it workers cost memory and heat for little speed) and *Auto workers* (experimental). Rows identical whatever the count (`tools/check_workers.py`).
