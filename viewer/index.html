@@ -1213,6 +1213,29 @@
       background: #c0392b;
     }
 
+    /* a warning (the slow drive), not a failure: amber border and label */
+    #ldbar-wrap.dslow {
+      border-color: var(--warnt);
+    }
+
+    #ldbar-wrap.dslow #ldbar-label {
+      color: var(--warnt);
+    }
+
+    /* a shorter track keeps the longer label from wrapping the top bar */
+    #ldbar-wrap.dslow #ldbar-track {
+      width: 30px;
+    }
+
+    .tp-stat-val.dslow {
+      color: var(--warnt);
+    }
+
+    #tp-disk-note {
+      margin-top: 2px;
+      color: var(--warnt);
+    }
+
     #ldbar-label {
       font-size: 10px;
       font-weight: 600;
@@ -6301,6 +6324,7 @@
             <span class="tp-stat-val" id="tp-stat-disk">– MB/s</span>
           </div>
         </div>
+        <div id="tp-disk-note" class="hidden"></div>
       </div>
       <div class="tp-body" id="tp-tasks-list">
         <div class="tp-empty">No active background tasks (Idle)</div>
@@ -7563,15 +7587,20 @@
         }
       }
 
-      const diskEl = document.getElementById('tp-stat-disk');
+      // the drive's rate while it had I/O in flight when it was busy enough to tell (MB = 10^6 bytes), else the reads per second
+      const diskEl = document.getElementById('tp-stat-disk'), noteEl = document.getElementById('tp-disk-note');
       if (diskEl) {
-        if (S.read_mb_s != null && S.read_mb_s > 0) {
-          diskEl.textContent = `${S.read_mb_s.toFixed(1)} MB/s${S.drive ? ` (${S.drive})` : ''}`;
-        } else if (S.drive) {
-          diskEl.textContent = `0.0 MB/s (${S.drive})`;
-        } else {
-          diskEl.textContent = '– MB/s';
-        }
+        const dv = S.drive ? ` (${S.drive})` : '', bz = S.busy_mb_s != null && S.util >= 0.05;
+        if (bz) diskEl.textContent = mbs(S.busy_mb_s) + dv;
+        else if (S.read_mb_s != null && S.read_mb_s > 0) diskEl.textContent = mbs(S.read_mb_s) + dv;
+        else diskEl.textContent = S.drive ? '0.0 MB/s' + dv : '– MB/s';
+        diskEl.classList.toggle('dslow', !!S.drive_slow);
+        diskEl.title = (bz ? `Read while busy: the drive moved ${mbs(S.busy_mb_s)} for each second it had reads in flight; it was busy reading ${Math.round(100 * S.util)} % of the last 10 s, reading ${mbs(S.read_mb_s || 0)} on average.`
+          : 'Bytes read from the drive per second (the drive was not busy enough to measure its speed).') + ' MB = 10^6 bytes.';
+      }
+      if (noteEl) {
+        noteEl.classList.toggle('hidden', !S.drive_slow);
+        if (S.drive_slow) noteEl.textContent = `Slower than USB 2 (${S.drive_min || 35} MB/s): the analysis waits on this drive (busy reading ${Math.round(100 * (S.util || 0))} % of the time).`;
       }
 
       const listEl = document.getElementById('tp-tasks-list');
@@ -7648,7 +7677,7 @@
       const cnt = new Map(), own = new Set(aj.map(j => j.label));
       if (on) for (const j of LD.fl.values()) if (!own.has(j.label)) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
       const lines = on ? [...aj.map(j => '· ' + act.txt(j, now)), ...[...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : ''))] : [];
-      const note = [bad.length ? 'Failed:\n' + bad.map(t => '· ' + t).join('\n') : '', act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
+      const note = [bad.length ? 'Failed:\n' + bad.map(t => '· ' + t).join('\n') : '', S.drive_slow ? `Slow drive: ${S.drive} reads ${mbs(S.busy_mb_s || 0)} while busy, slower than USB 2 (${S.drive_min || 35} MB/s).` : '', act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
       const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '') + '\n\nClick to open background tasks and performance (Esc closes). No hotkey.';
 
       const barWrap = document.getElementById('ldbar-wrap');
@@ -7674,6 +7703,11 @@
             setTxt(barLbl, 'Busy');
           }
         }
+      }
+      const dw = !!S.drive_slow && !bad.length && !act.idle.err;   // a warning: amber, never the red failure light
+      if (barWrap && barLbl) {
+        barWrap.classList.toggle('dslow', dw);
+        if (dw) setTxt(barLbl, `Slow drive · ${Math.round(S.busy_mb_s || 0)} MB/s`);
       }
       updateTasksPopup(now, aj, cnt, bad);
 
@@ -7723,15 +7757,25 @@
             if (S.dir === d) applyDelta(r);
           } catch (e) { /* next poll retries */ }
         }
-        if (S.dir === d && (busy(st) || (st.bmeter && st.bmeter.fill > 0))) pollDir(d); else if (S.dir === d) asKick();
+        if (S.dir === d && (busy(st) || (st.bmeter && st.bmeter.fill > 0))) pollDir(d);
+        else if (S.dir === d) { if (S.drive_slow) { S.drive_slow = false; act.draw(); } asKick(); }   // no polls, no verdict
       }, S.frames.size === 0 ? 200 : 700);   // fast until the first layout arrives
+    }
+    // the drive of the folder (/api/folder, /api/status): read rates and the slow-drive verdict (logged once per folder)
+    const DRV_LOGGED = new Set();
+    function mbs(v) { return (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' MB/s'; }
+    function setDrive(st) {
+      if (st.read_mb_s !== undefined) S.read_mb_s = st.read_mb_s;
+      if (st.drive !== undefined) S.drive = st.drive;
+      S.busy_mb_s = st.busy_mb_s; S.util = st.util; S.drive_min = st.drive_min;
+      S.drive_slow = !!st.drive_slow;
+      if (S.drive_slow && !DRV_LOGGED.has(S.dir)) { DRV_LOGGED.add(S.dir); slog('drive_slow', { folder: S.dir, drive: S.drive, busy_mb_s: S.busy_mb_s, util: S.util }); }
     }
     // pass 1 and the box re-run go straight into the job list (act)
     function progress(st) {
       S.ld = { state: st.state, phase: st.phase, done: st.done, total: st.total };
       if (st.fps !== undefined) S.fps = st.fps;
-      if (st.read_mb_s !== undefined) S.read_mb_s = st.read_mb_s;
-      if (st.drive !== undefined) S.drive = st.drive;
+      setDrive(st);
       // pass 1 shows in the folder load job that loadbarDraw sets (its share is the slower of pass 1 and the thumbnails, so the bars move together)
       const b = st.box || {};
       if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
