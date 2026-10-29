@@ -313,6 +313,13 @@ python tools/bench_workers.py <folder of CR3> --scratch <scratch>/bw [--jobs 2,4
 - Each worker count reads the folder over and over for `--duration` seconds (no cache), so the boost clocks wear off. It reports frames per second in the first 15 s and in the last half (steady state), both over whole loops of the folder, and the drop between them. It also reports the mean clock, the peak package temperature, RAPL power (when readable), AC or battery, and the peak RSS of the pool. A sensor it cannot read shows `n/a`.
 - Between runs it waits for the package temperature to come back within 3 C of idle, for at most `--cooldown` s. The order alternates between reps. `--cpus` emulates a smaller machine.
 - It recommends the smallest `-j` within `--tol` (5 %) of the best steady throughput and compares it with the viewer default (`usable - 2`). It exits with status 1 when the stored readings of any frame differ between runs (`rb_ms`, `raw_ms` aside).
+- Its sensors (clock, temperature, RAPL, AC) and the rate helpers live in `field/workload.py`, shared with the viewer's *Find best worker count* (Settings > Performance), which is the same idea in about a minute on the open folder.
+
+**Worker count at runtime: `tools/check_workers.py`.** Focused checks of `field/workload.py` (unit) and of `GET`/`POST /api/workers` on scratch viewers: `-j` forcing and its 409s, `workers.json` across a restart, a count changed twice during a bif pass giving the rows of a fixed `-j 4` run, Measure pausing the pass, Stop within 2.5 s, no cache or row written by Measure, *Use N*. `MAGPIE_MEASURE_S` shortens Measure.
+
+```sh
+python tools/check_workers.py --scratch <scratch>/cw [--port 8106] [--root <folder>] [--measure-s 15] [--unit-only]
+```
 
 Reading the numbers:
 

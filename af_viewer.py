@@ -118,6 +118,7 @@ from field import fastmeta, meta  # noqa: E402
 from field import pairs  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
+from field import workload  # noqa: E402  (the runtime worker count: Settings > Performance, /api/workers)
 from field import af_target, subject_target  # noqa: E402  (the two targets: parallel, never import each other)
 from field.score_target import jsonable, rescore, score_target  # noqa: E402  (the shared scoring of a target)
 
@@ -490,6 +491,8 @@ MARKS_PATH = os.path.join(CACHE_DIR, 'marks.json')  # the user's picks, rejects 
 SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change (at most)
 SCORE_FIRST = 0.3  # s: the least gap between two re-scorings; while a folder loads the gap is 3 x the last scoring time
 SAVE_EVERY = 60.0  # s between cache saves during a long box-only pass
+# s of Settings > Performance > Find best worker count (Measure); MAGPIE_MEASURE_S shortens it for tools/check_workers.py
+MEASURE_BUDGET = float(os.environ.get('MAGPIE_MEASURE_S') or 60.0)
 DET_WARM_WAIT = 600.0  # s the detector warm-up waits for the analysis to end before it gives up (_det_warm)
 
 # rating scale v2: what the blur-scale panel showed with each rating (field/blurscale.py snapshot), appended
@@ -2093,10 +2096,10 @@ class Store:
     subject stage in it: the subject networks run only when the user selects a subject in a burst (POST
     /api/track), for that burst's frames alone (track_burst)."""
 
-    def __init__(self, roots, jobs, det_mode='exact', box=None, det_off='', nn_on=True, forced=''):
+    def __init__(self, roots, jobs, det_mode='exact', box=None, det_off='', nn_on=True, forced='', jobs_forced=False):
         # lexical (abspath) roots: the cache keys use abspath, and symlinks placed inside a root are followed
         self.roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
-        self.jobs = jobs
+        self._workers_init(jobs, jobs_forced)  # self.jobs: the pool size; the runtime worker count (Settings)
         self.lock = threading.RLock()
         self.cache = {}
         self.index = cachematch.Index()  # name + size + mtime index of every cached row, moved folders reuse rows
@@ -2403,10 +2406,14 @@ class Store:
         with self.lock:
             st = self.folders.get(d)
             paths = [os.path.join(d, f) for f in frame_files(d, os.listdir(d))]
+            self.open_dir = d
             if st and st['state'] == 'running':
                 return st
             if st and st['state'] == 'done' and st['paths'] == paths and st['sigs'] == self.sigs(paths):
                 return st  # else: files added, removed or changed on disk, rebuild
+            m = self.meas
+            if m is not None and m.st == 'running' and d != self.meas_dir:
+                m.stop()  # another folder starts its pass: Measure stops and the analysis resumes
             st = dict(
                 state='running',
                 paths=paths,
@@ -2581,16 +2588,18 @@ class Store:
         0.5 s: a worker in a long frame would keep the exit waiting), end the shared GPU session child. Nothing
         waits for a pass thread (they are daemons). Safe to call twice"""
         self.closing = True
+        m = self.meas
+        if m is not None:
+            m.stop()
         with self.lock:
             for st in self.folders.values():
                 st['cancel'] = True
             pool, self.pool = self.pool, None
         if pool is not None:
-            procs = list((getattr(pool, '_processes', None) or {}).values())  # private, so guarded
             try:
-                pool.shutdown(wait=False, cancel_futures=True)
+                procs = pool.close()  # waits for an executor being made, so an exit during the warm-up ends its workers
             except Exception:
-                pass
+                procs = []
             af_field.end_processes(procs)
         dbk = sys.modules.get('field.det_backend')
         if dbk is not None:
@@ -2601,20 +2610,200 @@ class Store:
 
     def _box_pool(self):
         """the box pool, made when there is none or the one there broke (a worker died: every later submit raises).
-        The pool carries its af_field.Tracker as magpie_tracker (which frame each worker is on)"""
+        It is a workload.ElasticPool of self.jobs workers: the worker count of Settings > Performance changes its size
+        at the next idle point (no frame queued or running), so its users keep the same object. Each executor in it
+        carries its af_field.Tracker as magpie_tracker (which frame each worker is on)"""
         with self.lock:
             if self.pool is not None and getattr(self.pool, '_broken', False):
                 old, self.pool = self.pool, None
                 self._end_pool(old)
             if self.pool is None:
-                tr = af_field.Tracker(self.jobs + 4)
-                self.pool = ProcessPoolExecutor(
-                    self.jobs,
-                    initializer=af_field.init_tracked,
-                    initargs=(tr, af_field._init_box, None, self.box['name']),
-                )
-                self.pool.magpie_tracker = tr
+                self.pool = workload.ElasticPool(self._make_pool, self.jobs, self._end_pool)
+            else:
+                self.pool.settle()
             return self.pool
+
+    def _make_pool(self, n, wait=False):
+        """a ProcessPoolExecutor of n box workers with its tracker; the workers are warmed (af_field.warm) in the
+        background, or before returning when wait (Measure)"""
+        tr = af_field.Tracker(n + 4)
+        ex = ProcessPoolExecutor(
+            n, initializer=af_field.init_tracked, initargs=(tr, af_field._init_box, None, self.box['name'])
+        )
+        ex.magpie_tracker = tr
+        fs = [ex.submit(af_field.warm) for _ in range(n)]
+        if wait:
+            for f in fs:
+                f.result(timeout=300)
+        return ex
+
+    # Analysis workers (Settings > Performance; GET / POST /api/workers): the runtime worker count n, the experimental
+    # Auto mode and Measure. n caps the frames in flight of the first pass at once (cap(), read by af_field.first_pass
+    # before every submit) and sets the pool size, applied at the pool's next idle point (ElasticPool). Kept in
+    # <state dir>/workers.json; -j on the command line forces it (the rows are then disabled). No reading depends on it
+    def _workers_init(self, jobs, forced):
+        self.wk_usable = cpus.usable()
+        self.wk_default = max(1, self.wk_usable - 2)
+        self.wk_forced = '-j' if forced else None
+        self.wk_n, self.wk_auto, self.wk_last = int(jobs), False, None
+        if not forced:
+            c = self._workers_load()
+            if isinstance(c.get('n'), int) and not isinstance(c.get('n'), bool):
+                self.wk_n = max(1, min(self.wk_usable, c['n']))
+            self.wk_auto = c.get('auto') is True
+            self.wk_last = c.get('measure') if isinstance(c.get('measure'), dict) else None
+        self.autocap = workload.AutoCap(self.wk_default)
+        self.paused = False  # Measure holds the first passes (cap() 0)
+        self.meas = None  # the running or last workload.MeasureRun
+        self.meas_dir = None
+        self.open_dir = None  # the folder the page opened last (Measure's default)
+        self.jobs = self.wk_default if self.wk_auto else self.wk_n
+
+    @staticmethod
+    def _workers_path():
+        return os.path.join(CACHE_DIR, 'workers.json')
+
+    def _workers_load(self):
+        try:
+            with open(self._workers_path()) as f:
+                c = json.load(f)
+            return c if isinstance(c, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _workers_save(self):
+        if self.wk_forced:
+            return
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        p = self._workers_path()
+        tmp = p + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(dict(n=self.wk_n, auto=self.wk_auto, measure=self.wk_last), f, indent=1)
+        os.replace(tmp, p)
+
+    def cap(self):
+        """frames of a first pass in flight at once now: 0 while Measure runs, Auto's cap, else n"""
+        if self.paused:
+            return 0
+        return self.autocap.cap if self.wk_auto else self.wk_n
+
+    def _on_cpu(self, cpu_s):
+        if self.wk_auto and not self.paused:
+            self.autocap.feed(cpu_s)
+
+    def _resize(self):
+        self.jobs = self.wk_default if self.wk_auto else self.wk_n
+        pool = self.pool
+        if pool is not None:
+            pool.resize(self.jobs)
+
+    def workers_state(self):
+        pool = self.pool
+        m = self.meas
+        ms = m.state() if m is not None else dict(state='idle', trying=None, elapsed=0, budget=MEASURE_BUDGET)
+        if ms['state'] != 'running':
+            ms['result'] = self.wk_last
+        return dict(
+            n=self.wk_n,
+            active=self.cap(),
+            pool=pool.processes() if pool is not None else 0,
+            size=self.jobs,
+            usable=self.wk_usable,
+            default=self.wk_default,
+            forced=self.wk_forced,
+            mb_per_worker=workload.MB_PER_WORKER,
+            auto=dict(on=self.wk_auto, **self.autocap.state()),
+            measure=ms,
+        )
+
+    def set_workers(self, q):
+        """POST /api/workers: {n} | {auto: bool} | {measure: 'start' | 'stop', d} | {use: n} -> (error, HTTP code)"""
+        if self.wk_forced:
+            return 'the worker count is set by -j on the command line, which wins over this setting', 409
+        running = self.meas is not None and self.meas.st == 'running'
+        if 'measure' in q:
+            if q['measure'] == 'stop':
+                if running:
+                    self.meas.stop()
+                return None, 200
+            if q['measure'] != 'start':
+                return "measure must be 'start' or 'stop'", 400
+            if running:
+                return 'Measure is running already', 409
+            return self._measure_start(q.get('d'))
+        if running:
+            return 'Measure is running: stop it first', 409
+        if 'auto' in q:
+            if not isinstance(q['auto'], bool):
+                return 'auto must be true or false', 400
+            if q['auto'] and not self.wk_auto:
+                self.autocap.start()
+            self.wk_auto = q['auto']
+        elif 'n' in q or 'use' in q:
+            v = q.get('n', q.get('use'))
+            if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= self.wk_usable:
+                return f'n must be a whole number from 1 to {self.wk_usable}', 400
+            self.wk_n = v
+            if 'use' in q:
+                self.wk_auto = False
+        else:
+            return 'one of n, auto, measure or use is required', 400
+        self._resize()
+        self._workers_save()
+        workload.log(f'n {self.wk_n}, auto {self.wk_auto}, pool size {self.jobs}')
+        return None, 200
+
+    def _measure_start(self, d):
+        d = d if d and d in self.folders else self.open_dir
+        st = self.folders.get(d) if d else None
+        paths = [p for p in (st or {}).get('paths') or [] if p.lower().endswith('.cr3')]
+        if not paths:
+            return 'Measure needs an open folder with CR3 frames', 409
+        smp = workload.sample(paths)
+        cands = workload.candidates(self.wk_usable, self.wk_default, self.wk_n)
+
+        def run(pool, todo, j, over):
+            try:
+                yield from af_field.first_pass(pool, cr3compat.work, todo, d, j, cancelled=over, blur=blurmeter.ENABLED)
+            except CancelledError:
+                return
+
+        def done(rec):
+            if rec is not None:
+                self.wk_last = rec
+                try:
+                    self._workers_save()
+                except OSError:
+                    traceback.print_exc()
+            self.paused = False
+            if not self.closing:
+                threading.Thread(target=self._warm_pool, daemon=True).start()  # the box pool back, warmed
+
+        self.meas = m = workload.MeasureRun(
+            smp,
+            cands,
+            lambda j: self._make_pool(j, wait=True),
+            run,
+            self._end_pool,
+            budget=MEASURE_BUDGET,
+            done=done,
+        )
+        self.meas_dir = d
+        self.paused = True
+        workload.log(f'measure: {len(smp)} frames of {d}, counts {cands}; folder analysis paused')
+
+        def main():
+            # the frames in flight finish first (at most a few seconds); then the box pool's workers are ended, so
+            # that the candidates have the CPUs and the memory (the next submit after Measure makes it again)
+            t_end = time.monotonic() + 15
+            while self.pool is not None and self.pool.busy() and time.monotonic() < t_end and not m.stop_ev.is_set():
+                time.sleep(0.1)
+            if self.pool is not None:
+                self.pool.retire()
+            m.run()
+
+        threading.Thread(target=main, daemon=True).start()
+        return None, 200
 
     @staticmethod
     def _end_pool(pool):
@@ -2760,15 +2949,18 @@ class Store:
                     raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
                 sessionlog.trace('pass1_start', dir=os.path.basename(d), files=len(st['paths']), todo=len(todo))
+                if self.wk_auto:
+                    self.autocap.start()
                 rows = af_field.first_pass(
                     pool,
                     cr3compat.work,
                     [p for p, _ in todo],
                     d,
-                    self.jobs,
+                    self.cap,  # the runtime worker count (Settings > Performance), read before every submit
                     cancelled=lambda: st.get('cancel'),  # reset_focus: the rows and this state are dropped
                     blur=blurmeter.ENABLED,
                     renew=self._renew_pool,  # a worker that dies or hangs costs one error row, not the folder
+                    on_cpu=self._on_cpu,  # Auto's signal: worker CPU s per frame (never stored)
                 )
                 for k, r in rows:
                     p, s = todo[k]
@@ -2791,6 +2983,8 @@ class Store:
                         t_save = time.time()
                 st['phase'] = ''
                 self.save()
+                if self.pool is not None:
+                    self.pool.settle()  # an idle point: a changed worker count takes its pool size here
             sessionlog.trace(
                 'pass1_done', dir=os.path.basename(d), analysed=st['analysed'], s=round(time.time() - st['t0'], 3)
             )
@@ -3340,6 +3534,9 @@ class Store:
             time.sleep(0.25)
             sts = list(self.folders.values())
             loading = any(st['state'] == 'running' for st in sts)
+            pool = self.pool
+            if pool is not None and not loading:
+                pool.settle()  # a worker count changed between passes takes its pool size when the pool is idle
             for st in sts:
                 running = st['state'] == 'running'
                 if (
@@ -5372,6 +5569,8 @@ class H(BaseHTTPRequestHandler):
                 )
             if u.path == '/api/engines':
                 return self.json(dict(STORE.engines_state(), owner=OWNER[0]))
+            if u.path == '/api/workers':
+                return self.json(STORE.workers_state())
             if u.path in ('/api/folder', '/api/status'):
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -5680,6 +5879,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_nn()
             if urlparse(self.path).path == '/api/engine':
                 return self.post_engine()
+            if urlparse(self.path).path == '/api/workers':
+                return self.post_workers()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
             if urlparse(self.path).path == '/api/ratemode':
@@ -8108,6 +8309,23 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=err, **STORE.engines_state()), code)
         return self.json(dict(ok=True, **STORE.engines_state()))
 
+    def post_workers(self):
+        """POST /api/workers {n} | {auto} | {measure: 'start' | 'stop', d} | {use}: the analysis worker count of
+        Settings > Performance (Store.set_workers); 409 when -j forces it, when Measure is running or has no folder"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='a JSON object is required'), 400)
+        err, code = STORE.set_workers(q)
+        if err:
+            return self.json(dict(error=err, **STORE.workers_state()), code)
+        return self.json(dict(ok=True, **STORE.workers_state()))
+
     def post_nn(self):
         """POST /api/nn {on}: switch the Neural networks setting on or off (Store.set_nn); 409 when the detector
         is turned off by --detector off / MAGPIE_DETECTOR=off / MAGPIE_SUBJECT=0 (the setting is saved all the same)"""
@@ -8350,7 +8568,13 @@ def main():
         default=RATINGS_PATH_DEFAULT,
         help='CSV the user\'s frame ratings are appended to (default %(default)s)',
     )
-    ap.add_argument('-j', type=int, default=max(1, cpus.usable() - 2), help='analysis worker processes')
+    ap.add_argument(
+        '-j',
+        type=int,
+        default=None,
+        help='analysis worker processes (default: the Settings choice in <state-dir>/workers.json, else usable CPUs - 2); '
+        'given, it wins over the setting',
+    )
     ap.add_argument(
         '--det-mode',
         choices=af_field.DET_MODES,
@@ -8480,7 +8704,16 @@ def main():
     # HTTP and measuring threads keep running while a frame is on the GPU (field/det_backend.serve_in_process)
     det_backend.serve_child = True
     PAIRS = pairs.Manager(CACHE_DIR)
-    STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
+    STORE = Store(
+        roots,
+        a.j if a.j is not None else max(1, cpus.usable() - 2),
+        mode,
+        box,
+        det_off,
+        nn_on,
+        det_why if not det_on else '',
+        jobs_forced=a.j is not None,
+    )
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
     cfg = load_config()

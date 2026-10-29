@@ -234,6 +234,14 @@ def tracked_work(work, p, raw=True, blur=True):
         t.key[_SLOT] = 0
 
 
+def timed_work(work, p, raw=True, blur=True):
+    """pool task: tracked_work(work, p, raw, blur) -> (row, CPU seconds of this worker on it). The viewer's Auto
+    worker count reads the CPU time (field/workload.AutoCap); it never goes into the row"""
+    c0 = time.process_time()
+    r = tracked_work(work, p, raw, blur)
+    return r, time.process_time() - c0
+
+
 def _stop_pid(pid):
     """end a hung worker (SIGKILL where it exists, else the platform's terminate); never raises"""
     try:
@@ -242,7 +250,7 @@ def _stop_pid(pid):
         pass
 
 
-def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=None):
+def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=None, on_cpu=None):
     """generator over the first pass of the files todo: yields (index into todo, finished row) in the order the
     rows are done. work(path, raw) is the pool worker (_work, or cr3compat.work); pool the process pool; jobs its
     worker count. Every frame runs its analysis and its RAW step as one task (work(path, True)): the RAW scoring
@@ -254,12 +262,36 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=
     file'); a worker that dies (a crash in a native decoder) breaks the whole pool, so renew(old pool) -> new pool
     is called, the frame the dead worker was on becomes an error row ('the decoder crashed on this file'), and
     the other frames run again. When several frames were in workers at the break, each of them is run alone
-    first, so that only the one that crashes alone is blamed. Without renew a broken pool raises as before."""
+    first, so that only the one that crashes alone is blamed. Without renew a broken pool raises as before.
+    jobs may be a callable read before every submit (the viewer's runtime worker count): the cap of frames in
+    flight. A cap below the pool size (pool.size, else jobs) holds exactly cap frames in flight, so only cap workers
+    run; at the pool size it is cap + 2 as before; 0 pauses (no new frame starts, the ones in flight finish). The cap
+    changes only which frames run at once, never a row. on_cpu(seconds) gets each frame's worker CPU time
+    (timed_work), which never enters the row."""
     from collections import deque
     from concurrent.futures import BrokenExecutor, CancelledError, FIRST_COMPLETED, wait
 
     queue = deque(range(len(todo)))
-    window = max(2, jobs) + 2
+
+    def window():
+        if not callable(jobs):
+            return max(2, jobs) + 2
+        cap = max(0, int(jobs()))
+        return max(2, cap) + 2 if cap >= getattr(pool, 'size', cap) else cap
+
+    task = tracked_work if on_cpu is None else timed_work
+
+    def result(f):
+        r = f.result()
+        if on_cpu is None:
+            return r
+        r, cpu = r
+        try:
+            on_cpu(cpu)
+        except Exception:
+            pass
+        return r
+
     solo = deque()  # frames to run alone (after a break with several suspects)
     futs = {}  # future -> index
     timed_out = set()  # path keys whose worker was ended for taking too long
@@ -271,21 +303,25 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=
                 raise CancelledError
             broken = False
             src = solo if solo else queue
-            while src and len(futs) < (1 if solo else window):
+            w = window()
+            while src and len(futs) < (min(1, w) if solo else w):
                 i = src.popleft()
                 try:
-                    futs[pool.submit(tracked_work, work, todo[i], True, blur)] = i
+                    futs[pool.submit(task, work, todo[i], True, blur)] = i
                 except BrokenExecutor:
                     src.appendleft(i)
                     broken = True
                     break
             if not futs and not broken and not solo and not queue:
                 break
+            if not futs and not broken:
+                time.sleep(0.1)  # paused (cap 0): nothing in flight
+                continue
             if futs and not broken:
                 done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)
                 for f in done:
                     try:
-                        r = f.result()
+                        r = result(f)
                     except BrokenExecutor:
                         broken = True
                         continue
@@ -306,7 +342,7 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=
             pending = []
             for f, i in list(futs.items()):
                 if f.done() and not f.cancelled() and f.exception() is None:
-                    yield i, f.result()  # finished before the break
+                    yield i, result(f)  # finished before the break
                 else:
                     pending.append(i)
             futs.clear()
