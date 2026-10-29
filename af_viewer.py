@@ -5577,7 +5577,13 @@ class H(BaseHTTPRequestHandler):
                     fps = round(st['analysed'] / max(0.1, st['secs']), 1)
 
                 out['fps'] = fps
-                dk = STORE.disk_monitor.sample(d)  # read_mb_s, busy_mb_s, util, drive, drive_slow, drive_min
+                reading = (
+                    out['state'] == 'running'
+                    or out['box']['state'] == 'running'
+                    or out['rgd']['state'] == 'running'
+                    or out['bmeter']['fill'] > 0
+                )
+                dk = STORE.disk_monitor.sample(d, active=reading)
                 out.update(dk)
                 if dk['drive_slow'] and STORE.disk_monitor.first_slow(d):
                     print(

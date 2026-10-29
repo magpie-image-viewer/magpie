@@ -122,13 +122,16 @@ class DiskMonitor:
         other = int(p[10]) + (int(p[17]) if len(p) > 17 else 0) + (int(p[19]) if len(p) > 19 else 0)
         return int(p[5]), int(p[6]), other, int(p[12])
 
-    def sample(self, path):
-        """The status fields: read_mb_s, busy_mb_s, util, drive, drive_slow, drive_min."""
+    def sample(self, path, active=True):
+        """The status fields: read_mb_s, busy_mb_s, util, drive, drive_slow, drive_min.
+        An idle folder gets no rates or verdict, even if another folder on its drive was slow recently."""
         out = dict(read_mb_s=0.0, busy_mb_s=None, util=None, drive='', drive_slow=False, drive_min=USB2_MB_S)
         dev = self.get_dev(path)
         if not dev:
             return out
         out['drive'] = dev
+        if not active:
+            return out
         try:
             c = self._counters(dev)
         except Exception:

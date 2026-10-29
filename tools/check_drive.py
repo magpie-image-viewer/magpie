@@ -136,6 +136,28 @@ class DriveSpeed(unittest.TestCase):
         self.assertTrue(r.go('/media/card', 10, rd=20, util=0.95)['drive_slow'])
         self.assertFalse(r.go('/media/card', 11, rd=0, util=0.0)['drive_slow'])
 
+    def test_finished_folder_hides_recent_slow_reads(self):
+        r = Rig(Disk('sdb1'))
+        r.mon.sample('/media/card')
+        self.assertTrue(r.go('/media/card', 10, rd=20, util=0.95)['drive_slow'])
+        s = r.mon.sample('/media/card', active=False)
+        self.assertFalse(s['drive_slow'])
+        self.assertIsNone(s['busy_mb_s'])
+        self.assertIsNone(s['util'])
+        self.assertEqual(s['read_mb_s'], 0)
+        self.assertEqual(s['drive'], 'sdb1')
+        self.assertFalse(r.mon.sample('/media/card/finished', active=False)['drive_slow'])
+        self.assertTrue(r.mon.sample('/media/card')['drive_slow'])
+
+    def test_fake_slow_only_while_active(self):
+        r = Rig(Disk('sdb1'))
+        with patch.dict(os.environ, MAGPIE_DRIVE_FAKE='slow'):
+            self.assertTrue(r.mon.sample('/media/card')['drive_slow'])
+            s = r.mon.sample('/media/card', active=False)
+        self.assertFalse(s['drive_slow'])
+        self.assertIsNone(s['busy_mb_s'])
+        self.assertEqual(s['read_mb_s'], 0)
+
     def test_low_util_no_warning(self):
         r = Rig(Disk('sdb1'))
         r.mon.sample('/media/card')
