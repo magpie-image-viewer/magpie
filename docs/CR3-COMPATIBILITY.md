@@ -134,6 +134,20 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 - `analysis-scripts/pyopt/check_crxmeta.py --lib <libcrxfast> [--exiftool]` compares the C++ reader with the Python parser it replaced (run it on a checkout from before the removal, `--py-root`) and, with `--exiftool`, the new keys with `exiftool -j -n`. On 9,381 frames of the field sets it gives strict 9,381 equal, partial 9,381 equal, extra 9,381 equal (every key of the Python result equal, floats exact), 0 mismatches; the reader takes 0.15 ms per frame and mode against 0.35 ms for the Python parser (`time.perf_counter`, in-process, same files). On the sample bodies the new keys equal exiftool's (R1, R5 Mark II: all; R5: `FocusBracketing` only in exiftool, whose tag of that name is another one on R5 and RP). The reader is clean under ASan and UBSan and survives a fuzz run of 450 truncated or corrupted headers (three flag sets) per sample file.
 - The library's `sharp_test` builds synthetic CR3 containers for the error codes.
 
+## Readout bit depth
+
+The Camera row *Sensor readout* reports sensor ADC depth, never codec depth. Values are explicitly **derived**, not measured: the present signals cannot establish ADC resolution independently of camera processing. The owner approved camera/mode rules with abstention on conflicting evidence on 2026-10-29.
+
+- `field/readout.py` is the single resolver. Its versioned result carries nullable `bits`, `status` (`derived`, `unknown`, `conflict`; `error` for an I/O failure), a reason, policy source, effective shutter, RAW Burst provenance and edge evidence. Unknown cameras or shutter/drive modes do not default to 14.
+- The exact-model owner policy assigns R1, R3 and R5 Mark II 14 bits; the explicitly listed other models use 12 in electronic capture and 14 otherwise. These are owner-policy predictions, not independently measured depths or sensor-technology classifications. The R5's drive-dependent 13-bit rule remains unknown pending clarification.
+- On the R8 and R8 Mark II, the resolver also requires the edge check at the studied full-frame geometry. A marker inconsistent with the recorded mode produces **Unknown - conflicting evidence**. Other sensor/crop geometries remain unknown.
+- Edge evidence: q = (median of the last 8 sensor columns over rows [0, 200) - black) / (white - black), black from the top optical-black strip; q > 0.5 indicates a marker. A native export is optional; the numpy window path works with the current decoder and falls back to rawpy for unsupported layouts. This measures a mode-associated signal, not 12 bits. Marker absence alone never means 14 bits.
+- The archived study found 1,388/1,388 hits on R8 electronic C-RAW, 139/139 on RAW Burst samples, 0/11,202 on R5 Mark II, and 4/1,724 on EFCS-tagged R8 files. Fresh rechecks reproduced the four conflicts. Those are mode comparisons, not sensor-depth ground truth.
+- RAW Burst provenance comes from a positive `RawBurstImageCount`, including count 1 on an extracted burst frame; `RawBurstImageNum=0` alone is insufficient. The resolver never uses a `CSI_` filename to override the shutter. For unsupported drive modes or a RAW Burst metadata block, a bounded ExifTool query reads only that count from the in-memory header.
+- Read on demand (`GET /api/exif?ro=1`, `SensorReadout` object), cached in memory by file signature and resolver version. Neither scores, noise coefficients, noise-pool keys nor stored analysis rows use it. No score/cache version constant changes.
+
+Run `python tools/check_readout.py` for focused checks and `python tools/inspect_readout.py <frame.CR3> ...` (or `--list <paths.txt>`) for JSONL evidence from the actual RAWs. Unknown/conflict results are explicit; read errors make the CLI exit nonzero. No serials, owner names or GPS are included.
+
 ## Not covered
 
 - `af_field.py` (the command-line field tool) writes the plain error row for a CR3 it cannot analyse. Only the viewer adds the note and metadata.

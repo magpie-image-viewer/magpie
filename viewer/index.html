@@ -6999,6 +6999,24 @@
         if (S.mode === 'view' && vFrame()?.file === fr.file) afPanel(vFrame());   // the Capture and Camera sections read the same keys
       });
     }
+    // On-demand sensor-depth evidence, never a score input.
+    const RO = { pending: new Set() };
+    function roFetch(fr) {
+      if (!fr || !fr.file || fr._ro || !/\.cr3$/i.test(fr.file)) return;
+      const key = S.dir + '/' + fr.file;
+      const dir = S.dir;
+      if (RO.pending.has(key)) return;
+      RO.pending.add(key);
+      fetch(url('exif', fr.file) + '&ro=1').then(r => r.ok ? r.json() : null).catch(() => null).then(e => {
+        RO.pending.delete(key);
+        if (S.dir !== dir) return;
+        if (!e) { toast('Sensor readout request failed; reopen the frame to retry.', true); return; }
+        const row = S.frames.get(fr.file) || fr;
+        row.SensorReadout = e.SensorReadout;
+        row._ro = 1;
+        if (S.mode === 'view' && vFrame()?.file === fr.file) afPanel(vFrame());
+      });
+    }
     function exifCycle() {
       if (RX.edit) return toast('Close the readout editor first (Done)', true);
       EX.level = (EX.level + 1) % EX.NAMES.length;
@@ -9542,6 +9560,13 @@
     const fwText = fr => exHas(fr.CanonFirmwareVersion) ? esc(String(fr.CanonFirmwareVersion).replace(/^Firmware Version\s*/i, '')) : undefined;
     const bodyShort = fr => exHas(fr.Model) ? String(fr.Model).replace(/^Canon EOS\s*/i, '') : '';
     const tempText = fr => fin(fr.CameraTemperature2) ? `${fr.CameraTemperature2}${fin(fr.CameraTemperature3) ? ' / ' + fr.CameraTemperature3 : ''} °C` : undefined;
+    function readoutText(fr) {
+      const r = fr.SensorReadout;
+      if (!r) return undefined;
+      const text = r.status === 'derived' ? `${r.bits}-bit (derived)` :
+        r.status === 'conflict' ? 'Unknown — conflicting evidence' : r.status === 'error' ? 'Unknown — read failed' : 'Unknown';
+      return `<span title="${esc(r.reason || '')}">${esc(text)}</span>`;
+    }
     const EXF = [
       ['fl', 'exp', 'Focal length', fr => fin(fr.fl) ? fmt(fr.fl, 0, ' mm') : undefined],
       ['shutter', 'exp', 'Shutter', fr => fin(fr.exp_s) ? shutter(fr.exp_s) : undefined],
@@ -9561,6 +9586,7 @@
       // RAW bit depth row hidden (owner, 2026-10-29) until the detection is robust: RawBitDepth is the CMP1 byte, the
       // container depth, not the readout depth (FSI bodies read 12-bit in electronic shutter yet store 14). The key is still read.
       // ['rawbits', 'cam', 'RAW bit depth', fr => fin(fr.RawBitDepth) ? `${fr.RawBitDepth}-bit` : undefined],
+      ['readout', 'cam', 'Sensor readout', readoutText],
       ['temp', 'cam', 'Camera temperature', tempText],
       ['blackout', 'cam', 'Blackout-free shooting', fr => exHas(fr.BlackoutFreeShooting) ? esc(fr.BlackoutFreeShooting) : undefined],
       ['poweron', 'cam', 'Power-on', fr => {
@@ -9859,6 +9885,7 @@
       infoCard(fr);
       if (!fr) { el.innerHTML = ''; return; }
       if (!rxHas(fr) || !rxHas5(fr)) exifFetch(fr);   // a cache row from before the camera-settings or R5 Mark II tags: read them once
+      roFetch(fr);
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
       el.innerHTML = `<div style="color:var(--strong);font-weight:600;font-size:13px">${esc(fr.file)}</div>` +

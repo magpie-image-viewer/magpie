@@ -21,6 +21,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Region Decode | `field/tjdec.py` (`decode_gray`) | Decodes only the region around the AF box (or a DCT-scaled whole frame) of the embedded full-size JPEG, grey only, with libjpeg-turbo. | The grey crops that every JPEG measure works on; thumbnails and previews. |
 | ORF Reader | `field/orf.py` (`read`, `image_jpeg`) | Reads the TIFF and Olympus maker notes of an ORF directly and develops the RAW with rawpy (or takes the embedded preview) to the JPEG bytes the pipeline reads. The develop is fitted to the embedded camera preview: the 16-bit linear RAW is box-downscaled to the preview's size and, per colour channel, a monotone lookup (median preview value per log-spaced bin of develop value) is applied to every pixel, so exposure, contrast curve and colour match the camera's own picture. Display: camera JPEG at every zoom (`af_viewer.display_bytes`); analysis: developed RAW. A pointwise map only: no blur, no denoise. Without a preview the plain 8-bit LibRaw develop is used. Manual-focus frames get `af_mode` none. | Every frame row of an ORF; the Region Decode and everything after it. |
 | RAW Decode | `field/rawcrop.py` (`sensor`, `info`): crxfast, else rawpy | Decodes a window of the RAW Bayer mosaic of a CR3 and reports its bits per sample (`nbits`; crxfast's decoder, rawpy: bit length of the white level). | RAW Detail, Tone Match, Bayer Denoiser. |
+| Sensor Readout *(proposed)* | `field/readout.py` (`inspect`, `resolve`); `rawcrop.edge_marker` | Derives sensor ADC depth from explicit owner-approved camera/mode rules, with provenance and unknown/conflict abstention. The R8-family edge marker is supporting mode evidence, not an ADC-depth measurement. Never derives depth from codec bits. | Camera panel only, on demand; no scoring, noise or analysis-cache inputs. |
 | Dark Strip | `field/rawfeat.py` (`ob_measure`, `measure_rows`, `measure_frame`), called by `rawgate.features` on its own read (through `rawfeat_cpp.measure_rows`: libsharp `sharp_raw_ob_measure`, the same numbers, numpy when the library lacks it; switch `rawfeat_cpp.native_ob`) and lazily by `rawcrop.info` | Measures on the frame's own left-margin pixels (about 512 rows: the rows the analysis-window read already decodes plus the rows just above them, the biased first rows below the top margin dropped by a rule measured on the frame's own row profile) where the lit area starts, the dark strip before it (at least 46 columns) and the black level per plane, instead of trusting the file's margin and black tags; falls back to the tags with a logged reason. Always on. | Frame Noise (read-noise strip, black), Tone Match (black), Bayer Denoiser, RAW Box, the Fusion Score (a frame with no strip has no RAW features). |
 | Sensor Optics *(proposed)* | `field/optics.py` (`sensor`, `pitch_from_diag`, `coc_mm`, `magnification`, `n_eff`, `dof_mm`) | Sensor diagonal from tags only (Olympus maker-note FocalPlaneDiagonal; Canon EXIF focal-plane resolution with its unit tag, times the image size that resolution refers to), pixel pitch as diagonal over image diagonal, circle of confusion 0.03 mm scaled by the diagonal (exactly 0.03 mm at full frame), magnification from the thin lens m = f / (s - f) with the focal length and the focus distance tags, only when s is at least 4 f. No table by camera or lens: a missing tag leaves the value unknown (None), with no default sensor and no magnification of 0. Effective f-number N (1 + m) and depth of field 2 N c (1 + m) / m^2. | The Blur Scale (Airy size, focus miss, mm), Focus Distance (`dof_mm`, `mag`, `coc_mm`), the frame info panel. |
 
@@ -144,6 +145,17 @@ These change speed, not the meaning of a score. The `cpp` backend changes which 
 ## What feeds into what
 
 Solid arrows feed a stored score or level. Dashed arrows are display only.
+
+### Sensor metadata (display only)
+
+```mermaid
+flowchart LR
+  MODE["Camera, shutter, drive, RAW Burst provenance"] -.-> SENSOR["Sensor Readout (proposed)"]
+  EDGE["R8-family edge evidence"] -.-> SENSOR
+  SENSOR -.-> PANEL["Camera panel: derived depth or Unknown, with reason"]
+```
+
+Sensor Readout has no path to a score, level, noise coefficient or noise-pool key.
 
 ### Focus scoring
 
@@ -417,6 +429,7 @@ Three experimental readers, all behind the Pan Diff overlay switch (off by defau
 | Outline Blur, Subject Veto (*wrong part sharp*) | Environment variable `MAGPIE_WRONGPART`, read at start; **off by default since 2026-10-10** (user: "remove or hide the 'wrong part sharp' check for now"). `1` (also `on`, `true`, `yes`) turns the automatic level on again. Not in the Settings page. The switch changes `focus_abs.MODEL_V` (`fa4h` off, `fa4g` on); `cppmodel.MODEL_V` and `CACHE_V` stay, because the levels are recomputed from the stored features at every folder build. The page hides the level (filter entry, status-bar legend) and the Library view says the rule is off. The user's own *Wrong part in focus* tag is not affected. | On: the old behaviour, level counts as before 2026-10-10. |
 | Region Decode | Automatic: needs the system libjpeg-turbo 3. | PIL decodes instead (slower, same pixels). |
 | RAW Decode | `MAGPIE_CANON_CRXFAST` (library or build folder; crxfast is required, `0` is an error). | Where crxfast cannot decode a file, rawpy (LibRaw) decodes the whole frame (slower). Without either, RAW Detail, Tone Match and the Bayer Denoiser are unavailable. |
+| Sensor Readout *(proposed)* | On demand for the open CR3 (`GET /api/exif?ro=1`); no scoring switch. | Unsupported inputs or geometry: Unknown. Inconsistent edge/mode evidence: conflict. Read failures: explicit error and log, not a sensor-depth default. |
 | ORF Reader | Automatic for `.orf` files. `MAGPIE_ORF_SOURCE` `raw` (default) or `preview`; `MAGPIE_ORF_CACHE` for the developed images. | Without rawpy, `raw` falls back to the embedded preview and the activity area says so. |
 | Sensor Optics *(proposed)* | Automatic, from EXIF and maker-note tags only. | No sensor size tag: pitch and circle of confusion are unknown. No focal length or focus distance, or a distance below 4 f (outside the thin-lens limit): magnification and depth of field are unknown, the Airy floor is skipped (non-diffractive sharpness measures only), and the info panel says "unknown" or "unknown (closer than thin-lens limit)". | No sensor diagonal and no known model: 36 mm width assumed (the info panel says so). No magnification (no focal length or focus distance, or a distance below the thin-lens limit): the depth of field and the Blur Scale mm readout are unavailable and the reason is given. |
 | Edge Steepness | Always on. | – |
