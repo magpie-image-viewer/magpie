@@ -107,7 +107,7 @@ from field import (
 )  # noqa: E402
 from field import blurmeter, blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import cpus, denoise, framenoise, libheat, librows, libview, precap, rawcrop, rawgate, rawrender  # noqa: E402
+from field import cpus, denoise, framenoise, libheat, librows, libview, precap, rawcrop, rawgate, rawrender, readout  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import parts, roi, subject, subject_cpu  # noqa: E402
 from field import bandladder, merged, regdetail  # noqa: E402
@@ -1803,6 +1803,16 @@ def exif_fields(path):
         head = cr3.read_head(path)
         e, _ = fastmeta.get(None, os.path.basename(path), head, extra=True, path=path)
     return {k: e[t] for k, t in EXIF_KEYS.items() if e.get(t) is not None}
+
+
+def readout_class(path):
+    """Sensor depth and its provenance, display only; never used by noise or scores."""
+    try:
+        return readout.inspect(path).as_dict()
+    except (rawcrop.Unavailable, fastmeta.Unsupported, OSError, ValueError, subprocess.SubprocessError) as e:
+        reason = f'Sensor readout unavailable: {e}'
+        print(f'{os.path.basename(path)}: {reason}', file=sys.stderr)
+        return readout.Result(None, 'error', reason).as_dict()
 
 
 def preview_bytes(path):
@@ -3509,6 +3519,7 @@ FULLS = LRUOnce(
     6
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
+READOUTS = LRUOnce(2000)  # versioned sensor-depth evidence of opened frames (GET /api/exif?ro=1)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 ATLAS = libview.Cache(
     libview.ATLAS_N, libview.ATLAS_BYTES, lambda v: len(v[0])
@@ -4150,7 +4161,7 @@ def caches_reset(what, d=None):
         n = STORE.reset_focus(d)
         return f'focus results dropped, {len(n)} folder(s) analysed again' if n else 'focus results dropped'
     if what == 'previews':
-        for c in (THUMBS, PRVWS, FULLS, EXIFS, RAWPIX):
+        for c in (THUMBS, PRVWS, FULLS, EXIFS, READOUTS, RAWPIX):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
@@ -5520,7 +5531,11 @@ class H(BaseHTTPRequestHandler):
                 p = STORE.allowed(q.get('p'))
                 if not p:
                     return self.json(dict(error='not under a root'), 403)
-                return self.json(EXIFS.get(sig(p), lambda: exif_fields(p)))
+                e = EXIFS.get(sig(p), lambda: exif_fields(p))
+                if q.get('ro'):  # ro=1: add derived sensor depth and its evidence for the open frame
+                    ro = READOUTS.get((sig(p), readout.VERSION), lambda: readout_class(p))
+                    e = dict(e, SensorReadout=ro)
+                return self.json(e)
             if u.path in ('/api/thumb', '/api/prvw', '/api/full'):
                 with IMG_ACTIVE_LOCK:
                     IMG_ACTIVE[0] += 1

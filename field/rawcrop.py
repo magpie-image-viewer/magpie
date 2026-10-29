@@ -171,7 +171,7 @@ class _CrxShrinkParams(C.Structure):
 # colour index (0 R, 1 G, 2 B) of the 2 x 2 sensor phases per CRX cfa_layout (planes R, G1, G2, B)
 _CRX_PH = {0: ((0, 1), (1, 2)), 1: ((1, 0), (2, 1)), 2: ((1, 2), (0, 1)), 3: ((2, 1), (1, 0))}
 
-_crx = dict(tried=False, lib=None, path=None, why='', shrink=False)
+_crx = dict(tried=False, lib=None, path=None, why='', shrink=False, edge=False)
 _crx_lock = threading.Lock()
 
 
@@ -240,7 +240,19 @@ def _crxfast():
                 except imgapi.ImgError as e:
                     log.warning('crxfast shrink export unusable (%s); the RAW Box keeps the pruned decode', e)
                     shrink = False
-            _crx.update(lib=lib, path=str(p), shrink=shrink)
+            edge = hasattr(
+                lib, 'crxfast_edge_marker'
+            )  # an older build of ABI 2 has none: edge_marker reads two windows
+            if edge:
+                lib.crxfast_edge_marker.restype = C.c_int32
+                lib.crxfast_edge_marker.argtypes = [
+                    C.c_void_p,
+                    C.c_int32,
+                    C.POINTER(C.c_float),
+                    C.POINTER(C.c_float),
+                    C.POINTER(C.c_float),
+                ]
+            _crx.update(lib=lib, path=str(p), shrink=shrink, edge=edge)
             return lib
         _crx['why'] = (
             '; '.join(errs)
@@ -538,6 +550,50 @@ def sensor(path, sx0, sy0, sx1, sy1, plane_mask=15):
     f, w = _window(path, int(sx0), int(sy0), int(sx1), int(sy1), plane_mask=plane_mask)
     # a crxfast window is a fresh array of its own (no copy needed); a rawpy one is a view of the cached mosaic
     return w if isinstance(f, _CrxFrame) else np.array(w, np.uint16)
+
+
+# Diagnostic readout-mode evidence only; field.readout decides whether it applies.
+EDGE_COLS = 8  # last sensor columns read (px), CRXFAST_EDGE_COLS
+EDGE_ROWS = 200  # rows 0 .. EDGE_ROWS of those columns (px), CRXFAST_EDGE_ROWS
+EDGE_Q = 0.5  # the marker fires when q, the columns' median placed between black (0) and white (1), is above this
+
+
+def edge_marker(path):
+    """the readout edge marker of a CR3 frame: dict(q, fires, backend). q = (median of the last EDGE_COLS sensor columns
+    over rows 0 .. EDGE_ROWS - black) / (white - black), black the median of the top optical-black strip (columns
+    left margin + 8 .. width - 16, rows 2 .. max(top margin, 8) - 2), white the coded maximum; fires = q > EDGE_Q. The
+    crxfast export crxfast_edge_marker computes it in one decode; a build without the export, and a file whose pixels
+    crxfast cannot decode (the R8 RAW Burst roll files, CSI_*.CR3, go to rawpy), read the same two windows here with the
+    same medians. Raises Unavailable when neither backend reads the file."""
+    f = _frame(os.fspath(path))
+    W, H = f.meta['size']
+    if H < EDGE_ROWS or f.tm < 8 or f.lm + 8 >= W - 16 or f.tm - 2 > H:
+        raise Unavailable('insufficient sensor margins for the readout edge measurement')
+    if isinstance(f, _CrxFrame) and _crx['edge']:
+        q, med, blk = C.c_float(), C.c_float(), C.c_float()
+        with f.dec:
+            r = f.lib.crxfast_edge_marker(f.h, THREADS, C.byref(q), C.byref(med), C.byref(blk))
+        if not r:
+            if not all(np.isfinite(v.value) for v in (q, med, blk)):
+                raise Unavailable('non-finite native readout edge measurement')
+            return dict(q=float(q.value), fires=bool(q.value > EDGE_Q), backend='crxfast')
+        log.warning('native readout edge measurement failed (%s); retrying with rawpy', r)
+        f = _frame(os.fspath(path), no_crx=True)
+
+    def read(f):
+        W = f.meta['size'][0]
+        return f.window(W - EDGE_COLS, 0, W, EDGE_ROWS), f.window(f.lm + 8, 2, W - 16, max(f.tm, 8) - 2)
+
+    try:
+        e, ob = read(f)
+    except _CrxFail:
+        f = _frame(os.fspath(path), no_crx=True)
+        e, ob = read(f)
+    black, white = float(np.median(ob)), float(f.meta['white'])
+    if not np.isfinite(black) or not np.isfinite(white) or white <= black:
+        raise Unavailable('black level at or above the white level')
+    q = (float(np.median(e)) - black) / (white - black)
+    return dict(q=q, fires=bool(q > EDGE_Q), backend=f.meta['backend'])
 
 
 def _conv(a, taps):
