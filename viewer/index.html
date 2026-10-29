@@ -6877,6 +6877,7 @@
       'LensDriveCount2', 'LensInitializationCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',
       'BurstShotNumber', 'ImageStabilizationMode', 'AFSamplingRate', 'AFDetectedSubject', 'AFTrackingTarget', 'AFDetectedParts', 'AFTrackingArea', 'AFEyeUsed'];
     // body and lens keys of every CRX body (field/fastmeta.py KEYS), shown in the AF panel's Lens and Camera sections
+    // (RawBitDepth is copied but not shown: its row is hidden, see 'rawbits' in the Camera section)
     const BODYK = ['RawBitDepth', 'SerialNumber', 'LensSerialNumber', 'CanonFirmwareVersion'];
     const rxHas5 = fr => fr._r5 || !/R5m2$/.test(fr.Model || '') || fr.BurstShotNumber != null;
     const rxNone = v => v == null || v === 'None' || v === 'n/a';
@@ -6935,7 +6936,7 @@
       { id: 'pstyle', label: 'Picture style', lv: 3, set: true, r: fr => fr.PictureStyle && rxD('style', esc(fr.PictureStyle)) },
       { id: 'sharp', label: 'Sharpness', lv: 3, set: true, r: fr => fr.Sharpness != null && rxD('sharpness', esc(fr.Sharpness)) },
       { id: 'nr', label: 'Noise reduction', lv: 3, set: true, r: fr => fr.HighISONoiseReduction && rxD('NR', esc(fr.HighISONoiseReduction)) },
-      // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies). Body and lens data (bit depth, temperature, power-on,
+      // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies). Body and lens data (temperature, power-on,
       // lens counters, exit pupil, extender, IS mode) are in the AF panel's Lens, Camera and Capture sections only (owner, 2026-10-28)
       { id: 'camburst', label: 'Camera burst shot number (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.BurstShotNumber) && rxD('camera burst', shotInfo(fr) ? shotInfo(fr).text : '#' + fr.BurstShotNumber) },
       {
@@ -9557,7 +9558,9 @@
       ['body', 'cam', 'Body', fr => exHas(fr.Model) ? esc(fr.Model) : undefined],
       ['bodyserial', 'cam', 'Body serial', fr => exHas(fr.SerialNumber) ? esc(fr.SerialNumber) : undefined],
       ['firmware', 'cam', 'Firmware', fwText],
-      ['rawbits', 'cam', 'RAW bit depth', fr => fin(fr.RawBitDepth) ? `${fr.RawBitDepth}-bit` : undefined],
+      // RAW bit depth row hidden (owner, 2026-10-29) until the detection is robust: RawBitDepth is the CMP1 byte, the
+      // container depth, not the readout depth (FSI bodies read 12-bit in electronic shutter yet store 14). The key is still read.
+      // ['rawbits', 'cam', 'RAW bit depth', fr => fin(fr.RawBitDepth) ? `${fr.RawBitDepth}-bit` : undefined],
       ['temp', 'cam', 'Camera temperature', tempText],
       ['blackout', 'cam', 'Blackout-free shooting', fr => exHas(fr.BlackoutFreeShooting) ? esc(fr.BlackoutFreeShooting) : undefined],
       ['poweron', 'cam', 'Power-on', fr => {
