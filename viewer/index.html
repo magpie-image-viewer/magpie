@@ -9110,7 +9110,7 @@
     }
     function bmcKeep() {           // urls of the frames the viewer is using or about to use: never evicted
       const ks = new Set();
-      for (const k of [V.bmpKey, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file), CMP.on ? CMP.file : null]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
+      for (const k of [V.bmpKey, S.mode !== 'view' ? prevFile : null, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file), CMP.on ? CMP.file : null]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
       for (const u of PIN) ks.add(u);
       if (CMP.on && CMP.bmpUrl) ks.add(CMP.bmpUrl);   // the bitmap B shows, so a source cycle never closes it before the new one arrives
       return ks;
@@ -9152,7 +9152,9 @@
       for (const [f, c] of PF) if (!near.has(f)) { c.abort(); PF.delete(f); }
     }
 
-    let prevTok = 0, prevBmp = null, prevFile = '';   // prevFile: the frame whose preview is on the browse canvas
+    // The browse canvas draws from the decoded-bitmap cache (bmpGet) like the viewer, so a revisit needs no decode. The cache owns
+    // the bitmap: drawPreview never closes one, and a bitmap a trim or clear closed meanwhile (width 0) is fetched again.
+    let prevTok = 0, prevFile = '';   // prevFile: the frame whose preview is on the browse canvas
     async function drawPreview() {
       const cv = $('#pcanvas');
       const fr0 = S.view[S.sel];
@@ -9164,10 +9166,13 @@
       subjFetch(fr);
       subjAhead();
       try {
-        const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
-        if (tok !== prevTok) { bmp.close(); return; }
-        prevBmp?.close(); prevBmp = bmp; prevFile = fr.file;
+        const u = url('prvw', fr.file);
+        let bmp = await bmpGet(u, 120);
+        if (tok === prevTok && !bmp.width) bmp = await bmpGet(u, 120);
+        if (tok !== prevTok) return;
+        prevFile = fr.file;
         drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: cssv('--stage'), labels: true });
+        bmcTrim();
       } catch (e) { if (tok === prevTok) { prevFile = fr.file; drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: cssv('--stage') }); } }
     }
 
@@ -9397,8 +9402,10 @@
     async function evPics(fr, e, signal) {
       const d = e.d;
       if (!d || d.error || d.unavailable || !d.rows || !d.img) return;
-      const pu = url('prvw', fr.file), cached = BMC.get(pu);   // the viewer's decoded preview when it has one: no second decode
-      const bmp = cached ? await cached.p : await decode(await fetchBlob(pu, 60));
+      const pu = url('prvw', fr.file), hit = BMC.get(pu);   // the cache's decoded preview when it has one: no second decode
+      let bmp = hit ? await hit.p.catch(() => null) : null;
+      const cached = !!bmp?.width;   // a cached bitmap is the cache's to close; one closed meanwhile (width 0) is decoded here and closed here
+      if (!cached) bmp = await decode(await fetchBlob(pu, 60));
       if (signal && signal.aborted) { if (!cached) bmp.close?.(); throw new Error('aborted'); }
       try {
         const sx = bmp.width / d.img[0], sy = bmp.height / d.img[1];
