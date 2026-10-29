@@ -304,6 +304,16 @@ python tools/bench_browse_page.py <scratch>/w2 --scratch <scratch>/page --port 8
 - Each mode and cadence runs one cold traversal (fresh browser profile and fresh viewer) and `--warm` warm ones over the same frames.
 - Per press it records the time to the new frame's preview on the canvas, to the overlays and readings, and (zoomed) to the full-resolution image; previews that came late or never; the requests and bytes by endpoint; long tasks; and the main-thread cost of the page functions on the switch path (`createImageBitmap`, `drawStrip`, `afPanel`, `render`, `renderInfo`). The report gives p50, p90 and maximum per traversal.
 
+**Worker count: `tools/bench_workers.py`.** It finds the first-pass worker count (`-j`) a machine sustains best, including power and heat throttling. It needs no viewer: it runs `af_field.first_pass` with the viewer's pool, one native thread per worker.
+
+```sh
+python tools/bench_workers.py <folder of CR3> --scratch <scratch>/bw [--jobs 2,4,6,8] [--duration 90] [--reps 2] [--cpus 0-7]
+```
+
+- Each worker count reads the folder over and over for `--duration` seconds (no cache), so the boost clocks wear off. It reports frames per second in the first 15 s and in the last half (steady state), both over whole loops of the folder, and the drop between them. It also reports the mean clock, the peak package temperature, RAPL power (when readable), AC or battery, and the peak RSS of the pool. A sensor it cannot read shows `n/a`.
+- Between runs it waits for the package temperature to come back within 3 C of idle, for at most `--cooldown` s. The order alternates between reps. `--cpus` emulates a smaller machine.
+- It recommends the smallest `-j` within `--tol` (5 %) of the best steady throughput and compares it with the viewer default (`usable - 2`). It exits with status 1 when the stored readings of any frame differ between runs (`rb_ms`, `raw_ms` aside).
+
 Reading the numbers:
 
 - The machine is often shared. Wall-clock numbers can move by 40 % or more between two runs of the same code. Run baseline and candidate interleaved (A, B, A, B), several times, and compare medians; report the spread of a baseline-against-itself run (the A/A noise) next to any gain.
