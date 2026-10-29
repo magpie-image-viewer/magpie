@@ -35,96 +35,18 @@ if __name__ == '__mp_main__':
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import argparse
-import glob
 import hashlib
 import json
 import math
 import statistics
-import threading
 import time
 from concurrent.futures import CancelledError, ProcessPoolExecutor
 
 import numpy as np
 
+from field.workload import Sampler, on_ac, rates, temp_c  # the sensors and rates the viewer's Measure uses too
+
 TIMING = ('rb_ms', 'raw_ms')  # wall-clock fields of a row, not readings
-FIRST_WINDOW = 15.0
-
-
-def read(path, conv=float):
-    try:
-        with open(path) as f:
-            return conv(f.read().strip())
-    except (OSError, ValueError):
-        return None
-
-
-def temp_path():
-    """the package temperature file (coretemp, k10temp, zenpower; else a thermal zone), or None"""
-    for d in sorted(glob.glob('/sys/class/hwmon/hwmon*')):
-        if read(f'{d}/name', str) in ('coretemp', 'k10temp', 'zenpower') and os.path.exists(f'{d}/temp1_input'):
-            return f'{d}/temp1_input'
-    for want in ('x86_pkg_temp', 'acpitz'):
-        for d in sorted(glob.glob('/sys/class/thermal/thermal_zone*')):
-            if read(f'{d}/type', str) == want:
-                return f'{d}/temp'
-    return None
-
-
-TEMP = temp_path()
-RAPL = '/sys/class/powercap/intel-rapl:0/energy_uj'
-
-
-def temp_c():
-    v = read(TEMP) if TEMP else None
-    return None if v is None else v / 1000
-
-
-def on_ac():
-    """'AC', 'battery' or None (no power supply information)"""
-    supplies = glob.glob('/sys/class/power_supply/*')
-    if any(read(f'{p}/type', str) == 'Mains' and read(f'{p}/online') == 1 for p in supplies):
-        return 'AC'
-    for p in supplies:
-        if read(f'{p}/type', str) == 'Battery' and read(f'{p}/scope', str) != 'Device':
-            return 'battery' if read(f'{p}/status', str) == 'Discharging' else 'AC'
-    return None
-
-
-def proc_kb(pid, key='VmRSS:'):
-    try:
-        with open(f'/proc/{pid}/status') as f:
-            return next((int(line.split()[1]) for line in f if line.startswith(key)), 0)
-    except OSError:
-        return 0
-
-
-class Sampler(threading.Thread):
-    """every second: mean clock of cpus (MHz), package temperature, RAPL energy, pool RSS (sum over pids)"""
-
-    def __init__(self, cpus, pids):
-        super().__init__(daemon=True)
-        self.cpus, self.pids, self.stop, self.s = cpus, pids, threading.Event(), []
-
-    def run(self):
-        while not self.stop.is_set():
-            f = [read(f'/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_cur_freq') for c in self.cpus]
-            f = [x for x in f if x is not None]
-            rss = sum(proc_kb(p) for p in self.pids) if sys.platform.startswith('linux') else None
-            self.s.append((time.monotonic(), np.mean(f) / 1000 if f else None, temp_c(), read(RAPL), rss))
-            self.stop.wait(1.0)
-
-    def summary(self):
-        col = lambda i: [x[i] for x in self.s if x[i] is not None]
-        mhz, temp, e, rss = col(1), col(2), [(x[0], x[3]) for x in self.s if x[3] is not None], col(4)
-        watts = None
-        if len(e) >= 2 and e[-1][1] >= e[0][1]:  # a wrapped counter is skipped
-            watts = (e[-1][1] - e[0][1]) / 1e6 / (e[-1][0] - e[0][0])
-        return dict(
-            mhz=float(np.mean(mhz)) if mhz else None,
-            peak_temp=max(temp) if temp else None,
-            watts=watts,
-            rss_mb=max(rss) / 1024 if rss else None,
-        )
 
 
 def canon(v):
@@ -193,24 +115,6 @@ def run(paths, root, jobs, duration):
     )
     st['drop_pct'] = 100 * (1 - st['steady_fps'] / st['first_fps']) if st['first_fps'] else None
     return st, hashes
-
-
-def rates(done, n, wall):
-    """-> (first f/s, steady f/s, whole loops). Frames differ in cost (a frame without a box is 10 times cheaper), so a
-    window spans whole loops of the folder: the first from 0 to the first loop end at or after FIRST_WINDOW s, the
-    steady one from the first loop end in the second half to the last loop end. Without two loop ends in the second
-    half (a short --duration) the windows are plain time spans and whole is False"""
-    ends = [0.0] + [done[k - 1] for k in range(n, len(done) + 1, n)]
-    first = next((t for t in ends if t >= FIRST_WINDOW), None)
-    tail = [t for t in ends if t >= wall / 2]
-    if first is not None and len(tail) >= 2:
-        return (
-            ends.index(first) * n / first,
-            (ends.index(tail[-1]) - ends.index(tail[0])) * n / (tail[-1] - tail[0]),
-            True,
-        )
-    half = wall / 2
-    return sum(t <= FIRST_WINDOW for t in done) / min(FIRST_WINDOW, wall), sum(t > half for t in done) / half, False
 
 
 def ladder(n):

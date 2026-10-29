@@ -3035,7 +3035,8 @@
       min-width: 46px;
     }
 
-    #settings .sw:disabled {
+    #settings .sw:disabled,
+    #settings .wkb button:disabled {
       opacity: .45;
       cursor: default;
     }
@@ -3124,7 +3125,8 @@
       overflow-wrap: anywhere;
     }
 
-    #settings .crow .cb {
+    #settings .crow .cb,
+    #settings .wkb {
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -14912,6 +14914,7 @@
       b += trackerRows();
       b += '<h4>Performance</h4>';
       b += engRows(['det_backend', 'ort_provider', 'ort_threads'], 'det');
+      b += `<div id="wkrows">${wkRows()}</div>`;
       b += '<h4>Caches</h4>' + cachesRows();
       if (!S.blind) {   // the log holds scores and frame names
         const lt = 'Session log: what this viewer did and showed since it started (keys, clicks, rating mode, the percentage and level painted for each frame, the region each frame was scored on, errors). Opens in a new tab. No hotkey';
@@ -15017,6 +15020,76 @@
       setRender();
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
+    // Settings > Performance, analysis workers (GET / POST /api/workers): the worker count (slider, committed on release),
+    // the experimental Auto mode and Measure (about 1 min on the open folder, which pauses its analysis; the result is
+    // offered with a Use N button, never applied by itself). -j on the command line forces the count: the rows are shut.
+    // While Settings is open and something is live (Measure running, Auto on), the rows are polled every second and
+    // replaced in place (not the whole settings page)
+    const WK = { st: null, timer: 0, deb: 0, ptr: false };
+    async function workersLoad() {
+      try { WK.st = await getJSON('/api/workers'); } catch (e) { WK.st = null; }
+      wkShow();
+    }
+    function wkShow() {
+      const e = $('#wkrows');
+      if (e && !e.contains(document.activeElement)) e.innerHTML = wkRows();
+      clearTimeout(WK.timer);
+      const w = WK.st;
+      if ($('#settings').classList.contains('open') && w && (w.measure.state === 'running' || w.auto.on)) WK.timer = setTimeout(workersLoad, 1000);
+    }
+    const wkGHz = mhz => fin(mhz) ? (mhz / 1000).toFixed(1) + ' GHz' : 'clock n/a';
+    function wkResult(r) {
+      const row = j => (r.rows || []).find(x => x.j === j) || {}, p = row(r.pick), b = row(r.best);
+      const at = new Date(r.at * 1000), hm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+      let t = `${r.pick} workers: ${fin(p.fps) ? p.fps.toFixed(1) : '?'} frames/s, `;
+      if (r.pick === r.best) t += 'the best';
+      else {
+        t += `${fin(p.fps) && fin(b.fps) ? Math.round(100 * p.fps / b.fps) : '?'} % of the best (${r.best})`;
+        if (fin(p.rss_mb) && fin(b.rss_mb) && b.rss_mb > p.rss_mb) t += ` with ${((b.rss_mb - p.rss_mb) / 1024).toFixed(1)} GB less`;
+      }
+      return t + ` · clock ${wkGHz(p.clock)}, ${r.throttled ? 'throttling seen' : 'no throttling seen'} · ${hm}`;
+    }
+    function wkRows() {
+      const w = WK.st;
+      if (!w) return '';
+      const U = w.usable, m = w.measure, run = m.state === 'running', auto = w.auto.on, f = w.forced, r = m.result;
+      const tag = f ? `<span class="xp blk">forced by ${esc(f)}</span>` : '';
+      const ft = f ? `Set by ${f} on the command line, which wins over this setting. Start the viewer without ${f} to choose here. ` : '';
+      const nt = ft + `Analysis processes for the first pass. Each one uses one CPU thread and about ${w.mb_per_worker} MB. A change applies to the folder being analysed within a second or two (fewer workers keep their memory until its analysis ends); no reading depends on it. Kept in the viewer's state folder`;
+      const v = auto ? w.auto.n : w.n;
+      const n1 = auto ? `Auto is choosing · now ${w.auto.n} of ${U} CPUs`
+        : `of ${U} CPUs · ${r && r.pick === w.n && !f ? 'measured best ' + r.pick : 'default ' + w.default} · each about ${w.mb_per_worker} MB`;
+      let h = `<div class="srow" title="${esc(nt)}"><span>Analysis workers${tag}<span class="cd">${esc(n1)}</span></span>` +
+        `<input id="wkn" type="range" min="1" max="${U}" value="${v}"${f || auto || run ? ' disabled' : ''}><span class="val">${v}</span></div>`;
+      const inf = w.auto.inflation_pct;
+      const n2 = auto ? `now ${w.auto.n} · ` + (fin(inf) ? `CPU time per frame ${inf >= 0 ? '+' : '−'}${Math.abs(Math.round(inf))} % over the cool start` : 'waiting for a pass to measure the cool start') : 'adjusts while frames decode';
+      const at = ft + 'Experimental. While a folder is analysed, Auto moves the number of frames analysed at once: it watches the CPU time each frame takes in its worker, which rises when the CPU throttles or two workers share a core, and steps the count down by about a quarter when it rose more than 15 % over the start of the pass without more frames per second, up when it stays within 5 %. No reading depends on it. Kept in the viewer\'s state folder';
+      h += `<div class="srow" title="${esc(at)}"><span>Auto workers<span class="xp">experimental</span><span class="cd">${esc(n2)}</span></span>` +
+        `<button class="sw${auto ? ' on' : ''}" data-wkauto="${auto ? 0 : 1}" title="${esc(at)}"${f || run ? ' disabled' : ''}>${auto ? 'On' : 'Off'}</button></div>`;
+      const mt = ft + `Runs the analysis on a fixed sample of up to 24 frames of the open folder with a few worker counts for about ${Math.round(m.budget || 60)} s, and offers the smallest count within 5 % of the most frames per second: past that point more workers cost memory and heat for little speed. The folder's analysis pauses while it runs and resumes after. Nothing is saved but the result`;
+      let n3, btn;
+      if (run) {
+        n3 = `<span class="xp blk">measuring · folder analysis paused</span><span class="cd">${m.trying ? `trying ${m.trying} workers` : 'finishing the frames in flight'} · ${Math.round(m.elapsed)} s of ${Math.round(m.budget)} · ${wkGHz(m.clock_mhz)} · ${fin(m.temp_c) ? Math.round(m.temp_c) + ' °C' : 'temperature n/a'}</span>`;
+        btn = '<button data-wkm="stop">Stop</button>';
+      } else {
+        const err = m.state === 'error' ? `<span class="xp blk">${esc('measure failed: ' + (m.error || ''))}</span>` : '';
+        n3 = err + `<span class="cd">${esc(r ? wkResult(r) : 'about 1 min on this folder · pauses analysis')}</span>`;
+        const dis = f || !S.dir ? ' disabled' : '';
+        btn = (r && !f && (r.pick !== w.n || auto) ? `<button data-wkuse="${r.pick}" title="Set the analysis workers to ${r.pick}">Use ${r.pick}</button>` : '') +
+          `<button data-wkm="start"${dis}>${r ? 'Measure again' : 'Measure'}</button>`;
+      }
+      h += `<div class="srow" title="${esc(mt)}"><span>Find best worker count${n3}</span><span class="wkb">${btn}</span></div>`;
+      return h;
+    }
+    async function wkPost(q) {
+      let code, j;
+      try { [code, j] = await postJSON('/api/workers', q); } catch (e) { code = 0; j = { error: e.message }; }
+      if (j && j.measure) WK.st = j;
+      if (code !== 200 || !j.ok) toast((j && j.error) || `workers: HTTP ${code}`, true);
+      else if ('n' in q || 'use' in q) toast(`Analysis workers: ${j.n}. Applies within a second or two; no reading changes.`);
+      else if ('auto' in q) toast(`Auto workers: ${j.auto.on ? 'on (experimental)' : 'off'}.`);
+      wkShow();
+    }
     // Settings, Caches (GET /api/caches, POST /api/caches/reset): what the server keeps, where and how big, one reset per
     // section; the progress and the result show in the loading light's tip
     // Options > Debug package: GET /api/debug/package builds the zip of the frame on screen (same key as the Library rows);
@@ -15086,7 +15159,7 @@
       if (o) overlayCloseOthers('settings');
       if (!o && el.contains(document.activeElement)) document.activeElement.blur();   // a control with the focus holds back the renders
       el.classList.toggle('open', o);
-      if (el.classList.contains('open')) { enginesLoad(); cachesLoad(); }
+      if (el.classList.contains('open')) { enginesLoad(); cachesLoad(); workersLoad(); } else clearTimeout(WK.timer);
       setRender();
     }
     function setupSettings() {
@@ -15103,6 +15176,9 @@
         const d = b.dataset;
         if (d.set === 'close') return setOpen(false);
         if (d.cache) return cacheReset(d.cache);
+        if (d.wkauto) return wkPost({ auto: d.wkauto === '1' });
+        if (d.wkm) return wkPost({ measure: d.wkm, d: S.dir || '' });
+        if (d.wkuse) return wkPost({ use: +d.wkuse });
         if (d.uireset) return exfReset();
         if (d.rxedit) return rxOpen(true);
         if (d.ov) return toggleOv(d.ov);
@@ -15134,7 +15210,16 @@
         if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
       });
       // a slider or a select keeps the focus after a change: its arrow keys act on it (onKey), so the page does not blur it
-      el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.eng) engChange(e.target); });
+      el.addEventListener('change', e => {
+        if (e.target.dataset && e.target.dataset.eng) engChange(e.target);
+        if (e.target.id === 'wkn') {   // on release, not every step; arrow keys fire change per press: one POST 400 ms after the last
+          const t = e.target, ptr = WK.ptr;
+          WK.ptr = false;
+          clearTimeout(WK.deb);
+          if (ptr) { t.blur(); wkPost({ n: +t.value }); } else WK.deb = setTimeout(() => wkPost({ n: +t.value }), 400);
+        }
+      });
+      el.addEventListener('pointerdown', e => { if (e.target.id === 'wkn') WK.ptr = true; });
       // the render that waited for the focus runs when the focus leaves the settings controls
       el.addEventListener('focusout', () => { if (setPending) setTimeout(setRender, 0); });
       el.addEventListener('input', e => {
@@ -15143,6 +15228,8 @@
           S.afs.alpha = +t.value / 100; store.set('afs', S.afs); afsApply();
           t.nextElementSibling.textContent = t.value + ' %';
           if (S.mode === 'view') render(); else drawPreview();
+        } else if (t.id === 'wkn') {
+          t.nextElementSibling.textContent = t.value;
         } else if (t.id === 'tsize') {
           document.documentElement.style.setProperty('--tw', t.value + 'px'); store.set('tsize', +t.value);
           t.nextElementSibling.textContent = t.value;
