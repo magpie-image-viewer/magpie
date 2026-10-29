@@ -2610,23 +2610,27 @@ class Store:
 
     def _box_pool(self):
         """the box pool, made when there is none or the one there broke (a worker died: every later submit raises).
-        It is a workload.ElasticPool of self.jobs workers: the worker count of Settings > Performance changes its size
-        at the next idle point (no frame queued or running), so its users keep the same object. Each executor in it
-        carries its af_field.Tracker as magpie_tracker (which frame each worker is on)"""
+        It is a workload.ElasticPool of self.jobs workers: the worker count of Settings > Performance grows it at once
+        (a shard of the missing workers) and shrinks it at the next idle point (no frame queued or running), so its
+        users keep the same object. Its shards share one af_field.Tracker, magpie_tracker (which frame each worker is
+        on), with a slot for every usable CPU"""
         with self.lock:
             if self.pool is not None and getattr(self.pool, '_broken', False):
                 old, self.pool = self.pool, None
                 self._end_pool(old)
             if self.pool is None:
-                self.pool = workload.ElasticPool(self._make_pool, self.jobs, self._end_pool)
+                self.pool = workload.ElasticPool(
+                    self._make_pool, self.jobs, self._end_pool, lambda: af_field.Tracker(self.wk_usable + 4)
+                )
             else:
                 self.pool.settle()
             return self.pool
 
-    def _make_pool(self, n, wait=False):
-        """a ProcessPoolExecutor of n box workers with its tracker; the workers are warmed (af_field.warm) in the
-        background, or before returning when wait (Measure)"""
-        tr = af_field.Tracker(n + 4)
+    def _make_pool(self, n, tracker=None, wait=False):
+        """a ProcessPoolExecutor of n box workers with its tracker (tracker, shared by the shards of the ElasticPool,
+        else a new one); the workers are warmed (af_field.warm) in the background, or before returning when wait
+        (Measure)"""
+        tr = tracker if tracker is not None else af_field.Tracker(n + 4)
         ex = ProcessPoolExecutor(
             n, initializer=af_field.init_tracked, initargs=(tr, af_field._init_box, None, self.box['name'])
         )
@@ -2639,7 +2643,7 @@ class Store:
 
     # Analysis workers (Settings > Performance; GET / POST /api/workers): the runtime worker count n, the experimental
     # Auto mode and Measure. n caps the frames in flight of the first pass at once (cap(), read by af_field.first_pass
-    # before every submit) and sets the pool size, applied at the pool's next idle point (ElasticPool). Kept in
+    # before every submit) and sets the pool size (ElasticPool: grown at once, shrunk at an idle point). Kept in
     # <state dir>/workers.json; -j on the command line forces it (the rows are then disabled). No reading depends on it
     def _workers_init(self, jobs, forced):
         self.wk_usable = cpus.usable()
@@ -2699,6 +2703,7 @@ class Store:
 
     def workers_state(self):
         pool = self.pool
+        tr = getattr(pool, 'magpie_tracker', None) if pool is not None else None
         m = self.meas
         ms = m.state() if m is not None else dict(state='idle', trying=None, elapsed=0, budget=MEASURE_BUDGET)
         if ms['state'] != 'running':
@@ -2707,6 +2712,7 @@ class Store:
             n=self.wk_n,
             active=self.cap(),
             pool=pool.processes() if pool is not None else 0,
+            busy=len(tr.busy()) if tr is not None else 0,
             size=self.jobs,
             usable=self.wk_usable,
             default=self.wk_default,

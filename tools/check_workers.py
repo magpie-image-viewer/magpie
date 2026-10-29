@@ -5,12 +5,13 @@
 
 Unit part (no viewer): Measure's pick (smallest count within 5 % of the best), its candidate counts and sample,
 the steady rate over whole loops, AutoCap's steps (shrink on inflation without more frames/s, grow when flat, bounds),
-ElasticPool (a new size applies only at an idle point; retire; broken passthrough).
+ElasticPool (a larger size adds a shard at once, a smaller one waits for an idle point; routing; retire; close).
 
 Viewer part (real viewers from this tree on --port, scratch state folders under --scratch, the folder --root read
 only, default the bif test set): -j forcing (409, rows disabled state), persistence of n and auto in workers.json
 across a restart, 400 / 409 answers, a worker count changed twice during a first pass gives rows identical to a
-fixed -j run (the timing fields rb_ms and raw_ms aside), Measure pauses the pass (no row lands, cache.json unchanged),
+fixed -j run (the timing fields rb_ms and raw_ms aside), a count shrunk mid-pass (8 -> 2) holds 2 frames in
+flight, grown again (2 -> 8) runs 8 workers within 1 s and the rate rises, rows again identical, Measure pauses the pass (no row lands, cache.json unchanged),
 Stop ends it within about 2 s and the pass resumes and completes, a full Measure writes neither cache.json nor a row
 and stores its result in workers.json. Exit status 1 on any failure."""
 
@@ -85,29 +86,59 @@ class Unit(unittest.TestCase):
         self.assertEqual(a.cap, 1)  # never below 1
 
     def test_elastic_pool(self):
-        made, ended = [], []
+        from concurrent.futures import Future
+
+        made, ended, trackers = [], [], []
 
         class Ex:
-            def __init__(self, n):
-                self.n, self._pending_work_items, self._processes = n, {}, {}
+            def __init__(self, n, tr):
+                self.n, self.tr, self._pending_work_items, self._processes, self.futs = n, tr, {}, {}, []
 
             def submit(self, *a):
-                return a
+                f = Future()
+                self.futs.append(f)
+                self._pending_work_items[len(self.futs)] = f
+                return f
 
-        p = workload.ElasticPool(lambda n: made.append(Ex(n)) or made[-1], 4, ended.append)
+            def shutdown(self, **k):
+                pass
+
+        def make(n, tr):
+            made.append(Ex(n, tr))
+            return made[-1]
+
+        p = workload.ElasticPool(make, 4, ended.append, lambda: trackers.append(object()) or trackers[-1])
+        fs = [p.submit(1) for _ in range(4)]
+        self.assertEqual((len(made), p.live, p.slots), (1, 4, 4))
+        self.assertTrue(p.resize(6))  # busy: growing still adds a shard at once
+        self.assertEqual((len(made), made[1].n, p.live, p.slots), (2, 2, 6, 6))
+        self.assertIs(made[1].tr, made[0].tr)  # one tracker for every shard
         p.submit(1)
-        self.assertEqual((len(made), p.live), (1, 4))
-        made[0]._pending_work_items = {1: 1}
-        self.assertFalse(p.resize(2))  # busy: the size waits for an idle point
-        self.assertEqual(p.live, 4)
-        made[0]._pending_work_items = {}
+        p.submit(1)
+        self.assertEqual(len(made[1].futs), 2)  # the new tasks go to the shard with idle workers
+        p.submit(1)  # every worker busy: one queued, still no third shard
+        self.assertEqual(len(made), 2)
+        self.assertFalse(p.resize(2))  # busy: the smaller size waits for an idle point
+        self.assertEqual(p.live, 6)
+        for e in made:
+            for f in e.futs:
+                f.set_result(None)
+            e._pending_work_items = {}
         self.assertTrue(p.settle())
+        self.assertEqual((p.live, p.slots), (0, 2))
         p.submit(1)
-        self.assertEqual((len(made), made[-1].n, p.live), (2, 2, 2))
+        self.assertEqual((len(made), made[-1].n, p.live), (3, 2, 2))
+        self.assertIsNot(made[-1].tr, made[0].tr)  # a new generation, a new tracker
+        self.assertFalse(p.settle())  # the size it has
+        made[-1].futs[0].set_result(None)
+        made[-1]._pending_work_items = {}
         self.assertTrue(p.retire())
         self.assertEqual(p.processes(), 0)
         time.sleep(0.2)
-        self.assertEqual(len(ended), 2)
+        self.assertEqual(len(ended), 3)
+        p.close()
+        self.assertRaises(RuntimeError, p.submit, 1)  # closed: no executor is made after it
+        del fs
 
 
 def canon(v):
@@ -280,6 +311,61 @@ def viewer_checks(a):
         check(w['n'] == 3 and w['auto']['on'] and w['size'] == w['default'], 'restart: n 3 and auto on kept')
     finally:
         v.stop()
+
+    # 2b. shrinking mid-pass holds exactly the new count in flight (8 -> 2); growing mid-pass takes effect at once
+    # (2 -> 8: 8 processes, 8 frames in flight, the rate rises); rows still identical; after the pass a smaller count
+    # rebuilds the pool smaller. The windows sit in the middle of the pass (bif: 116 frames, about 4 s at 8 workers)
+    v = Viewer(a, 'grow')
+    try:
+        v.start()
+        v.post({'n': 8})
+        time.sleep(3)  # the pool warmed
+        v.open()
+        t0 = time.time()
+
+        def window(seconds):
+            """the most processes and frames in flight seen in the next seconds, and the frames/s over them"""
+            np_, nb, d0, ta = 0, 0, v.status().get('done', 0), time.time()
+            while time.time() < ta + seconds:
+                w = v.get('/api/workers')
+                np_, nb = max(np_, w['pool']), max(nb, w['busy'])
+                time.sleep(0.05)
+            return np_, nb, (v.status().get('done', 0) - d0) / (time.time() - ta)
+
+        while v.status().get('done', 0) < 8 and time.time() - t0 < 120:
+            time.sleep(0.05)
+        code, _ = v.post({'n': 2})
+        at = v.status().get('done')
+        time.sleep(1.0)  # the frames in flight finish
+        p0, b0, r0 = window(1.5)
+        n0 = v.status()
+        check(
+            code == 200 and b0 <= 2 and n0['done'] < n0['total'],
+            f'n 8 -> 2 at {at} rows: at most {b0} frames in flight ({p0} processes kept until the pass ends)',
+        )
+        code, _ = v.post({'n': 8})
+        at = v.status().get('done')
+        p1, b1, r1 = window(1.0)
+        n1 = v.status()
+        check(
+            code == 200 and p1 == 8 and b1 == 8 and n1['done'] < n1['total'],
+            f'n 2 -> 8 at {at} rows: {p1} processes, {b1} frames in flight within 1 s',
+        )
+        check(r1 > 1.8 * r0, f'n 2 -> 8: the rate rises ({r0:.1f} -> {r1:.1f} frames/s, first second included)')
+        s = v.wait_done()
+        check(s['state'] == 'done' and s['done'] == s['total'], 'shrunk / grown pass done')
+        v.post({'n': 2})
+        time.sleep(1.5)
+        w = v.get('/api/workers')
+        check(w['pool'] <= 2, f'n 8 -> 2 after the pass: the pool is rebuilt smaller ({w["pool"]} processes)')
+    finally:
+        v.stop()
+    got = rows_of(v.state)
+    diff = sorted(k for k in base if got.get(k) != base[k])
+    check(
+        len(got) == len(base) and not diff,
+        f'rows with n 8 -> 2 -> 8 mid-pass identical to -j 4 ({len(got)} frames, differ: {diff[:5]})',
+    )
 
     # 3. Measure pauses a running pass, Stop resumes it; a full Measure writes no row
     v = Viewer(a, 'measure', env={'MAGPIE_MEASURE_S': str(a.measure_s)})

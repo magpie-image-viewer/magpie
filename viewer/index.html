@@ -15025,7 +15025,7 @@
     // offered with a Use N button, never applied by itself). -j on the command line forces the count: the rows are shut.
     // While Settings is open and something is live (Measure running, Auto on), the rows are polled every second and
     // replaced in place (not the whole settings page)
-    const WK = { st: null, timer: 0 };
+    const WK = { st: null, timer: 0, deb: 0, ptr: false };
     async function workersLoad() {
       try { WK.st = await getJSON('/api/workers'); } catch (e) { WK.st = null; }
       wkShow();
@@ -15055,7 +15055,7 @@
       const U = w.usable, m = w.measure, run = m.state === 'running', auto = w.auto.on, f = w.forced, r = m.result;
       const tag = f ? `<span class="xp blk">forced by ${esc(f)}</span>` : '';
       const ft = f ? `Set by ${f} on the command line, which wins over this setting. Start the viewer without ${f} to choose here. ` : '';
-      const nt = ft + `Analysis processes for the first pass. Each one uses one CPU thread and about ${w.mb_per_worker} MB. A change applies at once to the frames being analysed; no reading depends on it. Kept in the viewer's state folder`;
+      const nt = ft + `Analysis processes for the first pass. Each one uses one CPU thread and about ${w.mb_per_worker} MB. A change applies to the folder being analysed within a second or two (fewer workers keep their memory until its analysis ends); no reading depends on it. Kept in the viewer's state folder`;
       const v = auto ? w.auto.n : w.n;
       const n1 = auto ? `Auto is choosing · now ${w.auto.n} of ${U} CPUs`
         : `of ${U} CPUs · ${r && r.pick === w.n && !f ? 'measured best ' + r.pick : 'default ' + w.default} · each about ${w.mb_per_worker} MB`;
@@ -15086,7 +15086,7 @@
       try { [code, j] = await postJSON('/api/workers', q); } catch (e) { code = 0; j = { error: e.message }; }
       if (j && j.measure) WK.st = j;
       if (code !== 200 || !j.ok) toast((j && j.error) || `workers: HTTP ${code}`, true);
-      else if ('n' in q || 'use' in q) toast(`Analysis workers: ${j.n}. Applies at once; no reading changes.`);
+      else if ('n' in q || 'use' in q) toast(`Analysis workers: ${j.n}. Applies within a second or two; no reading changes.`);
       else if ('auto' in q) toast(`Auto workers: ${j.auto.on ? 'on (experimental)' : 'off'}.`);
       wkShow();
     }
@@ -15212,8 +15212,14 @@
       // a slider or a select keeps the focus after a change: its arrow keys act on it (onKey), so the page does not blur it
       el.addEventListener('change', e => {
         if (e.target.dataset && e.target.dataset.eng) engChange(e.target);
-        if (e.target.id === 'wkn') { e.target.blur(); wkPost({ n: +e.target.value }); }   // on release, not every step
+        if (e.target.id === 'wkn') {   // on release, not every step; arrow keys fire change per press: one POST 400 ms after the last
+          const t = e.target, ptr = WK.ptr;
+          WK.ptr = false;
+          clearTimeout(WK.deb);
+          if (ptr) { t.blur(); wkPost({ n: +t.value }); } else WK.deb = setTimeout(() => wkPost({ n: +t.value }), 400);
+        }
       });
+      el.addEventListener('pointerdown', e => { if (e.target.id === 'wkn') WK.ptr = true; });
       // the render that waited for the focus runs when the focus leaves the settings controls
       el.addEventListener('focusout', () => { if (setPending) setTimeout(setRender, 0); });
       el.addEventListener('input', e => {

@@ -8,8 +8,9 @@ once, and every frame gives the same row with any count.
 - Sensors (Linux /sys, each optional, None when missing): the CPU clock (cpufreq), the package temperature (hwmon
   coretemp / k10temp / zenpower, else a thermal zone), RAPL energy, AC or battery, a process's RSS.
 - ElasticPool: a process pool whose size can change while the viewer runs. Its users keep the ElasticPool, which
-  forwards submit and map to a ProcessPoolExecutor; a new size is applied by replacing that executor only at an idle
-  point (no task queued or running), so no frame is dropped, run twice or reordered.
+  forwards submit and map to its ProcessPoolExecutors: a larger size adds an executor of the missing workers at once
+  (a running pass uses them within a second or two), a smaller one replaces the executors only at an idle point (no
+  task queued or running); no frame is dropped, run twice or reordered.
 - AutoCap: the experimental Auto mode. It moves the cap of frames in flight during a pass from the worker CPU seconds
   per frame (time.process_time in the worker around each frame): throttling and SMT contention raise them whichever
   frames come up, the frames' own cost spread only on average, so it compares medians of windows with the window of
@@ -159,87 +160,137 @@ def pick(fps, tol=TOL):
 
 
 class ElasticPool:
-    """a process pool whose size can change while the viewer runs (see the module docstring). make(n) -> a new
-    ProcessPoolExecutor of n workers (with its magpie_tracker); the callers see submit, map, shutdown and the private
-    fields the viewer reads (_broken, _processes, magpie_tracker) as on the executor itself. resize(n) only records the
-    size: settle() applies it when no task is queued or running (an idle point), by dropping the executor; the next
-    submit makes one of the new size. retire() drops it at an idle point whatever the size (Measure frees the
-    memory); end(executor) ends a dropped one"""
+    """a process pool whose size can change while the viewer runs (see the module docstring). It holds one or more
+    ProcessPoolExecutors (shards) whose workers share one tracker; the callers see submit, map, shutdown and the
+    private fields the viewer reads (_broken, _processes, magpie_tracker) as on one executor.
 
-    def __init__(self, make, n, end):
-        self._make, self._end, self.size = make, end, n
+    make(n, tracker) -> a new executor of n workers; end(executor) ends a dropped one; track() -> a new tracker with a
+    slot for every worker the pool can have (or None). resize(n): a larger size adds a shard of the missing workers at
+    once, so a running pass gets them within a second or two (the cap of frames in flight decides how many work); a
+    smaller one waits for settle() at an idle point (no task queued or running), which drops the shards so that the
+    next submit makes one executor of the new size. retire() drops them at an idle point whatever the size (Measure
+    frees the memory). A submit goes to the shard with the most idle workers: no shard runs more tasks than it has
+    workers while another has idle ones, so `slots` frames in flight keep every worker busy and no more. Works with
+    every start method (fork too): a shard is an ordinary fixed-size executor"""
+
+    def __init__(self, make, n, end, track=None):
+        self._make, self._end, self._track, self.size = make, end, track, max(1, int(n))
         self._lock = threading.RLock()
-        self._ex = None
-        self.live = 0  # the worker count of the executor there now (0: none)
+        self._shards = []  # [executor, workers, tasks in flight]
+        self._tracker = None
         self.closed = False  # after shutdown no executor is made (an exit during the warm-up must not leave workers)
 
-    def _now(self):
+    @property
+    def live(self):
+        """the workers of the shards there now (0: none)"""
+        return sum(s[1] for s in self._shards)
+
+    @property
+    def slots(self):
+        """the workers a pass can keep busy now: the live workers, else the size the next submit makes"""
+        return self.live or self.size
+
+    def _add(self, n):
+        if self.closed:
+            raise RuntimeError('cannot schedule new futures after shutdown')
+        if not self._shards:
+            self._tracker = self._track() if self._track is not None else None
+        self._shards.append([self._make(n, self._tracker), n, 0])
+
+    def _pick(self):
         with self._lock:
-            if self._ex is None:
-                if self.closed:
-                    raise RuntimeError('cannot schedule new futures after shutdown')
-                self._ex, self.live = self._make(self.size), self.size
-            return self._ex
+            if not self._shards:
+                self._add(self.size)
+            sh = max(self._shards, key=lambda s: s[1] - s[2])
+            sh[2] += 1
+            return sh
+
+    def _done(self, sh):
+        def cb(_f):
+            with self._lock:
+                sh[2] -= 1
+
+        return cb
 
     def submit(self, *a, **k):
-        return self._now().submit(*a, **k)
+        sh = self._pick()
+        try:
+            f = sh[0].submit(*a, **k)
+        except BaseException:
+            with self._lock:
+                sh[2] -= 1
+            raise
+        f.add_done_callback(self._done(sh))
+        return f
 
     def map(self, *a, **k):
-        return self._now().map(*a, **k)
+        with self._lock:
+            if not self._shards:
+                self._add(self.size)
+            ex = max(self._shards, key=lambda s: s[1] - s[2])[0]
+        return ex.map(*a, **k)
 
     @property
     def magpie_tracker(self):
-        return getattr(self._ex, 'magpie_tracker', None)
+        return self._tracker if self._shards else None
 
     @property
     def _broken(self):
-        return bool(self._ex is not None and getattr(self._ex, '_broken', False))
+        return any(getattr(s[0], '_broken', False) for s in list(self._shards))
 
     @property
     def _processes(self):
-        return getattr(self._ex, '_processes', None) or {}
+        out = {}
+        for s in list(self._shards):
+            out.update(getattr(s[0], '_processes', None) or {})
+        return out
 
     def busy(self):
-        """tasks queued or running (0 when there is no executor)"""
-        ex = self._ex
-        return len(getattr(ex, '_pending_work_items', None) or {}) if ex is not None else 0
+        """tasks queued or running in any shard (0 when there is none)"""
+        return sum(len(getattr(s[0], '_pending_work_items', None) or {}) for s in list(self._shards))
 
     def processes(self):
         return len(self._processes)
 
     def resize(self, n):
+        """-> True when the shards changed now (grown, or rebuilt at an idle point)"""
         with self._lock:
             self.size = max(1, int(n))
+            if self._shards and self.live < self.size and not self.closed:
+                self._add(self.size - self.live)  # grow now, also mid-pass
+                return True
         return self.settle()
 
     def settle(self):
-        """drop the executor when its size is not the wanted one and it is idle -> True when it did"""
+        """drop the shards when they hold more workers than wanted and they are idle -> True when it did (the next
+        submit makes one executor of the size; the memory of the extra workers is freed)"""
         with self._lock:
-            if self._ex is None or self.live == self.size or self.busy():
+            if not self._shards or self.busy() or self.live <= self.size:
                 return False
             return self._drop()
 
     def retire(self):
         with self._lock:
-            if self._ex is None or self.busy():
-                return self._ex is None
+            if not self._shards or self.busy():
+                return not self._shards
             return self._drop()
 
     def _drop(self):
-        old, self._ex, self.live = self._ex, None, 0
-        threading.Thread(target=self._end, args=(old,), daemon=True).start()
+        old, self._shards = self._shards, []
+        for s in old:
+            threading.Thread(target=self._end, args=(s[0],), daemon=True).start()
         return True
 
     def shutdown(self, wait=True, cancel_futures=False):
         self.close(wait, cancel_futures)
 
     def close(self, wait=False, cancel_futures=True):
-        """shut the pool down for good -> the worker processes of its executor, to end. Waits for an executor being
-        made (the lock), so an exit during the warm-up sees its workers"""
+        """shut the pool down for good -> the worker processes of its shards, to end. Waits for a shard being made
+        (the lock), so an exit during the warm-up sees its workers"""
         with self._lock:
-            ex, self.closed = self._ex, True
-            procs = list((getattr(ex, '_processes', None) or {}).values())
-        if ex is not None:
+            exs, self.closed = [s[0] for s in self._shards], True
+            procs = list(self._processes.values())
+        for ex in exs:
             ex.shutdown(wait=wait, cancel_futures=cancel_futures)
         return procs
 

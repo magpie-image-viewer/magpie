@@ -264,8 +264,8 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=
     the other frames run again. When several frames were in workers at the break, each of them is run alone
     first, so that only the one that crashes alone is blamed. Without renew a broken pool raises as before.
     jobs may be a callable read before every submit (the viewer's runtime worker count): the cap of frames in
-    flight. A cap below the pool size (pool.size, else jobs) holds exactly cap frames in flight, so only cap workers
-    run; at the pool size it is cap + 2 as before; 0 pauses (no new frame starts, the ones in flight finish). The cap
+    flight. A cap below the pool's live workers (pool.slots, else jobs) holds exactly cap frames in flight, so only
+    cap workers run; at the pool's workers it is cap + 2 as before; 0 pauses (no new frame starts, the ones in flight finish). The cap
     changes only which frames run at once, never a row. on_cpu(seconds) gets each frame's worker CPU time
     (timed_work), which never enters the row."""
     from collections import deque
@@ -277,7 +277,7 @@ def first_pass(pool, work, todo, folder, jobs, cancelled=None, blur=True, renew=
         if not callable(jobs):
             return max(2, jobs) + 2
         cap = max(0, int(jobs()))
-        return max(2, cap) + 2 if cap >= getattr(pool, 'size', cap) else cap
+        return max(2, cap) + 2 if cap >= getattr(pool, 'slots', cap) else cap
 
     task = tracked_work if on_cpu is None else timed_work
 
