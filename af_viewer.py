@@ -111,7 +111,7 @@ from field import cpus, denoise, framenoise, libheat, librows, libview, precap, 
 from field import stackmap  # noqa: E402
 from field import parts, roi, subject, subject_cpu  # noqa: E402
 from field import bandladder, merged, regdetail  # noqa: E402
-from field import debugpack, pairscore, sessionlog  # noqa: E402
+from field import debugpack, drivespeed, pairscore, sessionlog  # noqa: E402
 from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta, meta  # noqa: E402
@@ -2030,62 +2030,7 @@ class LRUOnce(LRU):
         return v
 
 
-class DiskMonitor:
-    """Samples disk read speed (MB/s) for the block device hosting a path."""
-
-    def __init__(self):
-        self._dev_cache = {}
-        self._last_sample = {}
-
-    def get_dev(self, path):
-        if not path:
-            return None
-        path = os.path.abspath(path)
-        if path in self._dev_cache:
-            return self._dev_cache[path]
-        best_mnt, best_dev = '', None
-        try:
-            with open('/proc/mounts') as f:
-                for line in f:
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        dev, mnt = parts[0], parts[1]
-                        if path == mnt or path.startswith(mnt.rstrip('/') + '/'):
-                            if len(mnt) > len(best_mnt):
-                                best_mnt = mnt
-                                best_dev = dev
-        except Exception:
-            pass
-        dev_name = os.path.basename(best_dev) if best_dev and best_dev.startswith('/dev/') else None
-        self._dev_cache[path] = dev_name
-        return dev_name
-
-    def sample_mb_s(self, path):
-        dev = self.get_dev(path)
-        if not dev:
-            return 0.0, None
-        now = time.monotonic()
-        sectors = 0
-        try:
-            with open('/proc/diskstats') as f:
-                for line in f:
-                    parts = line.split()
-                    if len(parts) >= 6 and parts[2] == dev:
-                        sectors = int(parts[5])
-                        break
-        except Exception:
-            return 0.0, dev
-
-        last = self._last_sample.get(dev)
-        self._last_sample[dev] = (now, sectors)
-        if not last:
-            return 0.0, dev
-        dt = now - last[0]
-        if dt <= 0.05:
-            return 0.0, dev
-        d_sectors = max(0, sectors - last[1])
-        mb_s = (d_sectors * 512.0) / (1024.0 * 1024.0 * dt)
-        return round(mb_s, 1), dev
+DiskMonitor = drivespeed.DiskMonitor  # the drive read rates and the slow-drive verdict (field/drivespeed.py)
 
 
 class Store:
@@ -5631,10 +5576,21 @@ class H(BaseHTTPRequestHandler):
                 elif st.get('state') == 'done' and st.get('secs') and st.get('analysed'):
                     fps = round(st['analysed'] / max(0.1, st['secs']), 1)
 
-                read_mb_s, dev_name = STORE.disk_monitor.sample_mb_s(d)
                 out['fps'] = fps
-                out['read_mb_s'] = read_mb_s
-                out['drive'] = dev_name or ''
+                reading = (
+                    out['state'] == 'running'
+                    or out['box']['state'] == 'running'
+                    or out['rgd']['state'] == 'running'
+                    or out['bmeter']['fill'] > 0
+                )
+                dk = STORE.disk_monitor.sample(d, active=reading)
+                out.update(dk)
+                if dk['drive_slow'] and STORE.disk_monitor.first_slow(d):
+                    print(
+                        f'drive: {d} on {dk["drive"]} reads slower than USB 2: {dk["busy_mb_s"]} MB/s while busy'
+                        f' ({round(100 * (dk["util"] or 0))} % busy; limit {dk["drive_min"]:g} MB/s)',
+                        file=sys.stderr,
+                    )
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
                     since = q.get('since')
