@@ -545,6 +545,7 @@ What it does not protect against:
 - **Browser side.**
   - The grid uses `loading="lazy"` images.
   - The filmstrip builds only the items near the visible window.
+  - A grid of 500 or more frames (`GV_MIN`) is windowed. `patchGridV` splits the same layout as `patchGrid` into blocks: a burst header with its cells, a run of cells of no known burst, or up to 60 packed bursts (a longer pack row is cut and goes on in a new row). Only the blocks within one screen of the visible part are drawn. The others are empty boxes of their measured or estimated height, so the scroll bar and the scroll position stay right. A block taken out keeps its elements, so its images do not load again. `cellEl` draws the block of a frame before it returns the cell, so selection, the arrow keys and `scrollIntoView` work on frames that were not drawn. The block of the selected frame, and the burst block whose header is stuck at the top, always stay drawn. The thumbnail queue and the "thumbnails x/y" count cover the drawn cells only. Smaller grids are built whole, as before.
   - Arrow-key browsing in the viewer shows the preview first and fetches full-size JPEGs only after a 180 ms dwell.
   - The next and previous frames' full images are fetched and decoded after a zoomed commit (bitmap cache); the grid-hidden preview canvas is not drawn in the viewer.
   - `/api/full` responses are kept in the server's `FULLS` LRU (6 entries, single-flight), so a prefetch and the request that follows it read the CR3 once.

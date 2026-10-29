@@ -956,6 +956,11 @@
       margin: 10px 0 4px;
     }
 
+    /* the windowed grid (GV) cuts a long row of packs: the next part keeps the row gap */
+    .pack.cont {
+      margin-top: 8px;
+    }
+
     .grp {
       box-sizing: border-box;
       background: rgba(255, 255, 255, 0.03);
@@ -8303,13 +8308,15 @@
       // the loader in the top bar moves with the same count (the same share), not with pass 1 alone
       act.set('load', `${lay ? 'reading headers' : running ? `measuring ${ld.done || 0}/${ld.total || 0}` : 'measured'} · thumbnails ${shown}/${total}`, frac, 2);
     }
-    function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
+    function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; if (GV.on) gvWindow(); }
     function htmlEl(h) { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstElementChild; }
     function patchGrid(changed) {
       // (re)build the grid over S.view: burst header + cells per burst, frames not analysed yet in one group at the end.
       // With `changed` (a Set of files), cell elements of the other files are moved, not recreated (no image reload),
       // and the first visible cell keeps its position on screen.
       if (STK.on) renderStacks();
+      if (S.view.length >= GV_MIN) return patchGridV(changed);
+      if (GV.on) gvOff();
       const g = $('#grid');
       const old = new Map();
       let anchor = null;
@@ -8344,12 +8351,7 @@
         const b = r.burst != null ? S.bursts.get(r.burst) : null;
         if (b && r.ks.length <= PACK_MAX) {
           if (!pack) { pack = document.createElement('div'); pack.className = 'pack'; frag.append(pack); }
-          const g1 = document.createElement('div');
-          g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst;
-          g1.title = b.n <= 1 ? `Single frame · ${(b.start || '').slice(11, 22)}`
-            : `Burst ${b.burst} · ${b.n} frames${r.ks.length !== b.n ? ` (${r.ks.length} shown)` : ''} · ${fmt(b.fps, 1)} fps · ${(b.start || '').slice(11, 22)}`;
-          const hdr = htmlEl(`<div class="grp-hdr"><span class="grp-b">${b ? (b.n <= 1 ? 'Single' : `Burst ${b.burst}`) : 'Burst'}</span><span class="grp-n">${r.ks.length}${b && b.n !== r.ks.length ? `/${b.n}` : ''} frames</span>${b && b.fps ? `<span class="grp-fps">${fmt(b.fps, 1)} fps</span>` : ''}</div>`);
-          g1.append(hdr, cellsOf(r.ks)); pack.append(g1);
+          pack.append(packGrp(b, r.ks, cellsOf));
           continue;
         }
         pack = null;
@@ -8370,7 +8372,214 @@
       const a = anchor && g.querySelector(`.cell[data-f="${CSS.escape(anchor[0])}"]`);
       if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
     }
-    function cellEl(k) { return $(`#grid .cell[data-k="${k}"]`); }
+    function packGrp(b, ks, cellsOf) {
+      const g1 = document.createElement('div');
+      g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst;
+      g1.title = b.n <= 1 ? `Single frame · ${(b.start || '').slice(11, 22)}`
+        : `Burst ${b.burst} · ${b.n} frames${ks.length !== b.n ? ` (${ks.length} shown)` : ''} · ${fmt(b.fps, 1)} fps · ${(b.start || '').slice(11, 22)}`;
+      const hdr = htmlEl(`<div class="grp-hdr"><span class="grp-b">${b ? (b.n <= 1 ? 'Single' : `Burst ${b.burst}`) : 'Burst'}</span><span class="grp-n">${ks.length}${b && b.n !== ks.length ? `/${b.n}` : ''} frames</span>${b && b.fps ? `<span class="grp-fps">${fmt(b.fps, 1)} fps</span>` : ''}</div>`);
+      g1.append(hdr, cellsOf(ks));
+      return g1;
+    }
+    // ---------- the windowed grid of a large view (GV_MIN frames and more) ----------
+    // The same layout as patchGrid, cut into blocks (a burst header with its cells, or a pack of short bursts). Only the
+    // blocks within GV_OVER screens of the visible part are in the page; the others are empty boxes of their measured (or
+    // estimated) height, so the scroll bar and the scroll position stay. A block taken out keeps its elements (no image
+    // reload when it comes back). cellEl() puts the block of a frame in the page first, so the selection, the arrows and
+    // scrollIntoView work on frames that were not drawn. The block of the selected frame and the burst block
+    // whose header sticks at the top are never taken out.
+    const GV_MIN = 500, GV_OVER = 1, GV_PACK = 60;
+    const GV = { on: false, blocks: [], byK: [], vert: null, old: new Map(), s: null, W: 0, raf: 0, ro: null };
+    function gvSoon() { if (GV.on && !GV.raf) GV.raf = requestAnimationFrame(gvWindow); }
+    function gvOff() { GV.on = false; GV.blocks = []; GV.byK = []; GV.old = new Map(); GV.ro?.disconnect(); }
+    // a drawn block is its own elements, straight in #grid (the burst header stays sticky over the blocks after it); an
+    // empty block is one placeholder div
+    const gvTop = bl => bl.live ? bl.nodes[0] : bl.ph;
+    function gvRect(bl) {
+      if (!bl.live) return bl.ph.getBoundingClientRect();
+      const a = bl.nodes[0].getBoundingClientRect(), z = bl.nodes[bl.nodes.length - 1].getBoundingClientRect();
+      return { top: a.top, bottom: z.bottom, height: z.bottom - a.top };
+    }
+    function gvCellOf(k) {
+      const f = S.view[k];
+      let el = GV.old.get(f.file);
+      if (!el) { el = htmlEl(cellHTML(f, k)); GV.old.set(f.file, el); }
+      else { el.dataset.k = k; el.classList.remove('sel'); }
+      return el;
+    }
+    function gvCells(ks) { const c = document.createElement('div'); c.className = 'cells'; c.append(...ks.map(gvCellOf)); return c; }
+    function gvBuild(bl) {
+      if (bl.t === 'p') {
+        const p = document.createElement('div'); p.className = 'pack' + (bl.cont ? ' cont' : '');
+        for (const r of bl.runs) p.append(packGrp(S.bursts.get(r.burst), r.ks, gvCells));
+        return [p];
+      }
+      const r = bl.runs[0];
+      return bl.t === 'b' ? [htmlEl(burstHeader(S.bursts.get(r.burst), bl.shown)), gvCells(r.ks)] : [gvCells(r.ks)];
+    }
+    function gvAttach(i) {
+      const bl = GV.blocks[i];
+      if (!bl || bl.live) return false;
+      bl.nodes ||= gvBuild(bl);
+      bl.ph.replaceWith(...bl.nodes);
+      bl.live = true;
+      for (const n of bl.nodes) GV.ro?.observe(n);
+      return true;
+    }
+    // learned sizes for the estimates: a wide and a tall cell, a burst header, the frame of a pack group, the row width
+    function gvLearn(g) {
+      const s = GV.s || (GV.s = {}), q = sel => g.querySelector(sel);
+      const ch = q(':scope > .cells > .cell:not(.vert), .grp .cell:not(.vert)'), cv = q('.cell.vert'), bh = q(':scope > .bh'), grp = q('.grp');
+      const old = JSON.stringify(s);
+      if (ch) { s.hw = ch.offsetWidth; s.hh = ch.offsetHeight; }
+      if (cv) { s.vw = cv.offsetWidth; s.vh = cv.offsetHeight; }
+      if (bh) s.bh = bh.offsetHeight;
+      if (grp) { const c = grp.lastElementChild; s.gw = grp.offsetWidth - c.offsetWidth; s.gh = grp.offsetHeight - c.offsetHeight; }
+      const cs = getComputedStyle(g);
+      s.W = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return JSON.stringify(s) !== old;
+    }
+    function gvEst(bl) {
+      const s = GV.s || {}, tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 170;
+      const hw = s.hw || tw + 8, hh = s.hh || hw * 0.9, vw = s.vw || tw * 4 / 9 + 8, vh = s.vh || hh + 1.5 * (vw - 8), W = s.W || 800;
+      const wrap = (items, gap) => {   // items [w, h]: the height of a wrapping flex row
+        let x = 0, rh = 0, tot = 0;
+        for (const [w, h] of items) {
+          if (x > 0 && x + gap + w > W) { tot += rh + gap; x = 0; rh = 0; }
+          x += (x ? gap : 0) + w; rh = Math.max(rh, h);
+        }
+        return tot + rh;
+      };
+      const cell = k => GV.vert[k] ? [vw, vh] : [hw, hh];
+      if (bl.t === 'p') return wrap(bl.runs.map(r => {
+        const cs = r.ks.map(cell);
+        return [(s.gw || 10) + cs.reduce((a, c) => a + c[0], 0) + 6 * (cs.length - 1), (s.gh || 30) + Math.max(...cs.map(c => c[1]))];
+      }), 8);
+      const h = wrap(bl.runs[0].ks.map(cell), 6);
+      return bl.t === 'b' ? (s.bh || 26) + 4 + h : h;
+    }
+    function gvPlace(bl) {   // an empty block: its estimate, with the margins its first and last element would have
+      const st = bl.ph.style;
+      st.height = (bl.h != null && bl.hW === GV.s?.W ? bl.h : Math.round(gvEst(bl))) + 'px';
+      st.marginTop = (bl.mt ?? (bl.t === 'c' ? 0 : bl.cont ? 8 : 10)) + 'px';
+      st.marginBottom = (bl.mb ?? (bl.t === 'p' ? 4 : 0)) + 'px';
+    }
+    function gvWindow() {
+      GV.raf = 0;
+      const g = $('#grid'), bs = GV.blocks;
+      if (!GV.on || !bs.length || !gvTop(bs[0]).isConnected || !g.clientHeight) return;
+      const pin = GV.byK[S.sel] ?? -1;
+      let ref = null, any = false;
+      {
+        const gr = g.getBoundingClientRect(), i = bs.findIndex(bl => gvRect(bl).bottom > gr.top);
+        if (i >= 0) ref = [gvTop(bs[i]), gvRect(bs[i]).top - gr.top];
+      }
+      for (let it = 0; it < 4; it++) {
+        if (gvLearn(g) || it === 0) for (const bl of bs) if (!bl.live) gvPlace(bl);
+        const gr = g.getBoundingClientRect(), top = g.scrollTop, vh = g.clientHeight;
+        const lo = top - GV_OVER * vh, hi = top + vh + GV_OVER * vh, lo2 = lo - GV_OVER * vh, hi2 = hi + GV_OVER * vh;
+        const rs = bs.map(gvRect);
+        // the burst header that sticks at the top belongs to the last burst block starting above the screen: kept drawn
+        let stick = rs.findIndex(r => r.bottom > gr.top);
+        while (stick > 0 && bs[stick].t !== 'b') stick--;
+        if (stick >= 0 && bs[stick].t !== 'b') stick = -1;
+        const out = [], inn = [];
+        rs.forEach((r, i) => {
+          const y0 = r.top - gr.top + top, y1 = y0 + r.height, bl = bs[i];
+          if (!bl.live && (i === stick || y1 >= lo && y0 <= hi)) inn.push(i);
+          else if (bl.live && i !== pin && i !== stick && (y1 < lo2 || y0 > hi2)) {
+            const a = bl.nodes[0], z = bl.nodes[bl.nodes.length - 1];
+            out.push([bl, r.height, parseFloat(getComputedStyle(a).marginTop), parseFloat(getComputedStyle(z).marginBottom)]);
+          }
+        });
+        for (const [bl, h, mt, mb] of out) {
+          for (const n of bl.nodes) GV.ro?.unobserve(n);
+          bl.live = false; bl.h = h; bl.hW = GV.s?.W; bl.mt = mt; bl.mb = mb; gvPlace(bl);
+          bl.nodes[0].before(bl.ph);
+          for (const n of bl.nodes) n.remove();
+        }
+        for (const i of inn) gvAttach(i);
+        if (!out.length && !inn.length) break;
+        any = any || inn.length > 0;
+      }
+      // the part on screen stays where it was while blocks above it change height
+      if (ref && ref[0].isConnected) g.scrollTop += ref[0].getBoundingClientRect().top - g.getBoundingClientRect().top - ref[1];
+      if (any) thumbKick();
+    }
+    function patchGridV(changed) {
+      const g = $('#grid');
+      if (!GV.ro) {
+        GV.ro = new ResizeObserver(gvSoon);
+        g.addEventListener('scroll', gvSoon, { passive: true });
+      }
+      let anchor = null, old = new Map();
+      if (changed) {
+        // anchor: the selected cell when it is on screen, else the first visible cell that stays in the view. S.sel already
+        // counts in the new view, so the selected cell is found by its file.
+        const gr = g.getBoundingClientRect(), now = new Set(S.view.map(f => f.file)), sf = S.view[S.sel]?.file;
+        const se = sf && g.querySelector(`.cell[data-f="${CSS.escape(sf)}"]`), sr = se && se.getBoundingClientRect();
+        if (sr && sr.bottom > gr.top && sr.top < gr.bottom) anchor = [sf, sr.top - gr.top];
+        if (GV.on) {
+          old = GV.old;
+          for (const bl of GV.blocks) if (!bl.live && bl.nodes) for (const n of bl.nodes) for (const e of n.querySelectorAll('.cell')) old.set(e.dataset.f, e);
+        }
+        for (const e of g.querySelectorAll('.cell')) {
+          old.set(e.dataset.f, e);
+          if (!anchor && now.has(e.dataset.f)) { const r = e.getBoundingClientRect(); if (r.bottom > gr.top) anchor = [e.dataset.f, r.top - gr.top]; }
+        }
+        const keep = new Map();   // the cells of unchanged files of the new view are moved, not recreated
+        for (const f of S.view) { const e = old.get(f.file); if (e && !changed.has(f.file)) keep.set(f.file, e); }
+        old = keep;
+      }
+      GV.ro.disconnect();
+      GV.on = true; GV.old = old;
+      const shownPer = new Map();
+      for (const f of S.view) shownPer.set(f.burst, (shownPer.get(f.burst) || 0) + 1);
+      const runs = [];
+      S.view.forEach((f, k) => {
+        const r = runs[runs.length - 1];
+        if (r && r.burst === f.burst) r.ks.push(k); else runs.push({ burst: f.burst, ks: [k] });
+      });
+      const blocks = [], byK = new Array(S.view.length);
+      GV.vert = new Uint8Array(S.view.length);
+      S.view.forEach((f, k) => { GV.vert[k] = rot(S.frames.get(f.file) || f) % 180 ? 1 : 0; });
+      let pack = null;
+      for (const r of runs) {
+        const b = r.burst != null ? S.bursts.get(r.burst) : null;
+        if (b && r.ks.length <= PACK_MAX) {
+          // a long row of packed bursts is cut every GV_PACK groups; the next part starts a new row
+          if (!pack || pack.runs.length >= GV_PACK) { pack = { t: 'p', runs: [], cont: !!pack }; blocks.push(pack); }
+          pack.runs.push(r);
+        } else {
+          pack = null;
+          blocks.push({ t: b ? 'b' : 'c', runs: [r], shown: shownPer.get(r.burst) });
+        }
+      }
+      const frag = document.createDocumentFragment();
+      blocks.forEach((bl, i) => {
+        for (const r of bl.runs) for (const k of r.ks) byK[k] = i;
+        bl.ph = document.createElement('div'); bl.ph.className = 'gvb';
+        bl.live = false; bl.nodes = null;
+        gvPlace(bl);
+        frag.append(bl.ph);
+      });
+      GV.blocks = blocks; GV.byK = byK;
+      const st = g.scrollTop;
+      g.replaceChildren(frag);
+      g.scrollTop = st;
+      if (anchor) {
+        const k = S.view.findIndex(f => f.file === anchor[0]);
+        if (k >= 0) gvAttach(byK[k]);
+        const a = g.querySelector(`.cell[data-f="${CSS.escape(anchor[0])}"]`);
+        if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
+      }
+      gvWindow();
+      thumbKick();
+    }
+    function cellEl(k) {
+      if (GV.on && k >= 0 && GV.byK[k] != null && gvAttach(GV.byK[k])) gvSoon();
+      return $(`#grid .cell[data-k="${k}"]`);
+    }
     // the view list was rebuilt (viewOf) while a frame may be selected: keep the selected file, else the nearest index,
     // -1 when the view is empty. Returns the file that was selected before, for viewSettle.
     function viewRefresh() {
@@ -8425,6 +8634,7 @@
     }
     function moveVert(dir) {
       const c = cellEl(S.sel); if (!c) return;
+      if (GV.on) { gvAttach(GV.byK[S.sel] - 1); gvAttach(GV.byK[S.sel] + 1); }   // the rows above and below may not be drawn yet
       const x = c.getBoundingClientRect().left + c.offsetWidth / 2;
       const cells = [...document.querySelectorAll('#grid .cell')];
       const y0 = c.getBoundingClientRect().top;
