@@ -170,6 +170,7 @@ await key('Enter'); await sleep(600);
 check('Enter opens the viewer on the scrubbed frame', await ev(`S.mode === 'view' && S.sel === ${k0 + 1}`));
 await key('Escape'); await sleep(500);
 check('Escape returns to Stacks', await ev(`S.mode === 'browse'`));
+check('Escape puts the focus back on the card that opened it', await ev(`document.activeElement.classList.contains('sk') && document.activeElement.classList.contains('sel')`), await ev('document.activeElement.tagName + "." + document.activeElement.className'));
 await ev(`document.querySelector('#burstStacksGrid .sk.sel .sk-open').click()`); await sleep(500);
 check('the Open button opens the viewer', await ev(`S.mode === 'view'`));
 await key('Escape'); await sleep(400);
@@ -226,18 +227,36 @@ const dups = JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll('
 const names = dups.map(d => d[0]), dn = names.filter((n, i) => names.indexOf(n) !== i);
 check('explorer: duplicates told apart by their parent', dn.length > 0 && dups.filter(d => dn.includes(d[0])).every((d, i, a) => a.filter(x => x[1] === d[1]).length === 1), dups);
 check('explorer: a missing folder is marked and cannot be opened', await ev(`!!document.querySelector('#rc-list .rc-row.gone .rc-open[disabled]')`));
+await size(1100, 800); await sleep(300);
+const rh = JSON.parse(await ev(`JSON.stringify((() => { const l = $('#rc-list').getBoundingClientRect(), r = [...document.querySelectorAll('#rc-list .rc-row')].map(e => e.getBoundingClientRect()), t = $('#tree').getBoundingClientRect(); return { vis: r.filter(b => b.bottom <= l.bottom + 1 && b.top >= l.top - 1).length, rows: r.length, tree: t.height, bottom: $('#tree-recent').getBoundingClientRect().bottom, vh: innerHeight }; })())`));
+check('recent list shows 4 rows at 1100x800 and the open tree keeps room', rh.vis >= Math.min(4, rh.rows) && rh.tree >= 80 && rh.bottom <= rh.vh, rh);
+await shot('explorer-recent-1100x800');
 await shot('explorer-recent');
 const dirBefore = await ev('S.dir');
 const n0 = await ev(`document.querySelectorAll('#rc-list .rc-row').length`);
 await ev(`document.querySelector('#rc-list .rc-row.gone .rc-x').click()`); await sleep(700);
 const rm = JSON.parse(await ev(`JSON.stringify({ n: document.querySelectorAll('#rc-list .rc-row').length, undo: !$('#rc-undo').hidden, dir: S.dir, live: $('#live').textContent })`));
 check('remove: one row less, undo offered, no folder opened, announced', rm.n === n0 - 1 && rm.undo && rm.dir === dirBefore && /Removed/.test(rm.live), rm);
+const uv = JSON.parse(await ev(`JSON.stringify((() => { const u = $('#rc-undo').getBoundingClientRect(), l = $('#rc-list').getBoundingClientRect(); return { top: u.top, bottom: u.bottom, vh: innerHeight, above: u.bottom <= l.top + 1 }; })())`));
+check('the Removed/Undo line is in view, above the list', uv.top >= 0 && uv.bottom <= uv.vh && uv.above, uv);
 await shot('explorer-removed-undo');
 await ev(`document.querySelector('#rc-undo-b').click()`); await sleep(700);
 const un = JSON.parse(await ev(`JSON.stringify({ n: document.querySelectorAll('#rc-list .rc-row').length, gone: !!document.querySelector('#rc-list .rc-row.gone'), dir: S.dir })`));
 check('undo: the row is back and nothing opened', un.n === n0 && un.gone && un.dir === dirBefore, un);
 const persisted = JSON.parse(await ev(`fetch('/api/tree').then(r => r.json()).then(t => JSON.stringify(t.recent_list.length))`));
 check('removal and undo persisted on the server', persisted === n0, persisted);
+// one thumbnail range, toolbar and Settings
+await ev(`setStacks(false)`); await sleep(300);
+const rg = JSON.parse(await ev(`JSON.stringify({ tb: [$('#cardScale').min, $('#cardScale').max, $('#cardScale').value], T: [TSIZE.min, TSIZE.max] })`));
+await ev(`$('#t-set').click()`); await sleep(300);
+const st2 = JSON.parse(await ev(`JSON.stringify(document.querySelector('#tsize') ? [$('#tsize').min, $('#tsize').max, $('#tsize').value] : null)`));
+check('Thumbnail size: toolbar and Settings share one range and value', rg.tb[0] === String(rg.T[0]) && rg.tb[1] === String(rg.T[1]) && (!st2 || (st2[0] === rg.tb[0] && st2[1] === rg.tb[1] && st2[2] === rg.tb[2])), [rg, st2]);
+await key('Escape'); await sleep(200);
+// focus ring on the Stacks / Sections buttons
+await ev(`$('#t-sec').focus()`);
+await key('Shift');
+const rn = JSON.parse(await ev(`JSON.stringify(['#t-stk', '#t-sec'].map(q => { $(q).focus(); const c = getComputedStyle($(q)); return [c.outlineStyle, c.outlineWidth, $(q).matches(':focus-visible')]; }))`));
+check('Stacks/Sections buttons show a 2px focus ring from the keyboard', rn.every(r => r[0] !== 'none' && r[1] === '2px'), rn);
 // tree keyboard
 await ev(`document.querySelector('#tree .dir[tabindex="0"]').focus()`);
 const f0 = await ev(`document.activeElement.dataset.k`);

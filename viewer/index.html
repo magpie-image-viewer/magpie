@@ -5729,6 +5729,8 @@
 
     /* a card: the photo first, then the name and count, the time and rate, a compact summary (marks, sharp count), who chose
        the cover, and the Open / preview buttons (each at least 24 px) */
+    #viewModeGroup button:focus-visible,
+    #cardScale:focus-visible,
     .sk:focus-visible,
     .sk button:focus-visible,
     .dir:focus-visible,
@@ -5806,12 +5808,24 @@
     }
 
     /* explorer: the open folders tree, and below it the recent folders list (one row each: the name, the muted parent, a remove button) */
+    #left.hasrc {
+      grid-template-rows: minmax(120px, 58%) 5px auto 1fr;
+    }
+
     #tree-recent {
       border-top: 1px solid var(--edge);
       padding: 4px 0;
-      max-height: 40%;
-      overflow: auto;
       flex: 0 0 auto;
+    }
+
+    /* about four rows show; the rest scrolls inside the list, the header and the Undo line stay above it */
+    #rc-list {
+      max-height: 172px;
+      overflow: auto;
+    }
+
+    #left.hasrc #tree {
+      min-height: 80px;
     }
 
     #tree-recent summary,
@@ -5840,7 +5854,7 @@
       align-items: center;
       gap: 4px;
       padding: 0 4px 0 8px;
-      min-height: 28px;
+      min-height: 34px;
     }
 
     .rc-row:hover {
@@ -6506,8 +6520,8 @@
             <div class="tr-h"><span id="tr-recent-h">Recent folders</span><span class="sp"></span><button id="t-forget"
                 title="Clear the whole recent list: the next start asks for a folder. Folders open now stay open until the viewer stops; no file is touched. Click twice to confirm. No hotkey">Clear…</button>
             </div>
+            <div id="rc-undo" class="rc-undo" role="status" hidden></div>
             <div id="rc-list" role="list" aria-labelledby="tr-recent-h"></div>
-            <div id="rc-undo" class="rc-undo" hidden></div>
           </div>
         </div>
         <div class="split"></div>
@@ -7606,6 +7620,7 @@
       const box = $('#tree-recent'), list = S.recentList || [], fk = document.activeElement?.closest?.('#rc-list')
         ? document.activeElement.closest('.rc-row')?.dataset.i : null;
       box.hidden = !list.length && !S.rcUndo;
+      $('#left').classList.toggle('hasrc', !box.hidden);   // the explorer row grows to show about four recent rows
       const names = new Map();
       for (const r of list) names.set(r.name, (names.get(r.name) || 0) + 1);
       $('#rc-list').innerHTML = list.map((r, i) => {
@@ -8483,6 +8498,7 @@
       }
       return true;
     }
+    const TSIZE = { min: 100, max: 360, def: 170 };   // the one range of the Thumbnail size: the toolbar slider (Sections) and the Settings slider share it
     function setTw(v) {   // the Thumbnail size slider (--tw): the slot width follows, the windowed grid re-estimates
       document.documentElement.style.setProperty('--tw', v + 'px');
       if (secGeom() && GV.on) gvSoon();
@@ -10594,6 +10610,11 @@
       lvUpdate(true);
       wakeStageCursor();
     }
+    // the focus goes back to what shows the frames: the selected Stacks card, else the Sections grid
+    function focusBrowse() {
+      const t = STK.on ? $('#burstStacksGrid .sk.sel') || $('#burstStacksGrid .sk') || $('#burstStacksGrid') : $('#grid');
+      t.focus({ preventScroll: true });
+    }
     function closeViewer() {
       if (CMP.on) cmpToggle(false);
       UI.edit = '';                         // leaving the view ends the AF panel's Edit rows, as Done does
@@ -10609,7 +10630,7 @@
       pipSchedule();
       drawPreview();
       cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
-      $('#grid').focus();
+      focusBrowse();
       bsUpdate();
       lvUpdate();
       if (stageIdleTm) { clearTimeout(stageIdleTm); stageIdleTm = null; }
@@ -13011,13 +13032,13 @@
         if (!b) return;
         ({ use: bsUseThis, auto: bsAuto, close: bsToggle })[b.dataset.bs]();
         b.blur();
-        if (S.mode === 'browse') $('#grid').focus();
+        if (S.mode === 'browse') focusBrowse();
       });
       el.addEventListener('change', e => {
         if (e.target.dataset.bs !== 'src') return;
         bsSource(e.target.value);
         e.target.blur();                    // onKey ignores keys typed into a SELECT
-        if (S.mode === 'browse') $('#grid').focus();
+        if (S.mode === 'browse') focusBrowse();
       });
     }
 
@@ -14689,7 +14710,7 @@
         // focus on the same button, which the render may have replaced
         if (b && e.detail === 0) document.querySelector(`#libview button[data-lv="${CSS.escape(b.dataset.lv)}"]`)?.focus({ preventScroll: true });
         else b?.blur();
-        if (S.mode === 'browse') $('#grid').focus();
+        if (S.mode === 'browse') focusBrowse();
       });
       $('#libview').addEventListener('mousemove', e => { if (e.target.tagName === 'CANVAS') lvHover(e); });
       $('#libview').addEventListener('mousedown', e => {      // the side-by-side divider
@@ -15310,7 +15331,7 @@
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
-      b += row('Thumbnail size', '', `<input id="tsize" aria-label="Thumbnail size (Sections)" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
+      b += row('Thumbnail size', '', `<input id="tsize" aria-label="Thumbnail size (Sections)" type="range" min="${TSIZE.min}" max="${TSIZE.max}" value="${ts}"><span class="val">${ts}</span>`, '');
       const llt = 'Lossless full view: the full-size RAW views (Shift+S: RAW, RAW + pass) reach the browser as uncompressed pixels instead of a JPEG, so they are exact: a JPEG changes pixels by tens of grey levels at the worst places and adds some false fine detail. Local machine only (any other computer gets the JPEG): about 134 MB of pixels per frame (180 MB sent as RGBA), about 0.5 GB more server memory (two frames kept), about 180 MB per frame in the browser. The camera JPEG is not affected. Off by default. Kept in this browser';
       b += row('Lossless full view · local', '', sw(`data-lossless="${S.lossless ? 0 : 1}"`, S.lossless, llt), llt);
       // Subject detector: the YOLO network (on/off, model, mode); Burst tracker: which tracker T uses and which are on;
@@ -15644,6 +15665,7 @@
           t.nextElementSibling.textContent = t.value;
         } else if (t.id === 'tsize') {
           setTw(t.value); store.set('tsize', +t.value);
+          if (!STK.on) $('#cardScale').value = t.value;   // the toolbar slider shows the same size
           t.nextElementSibling.textContent = t.value;
         }
       });
@@ -15858,7 +15880,7 @@
         else if (b.dataset.tag) rateTag(b.dataset.tag);
         else if (b.dataset.clear) rateClear();
         b.blur();
-        if (S.mode === 'browse') $('#grid').focus();
+        if (S.mode === 'browse') focusBrowse();
       });
       $('#t-help').onclick = () => helpToggle();
       helpBuild();
@@ -15885,7 +15907,7 @@
         else if (e.target.dataset.xclose) $('#fpanel').classList.remove('open');
       });
       document.addEventListener('mousedown', e => { if (!e.target.closest('#fpanel, #fbtn')) $('#fpanel').classList.remove('open'); });
-      $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
+      $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); focusBrowse(); };
       const grid = $('#grid');
       grid.addEventListener('click', e => {
         const c = e.target.closest('.cell');
@@ -16301,8 +16323,8 @@
           sl.value = val;
           document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
         } else {
-          sl.min = '100'; sl.max = '320';
-          const val = +store.get('tsize', 170) || 170;
+          sl.min = String(TSIZE.min); sl.max = String(TSIZE.max);
+          const val = +store.get('tsize', TSIZE.def) || TSIZE.def;
           sl.value = val;
           setTw(val);
         }
