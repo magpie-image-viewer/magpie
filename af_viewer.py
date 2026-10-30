@@ -1275,6 +1275,89 @@ def recent_roots():
     return [r for r in v if isinstance(r, str)] if isinstance(v, list) else []
 
 
+REMOVED_RECENT = OrderedDict()  # path -> (index, path that followed it) of folders taken out of the recent list one by one; only these can be put back
+REMOVED_RECENT_MAX = 20  # entries kept in REMOVED_RECENT (the oldest drop out)
+RECENT_HARD_MAX = 12  # the recent list never grows past this when entries are put back (it is trimmed to RECENT_ROOTS at the next folder open)
+
+
+def recent_list(local=True):
+    """the recent folders for the explorer, newest first: [{path, name, parent, exists, open}]. exists: the folder is there
+    now (false for an unmounted drive); open: it is one of the roots browsed now. Empty for a browser on another computer
+    (the paths name this computer's folders)."""
+    if not local:
+        return []
+    roots = set(STORE.roots)
+    out = []
+    for p in recent_roots():
+        q = p.rstrip('/\\') or p
+        out.append(
+            dict(
+                path=p,
+                name=os.path.basename(q) or q,
+                parent=os.path.dirname(q),
+                exists=bool(os.path.isabs(p) and os.path.isdir(p)),
+                open=p in roots,
+            )
+        )
+    return out
+
+
+def recent_remove(path):
+    """take one folder out of `roots_recent` (one config write under CONFIG_LOCK); the folder, the open roots and every
+    file stay as they are. -> (index it had, the path that followed it or None) or None when it is not in the list. The
+    entry is remembered in REMOVED_RECENT so recent_restore can put it back."""
+    with CONFIG_LOCK:
+        c = load_config()
+        old = (
+            [r for r in c.get('roots_recent', []) if isinstance(r, str)]
+            if isinstance(c.get('roots_recent'), list)
+            else []
+        )
+        if path not in old:
+            return None
+        i = old.index(path)
+        nxt = old[i + 1] if i + 1 < len(old) else None
+        c['roots_recent'] = old[:i] + old[i + 1 :]
+        save_config(c)
+        REMOVED_RECENT.pop(path, None)
+        REMOVED_RECENT[path] = (i, nxt)
+        while len(REMOVED_RECENT) > REMOVED_RECENT_MAX:
+            REMOVED_RECENT.popitem(last=False)
+    return i, nxt
+
+
+def recent_restore(path, index=None, before=None):
+    """put a folder removed by recent_remove back into `roots_recent` (one config write under CONFIG_LOCK): just before
+    `before` when that folder is still in the list, else at `index` (clamped), else at the position remembered at the
+    removal. Entries opened since stay; none is dropped. -> 'restored', 'present' (it is in the list already) or None
+    (it was not removed by this viewer). The folder is not opened and need not exist (an unmounted drive)."""
+    with CONFIG_LOCK:
+        if path not in REMOVED_RECENT:
+            return None
+        c = load_config()
+        old = (
+            [r for r in c.get('roots_recent', []) if isinstance(r, str)]
+            if isinstance(c.get('roots_recent'), list)
+            else []
+        )
+        if path in old:
+            REMOVED_RECENT.pop(path, None)
+            return 'present'
+        i0, nxt = REMOVED_RECENT[path]
+        if isinstance(before, str) and before in old:
+            i = old.index(before)
+        elif isinstance(index, int):
+            i = min(max(index, 0), len(old))
+        elif nxt in old:
+            i = old.index(nxt)
+        else:
+            i = min(i0, len(old))
+        c['roots_recent'] = (old[:i] + [path] + old[i:])[:RECENT_HARD_MAX]
+        save_config(c)
+        REMOVED_RECENT.pop(path, None)
+    return 'restored'
+
+
 PICK_LOCK = threading.Lock()  # one folder dialog at a time
 PICK_TITLE = 'Open folder (Magpie viewer)'
 
@@ -5516,6 +5599,7 @@ class H(BaseHTTPRequestHandler):
                         dirs=STORE.tree(top, want),
                         pick=self.local(),
                         recent=len(recent_roots()),
+                        recent_list=recent_list(self.local()),
                     )
                 )
             if u.path == '/api/engines':
@@ -5822,7 +5906,13 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/cull/batch', '/api/cull/batch/cancel'):
                 return self.post_cull_batch(urlparse(self.path).path)
-            if urlparse(self.path).path in ('/api/root/pick', '/api/root/add', '/api/root/forget'):
+            if urlparse(self.path).path in (
+                '/api/root/pick',
+                '/api/root/add',
+                '/api/root/forget',
+                '/api/root/recent/remove',
+                '/api/root/recent/restore',
+            ):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/sessionlog':  # the page's own log records, batched: {events: [...]}
                 n = self.clen(2_000_000)
@@ -8319,6 +8409,10 @@ class H(BaseHTTPRequestHandler):
     def post_root(self, path):
         """POST /api/root/pick {}: show the folder dialog on this computer and browse the chosen folder;
         POST /api/root/add {root}: browse a folder typed by hand (when no dialog program works);
+        POST /api/root/recent/remove {path}: take one folder out of the recent list, -> {ok, removed, index, before, recent,
+        recent_list}; nothing is opened or closed and no file is touched (404 when it is not in the list);
+        POST /api/root/recent/restore {path, index?, before?}: put a folder removed that way back where it was, -> {ok,
+        restored, recent, recent_list} (404 for one not removed by this viewer; never opens it);
         POST /api/root/forget {}: empty the saved recent folders (config.json roots_recent), -> {ok, cleared}; the folders
         open now stay open until the viewer stops.
         Only for a browser on this computer: a root makes every CR3/JPG under it readable."""
@@ -8333,6 +8427,41 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad JSON'), 400)
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
+        if path in ('/api/root/recent/remove', '/api/root/recent/restore'):
+            p = q.get('path')
+            if not isinstance(p, str) or not p or len(p) > 4096 or '\0' in p:
+                return self.json(dict(error='path must be a folder path'), 400)
+            if path.endswith('/remove'):
+                r = recent_remove(p)
+                if r is None:
+                    return self.json(dict(error='not in the recent folders', recent=len(recent_roots())), 404)
+                return self.json(
+                    dict(
+                        ok=True,
+                        removed=p,
+                        index=r[0],
+                        before=r[1],
+                        recent=len(recent_roots()),
+                        recent_list=recent_list(),
+                    )
+                )
+            ix, bf = q.get('index'), q.get('before')
+            if ix is not None and (isinstance(ix, bool) or not isinstance(ix, int) or not 0 <= ix <= 1000):
+                return self.json(dict(error='index must be a whole number from 0 to 1000'), 400)
+            if bf is not None and (not isinstance(bf, str) or len(bf) > 4096):
+                return self.json(dict(error='before must be a folder path'), 400)
+            r = recent_restore(p, ix, bf)
+            if r is None:
+                return self.json(
+                    dict(
+                        error='that folder was not removed from the recent folders by this viewer',
+                        recent=len(recent_roots()),
+                    ),
+                    404,
+                )
+            return self.json(
+                dict(ok=True, restored=r == 'restored', recent=len(recent_roots()), recent_list=recent_list())
+            )
         if path == '/api/root/forget':
             n_old = len(recent_roots())
             update_config(roots_recent=[])

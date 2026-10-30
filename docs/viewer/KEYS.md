@@ -70,10 +70,11 @@ A rating is one optional grade (keys 1 to 3) plus any set of situation tags (key
 | ← / → | Previous / next frame. |
 | ↑ / ↓ | The thumbnail visually above / below (by screen position, across burst headers). |
 | Enter | Open the viewer. With a button, link or summary focused, Enter activates that control instead. |
-| `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows) and Enter opens the card's hero frame. Same as the *Stacks* and *Sections* buttons. |
+| `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows), `[` / `]` preview the previous / next frame of the selected card's burst (the selection follows), and Enter opens the frame the card shows. Same as the *Stacks* and *Sections* buttons. |
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
-| Click a stack card (Stacks) | Select the card's hero frame; double-click opens it. |
+| Click a stack card (Stacks) | Select the card's cover frame; double-click opens it. The card's *Open* button opens it too, and its ‹ / › buttons preview the other frames of the burst. |
+| Explorer tree (focused) | ↑ ↓ Home End move, → opens a folder or steps in, ← closes it or steps out, Enter or Space opens the folder. The Recent folders list: Tab to a row, Enter opens it, the × button removes it from the list only (Undo follows). |
 | Click the preview (left column) | Open the viewer. |
 | Click a burst header | Jump to the burst's best frame, or its first frame when it has none. |
 | Click a folder in the tree | Open the folder. |
@@ -197,7 +198,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
 | *Rating*: *AF box* / *Subject* | The rating switch. Same as `m`. In browse mode only; the viewer has it in the image-control bar. |
-| *Stacks* / *Sections* | Same as `j`. In browse mode only; the *Cards* slider next to them sets the card width of the Stacks view. |
+| *Stacks* / *Sections* | Same as `j`. In browse mode only; the slider next to them is *Card size* in Stacks and *Thumbnail size* in Sections. |
 | *Compare* | Same as `q`. In viewer mode only. While it is on, the Compare bar under the divider has *Linked* (Shift+Q) and *Reset* *Subject* / *Centre* / *AF zone* (Shift+Z). |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |

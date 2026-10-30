@@ -910,10 +910,32 @@
       transition: width 0.3s;
     }
 
+    /* Sections: one column geometry for every row of the grid. JS (secGeom) measures the grid and sets --cols (how many
+       thumbnail slots fit one row) and --cw (a slot's width, never wider than the grid); long bursts, packs of short bursts
+       and loose frames all lay their slots on those tracks, so every image starts at the same x in every row. */
     #grid {
+      --cols: 1;
+      --cw: var(--tw);
+      --sg: 10px;
       overflow: auto;
       padding: 6px 8px 40px;
       outline: none;
+    }
+
+    #grid:focus-visible,
+    #burstStacksGrid:focus-visible {
+      outline: 2px solid var(--seledge, #6ab0ff);
+      outline-offset: -2px;
+    }
+
+    #grid:focus-visible .cell.sel {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+    }
+
+    /* a long burst: its header and its rows of slots; the header sticks only while its own section is on screen */
+    .bsec {
+      margin: 10px 0 4px;
     }
 
     .bh {
@@ -923,14 +945,25 @@
       align-items: baseline;
       margin: 10px 0 4px;
       padding: 4px 8px;
+      font-size: 12px;
       background: var(--panel);
       border-left: 3px solid var(--sel);
       border-radius: 2px;
       cursor: pointer;
     }
 
+    html:root .bsec>.bh {
+      margin: 0 0 4px;
+    }
+
     .bh b {
       color: var(--strong);
+    }
+
+    /* a header in a very narrow grid wraps inside the grid instead of widening it */
+    .bh>* {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .bh .d {
@@ -942,50 +975,73 @@
     }
 
     .cells {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
+      display: grid;
+      grid-template-columns: repeat(var(--cols), var(--cw));
+      gap: 8px var(--sg);
+      justify-content: start;
     }
 
-    /* short bursts (up to PACK_MAX shown frames) packed side by side: a wrapping row of outlined groups, one per burst */
+    /* short bursts (1 to PACK_MAX frames of the burst itself) side by side on the same tracks: a group spans as many
+       slots as it shows frames, so its first image starts where a slot of a long burst starts. The outline is drawn outside
+       the slots (::before), so it takes no width. */
     .pack {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: flex-start;
-      margin: 10px 0 4px;
+      display: grid;
+      grid-template-columns: repeat(var(--cols), var(--cw));
+      gap: 16px var(--sg);
+      justify-content: start;
+      align-items: start;
+      margin: 12px 0 6px;
     }
 
     /* the windowed grid (GV) cuts a long row of packs: the next part keeps the row gap */
     .pack.cont {
-      margin-top: 8px;
+      margin-top: 10px;
     }
 
     .grp {
+      position: relative;
+      isolation: isolate;
       box-sizing: border-box;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--edge);
-      border-radius: 4px;
-      padding: 4px;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 4px;
       cursor: pointer;
     }
 
-    .grp.single {
+    .grp::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      z-index: -1;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--edge);
+      border-radius: 5px;
+      pointer-events: none;
+    }
+
+    .grp.single::before {
       border-style: dashed;
+    }
+
+    .grp .cells {
+      grid-template-columns: repeat(var(--s, 1), var(--cw));
     }
 
     .grp-hdr {
       display: flex;
-      gap: 6px;
-      align-items: baseline;
-      font-size: 10px;
+      flex-direction: column;
+      font-size: 12px;
+      line-height: 1.3;
       color: var(--dim);
-      padding: 1px 3px 3px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      margin-bottom: 2px;
+      min-width: 0;
+      padding: 0 1px;
+    }
+
+    .grp-hdr>span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .grp-hdr .grp-b {
@@ -993,35 +1049,16 @@
       color: var(--strong);
     }
 
-    .grp-hdr .grp-n {
-      font-size: 9px;
-      opacity: 0.85;
-    }
-
-    .grp-hdr .grp-fps {
-      font-size: 9px;
-      color: var(--dim);
-      margin-left: auto;
-    }
-
-    .grp .cells {
-      display: flex;
-      flex-wrap: nowrap;
-      gap: 6px;
-    }
-
     .cell {
       position: relative;
-      width: var(--tw);
+      box-sizing: border-box;
+      width: var(--cw);
+      min-width: 0;
       padding: 3px;
       border-radius: 3px;
       background: var(--panel);
       cursor: pointer;
       border: 1px solid transparent;
-    }
-
-    .cell.vert {
-      width: calc(var(--tw) * 4 / 9);
     }
 
     .cell:hover {
@@ -1040,10 +1077,6 @@
       background: var(--cellbg);
       overflow: hidden;
       border-bottom: 3px solid #4a4b50;
-    }
-
-    .cell.vert .im {
-      aspect-ratio: 2 / 3;
     }
 
     .cell img {
@@ -5694,6 +5727,182 @@
       color: #e6efff;
     }
 
+    /* a card: the photo first, then the name and count, the time and rate, a compact summary (marks, sharp count), who chose
+       the cover, and the Open / preview buttons (each at least 24 px) */
+    .sk:focus-visible,
+    .sk button:focus-visible,
+    .dir:focus-visible,
+    .rc-row button:focus-visible,
+    #treebar button:focus-visible,
+    #tree-recent summary:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+      box-shadow: 0 0 0 4px #000;
+    }
+
+    .sk .meta,
+    .sk .cover {
+      font-size: 12px;
+      color: var(--dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sk .sum {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 10px;
+      font-size: 12px;
+      color: var(--mid);
+    }
+
+    .sk .cover span {
+      color: var(--mid);
+    }
+
+    .sk .cover.man {
+      color: var(--strong);
+    }
+
+    .sk .deck .hb.man {
+      color: #ffd34d;
+    }
+
+    .sk .acts {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      align-items: center;
+    }
+
+    .sk .acts button {
+      min-height: 26px;
+      min-width: 26px;
+      padding: 2px 10px;
+      font-size: 12px;
+    }
+
+    .sk .acts .sk-st {
+      padding: 2px 8px;
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .sk.sel .meta,
+    .sk.sel .cover,
+    .sk.sel .cover span,
+    .sk.sel .sum {
+      color: #f7faff;
+    }
+
+    .srlive {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    /* explorer: the open folders tree, and below it the recent folders list (one row each: the name, the muted parent, a remove button) */
+    #tree-recent {
+      border-top: 1px solid var(--edge);
+      padding: 4px 0;
+      max-height: 40%;
+      overflow: auto;
+      flex: 0 0 auto;
+    }
+
+    #tree-recent summary,
+    .tr-h {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      color: var(--dim);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      cursor: pointer;
+    }
+
+    .tr-h {
+      cursor: default;
+    }
+
+    .tr-h .sp {
+      flex: 1;
+    }
+
+    .rc-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 4px 0 8px;
+      min-height: 28px;
+    }
+
+    .rc-row:hover {
+      background: var(--hover);
+    }
+
+    .rc-row .rc-open {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      background: none;
+      border: 0;
+      padding: 2px 0;
+      color: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .rc-open .rc-n {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--strong);
+    }
+
+    .rc-open .rc-p {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: var(--dim);
+    }
+
+    .rc-row.gone .rc-n {
+      text-decoration: line-through;
+    }
+
+    .rc-row .rc-x {
+      flex: 0 0 28px;
+      width: 28px;
+      height: 28px;
+      min-width: 24px;
+      min-height: 24px;
+      padding: 0;
+      line-height: 1;
+      font-size: 16px;
+    }
+
+    #treebar .more {
+      position: relative;
+    }
+
+    .rc-undo {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 4px 8px;
+      font-size: 12px;
+      color: var(--mid);
+    }
+
     .sk .kv {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -6216,17 +6425,18 @@
       <span id="vchips" class="vonly"></span>
       <span class="title noview">Magpie Image Viewer</span>
       <span class="sep noview"></span>
-      <span id="viewModeGroup" class="noview"><button id="t-stk" class="on"
+      <span id="viewModeGroup" class="noview"><button id="t-stk" class="on" aria-pressed="true"
           title="Stacks: one card per burst, a deck of its frames with the hero frame on top (click: select it, double-click or Enter: open it). Sections is the grid of every frame under burst headers"><svg
             class="tbi fl" aria-hidden="true">
             <use href="#ic-stack" />
-          </svg>Stacks</button><button id="t-sec"
+          </svg>Stacks</button><button id="t-sec" aria-pressed="false"
           title="Sections: every frame as a thumbnail under its burst header. Stacks is one card per burst"><svg
             class="tbi fl" aria-hidden="true">
             <use href="#ic-sections" />
           </svg>Sections</button></span>
-      <label id="cardScaleL" class="noview">Cards <input id="cardScale" type="range" min="200" max="480" step="10"
-          value="280" data-tip="Card width" aria-label="Card width"></label>
+      <label id="cardScaleL" class="noview"><span id="cardScaleT">Card size</span> <input id="cardScale" type="range"
+          min="200" max="480" step="10" value="280" data-tip="Card size: how wide a Stacks card is"
+          aria-label="Card size"></label>
       <span class="sep noview"></span>
       <label class="noview">Show <select id="filter">
           <option value="all">All frames</option>
@@ -6289,10 +6499,16 @@
       <div id="left">
         <div id="treewrap">
           <div id="treebar"><button id="t-open" title="Choose a folder with the file manager and browse it">Open
-              folder…</button><button id="t-forget"
-              title="Forget the saved recent folders: the next start asks for a folder. Folders open now stay open until the viewer stops. Click twice to confirm. No hotkey">Forget
-              recent</button></div>
-          <div id="tree"></div>
+              folder…</button></div>
+          <div class="tr-h" id="tr-open-h">Open folders</div>
+          <div id="tree" role="tree" aria-labelledby="tr-open-h"></div>
+          <div id="tree-recent" role="region" aria-label="Recent folders" hidden>
+            <div class="tr-h"><span id="tr-recent-h">Recent folders</span><span class="sp"></span><button id="t-forget"
+                title="Clear the whole recent list: the next start asks for a folder. Folders open now stay open until the viewer stops; no file is touched. Click twice to confirm. No hotkey">Clear…</button>
+            </div>
+            <div id="rc-list" role="list" aria-labelledby="tr-recent-h"></div>
+            <div id="rc-undo" class="rc-undo" hidden></div>
+          </div>
         </div>
         <div class="split"></div>
         <div id="preview"><canvas id="pcanvas"></canvas>
@@ -6302,8 +6518,8 @@
       </div>
       <div class="split"></div>
       <div id="loadbar" hidden></div>
-      <div id="grid" tabindex="0"></div>
-      <div id="burstStacksGrid" tabindex="0"></div>
+      <div id="grid" tabindex="0" role="listbox" aria-label="Frames by burst (Sections)"></div>
+      <div id="burstStacksGrid" tabindex="0" role="list" aria-label="Burst stacks"></div>
     </div>
     <div id="status">
       <div id="status-left"></div>
@@ -6463,7 +6679,8 @@
     </div>
   </div>
   <div id="fshint">Click here to return to full screen (the browser needs a click)</div>
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="live" class="srlive" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="rxed"></div>
   <div id="fpanel"></div>
   <div id="tmore">
@@ -7342,7 +7559,8 @@
     const rootName = p => { const q = p.replace(/[\\/]+$/, '').split(/[\\/]/); return q.length > 2 ? '…/' + q.slice(-2).join('/') : p; };
     function hasKids(k) { const d = S.dirs[k], nx = S.dirs[k + 1]; return d.n == null || d.more || (nx && nx.depth > d.depth); }
     function renderTree() {
-      const o = treeOpen(), out = [];
+      const o = treeOpen(), out = [], fk = document.activeElement?.closest?.('#tree .dir')?.dataset.k;   // the row that has the focus keeps it
+      S.recentList ||= [];
       let hide = Infinity;
       S.dirs.forEach((d, k) => {
         if (d.depth > hide) return;
@@ -7350,7 +7568,7 @@
         const kids = hasKids(k), open = kids && (d.depth === 0 && !o.has('-' + d.path) || o.has(d.path));
         if (kids && !open) hide = d.depth;
         const deeper = (d.sub || 0) - (d.n || 0);
-        out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
+        out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" role="treeitem" tabindex="-1" aria-level="${d.depth + 1}" aria-selected="${d.path === S.dir}"${kids ? ` aria-expanded="${open}"` : ''} aria-label="${esc((d.depth ? d.name : rootName(d.path)) + (d.n ? `, ${d.n} frames` : ''))}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
           `title="${esc(d.path)}${d.n == null ? ' (not scanned yet)' : `: ${d.n} frames here, ${d.sub} with subfolders`}">` +
           `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${SVGI(d.n ? 'ic-folder' : 'ic-folder-o').replace('class="sg"', 'class="sg fi"')} ${esc(d.depth ? d.name : rootName(d.path))}` +
           `<span class="n">${d.n || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}</div>`);
@@ -7360,6 +7578,81 @@
         : '<div class="treehint">No folder to browse yet. Start the viewer with a folder (<code>python3 launch.py FOLDER</code>), or open this page on the computer that runs the viewer to choose one.</div>');
       const b = $('#t-first');
       if (b) b.onclick = e => { e.currentTarget.blur(); pickFolder(); };
+      const rows = [...$('#tree').querySelectorAll('.dir')], tab = (fk != null && rows.find(r => r.dataset.k === fk)) || rows.find(r => r.classList.contains('cur')) || rows[0];
+      if (tab) tab.tabIndex = 0;
+      if (fk != null && tab) tab.focus({ preventScroll: true });
+    }
+    // keyboard in the folder tree: Up / Down / Home / End move, Right opens a folder or steps into it, Left closes it or steps to its parent, Enter or Space opens it
+    function treeKey(e) {
+      const r = e.target.closest('.dir');
+      if (!r || e.ctrlKey || e.metaKey || e.altKey) return;
+      const rows = [...$('#tree').querySelectorAll('.dir')], i = rows.indexOf(r), d = S.dirs[+r.dataset.k], ex = r.getAttribute('aria-expanded');
+      const go = j => { const n = rows[Math.max(0, Math.min(rows.length - 1, j))]; if (n) { rows.forEach(x => { x.tabIndex = -1; }); n.tabIndex = 0; n.focus(); } };
+      if (e.key === 'ArrowDown') go(i + 1);
+      else if (e.key === 'ArrowUp') go(i - 1);
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(rows.length - 1);
+      else if (e.key === 'ArrowRight') { if (ex === 'false') toggleDir(+r.dataset.k); else if (ex === 'true') go(i + 1); }
+      else if (e.key === 'ArrowLeft') {
+        if (ex === 'true') toggleDir(+r.dataset.k);
+        else { let j = i - 1; while (j >= 0 && S.dirs[+rows[j].dataset.k].depth >= d.depth) j--; if (j >= 0) go(j); }
+      } else if (e.key === 'Enter' || e.key === ' ') openDir(d.path);
+      else return;
+      e.preventDefault();
+    }
+    // ---- recent folders: a list apart from the open folders, one row per folder with its own remove button ----
+    const rcParent = p => { const q = p.replace(/[\\/]+$/, '').split(/[\\/]/); return q.length > 3 ? '…/' + q.slice(-3, -1).join('/') : q.slice(0, -1).join('/') || '/'; };
+    function renderRecent() {
+      const box = $('#tree-recent'), list = S.recentList || [], fk = document.activeElement?.closest?.('#rc-list')
+        ? document.activeElement.closest('.rc-row')?.dataset.i : null;
+      box.hidden = !list.length && !S.rcUndo;
+      const names = new Map();
+      for (const r of list) names.set(r.name, (names.get(r.name) || 0) + 1);
+      $('#rc-list').innerHTML = list.map((r, i) => {
+        const dup = names.get(r.name) > 1, st = r.open ? ' (open now)' : !r.exists ? ' (missing: unmounted or deleted)' : '';
+        return `<div class="rc-row${r.exists ? '' : ' gone'}" role="listitem" data-i="${i}" data-p="${esc(r.path)}">` +
+          `<button type="button" class="rc-open" ${r.exists ? '' : 'disabled '}aria-label="Open folder ${esc(r.name + st + (dup ? ', ' + r.path : ''))}" title="${esc(r.path)}${esc(st)}">` +
+          `<span class="rc-n">${esc(r.name)}${r.open ? ' ·' : ''}</span><span class="rc-p">${esc(dup ? r.path : rcParent(r.path))}</span></button>` +
+          `<button type="button" class="rc-x" aria-label="Remove ${esc(r.name + (dup ? ' (' + r.path + ')' : ''))} from recent folders" title="Remove from this list only (the folder and its files are not touched)">×</button></div>`;
+      }).join('');
+      const u = $('#rc-undo');
+      u.hidden = !S.rcUndo;
+      if (S.rcUndo) u.innerHTML = `<span>Removed ${esc(S.rcUndo.name)}.</span><button type="button" id="rc-undo-b">Undo</button>`;
+      $('#t-forget').disabled = !list.length;
+      if (fk != null) ($('#rc-list .rc-row[data-i="' + Math.min(+fk, list.length - 1) + '"] .rc-x') || $('#t-forget') || $('#t-open')).focus();
+    }
+    function rcSet(j) { if (j && Array.isArray(j.recent_list)) { S.recentList = j.recent_list; S.recent = j.recent_list.length; } renderRecent(); }
+    async function rcRemove(row) {
+      const p = row.dataset.p, r = (S.recentList || []).find(x => x.path === p);
+      try {
+        const [code, j] = await postJSON('/api/root/recent/remove', { path: p });
+        if (code === 404) { await loadTree(S.dir); return announce('That folder was already gone from the recent list'); }
+        if (code !== 200 || !j.ok) return toast('Remove from recent failed: ' + (j.error || 'HTTP ' + code), true);
+        clearTimeout(rcRemove.tm);
+        S.rcUndo = { path: p, name: r ? r.name : p, index: j.index, before: j.before };
+        rcRemove.tm = setTimeout(() => { S.rcUndo = null; renderRecent(); }, 15000);
+        rcSet(j);
+        announce(`Removed ${S.rcUndo.name} from recent folders. Undo is available.`);
+      } catch (e) { toast('Remove from recent failed: ' + e.message, true); }
+    }
+    async function rcUndo() {
+      const u = S.rcUndo;
+      if (!u) return;
+      try {
+        const [code, j] = await postJSON('/api/root/recent/restore', { path: u.path, index: u.index, before: u.before });
+        if (code !== 200 || !j.ok) return toast('Undo failed: ' + (j.error || 'HTTP ' + code), true);
+        clearTimeout(rcRemove.tm); S.rcUndo = null; rcSet(j);
+        announce(`Restored ${u.name} to recent folders`);
+        $(`#rc-list .rc-row[data-p="${CSS.escape(u.path)}"] .rc-open`)?.focus();
+      } catch (e) { toast('Undo failed: ' + e.message, true); }
+    }
+    async function rcOpen(p) {   // a recent folder is opened as with Open folder…: the server adds it as a root
+      try {
+        const [code, j] = await postJSON('/api/root/add', { root: p });
+        if (code !== 200 || !j.ok) { toast(j.error || `Open folder failed (HTTP ${code})`, true); return loadTree(S.dir); }
+        const o = treeOpen(); o.delete('-' + j.root); setTreeOpen(o);
+        await loadTree(j.open || j.root);
+      } catch (e) { toast(e.message, true); }
     }
     async function toggleDir(k) {
       const d = S.dirs[k], o = treeOpen();
@@ -7388,7 +7681,8 @@
       want = want || h.get('d') || store.get('dir', null);
       const t = await getJSON('/api/tree' + (want ? '?open=' + encodeURIComponent(want) : ''));
       S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick; S.recent = t.recent || 0;
-      $('#t-forget').disabled = !S.recent;
+      S.recentList = Array.isArray(t.recent_list) ? t.recent_list : [];
+      renderRecent();
       $('#treebar').classList.toggle('on', !!t.pick);
       const o = treeOpen();                       // show the wanted folder: expand its parents
       if (want) for (const d of S.dirs) {
@@ -7403,6 +7697,8 @@
         if (e.target.classList.contains('tw') && e.target.textContent) toggleDir(+r.dataset.k);
         else openDir(S.dirs[+r.dataset.k].path);
       };
+      el.onkeydown = treeKey;
+      el.onfocusin = e => { const r = e.target.closest('.dir'); if (r) { el.querySelectorAll('.dir').forEach(x => { x.tabIndex = -1; }); r.tabIndex = 0; } };
       el.ondblclick = e => { const r = e.target.closest('.dir'); if (r && hasKids(+r.dataset.k)) toggleDir(+r.dataset.k); };
       // start in the wanted folder, else in the first folder with frames
       const first = S.dirs.find(d => d.path === want) || S.dirs.find(d => d.n > 0);
@@ -7451,16 +7747,16 @@
       // two clicks within 4 s: the first arms the button (no confirm() box), the second clears the saved list
       const b = $('#t-forget');
       if (!b.classList.contains('armed')) {
-        b.classList.add('armed'); b.textContent = 'Click again to forget';
-        forgetRecent.tm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Forget recent'; }, 4000);
+        b.classList.add('armed'); b.textContent = 'Click again';
+        forgetRecent.tm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Clear…'; }, 4000);
         return;
       }
-      clearTimeout(forgetRecent.tm); b.classList.remove('armed'); b.textContent = 'Forget recent';
+      clearTimeout(forgetRecent.tm); b.classList.remove('armed'); b.textContent = 'Clear…';
       try {
         const [code, j] = await postJSON('/api/root/forget', {});
         if (code !== 200 || !j.ok) return forgetNote('forget recent folders failed: ' + (j.error || 'HTTP ' + code), true);
-        S.recent = 0; b.disabled = true;
-        forgetNote(`recent folders forgotten (${j.cleared}); open folders stay until the viewer stops`, false);
+        S.recent = 0; S.recentList = []; S.rcUndo = null; renderRecent();
+        forgetNote(`recent folders cleared (${j.cleared}); open folders stay until the viewer stops`, false); announce('Recent folders cleared');
       } catch (e) { forgetNote('forget recent folders failed: ' + e.message, true); }
     }
 
@@ -8160,11 +8456,66 @@
     }
 
     // ---------- grid ----------
-    const PACK_MAX = 3;   // bursts of up to this many shown frames sit side by side in one wrapping row (patchGrid)
+    const PACK_MAX = 3;   // bursts that have up to this many frames themselves (b.n, not the frames a filter leaves shown) sit side by side on the grid's tracks (patchGrid)
+    const SEC_GAP = 10, SEC_RGAP = 8;   // px: the gutter between two slots of a row, and between two rows of slots (the CSS --sg and the .cells row gap)
+    const packed = (b, ks) => !!b && b.n > 0 && b.n <= PACK_MAX && ks.length <= PACK_MAX;   // a burst that is small itself: a filter that leaves 1 to 3 frames of a large burst does not turn it into a small group
+    // the one geometry of the Sections grid: slots per row and a slot's width (a slot is never wider than the grid, so the
+    // largest thumbnail size in a narrow window cannot overflow), measured from the grid's content box. Hidden grid (Stacks): unchanged.
+    const SEC = { cols: 1, cw: 170, W: 0 };
+    const secKey = () => `${SEC.W}/${SEC.cw}/${SEC.cols}`;
+    function secSpan(g1) {   // a packed group spans as many slots as it shows frames, at most a row
+      const n = +g1.dataset.n || 1, sp = Math.max(1, Math.min(n, SEC.cols));
+      g1.style.gridColumn = `span ${sp}`; g1.style.setProperty('--s', sp);
+    }
+    function secGeom() {
+      const g = $('#grid');
+      if (!g || !g.clientWidth) return false;
+      const cs = getComputedStyle(g), W = Math.floor(g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+      const tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 170;
+      const cw = Math.max(1, Math.min(Math.round(tw), W)), cols = Math.max(1, Math.floor((W + SEC_GAP) / (cw + SEC_GAP)));
+      if (W === SEC.W && cw === SEC.cw && cols === SEC.cols) return false;
+      const colsChanged = cols !== SEC.cols;
+      Object.assign(SEC, { W, cw, cols });
+      g.style.setProperty('--cols', cols); g.style.setProperty('--cw', cw + 'px');
+      if (colsChanged) {   // the groups drawn and those taken out of the page keep their frames, only the span changes
+        g.querySelectorAll('.grp').forEach(secSpan);
+        for (const bl of GV.blocks) if (!bl.live && bl.nodes) for (const n of bl.nodes) n.querySelectorAll?.('.grp').forEach(secSpan);
+      }
+      return true;
+    }
+    function setTw(v) {   // the Thumbnail size slider (--tw): the slot width follows, the windowed grid re-estimates
+      document.documentElement.style.setProperty('--tw', v + 'px');
+      if (secGeom() && GV.on) gvSoon();
+    }
+    // the name a screen reader says for a frame: file, level (not while the scores are hidden), marks, your rating
+    function frameLabel(f, b) {
+      const sc = scoresOn(), m = markOf(f), r = rateOf(f), cp = copiedTo(f.file);
+      return [f.file, sc && f.level && VNAME[f.level] ? VNAME[f.level] : '', sc && fin(f.rank) && f.rank === 1 && f.n_ranked >= 2 ? 'best of its burst' : '',
+      isHero(f) ? 'hero' : '', m ? MARK_NAME[m].toLowerCase() : '', r ? 'your rating ' + r.label : '', cp ? 'copied' : '', b ? `burst ${b.burst}` : ''].filter(Boolean).join(', ');
+    }
+    function cellRekey(el, k) {   // a cell element moved to position k of the view
+      el.dataset.k = k; el.id = 'cell-' + k; el.classList.remove('sel');
+      el.setAttribute('aria-posinset', k + 1); el.setAttribute('aria-setsize', S.view.length); el.setAttribute('aria-selected', 'false');
+    }
+    // aria-selected and aria-activedescendant follow the .sel class of the Sections cell and of the Stacks card
+    function selSync() {
+      const g = $('#grid');
+      for (const e of g.querySelectorAll('[aria-selected="true"]')) if (!e.classList.contains('sel')) e.setAttribute('aria-selected', 'false');
+      const c = g.querySelector('.cell.sel');
+      if (c) { c.setAttribute('aria-selected', 'true'); g.setAttribute('aria-activedescendant', c.id); } else g.removeAttribute('aria-activedescendant');
+      const cards = $('#burstStacksGrid').querySelectorAll('.sk'), any = $('#burstStacksGrid .sk.sel');   // roving tabindex: the selected card (else the first) is the one tab stop
+      cards.forEach((e, i) => {
+        const on = e.classList.contains('sel');
+        if (on) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current');
+        const ti = on || (!any && i === 0) ? 0 : -1;
+        if (e.tabIndex !== ti) e.tabIndex = ti;
+      });
+    }
+    function secLabel(b, shown) { return `Burst ${b.burst}, ${shown !== b.n ? `${shown} of ${b.n} frames shown` : `${b.n} frames`}`; }
     function burstHeader(b, shown) {
       if (!b) return '';
       const sc = scoresOn();
-      const parts = [`<b>Burst ${b.burst}</b>`, `<span>${b.n} frames${shown !== b.n ? ` (${shown} shown)` : ''}</span>`,
+      const parts = [`<b>Burst ${b.burst}</b>`, `<span>${shown !== b.n ? `${shown} of ${b.n} shown` : `${b.n} frames`}</span>`,
       `<span class="d">${fin(b.fps) ? `${fmt(b.fps, 1)} fps · ` : ''}${fmt(b.dur_ms, 0)} ms</span>`,
       fin(b.shot_last) && b.shot_last > 1 ? `<span class="${b.shot_missing > 0 ? 'miss' : 'd'}" title="Camera shot counter (BurstShotNumber, R5 Mark II): this folder holds ${b.n} of the ${b.shot_last} shots of the camera's burst">shots ${fmt(b.shot_first, 0)}–${fmt(b.shot_last, 0)}${b.shot_missing > 0 ? ` · ${fmt(b.shot_missing, 0)} missing` : ''}</span>` : '',
       `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
@@ -8191,7 +8542,7 @@
         const q = rotBox(b, W, H, r), dw = r % 180 ? H : W, dh = r % 180 ? W : H;
         return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${col}"></div>`;
       };
-      const { box, pts } = boxesOf(f), tr = thumbRot(f, isV ? 2 / 3 : 3 / 2);
+      const { box, pts } = boxesOf(f), tr = thumbRot(f, 3 / 2);   // a portrait frame fills the same slot as a landscape one, whole (letterboxed)
       const col = sc && f.level ? VCOL_D[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
@@ -8202,7 +8553,7 @@
       const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
       const sgap = shotGapOf(f), ssi = shotInfo(f);
       const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
-      return `<div class="cell${isV ? ' vert' : ''}${sgap ? ' sg' : ''}${markOf(f) === 'r' ? ' rjd' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
+      return `<div class="cell${isV ? ' vert' : ''}${sgap ? ' sg' : ''}${markOf(f) === 'r' ? ' rjd' : ''}" role="option" id="cell-${k}" aria-selected="false" aria-posinset="${k + 1}" aria-setsize="${S.view.length}" aria-label="${esc(frameLabel(f, null) + stip)}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
         (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}${mkHTML(f)}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
@@ -8335,6 +8686,7 @@
     // the top bar: one line of phases while the folder opens, gone when all of it has arrived. Drawn at most every 100 ms
     // (it runs at every thumbnail that arrives, and counting walks every cell).
     let lbT = 0;
+    function announce(t) { const e = $('#live'); if (e && e.textContent !== t) e.textContent = t; }   // one short polite message (completion, errors); not the progress ticks
     function loadbarDraw() { if (!lbT) lbT = setTimeout(() => { lbT = 0; loadbarDraw1(); }, 100); }
     function loadbarDraw1() {
       const el = $('#loadbar');
@@ -8343,7 +8695,12 @@
       const { ld, running, left, total, shown, frac } = loadCount();
       const on = running || left > 0;
       el.hidden = !on;
-      if (!on) { act.clear('load'); return; }
+      if (!on) {
+        act.clear('load');
+        if (loadbarDraw1.was && S.view.length) announce(`Folder loaded: ${S.view.length} frame${S.view.length === 1 ? '' : 's'}`);
+        loadbarDraw1.was = false; return;
+      }
+      loadbarDraw1.was = true;
       const lay = ld.phase === 'layout' || (running && S.frames.size === 0);
       const ph = [
         ['reading headers', lay ? 'on' : 'ok'],
@@ -8361,6 +8718,7 @@
       // With `changed` (a Set of files), cell elements of the other files are moved, not recreated (no image reload),
       // and the first visible cell keeps its position on screen.
       if (STK.on) renderStacks();
+      secGeom();
       if (S.view.length >= GV_MIN) return patchGridV(changed);
       if (GV.on) gvOff();
       const g = $('#grid');
@@ -8388,21 +8746,20 @@
         const f = S.view[k];
         let el = old.get(f.file);
         if (!el || changed.has(f.file)) el = htmlEl(cellHTML(f, k));
-        else { el.dataset.k = k; el.classList.remove('sel'); }
+        else cellRekey(el, k);
         return el;
       };
       const cellsOf = ks => { const c = document.createElement('div'); c.className = 'cells'; c.append(...ks.map(cellOf)); return c; };
       let pack = null;
       for (const r of runs) {
         const b = r.burst != null ? S.bursts.get(r.burst) : null;
-        if (b && r.ks.length <= PACK_MAX) {
+        if (packed(b, r.ks)) {
           if (!pack) { pack = document.createElement('div'); pack.className = 'pack'; frag.append(pack); }
           pack.append(packGrp(b, r.ks, cellsOf));
           continue;
         }
         pack = null;
-        if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(r.burst))));
-        frag.append(cellsOf(r.ks));
+        frag.append(b ? burstSection(b, shownPer.get(r.burst), r.ks, cellsOf) : cellsOf(r.ks));
       }
       // while the folder loads the grid stays empty until the burst layout arrives: the loading text is the bar above the grid
       if (!S.view.length && !(S.loading || S.state === 'running')) {
@@ -8412,19 +8769,31 @@
       }
       const st = g.scrollTop;
       g.replaceChildren(frag);
+      selSync();
       thumbKick();
       if (!changed) return;
       g.scrollTop = st;
       const a = anchor && g.querySelector(`.cell[data-f="${CSS.escape(anchor[0])}"]`);
       if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
     }
+    // a long burst: one section (a header and the rows of slots); the header sticks inside its own section only
+    function burstSection(b, shown, ks, cellsOf) {
+      const sec = document.createElement('div');
+      sec.className = 'bsec'; sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', secLabel(b, shown));
+      const hd = htmlEl(burstHeader(b, shown)); hd.setAttribute('aria-hidden', 'true');   // the section's own label says the same
+      sec.append(hd, cellsOf(ks));
+      return sec;
+    }
+    // a small burst (PACK_MAX frames or fewer of its own): an outlined group that spans one slot per shown frame
     function packGrp(b, ks, cellsOf) {
-      const g1 = document.createElement('div');
-      g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst;
-      g1.title = b.n <= 1 ? `Single frame · ${(b.start || '').slice(11, 22)}`
-        : `Burst ${b.burst} · ${b.n} frames${ks.length !== b.n ? ` (${ks.length} shown)` : ''} · ${fmt(b.fps, 1)} fps · ${(b.start || '').slice(11, 22)}`;
-      const hdr = htmlEl(`<div class="grp-hdr"><span class="grp-b">${b ? (b.n <= 1 ? 'Single' : `Burst ${b.burst}`) : 'Burst'}</span><span class="grp-n">${ks.length}${b && b.n !== ks.length ? `/${b.n}` : ''} frames</span>${b && b.fps ? `<span class="grp-fps">${fmt(b.fps, 1)} fps</span>` : ''}</div>`);
-      g1.append(hdr, cellsOf(ks));
+      const g1 = document.createElement('div'), time = (b.start || '').slice(11, 22);
+      g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst; g1.dataset.n = ks.length;
+      const what = b.n <= 1 ? 'Single frame' : `Burst ${b.burst}`, cnt = ks.length !== b.n ? `${ks.length} of ${b.n} shown` : `${b.n} frame${b.n > 1 ? 's' : ''}`;
+      const meta = [cnt, b.n > 1 && fin(b.fps) ? `${fmt(b.fps, 1)} fps` : ''].filter(Boolean).join(' · ');
+      g1.title = `${what} · ${meta}${time ? ' · ' + time : ''}`;
+      g1.setAttribute('role', 'group'); g1.setAttribute('aria-label', `${what}, ${cnt}`);
+      g1.append(htmlEl(`<div class="grp-hdr"><span class="grp-b">${b.n <= 1 ? 'Single' : `Burst ${b.burst}`}</span><span>${esc(meta)}</span></div>`), cellsOf(ks));
+      secSpan(g1);
       return g1;
     }
     // ---------- the windowed grid of a large view (GV_MIN frames and more) ----------
@@ -8435,7 +8804,7 @@
     // scrollIntoView work on frames that were not drawn. The block of the selected frame and the burst block
     // whose header sticks at the top are never taken out.
     const GV_MIN = 500, GV_OVER = 1, GV_PACK = 60;
-    const GV = { on: false, blocks: [], byK: [], vert: null, old: new Map(), s: null, W: 0, raf: 0, ro: null };
+    const GV = { on: false, blocks: [], byK: [], old: new Map(), s: null, W: 0, raf: 0, ro: null };
     function gvSoon() { if (GV.on && !GV.raf) GV.raf = requestAnimationFrame(gvWindow); }
     function gvOff() { GV.on = false; GV.blocks = []; GV.byK = []; GV.old = new Map(); GV.ro?.disconnect(); }
     // a drawn block is its own elements, straight in #grid (the burst header stays sticky over the blocks after it); an
@@ -8450,7 +8819,7 @@
       const f = S.view[k];
       let el = GV.old.get(f.file);
       if (!el) { el = htmlEl(cellHTML(f, k)); GV.old.set(f.file, el); }
-      else { el.dataset.k = k; el.classList.remove('sel'); }
+      else cellRekey(el, k);
       return el;
     }
     function gvCells(ks) { const c = document.createElement('div'); c.className = 'cells'; c.append(...ks.map(gvCellOf)); return c; }
@@ -8461,7 +8830,7 @@
         return [p];
       }
       const r = bl.runs[0];
-      return bl.t === 'b' ? [htmlEl(burstHeader(S.bursts.get(r.burst), bl.shown)), gvCells(r.ks)] : [gvCells(r.ks)];
+      return bl.t === 'b' ? [burstSection(S.bursts.get(r.burst), bl.shown, r.ks, gvCells)] : [gvCells(r.ks)];
     }
     function gvAttach(i) {
       const bl = GV.blocks[i];
@@ -8472,48 +8841,44 @@
       for (const n of bl.nodes) GV.ro?.observe(n);
       return true;
     }
-    // learned sizes for the estimates: a wide and a tall cell, a burst header, the frame of a pack group, the row width
+    // learned sizes for the estimates: a slot's height (every slot is the same size, portrait frames included), a burst header,
+    // the frame of a pack group (its header and outline gap); the row width and slot count are SEC's
     function gvLearn(g) {
       const s = GV.s || (GV.s = {}), q = sel => g.querySelector(sel);
-      const ch = q(':scope > .cells > .cell:not(.vert), .grp .cell:not(.vert)'), cv = q('.cell.vert'), bh = q(':scope > .bh'), grp = q('.grp');
-      const old = JSON.stringify(s);
-      if (ch) { s.hw = ch.offsetWidth; s.hh = ch.offsetHeight; }
-      if (cv) { s.vw = cv.offsetWidth; s.vh = cv.offsetHeight; }
+      const ch = q('.cell'), bh = q('.bsec > .bh'), grp = q('.grp');
+      const old = JSON.stringify(s) + secKey();
+      if (ch) s.hh = ch.offsetHeight;
       if (bh) s.bh = bh.offsetHeight;
-      if (grp) { const c = grp.lastElementChild; s.gw = grp.offsetWidth - c.offsetWidth; s.gh = grp.offsetHeight - c.offsetHeight; }
-      const cs = getComputedStyle(g);
-      s.W = g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      return JSON.stringify(s) !== old;
+      if (grp) { const c = grp.lastElementChild; s.gh = grp.offsetHeight - c.offsetHeight; }
+      s.W = SEC.W; s.key = secKey();
+      return JSON.stringify(s) + secKey() !== old;
     }
     function gvEst(bl) {
-      const s = GV.s || {}, tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 170;
-      const hw = s.hw || tw + 8, hh = s.hh || hw * 0.9, vw = s.vw || tw * 4 / 9 + 8, vh = s.vh || hh + 1.5 * (vw - 8), W = s.W || 800;
-      const wrap = (items, gap) => {   // items [w, h]: the height of a wrapping flex row
-        let x = 0, rh = 0, tot = 0;
-        for (const [w, h] of items) {
-          if (x > 0 && x + gap + w > W) { tot += rh + gap; x = 0; rh = 0; }
-          x += (x ? gap : 0) + w; rh = Math.max(rh, h);
+      const s = GV.s || {}, hh = s.hh || SEC.cw * 0.67 + 38, cols = SEC.cols;
+      const rows = n => Math.ceil(n / cols), tall = (n, r) => r * hh + Math.max(0, r - 1) * SEC_RGAP;
+      if (bl.t === 'p') {   // groups placed one after the other on the tracks; a row is as high as its highest group
+        let x = 0, rh = 0, tot = 0, nr = 0;
+        for (const r of bl.runs) {
+          const n = r.ks.length, sp = Math.min(n, cols);
+          if (x > 0 && x + sp > cols) { tot += rh; nr++; x = 0; rh = 0; }
+          x += sp; rh = Math.max(rh, (s.gh || 34) + tall(n, Math.ceil(n / sp)));
         }
-        return tot + rh;
-      };
-      const cell = k => GV.vert[k] ? [vw, vh] : [hw, hh];
-      if (bl.t === 'p') return wrap(bl.runs.map(r => {
-        const cs = r.ks.map(cell);
-        return [(s.gw || 10) + cs.reduce((a, c) => a + c[0], 0) + 6 * (cs.length - 1), (s.gh || 30) + Math.max(...cs.map(c => c[1]))];
-      }), 8);
-      const h = wrap(bl.runs[0].ks.map(cell), 6);
+        return tot + rh + 16 * nr;
+      }
+      const h = tall(bl.runs[0].ks.length, rows(bl.runs[0].ks.length));
       return bl.t === 'b' ? (s.bh || 26) + 4 + h : h;
     }
     function gvPlace(bl) {   // an empty block: its estimate, with the margins its first and last element would have
       const st = bl.ph.style;
-      st.height = (bl.h != null && bl.hW === GV.s?.W ? bl.h : Math.round(gvEst(bl))) + 'px';
-      st.marginTop = (bl.mt ?? (bl.t === 'c' ? 0 : bl.cont ? 8 : 10)) + 'px';
-      st.marginBottom = (bl.mb ?? (bl.t === 'p' ? 4 : 0)) + 'px';
+      st.height = (bl.h != null && bl.hW === secKey() ? bl.h : Math.round(gvEst(bl))) + 'px';
+      st.marginTop = (bl.mt ?? (bl.t === 'c' ? 0 : bl.t === 'p' ? (bl.cont ? 10 : 12) : 10)) + 'px';
+      st.marginBottom = (bl.mb ?? (bl.t === 'c' ? 0 : bl.t === 'p' ? 6 : 4)) + 'px';
     }
     function gvWindow() {
       GV.raf = 0;
       const g = $('#grid'), bs = GV.blocks;
       if (!GV.on || !bs.length || !gvTop(bs[0]).isConnected || !g.clientHeight) return;
+      secGeom();
       const pin = GV.byK[S.sel] ?? -1;
       let ref = null, any = false;
       {
@@ -8540,7 +8905,7 @@
         });
         for (const [bl, h, mt, mb] of out) {
           for (const n of bl.nodes) GV.ro?.unobserve(n);
-          bl.live = false; bl.h = h; bl.hW = GV.s?.W; bl.mt = mt; bl.mb = mb; gvPlace(bl);
+          bl.live = false; bl.h = h; bl.hW = secKey(); bl.mt = mt; bl.mb = mb; gvPlace(bl);
           bl.nodes[0].before(bl.ph);
           for (const n of bl.nodes) n.remove();
         }
@@ -8554,6 +8919,7 @@
     }
     function patchGridV(changed) {
       const g = $('#grid');
+      secGeom();
       if (!GV.ro) {
         GV.ro = new ResizeObserver(gvSoon);
         g.addEventListener('scroll', gvSoon, { passive: true });
@@ -8587,12 +8953,10 @@
         if (r && r.burst === f.burst) r.ks.push(k); else runs.push({ burst: f.burst, ks: [k] });
       });
       const blocks = [], byK = new Array(S.view.length);
-      GV.vert = new Uint8Array(S.view.length);
-      S.view.forEach((f, k) => { GV.vert[k] = rot(S.frames.get(f.file) || f) % 180 ? 1 : 0; });
       let pack = null;
       for (const r of runs) {
         const b = r.burst != null ? S.bursts.get(r.burst) : null;
-        if (b && r.ks.length <= PACK_MAX) {
+        if (packed(b, r.ks)) {
           // a long row of packed bursts is cut every GV_PACK groups; the next part starts a new row
           if (!pack || pack.runs.length >= GV_PACK) { pack = { t: 'p', runs: [], cont: !!pack }; blocks.push(pack); }
           pack.runs.push(r);
@@ -8620,6 +8984,7 @@
         if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
       }
       gvWindow();
+      selSync();
       thumbKick();
     }
     function cellEl(k) {
@@ -8641,6 +9006,7 @@
       document.querySelectorAll('#grid .cell.sel').forEach(e => e.classList.remove('sel'));
       cellEl(S.sel)?.classList.add('sel');
       if (STK.on) stkSel(false);
+      selSync();
       const now = S.view[S.sel]?.file || '';
       if (now !== prev) {
         if (now) history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(now));
@@ -8654,6 +9020,7 @@
         cellEl(S.sel)?.classList.remove('sel');
         S.sel = -1; drawPreview(); updateStatus();
         if (STK.on) stkSel(false);
+        selSync();
         if (S.mode === 'view') closeViewer();          // nothing to show: the viewer does not stay open on a stale frame
         return;
       }
@@ -8665,6 +9032,7 @@
       el?.classList.add('sel');
       if (scroll && el) el.scrollIntoView({ block: 'nearest' });
       if (STK.on) stkSel(scroll);
+      selSync();
       slog('frame', { frame: S.view[k].file, i: k, mode: S.mode });
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
       drawPreview();
@@ -11429,7 +11797,7 @@
     const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null, tm: 0, quick: false, batch: null };   // batch: the picked file names of a Copy picks dialog
     function toast(msg, bad) {
       const t = $('#toast');
-      t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
+      t.textContent = msg; t.classList.toggle('bad', !!bad); t.setAttribute('role', bad ? 'alert' : 'status'); t.classList.add('show');
       clearTimeout(toast.tm); toast.tm = setTimeout(() => { t.classList.remove('show'); t.textContent = ''; }, bad ? 5000 : 2600);   // hidden and emptied: no old text stays in the page
     }
     function cullMsg(m, bad) { const e = $('#cull-msg'); e.textContent = m || ''; e.classList.toggle('bad', !!bad); }
@@ -14942,7 +15310,7 @@
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
-      b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
+      b += row('Thumbnail size', '', `<input id="tsize" aria-label="Thumbnail size (Sections)" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
       const llt = 'Lossless full view: the full-size RAW views (Shift+S: RAW, RAW + pass) reach the browser as uncompressed pixels instead of a JPEG, so they are exact: a JPEG changes pixels by tens of grey levels at the worst places and adds some false fine detail. Local machine only (any other computer gets the JPEG): about 134 MB of pixels per frame (180 MB sent as RGBA), about 0.5 GB more server memory (two frames kept), about 180 MB per frame in the browser. The camera JPEG is not affected. Off by default. Kept in this browser';
       b += row('Lossless full view · local', '', sw(`data-lossless="${S.lossless ? 0 : 1}"`, S.lossless, llt), llt);
       // Subject detector: the YOLO network (on/off, model, mode); Burst tracker: which tracker T uses and which are on;
@@ -15275,7 +15643,7 @@
         } else if (t.id === 'wkn') {
           t.nextElementSibling.textContent = t.value;
         } else if (t.id === 'tsize') {
-          document.documentElement.style.setProperty('--tw', t.value + 'px'); store.set('tsize', +t.value);
+          setTw(t.value); store.set('tsize', +t.value);
           t.nextElementSibling.textContent = t.value;
         }
       });
@@ -15466,7 +15834,14 @@
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
-      $('#t-forget').onclick = e => { e.currentTarget.blur(); forgetRecent(); };
+      $('#t-forget').onclick = e => { forgetRecent(); };
+      $('#tree-recent').addEventListener('click', e => {
+        const row = e.target.closest('.rc-row');
+        if (e.target.closest('#rc-undo-b')) return rcUndo();
+        if (!row) return;
+        if (e.target.closest('.rc-x')) return rcRemove(row);
+        if (e.target.closest('.rc-open')) rcOpen(row.dataset.p);
+      });
       $('#t-aseed').onclick = e => {
         e.currentTarget.blur();
         if (ASET.busy) return;   // a confirmation is open or a switch is in flight: the clicks wait, one toggle per answer
@@ -15499,7 +15874,7 @@
           if (e.key === 'Escape') { helpToggle(false); e.preventDefault(); }
         });
       }
-      document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
+      setTw(store.get('tsize', 170));
       $('#fbtn').onclick = e => {
         const p = $('#fpanel'); if (!p.classList.contains('open')) overlayCloseOthers('fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
         p.style.left = Math.max(8, Math.min($('#fbtn').getBoundingClientRect().left, innerWidth - 528)) + 'px'; xfRender();
@@ -15562,6 +15937,7 @@
       // Escape closes Settings from any of its controls
       if (e.target.closest('#settings')) { if (e.key === 'Escape') { setOpen(false); return e.preventDefault(); } return; }
       if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+      if (e.target.closest?.('#treewrap') && !/^[a-z?]$/i.test(e.key)) return;   // the explorer takes its own keys (arrows, Enter, Space, Home, End, Tab)
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
       const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
@@ -15595,6 +15971,7 @@
           ArrowRight: () => STK.on ? stkMove(1, 0) : select(Math.min(S.view.length - 1, S.sel + 1), true),
           ArrowLeft: () => STK.on ? stkMove(-1, 0) : select(Math.max(0, S.sel - 1), true),
           ArrowDown: () => STK.on ? stkMove(0, 1) : moveVert(1), ArrowUp: () => STK.on ? stkMove(0, -1) : moveVert(-1), Enter: openViewer,
+          '[': () => STK.on && stkScrubKey(-1), ']': () => STK.on && stkScrubKey(1),
           j: stkToggle,
         }[k] || common[k];
       } else {
@@ -15791,8 +16168,10 @@
       const fs = c.ks.map(k => S.view[k]);
       let i = fs.findIndex(isHero), man = i >= 0;
       if (i < 0 && scoresOn()) i = fs.findIndex(f => f.rank === 1 && f.n_ranked >= 2);
-      return { k: c.ks[Math.max(i, 0)], man, top: i >= 0 };
+      return { k: c.ks[Math.max(i, 0)], man, top: i >= 0, how: man ? 'hero' : i >= 0 ? 'top' : 'first' };
     }
+    // the cover line of a card: who chose the cover frame (your hero mark, the highest score while the scores show, else the first frame)
+    const STK_COVER = { hero: 'Cover: your hero pick', top: 'Cover: top score (auto)', first: 'Cover: first frame' };
     function stkCardHTML(c) {
       const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
       const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
@@ -15802,33 +16181,43 @@
         if (m === 'p') pk++; else if (m === 'r') rj++;
         if (copiedTo(S.view[k].file)) cp++;
       }
-      const rows = [];
       const t = (b ? b.start : f.time) || '';
-      if (t) rows.push(['Time', esc(t.slice(11, 22))]);
-      if (b && n > 1 && fin(b.fps)) rows.push(['Rate', `${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms / 1000, 2)} s`]);
+      const meta = [t ? t.slice(11, 22) : '', b && n > 1 && fin(b.fps) ? `${fmt(b.fps, 1)} fps` : '', b && n > 1 && fin(b.dur_ms) ? `${fmt(b.dur_ms / 1000, 2)} s` : ''].filter(Boolean).join(' · ');
+      const sum = [];   // the compact summary: marks first, then (scores showing) how many frames are sharp
+      if (pk) sum.push(`${pk} picked`);
+      if (rj) sum.push(`${rj} rejected`);
+      if (cp > 0) sum.push(cp === n ? 'all copied' : `${cp} copied`);
       if (sc && b && !b.pending) {   // the burst's counts (none while the burst is pending), or the shown frames' own when a filter hides some (the card then counts the same frames as its title)
         const fs = n < b.n ? c.ks.map(k => S.view[k]).filter(v => v.level !== 'lost') : null;
-        rows.push(['Sharp', fs ? `${fs.filter(v => v.level === 'sharp').length} of ${fs.length}` : `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)}`]);
+        sum.push(fs ? `${fs.filter(v => v.level === 'sharp').length} of ${fs.length} sharp` : `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)} sharp`);
       }
-      if (pk || rj) rows.push(['Marks', [pk ? pk + ' picked' : '', rj ? rj + ' rejected' : ''].filter(Boolean).join(' · ')]);
-      if (cp > 0) rows.push(['Copied', cp === n ? 'all copied' : `${cp} of ${n}`]);
-      rows.push(['Hero', esc(f.file)]);
+      const cnt = b && n > 1 ? `${n}${n < b.n ? ` of ${b.n}` : ''} frames` : '';
+      const name = b && n > 1 ? `Burst ${b.burst}` : f.file;
+      const cover = STK_COVER[h.how];
+      const label = [name, cnt, meta, ...sum, `${cover} ${f.file}`].filter(Boolean).join(', ');
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
-      return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
+      const open = (b && n > 1 ? 'Open the cover frame ' : 'Open ') + f.file;
+      const step = n > 1 ? `<button type="button" class="sk-st" data-d="-1" aria-label="Preview the previous frame of ${esc(name)}" title="Preview the previous frame ([)">‹</button>` +
+        `<button type="button" class="sk-st" data-d="1" aria-label="Preview the next frame of ${esc(name)}" title="Preview the next frame (])">›</button>` : '';
+      return `<div class="sk" role="listitem" tabindex="-1" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label)}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the cover frame; double-click or Enter: open it; [ and ]: preview the other frames` : f.file)}">` +
         `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
-        `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
-        `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
-        `<div class="kv">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join('')}</div></div></div>`;
+        `${h.man || h.top ? `<span class="hb${h.man ? ' man' : ''}" aria-hidden="true">${SVGI(h.man ? 'ic-star' : 'ic-star-o')}</span>` : ''}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
+        `<div class="side"><div class="ttl">${esc(name)}${cnt ? ` <span>· ${cnt}</span>` : ''}</div>` +
+        (meta ? `<div class="meta">${esc(meta)}</div>` : '') + (sum.length ? `<div class="sum">${sum.map(x => `<span>${x}</span>`).join('')}</div>` : '') +
+        `<div class="cover${h.how === 'hero' ? ' man' : ''}">${esc(cover)}${n > 1 ? ` <span>${esc(f.file)}</span>` : ''}</div>` +
+        `<div class="acts">${step}<button type="button" class="sk-open" aria-label="${esc(open)}" title="Open this frame in the viewer (Enter)">Open</button></div></div></div>`;
     }
     function renderStacks() {
-      const g = $('#burstStacksGrid'), st = g.scrollTop, cards = stkCards();
+      const g = $('#burstStacksGrid'), st = g.scrollTop, cards = stkCards(), hadFocus = g.contains(document.activeElement);
+      SKS_reset();
       // while the folder loads and before the burst layout arrives there is no card: the loading text is the bar above the grid
       g.innerHTML = cards.length ? cards.map(stkCardHTML).join('')
         : S.loading || S.state === 'running' ? '' : `<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
       stkSel(false);
       g.scrollTop = st;
+      if (hadFocus) g.querySelector('.sk.sel, .sk')?.focus({ preventScroll: true });
       thumbKick();
     }
     function stkSel(scroll) {
@@ -15837,6 +16226,9 @@
       for (const e of g.querySelectorAll('.sk')) {
         if (S.sel >= +e.dataset.k0 && S.sel <= +e.dataset.k1) { e.classList.add('sel'); if (scroll) e.scrollIntoView({ block: 'nearest' }); break; }
       }
+      if (SKS.sk && !SKS.sk.classList.contains('sel')) SKS_reset();   // the selection left the card that was being previewed
+      selSync();
+      if (scroll && g.contains(document.activeElement) && !document.activeElement.closest('.acts')) g.querySelector('.sk.sel')?.focus({ preventScroll: true });   // the arrows move the focus with the selection
     }
     // the arrows in the Stacks view: dx cards sideways, dy rows up or down (the column count is the grid's)
     function stkMove(dx, dy) {
@@ -15847,13 +16239,62 @@
       i = Math.min(cards.length - 1, Math.max(0, i + dx + dy * cols));
       select(stkHero(cards[i]).k, true);
     }
+    // the scrub preview of a card (hover or the buttons and [ ] keys): the card shows frame idx of its burst, with a badge and a progress bar
+    const SKS = { sk: null, badge: null, track: null, fill: null, src: '', kb: false };   // kb: set from the keyboard or the buttons, so the pointer leaving does not undo it
+    function SKS_reset() {
+      const sk = SKS.sk;
+      if (sk && sk.isConnected) {
+        delete sk.dataset.scrubK;
+        const img = sk.querySelector('.deck .im img');
+        if (img && SKS.src) img.src = SKS.src;
+        const op = sk.querySelector('.sk-open'), h = stkHero({ ks: Array.from({ length: +sk.dataset.k1 - +sk.dataset.k0 + 1 }, (_, i) => +sk.dataset.k0 + i) });
+        if (op && S.view[h.k]) op.setAttribute('aria-label', (+sk.dataset.k1 > +sk.dataset.k0 ? 'Open the cover frame ' : 'Open ') + S.view[h.k].file);
+      }
+      SKS.badge?.remove(); SKS.track?.remove();
+      Object.assign(SKS, { sk: null, badge: null, track: null, fill: null, src: '', kb: false });
+    }
+    function stkScrubTo(sk, idx, kb) {   // idx: 0-based frame of the card's burst
+      const k0 = +sk.dataset.k0, total = +sk.dataset.k1 - k0 + 1;
+      if (total <= 1) return null;
+      idx = Math.max(0, Math.min(total - 1, idx));
+      const targetK = k0 + idx, f0 = S.view[targetK];
+      if (!f0) return null;
+      const fr = S.frames.get(f0.file) || f0, im = sk.querySelector('.deck .im'), img = im?.querySelector('img');
+      if (SKS.sk !== sk) {
+        SKS_reset();
+        SKS.sk = sk; SKS.src = img ? img.src : '';
+        SKS.badge = document.createElement('div'); SKS.badge.className = 'sk-scrub-badge'; SKS.badge.setAttribute('aria-hidden', 'true');
+        SKS.track = document.createElement('div'); SKS.track.className = 'sk-scrub-track'; SKS.track.setAttribute('aria-hidden', 'true');
+        SKS.fill = document.createElement('div'); SKS.fill.className = 'sk-scrub-fill';
+        SKS.track.appendChild(SKS.fill);
+        if (im) { im.appendChild(SKS.badge); im.appendChild(SKS.track); }
+      }
+      sk.dataset.scrubK = targetK; SKS.kb = !!kb;
+      if (img) { const u = url('thumb', fr.file); if (img.src !== u) img.src = u; }
+      SKS.fill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
+      const dot = (scoresOn() && fr.level && VCOL_D[fr.level]) ? `<span class="dot" style="background:${VCOL_D[fr.level]}"></span>` : '';
+      SKS.badge.innerHTML = `${dot}<span>${idx + 1} / ${total}</span>`;
+      sk.querySelector('.sk-open')?.setAttribute('aria-label', `Open frame ${idx + 1} of ${total}: ${fr.file}`);
+      return targetK;
+    }
+    // [ and ] with a card selected: preview the previous / next frame of its burst, and select it (Enter then opens it)
+    function stkScrubKey(d) {
+      const sk = $('#burstStacksGrid .sk.sel');
+      if (!sk) return;
+      const k0 = +sk.dataset.k0, cur = sk.dataset.scrubK != null ? +sk.dataset.scrubK : (S.sel >= k0 && S.sel <= +sk.dataset.k1 ? S.sel : +sk.dataset.k);
+      const k = stkScrubTo(sk, cur - k0 + d, true);
+      if (k != null) select(k, false);
+    }
     function setStacks(on, init) {
       STK.on = !!on;
       if (!init) store.set('stacks', STK.on);
       $('#main').classList.toggle('stacks', STK.on);
       $('#t-stk').classList.toggle('on', STK.on); $('#t-sec').classList.toggle('on', !STK.on);
+      $('#t-stk').setAttribute('aria-pressed', STK.on ? 'true' : 'false'); $('#t-sec').setAttribute('aria-pressed', STK.on ? 'false' : 'true');
       const sl = $('#cardScale');
       if (sl) {
+        const nm = STK.on ? 'Card size' : 'Thumbnail size';   // one slider, two sizes: its name says which
+        $('#cardScaleT').textContent = nm; sl.setAttribute('aria-label', nm); sl.dataset.tip = STK.on ? 'Card size: how wide a Stacks card is' : 'Thumbnail size: how wide a Sections thumbnail is';
         if (STK.on) {
           sl.min = '200'; sl.max = '480';
           const val = +store.get('cardscale', 280) || 280;
@@ -15863,7 +16304,7 @@
           sl.min = '100'; sl.max = '320';
           const val = +store.get('tsize', 170) || 170;
           sl.value = val;
-          document.documentElement.style.setProperty('--tw', val + 'px');
+          setTw(val);
         }
       }
       if (STK.on) { renderStacks(); stkSel(true); } else cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
@@ -16082,100 +16523,42 @@
           document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
           store.set('cardscale', val);
         } else {
-          document.documentElement.style.setProperty('--tw', val + 'px');
+          setTw(val);
           store.set('tsize', val);
         }
       };
       $('#t-stk').onclick = e => { e.currentTarget.blur(); setStacks(true); };
       $('#t-sec').onclick = e => { e.currentTarget.blur(); setStacks(false); };
+      const cardK = c => c.dataset.scrubK != null ? +c.dataset.scrubK : +c.dataset.k;
       g.addEventListener('click', e => {
         const c = e.target.closest('.sk');
-        if (c) {
-          const k = c.dataset.scrubK != null ? +c.dataset.scrubK : +c.dataset.k;
-          select(k, false);
+        if (!c) return;
+        const st = e.target.closest('.sk-st');
+        if (st) {   // the preview buttons: the card gets selected, then shows the previous or next frame of its burst
+          if (!c.classList.contains('sel')) select(+c.dataset.k, false);
+          stkScrubKey(+st.dataset.d);
+          return $('#burstStacksGrid .sk.sel .sk-st[data-d="' + st.dataset.d + '"]')?.focus();
         }
-        g.focus();
+        select(cardK(c), false);
+        if (e.target.closest('.sk-open')) return openViewer();   // the explicit Open button: select what the card shows, then open it
+        c.focus({ preventScroll: true });
       });
       g.addEventListener('dblclick', e => {
         const c = e.target.closest('.sk');
-        if (c) {
-          const k = c.dataset.scrubK != null ? +c.dataset.scrubK : +c.dataset.k;
-          select(k, false);
-          openViewer();
-        }
+        if (c && !e.target.closest('.sk-open, .sk-st')) { select(cardK(c), false); openViewer(); }
       });
-
-      let curDeck = null, heroSrc = '', badge = null, scrubTrack = null, scrubFill = null;
       g.addEventListener('mousemove', e => {
-        const deck = e.target.closest('.sk .deck');
-        if (!deck) {
-          if (curDeck) resetScrub();
-          return;
-        }
-        const sk = deck.closest('.sk');
-        if (!sk || !sk.dataset.k0) return;
-        const k0 = +sk.dataset.k0, k1 = +sk.dataset.k1;
-        const total = k1 - k0 + 1;
+        const deck = e.target.closest('.sk .deck'), sk = deck?.closest('.sk');
+        if (!sk) { if (SKS.sk && !SKS.kb) SKS_reset(); return; }
+        const total = +sk.dataset.k1 - +sk.dataset.k0 + 1;
         if (total <= 1) return;
-
-        if (curDeck !== deck) {
-          if (curDeck) resetScrub();
-          curDeck = deck;
-          const im = deck.querySelector('.im');
-          const img = im?.querySelector('img');
-          heroSrc = img ? img.src : '';
-          badge = document.createElement('div');
-          badge.className = 'sk-scrub-badge';
-          scrubTrack = document.createElement('div');
-          scrubTrack.className = 'sk-scrub-track';
-          scrubFill = document.createElement('div');
-          scrubFill.className = 'sk-scrub-fill';
-          scrubTrack.appendChild(scrubFill);
-          if (im) {
-            im.appendChild(badge);
-            im.appendChild(scrubTrack);
-          }
-        }
-
+        if (SKS.kb && SKS.sk === sk) return;   // the keyboard's choice stays while the pointer rests on the card
         const rect = deck.getBoundingClientRect();
-        const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        const idx = Math.min(total - 1, Math.floor(frac * total));
-        const targetK = k0 + idx;
-        const f0 = S.view[targetK];
-        if (!f0) return;
-        const fr = S.frames.get(f0.file) || f0;
-
-        sk.dataset.scrubK = targetK;
-        const img = deck.querySelector('.im img');
-        if (img) {
-          const newSrc = url('thumb', fr.file);
-          if (img.src !== newSrc) img.src = newSrc;
-        }
-        if (scrubFill) {
-          scrubFill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
-        }
-        if (badge) {
-          const dot = (scoresOn() && fr.level && VCOL_D[fr.level]) ? `<span class="dot" style="background:${VCOL_D[fr.level]}"></span>` : '';
-          badge.innerHTML = `${dot}<span>${idx + 1} / ${total}</span>`;
-        }
+        stkScrubTo(sk, Math.floor(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total), false);
       });
-
-      function resetScrub() {
-        if (!curDeck) return;
-        const sk = curDeck.closest('.sk');
-        if (sk) delete sk.dataset.scrubK;
-        const img = curDeck.querySelector('.im img');
-        if (img && heroSrc) img.src = heroSrc;
-        badge?.remove();
-        badge = null;
-        scrubTrack?.remove();
-        scrubTrack = null;
-        scrubFill = null;
-        curDeck = null;
-        heroSrc = '';
-      }
-
-      g.addEventListener('mouseleave', resetScrub);
+      g.addEventListener('mouseleave', () => { if (!SKS.kb) SKS_reset(); });
+      g.addEventListener('focusout', e => { if (SKS.kb && SKS.sk && !SKS.sk.contains(e.relatedTarget)) SKS_reset(); });
+      new ResizeObserver(() => { if (secGeom() && GV.on) gvSoon(); }).observe($('#grid'));
 
       setStacks(STK.on, true);
       $('#t-cmp').onclick = e => { e.currentTarget.blur(); cmpToggle(); };
