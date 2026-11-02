@@ -62,7 +62,7 @@ from collections import OrderedDict, deque
 from concurrent.futures import BrokenExecutor, CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
-import re, shutil, subprocess, zlib
+import re, shutil, subprocess, tempfile, zlib
 from pathlib import Path
 
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
@@ -115,6 +115,7 @@ from field import debugpack, drivespeed, pairscore, sessionlog  # noqa: E402
 from field import trackjob  # noqa: E402
 from field import ratings_db  # noqa: E402
 from field import fastmeta, meta  # noqa: E402
+from field import filetypes  # noqa: E402
 from field import pairs  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
@@ -127,7 +128,7 @@ OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element 
 # that sees another token loads the folder anew
 BOOT = '%x' % int(time.time() * 1000)
 
-EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
+EXT = filetypes.SUPPORTED_RAW + filetypes.JPEG
 CACHE_DIR_DEFAULT = os.path.join(HERE, 'field', '_viewer')  # the owner's state folder; a test viewer never reads it
 CACHE_DIR = CACHE_DIR_DEFAULT
 CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
@@ -2152,6 +2153,9 @@ class Store:
         self.box = box or boxbackend.require()  # the box backend (boxbackend.resolve's dict)
         self.refreshing = set()  # sigs being re-analysed with the active box backend
         self.closing = False  # set at exit
+        self.tree_index = None
+        self.preparation = dict(state='idle', folders=0, total=0, done=0, skipped=0, errors=[])
+        self.prepare_cancel = threading.Event()
         self.det_warmed = False  # the detector warm-up has started (_det_warm), at most once
         self.disk_monitor = DiskMonitor()
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
@@ -2335,7 +2339,7 @@ class Store:
         return ap
 
     def first_frames(self, top):
-        """-> the shallowest folder at or under top that holds frames (breadth-first, under the tree budget),
+        """-> the shallowest folder at or under top that holds supported RAWs (breadth-first, under the tree budget),
         or None; the page opens it after "Open folder…", so picking a parent of the card folder still shows
         frames"""
         todo, seen, t0 = deque([top]), 0, time.monotonic()
@@ -2364,7 +2368,7 @@ class Store:
 
     @staticmethod
     def _scan(d):
-        """-> (sorted subfolder paths, frame count) of one folder; dot entries and symlinked folders are
+        """-> (sorted subfolder paths, supported RAW count) of one folder; dot entries and symlinked folders are
         skipped (as os.walk without followlinks); ([], 0) when the folder cannot be read"""
         subs, files = [], []
         try:
@@ -2378,69 +2382,117 @@ class Store:
                         pass
         except OSError:
             return [], 0
-        return [os.path.join(d, x) for x in sorted(subs, key=lambda x: (x.lower(), x))], len(frame_files(d, files))
+        return [os.path.join(d, x) for x in sorted(subs, key=lambda x: (x.lower(), x))], sum(
+            n.lower().endswith(filetypes.SUPPORTED_RAW) for n in files
+        )
+
+    def scan_tree(self, refresh=False):
+        """Start or reuse an asynchronous RAW-folder index. Only headers of directories are read; neither files
+        nor symlinked directories are traversed. A new root invalidates the snapshot; partial results include only
+        branches already proven to contain RAWs, so large trees stay responsive without showing empty folders."""
+        with self.lock:
+            roots = tuple(self.roots)
+            ix = self.tree_index
+            if ix and ix['roots'] == roots and (ix['state'] == 'running' or not refresh):
+                return ix
+            ix = dict(roots=roots, rows={}, state='running', scanned=0, errors=[])
+
+        def run():
+            try:
+                todo, seen = deque(roots), set()
+                while todo and not self.closing:
+                    d = todo.popleft()
+                    if d in seen:
+                        continue
+                    seen.add(d)
+                    subs, names = [], []
+                    try:
+                        with os.scandir(d) as entries:
+                            for e in entries:
+                                if e.name.startswith('.'):
+                                    continue
+                                if e.is_dir(follow_symlinks=False):
+                                    subs.append(e.path)
+                                elif e.name.lower().endswith(filetypes.RAW) and e.is_file():
+                                    names.append(e.name)
+                        row = dict(raw=len(names), n=sum(n.lower().endswith(filetypes.SUPPORTED_RAW) for n in names))
+                    except OSError as err:
+                        msg = f'{d}: {err}'
+                        print(f'folder scan: {msg}', file=sys.stderr)
+                        with self.lock:
+                            ix['errors'].append(msg)
+                        continue
+                    with self.lock:
+                        ix['rows'][d] = row
+                        ix['scanned'] += 1
+                    todo.extend(sorted(subs, key=lambda p: (p.lower(), p)))
+                with self.lock:
+                    ix['state'] = 'cancelled' if self.closing else 'done'
+            except Exception as err:
+                traceback.print_exc()
+                with self.lock:
+                    ix['state'] = 'error'
+                    ix['errors'].append(str(err))
+
+        with self.lock:
+            current = self.tree_index
+            if current and current['roots'] == roots and current['state'] == 'running':
+                return current
+            ix['thread'] = threading.Thread(target=run, daemon=True)
+            self.tree_index = ix
+            ix['thread'].start()
+        return ix
 
     def tree(self, top=None, want=None):
-        """-> folder rows in display order (depth first), each dict(path, name, depth, n, sub, more), under
-        the roots or under one folder top. Folders are scanned breadth-first until TREE_DIRS folders or
-        TREE_SECONDS have gone by (a root can hold a huge tree); the folders left over are listed with
-        n None and more True, and so is a scanned folder whose subfolders did not fit in TREE_ROWS: the page
-        loads them when the folder is expanded. The folder want and its parents are always scanned. depth
-        counts from the top the row was reached from; sub is the number of frames in the scanned subtree."""
-        tops = [top] if top else list(self.roots)
-        force = set()
-        if want:
-            p = want
-            while p not in force and any(inside(p, t) for t in tops):
-                force.add(p)
-                p = os.path.dirname(p)
-        t_end = time.monotonic() + TREE_SECONDS
-        out, scanned = [], 0
-        for t in tops:
-            rows, order = {}, []
-            q = deque([t])
-            while q:
-                d = q.popleft()
-                order.append(d)
-                if d != t and d not in force and (scanned >= TREE_DIRS or time.monotonic() > t_end):
-                    rows[d] = dict(n=None, more=True)
+        """RAW-containing folders and their ancestors, in depth-first display order. n counts decodable RAWs;
+        raw counts every recognized RAW format, including discovery-only ones. An index is reused until Refresh."""
+        ix = self.scan_tree()
+        ix['thread'].join(TREE_SECONDS)
+        with self.lock:
+            found = {d: dict(r) for d, r in ix['rows'].items() if r['raw']}
+        out = []
+        for t in [top] if top else ix['roots']:
+            rows = {}
+            for d, r in found.items():
+                if not inside(d, t):
                     continue
-                subs, n = self._scan(d)
-                scanned += 1
-                more = False
-                if len(order) + len(q) + len(subs) > TREE_ROWS and d not in force:
-                    subs, more = [x for x in subs if x in force], True
-                rows[d] = dict(n=n, more=more)
-                q.extend(subs)
-            for d in reversed(order):  # frames in the scanned subtree, bottom up
-                r = rows[d]
-                r['sub'] = r.get('sub', 0) + (r['n'] or 0)
-                if d != t:
-                    par = rows.get(os.path.dirname(d))
-                    if par is not None:
-                        par['sub'] = par.get('sub', 0) + r['sub']
-
-            def key(d):
+                p = d
+                while True:
+                    dest = rows.setdefault(p, dict(n=0, raw=0, sub=0, raw_sub=0, more=False))
+                    dest['sub'] += r['n']
+                    dest['raw_sub'] += r['raw']
+                    if p == d:
+                        dest.update(n=r['n'], raw=r['raw'])
+                    if p == t:
+                        break
+                    p = os.path.dirname(p)
+            for d in sorted(
+                rows, key=lambda p: tuple((s.lower(), s) for s in os.path.relpath(p, t).split(os.sep)) if p != t else ()
+            ):
                 rel = os.path.relpath(d, t)
-                return () if rel == '.' else tuple((x.lower(), x) for x in rel.split(os.sep))
-
-            for d in sorted(order, key=key):
-                k = key(d)
-                out.append(dict(rows[d], path=d, name=d if not k else os.path.basename(d), depth=len(k)))
+                out.append(
+                    dict(
+                        rows[d],
+                        path=d,
+                        name=d if d == t else os.path.basename(d),
+                        depth=0 if d == t else len(rel.split(os.sep)),
+                    )
+                )
         return out
 
     # ---- analysis ----
-    def folder(self, d):
+    def folder(self, d, background=False):
         with self.lock:
             st = self.folders.get(d)
             paths = [os.path.join(d, f) for f in frame_files(d, os.listdir(d))]
-            self.open_dir = d
+            if not background:
+                self.open_dir = d
             if st and st['state'] == 'running':
                 return st
             if st and st['state'] == 'done' and st['paths'] == paths and st['sigs'] == self.sigs(paths):
                 return st  # else: files added, removed or changed on disk, rebuild
             m = self.meas
-            if m is not None and m.st == 'running' and d != self.meas_dir:
+            if not background and m is not None and m.st == 'running' and d != self.meas_dir:
                 m.stop()  # another folder starts its pass: Measure stops and the analysis resumes
             st = dict(
                 state='running',
@@ -2472,6 +2524,86 @@ class Store:
         st['thread'] = threading.Thread(target=self._run, args=(d, st), daemon=True)
         st['thread'].start()
         return st
+
+    def prepare_state(self):
+        """Snapshot of the all-roots job; errors remain available until the next run."""
+        with self.lock:
+            return copy.deepcopy(self.preparation)
+
+    def prepare_roots(self, cancel=False):
+        """Queue all RAW-containing folders once, analyse them sequentially using the normal pool, then save
+        their thumbnails and previews in viewer state. Unsupported RAWs are counted, never fed to a decoder.
+        Cancellation stops queueing new work; an already-running normal folder analysis is left intact."""
+        with self.lock:
+            if cancel:
+                self.prepare_cancel.set()
+                return self.prepare_state()
+            if self.preparation['state'] in ('scanning', 'running'):
+                return self.prepare_state()
+            self.prepare_cancel = threading.Event()
+            stop = self.prepare_cancel
+            job = dict(state='scanning', folders=0, total=0, done=0, skipped=0, errors=[], current='')
+            self.preparation = job
+            ix = self.scan_tree(refresh=True)
+
+        def update(**values):
+            with self.lock:
+                job.update(values)
+
+        def fail(message):
+            print(f'prepare roots: {message}', file=sys.stderr)
+            with self.lock:
+                job['errors'].append(message)
+
+        def cancelled():
+            return stop.is_set() or self.closing
+
+        def run():
+            try:
+                while ix['thread'].is_alive():
+                    if cancelled():
+                        return
+                    ix['thread'].join(0.2)
+                with self.lock:
+                    rows = dict(ix['rows'])
+                    scan_errors = list(ix['errors'])
+                for message in scan_errors:
+                    fail(message)
+                dirs = sorted(d for d, r in rows.items() if r['n'])
+                update(state='running', total=len(dirs), skipped=sum(r['raw'] - r['n'] for r in rows.values()))
+                for d in dirs:
+                    if cancelled():
+                        return
+                    update(current=d)
+                    st = self.folder(d, background=True)
+                    while st['state'] == 'running':
+                        if cancelled():
+                            return
+                        time.sleep(0.2)
+                    if st.get('err'):
+                        fail(f'{d}: {st["err"]}')
+                    for p in st['paths']:
+                        if cancelled():
+                            return
+                        try:
+                            if not os.path.isfile(p):
+                                raise ValueError('not a regular file')
+                            for kind in ('thumb', 'prvw'):
+                                if cancelled():
+                                    return
+                                prepared_image(p, kind, save=True, cancel=stop)
+                            update(done=job['done'] + 1)
+                        except (OSError, ValueError, RuntimeError) as err:
+                            fail(f'{p}: {err}')
+                    update(folders=job['folders'] + 1)
+            except Exception as err:
+                traceback.print_exc()
+                fail(str(err))
+            finally:
+                update(state='cancelled' if cancelled() else 'error' if job['errors'] else 'done', current='')
+
+        threading.Thread(target=run, daemon=True).start()
+        return self.prepare_state()
 
     def loaded(self, d, wait=20.0):
         """folder state for d, loading it first when this server has not (a page left open across a
@@ -3722,8 +3854,8 @@ def frame_files(d, names):
     """CR3s, plus JPGs that have no CR3 of the same name (as af_field.find). Every such name is listed, whatever it
     is (a dangling link, a pipe, a folder): the first pass gives it an error row (af_field._work), it never fails the folder"""
     names = [n for n in names if n.lower().endswith(EXT) and not n.startswith('.')]
-    cr3 = {os.path.splitext(n)[0] for n in names if n.lower().endswith(('.cr3', '.orf'))}
-    return sorted(n for n in names if n.lower().endswith(('.cr3', '.orf')) or os.path.splitext(n)[0] not in cr3)
+    raws = {os.path.splitext(n)[0] for n in names if n.lower().endswith(filetypes.SUPPORTED_RAW)}
+    return sorted(n for n in names if n.lower().endswith(filetypes.SUPPORTED_RAW) or os.path.splitext(n)[0] not in raws)
 
 
 STORE = None
@@ -3733,11 +3865,45 @@ CULL = None
 
 
 SCALE = BlurScale()
-TREE_DIRS = 3000  # folder tree: folders scanned per request,
-TREE_SECONDS = 0.8  # time spent scanning per request,
-TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
+TREE_DIRS = 3000  # first-folder lookup: maximum directories scanned
+TREE_SECONDS = 0.8  # first-folder lookup and initial tree-index wait, seconds
 THUMBS = LRU(6000)
 PRVWS = LRUOnce(300)  # the previews of GET /api/prvw: a prefetch and the request after it share one compute
+PREPARED_LOCK = threading.Lock()
+PREPARED_GENERATION = [0]  # reset invalidates disk writes whose decode was already in flight
+
+
+def prepared_image(path, kind, save=False, cancel=None):
+    """Image bytes from the persistent preparation cache, else the normal decoder. Only Prepare all writes
+    these files; ordinary browsing reuses them without filling the disk. Keys include source signature and
+    IMAGE_V. A source change cannot reuse another image. Atomic writes live under --state-dir, never the roots."""
+    key = hashlib.sha256((sig(path) + IMAGE_V + kind).encode()).hexdigest() + '.jpg'
+    folder = os.path.join(CACHE_DIR, 'previews')
+    dst = os.path.join(folder, key)
+    generation = PREPARED_GENERATION[0]
+    try:
+        with open(dst, 'rb') as f:
+            return f.read()
+    except FileNotFoundError:
+        pass
+    body = thumb_bytes(path) if kind == 'thumb' else preview_bytes(path)
+    if save:
+        with PREPARED_LOCK:
+            if generation != PREPARED_GENERATION[0] or (cancel is not None and cancel.is_set()):
+                return body
+            os.makedirs(folder, exist_ok=True)
+            tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+                    tmp = f.name
+                    f.write(body)
+                os.replace(tmp, dst)
+            finally:
+                if tmp and os.path.exists(tmp):
+                    os.unlink(tmp)
+    return body
+
+
 # the r values of GET /api/full: the RAW view, and the RAW view + view pass
 RAW_VIEWS = ('raw', 'rawv')
 RAWFULLS = LRUOnce(
@@ -4316,6 +4482,7 @@ def caches_info():
     nt, na = tracked_counts()
     tb = _file_bytes(TRACKED_PATH)
     mem = lambda *c: sum(len(x.d) for x in c)
+    prepared = list(Path(CACHE_DIR, 'previews').glob('*.jpg'))
     return [
         dict(
             id='focus',
@@ -4338,10 +4505,10 @@ def caches_info():
         dict(
             id='previews',
             name='Previews',
-            what='Thumbnails, preview images and EXIF readouts of the frames shown; rebuilt when a frame is shown again',
-            where='memory',
-            entries=f'{len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(FULLS.d)} full images ({FULLS.hits} reused), {len(EXIFS.d)} EXIF',
-            bytes=None,
+            what='Thumbnails, preview images and EXIF readouts; Prepare all roots saves thumbnails and previews on disk for later browsing and restarts',
+            where='previews/ and memory',
+            entries=f'{len(prepared)} saved images; {len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(FULLS.d)} full images ({FULLS.hits} reused), {len(EXIFS.d)} EXIF',
+            bytes=sum(_file_bytes(str(p)) or 0 for p in prepared),
             buttons=[
                 dict(id='previews', label='Reset', tip='Drop the thumbnails, previews and EXIF readouts', confirm='')
             ],
@@ -4392,6 +4559,12 @@ def caches_reset(what, d=None):
         n = STORE.reset_focus(d)
         return f'focus results dropped, {len(n)} folder(s) analysed again' if n else 'focus results dropped'
     if what == 'previews':
+        STORE.prepare_roots(cancel=True)
+        with PREPARED_LOCK:
+            PREPARED_GENERATION[0] += 1
+            folder = os.path.join(CACHE_DIR, 'previews')
+            if os.path.isdir(folder):
+                shutil.rmtree(folder)
         for c in (THUMBS, PRVWS, FULLS, EXIFS, READOUTS, RAWPIX):
             _clear_lru(c)
         return 'previews dropped'
@@ -5592,16 +5765,24 @@ class H(BaseHTTPRequestHandler):
                         return self.json(dict(error='not under a root'), 403)
                 if q.get('open'):
                     want = STORE.allowed(q['open'], want_dir=True)
+                STORE.scan_tree(refresh=q.get('refresh') == '1')
+                dirs = STORE.tree(top, want)
+                with STORE.lock:
+                    ix = STORE.tree_index
+                    scan = dict(state=ix['state'], scanned=ix['scanned'], errors=list(ix['errors']))
                 return self.json(
                     dict(
                         roots=STORE.roots,
                         top=top,
-                        dirs=STORE.tree(top, want),
+                        dirs=dirs,
+                        scan=scan,
                         pick=self.local(),
                         recent=len(recent_roots()),
                         recent_list=recent_list(self.local()),
                     )
                 )
+            if u.path == '/api/root/prepare':
+                return self.json(STORE.prepare_state())
             if u.path == '/api/engines':
                 return self.json(dict(STORE.engines_state(), owner=OWNER[0]))
             if u.path == '/api/workers':
@@ -5820,7 +6001,7 @@ class H(BaseHTTPRequestHandler):
                         return self.end_headers()
                     t_img, miss = time.perf_counter(), []
                     if u.path == '/api/thumb':
-                        body = THUMBS.get(s, lambda: miss.append(1) or thumb_bytes(p))
+                        body = THUMBS.get(s, lambda: miss.append(1) or prepared_image(p, 'thumb'))
                         sessionlog.trace(
                             'img',
                             ep='thumb',
@@ -5830,7 +6011,7 @@ class H(BaseHTTPRequestHandler):
                             dur_ms=round(1e3 * (time.perf_counter() - t_img), 1),
                         )
                     elif u.path == '/api/prvw':
-                        body = PRVWS.get(s, lambda: miss.append(1) or preview_bytes(p))
+                        body = PRVWS.get(s, lambda: miss.append(1) or prepared_image(p, 'prvw'))
                         sessionlog.trace(
                             'img',
                             ep='prvw',
@@ -5912,6 +6093,8 @@ class H(BaseHTTPRequestHandler):
                 '/api/root/forget',
                 '/api/root/recent/remove',
                 '/api/root/recent/restore',
+                '/api/root/prepare',
+                '/api/root/prepare/cancel',
             ):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/sessionlog':  # the page's own log records, batched: {events: [...]}
@@ -8427,6 +8610,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad JSON'), 400)
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
+        if path in ('/api/root/prepare', '/api/root/prepare/cancel'):
+            return self.json(dict(ok=True, **STORE.prepare_roots(cancel=path.endswith('/cancel'))))
         if path in ('/api/root/recent/remove', '/api/root/recent/restore'):
             p = q.get('path')
             if not isinstance(p, str) or not p or len(p) > 4096 or '\0' in p:

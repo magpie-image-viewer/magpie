@@ -792,6 +792,40 @@
 
     #treebar.on {
       display: flex;
+      flex-wrap: wrap;
+    }
+
+    #folder-search {
+      width: calc(100% - 16px);
+      margin: 4px 8px;
+      min-width: 0;
+    }
+
+    .dir {
+      display: flex;
+      align-items: center;
+      min-height: 30px;
+      gap: 4px;
+    }
+
+    .dir .folder-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dir .folder-remove {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+    }
+
+    #treebar button:focus-visible,
+    .dir button:focus-visible {
+      outline: 2px solid var(--sel);
+      outline-offset: -2px;
     }
 
     #t-forget.armed {
@@ -6586,12 +6620,19 @@
     <div id="main">
       <div id="left">
         <div id="treewrap">
-          <div id="treebar"><button id="t-open" title="Choose a folder with the file manager and browse it">Open
-              folder…</button></div>
-          <div class="tr-h" id="tr-open-h">Open folders</div>
+          <div id="treebar"><button id="t-open"
+              title="Choose a folder with the file manager and browse it. No hotkey">Open
+              folder…</button><button id="t-prepare"
+              title="Analyse supported RAW folders under every open root and save previews for later browsing. No personal ratings are assigned. No hotkey">Prepare
+              all roots</button><button id="t-folder-refresh"
+              title="Rescan roots for RAW folders, including newly added files. No hotkey">Refresh</button></div>
+          <div class="tr-h" id="tr-open-h">RAW folders</div>
+          <input id="folder-search" type="search" aria-label="Find a RAW folder" placeholder="Find folder…"
+            autocomplete="off">
           <div id="tree" role="tree" aria-labelledby="tr-open-h"></div>
           <div id="tree-recent" role="region" aria-label="Recent folders" hidden>
-            <div class="tr-h"><span id="tr-recent-h">Recent folders</span><span class="sp"></span><button id="t-forget"
+            <div class="tr-h"><span id="tr-recent-h">Recent folders · not in tree</span><span class="sp"></span><button
+                id="t-forget"
                 title="Clear the whole recent list: the next start asks for a folder. Folders open now stay open until the viewer stops; no file is touched. Click twice to confirm. No hotkey">Clear…</button>
             </div>
             <div id="rc-undo" class="rc-undo" role="status" hidden></div>
@@ -7634,9 +7675,8 @@
       toast(`${why}; the rating mode stays AF box.`, true);
     }
     // ---------- tree ----------
-    // the server scans the tree breadth-first under a time budget (a root can hold a huge tree):
-    // rows with n == null were not scanned and rows with more == true list only part of their subfolders; they
-    // load on expand (GET /api/tree?d=). S.dirs is the flat row list in display order, depth counted from a root.
+    // The background index returns RAW-proven branches; polling adds newly discovered folders.
+    // S.dirs is the flat row list in display order, depth counted from a root.
     const under = (p, top) => p === top || (p.startsWith(top) && (/[\\/]$/.test(top) || /[\\/]/.test(p[top.length])));
     function treeOpen() { return new Set(store.get('treeOpen', [])); }
     function setTreeOpen(o) { store.set('treeOpen', [...o].slice(-300)); }
@@ -7646,20 +7686,23 @@
     function renderTree() {
       const o = treeOpen(), out = [], fk = document.activeElement?.closest?.('#tree .dir')?.dataset.k;   // the row that has the focus keeps it
       S.recentList ||= [];
+      const query = $('#folder-search').value.trim().toLowerCase();
+      const matches = query ? S.dirs.filter(d => d.path.toLowerCase().includes(query)) : null;
       let hide = Infinity;
       S.dirs.forEach((d, k) => {
-        if (d.depth > hide) return;
+        if (matches ? !matches.some(m => under(m.path, d.path) || under(d.path, m.path)) : d.depth > hide) return;
         hide = Infinity;
-        const kids = hasKids(k), open = kids && (d.depth === 0 && !o.has('-' + d.path) || o.has(d.path));
+        const kids = hasKids(k), open = kids && (!!query || d.depth === 0 && !o.has('-' + d.path) || o.has(d.path));
         if (kids && !open) hide = d.depth;
-        const deeper = (d.sub || 0) - (d.n || 0);
-        out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" role="treeitem" tabindex="-1" aria-level="${d.depth + 1}" aria-selected="${d.path === S.dir}"${kids ? ` aria-expanded="${open}"` : ''} aria-label="${esc((d.depth ? d.name : rootName(d.path)) + (d.n ? `, ${d.n} frames` : ''))}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
-          `title="${esc(d.path)}${d.n == null ? ' (not scanned yet)' : `: ${d.n} frames here, ${d.sub} with subfolders`}">` +
-          `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${SVGI(d.n ? 'ic-folder' : 'ic-folder-o').replace('class="sg"', 'class="sg fi"')} ${esc(d.depth ? d.name : rootName(d.path))}` +
-          `<span class="n">${d.n || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}</div>`);
+        const deeper = (d.raw_sub || 0) - (d.raw || 0), recent = S.pick && S.recentList.some(r => r.path === d.path);
+        out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" role="treeitem" tabindex="-1" aria-level="${d.depth + 1}" aria-selected="${d.path === S.dir}"${kids ? ` aria-expanded="${open}"` : ''} aria-label="${esc((d.depth ? d.name : rootName(d.path)) + (d.raw ? `, ${d.raw} RAW files` : ', contains RAW folders'))}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
+          `title="${esc(d.path)}: ${d.raw} RAW files here, ${d.raw_sub} with subfolders; ${d.n} supported here">` +
+          `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${SVGI(d.raw ? 'ic-folder' : 'ic-folder-o').replace('class="sg"', 'class="sg fi"')} <span class="folder-name">${esc(d.depth ? d.name : rootName(d.path))}</span>` +
+          `<span class="n">${d.raw || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}` +
+          (recent ? `<button type="button" class="folder-remove" data-p="${esc(d.path)}" aria-label="Remove ${esc(d.name)} from recent folders" title="Remove from recent folders only; keep this root open and leave its files untouched. No hotkey">×</button>` : '') + '</div>');
       });
-      $('#tree').innerHTML = out.join('') || (S.dirs.roots ? '<div class="treehint">No folders.</div>' : S.pick
-        ? '<div class="treehint">Choose the folder that holds your CR3 or JPG files.<br><button id="t-first">Open folder…</button></div>'
+      $('#tree').innerHTML = out.join('') || (S.dirs.roots ? `<div class="treehint">${query ? 'No matching RAW folders.' : S.treeScanning ? 'RAW folders appear here as they are found.' : 'No RAW files found. Use Refresh after adding files.'}</div>` : S.pick
+        ? '<div class="treehint">Choose a folder containing RAW files.<br><button id="t-first">Open folder…</button></div>'
         : '<div class="treehint">No folder to browse yet. Start the viewer with a folder (<code>python3 launch.py FOLDER</code>), or open this page on the computer that runs the viewer to choose one.</div>');
       const b = $('#t-first');
       if (b) b.onclick = e => { e.currentTarget.blur(); pickFolder(); };
@@ -7669,6 +7712,7 @@
     }
     // keyboard in the folder tree: Up / Down / Home / End move, Right opens a folder or steps into it, Left closes it or steps to its parent, Enter or Space opens it
     function treeKey(e) {
+      if (e.target.closest('button')) return;
       const r = e.target.closest('.dir');
       if (!r || e.ctrlKey || e.metaKey || e.altKey) return;
       const rows = [...$('#tree').querySelectorAll('.dir')], i = rows.indexOf(r), d = S.dirs[+r.dataset.k], ex = r.getAttribute('aria-expanded');
@@ -7681,16 +7725,16 @@
       else if (e.key === 'ArrowLeft') {
         if (ex === 'true') toggleDir(+r.dataset.k);
         else { let j = i - 1; while (j >= 0 && S.dirs[+rows[j].dataset.k].depth >= d.depth) j--; if (j >= 0) go(j); }
-      } else if (e.key === 'Enter' || e.key === ' ') openDir(d.path);
+      } else if (e.key === 'Enter' || e.key === ' ') browseDir(+r.dataset.k);
       else return;
       e.preventDefault();
     }
     // ---- recent folders: a list apart from the open folders, one row per folder with its own remove button ----
     const rcParent = p => { const q = p.replace(/[\\/]+$/, '').split(/[\\/]/); return q.length > 3 ? '…/' + q.slice(-3, -1).join('/') : q.slice(0, -1).join('/') || '/'; };
     function renderRecent() {
-      const box = $('#tree-recent'), list = S.recentList || [], fk = document.activeElement?.closest?.('#rc-list')
+      const box = $('#tree-recent'), list = (S.recentList || []).filter(r => !S.dirs.some(d => d.path === r.path)), fk = document.activeElement?.closest?.('#rc-list')
         ? document.activeElement.closest('.rc-row')?.dataset.i : null;
-      box.hidden = !list.length && !S.rcUndo;
+      box.hidden = !S.recentList?.length && !S.rcUndo;
       $('#left').classList.toggle('hasrc', !box.hidden);   // the explorer row grows to show about four recent rows
       const names = new Map();
       for (const r of list) names.set(r.name, (names.get(r.name) || 0) + 1);
@@ -7704,10 +7748,10 @@
       const u = $('#rc-undo');
       u.hidden = !S.rcUndo;
       if (S.rcUndo) u.innerHTML = `<span>Removed ${esc(S.rcUndo.name)}.</span><button type="button" id="rc-undo-b">Undo</button>`;
-      $('#t-forget').disabled = !list.length;
+      $('#t-forget').disabled = !S.recentList?.length;
       if (fk != null) ($('#rc-list .rc-row[data-i="' + Math.min(+fk, list.length - 1) + '"] .rc-x') || $('#t-forget') || $('#t-open')).focus();
     }
-    function rcSet(j) { if (j && Array.isArray(j.recent_list)) { S.recentList = j.recent_list; S.recent = j.recent_list.length; } renderRecent(); }
+    function rcSet(j) { if (j && Array.isArray(j.recent_list)) { S.recentList = j.recent_list; S.recent = j.recent_list.length; } renderRecent(); renderTree(); }
     async function rcRemove(row) {
       const p = row.dataset.p, r = (S.recentList || []).find(x => x.path === p);
       try {
@@ -7749,8 +7793,15 @@
       if (!open && (d.n == null || d.more)) await expandDir(d);
       renderTree();
     }
+    function browseDir(k) {
+      const d = S.dirs[k];
+      if (!d) return;
+      if (d.n > 0) return openDir(d.path);
+      if (hasKids(k)) return toggleDir(k);
+      toast(`${d.raw} RAW file${d.raw === 1 ? '' : 's'} found; this format is not supported for analysis yet.`);
+    }
     async function expandDir(d) {
-      // replace the rows below d with its own scan (the server scans d first, then its subtree under the budget)
+      // Replace the rows below d with the latest indexed subtree snapshot.
       let t;
       try { t = await getJSON('/api/tree?d=' + encodeURIComponent(d.path)); } catch (e) { return toast(e.message, true); }
       const k = S.dirs.indexOf(d);
@@ -7758,39 +7809,91 @@
       let end = k + 1;
       while (end < S.dirs.length && S.dirs[end].depth > d.depth) end++;
       const [top, ...rest] = t.dirs;
-      Object.assign(d, { n: top.n, sub: top.sub, more: top.more });
+      Object.assign(d, { n: top.n, raw: top.raw, sub: top.sub, raw_sub: top.raw_sub, more: top.more });
       S.dirs.splice(k + 1, end - k - 1, ...rest.map(r => ({ ...r, depth: r.depth + d.depth })));
+    }
+    let treePoll = 0, preparePoll = 0, preparing = false, pendingTree = null;
+    function treeState(t) {
+      S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick; S.recent = t.recent || 0;
+      S.recentList = Array.isArray(t.recent_list) ? t.recent_list : [];
+      S.treeScanning = t.scan?.state === 'running';
+      if (S.treeScanning) act.set('folders', `Finding RAW folders · ${t.scan.scanned} folders checked`, null, 2);
+      else act.clear('folders');
+      if (t.scan?.errors?.length) ldFail('folders', 'Folder scan: ' + t.scan.errors.join('; '), true); else ldOk('folders');
+      if (pendingTree) {
+        const { want, sel } = pendingTree, o = treeOpen();
+        if (want) for (const d of S.dirs) {
+          if (d.depth === 0 && under(want, d.path)) o.delete('-' + d.path);
+          else if (d.path !== want && under(want, d.path)) o.add(d.path);
+        }
+        setTreeOpen(o);
+        const first = S.dirs.find(d => d.path === want && d.n > 0) || ((!want || !S.treeScanning) && S.dirs.find(d => d.n > 0));
+        if (first) openDir(first.path, sel);
+        else if (!S.treeScanning) pendingTree = null;
+      }
+      renderRecent(); renderTree();
+      clearTimeout(treePoll);
+      if (S.treeScanning) treePoll = setTimeout(() => refreshFolders(false), 1000);
+    }
+    async function refreshFolders(refresh = true) {
+      try {
+        const t = await getJSON('/api/tree' + (refresh ? '?refresh=1' : ''));
+        treeState(t);
+      } catch (e) {
+        ldFail('folders', 'Folder scan failed: ' + e.message);
+        toast('Folder scan failed: ' + e.message, true);
+      }
+    }
+    function prepareState(j) {
+      preparing = ['scanning', 'running'].includes(j.state);
+      const b = $('#t-prepare');
+      b.textContent = preparing ? 'Stop preparing' : 'Prepare all roots';
+      b.disabled = !S.pick || (!preparing && !S.dirs.roots);
+      b.title = preparing ? 'Stop queueing folders and previews; a running folder analysis finishes normally. No hotkey' : 'Analyse supported RAW folders under every open root and save previews for later browsing. No personal ratings are assigned. No hotkey';
+      if (preparing) act.set('prepare-roots', j.state === 'scanning' ? 'Preparing roots · finding RAW folders' : `Preparing roots · ${j.folders}/${j.total} folders · ${j.done} previews`, j.total ? j.folders / j.total : null, 3);
+      else act.clear('prepare-roots');
+      if (j.errors?.length) ldFail('prepare-roots', 'Prepare roots: ' + j.errors.join('; '), true); else ldOk('prepare-roots');
+      if (!preparing && prepareState.was) {
+        toast(`Preparation ${j.state === 'cancelled' ? 'stopped' : j.errors?.length ? 'finished with errors' : 'complete'}: ${j.done} frames prepared${j.skipped ? ` · ${j.skipped} unsupported RAW files skipped` : ''}.`, !!j.errors?.length);
+      }
+      prepareState.was = preparing;
+      clearTimeout(preparePoll);
+      preparePoll = setTimeout(pollPreparation, preparing ? 1000 : 5000);
+    }
+    async function pollPreparation() {
+      try { prepareState(await getJSON('/api/root/prepare')); }
+      catch (e) { ldFail('prepare-roots', 'Preparation status unavailable: ' + e.message); preparePoll = setTimeout(pollPreparation, 5000); }
+    }
+    async function prepareAll() {
+      try {
+        const [code, j] = await postJSON('/api/root/prepare' + (preparing ? '/cancel' : ''), {});
+        if (code !== 200 || !j.ok) return toast('Prepare roots failed: ' + (j.error || 'HTTP ' + code), true);
+        prepareState.was = true;
+        prepareState(j);
+      } catch (e) { toast('Prepare roots failed: ' + e.message, true); }
     }
     async function loadTree(want) {
       const h = new URLSearchParams(location.hash.slice(1));
       const sel = want ? null : h.get('f');
       want = want || h.get('d') || store.get('dir', null);
       const t = await getJSON('/api/tree' + (want ? '?open=' + encodeURIComponent(want) : ''));
-      S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick; S.recent = t.recent || 0;
-      S.recentList = Array.isArray(t.recent_list) ? t.recent_list : [];
-      renderRecent();
+      pendingTree = { want, sel };
+      treeState(t);
       $('#treebar').classList.toggle('on', !!t.pick);
-      const o = treeOpen();                       // show the wanted folder: expand its parents
-      if (want) for (const d of S.dirs) {
-        if (d.depth === 0 && under(want, d.path)) o.delete('-' + d.path);
-        else if (d.path !== want && under(want, d.path)) o.add(d.path);
-      }
-      setTreeOpen(o);
       const el = $('#tree');
       el.onclick = e => {
+        const remove = e.target.closest('.folder-remove');
+        if (remove) return rcRemove(remove);
         const r = e.target.closest('.dir');
         if (!r) return;
         if (e.target.classList.contains('tw') && e.target.textContent) toggleDir(+r.dataset.k);
-        else openDir(S.dirs[+r.dataset.k].path);
+        else browseDir(+r.dataset.k);
       };
       el.onkeydown = treeKey;
       el.onfocusin = e => { const r = e.target.closest('.dir'); if (r) { el.querySelectorAll('.dir').forEach(x => { x.tabIndex = -1; }); r.tabIndex = 0; } };
-      el.ondblclick = e => { const r = e.target.closest('.dir'); if (r && hasKids(+r.dataset.k)) toggleDir(+r.dataset.k); };
-      // start in the wanted folder, else in the first folder with frames
-      const first = S.dirs.find(d => d.path === want) || S.dirs.find(d => d.n > 0);
+      el.ondblclick = e => { if (e.target.closest('button')) return; const r = e.target.closest('.dir'); if (r && hasKids(+r.dataset.k) && S.dirs[+r.dataset.k].n) toggleDir(+r.dataset.k); };
       renderTree();
-      if (first) openDir(first.path, sel);
-      else if (!S.dir) $('#grid').innerHTML = `<p class="treehint">${!t.roots.length ? (t.pick ? 'Use <b>Open folder…</b> on the left to choose the folder that holds your frames.' : 'No folder to browse yet.')
+      if (!S.dir) $('#grid').innerHTML = `<p class="treehint">${!t.roots.length ? (t.pick ? 'Use <b>Open folder…</b> on the left to choose the folder that holds your frames.' : 'No folder to browse yet.')
         : `Choose a folder on the left${t.pick ? ', or use <b>Open folder…</b> to browse another one' : ''}.`}</p>`;
     }
     async function postJSON(u, body) {
@@ -7848,6 +7951,7 @@
 
     // ---------- folder ----------
     async function openDir(d, selFile) {
+      pendingTree = null;
       TR.fv = false; trace('open', { dir: d.split('/').pop() });
       clearTimeout(S.poll); clearTimeout(TA.poll);
       asCancel(true); AS.nosub.clear();
@@ -7864,7 +7968,10 @@
       S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
       $('#t-scores').classList.toggle('on', S.showScores);
       store.set('dir', d);
-      document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k]?.path === d));
+      document.querySelectorAll('.dir').forEach(e => {
+        const current = S.dirs[+e.dataset.k]?.path === d;
+        e.classList.toggle('cur', current); e.setAttribute('aria-selected', String(current));
+      });
       const [r, rt, cu, ta, mk] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
       getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
       getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({})),
@@ -16006,6 +16113,10 @@
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
+      $('#t-folder-refresh').onclick = () => refreshFolders();
+      $('#folder-search').oninput = renderTree;
+      $('#t-prepare').onclick = prepareAll;
+      pollPreparation();
       $('#t-forget').onclick = e => { forgetRecent(); };
       $('#tree-recent').addEventListener('click', e => {
         const row = e.target.closest('.rc-row');

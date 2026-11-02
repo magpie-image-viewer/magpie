@@ -134,6 +134,9 @@ def nonlocal_http(av, work):
             check(f'non-local {ep} is 403', code == 403, (code, j))
         code, _ = post(base, '/api/root/forget', {})
         check('non-local forget is 403', code == 403, code)
+        for endpoint in ('/api/root/prepare', '/api/root/prepare/cancel'):
+            code, _ = post(base, endpoint, {})
+            check(f'non-local {endpoint} is 403', code == 403, code)
         check('non-local requests changed nothing', av.recent_roots() == ['/scratch/a'], av.recent_roots())
     finally:
         srv.shutdown()
