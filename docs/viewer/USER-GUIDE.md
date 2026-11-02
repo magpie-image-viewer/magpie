@@ -252,6 +252,8 @@ The exposure compensation is one field, on the shooting line, shown only when it
 
 ## Settings
 
+The viewer uses the native system UI font, as do the pair and anchor pages. Controls inherit it, keyboard focus has a visible outline, and Stacks positions and Settings values use fixed-width digits.
+
 Press O or click *Settings* in the toolbar to open the settings page (`setRender`). Every change applies at once; browser preferences stay in local storage and server options stay in the viewer configuration. The *Experimental* section at the bottom shows only its switch, *Show experimental options*, until you turn it on; every experimental option is off by default, and hiding the list keeps them as they are set. O, Esc, *Close* or a click outside the page closes it. The keys named next to an entry do the same thing without opening the page. Sections belong to fixed *Display*, *Workflow* and *Processing* groups: one scrolling column in a narrow window, Display and Workflow beside Processing from 760 px, and three independently scrolling groups from 1200 px. Collapsing a section moves only the content below it in its own column, never rebalances sections between columns or changes the dialog's size or position. The header and Close button stay visible. Tab stays inside Settings, controls have contextual names and toggle states, and closing returns keyboard focus to Settings in the toolbar.
 
 | Section | Entry | What it does |

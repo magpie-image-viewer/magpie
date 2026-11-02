@@ -15,6 +15,8 @@
   </script>
   <style>
     :root {
+      --font-ui: system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --bg: #202124;
       --panel: #2b2c30;
       --panel2: #313237;
@@ -238,15 +240,21 @@
       height: 100%;
       background: var(--bg);
       color: var(--text);
-      font: 12px/1.35 "Segoe UI", Tahoma, "DejaVu Sans", sans-serif;
+      font: 12px/1.4 var(--font-ui);
       overflow: hidden;
     }
 
     button,
     select,
-    input {
+    input,
+    textarea {
       font: inherit;
       color: var(--text);
+    }
+
+    :where(button, select, input, textarea, summary):focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
     }
 
     button {
@@ -2912,7 +2920,8 @@
       border-bottom-width: 2px;
       background: var(--panel2);
       color: var(--link);
-      font: 11px/14px inherit;
+      font-size: 11px;
+      line-height: 14px;
       text-align: center;
     }
 
@@ -5037,7 +5046,7 @@
 
     #afpanel .ind .num,
     #afpanel .rkv .num {
-      font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: 11.5px var(--font-mono);
       color: var(--dim);
     }
 
@@ -5070,7 +5079,7 @@
 
     #afpanel .bpos .lbl b {
       color: var(--strong);
-      font: 600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: 600 12px var(--font-mono);
     }
 
     #afpanel .ticks {
@@ -5857,6 +5866,12 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .sk .meta,
+    .sk-scrub-badge,
+    #settings .val {
+      font-variant-numeric: tabular-nums;
     }
 
     .sk .sum {
