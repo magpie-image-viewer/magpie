@@ -16202,6 +16202,7 @@
       }
       updateStatus();
       if (S.mode === 'view') { dockPaint(curFrame()); drawStrip(); }
+      else renderInfo(curFrame());
     }
     // the folder's marks from the server into MK (rows: {name: {pick, reject, hero}}); a pick and a reject never share a row
     function marksFill(dir, rows) {

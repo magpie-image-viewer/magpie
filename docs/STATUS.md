@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-10-30, `merged38` scoring with the Sensor readout Camera row. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-11-02, `merged38` scoring with the Sensor readout Camera row. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -174,6 +174,13 @@ Notes:
   | Texture through-focus ladders (agent labels: step from the B peak, valid peaks, flat texture zones) | Sharp at step 0 / 1 / 2 / 3 / 4-8: 82 / 79 / 67 / 46 / 8 % (n 68 / 136 / 119 / 87 / 356; base 0 % at every step); 45 of 1368 far zone-frames (5 to 18 steps off) read Sharp: 8 from a narrow RAW Edge Width far from focus (the 7 known gate leaks and one leaf edge), 36 blur-evidenced frames with the Spectral Cutoff at its pin and little coarse content, where the cutoff's content term is extrapolated below its fit (eagle review, open item 10) |
 
 - The m27-1 order of `merged29` had 87.1 % pair agreement. The drop to about 77 % is the accepted cost of the owner's rule that the rank is the shown score.
+
+## Viewer interface
+
+- Stacks (2026-11-02, owner: "in the Stacks view remove these silly < > Open buttons" and "We should also render the AF point on the images."): cards have no per-card buttons; a persistent hint explains pointer/touch scrubbing and the keyboard alternative. The displayed frame's camera AF box and points follow its image and rotation. Click selects, double-click or Enter opens, and `[` / `]` preview frames.
+- Settings (owner: "rework settings so the whole layout doesn't jump around when one of the sections is collapsed"): fixed Display, Workflow and Processing groups replace balanced columns. The dialog and header stay fixed; groups scroll, keyboard focus stays inside, and closing returns it to the toolbar. UI typography uses the same native system font as the rating pages.
+- Browse sidebar (owner: "The readout of the image settings in the left bottom corner can be removed or replaced with a burst summary"): the preview has no EXIF text, and the panel below summarizes the full burst, filtered frame count, position, focus distribution, culling progress and timing. Hidden scores hide focus counts. Detailed settings and readings remain in the image viewer.
+- Display only: no scoring, measurements or version constants changed. Diagnostic (50 frames) and bird-in-flight (116 frames) smoke checks pass with zero errors/tracebacks. Browser checks cover keyboard/touch preview, AF geometry at all four rotations, rapid preview/reset, blind-score hiding, Settings focus/scroll behavior and stable dialog bounds at 375, 768, 1024 and 1440 px. Independent UI review found no high-confidence new bugs.
 
 ## Subjects and tracking
 
