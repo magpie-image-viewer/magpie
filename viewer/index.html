@@ -894,6 +894,30 @@
       color: var(--dim);
     }
 
+    #pinfo .bp-position {
+      margin: 6px 0;
+      color: var(--dim);
+    }
+
+    #pinfo .bp-range {
+      width: 100%;
+      min-height: 28px;
+      margin: 0;
+      accent-color: var(--sel);
+    }
+
+    #pinfo .bp-summary {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    @media (pointer: coarse) {
+      #pinfo .bp-range {
+        min-height: 44px;
+      }
+    }
+
     #loadbar {
       grid-column: 3;
       grid-row: 1;
@@ -2301,50 +2325,6 @@
     .sk .cp {
       bottom: auto;
       top: 3px;
-    }
-
-    .sk-scrub-badge {
-      position: absolute;
-      left: 3px;
-      bottom: 6px;
-      font-size: 10px;
-      font-weight: 600;
-      padding: 1px 5px;
-      border-radius: 2px;
-      background: rgba(0, 0, 0, 0.8);
-      color: #fff;
-      pointer-events: none;
-      z-index: 5;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-    }
-
-    .sk-scrub-badge .dot {
-      display: inline-block;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      flex: none;
-    }
-
-    .sk-scrub-track {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 3px;
-      background: rgba(0, 0, 0, 0.45);
-      z-index: 4;
-      pointer-events: none;
-      overflow: hidden;
-    }
-
-    .sk-scrub-fill {
-      height: 100%;
-      background: var(--sel);
-      box-shadow: 0 0 4px var(--sel);
     }
 
     .si .sn {
@@ -5719,7 +5699,7 @@
       border-color: var(--seledge);
     }
 
-    /* The deck includes a persistent scrub hint below the photograph. */
+    /* The card stays photo-first; preview controls and readings live in the sidebar. */
     .sk .deck {
       position: relative;
       flex: 0 0 40%;
@@ -5734,7 +5714,6 @@
       overflow: hidden;
       background: var(--cellbg);
       border: 1px solid var(--edge);
-      border-bottom: 3px solid #4a4b50;
       border-radius: 2px;
     }
 
@@ -5753,19 +5732,6 @@
       position: absolute;
       border: 1px solid #fff;
       box-shadow: 0 0 0 1px #000;
-    }
-
-    .sk-hint {
-      display: block;
-      margin-top: 5px;
-      color: var(--dim);
-      font-size: 11px;
-      line-height: 1.4;
-      text-align: center;
-    }
-
-    .sk[data-scrub-k] .nb {
-      visibility: hidden;
     }
 
     .sk .deck img {
@@ -5850,7 +5816,7 @@
       color: #e6efff;
     }
 
-    /* One tab stop per card; keyboard preview uses [ and ], Enter opens. */
+    /* One tab stop per card; arrows move cards, Enter opens. */
     #viewModeGroup button:focus-visible,
     #cardScale:focus-visible,
     .sk:focus-visible,
@@ -5874,7 +5840,7 @@
     }
 
     .sk .meta,
-    .sk-scrub-badge,
+    #pinfo .bp-position,
     #settings .val {
       font-variant-numeric: tabular-nums;
     }
@@ -5902,8 +5868,7 @@
     .sk.sel .meta,
     .sk.sel .cover,
     .sk.sel .cover span,
-    .sk.sel .sum,
-    .sk.sel .sk-hint {
+    .sk.sel .sum {
       color: #f7faff;
     }
 
@@ -9155,6 +9120,7 @@
       pinSoon();
       cellEl(S.sel)?.classList.remove('sel');
       S.sel = k;
+      if (SKS.sk && +SKS.sk.dataset.scrubK !== k) SKS_reset(false);
       const el = cellEl(k);
       el?.classList.add('sel');
       if (scroll && el) el.scrollIntoView({ block: 'nearest' });
@@ -9696,23 +9662,26 @@
     // The browse canvas draws from the decoded-bitmap cache (bmpGet) like the viewer, so a revisit needs no decode. The cache owns
     // the bitmap: drawPreview never closes one, and a bitmap a trim or clear closed meanwhile (width 0) is fetched again.
     let prevTok = 0, prevFile = '';   // prevFile: the frame whose preview is on the browse canvas
+    function browseFrame() {
+      const k = S.mode === 'browse' && STK.on && SKS.sk?.isConnected && SKS.sk.dataset.scrubK != null ? +SKS.sk.dataset.scrubK : S.sel;
+      const f = S.view[k];
+      return f ? S.frames.get(f.file) || f : null;
+    }
     async function drawPreview() {
       const cv = $('#pcanvas');
-      const fr0 = S.view[S.sel];
-      const fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
+      const fr = browseFrame(), hover = fr && fr.file !== curFrame()?.file;
       renderInfo(fr);
       if (!fr) { prevTok++; drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: cssv('--stage') }); return; }
       const tok = ++prevTok;
       if (S.mode === 'view') return;      // the viewer covers the grid: closeViewer() redraws it
-      subjFetch(fr);
-      subjAhead();
+      if (!hover) { subjFetch(fr); subjAhead(); }
       try {
-        const u = url('prvw', fr.file);
+        const u = url(hover ? 'thumb' : 'prvw', fr.file);
         let bmp = await bmpGet(u, 120);
         if (tok === prevTok && !bmp.width) bmp = await bmpGet(u, 120);
         if (tok !== prevTok) return;
         prevFile = fr.file;
-        drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: cssv('--stage'), labels: true });
+        drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: cssv('--stage'), labels: !hover });
         bmcTrim();
       } catch (e) { if (tok === prevTok) { prevFile = fr.file; drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: cssv('--stage') }); } }
     }
@@ -10159,11 +10128,12 @@
         `<span class="cur" style="left:${at(i)}%"></span></div></div>`;
     }
     function renderInfo(fr) {
+      if (S.mode !== 'view') fr = browseFrame();
       slogValues(fr);
       bsUpdate();
       exifUpdate();
       const el = $('#pinfo');
-      if (!fr) { el.innerHTML = ''; return; }
+      if (!fr) { el.innerHTML = ''; delete el.dataset.burstPreview; return; }
       const b = S.bursts.get(fr.burst);
       const fs = b ? S.list.filter(f => f.burst === fr.burst) : [fr];
       const shown = b ? S.view.filter(f => f.burst === fr.burst).length : 1, total = b ? b.n : 1;
@@ -10177,14 +10147,40 @@
         counts[level in counts ? level : 'unsure']++;
       }
       const focus = scoresOn() && !b?.pending ? Object.entries(counts).filter(([, n]) => n).map(([v, n]) => `${n} ${VNAME[v].toLowerCase()}`).join(' · ') : undefined;
-      const timing = b ? [fin(b.dur_ms) ? fmt(b.dur_ms / 1000, 2, ' s') : '', fin(b.fps) ? fmt(b.fps, 1, ' fps') : ''].filter(Boolean).join(' · ') : '';
-      el.innerHTML = `<h3 class="burst-title">${b && b.n > 1 ? `Burst ${b.burst}` : 'Single frame'}</h3>` + burstPos(fr) + kv([
+      const frames = burstPreviewFrames(fr);
+      const idx = frames.findIndex(({ f }) => f.file === fr.file), key = `${S.dir}|${b ? b.burst : fr.file}`;
+      if (el.dataset.burstPreview !== key) {
+        el.dataset.burstPreview = key;
+        el.innerHTML = '<h3 class="burst-title">Burst preview</h3><div class="bp-position"></div>' +
+          '<input class="bp-range" type="range" min="0" step="1" aria-label="Burst preview frame" title="Preview a frame: drag, or use the arrow keys">' +
+          '<div class="bp-frame"></div><div class="bp-summary"></div><div class="bp-rating"></div>';
+      }
+      const position = b && total > 1 ? `Burst ${b.burst} · Frame ${fin(fr.i) ? fr.i + 1 : idx + 1} of ${total}` : 'Single frame';
+      el.querySelector('.bp-position').textContent = position;
+      const range = el.querySelector('.bp-range');
+      range.max = String(Math.max(0, frames.length - 1)); range.value = String(Math.max(0, idx));
+      range.hidden = frames.length < 2;
+      range.setAttribute('aria-valuetext', `${position}: ${fr.file}`);
+      const v = levelOf(fr), sub = isSub(fr);
+      const sharpness = scoresOn() ? verdictPill(v, lvPct(v, fr), lvTip(fr, v, sub, 'Focus rating of the previewed frame'), 0, false, sub) : undefined;
+      el.querySelector('.bp-frame').innerHTML = `<div class="burst-file">${esc(fr.file)}</div>` + kv([
+        ['Sharpness', sharpness],
+        ['Exposure', `${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}`],
+        ['Focal length', fin(fr.fl) ? fmt(fr.fl, 0, ' mm') : undefined],
+        ['Time', fr.time ? esc(fr.time.slice(11, 22)) : undefined],
+      ]);
+      el.querySelector('.bp-summary').innerHTML = kv([
         ['Frames', `${total}${shown < total ? ` · ${shown} shown by filter` : ''}`],
+        ['Rate', b && fin(b.fps) ? fmt(b.fps, 1, ' fps') : undefined],
+        ['Duration', b && fin(b.dur_ms) ? fmt(b.dur_ms / 1000, 2, ' s') : undefined],
         ['Focus', focus],
         ['Culling', `${picked} picked · ${rejected} rejected`],
         ['Copied', copied ? `${copied} of ${total}` : undefined],
-        ['Timing', timing || undefined],
-      ]) + `<div class="burst-file">${esc(fr.file)}</div><div class="note">Enter opens image details</div>` + rateBar(fr);
+      ]);
+      el.querySelector('.bp-rating').innerHTML = fr.file === curFrame()?.file ? rateBar(fr) : '';
+    }
+    function burstPreviewFrames(fr) {
+      return S.view.map((f, k) => ({ f, k })).filter(({ f }) => fr.burst != null ? f.burst === fr.burst : f.file === fr.file);
     }
     // ---------- panel state kept in the browser ----------
     // edit: the shooting-info group being edited; dragId: the row being dragged; order, hidden: the user's order and hidden
@@ -16075,7 +16071,24 @@
         }
       });
       grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
-      $('#preview').addEventListener('click', openViewer);
+      $('#preview').addEventListener('click', () => {
+        const fr = browseFrame(), k = fr ? S.view.findIndex(f => f.file === fr.file) : -1;
+        if (k >= 0) select(k, false);
+        openViewer();
+      });
+      $('#pinfo').addEventListener('input', e => {
+        if (!e.target.matches('.bp-range')) return;
+        const fr = browseFrame(), entry = fr && burstPreviewFrames(fr)[+e.target.value];
+        if (!entry) return;
+        if (STK.on) {
+          const sk = [...$('#burstStacksGrid').querySelectorAll('.sk')].find(c => entry.k >= +c.dataset.k0 && entry.k <= +c.dataset.k1);
+          if (sk) stkScrubTo(sk, entry.k - +sk.dataset.k0, true);
+        }
+        select(entry.k, false);
+      });
+      for (const id of ['#preview', '#pinfo']) $(id).addEventListener('mouseleave', e => {
+        if (!e.relatedTarget?.closest?.('#preview, #pinfo, #burstStacksGrid') && !SKS.kb) SKS_reset();
+      });
       const onResize = () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } pipSchedule(); };
       window.addEventListener('resize', onResize);
       // the canvas box also changes without a window resize (the layout settling after the first paint, panels, the dock):
@@ -16147,7 +16160,6 @@
           ArrowRight: () => STK.on ? stkMove(1, 0) : select(Math.min(S.view.length - 1, S.sel + 1), true),
           ArrowLeft: () => STK.on ? stkMove(-1, 0) : select(Math.max(0, S.sel - 1), true),
           ArrowDown: () => STK.on ? stkMove(0, 1) : moveVert(1), ArrowUp: () => STK.on ? stkMove(0, -1) : moveVert(-1), Enter: openViewer,
-          '[': () => STK.on && stkScrubKey(-1), ']': () => STK.on && stkScrubKey(1),
           j: stkToggle,
         }[k] || common[k];
       } else {
@@ -16329,7 +16341,7 @@
     }
 
     // ---------- Stacks (J): one card per burst in the browser ----------
-    // A card is a burst thumbnail and a few facts. Hover-scrubbing previews the burst's frames with a progress bar and badge.
+    // A card is a burst thumbnail and a few facts; the sidebar follows the frame being scrubbed.
     // Click selects the hero, double-click or Enter opens it; the arrows move between cards. Sections (the same J)
     // is the grid of every frame under burst headers. Stacks is the default; the choice is remembered ('stacks').
     const STK = { on: store.get('stacks', true) !== false };
@@ -16357,7 +16369,7 @@
       return `<div class="sk-af" aria-hidden="true" style="left:${50 * (1 - wf)}%;top:${50 * (1 - hf)}%;width:${100 * wf}%;height:${100 * hf}%">${thumbBoxes(fr, box, parseBoxes(fr.focus_pts), '#ffffff')}</div>`;
     }
     function stkCardHTML(c) {
-      const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
+      const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, n = c.ks.length;
       const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
       let pk = 0, rj = 0, cp = 0;
       for (const k of c.ks) {
@@ -16367,25 +16379,21 @@
       }
       const t = (b ? b.start : f.time) || '';
       const meta = [t ? t.slice(11, 22) : '', b && n > 1 && fin(b.fps) ? `${fmt(b.fps, 1)} fps` : '', b && n > 1 && fin(b.dur_ms) ? `${fmt(b.dur_ms / 1000, 2)} s` : ''].filter(Boolean).join(' · ');
-      const sum = [];   // the compact summary: marks first, then (scores showing) how many frames are sharp
+      const sum = [];
       if (pk) sum.push(`${pk} picked`);
       if (rj) sum.push(`${rj} rejected`);
       if (cp > 0) sum.push(cp === n ? 'all copied' : `${cp} copied`);
-      if (sc && b && !b.pending) {   // the burst's counts (none while the burst is pending), or the shown frames' own when a filter hides some (the card then counts the same frames as its title)
-        const fs = n < b.n ? c.ks.map(k => S.view[k]).filter(v => v.level !== 'lost') : null;
-        sum.push(fs ? `${fs.filter(v => v.level === 'sharp').length} of ${fs.length} sharp` : `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)} sharp`);
-      }
       const cnt = b && n > 1 ? `${n}${n < b.n ? ` of ${b.n}` : ''} frames` : '';
       const name = b && n > 1 ? `Burst ${b.burst}` : f.file;
       const cover = STK_COVER[h.how];
       const label = [name, cnt, meta, ...sum, `${cover} ${f.file}`].filter(Boolean).join(', ');
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
-      const tip = 'Click: select; double-click or Enter: open' + (n > 1 ? '; move across the image or use [ and ] to preview frames' : '');
+      const tip = 'Click: select; double-click or Enter: open' + (n > 1 ? '; move across the image or swipe to preview frames; Burst preview has a frame slider' : '');
       return `<div class="sk" role="listitem" tabindex="-1"${n > 1 ? ' data-multi="1"' : ''} data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label + '. ' + tip)}" title="${esc(tip)}">` +
-        `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
+        `<div class="deck"><div class="im">` +
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
-        `${stkAF(f)}${h.man || h.top ? `<span class="hb${h.man ? ' man' : ''}" aria-hidden="true">${SVGI(h.man ? 'ic-star' : 'ic-star-o')}</span>` : ''}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div>${n > 1 ? '<span class="sk-hint">Move / swipe to preview · [ ]</span>' : ''}</div>` +
+        `${stkAF(f)}${h.man || h.top ? `<span class="hb${h.man ? ' man' : ''}" aria-hidden="true">${SVGI(h.man ? 'ic-star' : 'ic-star-o')}</span>` : ''}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
         `<div class="side"><div class="ttl">${esc(name)}${cnt ? ` <span>· ${cnt}</span>` : ''}</div>` +
         (meta ? `<div class="meta">${esc(meta)}</div>` : '') + (sum.length ? `<div class="sum">${sum.map(x => `<span>${x}</span>`).join('')}</div>` : '') +
         `<div class="cover${h.how === 'hero' ? ' man' : ''}">${esc(cover)}${n > 1 ? ` <span>${esc(f.file)}</span>` : ''}</div>` +
@@ -16439,9 +16447,9 @@
       img.src = src;
       if (img.complete && img.naturalWidth) apply();
     }
-    // kb keeps the keyboard choice when the pointer leaves.
-    const SKS = { sk: null, badge: null, track: null, fill: null, src: '', kb: false };
-    function SKS_reset() {
+    // kb keeps an explicit slider or touch choice when the pointer leaves.
+    const SKS = { sk: null, src: '', kb: false };
+    function SKS_reset(redraw = true) {
       const sk = SKS.sk;
       if (sk && sk.isConnected) {
         delete sk.dataset.scrubK;
@@ -16449,44 +16457,29 @@
         if (f0 && SKS.src) stkPreview(sk, S.frames.get(f0.file) || f0, SKS.src);
         if (sk.dataset.label) sk.setAttribute('aria-label', sk.dataset.label);
       }
-      SKS.badge?.remove(); SKS.track?.remove();
-      Object.assign(SKS, { sk: null, badge: null, track: null, fill: null, src: '', kb: false });
+      Object.assign(SKS, { sk: null, src: '', kb: false });
+      if (redraw && sk && S.mode !== 'view') drawPreview();
     }
     function stkScrubTo(sk, idx, kb) {   // idx: 0-based frame of the card's burst
       const k0 = +sk.dataset.k0, total = +sk.dataset.k1 - k0 + 1;
-      if (total <= 1) return null;
+      if (total < 1) return null;
       idx = Math.max(0, Math.min(total - 1, idx));
       const targetK = k0 + idx, f0 = S.view[targetK];
       if (!f0) return null;
       const fr = S.frames.get(f0.file) || f0, im = sk.querySelector('.deck .im'), img = im?.querySelector('img');
       if (SKS.sk !== sk) {
-        SKS_reset();
+        SKS_reset(false);
         SKS.sk = sk; SKS.src = url('thumb', S.view[+sk.dataset.k].file);
         sk.dataset.label = sk.getAttribute('aria-label');
-        SKS.badge = document.createElement('div'); SKS.badge.className = 'sk-scrub-badge'; SKS.badge.setAttribute('aria-hidden', 'true');
-        SKS.track = document.createElement('div'); SKS.track.className = 'sk-scrub-track'; SKS.track.setAttribute('aria-hidden', 'true');
-        SKS.fill = document.createElement('div'); SKS.fill.className = 'sk-scrub-fill';
-        SKS.track.appendChild(SKS.fill);
-        if (im) { im.appendChild(SKS.badge); im.appendChild(SKS.track); }
       }
       if (+sk.dataset.scrubK === targetK && SKS.kb === !!kb) return targetK;
       sk.dataset.scrubK = targetK; SKS.kb = !!kb;
       if (img) stkPreview(sk, fr, url('thumb', fr.file));
-      SKS.fill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
-      const dot = (scoresOn() && fr.level && VCOL_D[fr.level]) ? `<span class="dot" style="background:${VCOL_D[fr.level]}"></span>` : '';
-      SKS.badge.innerHTML = `${dot}<span>${idx + 1} / ${total}</span>`;
-      const label = `Frame ${idx + 1} of ${total}: ${fr.file}. Enter opens this frame; [ and ] preview frames.`;
+      const label = `Frame ${idx + 1} of ${total}: ${fr.file}. Click to select; Enter opens the selected frame.`;
       sk.setAttribute('aria-label', label);
       if (kb) announce(label);
+      if (S.mode !== 'view') drawPreview();
       return targetK;
-    }
-    // [ and ] with a card selected: preview the previous / next frame of its burst, and select it (Enter then opens it)
-    function stkScrubKey(d) {
-      const sk = $('#burstStacksGrid .sk.sel');
-      if (!sk) return;
-      const k0 = +sk.dataset.k0, cur = sk.dataset.scrubK != null ? +sk.dataset.scrubK : (S.sel >= k0 && S.sel <= +sk.dataset.k1 ? S.sel : +sk.dataset.k);
-      const k = stkScrubTo(sk, cur - k0 + d, true);
-      if (k != null) select(k, false);
     }
     function setStacks(on, init) {
       STK.on = !!on;
@@ -16760,15 +16753,14 @@
         const deck = isTouch ? touch.im : e.target.closest('.sk .im'), sk = deck?.closest('.sk');
         if (!sk) { if (SKS.sk && !SKS.kb) SKS_reset(); return; }
         const total = +sk.dataset.k1 - +sk.dataset.k0 + 1;
-        if (total <= 1) return;
         if (!isTouch && SKS.kb && SKS.sk === sk) return;   // the keyboard's choice stays while the pointer rests on the card
         const rect = deck.getBoundingClientRect();
         stkScrubTo(sk, Math.floor(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total), isTouch);
       });
       g.addEventListener('pointerup', () => { suppressClick = !!touch?.moved; touch = null; });
       g.addEventListener('pointercancel', () => { touch = null; });
-      g.addEventListener('mouseleave', () => { if (!SKS.kb) SKS_reset(); });
-      g.addEventListener('focusout', e => { if (SKS.kb && SKS.sk && !SKS.sk.contains(e.relatedTarget)) SKS_reset(); });
+      g.addEventListener('mouseleave', e => { if (!e.relatedTarget?.closest?.('#preview, #pinfo') && !SKS.kb) SKS_reset(); });
+      g.addEventListener('focusout', e => { if (SKS.kb && SKS.sk && !SKS.sk.contains(e.relatedTarget) && !e.relatedTarget?.closest?.('#pinfo')) SKS_reset(); });
       new ResizeObserver(() => { if (secGeom() && GV.on) gvSoon(); }).observe($('#grid'));
 
       setStacks(STK.on, true);

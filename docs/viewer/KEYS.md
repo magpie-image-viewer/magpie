@@ -70,12 +70,13 @@ A rating is one optional grade (keys 1 to 3) plus any set of situation tags (key
 | ← / → | Previous / next frame. |
 | ↑ / ↓ | The thumbnail visually above / below (by screen position, across burst headers). |
 | Enter | Open the viewer. With a button, link or summary focused, Enter activates that control instead. |
-| `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows), `[` / `]` preview the previous / next frame of the selected card's burst (the selection follows), and Enter opens the frame the card shows. Same as the *Stacks* and *Sections* buttons. |
+| `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows), and Enter opens the selected frame. Same as the *Stacks* and *Sections* buttons. |
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
-| Click a stack card (Stacks) | Select the displayed frame; double-click or Enter opens it. Move across the photo, swipe horizontally on touch, or use `[` / `]` to preview frames; the position and camera AF overlay follow the preview. |
+| Click a stack card (Stacks) | Select the displayed frame; double-click opens it and Enter opens the selection. Move across the photo or swipe horizontally on touch to preview frames; the camera AF overlay and the left-column Burst preview follow it. |
+| Burst preview slider (focused) | ← / → select the previous / next shown frame in this burst; Home / End select its first / last shown frame. Dragging works too. Grid arrow keys continue to move between cards. |
 | Explorer tree (focused) | ↑ ↓ Home End move, → opens a folder or steps in, ← closes it or steps out, Enter or Space opens the folder. The Recent folders list: Tab to a row, Enter opens it, the × button removes it from the list only (Undo follows). |
-| Click the preview (left column) | Open the viewer. |
+| Click the preview (left column) | Select and open the displayed frame. |
 | Click a burst header | Jump to the burst's best frame, or its first frame when it has none. |
 | Click a folder in the tree | Open the folder. |
 | Rating buttons (preview summary) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
