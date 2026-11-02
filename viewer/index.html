@@ -881,6 +881,19 @@
       padding: 6px 10px;
     }
 
+    #pinfo .burst-title {
+      margin: 0 0 4px;
+      color: var(--strong);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    #pinfo .burst-file {
+      margin-top: 8px;
+      overflow-wrap: anywhere;
+      color: var(--dim);
+    }
+
     #loadbar {
       grid-column: 3;
       grid-row: 1;
@@ -2074,14 +2087,6 @@
     .exif div {
       overflow: hidden;
       text-overflow: ellipsis;
-    }
-
-    #pexif {
-      position: absolute;
-      left: 6px;
-      top: 6px;
-      max-width: calc(100% - 12px);
-      font-size: 10px;
     }
 
     @keyframes tkspin {
@@ -6629,9 +6634,7 @@
           </div>
         </div>
         <div class="split"></div>
-        <div id="preview"><canvas id="pcanvas"></canvas>
-          <div id="pexif" class="exif"></div>
-        </div>
+        <div id="preview"><canvas id="pcanvas"></canvas></div>
         <div id="pinfo"></div>
       </div>
       <div class="split"></div>
@@ -7342,12 +7345,11 @@
       return lines.filter(l => l !== '').map(l => `<div>${l}</div>`).join('');
     }
     function exifUpdate() {
-      const fr = vFrame(), lvl = EX.level;
+      const fr = S.mode === 'view' ? vFrame() : null, lvl = EX.level;
       if (fr && ((!rxHas(fr) && RXF.some(f => f.set && rxShown(f, lvl))) || (!rxHas5(fr) && RXF.some(f => f.r5 && rxShown(f, lvl))))) exifFetch(fr);
-      for (const el of [$('#pexif'), $('#vexif')]) {
-        el.classList.toggle('on', lvl > 0 && !!fr);
-        el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
-      }
+      const el = $('#vexif');
+      el.classList.toggle('on', lvl > 0 && !!fr);
+      el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
       cmpReadouts();   // Split Compare: B's EXIF follows the same level
     }
     function exifFetch(fr) {
@@ -10163,16 +10165,26 @@
       const el = $('#pinfo');
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst);
-      el.innerHTML = `<div style="color:var(--strong);font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr) + kv([
-        ['AF', servoText(fr)],
-        ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
-        ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
-        ['AF sees', afSeesChips(fr)],
-        ['Focus distance', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') + ` · DOF ${fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)}` : undefined],
-        ['Exposure', `${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'} · ${fmt(fr.fl, 0, ' mm')}`],
-        ['Burst', b ? `${b.burst}: frame ${fr.i + 1}/${b.n} · ${fmt(fr.t_ms, 0, ' ms')}${shotInfo(fr) ? ` · shot ${shotInfo(fr).text}` : ''}` : undefined],
-        ['Time', esc((fr.time || '').slice(0, 22))],
-      ]);
+      const fs = b ? S.list.filter(f => f.burst === fr.burst) : [fr];
+      const shown = b ? S.view.filter(f => f.burst === fr.burst).length : 1, total = b ? b.n : 1;
+      let picked = 0, rejected = 0, copied = 0;
+      const counts = { sharp: 0, likely: 0, soft: 0, verysoft: 0, unsure: 0 };
+      for (const f of fs) {
+        const mark = markOf(f);
+        if (mark === 'p') picked++; else if (mark === 'r') rejected++;
+        if (copiedTo(f.file)) copied++;
+        const level = levelOf(f);
+        counts[level in counts ? level : 'unsure']++;
+      }
+      const focus = scoresOn() && !b?.pending ? Object.entries(counts).filter(([, n]) => n).map(([v, n]) => `${n} ${VNAME[v].toLowerCase()}`).join(' · ') : undefined;
+      const timing = b ? [fin(b.dur_ms) ? fmt(b.dur_ms / 1000, 2, ' s') : '', fin(b.fps) ? fmt(b.fps, 1, ' fps') : ''].filter(Boolean).join(' · ') : '';
+      el.innerHTML = `<h3 class="burst-title">${b && b.n > 1 ? `Burst ${b.burst}` : 'Single frame'}</h3>` + burstPos(fr) + kv([
+        ['Frames', `${total}${shown < total ? ` · ${shown} shown by filter` : ''}`],
+        ['Focus', focus],
+        ['Culling', `${picked} picked · ${rejected} rejected`],
+        ['Copied', copied ? `${copied} of ${total}` : undefined],
+        ['Timing', timing || undefined],
+      ]) + `<div class="burst-file">${esc(fr.file)}</div><div class="note">Enter opens image details</div>` + rateBar(fr);
     }
     // ---------- panel state kept in the browser ----------
     // edit: the shooting-info group being edited; dragId: the row being dragged; order, hidden: the user's order and hidden
