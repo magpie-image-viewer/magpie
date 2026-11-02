@@ -1,5 +1,9 @@
 # Parked: Burst Smear (owner, 2026-10-25)
 
+> **Historical, not a current plan (2026-11-03).** The owner is not pursuing this parked burst-relative detector.
+> The shipped single-frame smear cap remains in place. The observations below are retained as historical evidence,
+> not proof that the underlying motion problem is solved. See [current status](../docs/STATUS.md).
+
 Owner: "Park the burst smear for now. We'll revisit it later, let's get the sharpness nailed down."
 
 State when parked:

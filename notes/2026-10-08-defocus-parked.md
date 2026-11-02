@@ -1,5 +1,9 @@
 # Defocus & Depth-of-Field Subsystem: Parked & Compatibility Interface (2026-10-08)
 
+> **Historical, not a current interface or plan (2026-11-03).** The Defocus Map view was removed after this note;
+> the endpoint and compatibility claims below describe the old design. The owner is not pursuing the parked effort.
+> See [current status](../docs/STATUS.md).
+
 **Status**: Parked by user directive (2026-10-08).  
 **Prior Reference**: `magpie/notes/2026-10-07-defocus-map-parked.md`.  
 **Scope**: `field/defocus.py`, `field/defocusview.py`, `sharp_defocus_map_u8`.

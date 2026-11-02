@@ -1,5 +1,8 @@
 # TAPIR point tracker: parked (2026-10-06)
 
+> **Historical, not a current plan (2026-11-03).** The owner is not pursuing TAPIR. The comparison and timings below
+> describe the trackers and hardware tested at the time, not a comparison with the current runtime.
+
 Decision by the user on 2026-10-06: "Park tapir, leave a note and remove its leftovers."
 
 ## Why parked

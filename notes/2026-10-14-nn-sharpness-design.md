@@ -1,5 +1,9 @@
 # Small neural network for blur estimation: design (eagle, 2026-10-14)
 
+> **Historical design, not a current plan (2026-11-03).** The owner is not pursuing the parked NN sharpness scorer.
+> Later NN work and the removal of ResFiLM postdate this design; the 854-frame graded set is retired. See
+> [current status](../docs/STATUS.md).
+
 Status: design only. No training run, no runtime change. Prototypes (timing and one generator check) in
 `notes/eagle/proto/2026-10-14-nn-*.py` and `notes/eagle/proto/2026-10-14-quincunx-blur.py`.
 

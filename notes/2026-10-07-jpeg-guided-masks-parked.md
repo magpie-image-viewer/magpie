@@ -1,5 +1,9 @@
 # JPEG-guided RAW masks (parked), 2026-10-07
 
+> **Historical, not a current plan (2026-11-03).** The CR3 score now uses the RAW Box at every noise level and the
+> owner is not pursuing JPEG-guided masks. The specific mask experiment was not independently disproved; the old
+> 854-frame validation set is retired. See [current status](../docs/STATUS.md).
+
 Parked by the user: "let's keep the jpeg guided masks for later, maybe they can be adapted by integrating JPEG conversion into crxfast."
 
 ## Idea

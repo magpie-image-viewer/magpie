@@ -1,5 +1,8 @@
 # BACKLOG "unclear" items: status review
 
+> **Historical review (2026-11-03).** The findings below describe the tree at the date of this review, not today's
+> runtime or priorities. See the [later backlog review](BACKLOG.md#review-2026-11-03) and [current status](../docs/STATUS.md).
+
 Date 2026-10-13. Repo: magpie, branch main, HEAD 1b66738. Read only: code, git log, notes. One script run (test_final_sharp.py, item 5g). Paths are relative to ../magpie unless absolute.
 
 ## 1. FastStone preview UI (Frontend backlog "UI" item 7)

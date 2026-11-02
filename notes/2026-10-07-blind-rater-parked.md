@@ -1,5 +1,9 @@
 # Blind rater (parked, 2026-10-07)
 
+> **Historical, not a current plan (2026-11-03).** Blind Pair Rating now supplies the primary human ground truth; the
+> owner is not pursuing this separate single-frame rater. Pair comparisons do not by themselves establish absolute levels.
+> See [Pair Rating evidence](../docs/sharpness_algorithms/pair-ratings.md).
+
 Parked by the user ("Blind rater - for later"). Idea from the user, for when more ratings are needed.
 
 ## Plan

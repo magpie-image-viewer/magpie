@@ -1,5 +1,9 @@
 # Parked: noise research (2026-10-15)
 
+> **Historical, not a current plan (2026-11-03).** The owner is not pursuing this parked effort. Noise handling has
+> changed since this note; round 4 was reviewed and a round 5 followed. The remaining sensor questions are not thereby
+> answered. See [current status](../docs/STATUS.md) and [round-4 review](eagle/2026-10-15-gemini-high-iso-review-4.md).
+
 The user parked the high-ISO noise and Gemini research here; "too deep into the research weeds". State and results:
 `notes/eagle/2026-10-15-aperture-ab.md`, `notes/eagle/KNOWLEDGE.md` 5y, `notes/2026-10-15-shutter-mode-noise-plan.md`,
 handoff `notes/2026-10-14-handoff-noise-slope-bugs.md`. Round 4 to Gemini: `notes/eagle/2026-10-14-gemini-high-iso-brief-4.md`;

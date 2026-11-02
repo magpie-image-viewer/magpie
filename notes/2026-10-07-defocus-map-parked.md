@@ -1,5 +1,9 @@
 # Defocus Map: parked (2026-10-07)
 
+> **Historical, not a current plan (2026-11-03).** The Defocus Map view was removed after this note was written.
+> The relative-blur masking idea was not established, and the owner is not pursuing it. See
+> [current status](../docs/STATUS.md).
+
 Status: parked by the user, to revisit the week of 2026-10-12. The code stays in place
 (`field/defocus.py`, `field/defocusview.py`, the viewer's map view, `field/lensfloor.py`). Not
 removed, not used for any level.

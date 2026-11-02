@@ -1,6 +1,6 @@
 # Where things stand
 
-As of 2026-11-02, `merged38` scoring with the Sensor readout Camera row. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
+As of 2026-11-03, `merged38` scoring with the Sensor readout Camera row. The rules are in [RULES.md](RULES.md) and the algorithm map in [viewer/ALGORITHMS.md](viewer/ALGORITHMS.md). This page is a snapshot of what the runtime does today: versions, numbers, what is off, what is open. The history is in `git log` and [../notes/](../notes/).
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
@@ -228,7 +228,7 @@ Notes:
 7. **Burst anchoring** (branch `burst-anchor`): negative; burst measures stay advisory only (one-shot rule).
 8. **Texture study** (branch `texture-design`): in progress.
 9. **Box Edges Tone Anchor** (branch `be-gainanchor`): refuted by eagle (`notes/eagle/KNOWLEDGE.md` 00.6 item 8); the Noise Range Floor shipped instead.
-10. **Texture-only Sharp, false Sharps** (`merged35`, `merged36`): the PIN guard and the Texture Width Gate shipped as `merged36`. Left open: the cutoff's content term can still read a texture-only frame Sharp where CUT1 reads it blurred (R52_3855, owner likely: u2 -0.02 against u1 4.06 log2 px); the level v3 floor cliff (eagle review, S 17 at ew_s 0.400 against 92 at 0.405); F1 one-bin notch bridging, H1-a noise-excess subtraction (needs c^2, not c), S2 fourth scale, F5 border taper (item 1(b)).
+10. **Texture-only Sharp, false Sharps** (`merged35`, `merged36`): the PIN guard and the Texture Width Gate shipped as `merged36`. Left open: the cutoff's content term can still read a texture-only frame Sharp where CUT1 reads it blurred (R52_3855, owner likely: u2 -0.02 against u1 4.06 log2 px), F1 one-bin notch bridging and S2 fourth scale. The level v3 floor cliff was fixed in `merged37`; H1-a was refuted (item 11) and F5 is off by default (item 1(b)).
 11. **H1-a** (debiased RAW Edge Width, merged37 item 2): built and refuted on the RAWs (eye R52_0044 100 to 16, Case 7 and Case 5 fail); not shipped, branch `m37-h1a` kept. Why and the next forms: `notes/2026-10-28-merged37.md`.
 12. **RAW Detail in the level** (part `rd`): on by default since `merged38` with a line fitted on the plain reads it is applied to, censored only at the stored floor (no more blur penalty for a weak detection, no step at the detection test). Its evidence is weak (6 ladder targets, agent labels; no owner pairs on plain targets). Next evidence: plain targets (cardboard, wall, paper) with owner pair picks. Leave it out with `MAGPIE_LEVEL_PARTS=split,content,ew,smear,unmeas,diffr`.
 13. **Anchor Tracker boxes in S**: decided 2026-10-28, option C (owner: "Anchor tracker should go through the same processing as the subject tracker from the sharpness ranking perspective. Looks like the C option to me."). A frame the Anchor Tracker places with its loss test passed (`anchor`) is scored like a Detector Tracker frame (S, level, rank); a `coast` frame keeps its box on the page but is Unsure (rawgate.ANCHOR_COAST_WHY via `zone_hold`) and out of the rank; `lost` and `out` frames have no box. Detector Tracker coast frames are unchanged (still scored). The three texture bursts of 2026-10-28 are still to be run (their SSD was unmounted).
@@ -237,9 +237,15 @@ Notes:
 
 ## Parked
 
-- Burst Smear (burst-relative smear detection; owner, 2026-10-24).
-- Sharpness thresholds and falloff tuning (owner, 2026-10-24: "focus on the numerical rating, we can set the sharpness thresholds later").
-- Subject level stability under small mask shifts; NN sharpness scorer; high-ISO noise research; full RAW viewing pipeline; Defocus Map view; JPEG-guided masks; blind rater; TAPIR point tracker; motion tracker without a seed. The plans are in `notes/*-parked*.md`.
+Owner review, 2026-11-03: of the previously parked efforts, only **Pan Diff / Motion Seed** is worth keeping for possible
+follow-up. Motion Seed already ships on the experimental Pan Diff path; the automatic detector-seeding alternative was
+parked on latency. Recheck the present accuracy, runtime and available data before resuming the old plan:
+[motion tracker note](../notes/2026-10-03-motion-tracker-parked.md).
+
+The other parked efforts are not planned for pursuit: Burst Smear, sharpness thresholds and falloff tuning, Subject
+mask-shift stability, an NN sharpness scorer, high-ISO noise research, an all-RAW viewing/detection/tracking pipeline,
+Defocus Map, JPEG-guided masks, a single-frame blind rater and TAPIR. Their historical notes are retained, not current
+work orders. This decision does not mean every underlying question was resolved, nor does it remove any shipped feature.
 
 ## Recently removed
 

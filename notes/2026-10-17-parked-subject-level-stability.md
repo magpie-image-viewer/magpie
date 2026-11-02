@@ -1,5 +1,9 @@
 # Parked: Subject level stability under small mask shifts (2026-10-17)
 
+> **Historical, not a current plan (2026-11-03).** Subject scoring now uses the whole Subject ROI, not the sharpest-zone
+> selection studied here. These numbers and the proposed fix do not establish stability of the current path; the owner
+> is not pursuing this parked effort. See [current status](../docs/STATUS.md).
+
 Status: parked by the lead during the owner's away run; the owner decides whether to pursue it.
 
 ## Finding

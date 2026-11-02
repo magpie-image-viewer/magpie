@@ -1,5 +1,9 @@
 # Parked: full RAW pipeline for viewing, detection and tracking (2026-10-11)
 
+> **Historical, not a current plan (2026-11-03).** Experimental full RAW viewing has since shipped; thumbnails,
+> previews, detection and tracking still use JPEG. The owner is not pursuing the old all-RAW pipeline. See
+> [RAW view](../docs/viewer/KEYS.md) and [current status](../docs/STATUS.md).
+
 User, 2026-10-11: "How feasible would it be to completely switch to RAW processing by using the pruned RAW instead of the
 JPEG for the viewing and tracking?" ... then "Okay, let's park that for now".
 

@@ -1,5 +1,10 @@
 # Motion tracker (Pan Diff target): parked
 
+> **Historical plan, Pan Diff / Motion Seed retained for possible follow-up (2026-11-03).** Motion Seed has shipped on
+> the experimental Pan Diff path. The old Auto Seed latency results and restart steps need a fresh baseline and data
+> check before use. See [current Pan Diff routing](../docs/viewer/ALGORITHMS.md#pan-diff-view-only-experimental-off-by-default)
+> and [current status](../docs/STATUS.md).
+
 Status: parked on 2026-10-03. Main at 0660533 keeps what is merged (Pan Diff overlay, Detector Anchor, User Anchors, `MOTION_V` 5). Nothing below is merged. Reason: the no-selection path has no seed that passes the bar, and the automatic Auto Seed fallback fails the user's cost rule.
 
 Update (2026-10-03): the user accepted the 0340 trade-off, and the whole-burst seed (B2-BT-box, the Task 2 section below) shipped as the Motion Seed on branch `pdiff-wbseed` (c75161c, `MOTION_V` 6, switch `MAGPIE_MOTION_WBSEED`). It replaces the frame-0 auto seed only when there is no user anchor, detector chain or selection/subject seed. The runtime matches the spike row for row on all sets (hits against the detector reference, not human ground truth: b2 9/16, 0340 1/12, held-out 48/106). The automatic Auto Seed (Task 3) stays parked.
