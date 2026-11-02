@@ -2969,12 +2969,13 @@
       border-radius: 6px;
       padding: 12px 20px 14px;
       width: min(420px, calc(100vw - 24px));
-      max-height: calc(100vh - 16px);
-      overflow: auto;
+      height: min(760px, calc(100dvh - 24px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
 
-    /* the sections flow into one column on a narrow window, two on a medium one and three on a wide one; a section is
-       never split across columns. The panel scrolls inside itself when the sections do not fit its height. */
+    /* Fixed groups, not balanced newspaper columns: folding never moves a section to another column. */
     @media (min-width: 760px) {
       #settings>div {
         width: min(780px, calc(100vw - 24px));
@@ -2991,6 +2992,19 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
+      flex: none;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--edge);
+    }
+
+    #settings .shead .note {
+      flex-basis: 100%;
+      order: 1;
+    }
+
+    #settings .shead button {
+      min-height: 32px;
     }
 
     #settings .shead h3 {
@@ -3001,25 +3015,81 @@
     }
 
     #settings .scols {
-      column-count: 1;
-      column-gap: 28px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      min-height: 0;
+      flex: 1;
+      overflow: auto;
+      padding-top: 12px;
+      scrollbar-gutter: stable;
+      overflow-anchor: none;
+    }
+
+    #settings .sprimary {
+      display: contents;
+    }
+
+    #settings .scol {
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #settings .sgroup {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--strong);
     }
 
     @media (min-width: 760px) {
       #settings .scols {
-        column-count: 2;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: hidden;
+      }
+
+      #settings .sprimary,
+      #settings .scols>.scol {
+        overflow: auto;
+        scrollbar-gutter: stable;
+        overflow-anchor: none;
+        padding-right: 8px;
+      }
+
+      #settings .sprimary {
+        display: block;
+        min-height: 0;
+      }
+
+      #settings .sprimary>.scol+.scol {
+        margin-top: 16px;
       }
     }
 
     @media (min-width: 1200px) {
       #settings .scols {
-        column-count: 3;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      #settings .sprimary {
+        display: contents;
+      }
+
+      #settings .sprimary>.scol {
+        overflow: auto;
+        scrollbar-gutter: stable;
+        overflow-anchor: none;
+        padding-right: 8px;
+      }
+
+      #settings .sprimary>.scol+.scol {
+        margin-top: 0;
       }
     }
 
     #settings .ssec {
-      break-inside: avoid;
-      padding-top: 1px;
+      border-top: 1px solid var(--edge);
+      padding: 4px 0 8px;
     }
 
     #settings .ssec>h4:first-child {
@@ -3054,11 +3124,10 @@
     }
 
     html:root #settings details.fold>summary {
-      margin: 8px 0 3px;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: .06em;
-      color: var(--link);
+      margin: 0;
+      padding: 6px 0;
+      font-size: 12px;
+      color: var(--strong);
     }
 
     #settings h4 {
@@ -3069,14 +3138,24 @@
 
     #settings .srow {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       margin: 4px 0;
       min-height: 24px;
     }
 
+    #settings .srow button,
+    #settings .srow select {
+      min-height: 28px;
+    }
+
+    #settings input[type=range] {
+      max-width: calc(100% - 48px);
+    }
+
     #settings .srow>span:first-child {
-      flex: 1;
+      flex: 1 1 120px;
       min-width: 0;
     }
 
@@ -3097,8 +3176,9 @@
     }
 
     #settings select {
-      max-width: 210px;
-      min-width: 130px;
+      max-width: 100%;
+      min-width: 0;
+      flex: 0 1 190px;
       color: inherit;
     }
 
@@ -3125,6 +3205,8 @@
 
     #settings .seg {
       display: flex;
+      flex-wrap: wrap;
+      max-width: 100%;
     }
 
     #settings .seg button {
@@ -5391,8 +5473,8 @@
     }
 
     html:root #settings .srow {
-      margin: 2px 0;
-      min-height: 22px;
+      margin: 4px 0;
+      min-height: 28px;
     }
 
     html:root #settings>div {
@@ -6737,11 +6819,11 @@
     <button id="t-fit" class="vonly" title="Zoom (Z): cycles fit, target fit and 100 %">Fit</button>
   </div>
   <div id="tip" role="tooltip"></div>
-  <div id="settings">
-    <div>
+  <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div tabindex="-1">
       <div class="shead">
-        <h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button
-          data-set="close">Close</button>
+        <h3 id="settings-title">Settings</h3><span class="note">Changes apply immediately · O or Esc
+          closes</span><button data-set="close" title="Close Settings (O or Esc)">Close</button>
       </div>
       <div class="scols"></div>
     </div>
@@ -10087,7 +10169,7 @@
     // one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
     function overlayCloseOthers(except) {
       if (except !== 'help') $('#help').classList.remove('open');
-      if (except !== 'settings' && $('#settings').classList.contains('open')) { $('#settings').classList.remove('open'); setRender(); }
+      if (except !== 'settings' && $('#settings').classList.contains('open')) setOpen(false);
       if (except !== 'fpanel') $('#fpanel').classList.remove('open');
       if (except !== 'tmore') $('#tmore').classList.remove('open');
       if (except !== 'rxed' && RX.edit) rxOpen(false);
@@ -15286,13 +15368,18 @@
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
       ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
     ];
-    // a render asked for while a settings control has the focus waits: the rebuild would detach the control (its keys and
-    // drags stop) and drop the focus to BODY; setupSettings runs it when the focus leaves
+    // Keep active sliders and selects alive; restore button/summary focus and group scroll positions after other updates.
     let setPending = false;
     function setRender() {
       const el = $('#settings');
       if (!el.classList.contains('open')) return;
-      if (el.contains(document.activeElement)) { setPending = true; return; }
+      const active = document.activeElement;
+      if (el.contains(active) && active.matches('input, select')) { setPending = true; return; }
+      const attr = el.contains(active) && [...active.attributes].find(a => a.name.startsWith('data-'));
+      const focus = active.tagName === 'SUMMARY' && el.contains(active)
+        ? `details[data-sfold="${CSS.escape(active.parentElement.dataset.sfold)}"]>summary`
+        : attr ? `[${attr.name}="${CSS.escape(attr.value)}"]` : '';
+      const scrolls = [...el.querySelectorAll('.scols, .sprimary, .scol')].map(e => e.scrollTop);
       setPending = false;
       const on = b => b ? ' class="on"' : '';
       const sw = (attr, b, tip) => `<button class="sw${b ? ' on' : ''}" ${attr} title="${esc(tip)}">${b ? 'On' : 'Off'}</button>`;
@@ -15382,18 +15469,36 @@
           b += row('Pair Rating · page<span class="xp">experimental</span>', '', `<button data-ppage="1"${curFrame() && curFrame().burst != null ? '' : ' disabled'} title="${esc(pt)}">Open page</button>`, pt);
         }
       }
-      el.querySelector('.scols').innerHTML = setFold(a) + setFold(b);
+      const sections = setFold(a + b);
+      const display = ['On the image', 'Viewer layout'], workflow = ['Focus levels', 'Rating', 'Browser'];
+      const group = (name, titles, rest = false) => `<section class="scol" aria-label="${name}"><h3 class="sgroup">${name}</h3>${sections.filter(s => rest ? !titles.includes(s.title) : titles.includes(s.title)).map(s => s.html).join('')}</section>`;
+      el.querySelector('.scols').innerHTML = '<div class="sprimary">' +
+        group('Display', display) + group('Workflow', workflow) + '</div>' +
+        group('Processing', [...display, ...workflow], true);
+      el.querySelectorAll('.scols, .sprimary, .scol').forEach((e, i) => { e.scrollTop = scrolls[i] || 0; });
+      if (focus) (el.querySelector(focus) || (attr && el.querySelector(`[${attr.name}]`)) || el.firstElementChild).focus({ preventScroll: true });
+      for (const [i, row] of [...el.querySelectorAll('.srow')].entries()) {
+        const label = row.firstElementChild;
+        if (!label) continue;
+        label.id = `set-label-${i}`;
+        for (const control of row.querySelectorAll('input, select, button')) {
+          if (!control.hasAttribute('aria-label') && !control.hasAttribute('aria-labelledby')) {
+            if (control.matches('button:not(.sw)')) control.setAttribute('aria-label', `${label.firstChild.textContent.trim()}: ${control.textContent.trim()}`);
+            else control.setAttribute('aria-labelledby', label.id);
+          }
+          if (control.matches('button.sw, .seg button')) control.setAttribute('aria-pressed', control.classList.contains('on') ? 'true' : 'false');
+        }
+      }
     }
     // Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
     // Performance and Caches start closed
     const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Performance' && id !== 'set:Caches';
     function setFold(html) {
-      // every section is one block (a column never splits it); the collapsible form wraps it as a <details>
-      return html.split('<h4>').map((t, i) => {
-        if (!i) return t;
+      // Keep section names beside the markup so groups have fixed membership at every width.
+      return html.split('<h4>').slice(1).map(t => {
         const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
-        return `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>`;
-      }).join('');
+        return { title, html: `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>` };
+      });
     }
     // the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
     // option that cannot run here is greyed with the reason as its tooltip; a setting an environment variable forces
@@ -15604,11 +15709,22 @@
       if (o) overlayCloseOthers('settings');
       if (!o && el.contains(document.activeElement)) document.activeElement.blur();   // a control with the focus holds back the renders
       el.classList.toggle('open', o);
+      $('#app').inert = o;
       if (el.classList.contains('open')) { enginesLoad(); cachesLoad(); workersLoad(); } else clearTimeout(WK.timer);
       setRender();
+      if (o) el.firstElementChild.focus({ preventScroll: true });
+      else $('#t-set').focus({ preventScroll: true });
     }
     function setupSettings() {
       const el = $('#settings');
+      el.addEventListener('keydown', e => {
+        if (e.key.toLowerCase() === 'o' && !e.target.matches('input, select')) { e.preventDefault(); setOpen(false); return; }
+        if (e.key !== 'Tab') return;
+        const controls = [...el.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), summary')].filter(e => e.getClientRects().length);
+        const first = controls[0], last = controls[controls.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === el.firstElementChild)) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      });
       el.addEventListener('toggle', e => {
         const d = e.target, id = d.dataset && d.dataset.sfold;
         if (id && setSecOpen(id) !== d.open) { UI.open[id] = d.open; store.set('ui.open', UI.open); }
@@ -15617,7 +15733,6 @@
         if (e.target === el) return setOpen(false);
         const b = e.target.closest('button');
         if (!b) return;
-        b.blur();
         const d = b.dataset;
         if (d.set === 'close') return setOpen(false);
         if (d.cache) return cacheReset(d.cache);
