@@ -15,6 +15,8 @@
   </script>
   <style>
     :root {
+      --font-ui: system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --bg: #202124;
       --panel: #2b2c30;
       --panel2: #313237;
@@ -238,15 +240,21 @@
       height: 100%;
       background: var(--bg);
       color: var(--text);
-      font: 12px/1.35 "Segoe UI", Tahoma, "DejaVu Sans", sans-serif;
+      font: 12px/1.4 var(--font-ui);
       overflow: hidden;
     }
 
     button,
     select,
-    input {
+    input,
+    textarea {
       font: inherit;
       color: var(--text);
+    }
+
+    :where(button, select, input, textarea, summary):focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
     }
 
     button {
@@ -871,6 +879,19 @@
     #pinfo {
       overflow: auto;
       padding: 6px 10px;
+    }
+
+    #pinfo .burst-title {
+      margin: 0 0 4px;
+      color: var(--strong);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    #pinfo .burst-file {
+      margin-top: 8px;
+      overflow-wrap: anywhere;
+      color: var(--dim);
     }
 
     #loadbar {
@@ -2068,14 +2089,6 @@
       text-overflow: ellipsis;
     }
 
-    #pexif {
-      position: absolute;
-      left: 6px;
-      top: 6px;
-      max-width: calc(100% - 12px);
-      font-size: 10px;
-    }
-
     @keyframes tkspin {
       to {
         transform: rotate(360deg);
@@ -2332,7 +2345,6 @@
       height: 100%;
       background: var(--sel);
       box-shadow: 0 0 4px var(--sel);
-      transition: width .04s linear;
     }
 
     .si .sn {
@@ -2913,7 +2925,8 @@
       border-bottom-width: 2px;
       background: var(--panel2);
       color: var(--link);
-      font: 11px/14px inherit;
+      font-size: 11px;
+      line-height: 14px;
       text-align: center;
     }
 
@@ -2970,12 +2983,13 @@
       border-radius: 6px;
       padding: 12px 20px 14px;
       width: min(420px, calc(100vw - 24px));
-      max-height: calc(100vh - 16px);
-      overflow: auto;
+      height: min(760px, calc(100dvh - 24px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
 
-    /* the sections flow into one column on a narrow window, two on a medium one and three on a wide one; a section is
-       never split across columns. The panel scrolls inside itself when the sections do not fit its height. */
+    /* Fixed groups, not balanced newspaper columns: folding never moves a section to another column. */
     @media (min-width: 760px) {
       #settings>div {
         width: min(780px, calc(100vw - 24px));
@@ -2992,6 +3006,19 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
+      flex: none;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--edge);
+    }
+
+    #settings .shead .note {
+      flex-basis: 100%;
+      order: 1;
+    }
+
+    #settings .shead button {
+      min-height: 32px;
     }
 
     #settings .shead h3 {
@@ -3002,25 +3029,81 @@
     }
 
     #settings .scols {
-      column-count: 1;
-      column-gap: 28px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      min-height: 0;
+      flex: 1;
+      overflow: auto;
+      padding-top: 12px;
+      scrollbar-gutter: stable;
+      overflow-anchor: none;
+    }
+
+    #settings .sprimary {
+      display: contents;
+    }
+
+    #settings .scol {
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #settings .sgroup {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--strong);
     }
 
     @media (min-width: 760px) {
       #settings .scols {
-        column-count: 2;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: hidden;
+      }
+
+      #settings .sprimary,
+      #settings .scols>.scol {
+        overflow: auto;
+        scrollbar-gutter: stable;
+        overflow-anchor: none;
+        padding-right: 8px;
+      }
+
+      #settings .sprimary {
+        display: block;
+        min-height: 0;
+      }
+
+      #settings .sprimary>.scol+.scol {
+        margin-top: 16px;
       }
     }
 
     @media (min-width: 1200px) {
       #settings .scols {
-        column-count: 3;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      #settings .sprimary {
+        display: contents;
+      }
+
+      #settings .sprimary>.scol {
+        overflow: auto;
+        scrollbar-gutter: stable;
+        overflow-anchor: none;
+        padding-right: 8px;
+      }
+
+      #settings .sprimary>.scol+.scol {
+        margin-top: 0;
       }
     }
 
     #settings .ssec {
-      break-inside: avoid;
-      padding-top: 1px;
+      border-top: 1px solid var(--edge);
+      padding: 4px 0 8px;
     }
 
     #settings .ssec>h4:first-child {
@@ -3055,11 +3138,10 @@
     }
 
     html:root #settings details.fold>summary {
-      margin: 8px 0 3px;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: .06em;
-      color: var(--link);
+      margin: 0;
+      padding: 6px 0;
+      font-size: 12px;
+      color: var(--strong);
     }
 
     #settings h4 {
@@ -3070,14 +3152,24 @@
 
     #settings .srow {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       margin: 4px 0;
       min-height: 24px;
     }
 
+    #settings .srow button,
+    #settings .srow select {
+      min-height: 28px;
+    }
+
+    #settings input[type=range] {
+      max-width: calc(100% - 48px);
+    }
+
     #settings .srow>span:first-child {
-      flex: 1;
+      flex: 1 1 120px;
       min-width: 0;
     }
 
@@ -3098,8 +3190,9 @@
     }
 
     #settings select {
-      max-width: 210px;
-      min-width: 130px;
+      max-width: 100%;
+      min-width: 0;
+      flex: 0 1 190px;
       color: inherit;
     }
 
@@ -3126,6 +3219,8 @@
 
     #settings .seg {
       display: flex;
+      flex-wrap: wrap;
+      max-width: 100%;
     }
 
     #settings .seg button {
@@ -4956,7 +5051,7 @@
 
     #afpanel .ind .num,
     #afpanel .rkv .num {
-      font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: 11.5px var(--font-mono);
       color: var(--dim);
     }
 
@@ -4989,7 +5084,7 @@
 
     #afpanel .bpos .lbl b {
       color: var(--strong);
-      font: 600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: 600 12px var(--font-mono);
     }
 
     #afpanel .ticks {
@@ -5392,8 +5487,8 @@
     }
 
     html:root #settings .srow {
-      margin: 2px 0;
-      min-height: 22px;
+      margin: 4px 0;
+      min-height: 28px;
     }
 
     html:root #settings>div {
@@ -5624,25 +5719,53 @@
       border-color: var(--seledge);
     }
 
-    /* the hero thumbnail for a burst in Stacks view */
+    /* The deck includes a persistent scrub hint below the photograph. */
     .sk .deck {
       position: relative;
       flex: 0 0 40%;
       max-width: 150px;
-      aspect-ratio: 3 / 2;
       align-self: flex-start;
-      margin: 6px 8px 4px 2px;
-      cursor: ew-resize;
+      margin: 0 10px 0 0;
     }
 
     .sk .deck .im {
-      position: absolute;
-      inset: 0;
+      position: relative;
+      aspect-ratio: 3 / 2;
       overflow: hidden;
       background: var(--cellbg);
       border: 1px solid var(--edge);
       border-bottom: 3px solid #4a4b50;
       border-radius: 2px;
+    }
+
+    .sk[data-multi] .deck .im {
+      cursor: ew-resize;
+      touch-action: pan-y;
+    }
+
+    .sk-af {
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .sk-af .box,
+    .sk-af .pt {
+      position: absolute;
+      border: 1px solid #fff;
+      box-shadow: 0 0 0 1px #000;
+    }
+
+    .sk-hint {
+      display: block;
+      margin-top: 5px;
+      color: var(--dim);
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: center;
+    }
+
+    .sk[data-scrub-k] .nb {
+      visibility: hidden;
     }
 
     .sk .deck img {
@@ -5727,8 +5850,7 @@
       color: #e6efff;
     }
 
-    /* a card: the photo first, then the name and count, the time and rate, a compact summary (marks, sharp count), who chose
-       the cover, and the Open / preview buttons (each at least 24 px) */
+    /* One tab stop per card; keyboard preview uses [ and ], Enter opens. */
     #viewModeGroup button:focus-visible,
     #cardScale:focus-visible,
     .sk:focus-visible,
@@ -5751,6 +5873,12 @@
       text-overflow: ellipsis;
     }
 
+    .sk .meta,
+    .sk-scrub-badge,
+    #settings .val {
+      font-variant-numeric: tabular-nums;
+    }
+
     .sk .sum {
       display: flex;
       flex-wrap: wrap;
@@ -5771,30 +5899,11 @@
       color: #ffd34d;
     }
 
-    .sk .acts {
-      display: flex;
-      gap: 6px;
-      margin-top: 6px;
-      align-items: center;
-    }
-
-    .sk .acts button {
-      min-height: 26px;
-      min-width: 26px;
-      padding: 2px 10px;
-      font-size: 12px;
-    }
-
-    .sk .acts .sk-st {
-      padding: 2px 8px;
-      font-size: 15px;
-      line-height: 1;
-    }
-
     .sk.sel .meta,
     .sk.sel .cover,
     .sk.sel .cover span,
-    .sk.sel .sum {
+    .sk.sel .sum,
+    .sk.sel .sk-hint {
       color: #f7faff;
     }
 
@@ -6525,9 +6634,7 @@
           </div>
         </div>
         <div class="split"></div>
-        <div id="preview"><canvas id="pcanvas"></canvas>
-          <div id="pexif" class="exif"></div>
-        </div>
+        <div id="preview"><canvas id="pcanvas"></canvas></div>
         <div id="pinfo"></div>
       </div>
       <div class="split"></div>
@@ -6730,11 +6837,11 @@
     <button id="t-fit" class="vonly" title="Zoom (Z): cycles fit, target fit and 100 %">Fit</button>
   </div>
   <div id="tip" role="tooltip"></div>
-  <div id="settings">
-    <div>
+  <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div tabindex="-1">
       <div class="shead">
-        <h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button
-          data-set="close">Close</button>
+        <h3 id="settings-title">Settings</h3><span class="note">Changes apply immediately · O or Esc
+          closes</span><button data-set="close" title="Close Settings (O or Esc)">Close</button>
       </div>
       <div class="scols"></div>
     </div>
@@ -7238,12 +7345,11 @@
       return lines.filter(l => l !== '').map(l => `<div>${l}</div>`).join('');
     }
     function exifUpdate() {
-      const fr = vFrame(), lvl = EX.level;
+      const fr = S.mode === 'view' ? vFrame() : null, lvl = EX.level;
       if (fr && ((!rxHas(fr) && RXF.some(f => f.set && rxShown(f, lvl))) || (!rxHas5(fr) && RXF.some(f => f.r5 && rxShown(f, lvl))))) exifFetch(fr);
-      for (const el of [$('#pexif'), $('#vexif')]) {
-        el.classList.toggle('on', lvl > 0 && !!fr);
-        el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
-      }
+      const el = $('#vexif');
+      el.classList.toggle('on', lvl > 0 && !!fr);
+      el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
       cmpReadouts();   // Split Compare: B's EXIF follows the same level
     }
     function exifFetch(fr) {
@@ -8551,17 +8657,11 @@
     function cellHTML(fr, k) {
       const sc = scoresOn();
       const f = S.frames.get(fr.file) || fr;
-      let over = '';
-      const W = f.img_w || 8192, H = f.img_h || 5464, r = rot(f);
+      const r = rot(f);
       const isV = r % 180 !== 0;
-      const place = (b, cls, col) => {
-        const q = rotBox(b, W, H, r), dw = r % 180 ? H : W, dh = r % 180 ? W : H;
-        return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${col}"></div>`;
-      };
       const { box, pts } = boxesOf(f), tr = thumbRot(f, 3 / 2);   // a portrait frame fills the same slot as a landscape one, whole (letterboxed)
       const col = sc && f.level ? VCOL_D[f.level] : '#ffffff';
-      if (S.ov.box && box) over += place(box, 'box', col);
-      if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
+      const over = thumbBoxes(f, box, pts, col);
       const irow = sbBars(f, false);
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const stv = isHero(f) ? SVGI('ic-star') : starOf(f), star = stv ? `<div class="star">${stv}</div>` : '';
@@ -8573,6 +8673,17 @@
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
         (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}${mkHTML(f)}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
+    }
+    function thumbBoxes(fr, box, pts, col) {
+      if (!S.ov.box) return '';
+      const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
+      const dw = r % 180 ? H : W, dh = r % 180 ? W : H;
+      const place = (b, cls, color) => {
+        if (!boxOk(b, W, H)) return '';
+        const q = rotBox(b, W, H, r);
+        return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${color}"></div>`;
+      };
+      return (box ? place(box, 'box', col) : '') + pts.map(p => place(p, 'pt', '#ffffff')).join('');
     }
     // ---------- the folder loader: thumbnail queue, previews of the burst ends and bests, the top bar ----------
     // Thumbnails (<img data-th>) are not loaded by the browser's lazy loading but by this queue, TH_PAR at a time, in the order
@@ -10054,16 +10165,26 @@
       const el = $('#pinfo');
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst);
-      el.innerHTML = `<div style="color:var(--strong);font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr) + kv([
-        ['AF', servoText(fr)],
-        ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
-        ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
-        ['AF sees', afSeesChips(fr)],
-        ['Focus distance', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') + ` · DOF ${fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)}` : undefined],
-        ['Exposure', `${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'} · ${fmt(fr.fl, 0, ' mm')}`],
-        ['Burst', b ? `${b.burst}: frame ${fr.i + 1}/${b.n} · ${fmt(fr.t_ms, 0, ' ms')}${shotInfo(fr) ? ` · shot ${shotInfo(fr).text}` : ''}` : undefined],
-        ['Time', esc((fr.time || '').slice(0, 22))],
-      ]);
+      const fs = b ? S.list.filter(f => f.burst === fr.burst) : [fr];
+      const shown = b ? S.view.filter(f => f.burst === fr.burst).length : 1, total = b ? b.n : 1;
+      let picked = 0, rejected = 0, copied = 0;
+      const counts = { sharp: 0, likely: 0, soft: 0, verysoft: 0, unsure: 0 };
+      for (const f of fs) {
+        const mark = markOf(f);
+        if (mark === 'p') picked++; else if (mark === 'r') rejected++;
+        if (copiedTo(f.file)) copied++;
+        const level = levelOf(f);
+        counts[level in counts ? level : 'unsure']++;
+      }
+      const focus = scoresOn() && !b?.pending ? Object.entries(counts).filter(([, n]) => n).map(([v, n]) => `${n} ${VNAME[v].toLowerCase()}`).join(' · ') : undefined;
+      const timing = b ? [fin(b.dur_ms) ? fmt(b.dur_ms / 1000, 2, ' s') : '', fin(b.fps) ? fmt(b.fps, 1, ' fps') : ''].filter(Boolean).join(' · ') : '';
+      el.innerHTML = `<h3 class="burst-title">${b && b.n > 1 ? `Burst ${b.burst}` : 'Single frame'}</h3>` + burstPos(fr) + kv([
+        ['Frames', `${total}${shown < total ? ` · ${shown} shown by filter` : ''}`],
+        ['Focus', focus],
+        ['Culling', `${picked} picked · ${rejected} rejected`],
+        ['Copied', copied ? `${copied} of ${total}` : undefined],
+        ['Timing', timing || undefined],
+      ]) + `<div class="burst-file">${esc(fr.file)}</div><div class="note">Enter opens image details</div>` + rateBar(fr);
     }
     // ---------- panel state kept in the browser ----------
     // edit: the shooting-info group being edited; dragId: the row being dragged; order, hidden: the user's order and hidden
@@ -10075,7 +10196,7 @@
     // one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
     function overlayCloseOthers(except) {
       if (except !== 'help') $('#help').classList.remove('open');
-      if (except !== 'settings' && $('#settings').classList.contains('open')) { $('#settings').classList.remove('open'); setRender(); }
+      if (except !== 'settings' && $('#settings').classList.contains('open')) setOpen(false);
       if (except !== 'fpanel') $('#fpanel').classList.remove('open');
       if (except !== 'tmore') $('#tmore').classList.remove('open');
       if (except !== 'rxed' && RX.edit) rxOpen(false);
@@ -15274,13 +15395,18 @@
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
       ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
     ];
-    // a render asked for while a settings control has the focus waits: the rebuild would detach the control (its keys and
-    // drags stop) and drop the focus to BODY; setupSettings runs it when the focus leaves
+    // Keep active sliders and selects alive; restore button/summary focus and group scroll positions after other updates.
     let setPending = false;
     function setRender() {
       const el = $('#settings');
       if (!el.classList.contains('open')) return;
-      if (el.contains(document.activeElement)) { setPending = true; return; }
+      const active = document.activeElement;
+      if (el.contains(active) && active.matches('input, select')) { setPending = true; return; }
+      const attr = el.contains(active) && [...active.attributes].find(a => a.name.startsWith('data-'));
+      const focus = active.tagName === 'SUMMARY' && el.contains(active)
+        ? `details[data-sfold="${CSS.escape(active.parentElement.dataset.sfold)}"]>summary`
+        : attr ? `[${attr.name}="${CSS.escape(attr.value)}"]` : '';
+      const scrolls = [...el.querySelectorAll('.scols, .sprimary, .scol')].map(e => e.scrollTop);
       setPending = false;
       const on = b => b ? ' class="on"' : '';
       const sw = (attr, b, tip) => `<button class="sw${b ? ' on' : ''}" ${attr} title="${esc(tip)}">${b ? 'On' : 'Off'}</button>`;
@@ -15370,18 +15496,36 @@
           b += row('Pair Rating · page<span class="xp">experimental</span>', '', `<button data-ppage="1"${curFrame() && curFrame().burst != null ? '' : ' disabled'} title="${esc(pt)}">Open page</button>`, pt);
         }
       }
-      el.querySelector('.scols').innerHTML = setFold(a) + setFold(b);
+      const sections = setFold(a + b);
+      const display = ['On the image', 'Viewer layout'], workflow = ['Focus levels', 'Rating', 'Browser'];
+      const group = (name, titles, rest = false) => `<section class="scol" aria-label="${name}"><h3 class="sgroup">${name}</h3>${sections.filter(s => rest ? !titles.includes(s.title) : titles.includes(s.title)).map(s => s.html).join('')}</section>`;
+      el.querySelector('.scols').innerHTML = '<div class="sprimary">' +
+        group('Display', display) + group('Workflow', workflow) + '</div>' +
+        group('Processing', [...display, ...workflow], true);
+      el.querySelectorAll('.scols, .sprimary, .scol').forEach((e, i) => { e.scrollTop = scrolls[i] || 0; });
+      if (focus) (el.querySelector(focus) || (attr && el.querySelector(`[${attr.name}]`)) || el.firstElementChild).focus({ preventScroll: true });
+      for (const [i, row] of [...el.querySelectorAll('.srow')].entries()) {
+        const label = row.firstElementChild;
+        if (!label) continue;
+        label.id = `set-label-${i}`;
+        for (const control of row.querySelectorAll('input, select, button')) {
+          if (!control.hasAttribute('aria-label') && !control.hasAttribute('aria-labelledby')) {
+            if (control.matches('button:not(.sw)')) control.setAttribute('aria-label', `${label.firstChild.textContent.trim()}: ${control.textContent.trim()}`);
+            else control.setAttribute('aria-labelledby', label.id);
+          }
+          if (control.matches('button.sw, .seg button')) control.setAttribute('aria-pressed', control.classList.contains('on') ? 'true' : 'false');
+        }
+      }
     }
     // Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
     // Performance and Caches start closed
     const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Performance' && id !== 'set:Caches';
     function setFold(html) {
-      // every section is one block (a column never splits it); the collapsible form wraps it as a <details>
-      return html.split('<h4>').map((t, i) => {
-        if (!i) return t;
+      // Keep section names beside the markup so groups have fixed membership at every width.
+      return html.split('<h4>').slice(1).map(t => {
         const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
-        return `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>`;
-      }).join('');
+        return { title, html: `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>` };
+      });
     }
     // the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
     // option that cannot run here is greyed with the reason as its tooltip; a setting an environment variable forces
@@ -15592,11 +15736,22 @@
       if (o) overlayCloseOthers('settings');
       if (!o && el.contains(document.activeElement)) document.activeElement.blur();   // a control with the focus holds back the renders
       el.classList.toggle('open', o);
+      $('#app').inert = o;
       if (el.classList.contains('open')) { enginesLoad(); cachesLoad(); workersLoad(); } else clearTimeout(WK.timer);
       setRender();
+      if (o) el.firstElementChild.focus({ preventScroll: true });
+      else $('#t-set').focus({ preventScroll: true });
     }
     function setupSettings() {
       const el = $('#settings');
+      el.addEventListener('keydown', e => {
+        if (e.key.toLowerCase() === 'o' && !e.target.matches('input, select')) { e.preventDefault(); setOpen(false); return; }
+        if (e.key !== 'Tab') return;
+        const controls = [...el.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), summary')].filter(e => e.getClientRects().length);
+        const first = controls[0], last = controls[controls.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === el.firstElementChild)) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      });
       el.addEventListener('toggle', e => {
         const d = e.target, id = d.dataset && d.dataset.sfold;
         if (id && setSecOpen(id) !== d.open) { UI.open[id] = d.open; store.set('ui.open', UI.open); }
@@ -15605,7 +15760,6 @@
         if (e.target === el) return setOpen(false);
         const b = e.target.closest('button');
         if (!b) return;
-        b.blur();
         const d = b.dataset;
         if (d.set === 'close') return setOpen(false);
         if (d.cache) return cacheReset(d.cache);
@@ -16048,6 +16202,7 @@
       }
       updateStatus();
       if (S.mode === 'view') { dockPaint(curFrame()); drawStrip(); }
+      else renderInfo(curFrame());
     }
     // the folder's marks from the server into MK (rows: {name: {pick, reject, hero}}); a pick and a reject never share a row
     function marksFill(dir, rows) {
@@ -16194,6 +16349,13 @@
     }
     // the cover line of a card: who chose the cover frame (your hero mark, the highest score while the scores show, else the first frame)
     const STK_COVER = { hero: 'Cover: your hero pick', top: 'Cover: top score (auto)', first: 'Cover: first frame' };
+    function stkAF(fr) {
+      const tr = thumbRot(fr), W = fr.img_w || 8192, H = fr.img_h || 5464;
+      const ar = tr.r % 180 ? H / W : W / H;
+      const wf = Math.min(1, ar / CELL_AR), hf = Math.min(1, CELL_AR / ar);
+      const box = fr.af_mode === 'single' ? parseBoxes(fr.af_boxes)[0] : null;
+      return `<div class="sk-af" aria-hidden="true" style="left:${50 * (1 - wf)}%;top:${50 * (1 - hf)}%;width:${100 * wf}%;height:${100 * hf}%">${thumbBoxes(fr, box, parseBoxes(fr.focus_pts), '#ffffff')}</div>`;
+    }
     function stkCardHTML(c) {
       const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
       const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
@@ -16219,17 +16381,15 @@
       const label = [name, cnt, meta, ...sum, `${cover} ${f.file}`].filter(Boolean).join(', ');
       const cpHero = copiedTo(f.file);
       const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
-      const open = (b && n > 1 ? 'Open the cover frame ' : 'Open ') + f.file;
-      const step = n > 1 ? `<button type="button" class="sk-st" data-d="-1" aria-label="Preview the previous frame of ${esc(name)}" title="Preview the previous frame ([)">‹</button>` +
-        `<button type="button" class="sk-st" data-d="1" aria-label="Preview the next frame of ${esc(name)}" title="Preview the next frame (])">›</button>` : '';
-      return `<div class="sk" role="listitem" tabindex="-1" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label)}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the cover frame; double-click or Enter: open it; [ and ]: preview the other frames` : f.file)}">` +
+      const tip = 'Click: select; double-click or Enter: open' + (n > 1 ? '; move across the image or use [ and ] to preview frames' : '');
+      return `<div class="sk" role="listitem" tabindex="-1"${n > 1 ? ' data-multi="1"' : ''} data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label + '. ' + tip)}" title="${esc(tip)}">` +
         `<div class="deck"><div class="im"${sc && f.level === 'sharp' ? ` style="border-bottom-color:${VCOL.sharp}"` : ''}>` +
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
-        `${h.man || h.top ? `<span class="hb${h.man ? ' man' : ''}" aria-hidden="true">${SVGI(h.man ? 'ic-star' : 'ic-star-o')}</span>` : ''}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
+        `${stkAF(f)}${h.man || h.top ? `<span class="hb${h.man ? ' man' : ''}" aria-hidden="true">${SVGI(h.man ? 'ic-star' : 'ic-star-o')}</span>` : ''}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div>${n > 1 ? '<span class="sk-hint">Move / swipe to preview · [ ]</span>' : ''}</div>` +
         `<div class="side"><div class="ttl">${esc(name)}${cnt ? ` <span>· ${cnt}</span>` : ''}</div>` +
         (meta ? `<div class="meta">${esc(meta)}</div>` : '') + (sum.length ? `<div class="sum">${sum.map(x => `<span>${x}</span>`).join('')}</div>` : '') +
         `<div class="cover${h.how === 'hero' ? ' man' : ''}">${esc(cover)}${n > 1 ? ` <span>${esc(f.file)}</span>` : ''}</div>` +
-        `<div class="acts">${step}<button type="button" class="sk-open" aria-label="${esc(open)}" title="Open this frame in the viewer (Enter)">Open</button></div></div></div>`;
+        `</div></div>`;
     }
     function renderStacks() {
       const g = $('#burstStacksGrid'), st = g.scrollTop, cards = stkCards(), hadFocus = g.contains(document.activeElement);
@@ -16250,7 +16410,7 @@
       }
       if (SKS.sk && !SKS.sk.classList.contains('sel')) SKS_reset();   // the selection left the card that was being previewed
       selSync();
-      if (scroll && g.contains(document.activeElement) && !document.activeElement.closest('.acts')) g.querySelector('.sk.sel')?.focus({ preventScroll: true });   // the arrows move the focus with the selection
+      if (scroll && g.contains(document.activeElement)) g.querySelector('.sk.sel')?.focus({ preventScroll: true });   // the arrows move the focus with the selection
     }
     // the arrows in the Stacks view: dx cards sideways, dy rows up or down (the column count is the grid's)
     function stkMove(dx, dy) {
@@ -16261,16 +16421,33 @@
       i = Math.min(cards.length - 1, Math.max(0, i + dx + dy * cols));
       select(stkHero(cards[i]).k, true);
     }
-    // the scrub preview of a card (hover or the buttons and [ ] keys): the card shows frame idx of its burst, with a badge and a progress bar
-    const SKS = { sk: null, badge: null, track: null, fill: null, src: '', kb: false };   // kb: set from the keyboard or the buttons, so the pointer leaving does not undo it
+    // Keep the displayed frame's image, rotation and AF geometry together, including while its thumbnail loads.
+    function stkPreview(sk, fr, src) {
+      const img = sk.querySelector('.deck img'), im = sk.querySelector('.deck .im');
+      const tr = thumbRot(fr), apply = () => {
+        if (img.getAttribute('src') !== src) return;
+        if (tr.img) img.setAttribute('style', tr.img); else img.removeAttribute('style');
+        im.querySelector('.sk-af')?.remove();
+        im.insertAdjacentHTML('beforeend', stkAF(fr));
+      };
+      img.onload = apply;
+      img.onerror = () => {
+        im.querySelector('.sk-af')?.remove();
+        toast(`Preview failed: ${fr.file}`, true);
+      };
+      delete img.dataset.th;
+      img.src = src;
+      if (img.complete && img.naturalWidth) apply();
+    }
+    // kb keeps the keyboard choice when the pointer leaves.
+    const SKS = { sk: null, badge: null, track: null, fill: null, src: '', kb: false };
     function SKS_reset() {
       const sk = SKS.sk;
       if (sk && sk.isConnected) {
         delete sk.dataset.scrubK;
-        const img = sk.querySelector('.deck .im img');
-        if (img && SKS.src) img.src = SKS.src;
-        const op = sk.querySelector('.sk-open'), h = stkHero({ ks: Array.from({ length: +sk.dataset.k1 - +sk.dataset.k0 + 1 }, (_, i) => +sk.dataset.k0 + i) });
-        if (op && S.view[h.k]) op.setAttribute('aria-label', (+sk.dataset.k1 > +sk.dataset.k0 ? 'Open the cover frame ' : 'Open ') + S.view[h.k].file);
+        const f0 = S.view[+sk.dataset.k];
+        if (f0 && SKS.src) stkPreview(sk, S.frames.get(f0.file) || f0, SKS.src);
+        if (sk.dataset.label) sk.setAttribute('aria-label', sk.dataset.label);
       }
       SKS.badge?.remove(); SKS.track?.remove();
       Object.assign(SKS, { sk: null, badge: null, track: null, fill: null, src: '', kb: false });
@@ -16284,19 +16461,23 @@
       const fr = S.frames.get(f0.file) || f0, im = sk.querySelector('.deck .im'), img = im?.querySelector('img');
       if (SKS.sk !== sk) {
         SKS_reset();
-        SKS.sk = sk; SKS.src = img ? img.src : '';
+        SKS.sk = sk; SKS.src = url('thumb', S.view[+sk.dataset.k].file);
+        sk.dataset.label = sk.getAttribute('aria-label');
         SKS.badge = document.createElement('div'); SKS.badge.className = 'sk-scrub-badge'; SKS.badge.setAttribute('aria-hidden', 'true');
         SKS.track = document.createElement('div'); SKS.track.className = 'sk-scrub-track'; SKS.track.setAttribute('aria-hidden', 'true');
         SKS.fill = document.createElement('div'); SKS.fill.className = 'sk-scrub-fill';
         SKS.track.appendChild(SKS.fill);
         if (im) { im.appendChild(SKS.badge); im.appendChild(SKS.track); }
       }
+      if (+sk.dataset.scrubK === targetK && SKS.kb === !!kb) return targetK;
       sk.dataset.scrubK = targetK; SKS.kb = !!kb;
-      if (img) { const u = url('thumb', fr.file); if (img.src !== u) img.src = u; }
+      if (img) stkPreview(sk, fr, url('thumb', fr.file));
       SKS.fill.style.width = `${((idx + 1) / total * 100).toFixed(1)}%`;
       const dot = (scoresOn() && fr.level && VCOL_D[fr.level]) ? `<span class="dot" style="background:${VCOL_D[fr.level]}"></span>` : '';
       SKS.badge.innerHTML = `${dot}<span>${idx + 1} / ${total}</span>`;
-      sk.querySelector('.sk-open')?.setAttribute('aria-label', `Open frame ${idx + 1} of ${total}: ${fr.file}`);
+      const label = `Frame ${idx + 1} of ${total}: ${fr.file}. Enter opens this frame; [ and ] preview frames.`;
+      sk.setAttribute('aria-label', label);
+      if (kb) announce(label);
       return targetK;
     }
     // [ and ] with a card selected: preview the previous / next frame of its burst, and select it (Enter then opens it)
@@ -16552,32 +16733,40 @@
       $('#t-stk').onclick = e => { e.currentTarget.blur(); setStacks(true); };
       $('#t-sec').onclick = e => { e.currentTarget.blur(); setStacks(false); };
       const cardK = c => c.dataset.scrubK != null ? +c.dataset.scrubK : +c.dataset.k;
+      let touch = null, suppressClick = false;
+      g.addEventListener('pointerdown', e => {
+        suppressClick = false;
+        const im = e.target.closest('.sk[data-multi] .im');
+        if (e.pointerType === 'touch' && im) touch = { im, x: e.clientX, y: e.clientY, moved: false };
+      });
       g.addEventListener('click', e => {
+        if (suppressClick) { suppressClick = false; return; }
         const c = e.target.closest('.sk');
         if (!c) return;
-        const st = e.target.closest('.sk-st');
-        if (st) {   // the preview buttons: the card gets selected, then shows the previous or next frame of its burst
-          if (!c.classList.contains('sel')) select(+c.dataset.k, false);
-          stkScrubKey(+st.dataset.d);
-          return $('#burstStacksGrid .sk.sel .sk-st[data-d="' + st.dataset.d + '"]')?.focus();
-        }
         select(cardK(c), false);
-        if (e.target.closest('.sk-open')) return openViewer();   // the explicit Open button: select what the card shows, then open it
         c.focus({ preventScroll: true });
       });
       g.addEventListener('dblclick', e => {
         const c = e.target.closest('.sk');
-        if (c && !e.target.closest('.sk-open, .sk-st')) { select(cardK(c), false); openViewer(); }
+        if (c) { select(cardK(c), false); openViewer(); }
       });
-      g.addEventListener('mousemove', e => {
-        const deck = e.target.closest('.sk .deck'), sk = deck?.closest('.sk');
+      g.addEventListener('pointermove', e => {
+        const isTouch = e.pointerType === 'touch';
+        if (isTouch && (!touch || (!touch.moved && (Math.abs(e.clientX - touch.x) < 8 || Math.abs(e.clientX - touch.x) <= Math.abs(e.clientY - touch.y))))) return;
+        if (isTouch) {
+          touch.moved = true;
+          touch.im.setPointerCapture(e.pointerId);
+        }
+        const deck = isTouch ? touch.im : e.target.closest('.sk .im'), sk = deck?.closest('.sk');
         if (!sk) { if (SKS.sk && !SKS.kb) SKS_reset(); return; }
         const total = +sk.dataset.k1 - +sk.dataset.k0 + 1;
         if (total <= 1) return;
-        if (SKS.kb && SKS.sk === sk) return;   // the keyboard's choice stays while the pointer rests on the card
+        if (!isTouch && SKS.kb && SKS.sk === sk) return;   // the keyboard's choice stays while the pointer rests on the card
         const rect = deck.getBoundingClientRect();
-        stkScrubTo(sk, Math.floor(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total), false);
+        stkScrubTo(sk, Math.floor(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total), isTouch);
       });
+      g.addEventListener('pointerup', () => { suppressClick = !!touch?.moved; touch = null; });
+      g.addEventListener('pointercancel', () => { touch = null; });
       g.addEventListener('mouseleave', () => { if (!SKS.kb) SKS_reset(); });
       g.addEventListener('focusout', e => { if (SKS.kb && SKS.sk && !SKS.sk.contains(e.relatedTarget)) SKS_reset(); });
       new ResizeObserver(() => { if (secGeom() && GV.on) gvSoon(); }).observe($('#grid'));
