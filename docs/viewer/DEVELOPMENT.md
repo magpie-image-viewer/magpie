@@ -73,6 +73,10 @@ Required for any change to `af_viewer.py`, `af_field.py`, `field/` or `viewer/`:
 
 `tools/check_target_rows.py run` treats a Burst Registration state of `idle` with 0/0 bursts (nothing to register, for example an unselected folder) as finished instead of waiting the 900 s limit; it still waits for real work.
 
+### Folder explorer
+
+`tools/check_folder_view.py --work <scratch>` checks RAW discovery and pruning, future-format visibility without decoding, ancestors, symlinks, rescan, preparation queue/cancellation/errors, and signature-keyed persistent preview reuse. It creates and removes only its own scratch files. `tools/check_recent_roots.py --port <agent port> --work <scratch>` covers the existing remove/undo API and source safety.
+
 ### Bad files
 
 `tools/check_bad_files.py --url <scratch viewer> --src <two or more good CR3> --work <scratch folder> [--crash] [--hang]` builds folders with a broken link, a pipe, a file without read permission, an empty file, random bytes, a JPEG named `.CR3`, a truncated and a byte-flipped copy, and one folder with all of them, opens each in the running viewer and prints PASS or FAIL per case: the folder must be done, the good frames scored, each bad file one error row that names the truth, the image endpoints a 4xx and never a 5xx, and the viewer must still answer. For `--crash` start the viewer with `MAGPIE_TEST_CRASH_ON=crash_me.CR3`, for `--hang` with `MAGPIE_TEST_HANG_ON=hang_me.CR3 MAGPIE_TASK_TIMEOUT=8` (`docs/getting-started/CONFIGURATION.md`). Run it after any change to the first pass, the worker pool, `field/tjdec.py` or `field/cr3compat.py`.
