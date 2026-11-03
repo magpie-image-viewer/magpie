@@ -3846,6 +3846,25 @@
       overflow: hidden;
     }
 
+    #afring-status {
+      position: absolute;
+      left: calc(var(--lbw) + 8px);
+      bottom: 8px;
+      z-index: 8;
+      max-width: min(460px, calc(100% - var(--lbw) - 16px));
+      padding: 5px 8px;
+      border-radius: 4px;
+      background: rgba(14, 15, 17, .9);
+      color: #fff;
+      font-size: 12px;
+      line-height: 1.4;
+      pointer-events: none;
+    }
+
+    #afring-status:empty {
+      display: none;
+    }
+
     #ltools button[hidden] {
       display: none;
     }
@@ -6700,6 +6719,7 @@
       </div>
       <div id="libview"></div>
       <div id="scard" aria-hidden="true"></div>
+      <div id="afring-status" role="status" aria-live="polite"></div>
       <div id="ltools" role="toolbar" aria-label="Main image controls">
         <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
           id="lt-trk" data-tipt="Select subject"
@@ -6731,6 +6751,12 @@
           id="lt-obox" data-tipt="AF box" data-tip="AF box (A): show or hide the camera's AF box and in-focus points"
           aria-label="AF box" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 6.5V3.5h3M10.5 3.5h3v3M13.5 9.5v3h-3M5.5 12.5H2.5v-3" stroke-width="1.6" />
+          </svg></button><button id="lt-afring" data-tipt="Camera AF ring"
+          data-tip="Camera AF ring: experimental visual check, independent of the rated target. No hotkey."
+          aria-label="Camera AF ring" aria-pressed="false" aria-describedby="afring-status"><svg viewBox="0 0 16 16"
+            width="16" height="16" aria-hidden="true">
+            <rect x="2" y="2" width="7" height="7" />
+            <path d="M10 10h5M12.5 7.5v5M4 13l2-2 2 1" />
           </svg></button><button id="lt-olab" data-tipt="Labels"
           data-tip="Labels: show or hide the text next to the AF box and the subject" aria-label="Labels"
           aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -9288,6 +9314,155 @@
       const p = rotPt(b[0], b[1], W, H, r), q = rotPt(b[2], b[3], W, H, r);
       return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
     }
+    function afRingGeometryWarning(history, W, H) {
+      if (!(W > 0 && H > 0)) return 'image dimensions unavailable; cannot draw.';
+      const sx = W / history.af_width, sy = H / history.af_height;
+      if (Math.abs(sx / sy - 1) > 0.005) return 'aspect/crop incompatibility; cannot draw the AF ring.';
+      const crop = history.crop;
+      if ([crop.margins, crop.aspect_code, crop.cropped_left, crop.cropped_top].some(v => v == null))
+        return 'crop metadata incomplete; cannot verify geometry.';
+      if ((crop.margins && crop.margins.some(v => v !== 0)) ||
+        [crop.aspect_code, crop.cropped_left, crop.cropped_top].some(v => v !== null && v !== 0) ||
+        (crop.cropped_width > 0 && crop.cropped_width !== history.af_width) ||
+        (crop.cropped_height > 0 && crop.cropped_height !== history.af_height))
+        return 'crop/aspect metadata indicates incompatible geometry; cannot draw the AF ring.';
+      return '';
+    }
+    // Scale AF-image pixels to the unrotated image, only if the geometry is compatible.
+    function afRingGeometry(history, W, H, r) {
+      if (afRingGeometryWarning(history, W, H)) return null;
+      const sx = W / history.af_width, sy = H / history.af_height;
+      return history.records.map(rec => {
+        const a = rec.area, p = rec.raw;
+        const box = a ? rotBox([(a.cx - a.w / 2) * sx, (a.cy - a.h / 2) * sy, (a.cx + a.w / 2) * sx, (a.cy + a.h / 2) * sy], W, H, r) : null;
+        return {
+          box,
+          centre: a ? rotPt(a.cx * sx, a.cy * sy, W, H, r) : null,
+          raw: p ? rotPt((history.af_width / 2 + p.x) * sx, (history.af_height / 2 + p.y) * sy, W, H, r) : null
+        };
+      });
+    }
+    const AR = { on: false, token: 0, key: '', data: null, ctl: null, message: '', hiddenLabels: '' };
+    function afRingKey(fr) { return fr?.file ? JSON.stringify([S.dir, fr.file, S.fv[fr.file] || '']) : ''; }
+    function afRingStatus(text) { const el = $('#afring-status'); if (el.textContent !== text) el.textContent = text; }
+    function afRingShownMatches() {
+      const fr = shownFrame();
+      return !!(V.bmp && V.bmpDir === S.dir && fr?.file && fr.file === curFrame()?.file &&
+        (BMC.get(url('prvw', fr.file))?.bmp === V.bmp || BMC.get(url('full', fr.file))?.bmp === V.bmp));
+    }
+    function afRingStatusShown() {
+      if (!AR.on || S.mode !== 'view') return afRingStatus('');
+      if (!afRingShownMatches()) return afRingStatus('Camera AF ring: waiting for the selected image.');
+      if (AR.data) {
+        const fr = shownFrame(), warning = afRingGeometryWarning(AR.data, fr?.img_w, fr?.img_h);
+        if (warning) return afRingStatus('Camera AF ring: ' + warning);
+      }
+      afRingStatus(AR.message + (AR.hiddenLabels ? ' Unplaced raw-only labels: ' + AR.hiddenLabels + '.' : ''));
+    }
+    function afRingTarget(rec) {
+      return (rec.target ?? (rec.target_code === 0 ? 'n/a' : 'unknown')) + (rec.target_code == null ? '' : ` (code ${rec.target_code})`);
+    }
+    function afRingRequest() {
+      const token = ++AR.token, fr = curFrame(), key = afRingKey(fr);
+      AR.ctl?.abort(); AR.ctl = null; AR.key = key; AR.data = null; AR.hiddenLabels = '';
+      if (!AR.on || S.mode !== 'view' || !key) { AR.message = ''; afRingStatus(''); return; }
+      AR.message = 'Camera AF ring: loading…'; afRingStatusShown();
+      const ctl = new AbortController(); AR.ctl = ctl;
+      getJSON('/api/afring?p=' + encodeURIComponent(S.dir + '/' + fr.file), ctl.signal).then(result => {
+        if (token !== AR.token || !AR.on || S.mode !== 'view' || key !== afRingKey(curFrame())) return;
+        AR.data = result.history || null;
+        if (AR.data) {
+          const rec = AR.data.records, target = ['128r56', '64'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
+          const codes = [...new Set(rec.map(r => r.target_code).filter(c => c != null))].sort((a, b) => a - b);
+          const area = AR.data.layout === '64' ? 'area field not recorded' : 'no area recorded';
+          const newestArea = AR.data.layout === '64' ? 'area field not recorded' : rec[0].area ? 'area recorded' : 'no area recorded';
+          const trails = [];
+          if (rec.some(r => r.area)) trails.push('□ solid box trail');
+          if (rec.some(r => r.area && r.raw)) trails.push('+ dashed raw-centre trail');
+          const raw = AR.data.layout === '128r56' ? 'Raw centre not recorded.' : rec.some(r => r.raw && !r.area) ? `Raw-only samples (${area}; meaning unverified): separate age-labelled points.` : '';
+          const crop = Object.values(AR.data.crop).some(v => v === null) ? 'Crop metadata incomplete' : 'Crop metadata recorded';
+          AR.message = `Camera AF ring: ${trails.length ? trails.join(', ') + '; ' : ''}${rec[rec.length - 1].age_ms}–${rec[0].age_ms} ms before newest; newest ${newestArea}; target ${target}${codes.length ? `; ring codes ${codes.join(', ')}` : ''}. ${raw}${raw ? ' ' : ''}${crop}; experimental sensor coordinates at sample time; rotation, aspect, crop and sRAW geometry unverified.`;
+        } else AR.message = 'Camera AF ring: ' + (result.error || 'unavailable');
+        afRingStatusShown();
+        if (V.bmpDir === S.dir && shownFrame()?.file === fr.file) render();
+      }).catch(e => {
+        if (token !== AR.token || e.name === 'AbortError') return;
+        AR.message = 'Camera AF ring: request failed. Toggle off and on to retry.'; afRingStatusShown();
+      });
+    }
+    function afRingToggle() {
+      AR.on = !AR.on;
+      afRingRequest();
+      tbSync();
+      if (S.mode === 'view') render();
+    }
+    function afRingDraw(ctx, g, fr) {
+      if (!AR.on || !AR.data || !afRingShownMatches() || !fr?.img_w || !fr?.img_h || AR.key !== afRingKey(fr) || AR.key !== afRingKey(curFrame())) return;
+      const { W, H, r, tx, ty, z, dpr, cw, ch } = g;
+      const pts = afRingGeometry(AR.data, W, H, r);
+      if (!pts) return;
+      ctx.save();
+      for (const [field, color, dash] of [['centre', '#ffcf57', []], ['raw', '#53dcff', [4 * dpr, 3 * dpr]]]) {
+        ctx.setLineDash(dash); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = color;
+        ctx.beginPath(); let prev = false;
+        for (const point of pts.slice().reverse()) {
+          const p = point[field], tracked = p && point.box;
+          if (!tracked) { prev = false; continue; }
+          if (prev) ctx.lineTo(tx(p[0]), ty(p[1])); else ctx.moveTo(tx(p[0]), ty(p[1]));
+          prev = true;
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+        for (const point of pts) {
+          const p = point[field]; if (!p || !point.box) continue;
+          ctx.beginPath(); ctx.arc(tx(p[0]), ty(p[1]), 2.5 * dpr, 0, 2 * Math.PI); ctx.stroke();
+        }
+      }
+      const rawOnly = new Map();
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const p = pts[i].raw;
+        if (!p || pts[i].box) continue;
+        const raw = AR.data.records[i].raw, key = `${raw.x},${raw.y}`;
+        if (!rawOnly.has(key)) rawOnly.set(key, { p, raw, ages: [] });
+        rawOnly.get(key).ages.push(AR.data.records[i].age_ms);
+      }
+      const placed = [...(g.labelRects || [])], hidden = [];
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      for (const { p, raw, ages } of rawOnly.values()) {
+        const x = tx(p[0]), y = ty(p[1]), n = 4 * dpr;
+        ctx.strokeStyle = '#53dcff'; ctx.lineWidth = 2 * dpr; ctx.beginPath();
+        ctx.moveTo(x - n, y); ctx.lineTo(x + n, y); ctx.moveTo(x, y - n); ctx.lineTo(x, y + n); ctx.stroke();
+        ctx.font = `${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
+        const label = ages.length === 1 ? `${ages[0]} ms` : `${ages[0]}–${ages[ages.length - 1]} ms (${ages.length} samples)`;
+        const m = ctx.measureText(label), pad = 2 * dpr;
+        const ascent = Math.max(11 * dpr, m.actualBoundingBoxAscent || 0), descent = Math.max(3 * dpr, m.actualBoundingBoxDescent || 0);
+        const candidates = [
+          [x + 5 * dpr, y - 5 * dpr], [x + 5 * dpr, y + ascent + 5 * dpr],
+          [x - m.width - 5 * dpr, y - 5 * dpr], [x - m.width - 5 * dpr, y + ascent + 5 * dpr]
+        ];
+        let pos = null;
+        for (const [lx, ly] of candidates) {
+          const box = [lx - pad, ly - ascent - pad, lx + m.width + pad, ly + descent + pad];
+          if (box[0] < 0 || box[1] < 0 || box[2] > cw || box[3] > ch ||
+            placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+          pos = [lx, ly]; placed.push(box); break;
+        }
+        if (!pos) { hidden.push(`(${raw.x}, ${raw.y}) ${label}${ages.length === 1 ? ' (1 sample)' : ''}`); continue; }
+        ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#000'; ctx.strokeText(label, pos[0], pos[1]);
+        ctx.fillStyle = '#fff'; ctx.fillText(label, pos[0], pos[1]);
+      }
+      const hiddenLabels = hidden.join('; ');
+      if (AR.hiddenLabels !== hiddenLabels) { AR.hiddenLabels = hiddenLabels; afRingStatusShown(); }
+      if (pts[0].box) {
+        const b = pts[0].box; ctx.strokeStyle = '#ffcf57'; ctx.lineWidth = 2 * dpr;
+        ctx.strokeRect(tx(b[0]), ty(b[1]), (b[2] - b[0]) * z, (b[3] - b[1]) * z);
+      }
+      if (pts[0].raw) {
+        const p = pts[0].raw, x = tx(p[0]), y = ty(p[1]), n = 7 * dpr;
+        ctx.strokeStyle = '#53dcff'; ctx.lineWidth = 2 * dpr; ctx.beginPath();
+        ctx.moveTo(x - n, y); ctx.lineTo(x + n, y); ctx.moveTo(x, y - n); ctx.lineTo(x, y + n); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // the selected subject of a frame (GET /api/subject: mask outline, subject box, confidence), fetched once per frame
     // and dropped when the frame's analysis changes (applyDelta) or the selection changes (taRefresh)
     const SJ = new Map();
@@ -9447,6 +9622,7 @@
       }
       if (!fr) return;
       const sc = scoresOn();
+      const labelRects = [];
       const { pts } = boxesOf(fr);
       // two targets, two overlays: the AF box (A key) is the camera's own box; the Subject (S key) is the selection's outline, box
       // and zone. The rating target (srcOf) draws in its own colours, the other in neutral gray, thin.
@@ -9510,8 +9686,10 @@
           const t = `SUBJECT${VSHORT[fr.level] ? '  ' + verdictText(fr.level, lvPct(fr.level, fr), true) : ''}${spLabel(fr)}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
           ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
           const tw = ctx.measureText(t).width + 8 * dpr, th = 16 * dpr, ly = y0 + h + 3 * dpr + th > ch ? y0 - th - 3 * dpr : y0 + h + 3 * dpr;
-          ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
-          ctx.fillStyle = VCOL_D[fr.level] || '#ffffff'; ctx.fillText(t, Math.min(Math.max(0, x0), cw - tw) + 4 * dpr, ly + 12 * dpr);
+          const lx = Math.min(Math.max(0, x0), cw - tw);
+          labelRects.push([lx, ly, lx + tw, ly + th]);
+          ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
+          ctx.fillStyle = VCOL_D[fr.level] || '#ffffff'; ctx.fillText(t, lx + 4 * dpr, ly + 12 * dpr);
         }
       }
       // poly: the Subject ROI's contour ('x,y;x,y;...', image px, fr.sj.roi_poly): drawn in place of the box frame, the label stays on its bounding box
@@ -9604,6 +9782,7 @@
           const tw = ctx.measureText(t).width + 8 * dpr, th = fs + 5 * dpr;
           let lx = Math.min(Math.max(0, x0), cw - tw), ly = y0 - th - 3 * dpr;
           if (ly < 0) ly = y0 + h + 3 * dpr;
+          labelRects.push([lx, ly, lx + tw, ly + th]);
           ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
           ctx.fillStyle = col; ctx.fillText(t, lx + 4 * dpr, ly + fs + 1 * dpr);
         }
@@ -9623,7 +9802,7 @@
         }
       }
       // overlays in display pixels on top of everything (the burst tracker's candidates and tracked box)
-      if (opts.over) opts.over(ctx, { tx, ty, W, H, r, z: view.z, dpr, cw, ch });
+      if (opts.over) opts.over(ctx, { tx, ty, W, H, r, z: view.z, dpr, cw, ch, labelRects });
     }
     // canvas point (device px) -> image pixel of the frame (the AF box system), undoing the display rotation
     function imagePt(fr, view, cv, sx, sy, clamp) {
@@ -10843,6 +11022,7 @@
       if (CMP.on) cmpToggle(false);
       UI.edit = '';                         // leaving the view ends the AF panel's Edit rows, as Done does
       S.mode = 'browse';
+      afRingRequest();
       rgUpdate();
       $('#viewer').classList.remove('open');
       document.documentElement.classList.remove('inview');
@@ -11129,7 +11309,7 @@
     }
     function commit(fr, bmp, full, view) {
       if (view.fit) view = fitView($('#vcanvas'), fr, bmp);     // the window may have been resized while waiting
-      else clampView(view, fr, bmp, $('#vcanvas')); V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.fsrc = full ? S.fullSrc : null; V.view = view; V.req = null;
+      else clampView(view, fr, bmp, $('#vcanvas')); V.bmp = bmp; V.bmpKey = fr.file; V.bmpDir = S.dir; V.full = full; V.fsrc = full ? S.fullSrc : null; V.view = view; V.req = null;
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
       ldOk('img:' + fr.file);
@@ -11305,6 +11485,7 @@
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
       ldOk('tk-nocand'); ldOk('tk-notgt');   // the kept subject reasons end with a frame change
+      afRingRequest();
       subjFetch(curFrame());
       subjAhead();
       present();
@@ -11347,6 +11528,8 @@
     function render() {
       const fr = shownFrame(); if (!fr || !V.view) return;
       syncView(fr);
+      if (AR.on && AR.key !== afRingKey(curFrame())) afRingRequest();
+      afRingStatusShown();
       clampView(V.view, fr, V.bmp, $('#vcanvas'));
       fmUpdate(fr);
       rgUpdate();
@@ -11355,7 +11538,7 @@
       drawFrame($('#vcanvas'), V.bmp, fr, V.view,
         {
           lib: lvOn || fmOn || lrOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); if (lrOn) lrDrawOn(ctx, z, fr); } : null,
-          over: (ctx, g) => { mvDrawOver(ctx, g, fr); bmDrawOver(ctx, g, fr); tkDrawOver(ctx, g, fr); }
+          over: (ctx, g) => { mvDrawOver(ctx, g, fr); bmDrawOver(ctx, g, fr); tkDrawOver(ctx, g, fr); afRingDraw(ctx, g, fr); }
         });
       hudRefresh(fr); tkInd(); fitPaint(); rawBadge();
       $('#stage').classList.toggle('zoomed', !V.view.fit);
@@ -15030,6 +15213,7 @@
       hidTip(document.getElementById('t-bm'), !scoresOn(), 'Motion view hidden while the levels are hidden (h); it shows again with them.');
       for (const id of ['lt-bm', 't-bm']) { const b = document.getElementById(id); if (b && b.hidden === bmOn()) b.hidden = !bmOn(); }   // no Motion buttons while the measurements are off
       on('lt-obox', S.ov.box);
+      on('lt-afring', AR.on);
       const bb = document.getElementById('lt-obox');
       if (bb) {
         setAt(bb, 'aria-pressed', S.ov.box ? 'true' : 'false');
@@ -16107,6 +16291,7 @@
       lt('ft', ftCycle);
       lt('rate', () => setRating(NEXT_MODE[S.rmode]));
       lt('obox', afBoxToggle); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
+      $('#lt-afring').onclick = afRingToggle;
       lt('fit', viewFit); lt('fmap', fmToggle); lt('lineup', rgToggle); lt('scores', toggleScores);
       lt('bm', () => bmToggle());
       lt('raw', fullSrcCycle);
@@ -16237,6 +16422,7 @@
       // Escape closes Settings from any of its controls
       if (e.target.closest('#settings')) { if (e.key === 'Escape') { setOpen(false); return e.preventDefault(); } return; }
       if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+      if (e.target.id === 'lt-afring' && (e.key === ' ' || e.key === 'Enter')) return;
       if (e.target.closest?.('#treewrap') && !/^[a-z?]$/i.test(e.key)) return;   // the explorer takes its own keys (arrows, Enter, Space, Home, End, Tab)
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …

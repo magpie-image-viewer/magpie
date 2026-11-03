@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""On-demand, display-only binding for crxfast's optional AF history export."""
+
+import ctypes as C
+import json
+import math
+import os
+
+from field import imgapi, rawcrop
+
+MAX_JSON = 65536  # bytes, including the terminating NUL
+MAX_RECORDS = 32
+CROP_FIELDS = {'margins', 'aspect_code', 'cropped_width', 'cropped_height', 'cropped_left', 'cropped_top'}
+CRXFAST_AF_GEOMETRY_UNAVAILABLE = 4
+TARGET_NAMES = {1: 'None', 2: 'Head', 3: 'Body', 4: 'Face', 5: 'Eye'}
+
+
+class RingError(Exception):
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
+
+
+def _integer(x):
+    return type(x) is int
+
+
+def _check_metadata_status(status):
+    if status == 1:
+        raise RingError('no_history', 'No AF ring history, or this camera is unsupported.')
+    if status == 3:
+        raise RingError('invalid', 'AF ring metadata is malformed.')
+    if status == CRXFAST_AF_GEOMETRY_UNAVAILABLE:
+        raise RingError('geometry_unavailable', 'AF image dimensions unavailable or conflicting; cannot draw ring.')
+
+
+def _validate(d):
+    """Return a strictly whitelisted history, rejecting invalid or unexpected decoder output."""
+    if not isinstance(d, dict) or set(d) != {'af_width', 'af_height', 'source', 'layout', 'crop', 'records'}:
+        raise ValueError('invalid history object')
+    w, h, source, layout, crop, records = (
+        d[k] for k in ('af_width', 'af_height', 'source', 'layout', 'crop', 'records')
+    )
+    if not (_integer(w) and _integer(h) and 0 < w <= 65535 and 0 < h <= 65535):
+        raise ValueError('invalid AF image dimensions')
+    if source not in ('cmt3', 'ctmd') or not isinstance(records, list) or not 1 <= len(records) <= MAX_RECORDS:
+        raise ValueError('invalid source or records')
+    if layout not in ('168', '128r3', '128r56', '64') or not isinstance(crop, dict) or set(crop) != CROP_FIELDS:
+        raise ValueError('invalid layout or crop object')
+    margins = crop['margins']
+    if margins is not None and (
+        not isinstance(margins, list) or len(margins) != 4 or not all(_integer(v) and 0 <= v <= 65535 for v in margins)
+    ):
+        raise ValueError('invalid crop margins')
+    if not all(v is None or (_integer(v) and 0 <= v <= 0xFFFFFFFF) for k, v in crop.items() if k != 'margins'):
+        raise ValueError('invalid crop metadata')
+    out, previous = [], -1
+    for r in records:
+        if not isinstance(r, dict) or set(r) != {'age_ms', 'area', 'raw', 'target', 'target_code'}:
+            raise ValueError('invalid record')
+        age, area, raw, target, code = (r[k] for k in ('age_ms', 'area', 'raw', 'target', 'target_code'))
+        if (
+            type(age) not in (int, float)
+            or age > 2**53 - 1
+            or (isinstance(age, float) and not math.isfinite(age))
+            or age < 0
+            or age < previous
+        ):
+            raise ValueError('invalid age')
+        if not out and age != 0:
+            raise ValueError('newest record is not age zero')
+        previous = age
+        if area is not None:
+            if not isinstance(area, dict) or set(area) != {'cx', 'cy', 'w', 'h'}:
+                raise ValueError('invalid area')
+            if not all(_integer(v) and 0 <= v < 8192 for v in area.values()) or area['w'] == 0 or area['h'] == 0:
+                raise ValueError('invalid area coordinates')
+        if raw is not None:
+            if not isinstance(raw, dict) or set(raw) != {'x', 'y'}:
+                raise ValueError('invalid raw centre')
+            if not all(_integer(v) and -32768 <= v <= 32767 for v in raw.values()):
+                raise ValueError('invalid raw coordinates')
+        if target is not None and target not in ('None', 'Head', 'Body', 'Face', 'Eye'):
+            raise ValueError('invalid target')
+        if code is not None and (not _integer(code) or not 0 <= code <= 255):
+            raise ValueError('invalid target code')
+        if target != TARGET_NAMES.get(code):
+            raise ValueError('target name does not match code')
+        if area is None and raw is None:
+            raise ValueError('record has no geometry')
+        if (
+            (layout == '64' and area is not None)
+            or (layout in ('64', '128r56') and (target is not None or code is not None))
+            or (layout == '128r56' and raw is not None)
+        ):
+            raise ValueError('record is inconsistent with layout')
+        out.append(dict(age_ms=age, area=area, raw=raw, target=target, target_code=code))
+    return dict(af_width=w, af_height=h, source=source, layout=layout, crop=crop, records=out)
+
+
+def read(path):
+    """Read the ring from one CR3; absence, bad data and library errors are distinct."""
+    lib = rawcrop._crxfast()
+    fn = getattr(lib, 'crxfast_af_history_path', None) if lib else None
+    if fn is None:
+        raise RingError('library_unavailable', 'AF ring requires a newer crxfast library.')
+    fn.argtypes = [C.c_char_p, C.POINTER(C.c_char), C.c_int32, C.POINTER(C.c_int32)]
+    fn.restype = C.c_int32
+    size = C.c_int32()
+    name = os.fsencode(path)
+    status = fn(name, None, 0, C.byref(size))
+    _check_metadata_status(status)
+    if status != imgapi.IC_E_SMALL:
+        raise RingError('error', 'AF ring read failed (status %d).' % status)
+    if not 0 < size.value < MAX_JSON:
+        raise RingError('invalid', 'Invalid AF ring length.')
+    cap = size.value + 1
+    buf = C.create_string_buffer(cap)
+    C.memset(buf, 0x7F, cap)
+    status = fn(name, buf, cap, C.byref(size))
+    _check_metadata_status(status)
+    if status != imgapi.IC_OK:
+        raise RingError('error', 'AF ring read failed (status %d).' % status)
+    if size.value != cap - 1 or buf.raw[size.value] != 0 or b'\0' in buf.raw[: size.value]:
+        raise RingError('invalid', 'Truncated AF ring data.')
+    try:
+        return _validate(json.loads(buf.raw[: size.value].decode('utf-8')))
+    except (UnicodeError, ValueError, TypeError, RecursionError):
+        raise RingError('invalid', 'Invalid AF ring data.') from None

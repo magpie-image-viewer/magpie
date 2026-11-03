@@ -4,6 +4,12 @@ As of 2026-11-03, `merged38` scoring with the Sensor readout Camera row. The rul
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
+**Camera AF ring visual check** (owner: "check this handoff doc, implement these changes, I assume we'll need to dig through crxfast and sharplib, no?"): an opt-in experimental image-tools layer reads the optional crxfast ABI-2 export on demand. It draws tracked-box and raw-centre histories without changing the rated target, scoring, stored frame readings or model/cache versions. Raw-centre meaning and rotated/cropped/small-RAW geometry remain unverified; ages are relative to the newest ring sample, not shutter time. The existing AFInfo2 overlay is unchanged.
+
+The layer suppresses aspect mismatches over 0.5%, missing margins, crop offsets or aspect code, and reported nonzero margins, crop offsets or aspect codes, as well as positive cropped dimensions that differ from the AF-image dimensions. Missing crop metadata is explicitly incomplete; even a zero-valued report does not verify geometry. Layouts identify fields the camera did not record; identical raw-only positions share an age-and-count label, never a connecting line.
+
+Multi-image RAW Burst CR3s: only the first CTMD sample is read; its association with later images is unverified.
+
 ## The scoring chain for a CR3 frame
 
 ```mermaid
