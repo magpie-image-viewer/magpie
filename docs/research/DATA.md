@@ -20,6 +20,8 @@ Raws are read-only. Nothing in this project renames, moves or writes a raw file.
 | Lens-distance tables made by the field tool for batches 10–15 | `analysis-scripts/field/val/<batch>/frames.csv` in the main checkout (ignored by git; `core/lens_fd.py` regenerates the lens columns) | no |
 | Park field session (7,389 CR3) | `$MAGPIE_RAWS/groundtruth/shoots-RN/park1/{100EOSR5,101EOSR5}/` | no |
 | Ground truth, validation, calibration, test sets, archive (layout since 2026-11-03: `$MAGPIE_RAWS/ARCHITECTURE.md`) | `$MAGPIE_RAWS/{groundtruth,validation,calibration,testsets,archive}/` | no |
+
+RAW paths written before 2026-11-03 (in notes, `analysis-scripts/`, old manifests) use the old layout (`shoots/...`, `body-samples/`, ...). Re-target them with `python3 $MAGPIE_RAWS/_moves/resolve.py PATH` (or `--rewrite FILE`; see `$MAGPIE_RAWS/_moves/README.md`) before you treat a frame as missing.
 | Park working scripts and blind material | `$MAGPIE_RAWS/archive/park1-work/`; blind keys in `$MAGPIE_RAWS/archive/park1-blindkey/` | copies of the scripts only (`analysis-scripts/park1-work/`) |
 | Real-life keepers (Drive archive, 2–16 Sep) | `field/gdrive0924/` | no |
 
