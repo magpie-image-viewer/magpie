@@ -121,6 +121,7 @@ from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 from field import workload  # noqa: E402  (the runtime worker count: Settings > Performance, /api/workers)
 from field import af_target, subject_target  # noqa: E402  (the two targets: parallel, never import each other)
+from field import afring  # noqa: E402
 from field.score_target import jsonable, rescore, score_target  # noqa: E402  (the shared scoring of a target)
 
 OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
@@ -548,6 +549,11 @@ def set_state_dir(d):
 
 def sig(p):
     return f'{af_field.CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
+
+
+def afring_sig(p):
+    st = os.stat(p)
+    return (p, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
 def sig_safe(p):
@@ -3917,6 +3923,7 @@ FULLS = LRUOnce(
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 READOUTS = LRUOnce(2000)  # versioned sensor-depth evidence of opened frames (GET /api/exif?ro=1)
+AFRINGS = LRUOnce(128)  # display-only camera AF history, keyed by file signature
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 ATLAS = libview.Cache(
     libview.ATLAS_N, libview.ATLAS_BYTES, lambda v: len(v[0])
@@ -4565,7 +4572,7 @@ def caches_reset(what, d=None):
             folder = os.path.join(CACHE_DIR, 'previews')
             if os.path.isdir(folder):
                 shutil.rmtree(folder)
-        for c in (THUMBS, PRVWS, FULLS, EXIFS, READOUTS, RAWPIX):
+        for c in (THUMBS, PRVWS, FULLS, EXIFS, READOUTS, AFRINGS, RAWPIX):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
@@ -5677,7 +5684,13 @@ class H(BaseHTTPRequestHandler):
         folder) for any frame endpoint, and a frame with an error row for the endpoints of FRAME_GATED and the
         RAW views of /api/full. False for everything else (the endpoint runs as usual)"""
         raw_view = u.path == '/api/full' and q.get('r') in RAW_VIEWS
-        if u.path not in self.FRAME_GATED and u.path not in ('/api/thumb', '/api/prvw', '/api/full', '/api/exif'):
+        if u.path not in self.FRAME_GATED and u.path not in (
+            '/api/thumb',
+            '/api/prvw',
+            '/api/full',
+            '/api/exif',
+            '/api/afring',
+        ):
             return False
         p = q.get('p') or q.get('path')
         if not p or '\0' in p or not os.path.isabs(p):
@@ -5962,6 +5975,31 @@ class H(BaseHTTPRequestHandler):
                     ro = READOUTS.get((sig(p), readout.VERSION), lambda: readout_class(p))
                     e = dict(e, SensorReadout=ro)
                 return self.json(e)
+            if u.path == '/api/afring':
+                p = STORE.allowed(q.get('p'))
+                if not p:
+                    return self.json(dict(error='not under a root'), 403)
+                if not p.lower().endswith('.cr3'):
+                    return self.json(
+                        dict(kind='no_history', error='AF ring history is available only for CR3 files.'), 200
+                    )
+                try:
+                    signature = afring_sig(p)
+
+                    def load_ring():
+                        data = afring.read(p)
+                        if afring_sig(p) != signature:
+                            raise afring.RingError('changed', 'File changed while reading AF history; retry.')
+                        return data
+
+                    data = AFRINGS.get(signature, load_ring)
+                    if afring_sig(p) != signature:
+                        raise afring.RingError('changed', 'File changed while reading AF history; retry.')
+                    return self.json(dict(kind='ok', history=data))
+                except afring.RingError as e:
+                    return self.json(dict(kind=e.kind, error=str(e)), 409 if e.kind == 'changed' else 200)
+                except OSError:
+                    return self.json(dict(kind='error', error='AF ring file could not be read.'), 200)
             if u.path in ('/api/thumb', '/api/prvw', '/api/full'):
                 with IMG_ACTIVE_LOCK:
                     IMG_ACTIVE[0] += 1
