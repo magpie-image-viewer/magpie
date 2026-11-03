@@ -279,11 +279,11 @@ def run_shares(tree, out, shoots=None, cpus='8-15', jobs=8):
     tree = os.path.abspath(tree)
     os.makedirs(out, exist_ok=True)
     names = shoots or list(_mh.SHOOTS)
-    R = os.path.join(_mh.raws(), 'shoots')
+    R = _mh.raws()
     for n in names:
         if os.path.exists(os.path.join(out, n, 'cache.json')):
             continue
-        ins = [os.path.join(R, x) for x in _mh.SHOOTS[n]]
+        ins = [f for x in _mh.SHOOTS[n] for f in _mh.expand(os.path.join(R, x))]
         rc = sh(
             [
                 sys.executable,

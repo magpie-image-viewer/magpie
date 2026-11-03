@@ -84,7 +84,7 @@ Notes:
   - eye-box grades (26);
   - card stack peaks and controls;
   - N near-miss grades (199 frames);
-  - the diagnostic cases (`$MAGPIE_RAWS/testsets/diag-2026-10`, `CASES.txt`; acceptance checks, never fit targets).
+  - the diagnostic cases (`$MAGPIE_RAWS/groundtruth/diag-2026-10`, `CASES.txt`; acceptance checks, never fit targets).
 
   The 854-frame graded set is retired. Agent labels are always named as such.
 - **How to measure.** Use the `magpie-harness` skill (`.claude/skills/magpie-harness/scripts/`). `mh_truth.py gate --base <old tree> --tree <new tree>` recomputes everything from the RAWs: the pairs with the Ground Truth Order Stability table, the top-5 flips, the eye / card / diag / N level checks, the diagnostic cases and the level shares. `mh_score.py` scores single frames and compares two trees.

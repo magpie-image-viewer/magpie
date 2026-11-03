@@ -26,27 +26,41 @@ AGENT_PORTS = range(8101, 8120)  # magpie 8101-8109, woodpecker 8110-8119
 OWNER_PORTS = (8120, 8121)  # grading viewers prepared for the owner, on request only
 LEVELS = ('sharp', 'likely', 'soft', 'vsoft')
 BANDS = (74.0, 45.0, 28.0)  # S cuts of sharp / likely / soft (field/merged.py BANDS)
-TESTSETS = {  # preset name -> folder under $MAGPIE_RAWS (whole folders; owner-graded sets come from levelcheck manifests)
-    'diag-all': 'testsets/diag-2026-10',
+TESTSETS = {  # preset name -> folder or .list file under $MAGPIE_RAWS (layout: $MAGPIE_RAWS/ARCHITECTURE.md; owner-graded sets come from levelcheck manifests)
+    'diag-all': 'groundtruth/diag-2026-10',
     'bif': 'testsets/bif-bursts-2026-10-24',
-    'card2': 'testsets/card2-bursts-2026-10-24',
+    'card2': 'testsets/card2-bursts-2026-10-24.list',
     'card2-70200': 'testsets/card2-70200-2026-10-24',
     'card3': 'testsets/card3-lines-2026-10-24',
-    'nplain': 'testsets/n-plain-2026-10-25',
-    'eyebursts': 'testsets/card-eyebox-bursts-2026-10-21',
-    'eyes-all': 'testsets/card-eyebox-2026-10-25',
+    'nplain': 'testsets/n-plain-2026-10-25.list',
+    'eyebursts': 'testsets/card-eyebox-bursts-2026-10-21.list',
+    'eyes-all': 'groundtruth/eyebox-2026-10-25',
     'f100': 'testsets/f100',
     'f300': 'testsets/f300',
 }
 MANIFEST_SETS = ('eye', 'card', 'diag', 'n')  # presets with the owner's boxes, built by levelcheck.py --manifest-only
-SHOOTS = {  # the six rated shoots of the level-share check: name -> folders under $MAGPIE_RAWS/shoots
-    'card-101EOSR5': ('card-101EOSR5',),
-    'park1': ('park1/100EOSR5', 'park1/101EOSR5'),
-    'park30sep': ('park30sep',),
-    'card-100EOSR5': ('card-100EOSR5',),
-    'card-102EOSR5': ('card-102EOSR5',),
-    'cam0929-card1': ('cam0929-card1',),
+SHOOTS = {  # the six rated shoots of the level-share check: name -> folders or .list files under $MAGPIE_RAWS
+    'card-101EOSR5': ('testsets/shares-card-101EOSR5.list',),
+    'park1': ('groundtruth/shoots-RN/park1/100EOSR5', 'groundtruth/shoots-RN/park1/101EOSR5'),
+    'park30sep': ('groundtruth/shoots-RN/park30sep',),
+    'card-100EOSR5': ('testsets/shares-card-100EOSR5.list',),
+    'card-102EOSR5': ('testsets/shares-cards/card-102EOSR5',),
+    'cam0929-card1': ('groundtruth/shoots-RN/cam0929-card1',),
 }
+
+
+def read_list(path):
+    """a .list file (one path per line, relative to $MAGPIE_RAWS, file order kept) -> absolute paths; a missing frame is an error"""
+    out = [os.path.join(raws(), l.strip()) for l in open(path) if l.strip()]
+    miss = [p for p in out if not os.path.isfile(p)]
+    if miss:
+        raise SystemExit(f'missing frame in {path}: {miss[0]} (+{len(miss) - 1} more)')
+    return out
+
+
+def expand(path):
+    """a .list file -> its frames, anything else -> [path]"""
+    return read_list(path) if path.endswith('.list') else [path]
 
 
 # ---- environment and tree --------------------------------------------------------------------------------------------
@@ -183,7 +197,10 @@ def manifest_preset(name, tree):
 def alt_root_args():
     """levelcheck --alt-root for frames offloaded from $MAGPIE_RAWS to $MAGPIE_OFFLOAD (same bytes), when the offload drive is mounted"""
     off = os.environ.get('MAGPIE_OFFLOAD')
-    return ['--alt-root', f'{raws()}={off}'] if off and os.path.isdir(off) else []
+    if not (off and os.path.isdir(off)):
+        return []
+    # the offload copy keeps the pre-2026-11-03 layout (shoots/<name>); groundtruth/shoots-RN/<name> was shoots/<name>
+    return ['--alt-root', f'{raws()}/groundtruth/shoots-RN={off}/shoots', '--alt-root', f'{raws()}={off}']
 
 
 def parse_box(s):
@@ -197,6 +214,7 @@ def targets(specs, tree):
     """frame targets from command-line specs -> [dict(path, box, set, id)]. A spec is
       FILE.CR3[@x0,y0,x1,y1]   one frame, optional box in JPEG px (default: the camera AF box)
       FOLDER                   every CR3 in it (sorted, not recursive)
+      FILE.list                every frame it lists (paths relative to $MAGPIE_RAWS)
       preset:NAME              a TESTSETS folder, or a levelcheck set (eye, card, diag, n) with the owner's boxes
       list:FILE.json           a saved target list (this function's output)
     A missing file is an error, never a skip."""
@@ -213,6 +231,9 @@ def targets(specs, tree):
             continue
         if s.startswith('list:'):
             out += json.load(open(s[5:]))
+            continue
+        if s.endswith('.list'):
+            out += [dict(path=p, box=None, set='list', id=os.path.basename(p)) for p in read_list(s)]
             continue
         path, _, box = s.partition('@')
         if os.path.isdir(path):

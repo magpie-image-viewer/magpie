@@ -68,8 +68,8 @@ SEED = 11  # bootstrap seed
 N_EXCLUDE = (
     'park1-b206',
 )  # N bursts left out of the main set: the sensitivity burst (its only slight frame looks like motion blur)
-EYE_DIR = 'testsets/card-eyebox-2026-10-25'  # under MAGPIE_RAWS
-DIAG_DIR = 'testsets/diag-2026-10'  # under MAGPIE_RAWS
+EYE_DIR = 'groundtruth/eyebox-2026-10-25'  # under MAGPIE_RAWS
+DIAG_DIR = 'groundtruth/diag-2026-10'  # under MAGPIE_RAWS
 EXTRA_SHARP = (
     'R52_0348.CR3',
     'R52_0491.CR3',

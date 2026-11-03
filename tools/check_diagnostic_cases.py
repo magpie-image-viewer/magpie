@@ -29,7 +29,7 @@ from field import fastframe, blurmeter, tjdec, meta, frame, sharp, rawgate, boxb
 
 
 CARD_CANDIDATES = [
-    os.path.join(os.environ.get('MAGPIE_RAWS', ''), 'testsets', 'diag-2026-10'),
+    os.path.join(os.environ.get('MAGPIE_RAWS', ''), 'groundtruth', 'diag-2026-10'),
 ]  # the owner's diag folder only: R52_xxxx names repeat across cards, so no other card or a walk of the raws may answer (2026-10-26)
 
 
