@@ -933,23 +933,43 @@
       color: var(--dim);
     }
 
-    #pinfo .bp-range {
+    #pinfo .bp-strip {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      margin: 0 0 2px;
+      padding: 2px;
+    }
+
+    #pinfo .bp-th {
+      flex: 0 0 auto;
+      width: 40px;
+      aspect-ratio: 3 / 2;
+      padding: 0;
+      border: 1px solid var(--edge);
+      border-radius: 2px;
+      background: var(--cellbg);
+      overflow: hidden;
+      cursor: pointer;
+      line-height: 0;
+    }
+
+    #pinfo .bp-th img {
       width: 100%;
-      min-height: 28px;
-      margin: 0;
-      accent-color: var(--sel);
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #pinfo .bp-th.cur {
+      outline: 2px solid var(--sel);
+      outline-offset: -1px;
     }
 
     #pinfo .bp-summary {
       margin-top: 8px;
       padding-top: 8px;
       border-top: 1px solid var(--line);
-    }
-
-    @media (pointer: coarse) {
-      #pinfo .bp-range {
-        min-height: 44px;
-      }
     }
 
     #loadbar {
@@ -5790,6 +5810,17 @@
       object-fit: contain;
     }
 
+    .sk .deck .nb {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      padding: 0 4px;
+      font-size: 11px;
+      background: rgba(0, 0, 0, .7);
+      color: #fff;
+      border-radius: 2px 0 0 0;
+    }
+
     .sk .side {
       flex: 1;
       min-width: 0;
@@ -5867,6 +5898,32 @@
 
     .sk .chips>span {
       white-space: nowrap;
+      color: var(--dim);
+    }
+
+    /* the measure chips carry their per-measure accent colour and icon; the rest stay dim */
+    .sk .chips .c-exp {
+      color: var(--link);
+    }
+
+    .sk .chips .c-ap {
+      color: var(--bg-v);
+    }
+
+    .sk .chips .c-iso {
+      color: var(--motion);
+    }
+
+    .sk .chips .c-fl {
+      color: var(--sharp);
+    }
+
+    .sk .chips .c-fps {
+      color: var(--soft);
+    }
+
+    .sk .chips>span svg.sg {
+      margin-right: 3px;
     }
 
     /* the small-size ladder: a narrow card shortens the time and copied chips (container queries on the card) */
@@ -5899,7 +5956,7 @@
       }
     }
 
-    .sk.sel .chips {
+    .sk.sel .chips>span {
       color: #f7faff;
     }
 
@@ -6513,6 +6570,30 @@
       <rect x="9.2" y="1.8" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
       <rect x="1.8" y="9.2" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
       <rect x="9.2" y="9.2" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
+    </symbol>
+    <!-- the measure chips of a Stacks card (monochrome, currentColor) -->
+    <symbol id="ic-shutter" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-ap" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <path d="M8 8V1.8M8 8l5.4 3.1M8 8l-5.4 3.1M8 8v6.2M8 8L2.6 4.9M8 8l5.4-3.1" fill="none" stroke="currentColor"
+        stroke-width="1.1" />
+    </symbol>
+    <symbol id="ic-iso" viewBox="0 0 16 16">
+      <path d="M2.5 11.5a5.5 5.5 0 0 1 11 0" fill="none" stroke="currentColor" stroke-width="1.5"
+        stroke-linecap="round" />
+      <path d="M8 11.5l3.2-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      <circle cx="8" cy="11.5" r="1.3" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-fps" viewBox="0 0 16 16">
+      <path d="M9.2 1.5L3.8 9h4.4l-1.4 5.5L12.2 7H7.8z" fill="none" stroke="currentColor" stroke-width="1.4"
+        stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-fl" viewBox="0 0 16 16">
+      <path d="M2.2 8h11.6M2.2 8l2.4-2.4M2.2 8l2.4 2.4M13.8 8l-2.4-2.4M13.8 8l-2.4 2.4" fill="none"
+        stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
     </symbol>
     <symbol id="ic-compare" viewBox="0 0 16 16">
       <rect x="1.8" y="2.5" width="12.4" height="11" fill="none" stroke="currentColor" stroke-width="1.4" />
@@ -8768,7 +8849,7 @@
     // the owner picked (2026-10-27): the hero of every burst (its hero mark, else its best frame), then the first frame, then
     // the last, then the rest.
     const TH = { done: 0, t0: 0, last: 0, stall: false, fly: new Map(), got: new Set(), get act() { return this.fly.size; } };   // fly: img -> start time of the loads in flight (act counts it, so it cannot drift); last: when a load last ended; got: the files of this folder whose thumbnail has arrived once
-    const THQ = '#grid img[data-th], #burstStacksGrid img[data-th]';
+    const THQ = '#grid img[data-th], #burstStacksGrid img[data-th], #pinfo img[data-th]';
     const TH_PAR = 6;
     const PIN_MAX = 12;            // decoded previews kept for the burst ends and bests around the selection
     const PIN = new Set();
@@ -10419,15 +10500,28 @@
       if (el.dataset.burstPreview !== key) {
         el.dataset.burstPreview = key;
         el.innerHTML = '<h3 class="burst-title">Burst preview</h3><div class="bp-position"></div>' +
-          '<input class="bp-range" type="range" min="0" step="1" aria-label="Burst preview frame" title="Preview a frame: drag, or use the arrow keys">' +
+          '<div class="bp-strip" role="group" aria-label="Burst frames"></div>' +
           '<div class="bp-frame"></div><div class="bp-summary"></div><div class="bp-rating"></div>';
       }
       const position = b && total > 1 ? `Burst ${b.burst} · Frame ${fin(fr.i) ? fr.i + 1 : idx + 1} of ${total}` : 'Single frame';
       el.querySelector('.bp-position').textContent = position;
-      const range = el.querySelector('.bp-range');
-      range.max = String(Math.max(0, frames.length - 1)); range.value = String(Math.max(0, idx));
-      range.hidden = frames.length < 2;
-      range.setAttribute('aria-valuetext', `${position}: ${fr.file}`);
+      const strip = el.querySelector('.bp-strip');
+      const filesKey = frames.map(x => x.file).join(',');
+      if (strip.dataset.files !== filesKey) {   // the shown set changes with the filter: rebuild the thumbs then
+        strip.dataset.files = filesKey;
+        strip.innerHTML = frames.map(({ f, k }, i) =>
+          `<button class="bp-th" type="button" data-k="${k}" aria-label="Frame ${i + 1} of ${frames.length}: ${esc(f.file)}" title="Frame ${i + 1} of ${frames.length}: ${esc(f.file)}"><img data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt=""></button>`).join('');
+        thumbKick();
+      }
+      strip.hidden = frames.length < 2;
+      const prevCur = strip.querySelector('.bp-th.cur')?.dataset.k;
+      strip.querySelectorAll('.bp-th').forEach((btn, i) => {
+        const cur = i === idx;
+        btn.classList.toggle('cur', cur);
+        if (cur) btn.setAttribute('aria-current', 'true'); else btn.removeAttribute('aria-current');
+      });
+      const curBtn = strip.querySelector('.bp-th.cur');
+      if (curBtn && curBtn.dataset.k !== prevCur) curBtn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       const v = levelOf(fr), sub = isSub(fr);
       const sharpness = scoresOn() ? verdictPill(v, lvPct(v, fr), lvTip(fr, v, sub, 'Focus rating of the previewed frame'), 0, false, sub) : undefined;
       el.querySelector('.bp-frame').innerHTML = `<div class="burst-file">${esc(fr.file)}</div>` + kv([
@@ -16357,9 +16451,10 @@
         if (k >= 0) select(k, false);
         openViewer();
       });
-      $('#pinfo').addEventListener('input', e => {
-        if (!e.target.matches('.bp-range')) return;
-        const fr = browseFrame(), entry = fr && burstPreviewFrames(fr)[+e.target.value];
+      $('#pinfo').addEventListener('click', e => {
+        const btn = e.target.closest('.bp-th');
+        if (!btn) return;
+        const fr = browseFrame(), entry = fr && burstPreviewFrames(fr).find(x => x.k === +btn.dataset.k);
         if (!entry) return;
         if (STK.on) {
           const sk = [...$('#burstStacksGrid').querySelectorAll('.sk')].find(c => entry.k >= +c.dataset.k0 && entry.k <= +c.dataset.k1);
@@ -16674,13 +16769,13 @@
         text: tFull,
       });
       const rE = rng('exp_s'), rA = rng('fnum'), rI = rng('iso'), rF = rng('fl');
-      for (const x of [
-        rE ? `${shutterBare(rE[0])}–${shutterBare(rE[1])}` : fin(f.exp_s) ? shutter(f.exp_s) : '',
-        rA ? `f/${fmt(rA[0], 1)}–${fmt(rA[1], 1)}` : fin(f.fnum) ? `f/${fmt(f.fnum, 1)}` : '',
-        rI ? `ISO ${fmt(rI[0], 0)}–${fmt(rI[1], 0)}` : fin(f.iso) ? `ISO ${fmt(f.iso, 0)}` : '',
-        rF ? `${fmt(rF[0], 0)}–${fmt(rF[1], 0)} mm` : fin(f.fl) ? fmt(f.fl, 0, ' mm') : '',
-      ].filter(Boolean)) chips.push({ html: esc(x), text: x });
-      if (b && n > 1 && fin(b.fps)) chips.push({ html: esc(`${fmt(b.fps, 1)} fps`), text: `${fmt(b.fps, 1)} fps` });
+      for (const [cls, icon, x] of [
+        ['c-exp', 'ic-shutter', rE ? `${shutterBare(rE[0])}–${shutterBare(rE[1])}` : fin(f.exp_s) ? shutter(f.exp_s) : ''],
+        ['c-ap', 'ic-ap', rA ? `f/${fmt(rA[0], 1)}–${fmt(rA[1], 1)}` : fin(f.fnum) ? `f/${fmt(f.fnum, 1)}` : ''],
+        ['c-iso', 'ic-iso', rI ? `ISO ${fmt(rI[0], 0)}–${fmt(rI[1], 0)}` : fin(f.iso) ? `ISO ${fmt(f.iso, 0)}` : ''],
+        ['c-fl', 'ic-fl', rF ? `${fmt(rF[0], 0)}–${fmt(rF[1], 0)} mm` : fin(f.fl) ? fmt(f.fl, 0, ' mm') : ''],
+      ]) if (x) chips.push({ cls, html: `${SVGI(icon)}${esc(x)}`, text: x });
+      if (b && n > 1 && fin(b.fps)) chips.push({ cls: 'c-fps', html: `${SVGI('ic-fps')}${esc(`${fmt(b.fps, 1)} fps`)}`, text: `${fmt(b.fps, 1)} fps` });
       if (pk) chips.push({ html: esc(`${pk} picked`), text: `${pk} picked` });
       if (rj) chips.push({ html: esc(`${rj} rejected`), text: `${rj} rejected` });
       const total = b ? b.n : n;   // the copied chip counts the whole burst, not the frames a filter leaves shown
@@ -16692,13 +16787,13 @@
       const name = b && n > 1 ? `Burst ${b.burst}` : f.file;
       const cover = STK_COVER[h.how];
       const label = [name, cnt, ...chips.map(c => c.text), `${cover} ${f.file}`].filter(Boolean).join(', ');
-      const tip = 'Click: select; double-click or Enter: open' + (n > 1 ? '; move across the image or swipe to preview frames; Burst preview has a frame slider' : '');
+      const tip = 'Click: select; double-click or Enter: open' + (n > 1 ? '; move across the image or swipe to preview frames; Burst preview has a thumbnail strip' : '');
       return `<div class="sk" role="listitem" tabindex="-1"${n > 1 ? ' data-multi="1"' : ''} data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label + '. ' + tip)}" title="${esc(label + '. ' + tip)}">` +
         `<div class="deck"><div class="im">` +
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
-        `${stkAF(f)}</div></div>` +
+        `${stkAF(f)}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}</div></div>` +
         `<div class="side"><div class="ttl">${esc(name)}${cnt ? ` <span>· ${cnt}</span>` : ''}</div>` +
-        (chips.length ? `<div class="chips">${chips.map(c => `<span>${c.html}</span>`).join('')}</div>` : '') +
+        (chips.length ? `<div class="chips">${chips.map(c => `<span${c.cls ? ` class="${c.cls}"` : ''}>${c.html}</span>`).join('')}</div>` : '') +
         `</div></div>`;
     }
     function renderStacks() {

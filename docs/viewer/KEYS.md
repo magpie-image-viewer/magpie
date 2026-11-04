@@ -74,7 +74,7 @@ A rating is one optional grade (keys 1 to 3) plus any set of situation tags (key
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
 | Click a stack card (Stacks) | Select the displayed frame; double-click opens it and Enter opens the selection. Move across the photo or swipe horizontally on touch to preview frames; the camera AF overlay and the left-column Burst preview follow it. |
-| Burst preview slider (focused) | ← / → select the previous / next shown frame in this burst; Home / End select its first / last shown frame. Dragging works too. Grid arrow keys continue to move between cards. |
+| Burst preview strip (a thumbnail clicked, or focused + Enter/Space) | Select that shown frame of the burst (only frames the filter leaves shown). The strip takes no arrow keys: ← / → / ↑ / ↓ keep moving the grid or card selection. |
 | Explorer tree (focused) | ↑ ↓ Home End move, → opens a folder or steps in, ← closes it or steps out, Enter or Space opens the folder. The Recent folders list: Tab to a row, Enter opens it, the × button removes it from the list only (Undo follows). |
 | Folder controls | Find folder filters RAW paths without moving selection; Refresh rescans. Inline × removes a recent entry directly from the tree (the root stays open). Prepare all roots scores supported folders and saves previews; Stop preparing stops new work. These buttons have no global hotkeys. |
 | Click the preview (left column) | Select and open the displayed frame. |
