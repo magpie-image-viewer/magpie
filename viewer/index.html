@@ -16794,7 +16794,8 @@
         $('#cardScaleT').textContent = nm; sl.setAttribute('aria-label', nm); sl.dataset.tip = STK.on ? 'Card size: how wide a Stacks card is' : 'Thumbnail size: how wide a Sections thumbnail is';
         if (STK.on) {
           sl.min = '200'; sl.max = '400';
-          const val = +store.get('cardscale', 240) || 240;
+          const val = Math.min(400, Math.max(200, +store.get('cardscale', 240) || 240));   // a size saved under the old 480 max clamps to the new range
+          sl.value = val;
           sl.value = val;
           document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
         } else {
@@ -17012,7 +17013,7 @@
 
     function setupStacks() {
       const g = $('#burstStacksGrid');
-      const savedCardScale = +store.get('cardscale', 240) || 240;
+      const savedCardScale = Math.min(400, Math.max(200, +store.get('cardscale', 240) || 240));   // a size saved under the old 480 max clamps to the new range
       document.documentElement.style.setProperty('--burst-card-min-width', savedCardScale + 'px');
       $('#cardScale').oninput = e => {
         const val = +e.target.value;
