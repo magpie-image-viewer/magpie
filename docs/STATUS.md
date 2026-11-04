@@ -4,7 +4,7 @@ As of 2026-11-03, `merged38` scoring with the Sensor readout Camera row. The rul
 
 **Keep it current.** Update this page in the same change that ships, retires or re-weights an algorithm, or moves a version constant. `python tools/check_status.py` fails when the version table below disagrees with the code; the `magpie-change` and `checkpoint` skills run it.
 
-**Camera AF ring visual check** (owner: "check this handoff doc, implement these changes, I assume we'll need to dig through crxfast and sharplib, no?"): an opt-in experimental image-tools layer reads the optional crxfast ABI-2 export on demand. It draws tracked-box and raw-centre histories without changing the rated target, scoring, stored frame readings or model/cache versions. Raw-centre meaning and rotated/cropped/small-RAW geometry remain unverified; ages are relative to the newest ring sample, not shutter time. The existing AFInfo2 overlay is unchanged.
+**Camera AF ring visual check** (owner: "check this handoff doc, implement these changes, I assume we'll need to dig through crxfast and sharplib, no?"): an opt-in experimental image-tools layer reads the optional crxfast ABI-2 export on demand. It draws tracked-box and raw-centre histories without changing the rated target, scoring, stored frame readings or model/cache versions. Raw-centre meaning and rotated/cropped/small-RAW geometry remain unverified; ages are relative to the newest ring sample, not shutter time. The existing AFInfo2 overlay is unchanged. Since 2026-11-04 the layer is gated behind Settings > Experimental > Camera AF ring (off by default, kept in this browser): while the flag is off the image-tools button is hidden and the page makes no `/api/afring` request; the endpoint itself is unchanged (root-gated, display-only, on demand).
 
 The layer suppresses aspect mismatches over 0.5%, missing margins, crop offsets or aspect code, and reported nonzero margins, crop offsets or aspect codes, as well as positive cropped dimensions that differ from the AF-image dimensions. Missing crop metadata is explicitly incomplete; even a zero-valued report does not verify geometry. Layouts identify fields the camera did not record; identical raw-only positions share an age-and-count label, never a connecting line.
 
@@ -218,6 +218,7 @@ Notes:
 ## Off by default and experimental
 
 - Off by default: the Border Taper *(proposed, experimental, `MAGPIE_BORDER_TAPER=on`; see open item 1)*, the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter (its smear cap still counts), AutoSubject, Defocus Cue.
+- Camera AF ring overlay: gated behind Settings > Experimental > Camera AF ring (off by default, kept in this browser). While the flag is off the image-tools button is hidden and no AF history is requested; switching the flag off while the overlay is on turns it off. Display-only: no version constant moves.
 - Experimental pages: Pair Rating (Settings, Experimental).
 - *(proposed)* names awaiting approval: Exposure Noise, Part Stage, Edge Capture (see below).
 

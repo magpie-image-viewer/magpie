@@ -6751,8 +6751,8 @@
           id="lt-obox" data-tipt="AF box" data-tip="AF box (A): show or hide the camera's AF box and in-focus points"
           aria-label="AF box" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 6.5V3.5h3M10.5 3.5h3v3M13.5 9.5v3h-3M5.5 12.5H2.5v-3" stroke-width="1.6" />
-          </svg></button><button id="lt-afring" data-tipt="Camera AF ring"
-          data-tip="Camera AF ring: experimental visual check, independent of the rated target. No hotkey."
+          </svg></button><button id="lt-afring" hidden data-tipt="Camera AF ring"
+          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on. No hotkey."
           aria-label="Camera AF ring" aria-pressed="false" aria-describedby="afring-status"><svg viewBox="0 0 16 16"
             width="16" height="16" aria-hidden="true">
             <rect x="2" y="2" width="7" height="7" />
@@ -7108,6 +7108,8 @@
       xshow: !!store0('xshow', false),
       // the experimental Pan Diff overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
       mvx: !!store0('mvx', false),
+      // the experimental Camera AF ring overlay (the #lt-afring button and /api/afring requests); off by default, kept in this browser
+      aring: !!store0('aring', false),
       // the experimental Motion measurements (the Blur Meter: strip bars, badges, Motion view D; server, POST /api/blurmeter): off by default.
       // fill: frames the server still rates after the switch went on
       bmeter: { on: false, fill: 0, total: 0 },
@@ -9365,7 +9367,7 @@
     function afRingRequest() {
       const token = ++AR.token, fr = curFrame(), key = afRingKey(fr);
       AR.ctl?.abort(); AR.ctl = null; AR.key = key; AR.data = null; AR.hiddenLabels = '';
-      if (!AR.on || S.mode !== 'view' || !key) { AR.message = ''; afRingStatus(''); return; }
+      if (!S.aring || !AR.on || S.mode !== 'view' || !key) { AR.message = ''; afRingStatus(''); return; }
       AR.message = 'Camera AF ring: loading…'; afRingStatusShown();
       const ctl = new AbortController(); AR.ctl = ctl;
       getJSON('/api/afring?p=' + encodeURIComponent(S.dir + '/' + fr.file), ctl.signal).then(result => {
@@ -9391,6 +9393,7 @@
       });
     }
     function afRingToggle() {
+      if (!S.aring) return;
       AR.on = !AR.on;
       afRingRequest();
       tbSync();
@@ -15214,6 +15217,7 @@
       for (const id of ['lt-bm', 't-bm']) { const b = document.getElementById(id); if (b && b.hidden === bmOn()) b.hidden = !bmOn(); }   // no Motion buttons while the measurements are off
       on('lt-obox', S.ov.box);
       on('lt-afring', AR.on);
+      { const b = document.getElementById('lt-afring'); if (b && b.hidden === !!S.aring) b.hidden = !S.aring; }   // no AF ring button while the experimental flag is off
       const bb = document.getElementById('lt-obox');
       if (bb) {
         setAt(bb, 'aria-pressed', S.ov.box ? 'true' : 'false');
@@ -15778,6 +15782,8 @@
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
+        const art = 'Camera AF ring: the image-tools button that draws the camera\'s recent AF tracking samples (tracked box and raw centre) over the image. Off: the button is hidden and no AF history is requested. Display only, feeds no score. Kept in this browser';
+        b += row('Camera AF ring · overlay<span class="xp">experimental</span>', '', sw(`data-aring="${S.aring ? 0 : 1}"`, S.aring, art), art);
         if (!S.blind) { // the page shows scores and frame names: not offered in a blind folder
           const pt = 'Pair Rating page: you judge which of two registered 100 % crops of the same part is sharper, blind; the picks are fitted to defocus in px against the Blur Scale limits. Opens with the burst of the open frame; the page also lists the near-miss set';
           b += row('Pair Rating · page<span class="xp">experimental</span>', '', `<button data-ppage="1"${curFrame() && curFrame().burst != null ? '' : ' disabled'} title="${esc(pt)}">Open page</button>`, pt);
@@ -16071,6 +16077,7 @@
         if (d.rt) return switchRT(d.rt === '1');
         if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
+        if (d.aring) { S.aring = d.aring === '1'; store.set('aring', S.aring); if (!S.aring && AR.on) { AR.on = false; afRingRequest(); } tbSync(); return setRender(); }
         if (d.ppage) { const f = curFrame(); if (f && f.burst != null) location.href = '/pairs.html?d=' + encodeURIComponent(S.dir) + '&burst=' + encodeURIComponent(f.burst); return; }
         if (d.logpage) { window.open('/log.html', '_blank'); return; }
         if (d.lossless) return switchLossless(d.lossless === '1');
