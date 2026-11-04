@@ -7230,6 +7230,7 @@
     const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}${kind === 'full' && S.fullSrc !== 'jpeg' ? '&r=' + S.fullSrc + (V.ev ? '&ev=' + V.ev : '') + (S.lossless ? '&fmt=rgba' : '') : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
     const scoresOn = () => S.showScores;
     function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
+    function shutterBare(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) : '1/' + Math.round(1 / s); }   // for ranges: 1/500–1/250, no unit on either end
     // ---------- EXIF readout (key E) ----------
     // A small box in the top-left corner of the image. E cycles the level: 0 off, 1 file / capture time / frame in
     // burst, 2 + focal length, shutter, aperture, ISO, lens, body, 3 + camera settings. The fields come with the
@@ -16674,7 +16675,7 @@
       });
       const rE = rng('exp_s'), rA = rng('fnum'), rI = rng('iso'), rF = rng('fl');
       for (const x of [
-        rE ? `${shutter(rE[0])}–${shutter(rE[1])}` : fin(f.exp_s) ? shutter(f.exp_s) : '',
+        rE ? `${shutterBare(rE[0])}–${shutterBare(rE[1])}` : fin(f.exp_s) ? shutter(f.exp_s) : '',
         rA ? `f/${fmt(rA[0], 1)}–${fmt(rA[1], 1)}` : fin(f.fnum) ? `f/${fmt(f.fnum, 1)}` : '',
         rI ? `ISO ${fmt(rI[0], 0)}–${fmt(rI[1], 0)}` : fin(f.iso) ? `ISO ${fmt(f.iso, 0)}` : '',
         rF ? `${fmt(rF[0], 0)}–${fmt(rF[1], 0)} mm` : fin(f.fl) ? fmt(f.fl, 0, ' mm') : '',
