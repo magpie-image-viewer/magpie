@@ -2337,7 +2337,6 @@
     }
 
     .si .cp,
-    .sk .cp,
     .cell .cp {
       position: absolute;
       right: 3px;
@@ -2354,11 +2353,6 @@
     .cell .cp {
       bottom: auto;
       top: 21px;
-    }
-
-    .sk .cp {
-      bottom: auto;
-      top: 3px;
     }
 
     .si .sn {
@@ -5661,7 +5655,7 @@
 
     /* ---- the burst Stacks view and the culling dock (flat, in the palette above) ---- */
     :root {
-      --burst-card-min-width: 280px;
+      --burst-card-min-width: 240px;
       /* Stacks card width, set by the slider in the top bar */
     }
 
@@ -5741,6 +5735,7 @@
       border-radius: 3px;
       cursor: pointer;
       min-width: 0;
+      container-type: inline-size;
     }
 
     .sk:hover {
@@ -5755,8 +5750,8 @@
     /* The card stays photo-first; preview controls and readings live in the sidebar. */
     .sk .deck {
       position: relative;
-      flex: 0 0 40%;
-      max-width: 150px;
+      flex: 0 0 53%;
+      min-width: 96px;
       align-self: flex-start;
       margin: 0 10px 0 0;
     }
@@ -5793,34 +5788,6 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-    }
-
-    .sk .deck .hb {
-      position: absolute;
-      left: 3px;
-      top: 2px;
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      font-size: 11px;
-      color: var(--mid);
-      text-shadow: 0 0 3px #000;
-    }
-
-    .sk .deck .hb svg {
-      width: 11px;
-      height: 11px;
-    }
-
-    .sk .deck .nb {
-      position: absolute;
-      right: 0;
-      bottom: 0;
-      padding: 0 4px;
-      font-size: 11px;
-      background: rgba(0, 0, 0, .7);
-      color: #fff;
-      border-radius: 2px 0 0 0;
     }
 
     .sk .side {
@@ -5883,45 +5850,56 @@
       box-shadow: 0 0 0 4px #000;
     }
 
-    .sk .meta,
-    .sk .cover {
-      font-size: 12px;
-      color: var(--dim);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .sk .meta,
     #pinfo .bp-position,
     #settings .val {
       font-variant-numeric: tabular-nums;
     }
 
-    .sk .sum {
+    /* the card's facts as wrapping chips: always the full text, never ellipsised */
+    .sk .chips {
       display: flex;
       flex-wrap: wrap;
       gap: 0 10px;
       font-size: 12px;
       color: var(--mid);
+      font-variant-numeric: tabular-nums;
     }
 
-    .sk .cover span {
-      color: var(--mid);
+    .sk .chips>span {
+      white-space: nowrap;
     }
 
-    .sk .cover.man {
-      color: var(--strong);
+    /* the small-size ladder: a narrow card shortens the time and copied chips (container queries on the card) */
+    .sk .chips .t-med,
+    .sk .chips .t-short,
+    .sk .chips .c-short {
+      display: none;
     }
 
-    .sk .deck .hb.man {
-      color: #ffd34d;
+    @container (max-width: 260px) {
+
+      .sk .chips .t-full,
+      .sk .chips .c-full {
+        display: none;
+      }
+
+      .sk .chips .t-med,
+      .sk .chips .c-short {
+        display: inline;
+      }
     }
 
-    .sk.sel .meta,
-    .sk.sel .cover,
-    .sk.sel .cover span,
-    .sk.sel .sum {
+    @container (max-width: 220px) {
+      .sk .chips .t-med {
+        display: none;
+      }
+
+      .sk .chips .t-short {
+        display: inline;
+      }
+    }
+
+    .sk.sel .chips {
       color: #f7faff;
     }
 
@@ -6126,7 +6104,6 @@
 
     /* the star of a thumbnail is an icon, not a text glyph */
     .star svg,
-    .sk .hb svg,
     .bh .best svg {
       width: 12px;
       height: 12px;
@@ -6576,7 +6553,7 @@
             <use href="#ic-sections" />
           </svg>Sections</button></span>
       <label id="cardScaleL" class="noview"><span id="cardScaleT">Card size</span> <input id="cardScale" type="range"
-          min="200" max="480" step="10" value="280" data-tip="Card size: how wide a Stacks card is"
+          min="200" max="400" step="10" value="240" data-tip="Card size: how wide a Stacks card is"
           aria-label="Card size"></label>
       <span class="sep noview"></span>
       <label class="noview">Show <select id="filter">
@@ -16675,32 +16652,52 @@
     function stkCardHTML(c) {
       const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, n = c.ks.length;
       const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
-      let pk = 0, rj = 0, cp = 0;
+      let pk = 0, rj = 0;
       for (const k of c.ks) {
         const m = markOf(S.view[k]);
         if (m === 'p') pk++; else if (m === 'r') rj++;
-        if (copiedTo(S.view[k].file)) cp++;
       }
-      const t = (b ? b.start : f.time) || '';
-      const meta = [t ? t.slice(11, 22) : '', b && n > 1 && fin(b.fps) ? `${fmt(b.fps, 1)} fps` : '', b && n > 1 && fin(b.dur_ms) ? `${fmt(b.dur_ms / 1000, 2)} s` : ''].filter(Boolean).join(' · ');
-      const sum = [];
-      if (pk) sum.push(`${pk} picked`);
-      if (rj) sum.push(`${rj} rejected`);
-      if (cp > 0) sum.push(cp === n ? 'all copied' : `${cp} copied`);
+      // burst-wide facts read every frame of the burst in S.list, also the ones a filter hides
+      const bf = c.burst != null ? S.list.filter(x => x.burst === c.burst) : [f0];
+      let cp = 0;
+      for (const x of bf) if (copiedTo(x.file)) cp++;
+      const rng = key => {   // [lo, hi] when the value differs anywhere in the burst, else null
+        let lo = Infinity, hi = -Infinity;
+        for (const x of bf) { const v = x[key]; if (fin(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+        return fin(lo) && lo !== hi ? [lo, hi] : null;
+      };
+      const chips = [];
+      const t = (b ? b.start : f.time) || '', tFull = t ? t.slice(11, 22) : '';
+      if (tFull) chips.push({
+        html: `<span class="t-full">${esc(tFull)}</span><span class="t-med">${esc(tFull.slice(0, 8))}</span><span class="t-short">${esc(tFull.slice(0, 5))}</span>`,
+        text: tFull,
+      });
+      const rE = rng('exp_s'), rA = rng('fnum'), rI = rng('iso'), rF = rng('fl');
+      for (const x of [
+        rE ? `${shutter(rE[0])}–${shutter(rE[1])}` : fin(f.exp_s) ? shutter(f.exp_s) : '',
+        rA ? `f/${fmt(rA[0], 1)}–${fmt(rA[1], 1)}` : fin(f.fnum) ? `f/${fmt(f.fnum, 1)}` : '',
+        rI ? `ISO ${fmt(rI[0], 0)}–${fmt(rI[1], 0)}` : fin(f.iso) ? `ISO ${fmt(f.iso, 0)}` : '',
+        rF ? `${fmt(rF[0], 0)}–${fmt(rF[1], 0)} mm` : fin(f.fl) ? fmt(f.fl, 0, ' mm') : '',
+      ].filter(Boolean)) chips.push({ html: esc(x), text: x });
+      if (b && n > 1 && fin(b.fps)) chips.push({ html: esc(`${fmt(b.fps, 1)} fps`), text: `${fmt(b.fps, 1)} fps` });
+      if (pk) chips.push({ html: esc(`${pk} picked`), text: `${pk} picked` });
+      if (rj) chips.push({ html: esc(`${rj} rejected`), text: `${rj} rejected` });
+      const total = b ? b.n : n;   // the copied chip counts the whole burst, not the frames a filter leaves shown
+      if (cp > 0 && cp !== total) chips.push({
+        html: `<span class="c-full">${esc(`${cp} of ${total} copied`)}</span><span class="c-short">${esc(`${cp}/${total}`)}</span>`,
+        text: `${cp} of ${total} copied`,
+      });
       const cnt = b && n > 1 ? `${n}${n < b.n ? ` of ${b.n}` : ''} frames` : '';
       const name = b && n > 1 ? `Burst ${b.burst}` : f.file;
       const cover = STK_COVER[h.how];
-      const label = [name, cnt, meta, ...sum, `${cover} ${f.file}`].filter(Boolean).join(', ');
-      const cpHero = copiedTo(f.file);
-      const cpHtml = cpHero ? `<span class="cp" title="copied to ${esc(cpHero)}">C</span>` : '';
+      const label = [name, cnt, ...chips.map(c => c.text), `${cover} ${f.file}`].filter(Boolean).join(', ');
       const tip = 'Click: select; double-click or Enter: open' + (n > 1 ? '; move across the image or swipe to preview frames; Burst preview has a frame slider' : '');
-      return `<div class="sk" role="listitem" tabindex="-1"${n > 1 ? ' data-multi="1"' : ''} data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label + '. ' + tip)}" title="${esc(tip)}">` +
+      return `<div class="sk" role="listitem" tabindex="-1"${n > 1 ? ' data-multi="1"' : ''} data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" aria-label="${esc(label + '. ' + tip)}" title="${esc(label + '. ' + tip)}">` +
         `<div class="deck"><div class="im">` +
         `<img decoding="async"${tr.img ? ` style="${tr.img}"` : ''} data-th="${url('thumb', f.file)}" data-tf="${esc(f.file)}" alt="">` +
-        `${stkAF(f)}${h.man || h.top ? `<span class="hb${h.man ? ' man' : ''}" aria-hidden="true">${SVGI(h.man ? 'ic-star' : 'ic-star-o')}</span>` : ''}${n > 1 ? `<span class="nb" aria-hidden="true">${n}</span>` : ''}${cpHtml}${mkHTML(f)}</div></div>` +
+        `${stkAF(f)}</div></div>` +
         `<div class="side"><div class="ttl">${esc(name)}${cnt ? ` <span>· ${cnt}</span>` : ''}</div>` +
-        (meta ? `<div class="meta">${esc(meta)}</div>` : '') + (sum.length ? `<div class="sum">${sum.map(x => `<span>${x}</span>`).join('')}</div>` : '') +
-        `<div class="cover${h.how === 'hero' ? ' man' : ''}">${esc(cover)}${n > 1 ? ` <span>${esc(f.file)}</span>` : ''}</div>` +
+        (chips.length ? `<div class="chips">${chips.map(c => `<span>${c.html}</span>`).join('')}</div>` : '') +
         `</div></div>`;
     }
     function renderStacks() {
@@ -16796,8 +16793,8 @@
         const nm = STK.on ? 'Card size' : 'Thumbnail size';   // one slider, two sizes: its name says which
         $('#cardScaleT').textContent = nm; sl.setAttribute('aria-label', nm); sl.dataset.tip = STK.on ? 'Card size: how wide a Stacks card is' : 'Thumbnail size: how wide a Sections thumbnail is';
         if (STK.on) {
-          sl.min = '200'; sl.max = '480';
-          const val = +store.get('cardscale', 280) || 280;
+          sl.min = '200'; sl.max = '400';
+          const val = +store.get('cardscale', 240) || 240;
           sl.value = val;
           document.documentElement.style.setProperty('--burst-card-min-width', val + 'px');
         } else {
@@ -17015,7 +17012,7 @@
 
     function setupStacks() {
       const g = $('#burstStacksGrid');
-      const savedCardScale = +store.get('cardscale', 280) || 280;
+      const savedCardScale = +store.get('cardscale', 240) || 240;
       document.documentElement.style.setProperty('--burst-card-min-width', savedCardScale + 'px');
       $('#cardScale').oninput = e => {
         const val = +e.target.value;
