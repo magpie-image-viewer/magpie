@@ -186,6 +186,17 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
     joint p(x, c | u) with c = c0 - kappa(u) (kappa from the disc MTF), c0 prior from in-focus u_geo rows; BE arbitrates. U_GRID
     lower edge -0.5 acts as a prior (-1.0 costs C S -1.5 [-3.2, -0.3]; u_floor bound costs C u -2.2): keep it, state it. H peaks on
     the Burst Octaves reference read 0/8 Sharp in every form (S 28-64): a separate question.
+17. Joint cutoff model JM (eagle 2026-11-11 round 2, same note section 9; the last round on the content term). c = c0 - kappa(u),
+    kappa from the disc MTF (disc LSF sd = D/4 checked; amplitude regime; physics slope -0.071 vs observed -0.133 log10/log2 px at
+    u 3-6.5, 1.9x gap left unfitted), c0 prior from in-focus u_geo rows (m0 2.637, beta -0.062 per Ln: c_zc nearly noise-free, an
+    amplitude SNR would give -0.301). K3 PASS (LOSO within-stack 0.948, inversion median 0.523; the c marginal is what holds order,
+    0.869 without). K1 PASS (owner pairs 1173/1478 vs ship 1141.5, H +2.5 [+0.2, +5.2], top-5 13 flips +7/-6). K4 PASS (far Sharp
+    0/199, C peaks 20/23; round-1 "ship far Sharp 1" was a peak-selection bug, ship is 0). **K2 FAIL**: eye 20/26, R52_1018 Very soft
+    (S 16), Case 2 tie. Mechanism: coarse-band content does not predict the fine-band SNR (eye boxes: low c, fine lashes), so every
+    two-limit form softens near-focus frames; the "BE arbitrates" prediction was wrong. Stop rule fired; decision is magpie's (ship
+    nothing, or G06 to the owner with the R52_1018 cost). H peaks: 2/8 truly soft by geometry (H2 6400, 25600); 6/8 in focus (u_t
+    0.22-0.86) but BE, cutoff and Edge Width all read u 0.9-1.5 with u_lim 0.16-0.37 and the cutoff at its SNR limit. Open: a noise
+    de-biased edge reading or a steeper limit noise term (BETA·Ln 0.12) for ISO >= 6400; untested.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

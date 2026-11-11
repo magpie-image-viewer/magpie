@@ -180,7 +180,7 @@ Setup:
 | C1600-5000, peaks | 12 | 91.6 / 90.1 / 90.3 | 10 / 9 / 9 |
 | C>=6400, peaks | 7 | 100 / 94.1 / 99.3 | 7 / 7 / 7 |
 | C<1600, peaks | 4 | | 4/4 everywhere |
-| Far frames, all configurations | 265 (61 unrated at 51200) | | 0 (ship has one at H 51200) |
+| Far frames, all configurations | 265 (61 unrated at 51200) | | 0 (round 1 said "ship has one at H 51200": wrong, see 9.6) |
 
 The H peaks never reach Sharp in any configuration; their limit lies elsewhere (noise ceiling BETA·Ln and the H peaks' own blur). This needs its own question. G06 was not run here.
 
@@ -224,3 +224,137 @@ The kills had already fired on K1/K2, and I did not locate the merged36/38 ladde
   - Card rule and 65 N frames (files offline)
   - Ladders
   - G06 on the Burst Octaves reference
+
+## 9. Round 2: the joint model p(x, c | u) (JM)
+
+Scripts in `<magpie-data>/eagle-cutoff2/`: o_joint.py (fit, LOSO, K3), p_joint_rank.py (K1), cand_cutoff2.py with CUTOFF2_FORM=JM (K2,
+lv_JM.md), j_bo.py (K4, j_bo2.txt), q_hpeaks.py (H peaks), r_parity.py. Prototype: form 'JM' in `proto/2026-11-11-cutoff-two-limit.py`
+(CUT_JM, kappa, joint_loglik, make_joint).
+
+### 9.1 Model and units
+
+- x = -log2 raw_cut (raw_cut in cycles per sensor px), censored at the Nyquist pin x <= 2. c = c_zc (log10 z, bins 0-4, f < 0.03 c/px).
+  u in log2 sensor px (equal-disc diameter), Ln = log2(sn_ref / 2.1004).
+- c = c0 - kappa(u) + e_c, e_c ~ N(0, s_c). Prior c0 ~ N(m0 + beta·Ln, sig0), fitted on the in-focus u_geo rows only (u_t < 2, n 146).
+- x | u, c0 ~ N(mu, sd), mu = smax_4(x_snr(c0), x_blur(u)), x_snr = a_s + g_s (c0 - 2.5), x_blur = a_b + b_b u, sd = s0 + s1 u.
+- Level: p(x, c | u) = N(c; m0 + beta Ln - kappa(u), sqrt(sig0² + s_c²)) · E[p(x | u, c0) | c, u], the expectation over the c0
+  posterior (mean (a(c + kappa) + b prior)/(a + b), variance ab/(a + b), a = sig0², b = s_c²) by 24-node Gauss-Hermite.
+- Box Edges stays its own line; floor term and RD as shipped. U_GRID from -0.5 kept and stated as a prior (section 6).
+- Every constant fitted on the 447 u_geo rows (agent physical labels); nothing set or swept on pairs, eyes, diag, N or Burst Octaves.
+
+### 9.2 kappa(u) from the disc MTF (no fit)
+
+- D-to-u: u = log2 D (equal-disc diameter, sensor px). Disc LSF sd = D/4, checked numerically: 1.0000 / 4.0000 / 16.0000 at D 4 / 16 / 64.
+- kappa(u) = -0.5 log10 sum_k w_k MTF_disc(f_k; D)² (amplitude regime: half the log10 power loss), w = measured in-focus power profile
+  over bins 0-4 [0.336, 0.294, 0.185, 0.112, 0.082].
+- kappa: 0.000 / 0.002 / 0.006 / 0.025 / 0.081 / 0.188 / 0.326 log10 at u 1-7 (f^-1 weights give smaller values: 0.117 at u 6).
+- Mean physics slope over u 3-6.5: -0.071 log10 per log2 px. Observed within-stack: -0.133. Ratio 1.9x. **Kept the physics value; did
+  not fit kappa to close the gap** (as briefed). The gap stays unexplained (guess: z = ΣS/√ΣV behaves partly as a structure count, not an
+  amplitude; the 1.5x of round 1 used another weighting).
+- beta of c on Ln within scene: -0.062, against -0.301 if c were an amplitude SNR. c_zc is nearly noise-free.
+
+### 9.3 Fit (all 447 rows) and K3
+
+- Content: m0 2.637, beta -0.062, sig0 0.248, s_c 0.053 (n 146).
+- x: a_s 2.188, g_s -3.890, a_b 1.053, b_b 0.689, s0 0.417, s1 0.000. In-sample nll/row 0.554.
+- LOSO folds stable except H2 (beta -0.038, sig0 0.190, g_s -3.09).
+- **K3 within-stack concordance (LOSO) 0.948 (n 2824) vs threshold 0.933 (CUT1 0.953 - 0.02): PASS.** u >= 3: 0.931 (n 1453); u < 2: 0.798
+  (n 129). Without the c marginal 0.869 (u >= 3: 0.816): the marginal is what restores the order.
+- **K3 LOSO inversion median |u_hat - u_t| 0.523 vs <= 0.70: PASS.** By u_t band (bias / median |e|): [-1,1) +0.16/0.29 (n 89); [1,2)
+  -0.18/0.81 (57); [2,3) -0.15/0.66 (74); [3,4.5) +0.22/0.60 (98); [4.5,8) +0.10/0.47 (129).
+- LOSO forward nll/row 0.728 (reported, not a criterion).
+- Proto parity with o_joint.py on all 447 rows: posterior median |du| median 1.8e-6, max 1.2e-5 log2 px; the 3.6e-2 log-lik gap sits at
+  relative log-lik -15 (tails only).
+
+### 9.4 K1 rank (owner pairs, HUMAN; S as shown, ties and unrated 0.5; recomputed from the dump through level_of)
+
+| Stratum | ship | G06 | JM | JM - ship [burst CI] [scene CI] |
+|---|---|---|---|---|
+| all | 77.2 | 79.3 | 79.4 | +2.1 [+0.3, +4.1] [+0.1, +4.3] |
+| H | | | | +2.5 [+0.2, +5.2] [-0.2, +5.1] |
+| C | | | | +0.5 [-1.2, +2.3] |
+| P | | | | +4.3 [0, +10.0] |
+| < 1600 / 1600-5000 / >= 6400 | | | | +2.8 [0, +5.6] / +0.6 [-1.4, +3.0] / +2.3 [0, +4.6] |
+| H 6400 / 12800 / 25600 / 51200 | | | | +5.6 [+0.4, +10.3] / -0.3 [-2.9, +3.1] / +4.2 [-1.5, +9.5] / 0 |
+
+- JM - G06 all: +0.1 [-0.8, +1.0]. On u (not S), JM - ship H +3.0 [+0.4, +5.7]; JM - G06 at H 51200 -4.1 [-7.2, -1.4].
+- JM changes the S of 577 frames vs ship.
+
+| Adjustment Step | All Pairs Agreement | All Pairs Flips vs Baseline | Top-5 Pairs Agreement | Top-5 Flips vs Baseline |
+| :--- | :--- | :--- | :--- | :--- |
+| ship (v3 S) | 1141.5/1478 (77.23%) | 0 (0.00%) | 272.5/324 (84.10%) | 0 (0.00%) |
+| G06 | 1171.5/1478 (79.26%) | 66 (4.47%) (+48, -18) | 273.5/324 (84.41%) | 1 (0.31%) (+1, -0) |
+| JM | 1173.0/1478 (79.36%) | 91 (6.16%) (+62, -29) | 272.0/324 (83.95%) | 13 (4.01%) (+7, -6) |
+
+**K1: PASS** on all four conditions: no stratum with a CI entirely below 0; H burst CI above 0 (+0.2); all-pairs not below G06; top-5
+worse 6 <= better 7.
+
+### 9.5 K2 level (acceptance only; lv_JM.md)
+
+- Eye rule 20/26: FAIL. R52_1018 Very soft, S 16.0 (ship 46.6, G06 8.1). Eye AUC 0.779.
+- Diag: Case 2 order a 99/99 tie: FAIL (strict order). Case 3 S 14 PASS. Case 4 1261 57 / 1262 81 PASS. Cases 5, 6, 7, 9 PASS. Case 8
+  FAIL (known, as ship).
+- N: 132/134 within one level, as ship (65 frames offline). N AUC 0.849; graded pairs 84.2%.
+- Card rule: NOT RUN (offload SSD not mounted).
+- Level moves vs ship: eye R52_1018 likely -> vsoft, R52_0964 sharp -> likely; diag R52_1261 sharp -> likely, R52_1145 sharp -> soft; N
+  R52_0958, 1086, 1927, 0337, 1328 sharp -> likely, R52_0969, 0979 likely -> soft.
+- Eye S (ship / TL4 / G06 / JM): 0237 11.1/8.8/11.1/7.8; 0272 71.0/47.8/71.0/47.6; 0566 100/84.5/100/84.4; 0964 75.5/68.4/75.5/68.0;
+  1018 46.6/26.6/8.1/16.0; 1777 38.3/28/38.3/28.
+- **K2: FAIL.** Mechanism (checked on the eye rows): the coarse-band content does not predict the fine-band SNR. Eye boxes have low c but
+  fine lashes (R52_0566: c 1.97, x_snr(c) about 4.25, observed x 2.03), so x_snr(c) is contradicted there and any two-limit form reads
+  near-focus frames blurrier than CUT2, whose eye "credit" is itself a low-c extrapolation that drives u below the grid (S 100). JM
+  reproduces TL4's near-focus softening; the 9.1 prediction (BE rescues R52_1018) was wrong: BE 0.191 does not outweigh the cut + c term.
+
+### 9.6 K4 Burst Octaves reference (owner-endorsed 2026-11-11, not a per-frame owner rating; j_bo2.txt, 31 bursts)
+
+| | Far frames Sharp | C peaks Sharp | H peaks Sharp |
+|---|---|---|---|
+| ship | 0/199 | 21/23 | 0/8 |
+| G06 | 0/199 | 21/23 | 0/8 |
+| JM | 0/199 | 20/23 | 0/8 |
+
+**K4: PASS** (far not above ship; C peaks 20 >= 20). Correction to round 1: ship's far-Sharp count is 0, not 1. Round 1's j_bo.py
+picked the peak by argmin of bl_rel, which is a higher-is-sharper score; fixed to argmax. The K4 threshold "ship's 1" therefore reads
+"ship's 0", and JM meets it.
+
+### 9.7 Ladders (agent labels): NOT RUN (K2 fired; precondition K1-K4 all pass).
+
+### 9.8 Stop rule
+
+K2 fired. Per the brief, no third form. The choice is magpie's: ship nothing, or take G06 to the owner with its cost stated (R52_1018
+owner-sharp eye reads Very soft, S 8.1; everything else in K1/K2/K4 passes).
+
+### 9.9 Diagnosis: the H peaks read 0/8 Sharp (q_hpeaks.py)
+
+All eight: airy 1.219 px, u_floor 0.21. u_t from the u_geo labels (agent physical labels). x_snr(c0) at the JM u.
+
+| Frame | Scene ISO | Ln | raw_cut | c_zc | u BE / u cut ship->JM / ue | u ship -> JM (set by) | u_lim | S ship -> JM | x | x_snr(c0) | u_t (stack min?) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| R52_6276 | H2 6400 | +0.90 | 0.1786 | 2.47 | 2.32 / 0.95->1.22 / 2.03 | 1.59 -> 1.83 (BE+cut) | 0.16 | 37.1 -> 31.3 | 2.49 | 2.27 | 1.97 (no, 1.77) |
+| R52_6203 | H1 12800 | +1.38 | 0.2041 | 2.52 | 1.21 / 0.79->1.05 / 1.25 | 0.87 -> 1.08 (BE+cut) | 0.22 | 63.7 -> 55.0 | 2.29 | 2.09 | 0.86 (yes) |
+| R52_6306 | H2 12800 | +1.43 | 0.1440 | 2.37 | 1.87 / 1.20->1.41 / 2.00 | 1.49 -> 1.72 (BE+cut) | 0.22 | 41.4 -> 35.4 | 2.80 | 2.67 | 0.68 (yes) |
+| R52_6221 | H1 25600 | +1.94 | 0.1636 | 2.36 | 1.38 / 0.83->1.16 / 1.12 | 0.98 -> 1.12 (JM: EW bound) | 0.28 | 61.7 -> 56.2 | 2.61 | 2.72 | 0.39 (yes) |
+| R52_6342 | H2 25600 | +2.02 | 0.1368 | 2.07 | 2.15 / 0.43->1.50 / 1.98 | 1.10 -> 1.94 (BE+cut) | 0.29 | 57.4 -> 31.9 | 2.87 | 3.78 | 1.77 (no, 1.59) |
+| R52_6249 | H1 51200 | +2.57 | 0.1212 | 2.18 | 1.48 / 1.06->1.48 / 1.11 | 1.11 (EW bound, both) | 0.36 | 59.3 | 3.04 | 3.37 | 0.22 (yes) |
+| R52_6367 | H2 51200 | +2.63 | 0.0834 | 1.93 | - / 1.18->2.26 / 1.90 | 1.18 (cut only) -> 1.90 (EW bound) | 0.37 | 56.8 -> 34.6 | 3.58 | 4.30 | 0.22 (yes) |
+| R52_6487 | H3 51200 | +2.64 | 0.1212 | 2.12 | 1.52 / 0.87->1.52 / 0.92 | 0.92 (EW bound, both) | 0.37 | 68.2 | 3.04 | 3.60 | 0.31 (yes) |
+
+- Every peak's x is within about 0.2 of x_snr(c0) or below it: the cutoff sits at the SNR limit and carries little blur evidence.
+- S >= 74 needs u <= u_lim + 0.43, i.e. u about 0.6-0.8.
+- Two peaks (H2 6400, H2 25600) are not in focus by geometry (u_t 1.8-2.0; no frame of those stacks below 1.6): Soft is right there.
+- Six are in focus by geometry (u_t 0.22-0.86), yet all three independent readings (BE, cutoff, Edge Width bound) read u 0.9-1.5,
+  i.e. 0.5-1.2 log2 px above u_t.
+- **One sentence:** for an in-focus ISO 6400-25600 frame to read Sharp, the limit has to change, not the cutoff: the cutoff is SNR-bound
+  and BE and Edge Width agree on u 0.9-1.5 there, so either a noise de-biased edge reading removes about 0.5-1 log2 px of high-noise
+  over-read, or u_lim's noise term (BETA·Ln = 0.12·Ln, 0.16-0.37 here) grows faster with Ln; under the owner's "noise sets the
+  ceiling" rule the limit is the admissible lever, and which of the two is right is untested.
+
+### 9.10 Derived, checked, guessed (round 2)
+
+- Checked numerically: disc sd = D/4; kappa table; all fits and LOSO; K1 tables; K2 run; K4 counts; proto parity (all 447 rows); H-peak
+  table and u_t lookup.
+- Derived only: the JM marginal and c0 posterior (Gaussian algebra; the proto and o_joint.py agree numerically, which checks the code,
+  not the algebra independently).
+- Guessed: the cause of the 1.9x kappa gap; that the H in-focus over-read is noise bias in the edge readings rather than real blur
+  (the u_geo labels are agent physical labels, not owner ratings).
+- Not verified: card rule (offline), 65 N frames (offline), ladders, the Ln slope of an alternative limit.

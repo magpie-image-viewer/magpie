@@ -109,6 +109,9 @@ def make_posterior(L, lower='grid'):
 def install(L, form='TL4', lower='grid'):
     """swap the candidate into a loaded field.levelv3 module (evaluation only). form: 'TL4' (CUT2 replaced by CUT_TL), 'ship' (only the
     lower bound changes), 'nocontent' (part content off: u2 = u1 = CUT1, the PIN guard off with it, as MAGPIE_LEVEL_PARTS without content)"""
+    if form == 'JM':
+        L.posterior = make_posterior(L, lower)
+        return install_joint(L)
     if form == 'TL4':
         L.CUT2 = CUT_TL
     elif form == 'nocontent':
@@ -138,6 +141,127 @@ def make_gated(L, post):
         return post(f, be, cut, ln, floor)
 
     return posterior
+
+
+# ---- round 2: the joint model JM, p(x, c | u) with the true content c0 marginalised (note section 9) ----
+# u = log2 D, D the equal-disc diameter (sensor px) of the u_geo label; a disc of diameter D has edge (LSF) sigma D/4 (checked numerically
+# in o_joint.py: 1.0000/4.0000/16.0000 at D 4/16/64). x = -log2 raw_cut (raw_cut in cycles per sensor px), c = c_zc (log10 z, bins 0-4).
+#   c | c0, u ~ N(c0 - kappa(u), s_c)        kappa from the disc MTF (physics, not fitted; amplitude regime: half the log10 power loss)
+#   c0 | Ln   ~ N(m0 + beta Ln, sig0)        from the 146 in-focus u_geo rows (u_t < 2)
+#   x | u, c0 ~ two-limit smax_4(a_s + g_s (c0 - C_REF), a_b + b_b u), sd s0, censored at the green Nyquist pin x <= 2
+# The frame's likelihood at u = N(c; m0 + beta Ln - kappa(u), sqrt(sig0^2 + s_c^2)) * E_{c0 | c, u} p(x | u, c0) (Gauss-Hermite, 24 nodes).
+CUT_JM = {
+    'form': 'joint',
+    'a_s': 2.187850,
+    'g_s': -3.890203,
+    'a_b': 1.053171,
+    'b_b': 0.688647,
+    'p': 4.0,
+    'sg': [0.416990, 0.0],
+    'm0': 2.636952,  # log10: in-focus content at Ln 0
+    'beta': -0.062295,  # log10 per Ln (within-scene; physics for an amplitude SNR would be -0.301: c_zc is nearly noise-free)
+    'sig0': 0.247898,  # log10: spread of in-focus content between scenes
+    's_c': 0.052709,  # log10: within-stack scatter of c at fixed content
+    'w': [
+        0.336061,
+        0.293999,
+        0.184919,
+        0.112067,
+        0.08183,
+    ],  # median in-focus power share of coarse bins 0-4 (u_geo rows, u_t < 2)
+}
+_FB = (np.arange(5) + 0.5) * 0.25 / 40  # coarse bin centres, cycles per sensor px
+_GH_T, _GH_W = np.polynomial.hermite.hermgauss(24)
+
+
+def _j1(x):
+    """Bessel J1 by its integral representation (numpy only)"""
+    t = np.linspace(0, np.pi, 2001)
+    x = np.atleast_1d(np.asarray(x, float))
+    return np.trapezoid(np.cos(t[None, :] - x[:, None] * np.sin(t[None, :])), t, axis=1) / np.pi
+
+
+def _kappa_table(w):
+    """kappa(u) = -0.5 log10( sum_b w_b MTF_D(f_b)^2 / sum_b w_b ), D = 2^u, MTF of a uniform disc 2 J1(pi D f) / (pi D f)"""
+    uk = np.arange(-1.0, 8.01, 0.05)
+    kap = []
+    for u in uk:
+        x = np.pi * 2.0**u * _FB
+        m = np.where(x > 1e-9, 2 * _j1(x) / np.maximum(x, 1e-9), 1.0)
+        kap.append(-0.5 * math.log10(max(np.sum(np.asarray(w) * m * m) / np.sum(w), 1e-12)))
+    return uk, np.array(kap)
+
+
+_KU, _KAP = _kappa_table(CUT_JM['w'])
+
+
+def kappa(u):
+    return np.interp(u, _KU, _KAP)
+
+
+def joint_loglik(u, x, c, ln, k=CUT_JM, x_nyq=2.0):
+    """log p(x, c | u) over the array u (the level grid): the content marginal plus the cutoff averaged over c0 | c, u"""
+    from math import erfc, sqrt
+
+    ku = kappa(u)
+    a, b = k['sig0'] ** 2, k['s_c'] ** 2
+    prior = k['m0'] + k['beta'] * ln
+    s_m = sqrt(a + b)
+    log_c = -0.5 * ((c - (prior - ku)) / s_m) ** 2 - math.log(s_m * sqrt(2 * math.pi))
+    mean = (a * (c + ku) + b * prior) / (a + b)
+    sdc = sqrt(a * b / (a + b))
+    sd = sd_cut(ln, k)
+    acc = np.zeros_like(np.asarray(u, float))
+    for t, wt in zip(_GH_T, _GH_W):
+        c0 = mean + sqrt(2) * sdc * t
+        mu = smax(k['a_s'] + k['g_s'] * (c0 - C_REF), k['a_b'] + k['b_b'] * np.asarray(u, float), k['p'])
+        if x <= x_nyq + 1e-9:  # censored at the green Nyquist pin: P(X <= 2)
+            dens = 0.5 * np.array([erfc(-v / sqrt(2)) for v in (x_nyq - mu) / sd])
+        else:
+            dens = np.exp(-0.5 * ((x - mu) / sd) ** 2) / (sd * sqrt(2 * math.pi))
+        acc = acc + wt / sqrt(math.pi) * dens
+    return log_c + np.log(np.maximum(acc, 1e-300))
+
+
+def make_joint(L, post):
+    """wrap a posterior so that a cut line with 'form': 'joint' is read through joint_loglik; Box Edges, the floor term and RAW Detail
+    exactly as levelv3.posterior (BE stays its own line, U_GRID from -0.5 is the stated prior)"""
+
+    def posterior(f, be, cut, ln, floor=None):
+        if cut.get('form') != 'joint':
+            return post(f, be, cut, ln, floor)
+        logp = np.zeros_like(L.U_GRID)
+        used = False
+        xb = L._lg(f.get('fa_tile75'))
+        if xb is not None:
+            mu = be['a'] + be['b'] * L.U_GRID + L._drift(be['c'], ln)
+            if (f.get('box_src') or 'raw') == 'jpeg':
+                mu = mu + be.get('o_jpeg', 0.0) + be.get('o_jpeg1', 0.0) * L.U_GRID
+            logp = logp + L._loglik(xb, mu, L._sigma(be['sg'], ln), None, be.get('hi'))
+            used = True
+        xc = L._lg(f.get('raw_cut'))
+        if xc is not None and f.get('c_zc') is not None:
+            logp = logp + joint_loglik(L.U_GRID, xc, f['c_zc'], ln, cut, L.X_NYQ)
+            used = True
+        if floor is not None:
+            logp = logp + L._norm_logcdf(L.EW['b'] * (floor - L.U_GRID) / L._sigma(L.EW['sg'], ln))
+        xr = L.rd_x(f)[0]
+        if xr is not None and used:
+            logp = logp + L.rd_ll(xr, L._rd_mu(L.U_GRID, ln), L._sigma(L.RD['sg'], ln))
+        if not used:
+            return None
+        p = np.exp(logp - logp.max())
+        p /= p.sum()
+        return float(np.interp(0.5, np.cumsum(p), L.U_GRID))
+
+    return posterior
+
+
+def install_joint(L):
+    """evaluation only: CUT2 replaced by CUT_JM, read through make_joint"""
+    L.CUT2 = CUT_JM
+    L.posterior = make_joint(L, L.posterior)
+    return L
 
 
 def _selftest():
