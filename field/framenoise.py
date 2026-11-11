@@ -54,14 +54,14 @@ LINE_SE_MAX = 0.25  # line_ok: largest a_se / a of the own slope that still give
 EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
 STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_NONE = 1, 2, 3, 4  # stored as raw_step: a number keeps its meaning
 STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_NONE: 'none'}
-SYM = 'sharp_raw_noise_frame'
+SYM = 'sharp_raw_noise_frame'  # sharplib also exports sharp_raw_noise_frame2, the slope refined (each bin re-read from the mean-free ratio v / (a m + b); the first estimator reads a 1 to 4 % low on a wide range of tile means). It is not used yet: a larger a strengthens the Box Shrink, the Box Edges reading falls a little and the level's Box Edges line, fitted on readings made with this slope, then reads frames softer (eye rule 20/26 in the gate of 2026-11-11); switch only together with a refit of that line (docs/STATUS.md open item 17)
 STRUCT_ID = 34  # SHARP_STRUCT_NOISE_FRAME of include/sharp/core.h
 
 _d = ctypes.c_double
 
 
 class NoiseFrame(ctypes.Structure):
-    """sharp_noise_frame of include/sharp/rawfeat.h (SHARP_NOISE_FRAME_VERSION 1)"""
+    """sharp_noise_frame of include/sharp/rawfeat.h (SHARP_NOISE_FRAME_VERSION 1; sharp_raw_noise_frame2 fills the same struct with version 2)"""
 
     _fields_ = [
         ('version', ctypes.c_int),
@@ -155,7 +155,7 @@ def estimate(band, cfa, black, white, ob_var, exclude=None):
         ctypes.byref(out),
     )
     if rc not in (0, imgapi.IC_E_SMALL):
-        raise RuntimeError(f'sharp_raw_noise_frame failed ({rc})')
+        raise RuntimeError(f'{SYM} failed ({rc})')
     return dict(
         a=out.a,
         a_se=out.a_se,
