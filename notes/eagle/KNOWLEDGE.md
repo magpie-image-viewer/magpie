@@ -171,6 +171,33 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
     DECIDED 10-28, option C (owner: "Anchor tracker should go through the same processing as the subject tracker from the sharpness ranking perspective. Looks like the C option to me."): anchor frames feed S, level and rank like the
     Detector Tracker's; Anchor coast frames are Unsure (zone_hold, rawgate.ANCHOR_COAST_WHY) and out of the rank. Detector coast unchanged.
 
+16. Spectral Cutoff content term (eagle 2026-11-11, `notes/eagle/2026-11-11-cutoff-two-limit.md`; owner 11-11: Burst Octaves is the
+    reference at extreme levels on static stacks). The u1 -> u2 rank loss on H is the content term alone (u2 with g = 0 = u1 within
+    -0.1; H u2-u1 -6.1 [-8.5, -3.7], owner pairs). Cause: c_zc is NOT exogenous to blur. Within-stack slope -0.133 log10 per log2 px
+    at u >= 3 (u_geo rows), -0.010 at u < 2; disc-MTF physics predicts -0.088 and -0.001 (coarse band f < 0.03 c/px; disc MTF(0.03) 0.52
+    at D 23 px, 0.22 at D 32). Within H bursts Spearman(c_zc, Burst Octaves score) +0.87. Bins 2-4 or a cutoff-tied band are worse
+    (slopes -0.37/-0.32 at u >= 3); bins 0-1 less (-0.08) but DC-dominated. Any content credit rewards the blurrier frame; the forward
+    nll on u_geo rewards c as a blur proxy, so LOSO nll is the wrong criterion for c-dependent forms (use within-stack order).
+    Two-limit TL4 (soft max of x_snr(c), x_blur(u), p 4): LOSO 0.679 vs CUT2 0.974, CUT1 1.018, but within-stack concordance 0.880
+    vs CUT1 0.953; KILLED (H S -0.1, H 12800 -1.6 [-3.2, -0.3]; eye FAIL, Case 2 tie). Content off: H S +2.9 [+0.5, +5.5] but eye
+    FAIL (R52_1018 Very soft), LOSO fails. G06 (content only when raw_cut >= 0.06 c/px, derived): pairs 1171.5/1478 (+48/-18), top-5
+    1 flip, H S +2.5 [+0.4, +5.0], u +3.7, diag PASS, eye FAIL on R52_1018 only (owner sharp: raw_cut 0.0556, c_zc 1.48, BE 0.191,
+    Ln 0.87: low cutoff from plain content). One-shot (raw_cut, c_zc) cannot separate plain content from blur-lost content. Next:
+    joint p(x, c | u) with c = c0 - kappa(u) (kappa from the disc MTF), c0 prior from in-focus u_geo rows; BE arbitrates. U_GRID
+    lower edge -0.5 acts as a prior (-1.0 costs C S -1.5 [-3.2, -0.3]; u_floor bound costs C u -2.2): keep it, state it. H peaks on
+    the Burst Octaves reference read 0/8 Sharp in every form (S 28-64): a separate question.
+17. Joint cutoff model JM (eagle 2026-11-11 round 2, same note section 9; the last round on the content term). c = c0 - kappa(u),
+    kappa from the disc MTF (disc LSF sd = D/4 checked; amplitude regime; physics slope -0.071 vs observed -0.133 log10/log2 px at
+    u 3-6.5, 1.9x gap left unfitted), c0 prior from in-focus u_geo rows (m0 2.637, beta -0.062 per Ln: c_zc nearly noise-free, an
+    amplitude SNR would give -0.301). K3 PASS (LOSO within-stack 0.948, inversion median 0.523; the c marginal is what holds order,
+    0.869 without). K1 PASS (owner pairs 1173/1478 vs ship 1141.5, H +2.5 [+0.2, +5.2], top-5 13 flips +7/-6). K4 PASS (far Sharp
+    0/199, C peaks 20/23; round-1 "ship far Sharp 1" was a peak-selection bug, ship is 0). **K2 FAIL**: eye 20/26, R52_1018 Very soft
+    (S 16), Case 2 tie. Mechanism: coarse-band content does not predict the fine-band SNR (eye boxes: low c, fine lashes), so every
+    two-limit form softens near-focus frames; the "BE arbitrates" prediction was wrong. Stop rule fired; decision is magpie's (ship
+    nothing, or G06 to the owner with the R52_1018 cost). H peaks: 2/8 truly soft by geometry (H2 6400, 25600); 6/8 in focus (u_t
+    0.22-0.86) but BE, cutoff and Edge Width all read u 0.9-1.5 with u_lim 0.16-0.37 and the cutoff at its SNR limit. Open: a noise
+    de-biased edge reading or a steeper limit noise term (BETA·Ln 0.12) for ISO >= 6400; untested.
+
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
 - magpie writes all code itself (skill `magpie-change`; the sparrow agent is retired) and runs checkpoints itself (skill `checkpoint`; the jay agent is retired). eagle stays an agent for an independent read.
