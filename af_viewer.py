@@ -8987,7 +8987,7 @@ def main():
         sys.exit(str(e))
     print(boxbackend.describe(box), file=sys.stderr)
     if framenoise.available():
-        print('frame noise: sharp_raw_noise_frame found (per-frame RAW noise slope)', file=sys.stderr)
+        print(f'frame noise: {framenoise.SYM} found (per-frame RAW noise slope)', file=sys.stderr)
     else:
         print(f'frame noise: RAW readings off ({framenoise.reason})', file=sys.stderr)
     # the detector mode reaches field/subject and field/det_backend (fp16 / INT8 in fast mode) through the

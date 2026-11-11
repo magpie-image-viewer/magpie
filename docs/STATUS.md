@@ -27,7 +27,7 @@ flowchart LR
    - **Spectral Cutoff**: G1 x G2 cross-spectrum cutoff.
    - **RAW Edge Width**: Gaussian edge sigma in px, used only when the fine band is detected.
    - **Detail SNR**: the fine band, z_f = 10^tdf.
-   - **Exposure Noise** (`sn_ref`): from the frame's own Frame Noise line and Dark Strip; no camera tables.
+   - **Exposure Noise** (`sn_ref`): from the frame's own Frame Noise line and Dark Strip; no camera tables. Since `GATE_V` `g27` (owner, 2026-11-11: "Fix all of them, cache rebuilt is cheap, check how the scores react.") the noise-only SD behind the Detail SNR and the Empty Target bounds reads the noise variance where the level is (`emptytarget.noise_var`, the level moments `m4` and `s4` of the reading).
    - **Motion smear**: `box_mb`, `box_es_dirs`.
 3. **Level v3** (`field/levelv3.py`, default since `merged30`; `MAGPIE_LEVEL=off` is the `merged27` debug fallback):
    - Each reading gives a blur estimate through its own calibrated line. The posterior over u (log2 sensor px, equal-disc diameter) gives u2.
@@ -55,14 +55,14 @@ Bump the one that matches a change in values (RULES.md, "Numbers and models"). `
 
 | Constant | Value | Module |
 |---|---|---|
-| `CACHE_V` | `c31` | `af_field.py` |
-| `GATE_V` | `g26` | `field/rawgate.py` |
+| `CACHE_V` | `c32` | `af_field.py` |
+| `GATE_V` | `g27` | `field/rawgate.py` |
 | merged `MODEL_V` | `merged38` | `field/merged.py` |
 | `cppmodel.MODEL_V` | `lib3g16h` | `field/cppmodel.py` |
 | `focus_abs.MODEL_V` | `fa4h` | `field/focus_abs.py` |
 | `subject.MODEL_V` | `s4` | `field/subject.py` |
 | `SM_V` | `m8` | `field/subject_cpu.py` |
-| track `VERSION` | `t36` | `field/track.py` |
+| track `VERSION` | `t37` | `field/track.py` |
 | pairscore `SCORE_V` | `ps14` | `field/pairscore.py` |
 | pairs `VERSION` | `pr8-png` | `field/pairs.py` |
 | `RGD_V` | `rgd7` | `field/regdetail.py` |
@@ -179,6 +179,17 @@ Notes:
   | Level shares, six rated shoots (agent measurement) | 46.8 / 12.8 / 18.8 / 21.6 % (was 46.5 / 13.0 / 18.8 / 21.6); 9 frames move to Sharp (5 below ISO 1600, 1 at 1600-5000, 3 at 6400 and above), none move down; capped frames 956 to 823 |
   | Texture through-focus ladders (agent labels: step from the B peak, valid peaks, flat texture zones) | Sharp at step 0 / 1 / 2 / 3 / 4-8: 82 / 79 / 67 / 46 / 8 % (n 68 / 136 / 119 / 87 / 356; base 0 % at every step); 45 of 1368 far zone-frames (5 to 18 steps off) read Sharp: 8 from a narrow RAW Edge Width far from focus (the 7 known gate leaks and one leaf edge), 36 blur-evidenced frames with the Spectral Cutoff at its pin and little coarse content, where the cutoff's content term is extrapolated below its fit (eagle review, open item 10) |
 
+- **g27 numbers** (2026-11-12, the noise-only SD fix; `mh_truth.py gate` against main at 164bcf6, recomputed from the RAWs with the offload SSD mounted; outputs `noise-fixes/gate2/` with the bulk data):
+
+  | Check | Result |
+  |---|---|
+  | Pair agreement | 1142/1478 (77.27 %); vs merged38 at g26: 3 pairs change (+2, -1), all in H at ISO 6400 and above; top-5 (451 pairs, baseline top 5) one flip, the wrong way: R52_6581 (ISO 25600), whose fine-band z falls from 3.5 to 2.96, loses the RAW Edge Width bound and reads 23.4 (was 30.4); no set or band with a paired CI below 0 |
+  | Eye boxes | 21/26 within one level (PASS), owner-sharp eyes read Soft or worse 0/15: unchanged |
+  | Card rule | PASS, unchanged: 0/12 in-focus peaks Soft or Very soft, 4/4 controls Soft or Very soft, 16/16 within one level |
+  | N | 195/199 within one level (was 196): R52_1043 (owner slight, ISO 12800) loses the RAW Edge Width bound the same way (fine-band z 3.43 to 2.95) and reads Very soft 12.7, was Soft 29.2; AUC 0.733 unchanged. It is the only one of the 257 level-check frames that moves |
+  | Diagnostic cases | unchanged: 2-7 and 9 PASS, Case 8 FAILS (R52_0031 reads 51) |
+  | Level shares, four rated shoots (agent measurement: park1, park30sep, card-102, cam0929-card1; 1588 frames) | 70.4 / 15.8 / 7.8 / 6.1 %, unchanged. Not measured: card-101 (its frames are on neither drive) and card-100 (186 of its 905 listed frames are missing) |
+
 - The m27-1 order of `merged29` had 87.1 % pair agreement; the shown S of `merged38` has 77.2 %. Measured on 2026-11-11 (pair crops recomputed from the RAWs, rank only; `notes/2026-11-11-high-iso-review.md`): the level's own first posterior (Box Edges and Spectral Cutoff, no content term, no RAW Edge Width bound, every frame) still orders 87.2 % of the pairs, so the rule that the rank is the shown score is not what costs the ten points. About 3.6 points are ISO 51200 frames with no score (the Unsure rule), about 2.4 the cutoff's content term at the shown score, the rest ties at the 100 ceiling and the RAW Edge Width bound (open item 16).
 
 ## Viewer interface
@@ -244,7 +255,13 @@ Notes:
 14. **Sensor readout** (owner, 2026-10-29: "Container depth is irrelevant really, we just care about the sensor"; approved derived reporting with abstention): the Camera row shows `12-bit (derived)`, `14-bit (derived)`, or Unknown with a reason. `field/readout.py` (`readout1`, policy `owner-2026-10-29`) resolves exact-model/mode rules and R8-family edge evidence; the four EFCS-tagged marker hits are conflicts, not measured 12-bit claims. Positive RAW Burst count establishes electronic capture without a filename rule. The R5's ambiguous 13-bit conditions and unsupported inputs stay unknown. On demand only (`GET /api/exif?ro=1`); scores, noise and analysis-cache versions unchanged. Diagnostic CLI: `tools/inspect_readout.py`; tests: `tools/check_readout.py`. Electronic single-shot RAW and other bodies' electronic RAW still need independent measurement validation. Study: `notes/2026-10-29-readout-edge-marker.md`.
 15. **Auto workers** (experimental, off by default): moves the in-flight cap from the worker CPU time per frame; a signal measured on mixed frames, so it is noisy and can step the wrong way on a short pass. Keep it experimental until it beats a fixed count on long folders. Measure offers the smallest count within 5 % of the best because the last few workers add memory (about 280 MB each) and heat for little speed on this hot machine.
 16. **Cutoff content term** (2026-11-11; `notes/2026-11-11-high-iso-review.md`, `notes/eagle/2026-11-11-cutoff-two-limit.md`): the content term of the Spectral Cutoff credits a frame for a weak coarse band, but the coarse band itself falls with blur (inside the H bursts its rank correlation with Burst Octaves is +0.87), so the blurrier frame of a pair gets the larger credit. Two redesigns failed their pre-registered rules and are not shipped: a two-limit form (rank and level rules) and a joint model with the true content as a nuisance (level rule: eye 20/26, owner-sharp R52_1018 Very soft, Case 2 a tie). Left for the owner: the gate G06 (content term only when the frame's cutoff is at or above 0.06 cycles per px, from the disc MTF, not swept) reads 1171.5/1478 (79.26 %, +48 / -18 against `merged38`, top-5 one flip, the right way; emulated on recomputed readings, the card rule and the ladders not run) at the cost of one owner-sharp eye, R52_1018, falling from 46.6 to 8.1. Level evidence on the Burst Octaves reference (owner, 2026-11-11: "I'll agree with Bust Octaves mostly and they'll genuinely be more correct than me at extreme levels, so use them as reference"; not a per-frame owner rating): peak frames read Sharp on 21 of 23 card stacks (7 of 7 at ISO 6400 and above) and on 0 of 8 H stacks (S 28 to 64; two of the eight have no frame in focus by geometry), far frames read Sharp 0 of 199. The H under-read follows the H scenes, not the ISO.
-17. **Maths audit** (2026-11-11, `notes/2026-11-11-maths-audit.md`): two measured formula errors wait for the next change that moves `CACHE_V` and `GATE_V`: the Frame Noise slope reads 1 to 4 % low when the tile means span a wide range (synthetic), and the noise-only SD of the Detail SNR and the Empty Target bounds is too small on a target with dark and bright parts (median 1.07 times, up to 2.07 times on the 869 pair crops; 9 frames change S, 3 pairs change order).
+17. **Maths audit** (2026-11-11, `notes/2026-11-11-maths-audit.md`; owner: "Fix all of them, cache rebuilt is cheap, check how the scores react."). Where each finding stands:
+    - **Noise-only SD of the Detail SNR and the Empty Target bounds**: fixed, `GATE_V` g27 (numbers above).
+    - **Frame Noise slope** (reads 1 to 4 % low on a wide range of tile means): the refined estimator is in sharplib (`sharp_raw_noise_frame2`) and not switched on. With it the gate (recomputed from the RAWs, together with the SD fix) read pairs 1144/1478 (+6, -3) but the eye rule failed, 20/26: owner-sharp R52_1018 fell from 46.6 to 43.9 (Soft), and 12 of 172 level-check frames moved by more than half a point (-2.6 to +0.9). Cause: a larger slope strengthens the Box Shrink, so Box Edges reads a little lower (R52_1018: 0.191 to 0.185) on a line fitted with the old slope. It needs a refit of the Box Edges line on readings made with the new slope (`analysis-scripts/levelcheck/collect_be2p.py`, whose frame list still points at the old `shoots/` layout).
+    - **RAW Edge Width as a credible bound** (reading plus one sd of its line): tested and killed (`notes/eagle/2026-11-11-audit-spikes.md`): H ISO 6400 -1.1 [-2.3, -0.3], eye 20/26, Cases 5 and 7 fail. The hard minimum stays.
+    - **Box Edges local range** (synthetic, no labels; same note): the kernel reads a 0.7 px edge 0.44 log2 less steep at a contrast of 8 noise sd and 0.10 less at 31 sd (ISO 12800), about 1.15 log2 px of blur between a weak and a strong edge of the same width. Subtracting the expected noise range removes most of it in a numpy emulation. Next: the correction in the kernel behind a switch, real frames (ladders, H pairs at ISO 6400 and above), then a refit of the Box Edges line.
+    - **Posterior grid start**: both other lower bounds lose pair agreement (eagle); kept from -0.5 and stated as a prior.
+    - **Two Airy definitions** (`merged.airy_px` against `diffraction.sigma_airy`): not done.
 
 ## Parked
 

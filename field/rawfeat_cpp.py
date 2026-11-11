@@ -170,9 +170,9 @@ def _load():
         ]
         lib.sharp_raw_ob_variance.restype = i32
         lib.sharp_raw_ob_variance.argtypes = [P(imgapi.IcImage), i32, d4]
-        if hasattr(lib, 'sharp_raw_empty_target'):
-            lib.sharp_raw_empty_target.restype = i32
-            lib.sharp_raw_empty_target.argtypes = [
+        if hasattr(lib, 'sharp_raw_empty_target2'):
+            lib.sharp_raw_empty_target2.restype = i32
+            lib.sharp_raw_empty_target2.argtypes = [
                 P(imgapi.IcImage),
                 i32,
                 d4,
@@ -314,7 +314,7 @@ def _u16_view(a):
 
 
 class EmptyTarget(ctypes.Structure):
-    """sharp_empty_target of include/sharp/rawfeat.h"""
+    """sharp_empty_target2 of include/sharp/rawfeat.h (SHARP_EMPTY_TARGET2_VERSION 2): the reading with its two level moments"""
 
     _fields_ = [
         ('version', ctypes.c_int32),
@@ -323,10 +323,12 @@ class EmptyTarget(ctypes.Structure):
         ('n_px', _d),
         ('kappa', _d),
         ('m', _d),
+        ('m4', _d),
+        ('s4', _d),
     ]
 
 
-has_empty_target = False  # the loaded library has sharp_raw_empty_target (set by _load)
+has_empty_target = False  # the loaded library has sharp_raw_empty_target2 (set by _load)
 
 
 def empty_target(win, ph, origin, black, mask=None):
@@ -346,7 +348,7 @@ def empty_target(win, ph, origin, black, mask=None):
         mim = imgapi.view(mk, imgapi.IC_GREY)[0]
     blk = (_d * 4)(*[float(x) for x in black])
     out = EmptyTarget()
-    rc = lib.sharp_raw_empty_target(
+    rc = lib.sharp_raw_empty_target2(
         ctypes.byref(im), _cfa(ph, origin), blk, ctypes.byref(mim) if mk is not None else None, ctypes.byref(out)
     )
     if rc == imgapi.IC_E_SMALL:
@@ -359,6 +361,8 @@ def empty_target(win, ph, origin, black, mask=None):
         N=int(out.n_px),
         kappa=float(out.kappa),
         m=float(out.m),
+        m4=float(out.m4),
+        s4=float(out.s4),
     )
 
 

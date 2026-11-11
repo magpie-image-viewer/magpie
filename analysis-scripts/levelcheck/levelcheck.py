@@ -126,6 +126,8 @@ def boot_ci(units, stat, draws=DRAWS, seed=SEED):
     units: one unit label per frame; stat: function of an index array into the frames -> (lo, hi) or (nan, nan)"""
     rng = np.random.default_rng(seed)
     labels = sorted(set(units), key=str)
+    if not labels:  # a set with no frame at all (its drive is not mounted): no interval, not a crash
+        return float('nan'), float('nan')
     members = {u: np.array([i for i, x in enumerate(units) if x == u]) for u in labels}
     out = []
     for _ in range(draws):
