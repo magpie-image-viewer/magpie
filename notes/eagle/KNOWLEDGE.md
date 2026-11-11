@@ -209,6 +209,12 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
     excess c = 3.7-4.7 sd (numpy emulation, kernel parity 0.014). Correction m/(RG - c) flattens >= 12 sd to +0.0..+0.12, over-reads
     8 sd edges +0.24..+0.38 (selection bias). ISO 100 edges of 3-24 levels all fall under the 40 floor: unmeasured. Next: real
     ladders at ISO >= 6400 (audit fix 6), a kernel export, then the eye/diag/pair gates.
+19. Empty Target noise-only SD with level moments (magpie c1f5e37, GATE_V g27; eagle review 2026-11-11). sigma^2_eff =
+    sqrt(a^2 s4 + 2ab m4 + b^2), m4, s4 the w^4-weighted moments of the 8x8 plane-px level: derived exact for independent G1/G2
+    noise var = a l + b (band-sum variance carries sum w^4 sigma^4). Synthetic Monte Carlo (300 draws, ISO 12800 line): empirical
+    SD / new formula 0.94-1.01 on flat, half dark/bright and blob layouts (old formula 0.92-1.75); native = numpy to 5e-15 incl.
+    masks and odd sizes. Owner pairs (human): 869 crops, z_old/z_new median 1.059 (p90 1.32, max 2.07; 11 % of frames z up to
+    +11 %, dark-centre windows), 0 Empty Target state changes, 15 frames cross z_f 3 downward (14 at ISO >= 6400), pairs 1142/1478.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 

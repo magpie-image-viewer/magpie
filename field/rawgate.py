@@ -756,8 +756,8 @@ def raw_box_why(r):
 
 
 def detail_snr_of(row, a=None, b=None):
-    """(tdm, tdf) the Detail SNR of a row (emptytarget.detail_snr): its stored Empty Target reading raw_td over the noise line var = a m + b
-    of the frame, a = raw_a_used (a: the caller's line, as the Pair Rating passes the frame's), b = raw_bg (b: the caller's). NaN for a
+    """(tdm, tdf) the Detail SNR of a row (emptytarget.detail_snr): its stored Empty Target reading raw_td over the noise line var = a l + b
+    of the frame (read where the level l is, emptytarget.noise_var), a = raw_a_used (a: the caller's line, as the Pair Rating passes the frame's), b = raw_bg (b: the caller's). NaN for a
     band when the row has no reading or no usable noise line"""
     td = emptytarget.unpack(row.get('raw_td', ''))
     if td is None:
