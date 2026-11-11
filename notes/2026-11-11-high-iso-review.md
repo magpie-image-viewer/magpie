@@ -86,3 +86,26 @@ ISO 6400 (43 pairs); S 80.1 and 81.4.
 5. **Long shot.** Mine the 60 Hz camera AF ring fields against the focus-bracket step for a defocus residual.
 
 Not proposed: a rank for noise-limited frames. The owner's rule stands (no score, no rank; Unsure for every can't-rate state).
+
+## Outcome of fix 1 (added the same day)
+
+Two redesigns of the cutoff's content term were run by eagle against kill rules set before each run
+(`notes/eagle/2026-11-11-cutoff-two-limit.md`); both failed and nothing shipped.
+
+- **Cause confirmed.** The coarse band falls with blur: -0.133 log10 per log2 px inside a stack at u >= 3 on the u_geo rows; its rank
+  correlation with Burst Octaves inside the H bursts is +0.87 (reproduced on `dump.json`). One frame's cutoff and coarse band cannot
+  tell a plain target from a target whose content the blur removed.
+- **Two-limit form:** killed on rank (H -0.1 points, ISO 12800 -1.6 [-3.2, -0.3]) and on the level (eye 20/26).
+- **Joint model** (true content as a nuisance, the coarse band's loss with blur from the disc MTF, not fitted): passes rank
+  (all pairs +2.1 [+0.3, +4.1]), fit and the Burst Octaves rule; fails the level rule (eye 20/26, owner-sharp R52_1018 Very soft,
+  Case 2 a tie). The coarse band does not predict the fine-band SNR of an eye box.
+- **Correction to the table above.** Switching the content term off in the shown score gains 2.4 points (79.67 %), not the 4.9
+  measured between the two posteriors: the RAW Edge Width bound, the ceiling and the unrated states sit between them and S. Of the
+  ten points between the first posterior and S, about 3.6 are ISO 51200 frames with no score.
+- **Left for the owner:** the gate G06 (content term only when the cutoff is at or above 0.06 cycles per px): 1171.5/1478 (79.26 %),
+  +48 / -18, top-5 one flip the right way, at the cost of owner-sharp eye R52_1018 falling from 46.6 to 8.1. Card rule and ladders
+  not run (the offload SSD was not mounted).
+- **Level on the Burst Octaves reference** (owner-endorsed 2026-11-11, not a per-frame owner rating): peaks read Sharp on 21 of 23
+  card stacks, 7 of 7 at ISO 6400 and above, and on 0 of 8 H stacks; far frames read Sharp 0 of 199. Six of the eight H peaks are in
+  focus by geometry and read u 0.9 to 1.5 log2 px on every reading. Since the card stacks at the same ISO read Sharp, the H
+  under-read follows the H scenes (content), not the noise; a larger noise term in the limit is not supported by this reference.
