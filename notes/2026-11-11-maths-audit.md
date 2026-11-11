@@ -55,3 +55,19 @@ its per-bin vectors on every call. Neither is a hot spot next to the Box Edges (
 6. Box Edges: subtract the expected noise range (from the Noise Range Floor table the frame already builds) from the local range
    before the division; test on the through-focus ladders at ISO 6400 and above first.
 7. Remove the merged27 fallback path once the owner agrees that the debug switch is no longer needed.
+
+## Finding 2 on real frames (added the same day)
+
+Spike `analysis-scripts/hiiso_review/snr_sd_spike.py` (kill rule in its header) and the emulation `snr_sd_preview.py`; outputs in
+`<data>/audit-snr-sd/`. Every Pair Rating crop of sets H, C and P (869 frames, read from the RAWs at main), no labels for the ratio:
+
+- The exact noise-only SD over the shipped formula, r: median 1.073, 90th percentile 1.35, 99th 1.91, largest 2.07. By set: C 1.11 to
+  1.15 at every ISO band, H 1.03 (90th percentile 1.52), P 1.02 to 1.05. The kill rule (median below 1.05 and under 2 % of gates lost)
+  does not fire: 15 of the 443 frames with z_f >= 3 fall below 3 after the correction (3.4 %), 14 of them at ISO 6400 and above.
+- Effect on the shipped score, emulated on the same readings (only the SD multiplied by r, then `levelv3.level_of`; parity with the
+  stored S 869 of 869): 9 frames change S, 3 of them lose their score (ISO 51200), no Empty Target state changes. Owner pairs (human),
+  rank only: 1141.5 to 1142.0 of 1478 (+0.03 points [+0.00, +0.12]), 3 pairs change (+2, -1), all in H.
+- Decision (magpie): the formula is wrong by a measurable amount, the score barely moves. Not worth a cache bump of its own: fold the
+  three window moments into the next change that moves `CACHE_V` and `GATE_V` anyway. The same holds for finding 1 (a 4 % change of
+  the noise slope is 0.03 Ln, a quarter of a percent of S). Not measured: camera AF boxes on a subject against sky (diag, eye, bif
+  folders), where r should be largest.
