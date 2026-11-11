@@ -197,6 +197,18 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
     nothing, or G06 to the owner with the R52_1018 cost). H peaks: 2/8 truly soft by geometry (H2 6400, 25600); 6/8 in focus (u_t
     0.22-0.86) but BE, cutoff and Edge Width all read u 0.9-1.5 with u_lim 0.16-0.37 and the cutoff at its SNR limit. Open: a noise
     de-biased edge reading or a steeper limit noise term (BETA·Ln 0.12) for ISO >= 6400; untested.
+18. Maths-audit spikes (eagle 2026-11-11, `notes/eagle/2026-11-11-audit-spikes.md`). (a) EW as credible bound u = min(u2,
+    max(u_ew + sd_ew, u_floor)), sd_ew = sigma(sg, Ln)/b (1.36 log2 px): KILLED. Owner pairs (human) 1139/1478 vs ship 1141.5,
+    H 6400 -1.1 [-2.3, -0.3] scene CI below 0, P +2.1 [+0.0, +6.8] not above 0 (K1); eye 20/26 FAIL, R52_0580 owner-sharp Sharp ->
+    Soft, Cases 5 and 7 FAIL (K2); far Sharp 0/199 (K4 pass). The hard EW minimum is what keeps in-focus eyes and diag frames Sharp
+    (ue far below u2 there): the bound stays as shipped. Bound off (u = u2): 1147/1478, P +7.4, but H 51200 CI below 0. (b) Box
+    Edges noise range inflation (synthetic only): the kernel's RG is the 11x11 max-min of the 2x2-binned grey Yb (not the blurred
+    Ybs), gated by the fixed 40-level floor AND the NRF map. Real kernel, 0.7 px edge ISO 12800: log2 steepness bias -0.44 at 8 sd,
+    -0.10 at 31 sd (max feasible on 8 bit at grey 118; 64 sd infeasible above ISO 3200), i.e. about 1.15 log2 px of u between weak
+    and strong edges through b 0.296. Range side dominates (-0.17 to -0.58); gradient selection ~0 at >= 12 sd. Edge-window noise
+    excess c = 3.7-4.7 sd (numpy emulation, kernel parity 0.014). Correction m/(RG - c) flattens >= 12 sd to +0.0..+0.12, over-reads
+    8 sd edges +0.24..+0.38 (selection bias). ISO 100 edges of 3-24 levels all fall under the 40 floor: unmeasured. Next: real
+    ladders at ISO >= 6400 (audit fix 6), a kernel export, then the eye/diag/pair gates.
 
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
