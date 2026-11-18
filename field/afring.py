@@ -45,7 +45,7 @@ def _validate(d):
         raise ValueError('invalid AF image dimensions')
     if source not in ('cmt3', 'ctmd') or not isinstance(records, list) or not 1 <= len(records) <= MAX_RECORDS:
         raise ValueError('invalid source or records')
-    if layout not in ('168', '128r3', '128r56', '64') or not isinstance(crop, dict) or set(crop) != CROP_FIELDS:
+    if layout not in ('168', '128r3', '128r56', '64', 'r7') or not isinstance(crop, dict) or set(crop) != CROP_FIELDS:
         raise ValueError('invalid layout or crop object')
     margins = crop['margins']
     if margins is not None and (
@@ -86,7 +86,11 @@ def _validate(d):
             raise ValueError('invalid target code')
         if target != TARGET_NAMES.get(code):
             raise ValueError('target name does not match code')
-        if area is None and raw is None:
+        if layout == 'r7':
+            # the R7 layout (crxfast, unvalidated) carries the sample time alone: every other field is null
+            if area is not None or raw is not None or target is not None or code is not None:
+                raise ValueError('record is inconsistent with layout')
+        elif area is None and raw is None:
             raise ValueError('record has no geometry')
         if (
             (layout == '64' and area is not None)
@@ -124,6 +128,10 @@ def read(path):
     if size.value != cap - 1 or buf.raw[size.value] != 0 or b'\0' in buf.raw[: size.value]:
         raise RingError('invalid', 'Truncated AF ring data.')
     try:
-        return _validate(json.loads(buf.raw[: size.value].decode('utf-8')))
+        history = _validate(json.loads(buf.raw[: size.value].decode('utf-8')))
     except (UnicodeError, ValueError, TypeError, RecursionError):
         raise RingError('invalid', 'Invalid AF ring data.') from None
+    if history['layout'] == 'r7':
+        # timing only: nothing to draw, so the page gets the same answer as for a ring without positions
+        raise RingError('no_history', 'This camera records only AF sample times in its ring (no AF position to draw).')
+    return history
