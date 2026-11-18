@@ -186,6 +186,28 @@ class Binding(unittest.TestCase):
                 with self.subTest(layout=layout, crop=crop):
                     self.assertEqual(self.read(Export(data)), data)
 
+    def r7_history(self):
+        d = history()
+        d['layout'] = 'r7'
+        d['records'] = [
+            dict(age_ms=0, area=None, raw=None, target=None, target_code=None),
+            dict(age_ms=16.683, area=None, raw=None, target=None, target_code=None),
+        ]
+        return d
+
+    def test_r7_timing_only(self):
+        d = self.r7_history()
+        self.assertEqual(afring._validate(d), d)
+        with self.assertRaises(afring.RingError) as cm:
+            self.read(Export(d))
+        self.assertEqual(cm.exception.kind, 'no_history')
+        for field, value in (('area', dict(cx=1, cy=2, w=3, h=4)), ('raw', dict(x=1, y=2)), ('target_code', 0)):
+            d = self.r7_history()
+            d['records'][1][field] = value
+            with self.subTest(field=field), self.assertRaises(afring.RingError) as cm:
+                self.read(Export(d))
+            self.assertEqual(cm.exception.kind, 'invalid')
+
     def test_inconsistent_record_geometry_and_targets(self):
         examples = []
         d = history()
