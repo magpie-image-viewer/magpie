@@ -67,7 +67,11 @@ def _validate(d):
         raise ValueError('invalid AF image dimensions')
     if source not in ('cmt3', 'ctmd') or not isinstance(records, list) or not 1 <= len(records) <= MAX_RECORDS:
         raise ValueError('invalid source or records')
-    if layout not in ('168', '128r3', '128r56', '64', 'r7') or not isinstance(crop, dict) or set(crop) != CROP_FIELDS:
+    if (
+        layout not in ('168', '112', '128r3', '128r56', '64', 'r7')
+        or not isinstance(crop, dict)
+        or set(crop) != CROP_FIELDS
+    ):
         raise ValueError('invalid layout or crop object')
     margins = crop['margins']
     if margins is not None and (
@@ -118,11 +122,13 @@ def _validate(d):
         if area is None and raw is None and layout != 'r7':
             raise ValueError('record has no geometry')
         # r7 (crxfast, unvalidated): area and raw like the R3 family (raw only for 64-byte records), no target; an
-        # older crxfast build lists the sample times alone, so a ring of records without geometry is accepted whole
+        # older crxfast build lists the sample times alone, so a ring of records without geometry is accepted whole.
+        # 112 (crxfast, unvalidated: the second R5 Mark II ring): the tracked area only, every record has one
         if (
             (layout == '64' and area is not None)
-            or (layout in ('64', '128r56', 'r7') and (target is not None or code is not None))
-            or (layout == '128r56' and raw is not None)
+            or (layout in ('64', '128r56', 'r7', '112') and (target is not None or code is not None))
+            or (layout in ('128r56', '112') and raw is not None)
+            or (layout == '112' and area is None)
         ):
             raise ValueError('record is inconsistent with layout')
         out.append(dict(age_ms=age, area=area, raw=raw, target=target, target_code=code, focus_mm=focus))

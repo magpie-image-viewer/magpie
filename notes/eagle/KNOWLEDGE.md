@@ -897,7 +897,12 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   tag 60 on these bursts. A 12-frame window covers about 0.37 s.
 - AF sampling rate (AFSamplingRate, CTMD AF ring, R5 Mark II): 60 Hz is normal; 30 Hz is mostly a per-session state,
   not caused by light; 15 and 7.5 Hz occur in dark H/H+ bursts (the stored value 8 means 7.5 Hz); 120 Hz states are
-  brief and rare.
+  brief and rare. crxfast reads it from both ring layouts (168-byte records, and +0x1a of the 112-byte records:
+  matched the stamp cadence within 10 % in 3,185 of 3,442 files, 60 over 30 Hz stamps in 167).
+- R5 Mark II 112-byte AF ring (crxfast layout `112`): area at +0x62 (the 168-byte tail 0x32 bytes earlier) is the only
+  decoded field; 250 of 3,442 files have it, one box of one scene, within 71 AF image px of AFInfo2. Unverified
+  candidates: raw point +0x30/+0x32 or +0x34/+0x36 (the latter equals the AFInfo2 point), target +0x5d low nibble,
+  subject +0x59; no focus-distance field matched FocusDistanceLower. No ring sample is stored in both layouts.
 - AF settings over all 9,310 field CR3 (581 bursts):
   - vary: TS -2 / 0 / +2 (-1 on 16 frames), AD +2 / 0, area mode, Whole Area Tracking;
   - constant: 2nd image priority, initial AF point, subject switching.

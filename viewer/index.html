@@ -9418,14 +9418,14 @@
         if (token !== AR.token || !AR.on || S.mode !== 'view' || key !== afRingKey(curFrame())) return;
         AR.data = result.history || null;
         if (AR.data) {
-          const rec = AR.data.records, target = ['128r56', '64', 'r7'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
+          const rec = AR.data.records, target = ['128r56', '64', 'r7', '112'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
           const codes = [...new Set(rec.map(r => r.target_code).filter(c => c != null))].sort((a, b) => a - b);
           const area = AR.data.layout === '64' ? 'area field not recorded' : 'no area recorded';
           const newestArea = AR.data.layout === '64' ? 'area field not recorded' : rec[0].area ? 'area recorded' : 'no area recorded';
           const trails = [];
           if (rec.some(r => r.area)) trails.push('□ solid box trail');
           if (rec.some(r => r.area && r.raw)) trails.push('+ dashed raw-centre trail');
-          const raw = AR.data.layout === '128r56' ? 'Raw centre not recorded.' : rec.some(r => r.raw && !r.area) ? `Raw-only samples (${area}; meaning unverified): separate age-labelled points.` : '';
+          const raw = ['128r56', '112'].includes(AR.data.layout) ? 'Raw centre not recorded.' : rec.some(r => r.raw && !r.area) ? `Raw-only samples (${area}; meaning unverified): separate age-labelled points.` : '';
           const crop = Object.values(AR.data.crop).some(v => v === null) ? 'Crop metadata incomplete' : 'Crop metadata recorded';
           // the AF focus distance step of the newest sample (crxfast focus_mm: the lower edge of the lens's distance step, mm)
           const fmm = rec[0].focus_mm, fstep = v => v === 'inf' ? '∞' : `${(v / 1000).toFixed(2)} m`;

@@ -225,6 +225,43 @@ class Binding(unittest.TestCase):
                 self.read(Export(d))
             self.assertEqual(cm.exception.kind, 'invalid')
 
+    def test_112_area_only(self):
+        d = history()
+        d['layout'] = '112'
+        d['records'] = [
+            dict(
+                age_ms=0,
+                area=dict(cx=4977, cy=3016, w=1678, h=1679),
+                raw=None,
+                target=None,
+                target_code=None,
+                focus_mm=None,
+            ),
+            dict(
+                age_ms=33.367,
+                area=dict(cx=4977, cy=3016, w=1678, h=1679),
+                raw=None,
+                target=None,
+                target_code=None,
+                focus_mm=None,
+            ),
+        ]
+        self.assertEqual(self.read(Export(d)), d)
+        for field, value in (
+            ('raw', dict(x=881, y=284)),
+            ('target', 'Head'),
+            ('target_code', 2),
+            ('focus_mm', 870),
+            ('area', None),
+        ):
+            bad = json.loads(json.dumps(d))
+            bad['records'][1][field] = value
+            if field == 'target':
+                bad['records'][1]['target_code'] = 2
+            with self.subTest(field=field), self.assertRaises(afring.RingError) as cm:
+                self.read(Export(bad))
+            self.assertEqual(cm.exception.kind, 'invalid')
+
     def test_focus_distance(self):
         d = history()
         for record in d['records']:
