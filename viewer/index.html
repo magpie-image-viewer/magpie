@@ -6795,7 +6795,7 @@
           aria-label="AF box" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 6.5V3.5h3M10.5 3.5h3v3M13.5 9.5v3h-3M5.5 12.5H2.5v-3" stroke-width="1.6" />
           </svg></button><button id="lt-afring" hidden data-tipt="Camera AF ring"
-          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on. No hotkey."
+          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on (that row appears after Show experimental options is on). No hotkey."
           aria-label="Camera AF ring" aria-pressed="false" aria-describedby="afring-status"><svg viewBox="0 0 16 16"
             width="16" height="16" aria-hidden="true">
             <rect x="2" y="2" width="7" height="7" />
@@ -10732,7 +10732,7 @@
       ['servoimg', 'af', 'Servo 1st / 2nd image', fr => `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
       ['afsees', 'af', 'AF sees', fr => afSeesChips(fr) || undefined],
-      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record; usually 60 Hz, lower when the live view image is dark">${fr.AFSamplingRate} Hz</span>` : undefined],
+      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record. 60 Hz is normal; 30 Hz is mostly a per-session state, not caused by light; 15 and 7.5 Hz occur in dark High/High+ bursts (stored as 8); 120 Hz is brief and rare">${fr.AFSamplingRate === 8 ? 7.5 : fr.AFSamplingRate} Hz</span>` : undefined],
     ];
     // the one-line summaries of the folded sections (parts with no value are left out)
     const sumJoin = a => a.filter(Boolean).join(' \u00b7 ');

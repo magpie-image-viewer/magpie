@@ -894,7 +894,10 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   exposure at px level.
 - LensFocusDriveCount (CTMD) is constant inside a power-on session.
 - Burst timing: Continuous High+ electronic is about 30 fps (interval 30-40 ms at 10 ms resolution); AF sampling rate
-  tag 60. A 12-frame window covers about 0.37 s.
+  tag 60 on these bursts. A 12-frame window covers about 0.37 s.
+- AF sampling rate (AFSamplingRate, CTMD AF ring, R5 Mark II): 60 Hz is normal; 30 Hz is mostly a per-session state,
+  not caused by light; 15 and 7.5 Hz occur in dark H/H+ bursts (the stored value 8 means 7.5 Hz); 120 Hz states are
+  brief and rare.
 - AF settings over all 9,310 field CR3 (581 bursts):
   - vary: TS -2 / 0 / +2 (-1 on 16 frames), AD +2 / 0, area mode, Whole Area Tracking;
   - constant: 2nd image priority, initial AF point, subject switching.
