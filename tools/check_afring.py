@@ -28,8 +28,15 @@ def history():
             margins=[0, 0, 0, 0], aspect_code=0, cropped_width=6000, cropped_height=4000, cropped_left=0, cropped_top=0
         ),
         records=[
-            dict(age_ms=0, area=None, raw=dict(x=-288, y=576), target=None, target_code=16),
-            dict(age_ms=16.5, area=dict(cx=2000, cy=1000, w=300, h=400), raw=None, target='Head', target_code=2),
+            dict(age_ms=0, area=None, raw=dict(x=-288, y=576), target=None, target_code=16, focus_mm=None),
+            dict(
+                age_ms=16.5,
+                area=dict(cx=2000, cy=1000, w=300, h=400),
+                raw=None,
+                target='Head',
+                target_code=2,
+                focus_mm=1380,
+            ),
         ],
     )
 
@@ -173,6 +180,9 @@ class Binding(unittest.TestCase):
                 if layout in ('128r56', '64'):
                     for record in data['records']:
                         record.update(target=None, target_code=None)
+                if layout != '168':
+                    for record in data['records']:
+                        record['focus_mm'] = None
                 if layout == '128r56':
                     for record in data['records']:
                         record['raw'] = None
@@ -196,8 +206,9 @@ class Binding(unittest.TestCase):
                 raw=dict(x=-305, y=32),
                 target=None,
                 target_code=None,
+                focus_mm='inf',
             ),
-            dict(age_ms=16.683, area=None, raw=dict(x=-300, y=30), target=None, target_code=None),
+            dict(age_ms=16.683, area=None, raw=dict(x=-300, y=30), target=None, target_code=None, focus_mm=2510),
         ]
         if not geometry:
             for record in d['records']:
@@ -213,6 +224,30 @@ class Binding(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(afring.RingError) as cm:
                 self.read(Export(d))
             self.assertEqual(cm.exception.kind, 'invalid')
+
+    def test_focus_distance(self):
+        d = history()
+        for record in d['records']:
+            del record['focus_mm']
+        expected = history()
+        expected['records'][1]['focus_mm'] = None
+        self.assertEqual(self.read(Export(d)), expected)  # an older crxfast build without the key
+        for value in ('inf', 1, 65535, None):
+            d = history()
+            d['records'][0]['focus_mm'] = value
+            with self.subTest(value=value):
+                self.assertEqual(self.read(Export(d))['records'][0]['focus_mm'], value)
+        for value in (0, -1, 65536, 1.5, 'INF', True, '1380'):
+            d = history()
+            d['records'][0]['focus_mm'] = value
+            with self.subTest(value=value), self.assertRaises(afring.RingError) as cm:
+                self.read(Export(d))
+            self.assertEqual(cm.exception.kind, 'invalid')
+        d = history()
+        d['layout'] = '128r3'
+        with self.assertRaises(afring.RingError) as cm:
+            self.read(Export(d))
+        self.assertEqual(cm.exception.kind, 'invalid')
 
     def test_r7_timing_only_from_older_crxfast(self):
         d = self.r7_history(geometry=False)
@@ -234,7 +269,14 @@ class Binding(unittest.TestCase):
         d = history()
         d['layout'] = '128r56'
         d['records'] = [
-            dict(age_ms=0, area=dict(cx=1, cy=2, w=3, h=4), raw=dict(x=1, y=2), target=None, target_code=None)
+            dict(
+                age_ms=0,
+                area=dict(cx=1, cy=2, w=3, h=4),
+                raw=dict(x=1, y=2),
+                target=None,
+                target_code=None,
+                focus_mm=None,
+            )
         ]
         examples.append(d)
         for target, code in (('Eye', None), ('Eye', 0), ('Eye', 16), ('Head', 5), (None, 5)):

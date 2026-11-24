@@ -13,6 +13,8 @@ MAX_RECORDS = 32
 CROP_FIELDS = {'margins', 'aspect_code', 'cropped_width', 'cropped_height', 'cropped_left', 'cropped_top'}
 CRXFAST_AF_GEOMETRY_UNAVAILABLE = 4
 TARGET_NAMES = {1: 'None', 2: 'Head', 3: 'Body', 4: 'Face', 5: 'Eye'}
+RECORD_FIELDS = {'age_ms', 'area', 'raw', 'target', 'target_code'}  # every crxfast build of the export
+FOCUS_LAYOUTS = ('168', 'r7')  # layouts whose records carry the AF focus distance step (focus_mm, newer crxfast builds)
 
 
 class RingError(Exception):
@@ -56,9 +58,11 @@ def _validate(d):
         raise ValueError('invalid crop metadata')
     out, previous = [], -1
     for r in records:
-        if not isinstance(r, dict) or set(r) != {'age_ms', 'area', 'raw', 'target', 'target_code'}:
+        # focus_mm: newer crxfast builds only; an older build's record without it reads as null
+        if not isinstance(r, dict) or set(r) not in (RECORD_FIELDS, RECORD_FIELDS | {'focus_mm'}):
             raise ValueError('invalid record')
         age, area, raw, target, code = (r[k] for k in ('age_ms', 'area', 'raw', 'target', 'target_code'))
+        focus = r.get('focus_mm')
         if (
             type(age) not in (int, float)
             or age > 2**53 - 1
@@ -86,6 +90,11 @@ def _validate(d):
             raise ValueError('invalid target code')
         if target != TARGET_NAMES.get(code):
             raise ValueError('target name does not match code')
+        # the AF focus distance step: mm, 'inf', or null (none yet, or a layout without the field)
+        if focus is not None and focus != 'inf' and not (_integer(focus) and 0 < focus <= 65535):
+            raise ValueError('invalid focus distance')
+        if focus is not None and layout not in FOCUS_LAYOUTS:
+            raise ValueError('focus distance on a layout without the field')
         if area is None and raw is None and layout != 'r7':
             raise ValueError('record has no geometry')
         # r7 (crxfast, unvalidated): area and raw like the R3 family (raw only for 64-byte records), no target; an
@@ -96,7 +105,7 @@ def _validate(d):
             or (layout == '128r56' and raw is not None)
         ):
             raise ValueError('record is inconsistent with layout')
-        out.append(dict(age_ms=age, area=area, raw=raw, target=target, target_code=code))
+        out.append(dict(age_ms=age, area=area, raw=raw, target=target, target_code=code, focus_mm=focus))
     if 0 < sum(r['area'] is None and r['raw'] is None for r in out) < len(out):
         raise ValueError('record has no geometry')
     return dict(af_width=w, af_height=h, source=source, layout=layout, crop=crop, records=out)

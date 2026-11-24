@@ -9427,7 +9427,10 @@
           if (rec.some(r => r.area && r.raw)) trails.push('+ dashed raw-centre trail');
           const raw = AR.data.layout === '128r56' ? 'Raw centre not recorded.' : rec.some(r => r.raw && !r.area) ? `Raw-only samples (${area}; meaning unverified): separate age-labelled points.` : '';
           const crop = Object.values(AR.data.crop).some(v => v === null) ? 'Crop metadata incomplete' : 'Crop metadata recorded';
-          AR.message = `Camera AF ring: ${trails.length ? trails.join(', ') + '; ' : ''}${rec[rec.length - 1].age_ms}–${rec[0].age_ms} ms before newest; newest ${newestArea}; target ${target}${codes.length ? `; ring codes ${codes.join(', ')}` : ''}. ${raw}${raw ? ' ' : ''}${crop}; experimental sensor coordinates at sample time; rotation, aspect, crop and sRAW geometry unverified.`;
+          // the AF focus distance step of the newest sample (crxfast focus_mm: the lower edge of the lens's distance step, mm)
+          const fmm = rec[0].focus_mm, fstep = v => v === 'inf' ? '∞' : `${(v / 1000).toFixed(2)} m`;
+          const focus = !rec.some(r => r.focus_mm != null) ? 'focus distance not recorded' : `AF focus distance ${fmm == null ? 'n/a' : fstep(fmm)}`;
+          AR.message = `Camera AF ring: ${trails.length ? trails.join(', ') + '; ' : ''}${rec[rec.length - 1].age_ms}–${rec[0].age_ms} ms before newest; newest ${newestArea}; target ${target}${codes.length ? `; ring codes ${codes.join(', ')}` : ''}; ${focus}. ${raw}${raw ? ' ' : ''}${crop}; experimental sensor coordinates at sample time; rotation, aspect, crop and sRAW geometry unverified.`;
         } else AR.message = 'Camera AF ring: ' + (result.error || 'unavailable');
         afRingStatusShown();
         if (V.bmpDir === S.dir && shownFrame()?.file === fr.file) render();
