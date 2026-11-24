@@ -903,6 +903,25 @@ Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap ove
   decoded field; 250 of 3,442 files have it, one box of one scene, within 71 AF image px of AFInfo2. Unverified
   candidates: raw point +0x30/+0x32 or +0x34/+0x36 (the latter equals the AFInfo2 point), target +0x5d low nibble,
   subject +0x59; no focus-distance field matched FocusDistanceLower. No ring sample is stored in both layouts.
+- What selects the 112 vs 168 ring layout (eagle 2026-11-24, 27,608 unique R5 II files, 3,439 x 112 in 59 PowerOnTime
+  segments; outputs `<magpie-data>/body-noise-compare/afring/layout112/`): **nothing recorded tracks it perfectly.**
+  - It switches only at a live-view restart: 9 of 10 switches are at a new PowerOnTime, 1 is inside a session
+    (2026-10-14, R52_5738 -> R52_5740, 112 -> 168) right after a 50-shot focus-bracketing run whose in-camera depth
+    composite (JPEG-only R52_5739) took the skipped file number. There are 0 switches across about 27,000 frame pairs with no restart.
+    A restart does not force a switch: 54 of 58 power-ons after a 112 frame stay 112, and 38 of 39 composites inside 112 runs stay 112.
+    The layout behaves like a sticky state that is applied at restart.
+  - The in-session switch changes no setting. crxfast meta differs only in exposure (ISO 25600 -> 100, 1/1600 -> 1/25,
+    f/5.6 -> f/4), MeasuredEV 7.5 -> 8.5 and leak fields. Every maker-note tag and every non-ring CameraInfo byte that differs
+    also varies within its block, except CameraInfo 0x0ea0 (7 -> 10, not a flag elsewhere).
+  - No non-ring CameraInfo byte flips at all 10 switches. A depth-3 byte tree scores 3,428/11/18 in-sample but
+    2,872/567/1,115 when whole sessions are left out (overfit to lens and night). Refuted: AFConfig 0x16/0x17
+    (1 on every frame of the 2026-10-04 night, both layouts). The rings are frozen during focus bracketing:
+    consecutive bracketing frames carry byte-identical rings.
+  - The 112 layout only ever appeared at night (20-06 h), with SubjectToDetect People, no extender, Blackout-free Off,
+    Single or Continuous Low drive and AFPointsInFocus "(none)". Only MeasuredEV < 0 (707 files, 22 segments) and MF
+    (47 files) are 112-only. The light at the first frame of a segment separates 268/286 segments
+    (MeasuredEV < 1.5: TP 48, FN 11, FP 7). Bright 112 starts exist (LV Bv 4.5-6.2). Light at shot time is therefore not the rule.
+    The light at the restart itself is not recorded.
 - AF settings over all 9,310 field CR3 (581 bursts):
   - vary: TS -2 / 0 / +2 (-1 on 16 frames), AD +2 / 0, area mode, Whole Area Tracking;
   - constant: 2nd image priority, initial AF point, subject switching.
