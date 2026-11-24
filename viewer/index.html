@@ -6795,7 +6795,7 @@
           aria-label="AF box" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 6.5V3.5h3M10.5 3.5h3v3M13.5 9.5v3h-3M5.5 12.5H2.5v-3" stroke-width="1.6" />
           </svg></button><button id="lt-afring" hidden data-tipt="Camera AF ring"
-          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on. No hotkey."
+          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on (that row appears after Show experimental options is on). No hotkey."
           aria-label="Camera AF ring" aria-pressed="false" aria-describedby="afring-status"><svg viewBox="0 0 16 16"
             width="16" height="16" aria-hidden="true">
             <rect x="2" y="2" width="7" height="7" />
@@ -9418,16 +9418,19 @@
         if (token !== AR.token || !AR.on || S.mode !== 'view' || key !== afRingKey(curFrame())) return;
         AR.data = result.history || null;
         if (AR.data) {
-          const rec = AR.data.records, target = ['128r56', '64', 'r7'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
+          const rec = AR.data.records, target = ['128r56', '64', 'r7', '112'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
           const codes = [...new Set(rec.map(r => r.target_code).filter(c => c != null))].sort((a, b) => a - b);
           const area = AR.data.layout === '64' ? 'area field not recorded' : 'no area recorded';
           const newestArea = AR.data.layout === '64' ? 'area field not recorded' : rec[0].area ? 'area recorded' : 'no area recorded';
           const trails = [];
           if (rec.some(r => r.area)) trails.push('□ solid box trail');
           if (rec.some(r => r.area && r.raw)) trails.push('+ dashed raw-centre trail');
-          const raw = AR.data.layout === '128r56' ? 'Raw centre not recorded.' : rec.some(r => r.raw && !r.area) ? `Raw-only samples (${area}; meaning unverified): separate age-labelled points.` : '';
+          const raw = ['128r56', '112'].includes(AR.data.layout) ? 'Raw centre not recorded.' : rec.some(r => r.raw && !r.area) ? `Raw-only samples (${area}; meaning unverified): separate age-labelled points.` : '';
           const crop = Object.values(AR.data.crop).some(v => v === null) ? 'Crop metadata incomplete' : 'Crop metadata recorded';
-          AR.message = `Camera AF ring: ${trails.length ? trails.join(', ') + '; ' : ''}${rec[rec.length - 1].age_ms}–${rec[0].age_ms} ms before newest; newest ${newestArea}; target ${target}${codes.length ? `; ring codes ${codes.join(', ')}` : ''}. ${raw}${raw ? ' ' : ''}${crop}; experimental sensor coordinates at sample time; rotation, aspect, crop and sRAW geometry unverified.`;
+          // the AF focus distance step of the newest sample (crxfast focus_mm: the lower edge of the lens's distance step, mm)
+          const fmm = rec[0].focus_mm, fstep = v => v === 'inf' ? '∞' : `${(v / 1000).toFixed(2)} m`;
+          const focus = !rec.some(r => r.focus_mm != null) ? 'focus distance not recorded' : `AF focus distance ${fmm == null ? 'n/a' : fstep(fmm)}`;
+          AR.message = `Camera AF ring: ${trails.length ? trails.join(', ') + '; ' : ''}${rec[rec.length - 1].age_ms}–${rec[0].age_ms} ms before newest; newest ${newestArea}; target ${target}${codes.length ? `; ring codes ${codes.join(', ')}` : ''}; ${focus}. ${raw}${raw ? ' ' : ''}${crop}; experimental sensor coordinates at sample time; rotation, aspect, crop and sRAW geometry unverified.`;
         } else AR.message = 'Camera AF ring: ' + (result.error || 'unavailable');
         afRingStatusShown();
         if (V.bmpDir === S.dir && shownFrame()?.file === fr.file) render();
@@ -10729,7 +10732,7 @@
       ['servoimg', 'af', 'Servo 1st / 2nd image', fr => `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
       ['afsees', 'af', 'AF sees', fr => afSeesChips(fr) || undefined],
-      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record; usually 60 Hz, lower when the live view image is dark">${fr.AFSamplingRate} Hz</span>` : undefined],
+      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record. 60 Hz is normal; 30 Hz is mostly a per-session state, not caused by light; 15 and 7.5 Hz occur in dark High/High+ bursts (stored as 8); 120 Hz is brief and rare">${fr.AFSamplingRate === 8 ? 7.5 : fr.AFSamplingRate} Hz</span>` : undefined],
     ];
     // the one-line summaries of the folded sections (parts with no value are left out)
     const sumJoin = a => a.filter(Boolean).join(' \u00b7 ');

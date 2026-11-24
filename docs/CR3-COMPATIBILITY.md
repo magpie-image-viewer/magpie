@@ -172,3 +172,36 @@ The metadata reader of crxfast (`src/meta.cpp`, with the CTMD part of `ctmd.h`) 
 | AFSamplingRate, AFDetectedSubject, AFTrackingTarget, AFDetectedParts, AFTrackingArea, AFEyeUsed | the 168-byte AF tracking record at CameraInfo offset 2 |
 
 Second-tier keys of the C++ reader (`crxfast_read_meta*` with `CRXFAST_META_MORE`; `fastmeta.meta(extra=True)`), not yet shown in the viewer: `LensType` (as stored), `MaxAperture` and `MinAperture` (f-numbers), `MinFocalLength` and `MaxFocalLength` (mm) from CameraSettings; `FocusBracketing`, `FocusBracketingImageCount` and `FocusBracketingFocusIncrement` from the Canon FocusBracketingInfo directory (emitted only when that directory is valid; the image count is the per-burst total, there is no per-shot index in the file); `RawBitDepth` (bits per sample of the CRX codec header, no ExifTool name); `FocalPlaneXResolution`, `FocalPlaneYResolution`, `FocalPlaneResolutionUnit`, `ExifImageWidth` and `ExifImageHeight` from the Exif IFD; `Canon_0x0099_010c` (the Custom Functions 2 record). `SerialNumber` and `LensSerialNumber` (Exif IFD) and `CanonFirmwareVersion` (maker notes 0x0007), as text, are `fastmeta.KEYS` frame columns shown in the AF panel's Camera and Lens sections (any body; a Debug package leaves the serials out). Names and conversions follow ExifTool 13.59.
+
+## R5 Mark II AF sampling rate and live-view exposure
+
+Findings of an eagle study (2026-11-24) on the R5 Mark II AF tracking records (CameraInfo, see *R5 Mark II maker-note tags*): the archive sweep of 27,609 files, the live-view fields of 55,091 records in 4,164 files, and an owner test of 8 frames. **Measured** means read from the files; **inferred** means a model fitted to them that the files do not prove. Nothing here feeds a score, a level or a stored reading; the viewer only shows `AFSamplingRate` in the AF panel.
+
+**Rate ladder (measured).** The AF sampling rate (`AFSamplingRate`, record +0x1a) takes 120, 60, 30, 15 and 7.5 Hz; 7.5 Hz is stored as 8. The ring time stamps step at 1/59.94 s or a multiple of it, so every rate comes from the 59.94 Hz clock. Newest record of the 4,164 files: 60 Hz 2,671, 30 Hz 1,483, 15 Hz 7, 120 Hz 2, 7.5 Hz 1. 120 Hz states are brief and rare; 30 Hz is mostly a per-session state; 15 and 7.5 Hz occur in dark H/H+ bursts.
+
+**Live-view caps (measured, Suppress LFR off).** The longest live-view exposure seen at each rate is 1/64, 1/32, 1/16 and 1/8 s for 60, 30, 15 and 7.5 Hz (1/128 s for 120 Hz), and the live-view gain stops at ISO 12800.
+
+**When the rate drops (inferred).** The rate halves when the ISO the live view would need at 1/64 s passes 12800, then 25600, then 51200 (the last threshold is a lower bound only: one 7.5 Hz session). In the archive the switches overlap by up to about 2 EV (hysteresis), so a single frame's rate does not fix the light level. A 120 Hz display needs 1/128 s.
+
+| Switch | LV time cap | LV ISO cap | Records behind it |
+|---|---|---|---|
+| 60 -> 30 Hz | 1/64 s | 12800 | 60 Hz: 25,950 records in 143 sessions; light-limited 30 Hz: 119 in 5 |
+| 30 -> 15 Hz | 1/32 s | 12800 | 15 Hz: 60 records in 2 sessions, plus 2 test frames |
+| 15 -> 7.5 Hz | 1/16 s | 12800 | 7.5 Hz: 12 records in 1 session |
+| Suppress LFR on | 1/64 s (holds 60 Hz) | 25600 | 261 records in 2 sessions, plus 1 test frame |
+| OVF simulation | 1/64 s (holds 60 Hz) | 12800 | 1 test frame |
+
+**Display modes (measured, owner test: 8 frames of a lamp and a dark wall at 1/45 s, f/2.8).**
+
+- Power saving and Performance: the dark wall drops the rate to 15 Hz.
+- Performance with Suppress LFR: holds 60 Hz, with the live-view ISO up to a cap of 25600.
+- OVF simulation: holds 60 Hz with the ISO 12800 cap, about 2.9 EV under.
+- Record +0x18 is the display refresh: 120 in Performance in bright light (493 of the 3,178 168-byte files: rate 60, refresh 120), otherwise it follows the AF rate.
+
+**Live-view metering (measured).** The live view meters and focuses wide open: the record Av follows the lens MaxAperture (within 1/3 EV in 2,644 of 3,178 168-byte files), whatever the shooting aperture.
+
+**Shooting rule (inferred, Suppress LFR off, wide open).** 60 Hz holds while ISO x t (shooting ISO times exposure time in s) stays at or below about 200, for example ISO 12800 at 1/60 s. Stopped down, multiply ISO x t by (N_shot / N_wide)^2. The archive's light-limited 30 Hz sessions sit somewhat above the model (about 650), so the rule is on the safe side.
+
+**Not readable from the file.** No setting byte stores Suppress LFR, the display mode (Power saving or Performance) or OVF simulation: a byte-by-byte comparison of the 8 test frames found no byte that stores them (a few bytes differ between the modes, but with one or two frames per mode they cannot be tied to a setting rather than to the frame). The 30 Hz sessions in Single drive are not light-driven and their cause is unknown.
+
+**Live-view exposure fields (reverse engineered, unvalidated).** The 168-byte record holds the live-view exposure as signed 16-bit APEX values in 1/768 EV: +0x10 Bv, +0x12 Tv (t = 2^(-Tv/768) s), +0x14 Av (N = 2^(Av/1536)), +0x16 Sv (ISO = 100 x 2^((Sv - 3840)/768), so 3840 is ISO 100). Checked on 36,462 records of 3,178 files: Bv of the newest record is MeasuredEV - 5 (median difference 0.07 EV, interquartile range -0.21 to 0.29). The same offsets in the 112-byte records (18,629 records in 986 files) agree far less (median -0.81 EV, a wide spread) and are not confirmed. Neither crxfast nor the ExifTool fork reads these fields yet.
