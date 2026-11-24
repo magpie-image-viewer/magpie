@@ -9418,7 +9418,7 @@
         if (token !== AR.token || !AR.on || S.mode !== 'view' || key !== afRingKey(curFrame())) return;
         AR.data = result.history || null;
         if (AR.data) {
-          const rec = AR.data.records, target = ['128r56', '64'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
+          const rec = AR.data.records, target = ['128r56', '64', 'r7'].includes(AR.data.layout) ? 'not recorded' : afRingTarget(rec[0]);
           const codes = [...new Set(rec.map(r => r.target_code).filter(c => c != null))].sort((a, b) => a - b);
           const area = AR.data.layout === '64' ? 'area field not recorded' : 'no area recorded';
           const newestArea = AR.data.layout === '64' ? 'area field not recorded' : rec[0].area ? 'area recorded' : 'no area recorded';

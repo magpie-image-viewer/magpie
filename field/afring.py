@@ -86,19 +86,19 @@ def _validate(d):
             raise ValueError('invalid target code')
         if target != TARGET_NAMES.get(code):
             raise ValueError('target name does not match code')
-        if layout == 'r7':
-            # the R7 layout (crxfast, unvalidated) carries the sample time alone: every other field is null
-            if area is not None or raw is not None or target is not None or code is not None:
-                raise ValueError('record is inconsistent with layout')
-        elif area is None and raw is None:
+        if area is None and raw is None and layout != 'r7':
             raise ValueError('record has no geometry')
+        # r7 (crxfast, unvalidated): area and raw like the R3 family (raw only for 64-byte records), no target; an
+        # older crxfast build lists the sample times alone, so a ring of records without geometry is accepted whole
         if (
             (layout == '64' and area is not None)
-            or (layout in ('64', '128r56') and (target is not None or code is not None))
+            or (layout in ('64', '128r56', 'r7') and (target is not None or code is not None))
             or (layout == '128r56' and raw is not None)
         ):
             raise ValueError('record is inconsistent with layout')
         out.append(dict(age_ms=age, area=area, raw=raw, target=target, target_code=code))
+    if 0 < sum(r['area'] is None and r['raw'] is None for r in out) < len(out):
+        raise ValueError('record has no geometry')
     return dict(af_width=w, af_height=h, source=source, layout=layout, crop=crop, records=out)
 
 
@@ -131,7 +131,9 @@ def read(path):
         history = _validate(json.loads(buf.raw[: size.value].decode('utf-8')))
     except (UnicodeError, ValueError, TypeError, RecursionError):
         raise RingError('invalid', 'Invalid AF ring data.') from None
-    if history['layout'] == 'r7':
-        # timing only: nothing to draw, so the page gets the same answer as for a ring without positions
-        raise RingError('no_history', 'This camera records only AF sample times in its ring (no AF position to draw).')
+    if history['layout'] == 'r7' and not any(r['area'] or r['raw'] for r in history['records']):
+        # an older crxfast build decodes the R7 ring as sample times alone: nothing to draw
+        raise RingError(
+            'no_history', 'This crxfast build reads only AF sample times from this camera (no AF position to draw).'
+        )
     return history
