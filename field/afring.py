@@ -15,6 +15,26 @@ CRXFAST_AF_GEOMETRY_UNAVAILABLE = 4
 TARGET_NAMES = {1: 'None', 2: 'Head', 3: 'Body', 4: 'Face', 5: 'Eye'}
 RECORD_FIELDS = {'age_ms', 'area', 'raw', 'target', 'target_code'}  # every crxfast build of the export
 FOCUS_LAYOUTS = ('168', 'r7')  # layouts whose records carry the AF focus distance step (focus_mm, newer crxfast builds)
+META_PARTIAL = 0x1  # CRXFAST_META_PARTIAL: a value missing from a table reads as "Unknown (N)" instead of failing
+
+
+def _focus_mode(lib, name):
+    """The FocusMode text of the CR3 (crxfast's metadata reader, the same one the frame rows use), or None when the
+    library has no reader or the file's metadata cannot be read: the caller then reads the ring as before."""
+    fn = getattr(lib, 'crxfast_read_meta_path', None)
+    if fn is None:
+        return None
+    try:
+        fn.argtypes = [C.c_char_p, C.c_int32, C.c_char_p, C.c_int32, C.POINTER(C.c_int32)]
+        fn.restype = C.c_int32
+        size = C.c_int32()
+        buf = C.create_string_buffer(MAX_JSON * 4)
+        if fn(name, META_PARTIAL, buf, len(buf), C.byref(size)) != 0:
+            return None
+        mode = json.loads(buf.value.decode('utf-8')).get('FocusMode')
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError, C.ArgumentError):
+        return None
+    return mode if isinstance(mode, str) else None
 
 
 class RingError(Exception):
@@ -117,10 +137,14 @@ def read(path):
     fn = getattr(lib, 'crxfast_af_history_path', None) if lib else None
     if fn is None:
         raise RingError('library_unavailable', 'AF ring requires a newer crxfast library.')
+    name = os.fsencode(path)
+    mode = _focus_mode(lib, name)
+    if mode is not None and mode.startswith('Manual Focus'):
+        # owner, 2026-11-24: Manual Focus frames do not draw the AF ring (the AF point barely moves there)
+        raise RingError('no_history', 'Manual focus: no AF position to draw.')
     fn.argtypes = [C.c_char_p, C.POINTER(C.c_char), C.c_int32, C.POINTER(C.c_int32)]
     fn.restype = C.c_int32
     size = C.c_int32()
-    name = os.fsencode(path)
     status = fn(name, None, 0, C.byref(size))
     _check_metadata_status(status)
     if status != imgapi.IC_E_SMALL:

@@ -249,6 +249,35 @@ class Binding(unittest.TestCase):
             self.read(Export(d))
         self.assertEqual(cm.exception.kind, 'invalid')
 
+    def test_manual_focus_draws_nothing(self):
+        def meta(mode, status=0):
+            def fn(path, flags, buf, cap, length):
+                payload = json.dumps({} if mode is None else dict(FocusMode=mode)).encode()
+                C.memmove(buf, payload + b'\0', len(payload) + 1)
+                return status
+
+            return fn
+
+        for mode, status, drawn in (
+            ('Manual Focus (3)', 0, False),
+            ('Manual Focus (6)', 0, False),
+            ('AI Servo AF', 0, True),
+            ('One-shot AF', 0, True),
+            (None, 0, True),
+            ('Manual Focus (3)', 2, True),  # metadata unreadable: the ring is read as before
+        ):
+            export = Export()
+            lib = SimpleNamespace(crxfast_af_history_path=export, crxfast_read_meta_path=meta(mode, status))
+            with self.subTest(mode=mode, status=status), patch.object(afring.rawcrop, '_crxfast', return_value=lib):
+                if drawn:
+                    self.assertEqual(afring.read('sample.CR3'), history())
+                else:
+                    with self.assertRaises(afring.RingError) as cm:
+                        afring.read('sample.CR3')
+                    self.assertEqual(cm.exception.kind, 'no_history')
+                    self.assertEqual(str(cm.exception), 'Manual focus: no AF position to draw.')
+                    self.assertEqual(export.calls, 0)
+
     def test_r7_timing_only_from_older_crxfast(self):
         d = self.r7_history(geometry=False)
         self.assertEqual(afring._validate(d), d)
