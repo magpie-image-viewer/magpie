@@ -3041,3 +3041,34 @@ Harness reproduces merged32 1139.5/1478 exactly; my RAW Box / JPEG greys equal r
 - Verdict: retire the switch (RAW Box with k 1 and Scoring Tone at every noise); no Ea tone, no JPEG above 1.70, no stronger NR. Level
   checks (eye / card / N / diag) not yet run for it: required gate. Owner decision pending.
 
+
+## 5ck. EOS R7 AF tracking ring decode (eagle 2026-11-18; scripts `<magpie-data>/body-noise-compare/afring/r7decode/`)
+
+Research decode, no Canon reference. 44 R7 CR3s, 3 bodies (A fw 1.3.0 EFCS 21, B fw 1.0.1 mechanical 15 + 1 EFCS, C fw 1.1.0 electronic
+7: firmware, body and shutter mode are confounded). Ground truth: ExifTool AFInfo2 and lens tags (Canon: group), DateTimeOriginal.
+- 128-byte records (36 files) carry the R3-family area: +0x4e u16 cx, cy, w, h, AF image px, origin top left. Within 70 px (1 % of
+  W) of the AFInfo2 box in centre and size in 22/26 (A 14/17, B 4/5, C 4/4); centre alone 24/26, median 34 px; exact 0/26;
+  shuffled-file null 0.5 %. R6 III reference (decoded 168-byte ring): 38/44 centre within 70 px, median 32, exact 1/44, so AFInfo2
+  is not a copy of the newest record on either body. 576 records: no value >= 8192; 55 all-zero areas (48 MF, 7 old records of one
+  AI Servo file): w or h = 0 means no box.
+- Raw point +0x70/+0x72 s16 (rel. AF image centre, y down): offset and frame decoded, meaning unverified: median 0 px from the area
+  centre but 6/26 over 70 px; 19/26 within 70 px of AFInfo2; a constant point in MF files.
+- 64-byte records (8 files, all body B): +0x30/+0x32 s16 match AFInfo2's centre in 2/2 One-shot files (22 and 1 px): upstream R10
+  semantics hold, n = 2.
+- +0x3e plain u16 = AF focus distance step in mm, = Canon:FocusDistanceLower (NOT the Track4: instance, which is swapped) in 27/28
+  finite files (values up to 27270, so no bit mask); exactly 0x3ff6 where the lens tag reads 81.91 m in 8/8 (infinity code); 0 seen
+  in old records before AF.
+- Clock: +8 counts us from the power-on time stored as u32 at CameraInfo 0x86d (whole seconds, local wall time on the Unix scale,
+  the zone of DateTimeOriginal). DTO + SubSec - (PowerOn + stamp) is 13 to 59 ms in 35/44; 9/44 lag 0.18 to 52 s, never lead, and
+  the lag differs between files of one power-on (3.7 vs 6.7 s): use stamp differences only. 33 power-on values, 9 shared by 2-3 files.
+- +0x10 = 9 marks an extra record at capture in AI Servo (rec 0 in 33/33 AI Servo files; 2 older ones seen in rings); it repeats the
+  stamp of the next record (33/33). Absent in MF and 64-byte files. u32 +0x18 (same clock) in a 9-record is 47 to 113 ms after its
+  stamp; newer records after an in-ring capture hold a value 72-74 ms later than the 9-record's. Candidate only.
+- Counters: +4 steps by round(dt / sample period) on 770/788 adjacent pairs; +2 steps by 1 on 752/788 (0 on 23, 2-3 on 13).
+  Origin not power-on (c / (stamp x rate) 0.24 to 1.45).
+- Type byte +1 (0/2) follows body/firmware/shutter, not separable here. u16 +0x6e is a ms clock (stamp/1000 - value constant mod
+  65536 in 35/36), origin unknown.
+- Target: not decoded. The R3 offset +0x42 holds 0 to 0x27; +0x33 (0 to 5) is 5 on a leaf and 4 on a sign. With agent labels (5
+  AI Servo frames whose box sits on an eye, sized to it, 4 dogs + 1 child), +0x5c = 0x12 in 5/5 vs 0/28 others and +0x12 = 0x0e in
+  5/5 vs 3/28: candidates for a detection flag / class, n = 5. Why some files use 64-byte records (all body B, two sessions; best
+  single tag 13/16) is unknown.
