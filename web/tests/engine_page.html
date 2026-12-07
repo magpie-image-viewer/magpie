@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- web/tests/engine_page.html: the engine worker in a real browser, driven by web/tests/browser_engine_check.mjs -->
+<meta charset="utf-8">
+<title>engine check</title>
+<input type="file" id="f" multiple>
+<pre id="log"></pre>
+<script type="module">
+  import { readHead, prvw, fullJpegSpan } from '../engine/cr3.js';
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const sha = async b => hex(await crypto.subtle.digest('SHA-256', b));
+  const w = new Worker('../engine/worker.js', { type: 'module' });
+  let seq = 0;
+  const pend = new Map();
+  w.onmessage = e => { const p = pend.get(e.data.id); pend.delete(e.data.id); p(e.data); };
+  const job = m => new Promise(ok => { const id = ++seq; pend.set(id, ok); w.postMessage({ id, ...m }); });
+  window.runOne = async i => {
+    const file = document.getElementById('f').files[i], out = { name: file.name, size: file.size };
+    let t = performance.now();
+    const m = await job({ op: 'meta', file });
+    out.meta_ms = performance.now() - t;
+    out.meta = m.ok ? m.meta : null; out.meta_err = m.ok ? null : m.error;
+    t = performance.now();
+    const r = await job({ op: 'render', file, tone: 'exp', ev: 0 });
+    out.render_ms = performance.now() - t;
+    if (r.ok && r.rgba) {
+      const a = new Uint8Array(r.rgba), rgb = new Uint8Array((a.length / 4) * 3);
+      for (let s = 0, d = 0; s < a.length; s += 4, d += 3) { rgb[d] = a[s]; rgb[d + 1] = a[s + 1]; rgb[d + 2] = a[s + 2]; }
+      out.rgb_sha = await sha(rgb); out.w = r.width; out.h = r.height;
+    } else out.render_why = r.ok ? r.why : r.error;
+    const rd = async (o, n) => new Uint8Array(await file.slice(o, o + n).arrayBuffer());
+    const { head, moov } = await readHead(rd);
+    const p = prvw(head); out.prvw_sha = p ? await sha(p) : null;
+    const s = fullJpegSpan(head, moov);
+    out.full_sha = s.why ? null : await sha(await rd(s.offset, s.size));
+    for (const op of ['thumb', 'prvw', 'full']) {
+      t = performance.now();
+      const j = await job({ op, file });
+      out[op + '_ms'] = performance.now() - t;
+      if (j.ok && j.jpeg) {
+        const bmp = await createImageBitmap(new Blob([j.jpeg], { type: 'image/jpeg' }));
+        out[op + '_wh'] = [bmp.width, bmp.height]; bmp.close();
+      } else out[op + '_why'] = j.ok ? j.why : j.error;
+    }
+    return out;
+  };
+  window.ready = true;
+</script>
