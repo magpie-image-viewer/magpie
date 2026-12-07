@@ -406,3 +406,39 @@ Concept page: a private artifact, "Magpie browser folders". Owner: "You can stop
 | Firefox / Safari | A + B: a drop zone and the Open folder button together, plus a note that state stays in the browser, with Export ratings. Chrome takes a dropped folder too (a persistent handle). |
 
 UI copy rule: photo folders are opened read-only in code, but the text does not say "read only" (owner, above).
+
+## 11. Screen names (owner, 2026-12-08)
+
+Owner: "let's come up with proper names for all of the screens. At the moment, we have the 2 view variants in the main browser
+(Stacks and the other), these are the library view. And then we also have the Image view, where you start culling, right?"
+Then, on the proposal: "Motion and pan diff - do not port them. Q14: Inspector Q15 Grid Q16 Native only for now, but we'll have
+a hill-climbing comparison tool later on to pick the best shot from the burst."
+
+| Old name (docs, page) | New name | What it is |
+|---|---|---|
+| Browse mode | **Library** | The folder browser, two layouts |
+| Stacks | **Stacks** layout | One card per burst (default) |
+| Sections | **Grid** layout | Thumbnails under burst headers |
+| Left column | **Folders** and **Burst preview** | Panes beside the Library |
+| Viewer mode | **Image view** | One frame; culling starts here (marks and Copy also work on the Library selection) |
+| AF panel | **Info panel** (I) | Right-hand panel of the Image view |
+| Image-control bar | **Tools bar** (Y) | Left icon bar of the Image view |
+| Split Compare | **Compare** (Q) | Split image |
+| Library view (V) | **Inspector** (V) | Score breakdown, algorithm rows, display maps |
+| Dock | **Cull dock** (Shift+D) | Pick, Reject, Hero, Copy |
+| pairs.html, log.html, anchor.html | **Pair Rating**, **Session log**, **Anchor Rating** | Separate pages |
+
+Scope of the rename: user-visible strings, USER-GUIDE.md, KEYS.md and the other docs. Code identifiers (`browse`, `afPanel`,
+`lvToggle`) stay. Display only; no version moves.
+
+Browser port consequences:
+
+- First build: Library (Stacks and Grid) and the Image view with Filmstrip, zoom and Compare. The Info panel, Inspector and
+  level colours come with the scoring step. The AF box overlay needs the CR3 maker-note reader ported (today Python only);
+  it is in the first build because a Stacks card shows the AF box.
+- Not ported: the Motion overlay (D) and the Pan Diff overlay (owner, above).
+- Native only for now: Pair Rating, Anchor Rating (Q16). Session log follows the scoring step.
+- Later: a hill-climbing comparison tool to pick the best shot of a burst (owner, above; parked plan in
+  `notes/2026-12-08-burst-hill-climb-plan.md`).
+- Name clash left: the "library folder" of section 10 (where ratings, caches and settings live) now collides with the Library
+  screen. Proposal: call it the **Magpie folder** (chip label "Magpie folder"); owner to confirm (Q17).
