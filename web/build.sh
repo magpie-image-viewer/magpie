@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# web/build.sh - build the browser version of Magpie into OUT (nothing generated is committed).
+#   web/build.sh OUT
+# Needs Emscripten on PATH (emcc; source emsdk_env.sh first) and the sibling checkouts of crxfast and imgcore
+# (CRXFAST_SRC, IMGCORE_SRC; default ../crxfast and ../imgcore beside this repository). Steps:
+#   1. crxfast for wasm32 (scalar C++ with SIMD128 auto-vectorisation, no threads, no libjpeg)
+#   2. web/engine/mw.cpp linked with it into OUT/engine/crxweb.js + crxweb.wasm (an ES module factory)
+#   3. the engine's JavaScript next to it
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/.." && pwd)
+OUT=$(mkdir -p "${1:?usage: web/build.sh OUT}" && cd "$1" && pwd)
+CRXFAST_SRC=${CRXFAST_SRC:-$repo/../crxfast}
+IMGCORE_SRC=${IMGCORE_SRC:-$repo/../imgcore}
+BUILD=${WEB_BUILD_DIR:-$OUT.build} # intermediate files, outside OUT (OUT is what gets published)
+JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+command -v emcc >/dev/null || { echo "emcc not found: source emsdk_env.sh first" >&2; exit 2; }
+mkdir -p "$BUILD"
+
+FLAGS="-O3 -msimd128 -fwasm-exceptions -ffp-contract=off"
+emcmake cmake -S "$CRXFAST_SRC" -B "$BUILD/crxfast" -DCMAKE_BUILD_TYPE=Release \
+  -DFETCHCONTENT_SOURCE_DIR_IMGCORE="$IMGCORE_SRC" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+  -DCRXFAST_JPEG=OFF -DCRXFAST_TOOLS=OFF -DCRXFAST_BUILD_TESTS=OFF -DCRXFAST_MARCH= \
+  -DCMAKE_C_FLAGS="$FLAGS" -DCMAKE_CXX_FLAGS="$FLAGS" >"$BUILD/crxfast-cfg.log" 2>&1 \
+  || { tail -30 "$BUILD/crxfast-cfg.log"; exit 1; }
+cmake --build "$BUILD/crxfast" -j "$JOBS" >"$BUILD/crxfast-build.log" 2>&1 || { tail -40 "$BUILD/crxfast-build.log"; exit 1; }
+
+mkdir -p "$OUT/engine"
+OBJS=$(find "$BUILD/crxfast/CMakeFiles/crxfast.dir" -name '*.o' | sort)
+em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$IMGCORE_SRC/include" "$here/engine/mw.cpp" $OBJS \
+  -o "$OUT/engine/crxweb.js" \
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
+  -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
+  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_render_rgba,_mw_abi,_malloc,_free \
+  -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
+cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$OUT/engine/"
+# crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it
+cp "$CRXFAST_SRC/LICENSE" "$OUT/engine/LICENSE-crxfast.txt"
+cp "$CRXFAST_SRC/NOTICE.md" "$OUT/engine/NOTICE-crxfast.md"
+echo "engine: $OUT/engine ($(du -h "$OUT/engine/crxweb.wasm" | cut -f1) wasm)"

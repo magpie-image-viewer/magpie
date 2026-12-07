@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/engine/worker.js - one engine worker (module worker): the crxfast WebAssembly module and the image jobs of one
+// frame at a time. Messages {id, op, file, ...} -> {id, ok, ...} (buffers transferred). Ops:
+//   meta   -> {info, meta, metaStatus, metaWhy}
+//   render -> {rgba (ArrayBuffer), width, height} or {why}: the RAW view (tone 'exp' | 'std', ev, prune)
+//   prvw   -> {jpeg}: the PRVW preview of the header (or the full JPEG shrunk to 1620 px when there is none)
+//   thumb  -> {jpeg}: the preview at a quarter size, quality 0.8 (af_viewer.thumb_bytes)
+//   full   -> {jpeg} or {why}: the full-size camera JPEG, its EXIF orientation reset to 1
+import createModule from './crxweb.js';
+import { makeEngine } from './engine.js';
+import { readHead, prvw, fullJpegSpan, uprightTag } from './cr3.js';
+
+const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
+let seq = 0;
+
+// file -> a path inside the module's file system for the duration of fn (WORKERFS reads the File lazily)
+async function mounted(file, fn) {
+  const { M, E } = await ready;
+  const dir = '/f' + ++seq;
+  M.FS.mkdir(dir);
+  M.FS.mount(M.WORKERFS, { files: [file] }, dir);
+  try {
+    return fn(E, dir + '/' + file.name);
+  } finally {
+    M.FS.unmount(dir);
+    M.FS.rmdir(dir);
+  }
+}
+
+const reader = file => async (off, n) => new Uint8Array(await file.slice(off, off + n).arrayBuffer());
+
+async function shrinkJpeg(bytes, width, quality) {
+  const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }), { resizeWidth: width, resizeQuality: 'medium', imageOrientation: 'none' });
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  bmp.close();
+  return new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+}
+
+async function fullJpeg(file) {
+  const read = reader(file), { head, moov } = await readHead(read);
+  const s = fullJpegSpan(head, moov);
+  if (s.why) return { why: s.why, head };
+  const jpg = await read(s.offset, s.size);
+  if (jpg.length !== s.size || jpg[0] !== 0xff || jpg[1] !== 0xd8) return { why: 'bad embedded JPEG', head };
+  return { jpeg: uprightTag(jpg), head };
+}
+
+async function preview(file) {
+  const { head } = await readHead(reader(file));
+  const p = prvw(head);
+  if (p) return p.slice();
+  const f = await fullJpeg(file);
+  if (f.jpeg) return shrinkJpeg(f.jpeg, 1620, 0.85);
+  throw new Error(f.why);
+}
+
+const OPS = {
+  meta: m => mounted(m.file, (E, p) => E.meta(p)),
+  render: m => mounted(m.file, (E, p) => E.render(p, m)),
+  prvw: async m => ({ jpeg: await preview(m.file) }),
+  thumb: async m => {
+    const p = await preview(m.file);
+    const bmp = await createImageBitmap(new Blob([p], { type: 'image/jpeg' }));
+    const w = Math.round(bmp.width / 4);
+    bmp.close();
+    return { jpeg: await shrinkJpeg(p, w, 0.8) };
+  },
+  full: async m => {
+    const f = await fullJpeg(m.file);
+    return f.jpeg ? { jpeg: f.jpeg } : { why: f.why };
+  },
+};
+
+self.onmessage = async ev => {
+  const m = ev.data;
+  try {
+    const r = await OPS[m.op](m);
+    const bufs = [];
+    for (const k of ['rgba', 'jpeg']) if (r && r[k]) (r[k] = r[k].buffer), bufs.push(r[k]);
+    self.postMessage({ id: m.id, ok: true, ...r }, bufs);
+  } catch (e) {
+    self.postMessage({ id: m.id, ok: false, error: String((e && e.message) || e) });
+  }
+};

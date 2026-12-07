@@ -442,3 +442,21 @@ Browser port consequences:
   `notes/2026-12-08-burst-hill-climb-plan.md`).
 - Name clash left: the "library folder" of section 10 (where ratings, caches and settings live) now collides with the Library
   screen. Proposal: call it the **Magpie folder** (chip label "Magpie folder"); owner to confirm (Q17).
+
+- **Q17 (2026-12-08):** "Q17 Magpie folder is fine, go ahead with the build". The state folder (ratings, caches,
+  settings) is the **Magpie folder**; its top-bar chip is labelled so.
+
+### 11.1 First build, slice 1: the engine (2026-12-08)
+
+`web/` holds the browser build. Slice 1 is the engine worker: crxfast compiled to WebAssembly (240 KB, SIMD128
+auto-vectorised, single thread) behind a small C shim, the RAW view parameters ported from `field/rawrender.py`, and the
+CR3 container reader. Checked against the native code on the 40 sample CR3s (10 bodies, 30 crxfast-readable):
+
+- metadata JSON equal to native on 40/40;
+- RAW view pixels byte-identical to native `crxfast_render` with the same parameters on 30/30 (the 10 two-tile
+  files are rawpy-only natively; the browser shows their camera JPEG);
+- PRVW and full-size JPEG bytes equal on 40/40, in headless Chrome as in Node;
+- RAW view of a 45 MP frame: median 540 ms in one Chrome worker.
+
+Two bugs the parity check caught: floats printed with 9 digits must be rounded back to float32 in JavaScript, and the
+inverse must follow numpy's LU order. Next: slice 2, the `/api` contract checked against native replies.
