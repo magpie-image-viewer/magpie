@@ -4,6 +4,9 @@ Owner, for this session: "Pick up the handoff and start the research into webasm
 this project. No questions for me for now, save them up and I'll answer them later." The handoff is
 [2026-12-07-browser-port-handoff.md](2026-12-07-browser-port-handoff.md).
 
+**Update, same day:** the owner answered the questions and the compile spike ran; see
+[2026-12-07-browser-port-spike.md](2026-12-07-browser-port-spike.md).
+
 **Status: desk research and a code audit only.** Nothing was compiled for the browser. Installing Emscripten (emsdk) was
 refused by this session's permission check, so the compile spike of section 10 waits for the owner (question Q0). No
 runtime code changed.
