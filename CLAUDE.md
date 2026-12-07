@@ -20,6 +20,7 @@ The tools work for any subject, not only birds.
 | `field/native/` | Optional C kernels `focuskern.c` (focus steps, the raw luma of `rawcrop.luma` and the demosaic of `rawcrop.demosaic`, the BOX resize of the preview descriptors) and `boxkern.c` with a CMake build. |
 | `viewer/` | The viewer page (`index.html`) and the anchor-rating page (`anchor.html`). No vendored JavaScript or CSS. |
 | `launch.py` | Setup and launcher: picks or creates the venv, builds `field/native` and sharplib, checks the detector, starts `af_viewer.py` in its best mode. Standard library only. |
+| `web/` | The browser version (work in progress): `web/build.sh` builds the viewer page with its `/api` answered in the browser and crxfast in WebAssembly. Never imported by the runtime; see `web/README.md`. |
 | `viewer.sh` | Background manager for Linux and macOS (start/stop/status/log, PID file, log); `start` and `fg` run `launch.py`. |
 | `tools/` | `check_imports.py`, `det_export_ncnn.py`. Never imported at runtime. |
 | `core/` | Research toolchain. Standalone: it imports nothing from `field/` or the viewer, and the runtime imports nothing from it. |

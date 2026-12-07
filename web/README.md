@@ -4,7 +4,20 @@ The browser version of the viewer: the same page (`viewer/index.html`), with the
 browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssembly. Plan and decisions:
 `notes/2026-12-07-browser-port-spike.md`.
 
-Status: slice 1 of the first milestone, the engine. Nothing here is used by the native viewer.
+Status: slices 1 and 2 of the first milestone: the engine, and the page running on it (Library and Image view, camera
+JPEG and RAW view, picks and rejects kept for the session). Nothing is scored yet, and folders are added from the
+console or a test (`magpieWeb.addFiles`); the folder screens come next. Nothing here is used by the native viewer.
+
+## How the page runs
+
+`web/build.sh` copies `viewer/index.html` unchanged apart from three points (`assemble.mjs`): the image version, icon
+links made relative, and its main script held back as `text/plain` behind `app/boot.js`. `boot.js` registers the
+Service Worker (`app/sw.js`, at the site root), waits until it controls the page, starts the backend (`app/main.js`)
+and then runs the viewer's script. The Service Worker hands every `/api` request of the page to the page itself over a
+`MessageChannel`; the backend (`app/backend.js`) answers it from the folders the user opened (`app/sources.js`) with a
+pool of engine workers (`app/pool.js`). Frame rows and bursts are built as the native viewer builds them (`app/rows.js`
+from `field/fastmeta.py` and `field/frame.py`, `app/bursts.js` from `field/burst.py`). The site works from any
+subfolder (GitHub Pages serves a project site under `/<repository>/`).
 
 ## Layout
 
@@ -16,6 +29,12 @@ Status: slice 1 of the first milestone, the engine. Nothing here is used by the 
 | `engine/params.js` | The RAW view parameters ported from `field/rawrender.py` and `field/rawcrop.py`: tone LUTs, camera matrix, white balance, levels. |
 | `engine/cr3.js` | The CR3 container: header, PRVW preview, full-size JPEG (`field/cr3.py`). |
 | `engine/worker.js` | One engine worker: meta, render, thumb, prvw and full jobs on a `File`. |
+| `assemble.mjs` | Makes the site's `index.html` from `viewer/index.html`. |
+| `app/boot.js`, `app/main.js` | Start the page: Service Worker, backend, then the viewer's script. |
+| `app/sw.js` | The Service Worker: relays `/api` requests to the page and maps root icon paths into the site. |
+| `app/backend.js` | The `/api` routes the Library and the Image view need. Routes not ported answer 404 with a reason. |
+| `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns) and burst grouping, as the native viewer. |
+| `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (memory only for now). |
 | `tests/` | Checks against the native code (below), a static server and a small DevTools client. Not part of the site. |
 
 ## Checks
@@ -24,11 +43,16 @@ Status: slice 1 of the first milestone, the engine. Nothing here is used by the 
 source <emsdk>/emsdk_env.sh
 web/build.sh OUT
 python web/tests/ref_engine.py FILE.CR3 ... > REF.jsonl          # the native reference (the repository's venv)
-node web/tests/engine_check.mjs OUT/engine REF.jsonl             # the engine in Node
+node web/tests/engine_check.mjs OUT/web/engine REF.jsonl            # the engine in Node
 node web/tests/browser_engine_check.mjs OUT REF.jsonl TMPDIR     # the engine worker in headless Chrome
+node web/tests/rows_check.mjs FOLDER.json REF.jsonl DIR            # frame rows and bursts against a native /api/folder reply
+node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
+node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots
 ```
 
-Both must report 0 mismatches: the metadata JSON equal to native, the RAW view pixels byte-identical to native
+FIXTURES holds the native viewer's replies for DIR (`/api/tree`, `/api/folder`, `/api/status` and the other routes
+the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratch viewer. The engine checks must report
+0 mismatches: the metadata JSON equal to native, the RAW view pixels byte-identical to native
 `crxfast_render` with the same parameters, the PRVW and full-size JPEG bytes equal.
 
 ## Known differences from the native viewer
@@ -38,5 +62,9 @@ Both must report 0 mismatches: the metadata JSON equal to native, the RAW view p
   the score chain.
 - Bodies crxfast does not decode (the two-tile CRX of the EOS RP and the M6 Mark II): the native viewer renders them
   with rawpy; the browser shows the camera JPEG and says why.
+- RAW + pass (`rawv`, the View Pass) is served as the plain RAW view; the badge still says *RAW + pass*.
+- Nothing is scored: frames show as Unsure and bursts have no level counts. Routes beyond the Library and the Image
+  view (Pair Rating, the Inspector, tracking, Compare's measurements, settings stored on the server) answer 404.
+- Marks live in memory and are gone after a reload; the Magpie folder and IndexedDB stores come with the folder screens.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

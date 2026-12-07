@@ -460,3 +460,21 @@ CR3 container reader. Checked against the native code on the 40 sample CR3s (10 
 
 Two bugs the parity check caught: floats printed with 9 digits must be rounded back to float32 in JavaScript, and the
 inverse must follow numpy's LU order. Next: slice 2, the `/api` contract checked against native replies.
+
+### 11.2 First build, slice 2: the page on the engine (2026-12-08)
+
+The site (`web/build.sh OUT`) is the viewer page itself, started behind a Service Worker that hands every `/api`
+request to a backend running in the page (`web/app/`). Checked:
+
+- frame rows and bursts against native `/api/folder` replies on two folders (17 R5 Mark II frames in 6 bursts, 3 R7
+  frames in 3 bursts): 79 row keys equal, 0 mismatches; the 143 score and analysis keys are not produced yet;
+- every route the page calls on load answers with the native reply's keys; the marks follow `post_marks` (pick
+  clears reject, both at once is refused, clearing all removes the entry); files outside the opened folders get 403;
+- in headless Chrome under `/magpie/` (as GitHub Pages serves a project site): the page starts in about 0.3 s, the
+  Library fills with 405 px thumbnails, Enter opens the Image view on the camera JPEG, Shift+S switches to the RAW view
+  ("RAW · Exposure Tone"), no page errors, no failed `/api` reply;
+- the uncompressed RAW view (Lossless full view, 8192 x 5464 RGBA, 179 MB) passes the Service Worker relay in 0.9 s,
+  the same time as the JPEG form, so the relay is not the bottleneck.
+
+Folders are added by `magpieWeb.addFiles` for now. Not yet: the folder screens (welcome card, reconnect sheet,
+Magpie folder chip, drop zone), marks kept past a reload, the GitHub Pages workflow.

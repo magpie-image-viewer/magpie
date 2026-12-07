@@ -233,6 +233,7 @@ Notes:
 - Off by default: the Border Taper *(proposed, experimental, `MAGPIE_BORDER_TAPER=on`; see open item 1)*, the *wrong part sharp* level (`MAGPIE_WRONGPART=1`), Occluder Rejection, Blur Meter (its smear cap still counts), AutoSubject, Defocus Cue.
 - Camera AF ring overlay: gated behind Settings > Experimental > Camera AF ring (the row appears only after *Show experimental options* is turned on; off by default, kept in this browser). While the flag is off the image-tools button is hidden and no AF history is requested; switching the flag off while the overlay is on turns it off. Display-only: no version constant moves.
 - Experimental pages: Pair Rating (Settings, Experimental).
+- Browser version (`web/`, work in progress, not published): the viewer page with its `/api` answered in the browser and crxfast in WebAssembly. Library and Image view with the camera JPEG and the RAW view; no scoring yet. Plan and checks: `notes/2026-12-07-browser-port-spike.md` section 11, `web/README.md`.
 - *(proposed)* names awaiting approval: Exposure Noise, Part Stage, Edge Capture (see below).
 
 ## Open for the owner
