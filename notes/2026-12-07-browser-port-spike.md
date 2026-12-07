@@ -375,3 +375,20 @@ optimizations that were done."
     - Safari has blocked it in reports.
     - The engine must answer CORS (including preflight) for the Pages origin only.
   - It is not "fully in the browser", but it keeps the native AVX-512 speed for big shoots.
+
+## 9. Owner answers, round 3 (2026-12-07)
+
+Owner: "1. Q3 yes. 2. Sharplib 3. Webassembly + SIMD."
+
+- **Gate (Q3): yes.** The Node parity harness plus validate.py on the wasm scores, and a headless-Chrome check on a
+  small set (research note, section 9).
+- **Score formulas: sharplib (O3).** The Python score chain moves into C++ and is shared by the native app and the
+  browser. It is parity-checked on the native app with the existing gate before the browser scores anything.
+- **Engine: WebAssembly plus a SIMD128 path.** No local native engine (the hybrid of 8.1 is dropped).
+
+Order of work:
+1. Concept views of the folder and state-folder screens.
+2. The RAW decoder wired to the Library and Focused views on a static GitHub Pages build.
+3. The SIMD128 level in sharplib's simd.h.
+4. The score chain in sharplib.
+5. Browser scoring under the gate.
