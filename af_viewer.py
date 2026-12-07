@@ -4523,7 +4523,7 @@ def caches_info():
         dict(
             id='views',
             name='Image views',
-            what='Library view, focus map and RAW feature results of the last frames',
+            what='Inspector, focus map and RAW feature results of the last frames',
             where='memory',
             entries=f'{mem(LIBVIEW, ATLAS, FOCUSMAPS, RAWFEAT)} in memory',
             bytes=None,

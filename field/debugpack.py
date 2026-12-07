@@ -69,7 +69,7 @@ One frame, packed so that an agent can replay what the viewer measured, offline.
   target.json                what was measured: kind (box, mask or none), the box in RAW sensor pixels, the camera's
                              AF points, the subject source, the mask file
   target_mask.png            only for a mask target: 8-bit mask (255 inside), at the full resolution the runtime reads
-  readings/frame.json        every reading the viewer holds for the frame: the Library View rows (the numbers behind every
+  readings/frame.json        every reading the viewer holds for the frame: the Inspector rows (the numbers behind every
                              displayed value), the heat maps, the level and why, the scores, the Frame Noise line, Green
                              Detail registration, the Noise Ceiling, the maker-note AF data, the frame's stored rows
   readings/burst.json        the summary rows of every frame of this frame's burst (no neighbour CR3 is included)
