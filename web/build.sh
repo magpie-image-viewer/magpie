@@ -33,7 +33,7 @@ em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$IMGCORE_SRC/include" "$here/
   -o "$ENG/crxweb.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
-  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_render_rgba,_mw_abi,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
 cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it

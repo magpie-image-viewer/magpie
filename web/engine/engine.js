@@ -12,6 +12,7 @@ export function makeEngine(M) {
   const lastError = M.cwrap('mw_last_error', 'string', []);
   const infoJson = M.cwrap('mw_info_json', 'number', ['number']);
   const metaJson = M.cwrap('mw_meta_json', 'number', ['number', 'number', 'number']);
+  const metaPathJson = M.cwrap('mw_meta_path_json', 'number', ['string', 'number', 'number']);
   const renderRgba = M.cwrap('mw_render_rgba', 'number',
     ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const takeText = p => {
@@ -26,8 +27,10 @@ export function makeEngine(M) {
     if (luts.size > 8) luts.delete(luts.keys().next().value);
     return luts.get(k);
   };
-  const withHandle = (path, fn) => {
+  // fn(handle), or orElse(reason) when crxfast cannot open the file (a frame geometry it does not decode)
+  const withHandle = (path, fn, orElse) => {
     const h = open(path);
+    if (!h && orElse) return orElse('crxfast: ' + lastError());
     if (!h) throw new Error('crxfast: ' + lastError());
     try {
       return fn(h);
@@ -43,22 +46,25 @@ export function makeEngine(M) {
 
   return {
     abi: M.cwrap('mw_abi', 'number', [])(),
-    // {info, meta, metaStatus, metaWhy}: the crxfast info and the ExifTool-named tags (partial mode plus the second
-    // tier, the CTMD keys included: the file is open)
+    // {info, meta, metaStatus, metaWhy, openWhy}: the crxfast info and the ExifTool-named tags (partial mode plus the
+    // second tier, the CTMD keys included: the file is open). A file crxfast cannot open gets info null, openWhy, and
+    // the tags read from its header alone (crxfast_read_meta_path, as field/fastmeta.py)
     meta(path, flags = META_PARTIAL | META_MORE) {
-      return withHandle(path, h => {
+      const read = (call, inf, openWhy = '') => {
         const st = M._malloc(4);
         try {
-          const p = metaJson(h, flags, st);
+          const p = call(st);
           const status = M.getValue(st, 'i32');
           const why = status ? lastError() : '';
-          return { info: info(h), meta: p ? JSON.parse(takeText(p)) : null, metaStatus: status, metaWhy: why };
+          return { info: inf, meta: p ? JSON.parse(takeText(p)) : null, metaStatus: status, metaWhy: why, openWhy };
         } finally {
           M._free(st);
         }
-      });
+      };
+      return withHandle(path, h => read(st => metaJson(h, flags, st), info(h)), why => read(st => metaPathJson(path, flags, st), null, why));
     },
-    // the RAW view of the frame: {rgba: Uint8Array (a copy), width, height, params} or {why}
+    // the RAW view of the frame: {rgba: Uint8Array (a copy), width, height, params} or {why} (also when crxfast cannot
+    // open the file)
     render(path, { tone = 'exp', ev = 0, prune = false } = {}) {
       return withHandle(path, h => {
         const prm = renderParams(info(h));
@@ -80,7 +86,7 @@ export function makeEngine(M) {
         } finally {
           for (const p of [pb, pw, pm, pl, po]) if (p) M._free(p);
         }
-      });
+      }, why => ({ why }));
     },
   };
 }
