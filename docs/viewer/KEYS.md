@@ -5,7 +5,7 @@ This reference is taken from `onKey` and `cullKey` in `viewer/index.html`, and f
 General rules:
 
 - Keys are case-sensitive: they match the character the key produces (`KeyboardEvent.key`). `b` and `B` (Shift+B) do different things. Letter keys go by Shift only, so Caps Lock changes nothing: `b` stays `b`.
-- Keys with Ctrl, Alt or Meta held are ignored, so browser shortcuts keep working. (Shift+click and Alt+click on the image are mouse gestures, not keys; see [Image view](#viewer-mode).)
+- Keys with Ctrl, Alt or Meta held are ignored, so browser shortcuts keep working. (Shift+click and Alt+click on the image are mouse gestures, not keys; see [Image view](#image-view).)
 - Keys are ignored while the *Show* filter list, the blur-scale reference list or a text field has the focus. The reference list gives the focus back after a choice.
 - While the copy dialog is open, it takes every key (see [Copy dialog](#copy-dialog)).
 
