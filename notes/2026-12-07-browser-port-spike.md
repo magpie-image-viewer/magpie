@@ -392,3 +392,17 @@ Order of work:
 3. The SIMD128 level in sharplib's simd.h.
 4. The score chain in sharplib.
 5. Browser scoring under the gate.
+
+## 10. Folder screens: owner picks (2026-12-08)
+
+Concept page: a private artifact, "Magpie browser folders". Owner: "You can stop adding "read only" everywhere. 1: A 2: C
+3. Top bar chip 4. Are these mutually exclusive really? We can have both I think?"
+
+| Element | Pick |
+|---|---|
+| First visit | A: one two-step card. First the photos folder, then the library folder, or "Keep in this browser for now". |
+| Return visit (Chrome) | C: a reconnect sheet listing the remembered folders with ticks. Reconnect allows the ticked ones, one browser prompt each. |
+| Library folder | C: a top-bar chip beside the activity area, with a status dot; click to change. |
+| Firefox / Safari | A + B: a drop zone and the Open folder button together, plus a note that state stays in the browser, with Export ratings. Chrome takes a dropped folder too (a persistent handle). |
+
+UI copy rule: photo folders are opened read-only in code, but the text does not say "read only" (owner, above).
