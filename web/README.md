@@ -62,6 +62,7 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   the score chain.
 - Bodies crxfast does not decode (the two-tile CRX of the EOS RP and the M6 Mark II): the native viewer renders them
   with rawpy; the browser shows the camera JPEG and says why.
+- RAW + pass (`rawv`, the View Pass) is served as the plain RAW view; the badge still says *RAW + pass*.
 - Nothing is scored: frames show as Unsure and bursts have no level counts. Routes beyond the Library and the Image
   view (Pair Rating, the Inspector, tracking, Compare's measurements, settings stored on the server) answer 404.
 - Marks live in memory and are gone after a reload; the Magpie folder and IndexedDB stores come with the folder screens.

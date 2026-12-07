@@ -14,16 +14,16 @@ export async function start() {
   navigator.serviceWorker.onmessage = async ev => {
     if (!ev.data || ev.data.type !== 'magpie-api') return;
     const port = ev.ports[0];
-    let r;
-    try { r = await backend.handle(ev.data); } catch (e) { r = { status: 500, headers: { 'Content-Type': 'text/plain' }, body: String(e) }; }
-    let body = r.body;
-    const xfer = [];
-    if (body instanceof Uint8Array) {
-      if (body.byteOffset || body.byteLength !== body.buffer.byteLength) body = body.slice();
-      body = body.buffer;
+    try {
+      const r = await backend.handle(ev.data);
+      // a body the backend keeps (its image caches) goes as a copy; only a fresh one (r.own: a RAW render) is transferred
+      let body = r.body;
+      if (ArrayBuffer.isView(body)) body = r.own && !body.byteOffset && body.byteLength === body.buffer.byteLength ? body.buffer : body.slice().buffer;
+      else if (body instanceof ArrayBuffer && !r.own) body = body.slice(0);
+      port.postMessage({ status: r.status, headers: r.headers, body }, body instanceof ArrayBuffer && r.own ? [body] : []);
+    } catch (e) {
+      port.postMessage({ status: 500, headers: { 'Content-Type': 'text/plain' }, body: String((e && e.message) || e) });
     }
-    if (body instanceof ArrayBuffer) xfer.push(body);
-    port.postMessage({ status: r.status, headers: r.headers, body }, xfer);
   };
   window.magpieWeb = {
     backend, sources,

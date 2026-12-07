@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // web/app/backend.js - the /api routes of the viewer page answered in the browser: the part of af_viewer.py the
 // Library and the Image view need, on folders the user opened (sources.js) and the engine workers (pool.js).
-// handle({method, url, body}) -> {status, headers, body}. Nothing is scored yet: frame rows carry the metadata
+// handle({method, url, body}) -> {status, headers, body, own}; own: the body is not kept here (it may be transferred). Nothing is scored yet: frame rows carry the metadata
 // columns only (rows.js) and the page shows them unrated.
 import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
@@ -143,7 +143,7 @@ export class Backend {
     if (!p) throw Object.assign(new Error('not under a root'), { status: 403 });
     const i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
     const st = this.folder(d);
-    return st.ready.then(() => {
+    return st.listed.then(() => { // the listing, not the whole metadata pass: pictures show while a big folder is read
       const f = st.handles.get(name);
       if (!f) throw Object.assign(new Error('not under a root'), { status: 403 });
       return { f, key: `${p}:${st.fv[name]}` };
@@ -163,8 +163,8 @@ export class Backend {
     const ev = Number(q.ev) || 0, tone = q.tone === 'std' ? 'std' : 'exp', px = q.fmt === 'rgba';
     const r = await this.engine.run('render', f, { tone, ev, encode: px ? null : 'jpeg' });
     if (r.why) return { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Raw-Fallback': r.why }, body: await camera() };
-    if (px) return { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Pixel-Format': 'rgba', 'X-Image-Width': String(r.width), 'X-Image-Height': String(r.height) }, body: r.rgba };
-    return { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }, body: r.jpeg };
+    if (px) return { status: 200, own: true, headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Pixel-Format': 'rgba', 'X-Image-Width': String(r.width), 'X-Image-Height': String(r.height) }, body: r.rgba };
+    return { status: 200, own: true, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }, body: r.jpeg };
   }
 }
 

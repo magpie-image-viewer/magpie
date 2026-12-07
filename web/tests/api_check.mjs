@@ -66,6 +66,12 @@ ok(keys(tree) === keys(ntree), 'tree keys');
 const nd = ntree.dirs.find(x => x.path === resolve(dir)), wd = tree.dirs.find(x => x.path === src.path);
 ok(nd && wd && keys(nd) === keys(wd) && nd.n === wd.n && nd.raw_sub === wd.raw_sub, `tree row of the folder (${wd && wd.n} frames, native ${nd && nd.n})`);
 
+// a picture is served while the folder's metadata pass still runs (it waits for the listing only)
+const first = (await call('/api/folder?d=' + D)).j;
+const early = await call('/api/thumb?p=' + encodeURIComponent(src.path + '/' + first.files[first.files.length - 1]));
+const during = (await call('/api/status?d=' + D)).j;
+ok(first.files.length === nd.n && first.state === 'running' && early.status === 200, `first folder reply lists ${first.files.length} files while running; a thumbnail is served during the pass (state then: ${during.state}, ${during.done}/${during.total})`);
+
 // the folder: wait for the first pass, then compare
 let f;
 for (let i = 0; i < 600; i++) { f = (await call('/api/folder?d=' + D)).j; if (f.state !== 'running') break; await new Promise(r => setTimeout(r, 50)); }

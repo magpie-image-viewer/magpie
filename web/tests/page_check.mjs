@@ -81,6 +81,10 @@ try {
       out[k] = { ms: Math.round(performance.now() - t), mb: +(b.byteLength / 1e6).toFixed(1), type: r.headers.get('Content-Type'), w: r.headers.get('X-Image-Width'), h: r.headers.get('X-Image-Height') }; }
     return out; })()`);
   ok(tm.rgba.type === 'application/octet-stream' && tm.rgba.mb === +((tm.rgba.w * tm.rgba.h * 4) / 1e6).toFixed(1), `RAW view rgba ${tm.rgba.w}x${tm.rgba.h}, ${tm.rgba.mb} MB in ${tm.rgba.ms} ms; as JPEG ${tm.jpeg.mb} MB in ${tm.jpeg.ms} ms`);
+  const twice = await C.evaluate(`(async () => { const p = encodeURIComponent(S.dir + '/' + S.files[1]), out = [];
+    for (const k of ['thumb', 'prvw', 'full']) { const n = []; for (let i = 0; i < 2; i++) { const r = await Promise.race([fetch('/api/' + k + '?p=' + p + '&x=' + i), new Promise(ok => setTimeout(() => ok(null), 15000))]); n.push(r ? (await r.arrayBuffer()).byteLength : -1); } out.push(k + ' ' + n.join('/')); }
+    return out; })()`);
+  ok(twice.every(s => { const [a, b] = s.split(' ')[1].split('/').map(Number); return a > 0 && a === b; }), 'the same picture served twice from the backend cache: ' + twice.join(', '));
   const fails = await C.evaluate('apiLog.filter(a => a.status >= 400).map(a => a.status + " " + a.url)');
   ok(!fails.length, 'no failed /api reply' + (fails.length ? ': ' + fails.slice(0, 8).join('; ') : ''));
   const routes = await C.evaluate('[...new Set(apiLog.map(a => a.url.split("?")[0]))].sort().join(" ")');
