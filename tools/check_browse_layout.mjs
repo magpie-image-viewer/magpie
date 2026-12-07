@@ -49,7 +49,7 @@ const load = async dir => {
   return ok;
 };
 
-// one pass over the Sections grid: the geometry every row shares
+// one pass over the Grid layout: the geometry every row shares
 const GEOM = `(() => {
   const g = document.querySelector('#grid'), cs = getComputedStyle(g), gr = g.getBoundingClientRect();
   const x0 = gr.left + g.clientLeft + parseFloat(cs.paddingLeft), step = SEC.cw + SEC_GAP, bad = [];
@@ -69,7 +69,7 @@ const GEOM = `(() => {
 await cmd('Runtime.enable'); await cmd('Page.enable');
 await size(1400);
 
-// ---------- Sections: mixed bursts ----------
+// ---------- Grid: mixed bursts ----------
 check('mixed folder loads', await load(mixed));
 await ev('setStacks(false)');
 await sleep(500);
@@ -128,10 +128,10 @@ await sleep(600);
 for (const k of await ev('window.__picks')) { await ev(`select(${k}, false); markFrame('p')`); await sleep(100); }   // the picks off again
 await sleep(400);
 
-// ---------- semantics and keyboard (Sections) ----------
+// ---------- semantics and keyboard (Grid) ----------
 const sem = JSON.parse(await ev(`JSON.stringify({ role: $('#grid').getAttribute('role'), lab: $('#grid').getAttribute('aria-label'), opt: [...document.querySelectorAll('#grid .cell')].every(c => c.getAttribute('role') === 'option' && c.getAttribute('aria-label') && c.id), pr: [$('#t-stk').getAttribute('aria-pressed'), $('#t-sec').getAttribute('aria-pressed')], sl: [$('#cardScale').getAttribute('aria-label'), $('#cardScaleT').textContent] })`));
-check('Sections: listbox, labelled options, pressed state', sem.role === 'listbox' && sem.lab && sem.opt && sem.pr.join() === 'false,true', sem);
-check('slider is named Thumbnail size in Sections', sem.sl[0] === 'Thumbnail size' && sem.sl[1] === 'Thumbnail size', sem);
+check('Grid: listbox, labelled options, pressed state', sem.role === 'listbox' && sem.lab && sem.opt && sem.pr.join() === 'false,true', sem);
+check('slider is named Thumbnail size in Grid', sem.sl[0] === 'Thumbnail size' && sem.sl[1] === 'Thumbnail size', sem);
 await ev(`$('#grid').focus(); select(0, true)`);
 await key('ArrowRight'); await key('ArrowDown');
 const ad = JSON.parse(await ev(`JSON.stringify({ sel: S.sel, ad: $('#grid').getAttribute('aria-activedescendant'), id: (cellEl(S.sel) || {}).id, as: cellEl(S.sel)?.getAttribute('aria-selected') })`));
@@ -252,11 +252,11 @@ await ev(`$('#t-set').click()`); await sleep(300);
 const st2 = JSON.parse(await ev(`JSON.stringify(document.querySelector('#tsize') ? [$('#tsize').min, $('#tsize').max, $('#tsize').value] : null)`));
 check('Thumbnail size: toolbar and Settings share one range and value', rg.tb[0] === String(rg.T[0]) && rg.tb[1] === String(rg.T[1]) && (!st2 || (st2[0] === rg.tb[0] && st2[1] === rg.tb[1] && st2[2] === rg.tb[2])), [rg, st2]);
 await key('Escape'); await sleep(200);
-// focus ring on the Stacks / Sections buttons
+// focus ring on the Stacks / Grid buttons
 await ev(`$('#t-sec').focus()`);
 await key('Shift');
 const rn = JSON.parse(await ev(`JSON.stringify(['#t-stk', '#t-sec'].map(q => { $(q).focus(); const c = getComputedStyle($(q)); return [c.outlineStyle, c.outlineWidth, $(q).matches(':focus-visible')]; }))`));
-check('Stacks/Sections buttons show a 2px focus ring from the keyboard', rn.every(r => r[0] !== 'none' && r[1] === '2px'), rn);
+check('Stacks/Grid buttons show a 2px focus ring from the keyboard', rn.every(r => r[0] !== 'none' && r[1] === '2px'), rn);
 // tree keyboard
 await ev(`document.querySelector('#tree .dir[tabindex="0"]').focus()`);
 const f0 = await ev(`document.activeElement.dataset.k`);

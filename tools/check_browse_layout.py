@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check of the browse page: the Sections grid, the Stacks cards, the explorer's recent list (never imported at runtime).
+"""Check of the browse page: the Grid layout, the Stacks cards, the explorer's recent list (never imported at runtime).
 
     python tools/check_browse_layout.py --work <folder inside the workspace> [--port 8103] [--chrome-port 9391]
 

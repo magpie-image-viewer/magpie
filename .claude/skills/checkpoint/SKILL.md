@@ -40,7 +40,7 @@ Trace each chain one link at a time and write down where it breaks. To save cont
 
   A departure from any of these is drift. Cite the owner's words (memory, notes or STATUS).
 - **Docs**: `docs/` (USER-GUIDE, KEYS, CONFIGURATION, INSTALL), `launch.py`, the page's help text and `docs/STATUS.md`, each checked against the behaviour. STATUS.md must describe the current model, not an old one: run `tools/check_status.py` (version table vs code, runtime commits since STATUS.md changed, the ALGORITHMS.md Fusion Score row), and refresh STATUS.md's numbers from the gate run as part of every checkpoint.
-- **Mode coherence**: Box, Subject and Auto modes; level names; blind mode; Browse vs Image view; the Library View. A value shown in two places must be equal in both.
+- **Mode coherence**: Box, Subject and Auto modes; level names; blind mode; Library vs Image view; the Inspector. A value shown in two places must be equal in both.
 - **Checks of the checks**: for `tools/check_*.py`, `smoke_start.py`, `analysis-scripts/pairval/validate.py`, `levelcheck` and the Order Stability table, find out what data each one reads.
   - A check that reads a frozen cache is a **break**.
   - So is one that resolves frames by bare name, or that passes when an input is missing.
