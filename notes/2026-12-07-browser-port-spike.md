@@ -335,3 +335,43 @@ Still owed by the owner:
   looked into. They are not the owner's body; it is a crxfast question.
 - **wasm memory** per worker, and the number of workers a tab holds, are not measured.
 - **SIMD128 gain** is not measured (4.1).
+
+## 8. Owner answers, round 2 (2026-12-07)
+
+- **Q6:** "Q6 agreed, keep parked, will rework later."
+- **Q9:** "Okay, sounds like what we need then?" A GitHub Action builds the wasm; the page stays hand-written JavaScript.
+- **Q11:** "Sounds good". Chromium uses a user-picked state folder, config in localStorage and handles in IndexedDB;
+  Firefox and Safari use OPFS and IndexedDB with export and import.
+- **Q13:** "Excellent, let's go with that then". crxfast stays LGPL-2.1 and is combined under LGPL 2.1 section 3.
+- **Hosting stays on GitHub.** Pages cannot send COOP/COEP headers. The page's own Service Worker can add them
+  (coi-serviceworker pattern; the first visit needs one reload), and the bulk analysis needs no shared memory anyway.
+  Cloudflare Pages or Netlify (custom headers through a _headers file, deployed from the same GitHub repo) remain the
+  fallback if the Service Worker route fails [unverified in practice].
+
+### 8.1 Owner question: GitHub Pages front end, native libraries on the host?
+
+Owner: "Would a gh pages frontend with our current cpp libs be possible btw? Download the libs when the page is opened,
+and then we use them for scoring, running them on the host. Or webasm is the only way? I don't want to lose so many
+optimizations that were done."
+
+- **A web page cannot load or run a native library.** NPAPI and (P)NaCl are gone, so WebAssembly is the only code a page
+  can run itself.
+- **What wasm keeps.** wasm is the same C++ source, so every algorithmic optimisation carries over:
+  - windowed decode and subband pruning;
+  - Box Shrink and binning;
+  - the one-call measure_tiles;
+  - the packed FFT.
+
+  What it loses is only the instruction-set level: AVX-512 and AVX2. Measured in this note, that costs much only in Box
+  Edges (4.6x), and a SIMD128 level can win part of that back.
+- **Hybrid option (native speed with a GitHub Pages front end):**
+  - The user installs a small local engine once: today's af_viewer or launch.py, serving the /api routes on 127.0.0.1.
+  - The page on GitHub Pages detects it and sends work there; without it, the page runs the wasm engine.
+  - The page's code is the same either way, because both answer the same /api contract.
+  - Browser limits:
+    - Chrome 142+ asks the user once for Local Network Access (from Chrome 145 the loopback-network permission) before a
+      public site may call localhost (developer.chrome.com/blog/local-network-access, via search summary).
+    - Firefox allows https to http://127.0.0.1.
+    - Safari has blocked it in reports.
+    - The engine must answer CORS (including preflight) for the Pages origin only.
+  - It is not "fully in the browser", but it keeps the native AVX-512 speed for big shoots.
