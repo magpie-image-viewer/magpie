@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // web/engine/worker.js - one engine worker (module worker): the crxfast WebAssembly module and the image jobs of one
 // frame at a time. Messages {id, op, file, ...} -> {id, ok, ...} (buffers transferred). Ops:
-//   meta   -> {info, meta, metaStatus, metaWhy}
-//   render -> {rgba (ArrayBuffer), width, height} or {why}: the RAW view (tone 'exp' | 'std', ev, prune)
+//   meta   -> {info, meta, metaStatus, metaWhy, img: [width, height] of the full-size JPEG or null, imgWhy}
+//   render -> {rgba (ArrayBuffer), width, height} or {why}: the RAW view (tone 'exp' | 'std', ev, prune); with
+//             encode 'jpeg' {jpeg, width, height} instead (quality 0.92, as the native RAW view's JPEG)
 //   prvw   -> {jpeg}: the PRVW preview of the header (or the full JPEG shrunk to 1620 px when there is none)
 //   thumb  -> {jpeg}: the preview at a quarter size, quality 0.8 (af_viewer.thumb_bytes)
 //   full   -> {jpeg} or {why}: the full-size camera JPEG, its EXIF orientation reset to 1
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
-import { readHead, prvw, fullJpegSpan, uprightTag } from './cr3.js';
+import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
 
 const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
 let seq = 0;
@@ -56,8 +57,21 @@ async function preview(file) {
 }
 
 const OPS = {
-  meta: m => mounted(m.file, (E, p) => E.meta(p)),
-  render: m => mounted(m.file, (E, p) => E.render(p, m)),
+  meta: async m => {
+    const r = await mounted(m.file, (E, p) => E.meta(p));
+    const read = reader(m.file), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+    if (s.why) return { ...r, img: null, imgWhy: s.why };
+    let n = 65536, wh = null;
+    while (!wh && n <= Math.min(s.size, 1 << 22)) (wh = jpegSize(await read(s.offset, Math.min(n, s.size)))), (n *= 4);
+    return { ...r, img: wh, imgWhy: wh ? '' : 'no JPEG frame header' };
+  },
+  render: async m => {
+    const r = await mounted(m.file, (E, p) => E.render(p, m));
+    if (r.why || m.encode !== 'jpeg') return r;
+    const c = new OffscreenCanvas(r.width, r.height);
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer), r.width, r.height), 0, 0);
+    return { jpeg: new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()), width: r.width, height: r.height };
+  },
   prvw: async m => ({ jpeg: await preview(m.file) }),
   thumb: async m => {
     const p = await preview(m.file);

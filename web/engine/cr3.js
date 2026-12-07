@@ -77,6 +77,21 @@ export function fullJpegSpan(head, moov) {
   }
 }
 
+// [width, height] of a JPEG from its SOF segment (tjdec.header), or null when the bytes end before it
+export function jpegSize(b) {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 <= b.length) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m === 0xff) { i++; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [(b[i + 7] << 8) | b[i + 8], (b[i + 5] << 8) | b[i + 6]];
+    if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { i += 2; continue; }
+    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  }
+  return null;
+}
+
 // the JPEG bytes with the EXIF Orientation tag set to 1 (af_viewer.jpeg_upright_tag): the page turns the pixels itself
 export function uprightTag(jpg) {
   if (jpg[0] !== 0xff || jpg[1] !== 0xd8) return jpg;

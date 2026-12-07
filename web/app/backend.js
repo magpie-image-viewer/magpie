@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/app/backend.js - the /api routes of the viewer page answered in the browser: the part of af_viewer.py the
+// Library and the Image view need, on folders the user opened (sources.js) and the engine workers (pool.js).
+// handle({method, url, body}) -> {status, headers, body}. Nothing is scored yet: frame rows carry the metadata
+// columns only (rows.js) and the page shows them unrated.
+import { frameRow } from './rows.js';
+import { group, summarise } from './bursts.js';
+
+const LEVELS = ['sharp', 'likely', 'soft', 'verysoft']; // field/merged.py LEVELS
+const BANDS = [74, 45, 28]; // S cut-offs of the levels, field/merged.py
+const RAW_VIEWS = ['raw', 'rawv'];
+const UNSCORED = 'not scored: the browser version reads and shows frames, scoring comes later';
+
+const json = (obj, status = 200) => ({ status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
+const text = (s, status) => ({ status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: s });
+const hash = s => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); };
+
+class LRU {
+  constructor(n) { this.n = n; this.m = new Map(); }
+  get(k, make) {
+    if (this.m.has(k)) { const v = this.m.get(k); this.m.delete(k); this.m.set(k, v); return v; }
+    const v = make();
+    this.m.set(k, v);
+    if (this.m.size > this.n) this.m.delete(this.m.keys().next().value);
+    Promise.resolve(v).catch(() => this.m.delete(k)); // a failure is not kept
+    return v;
+  }
+}
+
+export class Backend {
+  // sources: the Sources of sources.js; engine: {run(op, file, opts) -> Promise<result>, size}; store: marks etc.
+  constructor({ sources, engine, store, boot = Date.now().toString(16) }) {
+    Object.assign(this, { sources, engine, store, boot });
+    this.folders = new Map();
+    this.thumbs = new LRU(4000);
+    this.prvws = new LRU(200);
+    this.fulls = new LRU(4);
+  }
+
+  async handle({ method = 'GET', url, body }) {
+    const u = new URL(url, 'http://x'), q = Object.fromEntries(u.searchParams), path = u.pathname;
+    try {
+      const fn = (method === 'POST' ? this.post : this.get)[path];
+      if (fn) return await fn.call(this, q, body);
+      return json({ error: `${path} is not available in the browser version yet` }, 404);
+    } catch (e) {
+      return json({ error: String((e && e.message) || e) }, e && e.status ? e.status : 500);
+    }
+  }
+
+  // ---- folders ----
+  rootPaths() { return this.sources.list().map(s => s.path); }
+  async tree() {
+    const dirs = [];
+    for (const s of this.sources.list()) {
+      const walk = async (rel, depth) => {
+        const ents = await s.entries(rel);
+        const raws = ents.filter(e => e.kind === 'file' && /\.cr3$/i.test(e.name) && !e.name.startsWith('.'));
+        const subs = ents.filter(e => e.kind === 'dir' && !e.name.startsWith('.')).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
+        const me = { n: raws.length, raw: raws.length, sub: raws.length, raw_sub: raws.length, more: false, path: s.join(rel), name: depth ? rel[rel.length - 1] : s.path, depth };
+        const kids = [];
+        for (const d of subs) kids.push(...(await walk([...rel, d.name], depth + 1)));
+        for (const k of kids) if (k.depth === depth + 1) (me.sub += k.sub), (me.raw_sub += k.raw_sub);
+        return me.raw_sub ? [me, ...kids] : [];
+      };
+      dirs.push(...(await walk([], 0)));
+    }
+    return dirs;
+  }
+
+  folder(d) {
+    let st = this.folders.get(d);
+    if (st) return st;
+    const { source, rel } = this.sources.resolve(d);
+    // frev: the rev at which each frame's row last changed, orev: the rev of the last change of the frame order (the
+    // page's /api/folder?since=R deltas, as af_viewer.py)
+    st = { dir: d, state: 'running', done: 0, total: 0, err: null, rev: 1, rows: new Map(), files: [], fv: {}, cache: null, frev: new Map(), sent: new Map(), orev: 0, order: '' };
+    this.folders.set(d, st);
+    st.listed = (async () => {
+      const ents = await source.entries(rel);
+      st.files = ents.filter(e => e.kind === 'file' && /\.cr3$/i.test(e.name) && !e.name.startsWith('.')).map(e => e.name).sort();
+      st.total = st.files.length;
+      st.handles = new Map();
+      await Promise.all(st.files.map(async n => {
+        const f = await source.file([...rel, n]);
+        st.handles.set(n, f);
+        st.fv[n] = hash(`${d}/${n}:${f.size}:${f.lastModified}`);
+      }));
+    })();
+    st.ready = (async () => {
+      await st.listed;
+      let next = 0;
+      const work = async () => {
+        while (next < st.files.length) {
+          const n = st.files[next++];
+          try {
+            const r = await this.engine.run('meta', st.handles.get(n));
+            if (!r.img) throw new Error(r.imgWhy || 'no full-size JPEG');
+            st.rows.set(n, frameRow(n, r.meta || {}, r.img[0], r.img[1]));
+          } catch (e) {
+            st.rows.set(n, { file: n, error: 'unreadable', note: String((e && e.message) || e) });
+          }
+          st.done++; st.rev++; st.cache = null;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.max(1, this.engine.size) }, work));
+      st.state = 'done'; st.rev++; st.cache = null;
+    })().catch(e => { st.state = 'error'; st.err = String((e && e.message) || e); st.rev++; });
+    return st;
+  }
+
+  grouped(st) {
+    if (st.cache) return st.cache;
+    const ok = [...st.rows.values()].filter(r => !r.error), bad = [...st.rows.values()].filter(r => r.error);
+    const g = group(ok, st.dir), sums = summarise(g), size = new Map(sums.map(b => [b.burst, b.n]));
+    const frames = g.map(r => {
+      const o = { ...r };
+      delete o._ts;
+      return Object.assign(o, { n: size.get(r.burst), rank: null, n_ranked: 0, mg_why: UNSCORED, sources: [], precap: null, sj: null });
+    });
+    for (const b of sums) b.best = null;
+    st.cache = { frames: frames.concat(bad), bursts: sums };
+    // a row that changed (its own reading, or its burst after a regrouping) gets the current rev
+    for (const r of st.cache.frames) { const s = JSON.stringify(r); if (st.sent.get(r.file) !== s) st.sent.set(r.file, s), st.frev.set(r.file, st.rev); }
+    const order = st.cache.frames.map(r => r.file).join('/');
+    if (order !== st.order) (st.order = order), (st.orev = st.rev);
+    return st.cache;
+  }
+
+  status(st) {
+    return {
+      dir: st.dir, state: st.state, done: st.done, total: st.total, err: st.err, rev: st.rev, boot: this.boot,
+      det: { mode: 'off', reason: 'not in the browser version yet' },
+      box: { state: 'done', done: 0, total: 0, backend: 'wasm', requested: 'auto', reason: 'browser: no scoring yet' },
+      occ: { on: false }, rgd: { state: 'idle', done: 0, total: 0 }, bmeter: { on: false, fill: 0, total: 0 },
+      wrongpart: false, levels: LEVELS, bands: BANDS, noise_max: null, phase: '',
+      nn: { on: false, setting: false, forced: '', state: '', loaded: false },
+      fps: null, read_mb_s: 0, busy_mb_s: null, util: null, drive: '', drive_slow: false, drive_min: 0,
+    };
+  }
+
+  fileOf(p) {
+    if (!p) throw Object.assign(new Error('not under a root'), { status: 403 });
+    const i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+    const st = this.folder(d);
+    return st.ready.then(() => {
+      const f = st.handles.get(name);
+      if (!f) throw Object.assign(new Error('not under a root'), { status: 403 });
+      return { f, key: `${p}:${st.fv[name]}` };
+    });
+  }
+
+  async image(kind, q) {
+    const { f, key } = await this.fileOf(q.p);
+    const jpeg = b => ({ status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }, body: b });
+    if (kind === 'thumb') return jpeg(await this.thumbs.get(key, () => this.engine.run('thumb', f).then(r => r.jpeg)));
+    if (kind === 'prvw') return jpeg(await this.prvws.get(key, () => this.engine.run('prvw', f).then(r => r.jpeg)));
+    const camera = async () => {
+      const r = await this.fulls.get(key, () => this.engine.run('full', f));
+      return r.jpeg || (await this.prvws.get(key, () => this.engine.run('prvw', f).then(x => x.jpeg)));
+    };
+    if (!RAW_VIEWS.includes(q.r)) return jpeg(await camera());
+    const ev = Number(q.ev) || 0, tone = q.tone === 'std' ? 'std' : 'exp', px = q.fmt === 'rgba';
+    const r = await this.engine.run('render', f, { tone, ev, encode: px ? null : 'jpeg' });
+    if (r.why) return { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Raw-Fallback': r.why }, body: await camera() };
+    if (px) return { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Pixel-Format': 'rgba', 'X-Image-Width': String(r.width), 'X-Image-Height': String(r.height) }, body: r.rgba };
+    return { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }, body: r.jpeg };
+  }
+}
+
+const P = Backend.prototype;
+P.get = {
+  async '/api/tree'(q) {
+    return json({ roots: this.rootPaths(), top: null, dirs: await this.tree(), scan: { state: 'done', scanned: 0, errors: [] }, pick: true, recent: 0, recent_list: [] });
+  },
+  async '/api/folder'(q) {
+    if (!q.d) return json({ error: 'no folder' }, 400);
+    const st = this.folder(q.d);
+    await st.listed; // the first reply lists the files, as the native one does
+    const g = this.grouped(st), since = /^\d+$/.test(q.since || '') ? Number(q.since) : null, out = this.status(st);
+    if (since === null) return json({ ...out, fv: st.fv, files: st.files, frames: g.frames, bursts: g.bursts, sj_bursts: [], delta: false });
+    if (st.orev > since) out.order = g.frames.map(r => r.file);
+    return json({ ...out, files: st.files, frames: g.frames.filter(r => st.frev.get(r.file) > since), bursts: g.bursts, sj_bursts: [], delta: true });
+  },
+  async '/api/status'(q) { return json(this.status(this.folder(q.d))); },
+  '/api/thumb'(q) { return this.image('thumb', q); },
+  '/api/prvw'(q) { return this.image('prvw', q); },
+  '/api/full'(q) { return this.image('full', q); },
+  async '/api/exif'(q) {
+    const i = q.p.lastIndexOf('/'), st = this.folder(q.p.slice(0, i));
+    await st.ready;
+    return json(st.rows.get(q.p.slice(i + 1)) || {});
+  },
+  async '/api/ratings'() { return json({}); },
+  async '/api/culls'() { return json({ files: {} }); },
+  async '/api/tracked'(q) { return json({ dir: q.d, bursts: {}, pending: false, failed: {}, left: 0, of: 0 }); },
+  async '/api/marks'(q) { return json({ marks: (await this.store.marks(q.d)) || {} }); },
+  async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
+  async '/api/blurmeter'() { return json({ on: false }); },
+  async '/api/autoseedset'() { return json({ on: false }); },
+  async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
+  async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
+  async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: no scoring yet' }, owner: '' }); },
+  async '/api/workers'() { const n = this.engine.size; return json({ n, active: n, pool: n, busy: 0, size: n, usable: n, default: n, forced: null, mb_per_worker: 0, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } }); },
+  async '/api/caches'() { return json({ state: 'browser memory', sections: [] }); },
+};
+P.post = {
+  async '/api/marks'(q, body) {
+    // af_viewer.post_marks: {d, name, pick?, reject?, hero?} merged into the file's mark; pick and reject exclusive
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    const d = b.d, name = b.name;
+    if (!d || !this.folders.has(d)) return json({ error: 'not under a root' }, 403);
+    if (typeof name !== 'string' || !name || name.includes('/') || name === '.' || name === '..') return json({ error: 'name must be a file name' }, 400);
+    const KEYS = ['pick', 'reject', 'hero'], nw = {};
+    for (const k of KEYS) if (k in b) {
+      if (![0, 1, true, false].includes(b[k])) return json({ error: k + ' must be 0 or 1' }, 400);
+      nw[k] = Number(b[k]);
+    }
+    if (!Object.keys(nw).length) return json({ error: 'nothing to do' }, 400);
+    const ents = (await this.store.marks(d)) || {}, cur = ents[name] || {};
+    const mark = Object.fromEntries(KEYS.map(k => [k, cur[k] ? 1 : 0]));
+    Object.assign(mark, nw);
+    if (nw.pick && !('reject' in nw)) mark.reject = 0;
+    if (nw.reject && !('pick' in nw)) mark.pick = 0;
+    if (mark.pick && mark.reject) return json({ error: 'pick and reject are exclusive' }, 400);
+    if (Object.values(mark).some(Boolean)) ents[name] = mark;
+    else delete ents[name];
+    await this.store.setMarks(d, ents);
+    return json({ ok: true, name, mark });
+  },
+  async '/api/sessionlog'() { return json({ ok: true }); },
+  async '/api/ratemode'() { return json({ ok: true }); },
+  async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
+  async '/api/root/pick'() { return this.pickFolder ? json(await this.pickFolder()) : json({ ok: false, error: 'no folder picker' }, 501); },
+};

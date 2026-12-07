@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/tests/page_check.mjs - the built site (web/build.sh OUT) in headless Chrome, served under a subpath as GitHub
+// Pages serves a project site: the Service Worker takes the page, the backend starts, a folder of CR3 files is added
+// (a file input, as the folder screens will), the Library fills with thumbnails, the Image view opens on the camera
+// JPEG and then on the RAW view (Shift+S), and the uncompressed RAW view (fmt=rgba) is timed. Screenshots go to SHOTS;
+// every page exception, console error and failed /api reply is a failure.
+//   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone]
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch } from './cdp.mjs';
+
+const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; };
+const port = opt('--port') || '8103', name = opt('--name') || 'Photos';
+const [out, shots, tmp, ...files] = args;
+const here = dirname(fileURLToPath(import.meta.url));
+mkdirSync(shots, { recursive: true });
+const srv = spawn(process.execPath, [resolve(here, 'serve.mjs'), port, '/magpie/', resolve(out)], { stdio: 'ignore' });
+await new Promise(r => setTimeout(r, 500));
+const C = await launch({ port: 9283, tmp, size: '1600,900' });
+const problems = [];
+let bad = 0;
+const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) bad++; return c; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (expr, ms, step = 100) => { for (let t = 0; t < ms; t += step) { const v = await C.evaluate(expr).catch(() => null); if (v) return v; await sleep(step); } return null; };
+const shot = async n => { const { data } = await C.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(resolve(shots, n + '.png'), Buffer.from(data, 'base64')); console.log('     screenshot ' + resolve(shots, n + '.png')); };
+const key = async (k, code, mods = 0, text) => {
+  for (const type of ['keyDown', 'keyUp']) await C.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27 }[k], text: type === 'keyDown' ? text : undefined });
+};
+try {
+  await C.send('Page.enable'); await C.send('Runtime.enable'); await C.send('Log.enable');
+  C.on(m => {
+    if (m.method === 'Runtime.exceptionThrown') problems.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push('console.error: ' + m.params.args.map(a => a.value ?? a.description).join(' '));
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') problems.push('log: ' + m.params.entry.text + ' ' + (m.params.entry.url || ''));
+  });
+  const t0 = Date.now();
+  await C.send('Page.navigate', { url: `http://127.0.0.1:${port}/magpie/` });
+  ok(await until('!!(window.magpieWeb && typeof openDir === "function" && navigator.serviceWorker.controller)', 30000), `page started under /magpie/ with the Service Worker in control (${Date.now() - t0} ms)`);
+  ok(await C.evaluate('navigator.serviceWorker.controller.scriptURL') === `http://127.0.0.1:${port}/magpie/sw.js`, 'Service Worker scope is the site folder');
+  await C.evaluate(`(() => { const b = magpieWeb.backend, h = b.handle.bind(b); window.apiLog = [];
+    b.handle = async m => { const t = performance.now(), r = await h(m); apiLog.push({ url: m.url, status: r.status, ms: performance.now() - t, fb: r.headers['X-Raw-Fallback'] || '' }); return r; };
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'pc-files'; i.style.display = 'none'; document.body.append(i); return true; })()`);
+  await shot('0-start');
+  // add the folder, as the folder screens will, and open it from the folder list
+  const { root } = await C.send('DOM.getDocument');
+  const { nodeId } = await C.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#pc-files' });
+  await C.send('DOM.setFileInputFiles', { nodeId, files });
+  const dir = await C.evaluate(`magpieWeb.addFiles(document.getElementById('pc-files').files, ${JSON.stringify(name)})`);
+  const t1 = Date.now();
+  await C.evaluate(`loadTree(${JSON.stringify(dir)}).then(() => true)`);
+  ok(await until(`S.dir === ${JSON.stringify(dir)} && S.frames.size === ${files.length} && S.ready !== false`, 120000), `Library opened ${dir}: ${await C.evaluate('S.frames.size')} frames (${Date.now() - t1} ms)`);
+  const thumbs = await until(`(() => { const im = [...document.querySelectorAll('#grid img, #burstStacksGrid img')].filter(i => i.getBoundingClientRect().height > 0);
+    return im.length && im.every(i => i.complete && i.naturalWidth > 0) ? im.length + ' thumbnails, ' + im[0].naturalWidth + 'x' + im[0].naturalHeight : null; })()`, 60000, 250);
+  ok(!!thumbs, 'Library thumbnails shown: ' + (thumbs || 'none loaded'));
+  await sleep(500); await shot('1-library');
+  // the Image view: select the first frame and press Enter
+  await C.evaluate('(S.sel < 0 && typeof selectIdx === "function" ? selectIdx(0) : null, true)').catch(() => {});
+  if (await C.evaluate('S.sel') < 0) await C.evaluate('(S.sel = 0, true)');
+  await C.evaluate('focusBrowse(), true');
+  await key('Enter', 'Enter', 0, '\r');
+  if (!(await until('S.mode === "view"', 3000))) { console.log('     Enter did not open the Image view; calling openViewer()'); await C.evaluate('openViewer(), true'); }
+  ok(await until('S.mode === "view"', 5000), 'Image view open');
+  ok(await until('apiLog.some(a => a.url.startsWith("/api/prvw") && a.status === 200)', 15000), 'Image view preview served');
+  await sleep(1500); await shot('2-image-view');
+  // the camera JPEG at full size (zoom 1:1 through the page's own full-size path)
+  const before = await C.evaluate('apiLog.length');
+  await C.evaluate('S.fullSrc', 0);
+  await key('S', 'KeyS', 8, 'S');
+  ok(await until('S.fullSrc === "raw"', 3000), 'Shift+S switches the full image source to RAW');
+  const raw = await until(`apiLog.slice(${before}).find(a => a.url.startsWith('/api/full') && a.url.includes('r=raw'))`, 60000, 200);
+  ok(raw && raw.status === 200 && !raw.fb, 'RAW view served' + (raw ? ` (${raw.ms.toFixed(0)} ms in the backend${raw.fb ? ', fallback: ' + raw.fb : ''})` : ''));
+  await until('document.getElementById("rawbadge")?.textContent.startsWith("RAW")', 30000, 200);
+  await sleep(1500);
+  ok((await C.evaluate('document.getElementById("rawbadge")?.textContent || ""')).startsWith('RAW'), 'RAW badge: ' + await C.evaluate('document.getElementById("rawbadge")?.textContent || "(none)"'));
+  await shot('3-raw-view');
+  // the uncompressed RAW view (Settings > Lossless full view): through the Service Worker relay, timed
+  const tm = await C.evaluate(`(async () => { const p = encodeURIComponent(S.dir + '/' + S.files[0]), out = {};
+    for (const [k, q] of [['rgba', '&fmt=rgba'], ['jpeg', '']]) { const t = performance.now(), r = await fetch('/api/full?p=' + p + '&r=raw' + q), b = await r.arrayBuffer();
+      out[k] = { ms: Math.round(performance.now() - t), mb: +(b.byteLength / 1e6).toFixed(1), type: r.headers.get('Content-Type'), w: r.headers.get('X-Image-Width'), h: r.headers.get('X-Image-Height') }; }
+    return out; })()`);
+  ok(tm.rgba.type === 'application/octet-stream' && tm.rgba.mb === +((tm.rgba.w * tm.rgba.h * 4) / 1e6).toFixed(1), `RAW view rgba ${tm.rgba.w}x${tm.rgba.h}, ${tm.rgba.mb} MB in ${tm.rgba.ms} ms; as JPEG ${tm.jpeg.mb} MB in ${tm.jpeg.ms} ms`);
+  const fails = await C.evaluate('apiLog.filter(a => a.status >= 400).map(a => a.status + " " + a.url)');
+  ok(!fails.length, 'no failed /api reply' + (fails.length ? ': ' + fails.slice(0, 8).join('; ') : ''));
+  const routes = await C.evaluate('[...new Set(apiLog.map(a => a.url.split("?")[0]))].sort().join(" ")');
+  console.log('     routes the page called: ' + routes);
+  // a hard reload loads the page without the Service Worker; the page must take it back and start
+  await C.send('Page.reload', { ignoreCache: true });
+  await sleep(300);
+  ok(await until('!!(window.magpieWeb && typeof openDir === "function" && navigator.serviceWorker.controller)', 15000), 'page starts again after a hard reload');
+  const tr = await C.evaluate('fetch("/api/tree").then(r => r.json()).then(j => Array.isArray(j.dirs))').catch(() => false);
+  ok(tr, '/api answers after the hard reload');
+} finally {
+  for (const p of problems) console.log('     ' + p);
+  ok(!problems.length, problems.length + ' page errors');
+  C.close();
+  srv.kill('SIGINT');
+}
+console.log(bad ? bad + ' checks failed' : 'all checks passed');
+process.exit(bad ? 1 : 0);

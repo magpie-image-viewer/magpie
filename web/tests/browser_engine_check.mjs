@@ -11,7 +11,7 @@ import { launch } from './cdp.mjs';
 const [out, refPath, tmp, port = '8103'] = process.argv.slice(2);
 const here = dirname(fileURLToPath(import.meta.url));
 const refs = readFileSync(refPath, 'utf8').trim().split('\n').slice(1).map(l => JSON.parse(l.replace(/\bNaN\b/g, 'null')));
-const srv = spawn(process.execPath, [resolve(here, 'serve.mjs'), port, '/engine/', resolve(out, 'engine'), '/tests/', here], { stdio: 'ignore' });
+const srv = spawn(process.execPath, [resolve(here, 'serve.mjs'), port, '/engine/', resolve(out, 'web/engine'), '/tests/', here], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 500));
 const C = await launch({ port: 9283, tmp });
 let bad = 0;

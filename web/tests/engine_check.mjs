@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// web/tests/engine_check.mjs - the browser engine (OUT/engine, web/build.sh) against the native reference
+// web/tests/engine_check.mjs - the browser engine (OUT/web/engine, web/build.sh) against the native reference
 // (web/tests/ref_engine.py) on the same CR3 files, in Node. Prints one line per file and a summary; exit 1 on a
-// mismatch. usage: node web/tests/engine_check.mjs OUT/engine REF.jsonl
+// mismatch. usage: node web/tests/engine_check.mjs OUT/web/engine REF.jsonl
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, basename, resolve } from 'node:path';

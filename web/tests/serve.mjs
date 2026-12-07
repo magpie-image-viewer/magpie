@@ -18,7 +18,7 @@ createServer(async (req, res) => {
   for (const [pre, dir] of mounts) {
     if (!url.startsWith(pre)) continue;
     let rel = normalize(url.slice(pre.length)).replace(/^([.][.][/\\])+/, '');
-    if (rel === '' || rel.endsWith('/')) rel += 'index.html';
+    if (rel === '.' || rel === '' || rel.endsWith('/')) rel = (rel === '.' ? '' : rel) + 'index.html';
     const p = join(dir, rel);
     try {
       if (!(await stat(p)).isFile()) break;

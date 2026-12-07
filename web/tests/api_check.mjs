@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/tests/api_check.mjs - the browser backend (web/app/backend.js) in Node against the native viewer's replies.
+// The folder sources and the engine are Node stand-ins: the folders are read from disk, the metadata comes from the
+// WebAssembly engine (OUT/web/engine, NODEFS), the JPEG routes serve the camera previews unscaled (Node has no image
+// encoder; headless Chrome checks the real worker, web/tests/page_check.mjs). Checks: the reply keys of every route
+// the page calls against the native fixtures, the tree and folder rows, the marks semantics of af_viewer.post_marks,
+// the image routes' types and headers, the RAW view's size against the reference crop, 403 and 404.
+//   node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl
+// FIXTURES: the native /api replies of DIR (tree.json, folder.json, status.json, ...); REF.jsonl: ref_engine.py on DIR.
+import { readFileSync, readdirSync, statSync, openSync, readSync, closeSync, openAsBlob } from 'node:fs';
+import { resolve, basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Backend } from '../app/backend.js';
+import { Sources } from '../app/sources.js';
+import { MemoryStore } from '../app/store.js';
+import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr3.js';
+
+const [engDir, fx, dir, refPath] = process.argv.slice(2);
+const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
+const { makeEngine } = await import(pathToFileURL(resolve(engDir, 'engine.js')));
+const M = await createModule(), E = makeEngine(M);
+M.FS.mkdir('/d');
+M.FS.mount(M.NODEFS, { root: resolve(dir) }, '/d');
+
+let bad = 0;
+const ok = (cond, what) => { if (!cond) { bad++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
+const keys = o => Object.keys(o).sort().join(',');
+
+// a folder on disk as a source (File objects backed by the files)
+class DiskSource {
+  constructor(root) { this.root = root; this.name = basename(root); }
+  join(rel) { return [this.path, ...rel].join('/'); }
+  async entries(rel) { return readdirSync(resolve(this.root, ...rel), { withFileTypes: true }).map(e => ({ name: e.name, kind: e.isDirectory() ? 'dir' : 'file' })); }
+  async file(rel) {
+    const p = resolve(this.root, ...rel), st = statSync(p);
+    const f = new File([await openAsBlob(p)], rel[rel.length - 1], { lastModified: st.mtimeMs });
+    f.diskPath = p;
+    return f;
+  }
+}
+const readerOf = p => async (off, n) => { const b = Buffer.alloc(n), fd = openSync(p, 'r'); try { return new Uint8Array(b.buffer, 0, readSync(fd, b, 0, n, off)); } finally { closeSync(fd); } };
+const engine = {
+  size: 2,
+  async run(op, f, opts = {}) {
+    const read = readerOf(f.diskPath), nfs = '/d/' + f.name;
+    if (op === 'meta') {
+      const r = E.meta(nfs), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+      return { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '' };
+    }
+    if (op === 'thumb' || op === 'prvw') { const { head } = await readHead(read); return { jpeg: prvw(head).slice() }; }
+    if (op === 'full') { const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov); return s.why ? { why: s.why } : { jpeg: uprightTag(await read(s.offset, s.size)) }; }
+    if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
+    throw new Error('op ' + op);
+  },
+};
+
+const sources = new Sources(), src = sources.add(new DiskSource(resolve(dir)));
+const be = new Backend({ sources, engine, store: new MemoryStore() });
+const call = async (url, body) => { const r = await be.handle({ method: body ? 'POST' : 'GET', url, body: body && JSON.stringify(body) }); return { ...r, j: /json/.test(r.headers['Content-Type']) ? JSON.parse(r.body) : null }; };
+const nat = n => JSON.parse(readFileSync(resolve(fx, n + '.json'), 'utf8'));
+const D = encodeURIComponent(src.path);
+
+// the tree
+const tree = (await call('/api/tree')).j, ntree = nat('tree');
+ok(keys(tree) === keys(ntree), 'tree keys');
+const nd = ntree.dirs.find(x => x.path === resolve(dir)), wd = tree.dirs.find(x => x.path === src.path);
+ok(nd && wd && keys(nd) === keys(wd) && nd.n === wd.n && nd.raw_sub === wd.raw_sub, `tree row of the folder (${wd && wd.n} frames, native ${nd && nd.n})`);
+
+// the folder: wait for the first pass, then compare
+let f;
+for (let i = 0; i < 600; i++) { f = (await call('/api/folder?d=' + D)).j; if (f.state !== 'running') break; await new Promise(r => setTimeout(r, 50)); }
+const nf = nat('folder');
+ok(f.state === 'done', 'folder pass done (' + f.state + (f.err ? ': ' + f.err : '') + ')');
+ok(keys(f) === keys(nf), 'folder keys');
+ok(f.frames.length === nf.frames.length && f.bursts.length === nf.bursts.length, `frames ${f.frames.length}/${nf.frames.length}, bursts ${f.bursts.length}/${nf.bursts.length}`);
+ok(f.frames.every(r => !r.error && r.level === undefined), 'no unreadable frames, no level (the page shows them unrated)');
+ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
+ok(keys((await call('/api/status?d=' + D)).j) === keys(nat('status')), 'status keys');
+const bk = new Set(Object.keys(nf.bursts[0])), wbk = new Set(Object.keys(f.bursts[0]));
+// the burst summary's score part (level counts, references, tracking) comes with scoring; the page guards each one
+console.log('info burst keys the browser does not produce yet: ' + [...bk].filter(k => !wbk.has(k)).length + ' of ' + bk.size);
+ok([...wbk].every(k => bk.has(k) || k === 'best'), 'no burst key the native viewer lacks');
+
+// the other routes the page calls on load
+for (const [n, url] of [['ratings', '/api/ratings'], ['culls', '/api/culls?d=' + D], ['tracked', '/api/tracked?d=' + D], ['marks', '/api/marks?d=' + D],
+  ['ratetools', '/api/ratetools'], ['blurmeter', '/api/blurmeter'], ['autoseedset', '/api/autoseedset'], ['prepare', '/api/root/prepare'],
+  ['sessionlogs', '/api/sessionlogs'], ['engines', '/api/engines'], ['workers', '/api/workers'], ['caches', '/api/caches']]) {
+  const r = await call(url);
+  ok(r.status === 200 && keys(r.j) === keys(nat(n)), n + ' keys');
+}
+
+// marks: af_viewer.post_marks semantics
+const nm = f.files[0], mk = b => call('/api/marks', { d: src.path, name: nm, ...b });
+let r = await mk({ pick: 1 });
+ok(r.status === 200 && JSON.stringify(r.j.mark) === '{"pick":1,"reject":0,"hero":0}', 'pick');
+r = await mk({ reject: 1 });
+ok(JSON.stringify(r.j.mark) === '{"pick":0,"reject":1,"hero":0}', 'reject clears pick');
+r = await mk({ hero: 1 });
+ok(JSON.stringify(r.j.mark) === '{"pick":0,"reject":1,"hero":1}', 'hero kept with reject');
+ok((await call('/api/marks?d=' + D)).j.marks[nm].hero === 1, 'marks read back');
+ok((await mk({ pick: 1, reject: 1 })).status === 400, 'pick and reject together: 400');
+ok((await call('/api/marks', { d: src.path, name: '../x', pick: 1 })).status === 400, 'bad name: 400');
+ok((await call('/api/marks', { d: '/elsewhere', name: nm, pick: 1 })).status === 403, 'folder not open: 403');
+ok((await mk({ pick: 2 })).status === 400, 'pick 2: 400');
+await mk({ pick: 0, reject: 0, hero: 0 });
+ok(!(nm in (await call('/api/marks?d=' + D)).j.marks), 'clearing every mark removes the entry');
+
+// images
+const P = encodeURIComponent(src.path + '/' + nm), jpg = b => b && b[0] === 0xff && b[1] === 0xd8;
+for (const k of ['thumb', 'prvw', 'full']) { const x = await call(`/api/${k}?p=${P}`); ok(x.status === 200 && x.headers['Content-Type'] === 'image/jpeg' && jpg(x.body), k + ' is a JPEG'); }
+const ref = readFileSync(refPath, 'utf8').trim().split('\n').map(l => JSON.parse(l)).find(o => o.file && basename(o.file) === nm);
+const px = await call(`/api/full?p=${P}&r=raw&fmt=rgba&tone=exp&ev=0`);
+if (ref && ref.crop) {
+  const [, , w, h] = ref.crop; // rawcrop: [left, top, width, height]
+  ok(px.headers['X-Pixel-Format'] === 'rgba' && +px.headers['X-Image-Width'] === w && +px.headers['X-Image-Height'] === h && px.body.length === w * h * 4, `RAW view rgba ${px.headers['X-Image-Width']}x${px.headers['X-Image-Height']} (reference ${w}x${h})`);
+} else ok(px.headers['X-Raw-Fallback'], 'RAW view falls back on a body without one (' + (px.headers['X-Raw-Fallback'] || 'no fallback') + ')');
+const fb = await call(`/api/full?p=${P}&r=raw`);
+ok(fb.headers['X-Raw-Fallback'] === 'no JPEG encoder in Node' && jpg(fb.body), 'RAW view JPEG falls back to the camera JPEG with a reason');
+
+// refusals
+ok((await call('/api/thumb?p=' + encodeURIComponent('/elsewhere/x.CR3'))).status === 403, 'file outside the open folders: 403');
+ok((await call('/api/thumb?p=' + encodeURIComponent(src.path + '/nope.CR3'))).status === 403, 'unknown file: 403');
+ok((await call('/api/pairs')).status === 404, 'route not ported: 404');
+
+console.log(bad ? `${bad} checks failed` : 'all checks passed');
+process.exit(bad ? 1 : 0);

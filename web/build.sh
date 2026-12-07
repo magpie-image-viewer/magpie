@@ -5,7 +5,8 @@
 # (CRXFAST_SRC, IMGCORE_SRC; default ../crxfast and ../imgcore beside this repository). Steps:
 #   1. crxfast for wasm32 (scalar C++ with SIMD128 auto-vectorisation, no threads, no libjpeg)
 #   2. web/engine/mw.cpp linked with it into OUT/engine/crxweb.js + crxweb.wasm (an ES module factory)
-#   3. the engine's JavaScript next to it
+#   3. the engine's JavaScript next to it, the app (web/app), the Service Worker at the site root
+#   4. the page (web/assemble.mjs: viewer/index.html with its main script started by web/app/boot.js) and its icons
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/.." && pwd)
@@ -25,16 +26,25 @@ emcmake cmake -S "$CRXFAST_SRC" -B "$BUILD/crxfast" -DCMAKE_BUILD_TYPE=Release \
   || { tail -30 "$BUILD/crxfast-cfg.log"; exit 1; }
 cmake --build "$BUILD/crxfast" -j "$JOBS" >"$BUILD/crxfast-build.log" 2>&1 || { tail -40 "$BUILD/crxfast-build.log"; exit 1; }
 
-mkdir -p "$OUT/engine"
+ENG="$OUT/web/engine"
+mkdir -p "$ENG" "$OUT/web/app"
 OBJS=$(find "$BUILD/crxfast/CMakeFiles/crxfast.dir" -name '*.o' | sort)
 em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$IMGCORE_SRC/include" "$here/engine/mw.cpp" $OBJS \
-  -o "$OUT/engine/crxweb.js" \
+  -o "$ENG/crxweb.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
   -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_render_rgba,_mw_abi,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
-cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$OUT/engine/"
+cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it
-cp "$CRXFAST_SRC/LICENSE" "$OUT/engine/LICENSE-crxfast.txt"
-cp "$CRXFAST_SRC/NOTICE.md" "$OUT/engine/NOTICE-crxfast.md"
-echo "engine: $OUT/engine ($(du -h "$OUT/engine/crxweb.wasm" | cut -f1) wasm)"
+cp "$CRXFAST_SRC/LICENSE" "$ENG/LICENSE-crxfast.txt"
+cp "$CRXFAST_SRC/NOTICE.md" "$ENG/NOTICE-crxfast.md"
+echo "engine: $ENG ($(du -h "$ENG/crxweb.wasm" | cut -f1) wasm)"
+
+# the app and the page
+cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,sources.js,pool.js,store.js} "$OUT/web/app/"
+cp "$here/app/sw.js" "$OUT/sw.js"
+node "$here/assemble.mjs" "$repo/viewer/index.html" "$repo/af_viewer.py" "$OUT/index.html"
+rm -rf "$OUT/icons" && cp -r "$repo/viewer/icons" "$OUT/icons"
+cp "$repo/LICENSE" "$OUT/LICENSE.txt"
+touch "$OUT/.nojekyll"  # GitHub Pages: serve the files as they are
