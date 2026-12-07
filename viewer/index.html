@@ -35,13 +35,13 @@
       --mid: #e3c341;
       --tool: #292a2e;
       --sepc: #34353a;
-      /* AF panel: the line above a section and under a sub-heading */
+      /* Info panel: the line above a section and under a sub-heading */
       --hband: #2b2c30;
-      /* AF panel: the section header band */
+      /* Info panel: the section header band */
       --segoff: #55575e;
       /* empty segment of a level or motion indicator, burst tick not yet reached */
       --lblw: 108px;
-      /* AF panel: the one label column of every key / value grid */
+      /* Info panel: the one label column of every key / value grid */
       --tsep: #5d5f66;
       /* image tools: the rule beside a group title */
       /* themes: one token block per theme, chosen by html[data-theme]; Dark is the viewer as it always was */
@@ -604,14 +604,14 @@
       display: none !important;
     }
 
-    /* in the image view the main image controls live in the left bar (#ltools), not in the top bar */
+    /* in the Image view the main image controls live in the left bar (#ltools), not in the top bar */
     html.inview #toolbar .seg,
     html.inview #toolbar .sep,
     html.inview #toolbar .noview {
       display: none !important;
     }
 
-    /* the image view's top bar: back, the file and its place in the burst, a few icon-sized toggles */
+    /* the Image view's top bar: back, the file and its place in the burst, a few icon-sized toggles */
     #vtitle {
       display: inline-flex;
       align-items: baseline;
@@ -629,7 +629,7 @@
       font-weight: 600;
     }
 
-    /* the top bar chips of the image view: zoom, the subject and AF box levels, notes; the long text
+    /* the top bar chips of the Image view: zoom, the subject and AF box levels, notes; the long text
        of each is in its hover tip */
     #vchips {
       display: inline-flex;
@@ -1009,7 +1009,7 @@
       transition: width 0.3s;
     }
 
-    /* Sections: one column geometry for every row of the grid. JS (secGeom) measures the grid and sets --cols (how many
+    /* Grid: one column geometry for every row of the grid. JS (secGeom) measures the grid and sets --cols (how many
        thumbnail slots fit one row) and --cw (a slot's width, never wider than the grid); long bursts, packs of short bursts
        and loose frames all lay their slots on those tracks, so every image starts at the same x in every row. */
     #grid {
@@ -1679,7 +1679,7 @@
     }
 
     /* R5 Mark II chips: in-camera shot position in the frame line (amber when frames of the burst are missing) and
-       what the autofocus saw in the AF panel */
+       what the autofocus saw in the Info panel */
     .chip.shot {
       background: #2a4a7c;
       color: #dbe8ff;
@@ -1935,7 +1935,7 @@
       display: none;
     }
 
-    /* compact AF panel (I, second state): a two-line sharpness card at the upper right of the main image (it stands inside the
+    /* compact Info panel (I, second state): a two-line sharpness card at the upper right of the main image (it stands inside the
    stage, so it keeps clear of the image tools at the left and of the extended panel); it takes no mouse clicks. The EXIF
    block at the upper left gives way to it (#viewer.scard narrows #tl). */
     #scard,
@@ -1991,7 +1991,7 @@
       max-width: calc(100% - var(--lvw, 55%) - var(--lbw) - 260px);
     }
 
-    /* Split Compare: each half has its own compact card (A in the #tl column at the upper left, B in #cmpr at the upper right)
+    /* Compare: each half has its own compact card (A in the #tl column at the upper left, B in #cmpr at the upper right)
    and the main card gives way */
     #cmpca {
       position: static;
@@ -2070,7 +2070,7 @@
       font-size: 10px;
     }
 
-    /* narrow layout: below 900 px the AF panel is an overlay, opened with the Info button of the top bar or I */
+    /* narrow layout: below 900 px the Info panel is an overlay, opened with the Info button of the top bar or I */
     #viewer.noinfo.infoov #afpanel {
       display: block;
       position: absolute;
@@ -3519,7 +3519,7 @@
       color: var(--mid);
     }
 
-    /* library view: what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score */
+    /* Inspector: what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score */
     #libview {
       position: absolute;
       inset: 0;
@@ -3541,9 +3541,9 @@
       grid-template-rows: auto;
     }
 
-    /* side by side: the main image keeps the left part of the stage, the library view the right part (--lvw); the
-   library view is [crop | button column #lvtools | explanation column], so the crop and the main image touch
-   (only the divider between). The image-control bar #ltools (--lbw wide) stands at the far left of the stage. */
+    /* side by side: the main image keeps the left part of the stage, the Inspector the right part (--lvw); the
+   Inspector is [crop | button column #lvtools | explanation column], so the crop and the main image touch
+   (only the divider between). The Tools bar #ltools (--lbw wide) stands at the far left of the stage. */
     #stage {
       --lbw: 38px;
       --lvtw: 0px;
@@ -3584,8 +3584,8 @@
       row-gap: 3px;
     }
 
-    /* portrait window (taller than wide): side by side stacks, the main image on top and the library view under it at full width
-   (--lvh high, the lower half); the image-control bar keeps to the image part; the divider is off */
+    /* portrait window (taller than wide): side by side stacks, the main image on top and the Inspector under it at full width
+   (--lvh high, the lower half); the Tools bar keeps to the image part; the divider is off */
     @media (orientation: portrait) {
       #stage {
         --lvh: 50%;
@@ -3818,7 +3818,7 @@
       pointer-events: none;
     }
 
-    /* the button columns (#lvtools: library view, right of the crop; #ltools: main image, far left of the stage): icons
+    /* the button columns (#lvtools: Inspector, right of the crop; #ltools: main image, far left of the stage): icons
    (with short labels when the window has room); the library column is a second grid column on a very short window */
     #lvtools {
       display: flex;
@@ -4119,7 +4119,7 @@
       }
     }
 
-    /* help popup of the library view buttons (tipShow) */
+    /* help popup of the Inspector buttons (tipShow) */
     #tip {
       white-space: pre-line;
       position: fixed;
@@ -5575,7 +5575,7 @@
       padding: 4px 8px;
     }
 
-    /* short windows: fitPanels (script) compacts the browse card and the AF panel step by step until no scroll bar is needed */
+    /* short windows: fitPanels (script) compacts the browse card and the Info panel step by step until no scroll bar is needed */
     html:root #pinfo.tight,
     html:root #afpanel.tight {
       font-size: 11px;
@@ -5688,7 +5688,7 @@
       stroke-linejoin: round;
     }
 
-    /* top bar: Stacks / Sections switch and the Stacks card width */
+    /* top bar: Stacks / Grid switch and the Stacks card width */
     #viewModeGroup {
       display: inline-flex;
     }
@@ -5717,7 +5717,7 @@
       accent-color: var(--sel);
     }
 
-    /* browse: the Stacks view and the Sections grid share the third column of #main */
+    /* browse: the Stacks and Grid layouts share the third column of #main */
     #grid,
     #burstStacksGrid {
       grid-column: 3;
@@ -6239,7 +6239,7 @@
       display: contents;
     }
 
-    /* Split Compare: the partner frame is drawn on a second canvas over the right part of the image; the bar splits them */
+    /* Compare: the partner frame is drawn on a second canvas over the right part of the image; the bar splits them */
     #stage #ccanvas {
       left: var(--lbw);
       width: calc(100% - var(--lbw));
@@ -6604,20 +6604,20 @@
   </svg>
   <div id="app">
     <div id="toolbar">
-      <button id="t-back" class="vonly" title="Back to the folder: close the image view">&lsaquo; Back</button>
+      <button id="t-back" class="vonly" title="Back to the Library: close the Image view">&lsaquo; Back</button>
       <span id="vtitle" class="vonly"></span>
       <span id="vchips" class="vonly"></span>
       <span class="title noview">Magpie Image Viewer</span>
       <span class="sep noview"></span>
       <span id="viewModeGroup" class="noview"><button id="t-stk" class="on" aria-pressed="true"
-          title="Stacks: one card per burst, a deck of its frames with the hero frame on top (click: select it, double-click or Enter: open it). Sections is the grid of every frame under burst headers"><svg
+          title="Stacks: one card per burst, a deck of its frames with the hero frame on top (click: select it, double-click or Enter: open it). Grid shows every frame as a thumbnail under its burst header"><svg
             class="tbi fl" aria-hidden="true">
             <use href="#ic-stack" />
           </svg>Stacks</button><button id="t-sec" aria-pressed="false"
-          title="Sections: every frame as a thumbnail under its burst header. Stacks is one card per burst"><svg
+          title="Grid: every frame as a thumbnail under its burst header. Stacks is one card per burst"><svg
             class="tbi fl" aria-hidden="true">
             <use href="#ic-sections" />
-          </svg>Sections</button></span>
+          </svg>Grid</button></span>
       <label id="cardScaleL" class="noview"><span id="cardScaleT">Card size</span> <input id="cardScale" type="range"
           min="200" max="400" step="10" value="240" data-tip="Card size: how wide a Stacks card is"
           aria-label="Card size"></label>
@@ -6641,7 +6641,7 @@
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
-        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Alt+click or middle click on a thumbnail of the filmstrip sets it, Esc leaves"><svg
+        title="Compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Alt+click or middle click on a thumbnail of the filmstrip sets it, Esc leaves"><svg
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
@@ -6651,7 +6651,7 @@
           <use href="#ic-tools-hidden" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, score; motion blur too when switched on in the settings) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
+        title="Info panel: cycles hidden, compact (a two-line card at the upper right of the image: level, score; motion blur too when switched on in the settings) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info-hidden" />
         </svg>Info</button>
@@ -6661,7 +6661,7 @@
           <use href="#ic-full" />
         </svg>Full</button>
       <button id="t-more"
-        title="Options: Copy to folder, Edit EXIF rows, Debug package; in the image view also Focus map, Blur scale, EXIF, Library, Motion (when on), Dock, Strip, Focus distance, Fit">Options</button>
+        title="Options: Copy to folder, Edit EXIF rows, Debug package; in the Image view also Focus map, Blur scale, EXIF, Inspector, Motion (when on), Cull dock, Strip, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
@@ -6707,7 +6707,7 @@
       </div>
       <div class="split"></div>
       <div id="loadbar" hidden></div>
-      <div id="grid" tabindex="0" role="listbox" aria-label="Frames by burst (Sections)"></div>
+      <div id="grid" tabindex="0" role="listbox" aria-label="Frames by burst (Grid)"></div>
       <div id="burstStacksGrid" tabindex="0" role="list" aria-label="Burst stacks"></div>
     </div>
     <div id="status">
@@ -6888,7 +6888,7 @@
       Registered</button>
     <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
     <button id="t-exif" class="vonly"
-      title="EXIF readout (E): cycle the settings shown on the image; in Split Compare both frames show it">EXIF</button>
+      title="EXIF readout (E): cycle the settings shown on the image; in Compare both frames show it">EXIF</button>
     <button id="t-copy"
       title="Copy to folder: copy this frame into a folder (press twice for the last used folder)">Copy to
       folder…</button>
@@ -6898,14 +6898,15 @@
       title="Debug package: zip this frame with its readings, target, the CR3 and images, so that the frame can be replayed offline. The zip holds the CR3 with its EXIF (camera and lens serials, maybe GPS and owner): share it deliberately">Debug
       package…</button>
     <button id="t-lv" class="vonly"
-      title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box)">Library</button>
+      title="Inspector (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box)">Inspector</button>
     <button id="t-mv" hidden
       title="Pan Diff, experimental (N): the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Pan
       Diff</button>
     <button id="t-bm" class="vonly"
       title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores (h)">Motion</button>
     <button id="t-dock" class="vonly"
-      title="Dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Dock</button>
+      title="Cull dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Cull
+      dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
     <button id="t-fd" class="vonly" title="Focus distance: per-burst trace in the strip, own scale per burst">Focus
       distance</button>
@@ -6927,8 +6928,8 @@
     <div>
       <div class="hhead"><b>Keys</b><input id="hsearch" type="search"
           placeholder="Search shortcuts… (e.g. cull, burst, zoom)" autocomplete="off"><span class="note">keys work in
-          both views unless tagged <i>grid</i> or
-          <i>image</i> · the <b>?</b> button of a row opens its details</span><button class="hx"
+          the Library and the Image view unless tagged <i>library</i> or
+          <i>image view</i> · the <b>?</b> button of a row opens its details</span><button class="hx"
           title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
@@ -6987,7 +6988,7 @@
           Tags 5–7 combine with a grade, which then means: no tag, the subject in the AF box; Motion, the size of the
           motion blur;
           Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with
-          Shift+click in the viewer.
+          Shift+click in the Image view.
           They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with
           the
           levels hidden (h) they are recorded as blind.</div>
@@ -7116,8 +7117,8 @@
     const GRADE_MEANS = {
       '': 'the sharpness of the intended subject (the AF box)',
       motion: 'the size of the motion blur, on the same disc scale',
-      wrongpart: 'the sharpness of the part that IS in focus; Shift+click (or Alt+click) it in the viewer to mark it',
-      nosubject: 'the sharpness of whatever is in focus; Shift+click (or Alt+click) it in the viewer to mark it',
+      wrongpart: 'the sharpness of the part that IS in focus; Shift+click (or Alt+click) it in the Image view to mark it',
+      nosubject: 'the sharpness of whatever is in focus; Shift+click (or Alt+click) it in the Image view to mark it',
     };
     const RATE_V1 = {
       sharp: 'sharp (v1)', slight: 'slightly soft (v1)', soft: 'soft (v1)', motion: 'motion blur (v1)', nobird: 'no subject (v1: no bird)',
@@ -7144,7 +7145,7 @@
       // the largest reference-exposure noise the Fusion Score was fitted on (server, field/merged.py noise_max): above it a level is extrapolated
       noiseMax: NaN,
       nn: { on: true, setting: true, forced: '', state: '', loaded: false },
-      // the experimental denoised RAW panel of the library view (display only, kept in this browser)
+      // the experimental denoised RAW panel of the Inspector (display only, kept in this browser)
       lossless: !!store0('lossless', false),   // the RAW views of Shift+S as uncompressed pixels (fmt=rgba, a browser on the server's computer only); off by default
       dn: !!store0('denoise', false),
       // experimental options: the section is hidden until shown (settings, kept in this browser)
@@ -7185,7 +7186,7 @@
 
     // ---------- session log (the page's side; the server writes <state-dir>/logs/session-*.jsonl, viewed at /log.html) ----------
     // slog(kind, fields) queues a record; the queue goes to POST /api/sessionlog every 2 s and, on pagehide, by sendBeacon.
-    // It logs what the owner did (keys that act, clicks on controls, rating-mode changes, frame and Library View row changes),
+    // It logs what the owner did (keys that act, clicks on controls, rating-mode changes, frame and Inspector row changes),
     // what the page showed (kind 'value': a frame's percentage and level as painted, once per change) and what failed (fetch
     // failures, script errors). Blind mode logs no values. The logger never throws and its own POST is not logged.
     const SLOG = { q: [], vals: new Map(), fails: new Map(), fetch: window.fetch.bind(window) };
@@ -7242,7 +7243,7 @@
     // spinner once any of them has run LD_MS, green with a check at once when none is left; the tip lists them.
     const LD = { fl: new Map(), n: 0, tip: null };
     const LD_MS = 300;   // a wait shorter than this never shows
-    const LD_NAME = { thumb: 'thumbnail', prvw: 'preview', raw: 'RAW image', exif: 'camera settings', blur: 'motion blur', libview: 'library view', subject: 'subject', trackcands: 'subject candidates', track: 'subject tracking', rate: 'saving the rating' };
+    const LD_NAME = { thumb: 'thumbnail', prvw: 'preview', raw: 'RAW image', exif: 'camera settings', blur: 'motion blur', libview: 'Inspector', subject: 'subject', trackcands: 'subject candidates', track: 'subject tracking', rate: 'saving the rating' };
     const LD_FAIL = new Set(['thumb', 'prvw', 'full', 'raw', 'exif', 'rate', 'folder', 'trackcands', 'libview']);   // endpoints where any non-2xx is a failure (the others: 5xx only, a 404 is often an answer)
     const LD_JOB = new Set(['track', 'autoseed']);   // the jobs that call these report their own failure (ldFail 'job:...')
     const ldQuiet = (ep, u) => ep === '/api/sessionlog' || ep === '/api/status' || (ep === '/api/folder' && /[?&]since=/.test(String(u)));
@@ -7323,7 +7324,7 @@
     const R5K = ['Extender', 'ExitPupilCode', 'CameraTemperature2', 'CameraTemperature3', 'BlackoutFreeShooting', 'LensFocusDriveCount',
       'LensDriveCount2', 'LensInitializationCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',
       'BurstShotNumber', 'ImageStabilizationMode', 'AFSamplingRate', 'AFDetectedSubject', 'AFTrackingTarget', 'AFDetectedParts', 'AFTrackingArea', 'AFEyeUsed'];
-    // body and lens keys of every CRX body (field/fastmeta.py KEYS), shown in the AF panel's Lens and Camera sections
+    // body and lens keys of every CRX body (field/fastmeta.py KEYS), shown in the Info panel's Lens and Camera sections
     // (RawBitDepth is copied but not shown: its row is hidden, see 'rawbits' in the Camera section)
     const BODYK = ['RawBitDepth', 'SerialNumber', 'LensSerialNumber', 'CanonFirmwareVersion'];
     const rxHas5 = fr => fr._r5 || !/R5m2$/.test(fr.Model || '') || fr.BurstShotNumber != null;
@@ -7384,7 +7385,7 @@
       { id: 'sharp', label: 'Sharpness', lv: 3, set: true, r: fr => fr.Sharpness != null && rxD('sharpness', esc(fr.Sharpness)) },
       { id: 'nr', label: 'Noise reduction', lv: 3, set: true, r: fr => fr.HighISONoiseReduction && rxD('NR', esc(fr.HighISONoiseReduction)) },
       // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies). Body and lens data (temperature, power-on,
-      // lens counters, exit pupil, extender, IS mode) are in the AF panel's Lens, Camera and Capture sections only (owner, 2026-10-28)
+      // lens counters, exit pupil, extender, IS mode) are in the Info panel's Lens, Camera and Capture sections only (owner, 2026-10-28)
       { id: 'camburst', label: 'Camera burst shot number (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.BurstShotNumber) && rxD('camera burst', shotInfo(fr) ? shotInfo(fr).text : '#' + fr.BurstShotNumber) },
       {
         id: 'afsees', label: 'AF subject, target, eye (R5 Mark II)', lv: 3, r5: true, r: fr => {
@@ -7428,7 +7429,7 @@
       const el = $('#vexif');
       el.classList.toggle('on', lvl > 0 && !!fr);
       el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
-      cmpReadouts();   // Split Compare: B's EXIF follows the same level
+      cmpReadouts();   // Compare: B's EXIF follows the same level
     }
     function exifFetch(fr) {
       // a cache row from before the camera-settings tags: read them from the file once, then merge into the row
@@ -8430,7 +8431,7 @@
       spCheck();                                  // the Subject readings of a pending burst may be in this delta: clear it and repaint
       asKick();
     }
-    // a frame whose readings changed (a delta: the Subject pass publishes its table late): its evidence cards and the open Library View
+    // a frame whose readings changed (a delta: the Subject pass publishes its table late): its evidence cards and the open Inspector
     // were fetched before the new readings, so drop the cards' cache entries (both targets) and ask the view's data and rows again,
     // debounced, the selected row and the layer switches staying
     function evStale(changed) {
@@ -8704,7 +8705,7 @@
       else if (v2) {
         const pt = s.tags.includes('wrongpart') || s.tags.includes('nosubject') || s.focus
           ? (s.focus ? ` In-focus point: ${Math.round(s.focus[0])}, ${Math.round(s.focus[1])} (Shift+click it to remove).`
-            : ' In-focus point: not marked; Shift+click that part in the viewer.') : '';
+            : ' In-focus point: not marked; Shift+click that part in the Image view.') : '';
         note = `<div class="note">${s.grade ? `Grade = ${esc(means)}.` : 'No grade: press 1–3 to grade ' + esc(means.replace(/;.*/, '')) + '.'}${esc(pt)}</div>`;
       }
       return `<div class="rate">${gb}<span class="rsep"></span>${tb}` +
@@ -8724,7 +8725,7 @@
     const PACK_MAX = 3;   // bursts that have up to this many frames themselves (b.n, not the frames a filter leaves shown) sit side by side on the grid's tracks (patchGrid)
     const SEC_GAP = 10, SEC_RGAP = 8;   // px: the gutter between two slots of a row, and between two rows of slots (the CSS --sg and the .cells row gap)
     const packed = (b, ks) => !!b && b.n > 0 && b.n <= PACK_MAX && ks.length <= PACK_MAX;   // a burst that is small itself: a filter that leaves 1 to 3 frames of a large burst does not turn it into a small group
-    // the one geometry of the Sections grid: slots per row and a slot's width (a slot is never wider than the grid, so the
+    // the one geometry of the Grid: slots per row and a slot's width (a slot is never wider than the grid, so the
     // largest thumbnail size in a narrow window cannot overflow), measured from the grid's content box. Hidden grid (Stacks): unchanged.
     const SEC = { cols: 1, cw: 170, W: 0 };
     const secKey = () => `${SEC.W}/${SEC.cw}/${SEC.cols}`;
@@ -8748,7 +8749,7 @@
       }
       return true;
     }
-    const TSIZE = { min: 100, max: 360, def: 170 };   // the one range of the Thumbnail size: the toolbar slider (Sections) and the Settings slider share it
+    const TSIZE = { min: 100, max: 360, def: 170 };   // the one range of the Thumbnail size: the toolbar slider (Grid) and the Settings slider share it
     function setTw(v) {   // the Thumbnail size slider (--tw): the slot width follows, the windowed grid re-estimates
       document.documentElement.style.setProperty('--tw', v + 'px');
       if (secGeom() && GV.on) gvSoon();
@@ -8763,7 +8764,7 @@
       el.dataset.k = k; el.id = 'cell-' + k; el.classList.remove('sel');
       el.setAttribute('aria-posinset', k + 1); el.setAttribute('aria-setsize', S.view.length); el.setAttribute('aria-selected', 'false');
     }
-    // aria-selected and aria-activedescendant follow the .sel class of the Sections cell and of the Stacks card
+    // aria-selected and aria-activedescendant follow the .sel class of the Grid cell and of the Stacks card
     function selSync() {
       const g = $('#grid');
       for (const e of g.querySelectorAll('[aria-selected="true"]')) if (!e.classList.contains('sel')) e.setAttribute('aria-selected', 'false');
@@ -9593,7 +9594,7 @@
     }
     // view: {z: device px per sensor px, cx, cy: display-space point at the canvas centre}
     // rejected-tile hatching (Subject mode): canvas rectangles [x, y, w, h], diagonal red lines clipped to their union
-    // and a thin border, the same look in the main view and the library view
+    // and a thin border, the same look in the main view and the Inspector
     function hatchRects(ctx, dpr, rects) {
       if (!rects.length) return;
       ctx.save();
@@ -9667,7 +9668,7 @@
         ctx.imageSmoothingEnabled = view.z * W / bmp.width < 1.5;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(bmp, 0, 0, bmp.width, bmp.height, 0, 0, W, H);
-        if (opts.lib) opts.lib(ctx, view.z);   // library view layers, in image pixels
+        if (opts.lib) opts.lib(ctx, view.z);   // Inspector layers, in image pixels
         ctx.restore();
       }
       if (!fr) return;
@@ -10174,7 +10175,7 @@
     const EV_MAX = 40, EV_PIC = 64;   // frames kept; picture size in px
     const EV = { mode: store.get('evmode', 'cards'), c: new Map() };
     const evKey = fr => S.dir + '/' + fr.file + (isSub(fr) ? '|sub|' + S.src : '');
-    // repaint both panels that hold the cards: in the image view the viewer's panel (afPanel) and the info card (renderInfo, #pinfo) each
+    // repaint both panels that hold the cards: in the Image view the viewer's panel (afPanel) and the info card (renderInfo, #pinfo) each
     // build an evidence block of their own from the same cache entry, so both repaint when the data arrives
     const evRedraw = () => { if (S.mode === 'view') afPanel(vFrame()); renderInfo(curFrame()); };
     // the entry of frame fr: { d: rows reply, pics: {card id: data URL}, heat: heat reply of Box Edges }, or null while it loads.
@@ -10425,7 +10426,7 @@
         `<div class="rsub">Motion</div>${rkv([[src, bmOn() ? motionCell(fr, sub) : smearCell(fr)]])}` +
         `<div class="rsub">Tracking</div>${trk.length ? rkv(trk) : noTrk}` +
         warnOf(fr, v, sub) +
-        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Library view</button>`;
+        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Inspector (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Inspector</button>`;
       const name = VNAME[v] || v, pc = lvPct(v, fr);
       return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}"${sub && SUBJECT_PROVISIONAL && VSHORT[v] ? ` title="${esc(PROV_TIP)}"` : ''}>${esc(verdictText(v, pc, sub))} · ${src}</span>${spOf(fr) ? ` <span class="note">· ${SP_TXT}</span>` : ''}`, true);
     }
@@ -10533,7 +10534,7 @@
     }
     // ---------- panel state kept in the browser ----------
     // edit: the shooting-info group being edited; dragId: the row being dragged; order, hidden: the user's order and hidden
-    // rows of the shooting-info tables; open: which AF panel and Settings sections are open (store keys ui.order, ui.hidden, ui.open)
+    // rows of the shooting-info tables; open: which Info panel and Settings sections are open (store keys ui.order, ui.hidden, ui.open)
     const UI = {
       edit: '', dragId: null, pin: '',
       order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {}
@@ -10548,46 +10549,46 @@
       if (except !== 'cull' && CU.open) cullClose();
     }
     // ---------- key help (?) ----------
-    // groups of [keys, short text, scope ('grid' | 'image' | ''), details or ''] ; keys: ' / ' separates alternatives,
+    // groups of [keys, short text, scope ('grid' | 'image' | '', shown as library / image view), details or ''] ; keys: ' / ' separates alternatives,
     // a space a sequence, '+' a chord; letters are shown as capitals (the key is pressed without Shift unless Shift+ says so)
     const HELP = [
       ['Navigate', '', [
         ['← → ↑ ↓', 'Move the selection', 'grid', ''],
         ['← → / Space', 'Previous / next frame', 'image', '↑ ↓ and Backspace also step frames.'],
-        ['Enter', 'Open the image view (also double-click)', 'grid', ''],
-        ['Esc / Enter', 'Back to the grid', 'image', 'Esc first cancels a subject selection, or closes the AF panel overlay in a narrow window.'],
+        ['Enter', 'Open the Image view (also double-click)', 'grid', ''],
+        ['Esc / Enter', 'Back to the Library', 'image', 'Esc first cancels a subject selection, or closes the Info panel overlay in a narrow window.'],
         ['PgUp / PgDn', 'Start of this, then the previous / next burst', '', ''],
         ['Home / End', 'First / last frame', '', ''],
         ['B / Shift+B', 'Next / previous best-of-burst frame', '', 'Click a burst header (grid) or a burst label in the filmstrip to jump to its best frame; its first frame while the levels are hidden.'],
-        ['J', 'Stacks ⇄ Sections', 'grid', 'Stacks: one card per burst with its hero frame on top; the arrows move between cards. Sections: every frame under its burst header.'],
-        ['W', 'Filmstrip on / off', 'image', 'On by default and remembered; separate from the AF panel (I). Click a thumbnail to go to it, wheel to scroll.'],
+        ['J', 'Stacks ⇄ Grid', 'grid', 'Stacks: one card per burst with its hero frame on top; the arrows move between cards. Grid: every frame under its burst header.'],
+        ['W', 'Filmstrip on / off', 'image', 'On by default and remembered; separate from the Info panel (I). Click a thumbnail to go to it, wheel to scroll.'],
       ]],
       ['Zoom and view', '', [
         ['Click / Wheel', 'Punch in to 100 % (again: fit) / zoom at the cursor; drag pans', 'image', ''],
-        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, re-fitted on each frame. 100 % centres on the target. With the Library view open and an Algorithms row selected, the target is that row\'s area (for AF Box Edges it is the AF box).'],
+        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, re-fitted on each frame. 100 % centres on the target. With the Inspector open and an Algorithms row selected, the target is that row\'s area (for AF Box Edges it is the AF box).'],
         ['X', 'Zoom to 200 %', 'image', ''],
         ['L', 'Follow target: AF box / Subject', 'image', 'Switches whether zoomed view follows the camera\'s AF box or the detected subject.'],
         ['Shift+I', 'Zoom navigator on / off', 'image', 'The whole frame with a rectangle for the visible part, lower left, only while zoomed in. Click to centre, drag to pan, wheel to zoom. On by default, remembered.'],
         ['F', 'Full screen', '', 'The bars fade after 2 s and come back on a mouse move or a key; the top bar stays while something loads. Remembered; the browser may need one click to re-enter.'],
-        ['Q', 'Split compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Alt+click or middle click on a filmstrip thumbnail sets it (a plain click moves A), Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
+        ['Q', 'Compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Alt+click or middle click on a filmstrip thumbnail sets it (a plain click moves A), Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
       ]],
       ['Panels', '', [
-        ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Split Compare each half has the card unless the panel is hidden.'],
-        ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
-        ['V', 'Library view', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Band detail and Texture: detail over grain), every feature and the grain budget, and the Details. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the image view.'],
-        ['Up / Down', 'Algorithm row', '', 'With the Library view open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; A selected row paints its picture or measurement map at once; Esc clears the selection. Without rows, Up / Down step frames as usual.'],
+        ['I', 'Info panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Compare each half has the card unless the panel is hidden.'],
+        ['Y', 'Tools bar: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
+        ['V', 'Inspector', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Band detail and Texture: detail over grain), every feature and the grain budget, and the Details. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the Image view.'],
+        ['Up / Down', 'Algorithm row', '', 'With the Inspector open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; A selected row paints its picture or measurement map at once; Esc clears the selection. Without rows, Up / Down step frames as usual.'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
-        ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
+        ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the Info panel and the EXIF readout.'],
         ['?', 'This help (Esc closes)', '', ''],
       ]],
       ['On the image', '', [
         ['A', 'AF box: on / off', '', 'Shows or hides the camera\'s AF box and in-focus points. Style (Solid / Thin) in Settings (O).'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
         ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, in the Exposure Tone (a fixed curve anchored to the exposure of the shot, display only); no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
-        ['[ / ] or - / +', 'Display exposure: step ±0.5 EV (-2 to +3 EV)', 'image', 'Raises or lowers display exposure in 0.5 EV steps; \\ or 0 resets (click Exp chip in top bar also resets). In Split Compare [ and ] navigate partners; - / + and \\ continue to adjust exposure.'],
+        ['[ / ] or - / +', 'Display exposure: step ±0.5 EV (-2 to +3 EV)', 'image', 'Raises or lowers display exposure in 0.5 EV steps; \\ or 0 resets (click Exp chip in top bar also resets). In Compare [ and ] navigate partners; - / + and \\ continue to adjust exposure.'],
         ['\\ or 0', 'Display exposure: reset (0 EV)', 'image', 'Resets display exposure back to neutral.'],
-        ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Split Compare both frames show it: A at the upper left, B at the upper right.'],
+        ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Compare both frames show it: A at the upper left, B at the upper right.'],
         ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for score, the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (h).'],
@@ -10599,9 +10600,9 @@
         ['M', 'Rating mode: AF box / Subject / Auto', '', 'Cycles AF box, Subject, Auto, AF box. Auto rates the subject where a frame has a Subject reading, else the AF box.'],
       ]],
       ['Cull and copy', '', [
-        ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only, nothing is copied or deleted; kept on the server per folder. Show filters by them. In the image view a mark moves on to the next frame (Settings, Auto-advance).'],
+        ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only, nothing is copied or deleted; kept on the server per folder. Show filters by them. In the Image view a mark moves on to the next frame (Settings, Auto-advance).'],
         ['Shift+H', 'Make it the hero of its burst (again: remove)', '', 'The hero is the card on top of its stack.'],
-        ['Shift+D', 'Dock: cull and rate / rate / cull / hidden', '', ''],
+        ['Shift+D', 'Cull dock: cull and rate / rate / cull / hidden', '', ''],
         ['C C', 'Copy the frame into the last used folder', '', 'The second C within half a second. Copy only, never a move.'],
         ['C', 'Copy dialog', '', 'The recent folders or a new one: ↑ ↓ choose, Enter or C copies, Tab new folder, B browse, Esc cancels.'],
         ['Shift+P', 'Copy every pick of the folder', '', 'One batch into a folder you choose; progress in the top bar, Esc cancels.'],
@@ -10627,7 +10628,7 @@
     function helpBuild() {
       $('#hkeys').innerHTML = HELP.map(([name, cls, rows]) => `<div class="hg${cls ? ' ' + cls : ''}"><h4>${esc(name)}</h4>` +
         rows.filter(r => r[0] !== 'D' || bmOn()).map(([k, d, sc, more]) => `<div class="hr"><span class="hk" title="${esc(k)}">${hkKeys(k)}</span><span class="hd">${esc(d)}` +
-          (sc ? `<span class="sc">${sc}</span>` : '') + (more ? '<button class="hq" aria-expanded="false" title="More">?</button>' : '') + '</span>' +
+          (sc ? `<span class="sc">${{ grid: 'library', image: 'image view' }[sc] || sc}</span>` : '') + (more ? '<button class="hq" aria-expanded="false" title="More">?</button>' : '') + '</span>' +
           (more ? `<div class="hmore">${esc(more)}</div>` : '') + '</div>').join('') + '</div>').join('');
     }
     function helpFilter(query) {
@@ -10660,7 +10661,7 @@
       if (o) { const r = $('#t-more').getBoundingClientRect(); m.style.top = (r.bottom + 2) + 'px'; m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px'; }
     }
     // --- shooting-info rows: id, group, label, value ---
-    // Groups are the AF panel sections: exp Exposure, lens Lens, cam Camera (body data), cap Capture, af Autofocus. A row whose
+    // Groups are the Info panel sections: exp Exposure, lens Lens, cam Camera (body data), cap Capture, af Autofocus. A row whose
     // value is undefined, null or '' is left out, so a body without a tag shows no row for it (the R5 Mark II-only tags are null
     // on other bodies). The serial numbers are shown here only: the EXIF readout (E) has no serial field and a Debug package
     // leaves them out (field/debugpack.py).
@@ -10935,11 +10936,11 @@
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
     }
     // ---------- short windows: the two info panels fit their height ----------
-    // The browse card (#pinfo) and the extended AF panel (#afpanel) never show a scroll bar. When the content is taller than the
+    // The browse card (#pinfo) and the extended Info panel (#afpanel) never show a scroll bar. When the content is taller than the
     // panel it is compacted in steps, re-done on every render (a MutationObserver) and on every size change (a ResizeObserver):
     // 1 "tight" (type one px smaller, closer rows, smaller evidence pictures), 2 "nopic" (no evidence pictures), then in the
     // browse card 3 "noev" (no evidence cards) and the key / value rows from the bottom up, the card saying how many are hidden;
-    // in the AF panel the open sections from the bottom up are closed (not saved: they open again when there is room, and a
+    // in the Info panel the open sections from the bottom up are closed (not saved: they open again when there is room, and a
     // click opens one). The Rating section stays; a window too short even for it scrolls.
     const fitOver = el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight;
     let fitBusy = false;
@@ -11076,14 +11077,14 @@
       lvUpdate(true);
       wakeStageCursor();
     }
-    // the focus goes back to what shows the frames: the selected Stacks card, else the Sections grid
+    // the focus goes back to what shows the frames: the selected Stacks card, else the Grid
     function focusBrowse() {
       const t = STK.on ? $('#burstStacksGrid .sk.sel') || $('#burstStacksGrid .sk') || $('#burstStacksGrid') : $('#grid');
       t.focus({ preventScroll: true });
     }
     function closeViewer() {
       if (CMP.on) cmpToggle(false);
-      UI.edit = '';                         // leaving the view ends the AF panel's Edit rows, as Done does
+      UI.edit = '';                         // leaving the view ends the Info panel's Edit rows, as Done does
       S.mode = 'browse';
       afRingRequest();
       rgUpdate();
@@ -11175,7 +11176,7 @@
     }
     function zoomTarget(fr) {
       if (!fr) return null;
-      const lq = lrZoomBox(fr);   // a selected Library View row: its area is the target
+      const lq = lrZoomBox(fr);   // a selected Inspector row: its area is the target
       if (lq) return [(lq[0] + lq[2]) / 2, (lq[1] + lq[3]) / 2];
       const e = ftEff(fr), b = e.b;
       if (e.hold) return null;
@@ -11609,7 +11610,7 @@
       cmpPaint();
       pipSchedule();
     }
-    // The top bar of the image view, written for the frame on the canvas (the selected one may still be loading): the file and
+    // The top bar of the Image view, written for the frame on the canvas (the selected one may still be loading): the file and
     // its place in the burst, then chips: zoom (with the preview-resolution note),
     // the subject and AF box levels, the copied badge and the focus map readout. Each chip's long text is its hover tip.
     function hudRefresh(fr = shownFrame()) {
@@ -11907,7 +11908,7 @@
     // ---------- zoom navigator (Shift+I) ----------
     // A small picture of the whole frame in the lower left corner of the image with a rectangle for the part the view shows.
     // It follows the active view: the main one, or in an unlinked Compare the half the last click or wheel picked (rectangle
-    // white for A, blue for B). It shows only while that view is zoomed beyond fit, and not beside the library view. The
+    // white for A, blue for B). It shows only while that view is zoomed beyond fit, and not beside the Inspector. The
     // picture is the bitmap already loaded for that half, drawn once per frame and size; zoom, pan, frame change and resize
     // only move the rectangle (pipSchedule: one update per animation frame). A click (a press that does not move) centres the view on the spot wherever it lands,
     // a drag pans, the wheel zooms by the main view's step with the spot as the new centre.
@@ -12099,7 +12100,7 @@
     }
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
-      const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] step it; Alt+click or middle click on another thumbnail sets it)">B</i>' : '';
+      const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Compare ([ and ] step it; Alt+click or middle click on another thumbnail sets it)">B</i>' : '';
       const so = ab;
 
       const st = starOf(f) || isHero(f);
@@ -12162,7 +12163,7 @@
       e.title = tip;
       e.classList.toggle('sg', shotGapOf(S.frames.get(S.view[k].file) || S.view[k]) > 0);
       e.classList.toggle('rjd', markOf(S.view[k]) === 'r');
-      e.classList.toggle('cmpb', cmpOn() && S.view[k].file === CMP.file);   // B of Split Compare: blue outline
+      e.classList.toggle('cmpb', cmpOn() && S.view[k].file === CMP.file);   // B of Compare: blue outline
       const im = e.querySelector('img'), f0 = S.view[k], t = thumbRot(S.frames.get(f0.file) || f0).img;   // Orientation can arrive after the item was built
       if (im.getAttribute('style') !== (t || null)) t ? im.setAttribute('style', t) : im.removeAttribute('style');
     }
@@ -13040,7 +13041,7 @@
     // neural networks switching on, or the folder being opened again
     const asNoSubj = b => AS.nosub.has(S.dir + '|' + b);
     // cleared: bursts whose subject the user cleared with Shift+T. AutoSubject leaves them empty until T selects one or the
-    // rating mode is switched to Subject again (asMode); the status line and the AF panel say so.
+    // rating mode is switched to Subject again (asMode); the status line and the Info panel say so.
     const asCleared = b => AS.cleared.has(S.dir + '|' + b);
     const asClrTip = () => 'subject cleared · T selects one' + (ASET.on ? ' · switching mode re-seeds' : '');
     // Progress shows in the status bar and the viewer line, not in toasts, so bursts that arrive while the analysis
@@ -13131,7 +13132,7 @@
       if (!j.pick) {
         AS.none++;
         if (j.error) { if (!AS.err) { AS.err = true; ldFail('job:autosubject', 'subject selection failed: ' + j.error); toast('Subject: ' + j.error, true); } }
-        else { AS.nosub.add(asKey(b)); taRefresh(b); }       // the burst header and the AF panel say so
+        else { AS.nosub.add(asKey(b)); taRefresh(b); }       // the burst header and the Info panel say so
         return;
       }
       let mine = null;
@@ -13276,7 +13277,7 @@
       D('autoseed', AS.run, AS.total > 1 ? `finding the subject ${Math.min(AS.done + 1, AS.total)}/${AS.total}` : 'finding the subject…', AS.total > 1 ? AS.done / AS.total : null, 3);
       D('fmap', !!fr && fmShown() && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
       D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
-      D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
+      D('libview', lvShown() && !!LV.sw, 'loading the Inspector…', null, 4);
       D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data, (LV.nx || LV).want).some(k => (k === 'band' || k === 'tex2' || k === 'tex3' || ((k === 'atlas' || k === 'atlasdn') && (LV.lay.band || LV.lay.tex))) && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
       D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
       D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
@@ -13357,7 +13358,7 @@
       const el = $('#bscale');
       el.classList.toggle('on', BS.on && !!BS.data && S.mode === 'view');   // hidden on the overview grid, back in the viewer
       el.classList.toggle('view', S.mode === 'view');
-      // the wide placement (over the AF panel's space, right edge) would cover the library column: it stays left of it
+      // the wide placement (over the Info panel's space, right edge) would cover the library column: it stays left of it
       el.classList.toggle('wide', S.mode === 'view' && $('#viewer').classList.contains('noinfo') && !(lvShown() && (LV.mode === 'side' || LV.side)));
     }
     function bsUpdate(force) {
@@ -13512,8 +13513,8 @@
       });
     }
 
-    // ---------- library view ----------
-    // Panel #libview (key V, or the button in the AF panel): what the C++ sharpness library analysed in the frame's AF
+    // ---------- Inspector ----------
+    // Panel #libview (key V, or the button in the Info panel): what the C++ sharpness library analysed in the frame's AF
     // box (GET /api/libview, field/libview.py) and which pixels decide its score. The crop is shown at 100 % (one image
     // pixel per screen pixel) when it fits, otherwise scaled down to fit; the layers (noise map, noise blocks, steepness
     // tiles, selected edge pixels, outline points) are drawn over it, or over the main image ("On image"). The side
@@ -13618,8 +13619,8 @@
     // a message when the view falls back to another mode, once per change (not on every frame of a run of them)
     function lvFallback(d) {
       const k = d && d.fallback ? d.asked + '>' + d.fallback.to : '';
-      if (k && k !== LV.fb) toast(`Library view: ${d.fallback.why}, showing ${lvModeName(d)} instead of ${LV_MODE[d.asked]}`);
-      else if (!k && LV.fb && d && !d.unavailable && !d.error) toast(`Library view: back to ${lvModeName(d)}`);
+      if (k && k !== LV.fb) toast(`Inspector: ${d.fallback.why}, showing ${lvModeName(d)} instead of ${LV_MODE[d.asked]}`);
+      else if (!k && LV.fb && d && !d.unavailable && !d.error) toast(`Inspector: back to ${lvModeName(d)}`);
       if (d && !d.retry) LV.fb = k;
     }
     // The layers to have decoded: with an atlas (d.atlas, every layer of the frame in one image) its one image, 'atlasdn'
@@ -13676,7 +13677,7 @@
       if (S.mode !== 'view') { LV.on = true; if (S.sel < 0) select(0, true); openViewer(); }
       else {
         LV.on = !LV.on;
-        if (LV.on && CMP.on) { cmpToggle(false); toast('Split compare closed: the library view (V) and compare (Q) do not share the screen'); }   // one of the two at a time
+        if (LV.on && CMP.on) { cmpToggle(false); toast('Compare closed: the Inspector (V) and compare (Q) do not share the screen'); }   // one of the two at a time
       }
       LV.key = '';
       lvUpdate(true);
@@ -13724,7 +13725,7 @@
       const m = $('#libview .lvmsg');
       if (m) { m.textContent = t || ''; m.classList.toggle('bad', !!bad); m.style.display = t ? '' : 'none'; }
     }
-    // The library view's buttons: id for lvSet, name, short label, help popup, inline SVG icon (16 x 16, drawn in the
+    // The Inspector's buttons: id for lvSet, name, short label, help popup, inline SVG icon (16 x 16, drawn in the
     // button's colour), the on-state and, for a button that does nothing now, off(). sep starts a new group.
     const LV_ICON = {
       grain: '<g fill="currentColor" stroke="none"><circle cx="3" cy="3.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="13" cy="4" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="10.5" cy="8.5" r="1"/><circle cx="3" cy="12.5" r="1"/><circle cx="8" cy="13" r="1"/><circle cx="13" cy="12" r="1"/></g>',
@@ -13746,8 +13747,8 @@
     function lvTools() {
       // the layer switches are the chips in the readout cards (lvCard)
       return [
-        { id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the library view on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
-        { id: 'mode:panel', name: 'Full', tip: 'The library view over the whole image area', icon: LV_ICON.panel, on: () => LV.mode === 'panel' },
+        { id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the Inspector on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
+        { id: 'mode:panel', name: 'Full', tip: 'The Inspector over the whole image area', icon: LV_ICON.panel, on: () => LV.mode === 'panel' },
         { id: 'mode:img', name: 'On image', short: 'On image', tip: 'Draw the layers on the main image (zoom and pan as usual)', icon: LV_ICON.img, on: () => LV.mode === 'img' },
         {
           id: 'side', name: 'Details', tip: LV.mode === 'img' ? 'Show or hide the explanation column' : 'Show or hide the explanation column (available in On image only; the other layouts always show it)',
@@ -13768,7 +13769,7 @@
       if (lvLayout() && S.mode === 'view') lvRelaid();
       if (!show) return;
       if (!LV.built) {
-        el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div id="lvtools" role="toolbar" aria-label="Library view tools"></div><div class="lvs"></div></div>';
+        el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div id="lvtools" role="toolbar" aria-label="Inspector tools"></div><div class="lvs"></div></div>';
         LV.built = true;
       }
       const d = LV.data;
@@ -13787,11 +13788,11 @@
       tipHide();
       $('#lvtools').innerHTML = lvTools().map(btn).join('');
       $('#libview .lvh').innerHTML =
-        `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${d?.dec === 'raw' ? ' · RAW' : d?.dec === 'jpeg' ? ' · JPEG' : ''}</b>` +
+        `<span class="lvi"><b>Inspector · ${esc(lvModeName(d))}${d?.dec === 'raw' ? ' · RAW' : d?.dec === 'jpeg' ? ' · JPEG' : ''}</b>` +
         (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="${esc(lvSelTitle(d.selected))}">${lvPill(d.selected.p, d.selected.level, d.selected.model === 'J5', true)}</span>` : '') +
         (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">${lvPill(mg.p, mg.level, mg.model === 'J5')}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
-        '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
+        '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the Inspector" aria-label="Close" style="padding:0 6px">×</button>';
       $('#libview .lvs').innerHTML = lvSide(d);
       lvChipSync();
       lvHelp();
@@ -13853,10 +13854,10 @@
       if (d.retry) return 'Not analysed yet: the view appears when the analysis reaches this frame.';
       if (d.blind) return 'Hidden while scores are hidden (blind rating): the layers would hint at the level. Show scores to open it.';
       if (d.library === false) return `Needs the C++ library: ${d.unavailable}.`;
-      return `No library view for this frame: ${d.unavailable}.`;
+      return `No Inspector for this frame: ${d.unavailable}.`;
     }
     function lvF(v, n = 3) { return fin(v) ? (+v).toFixed(n) : '–'; }
-    // Plain words next to the library view's numbers (display only: no stored value, level or score depends on them).
+    // Plain words next to the Inspector's numbers (display only: no stored value, level or score depends on them).
     // Each entry: cuts from the best level down (dir +1: higher is better, the level holds when v >= cut; dir -1: lower
     // is better, v <= cut); words[i] is the word of level i, words[cuts.length] the word past the last cut; a null cut
     // is a level that is never reached. Sharpness words share one meaning: level 0 ('sharp') = at least 90 % of the
@@ -14327,7 +14328,7 @@
       h += blurLine;
       h += `<table>${m.model === 'J5' ? `<tr><td>intercept</td><td></td><td class="r">${lvF(m.intercept, 2)}</td><td></td></tr>` : ''}${noiseRow}${rows}` +
         `${m.model === 'J5' ? `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr>` : ''}${advRows}</table>` +
-        `<div class="dim">Same value in the JPEG and RAW views. ${m.model === 'J5' ? 'JPEG box terms from the stored row (J5)' : 'Box terms from the RAW Box of the stored row'}${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. The third column is each reading's z. Green Detail and Burst Octaves are burst advisories: shown under the table, not in the score (the Library View rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
+        `<div class="dim">Same value in the JPEG and RAW views. ${m.model === 'J5' ? 'JPEG box terms from the stored row (J5)' : 'Box terms from the RAW Box of the stored row'}${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median. The third column is each reading's z. Green Detail and Burst Octaves are burst advisories: shown under the table, not in the score (the Inspector rows below show them).${m.rgd && m.rgd.state !== 'registered' ? ' Registration: ' + esc(m.rgd.state) + (m.rgd.why ? ' (' + esc(m.rgd.why) + ')' : '') + '.' : ''}</div>`;
       return h;
     }
     function lvGeo(cv, d, r) {
@@ -14508,10 +14509,10 @@
       lvLayers(ctx, z, !!lrSelRow());   // with a row selected lrDrawOn paints its layer and its heat once, so none here
       ctx.restore();
     }
-    // ---------- algorithm rows of the Library View (GET /api/libview/rows; display only) ----------
+    // ---------- algorithm rows of the Inspector (GET /api/libview/rows; display only) ----------
     // One row per algorithm of the frame's score: the term rows (name, the reading), the
     // rule rows (a badge: within range or FIRED), the display maps (no score) and a status footer. One row at a time can be
-    // selected (click, or the arrow keys Up and Down while the Library View is open; Esc clears it): the main image then shows
+    // selected (click, or the arrow keys Up and Down while the Inspector is open; Esc clears it): the main image then shows
     // the outline of the row's area and dims the rest; a map row also shows its layer inside the outline. The selection sticks
     // to the algorithm id across frames. Areas are in image pixels of the embedded JPEG, unrotated, like af_boxes. With the
     // scores hidden (h) the endpoint withholds every value, so only names, areas and rule badges show.
@@ -14609,43 +14610,43 @@
         m: 'The steepness of the box\'s edges, tile by tile: the box is split into 160 px square tiles across 16 shifted grids, and a tile\'s steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low or soft, red is sharp; by default the mean over all grids.',
         e: 'Seeing which part of the box is sharp and which is soft, and whether the box holds any edge at all.',
         ec: [],
-        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
       },
       edges: {
         m: 'The edge pixels the box analysis used: dim blue are candidates, bright pixels (cyan fine, orange outline) made their tile\'s top 10 % and set its steepness.',
         e: 'Checking that the steepness comes from a real outline and not from noise or a twig behind the subject.',
         ec: [],
-        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
       },
       points: {
         m: 'Spots along strong outlines where the blur width sigma is measured, in pixels: green is crisp (0.5 px), through yellow and red to pink (4 px, blurred). Grey spots were rejected as too weak or not a clean step.',
         e: 'Reading the blur size straight off single outlines, and seeing whether it is the same all over the subject or varies with depth.',
         ec: [],
-        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
       },
       band: {
         m: 'The detail left in each 16 px block of the crop after the grain is taken out: the energy of a band-pass image (a fine Gaussian blur minus a coarser one), less the grain energy the library expects there, scaled by the block\'s noise. Grey blocks have only grain; the others are coloured by the log of what is left. It follows the library\'s feature hf_n block by block.',
         e: 'Seeing where fine detail survives the noise at high ISO, and which blocks the library\'s hf_n reading rests on.',
         ec: [],
-        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
       },
       tex: {
         m: 'The two texture bands of the library\'s tx feature, per 32 px block: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image), each less the grain expected in the block. Grey blocks have little left.',
         e: 'Seeing where the box has texture to judge, such as feathers, bark or fur, when it has no clean edge.',
         ec: [],
-        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading. It is shown always, not only when the library falls back to texture.',
+        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading. It is shown always, not only when the library falls back to texture.',
       },
       alias: {
         m: 'Where the lens delivered detail that the pixel grid cannot place. The two green planes each sample on a 2 px lattice; one is shifted onto the other, and the difference holds detail beyond their Nyquist limit plus noise, while finer-than-limit content cancels. A 16 x 16 plane-pixel tile is drawn when a statistic against the frame\'s noise model is certain; isolated tiles are dropped.',
         e: 'Telling a lens that resolves the pixel grid from one that does not, on a frame that is in focus.',
         ec: [],
-        a: 'Display only, no score. CR3 files only, in the AF box grown by 32 px, with the Library View open and the frame\'s noise model resolved.',
+        a: 'Display only, no score. CR3 files only, in the AF box grown by 32 px, with the Inspector open and the frame\'s noise model resolved.',
       },
       grain: {
         m: 'The library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
         e: 'Judging how much of a reading is grain: the darker and noisier the box, the more is taken out.',
         ec: [],
-        a: 'Display only, no score. A layer of the Library View: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
       },
     };
     function lrUpdate(force) {
@@ -14658,7 +14659,7 @@
       const tok = ++LR.tok;
       LR.t = setTimeout(async () => {
         let d;
-        if (S.dir && Date.now() > S.holdPoll) { S.holdPoll = Date.now() + 6000; pollDir(S.dir); }   // the first Library View request starts Burst Registration: show its progress
+        if (S.dir && Date.now() > S.holdPoll) { S.holdPoll = Date.now() + 6000; pollDir(S.dir); }   // the first Inspector request starts Burst Registration: show its progress
         try { d = await getJSON(`/api/libview/rows?p=${encodeURIComponent(p)}&blind=${blind}${ms}${bm}&lv=1`); }
         catch (e) { d = { error: e.message }; }
         if (tok !== LR.tok) return;
@@ -14668,7 +14669,7 @@
         if (LV.path === p) lrMapsAgain(1);
       }, force ? 0 : 120);
     }
-    // The display-map rows read what the Library View has already computed (its cards' numbers, the Alias Map),
+    // The display-map rows read what the Inspector has already computed (its cards' numbers, the Alias Map),
     // so their numbers come after the view's own request: ask the rows again once the view's data is in (stage 1) and once its
     // layers are in (stage 2).
     function lrMapsAgain(stage) {
@@ -14796,7 +14797,7 @@
       lrRefresh();
       $('#libview .alr .ar.sel')?.scrollIntoView?.({ block: 'nearest' });
     }
-    // Up / Down while the Library View is open: the previous or next row that has an area (none selected: the first or the
+    // Up / Down while the Inspector is open: the previous or next row that has an area (none selected: the first or the
     // last). Returns false when there is no row to move (the key then keeps its normal meaning).
     function lrKey(dir) {
       const rows = lrRows(); if (!lvShown() || !rows.length) return false;
@@ -15246,7 +15247,7 @@
       r.classList.toggle('afdash', S.afs.dash);
       r.style.setProperty('--afa', S.afs.alpha);
     }
-    // viewer layout switches (settings, I): the AF panel and the filmstrip, kept in the browser
+    // viewer layout switches (settings, I): the Info panel and the filmstrip, kept in the browser
     // Whether the subject display button (S) has anything to show on this frame: a track or applied selection, or a subject
     // from the subject finder (outline or box). The detector's dashed box alone does not count. False in the grid (no frame open).
     function subjDrawable(fr) {
@@ -15317,12 +15318,12 @@
       bsPlace();
       if (S.mode === 'view') setTimeout(() => { refit(); render(); drawStrip(); lvDraw(); });
     }
-    // narrow layout: under 900 px the extended AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
+    // narrow layout: under 900 px the extended Info panel is an overlay (INFO.ov, not remembered) and the remembered "Info panel" setting is left alone
     const INFO = { ov: false, nm: null };
     const isNarrow = () => window.innerWidth < 900;
-    // The default view is the filmstrip under the image, with the AF panel and the image tools column off. The filmstrip (W) is its own
+    // The default view is the filmstrip under the image, with the Info panel and the image tools column off. The filmstrip (W) is its own
     // switch; the column (Y) follows the panel (I) until the user has chosen it once. Each is remembered.
-    // The AF panel (I) has three states: 'hidden', 'compact' (the two-line card at the upper right of the image, #scard) and 'extended' (the
+    // The Info panel (I) has three states: 'hidden', 'compact' (the two-line card at the upper right of the image, #scard) and 'extended' (the
     // full panel). It is stored as that string; an old stored true reads as extended, false as hidden. In the narrow layout the
     // state is kept for the session only (INFO.nm, starting from the stored one with extended turned into compact) and
     // extended is the overlay.
@@ -15336,7 +15337,7 @@
     const infoOn = () => infoMode() !== 'hidden';
     const stripOn = () => store.get('strip', true) !== false;   // the filmstrip is its own switch (W): on by default, not tied to I
     // The image tools column (Y) has three states: 'hidden', 'compact' (icons) and 'extended' (icons with names and keys).
-    // It is stored as that string; an old stored true reads as compact, false as hidden, nothing stored follows the AF panel.
+    // It is stored as that string; an old stored true reads as compact, false as hidden, nothing stored follows the Info panel.
     const LT_MODES = ['hidden', 'compact', 'extended'];
     const ltoolsMode = () => {
       const v = store.get('ltools', null);
@@ -15344,7 +15345,7 @@
     };
     const ltoolsOn = () => ltoolsMode() !== 'hidden';
     // The Tools and Info buttons show their state: one window outline with a side strip (Tools: strip on the left, the image tools
-    // column; Info: strip on the right, the AF panel; compact Info is the corner card). The tip names the current state.
+    // column; Info: strip on the right, the Info panel; compact Info is the corner card). The tip names the current state.
     function panelIcons() {
       const lm = ltoolsMode(), im = infoMode();
       const set = (id, nm, m, tip) => {
@@ -15353,8 +15354,8 @@
         setAt(b.querySelector('use'), 'href', '#ic-' + nm + '-' + m);
         setAt(b, 'title', tip);
       };
-      set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
-      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, score${bmOn() ? ', motion blur' : ''}; in Split Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
+      set('t-ltools', 'tools', lm, `Tools bar (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
+      set('t-info', 'info', im, `Info panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, score${bmOn() ? ', motion blur' : ''}; in Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
     }
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
@@ -15373,17 +15374,17 @@
       if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
       else store.set('info', m);
       infoApply(); relayoutViewer(); setRender(); tbSync();
-      toast('AF panel: ' + m + '. I cycles hidden, compact, extended.');
+      toast('Info panel: ' + m + '. I cycles hidden, compact, extended.');
     }
     function toggleInfo() { infoSet(INFO_MODES[(INFO_MODES.indexOf(infoMode()) + 1) % INFO_MODES.length]); }
-    // The compact AF panel: the first lines of the panel's score block as a two-line card at the upper right of the image. Line one:
+    // The compact Info panel: the first lines of the panel's score block as a two-line card at the upper right of the image. Line one:
     // the verdict pill (percentage, then the level word). Line two: the Blur Meter value of the panel's motion row (≋ px and the stroke along
     // the motion direction; ? for a weak reading, – when the zone has no reading) and the source of the
     // level (AF box, Subject, AF box (no subject)). No card with the levels hidden (blind).
     function infoCard(fr) {
       const el = $('#scard');
       if (!el) return;
-      const none = infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn() || cmpOn();   // Split Compare has a card per half
+      const none = infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn() || cmpOn();   // Compare has a card per half
       $('#viewer').classList.toggle('scard', !none);
       el.innerHTML = none ? '' : cardHtml(fr);
       cmpReadouts();
@@ -15402,7 +15403,7 @@
     function toggleLtools() {
       const m = LT_MODES[(LT_MODES.indexOf(ltoolsMode()) + 1) % LT_MODES.length];
       store.set('ltools', m); infoApply(); relayoutViewer(); setRender(); tbSync();
-      toast('Image tools: ' + m + '. Y cycles hidden, compact, extended.');
+      toast('Tools bar: ' + m + '. Y cycles hidden, compact, extended.');
     }
     // the names and hotkeys shown beside the icons in the extended column: the name is each button's tip heading (it follows
     // the live state, for example Auto · AF box on Follow), the key comes from the hotkey table
@@ -15744,7 +15745,7 @@
       ['box', 'AF box', 'A', 'The camera\'s AF box and in-focus points: show or hide'],
       ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, level, FROZEN, rank'],
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
-      ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
+      ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the Image view'],
     ];
     // Keep active sliders and selects alive; restore button/summary focus and group scroll positions after other updates.
     let setPending = false;
@@ -15778,12 +15779,12 @@
       a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
       a += row('EXIF readout', 'E', `<span class="seg">${EX.NAMES.map((n, i) => `<button data-exif="${i}"${on(EX.level === i)}>${n}</button>`).join('')}</span>`,
         'Top-left box: off / file, time, burst / + shooting info / + camera settings');
-      a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
+      a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the Info panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1">Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks');
       let b = '<h4>Viewer layout</h4>';
       const thT = 'Colour theme of the viewer: Dark (the original), OLED black, Light or Cobalt. The page reloads to apply it. No hotkey';
       b += row('Theme', '', `<span class="seg">${[['dark', 'Dark'], ['oled', 'OLED black'], ['light', 'Light'], ['cobalt', 'Cobalt']].map(([t, n]) => `<button data-theme="${t}"${on(THEME === t)}>${n}</button>`).join('')}</span>`, thT);
-      b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, score, motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
+      b += row('Info panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, score, motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it (without moving) to centre the view, drag to pan, wheel to zoom.'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj', 'reg'].map(t => {
@@ -15799,16 +15800,16 @@
       b += row('Show levels', 'h', sw('data-set="scores"', S.showScores, 'Show the focus levels and score; hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button><button data-rmode="auto"${on(S.rmode === 'auto')}>Auto</button></span>`, 'Which measurement sets the level: the AF box, the subject, or Auto (the subject where a frame has a Subject reading, else the AF box)');
       b += '<h4>Rating</h4>';
-      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–3 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
+      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the Info panel (1–3 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
-      const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–3, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
+      const aat = 'In the Image view, a pick (P), a reject (Shift+X) or a grade (1–3, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
       const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
-      b += row('Thumbnail size', '', `<input id="tsize" aria-label="Thumbnail size (Sections)" type="range" min="${TSIZE.min}" max="${TSIZE.max}" value="${ts}"><span class="val">${ts}</span>`, '');
+      b += row('Thumbnail size', '', `<input id="tsize" aria-label="Thumbnail size (Grid)" type="range" min="${TSIZE.min}" max="${TSIZE.max}" value="${ts}"><span class="val">${ts}</span>`, '');
       const llt = 'Lossless full view: the full-size RAW views (Shift+S: RAW, RAW + pass) reach the browser as uncompressed pixels instead of a JPEG, so they are exact: a JPEG changes pixels by tens of grey levels at the worst places and adds some false fine detail. Local machine only (any other computer gets the JPEG): about 134 MB of pixels per frame (180 MB sent as RGBA), about 0.5 GB more server memory (two frames kept), about 180 MB per frame in the browser. The camera JPEG is not affected. Off by default. Kept in this browser';
       b += row('Lossless full view · local', '', sw(`data-lossless="${S.lossless ? 0 : 1}"`, S.lossless, llt), llt);
       // Subject detector: the YOLO network (on/off, model, mode); Burst tracker: which tracker T uses and which are on;
@@ -15836,9 +15837,9 @@
       if (S.xshow) {
         const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
-        const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the AF panel and Library rows). The Blur Meter feeds no score. Off: the Blur Meter is not run and the AF panel shows only the always-on smear detector\u2019s verdict (it still caps the level at likely); on: the analysed frames are measured again in the background. Saved in the viewer config';
+        const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the Info panel and Inspector rows). The Blur Meter feeds no score. Off: the Blur Meter is not run and the Info panel shows only the always-on smear detector\u2019s verdict (it still caps the level at likely); on: the analysed frames are measured again in the background. Saved in the viewer config';
         b += row('Motion measurements · blur<span class="xp">experimental</span>', '', sw(`data-bmeter="${S.bmeter.on ? 0 : 1}"`, S.bmeter.on, bt), bt);
-        const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
+        const dt = 'Inspector, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
@@ -16179,7 +16180,7 @@
       });
     }
     // the server's occluder-rejection state (/api/folder, /api/status)
-    // the Fusion Score's level cut-offs come from the server (field/merged.py LEVELS): the library view's chips and the help text
+    // the Fusion Score's level cut-offs come from the server (field/merged.py LEVELS): the Inspector's chips and the help text
     function setLevels(l) {
       if (!Array.isArray(l) || l.length !== 2 || !l.every(fin)) return;
       for (const [i, v] of l.entries()) for (const el of document.querySelectorAll('.h-lv' + i)) el.textContent = v;
@@ -16530,7 +16531,7 @@
       } else {
         const cv = $('#vcanvas');
         const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
-        // the Library View open: Up / Down move the algorithm row (frames stay on the left / right arrows), Esc clears the overlay
+        // the Inspector open: Up / Down move the algorithm row (frames stay on the left / right arrows), Esc clears the overlay
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: () => lrKey(1) || next(), ArrowLeft: prev, Backspace: prev, ArrowUp: () => lrKey(-1) || prev(),
           Escape: () => lrEsc() || (CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? infoSet('compact') : TK.sel ? tkCancel() : TK.busy ? tkAbort() : closeViewer()), Enter: closeViewer,
@@ -16663,7 +16664,7 @@
       marksPost(dir, fr.file, { hero: was ? 0 : 1 }, undo);
       toast(was ? 'Hero removed' : `Hero of burst ${fr.burst}: ${fr.file}`);
     }
-    // Auto-advance (Settings, on by default): in the image view, a pick, a reject or a grade moves on to the next frame, so a
+    // Auto-advance (Settings, on by default): in the Image view, a pick, a reject or a grade moves on to the next frame, so a
     // pass through a folder is one key per frame. Clearing a mark, the tags and the browser stay where they are.
     const AA = { on: store.get('autoadv', true) !== false };
     function advanceAfter(fr) {
@@ -16701,13 +16702,13 @@
       DK.mode = DOCK_MODES[(DOCK_MODES.indexOf(DK.mode) + 1) % DOCK_MODES.length];
       store.set('dock', DK.mode);
       dockPaint(S.mode === 'view' ? curFrame() : null);
-      toast('Dock: ' + DOCK_NAME[DK.mode]);
+      toast('Cull dock: ' + DOCK_NAME[DK.mode]);
       relayoutViewer();
     }
 
     // ---------- Stacks (J): one card per burst in the browser ----------
     // A card is a burst thumbnail and a few facts; the sidebar follows the frame being scrubbed.
-    // Click selects the hero, double-click or Enter opens it; the arrows move between cards. Sections (the same J)
+    // Click selects the hero, double-click or Enter opens it; the arrows move between cards. Grid (the same J)
     // is the grid of every frame under burst headers. Stacks is the default; the choice is remembered ('stacks').
     const STK = { on: store.get('stacks', true) !== false };
     function stkCards() {
@@ -16875,7 +16876,7 @@
       const sl = $('#cardScale');
       if (sl) {
         const nm = STK.on ? 'Card size' : 'Thumbnail size';   // one slider, two sizes: its name says which
-        $('#cardScaleT').textContent = nm; sl.setAttribute('aria-label', nm); sl.dataset.tip = STK.on ? 'Card size: how wide a Stacks card is' : 'Thumbnail size: how wide a Sections thumbnail is';
+        $('#cardScaleT').textContent = nm; sl.setAttribute('aria-label', nm); sl.dataset.tip = STK.on ? 'Card size: how wide a Stacks card is' : 'Thumbnail size: how wide a Grid thumbnail is';
         if (STK.on) {
           sl.min = '200'; sl.max = '400';
           const val = Math.min(400, Math.max(200, +store.get('cardscale', 240) || 240));   // a size saved under the old 480 max clamps to the new range
@@ -16893,7 +16894,7 @@
     }
     const stkToggle = () => setStacks(!STK.on);
 
-    // ---------- Split Compare (Q): this frame left (A), a partner frame right (B) ----------
+    // ---------- Compare (Q): this frame left (A), a partner frame right (B) ----------
     // The partner is drawn on #ccanvas over the right part of the image, a draggable divider between them. [ and ] choose
     // the partner, Esc or Q leave. The partner uses its preview bitmap and the full-size one once the zoom needs it.
     // Linked (the default), B follows A: the same pan and zoom plus the offset CMP.off (dx, dy in image pixels, zr the zoom
@@ -16909,11 +16910,11 @@
     // the burst position of a frame for the corner labels: the number of its "frame k" (negative in a pre-capture buffer), '' outside a burst
     function cmpNo(fr) { const o = fr && burstSpot(fr); return o ? (o.pc && o.k > 0 ? '+' : '') + o.k : ''; }
     function cmpToggle(on = !CMP.on) {
-      if (on && S.mode !== 'view') return toast('Split compare works in the image view (Enter opens a frame)');
-      if (on && S.view.length < 2) return toast('Split compare needs a second frame in the view');
-      if (on && LV.on) {                    // one of the two at a time: compare takes the screen, the library view closes
+      if (on && S.mode !== 'view') return toast('Compare works in the Image view (Enter opens a frame)');
+      if (on && S.view.length < 2) return toast('Compare needs a second frame in the view');
+      if (on && LV.on) {                    // one of the two at a time: compare takes the screen, the Inspector closes
         LV.on = false; LV.key = ''; lvUpdate(true); lvRender(); render();
-        toast('Library view closed: compare (Q) and the library view (V) do not share the screen');
+        toast('Inspector closed: compare (Q) and the Inspector (V) do not share the screen');
       }
       CMP.on = !!on;
       if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
@@ -16922,7 +16923,7 @@
       infoCard(S.mode === 'view' ? vFrame() : null);   // the main card gives way to the halves' cards while compare is on, and returns when it ends
     }
     // B picked from the filmstrip or the tick strip (Alt+click or middle click on frame k of S.view). B is kept in memory only.
-    // Compare off: in the image view it opens with that frame as B; in browse mode nothing happens (no strip there).
+    // Compare off: in the Image view it opens with that frame as B; in the Library nothing happens (no strip there).
     function cmpPick(k) {
       const f = S.view[k]; if (!f || S.mode !== 'view') return;
       if (k === S.sel) return toast('B must be another frame');
@@ -17044,7 +17045,7 @@
       if (on && cur && CMP.file === cur) { cmpPartner(1); return; }
       const sk = on ? cur + '|' + CMP.file : '';   // the strip marks A and B: redraw its items when the pair changes
       if (sk !== CMP.sk) { CMP.sk = sk; if (S.mode === 'view') { stripRender(true); const fr = shownFrame(); if (fr) { TKS.key = ''; ticksRefresh(fr); } } }
-      $('#tl').style.top = on && V.view ? ($('#vcanvas').offsetTop + 32) + 'px' : '';   // split compare: the readouts (RAW badge, EXIF) sit below the A and B chips
+      $('#tl').style.top = on && V.view ? ($('#vcanvas').offsetTop + 32) + 'px' : '';   // Compare: the readouts (RAW badge, EXIF) sit below the A and B chips
       if (!on || !V.view) { cmpReadouts(); return; }
       const vc = $('#vcanvas');
       cv.style.left = vc.offsetLeft + 'px'; cv.style.top = vc.offsetTop + 'px'; cv.style.width = vc.offsetWidth + 'px'; cv.style.height = vc.offsetHeight + 'px';
@@ -17070,7 +17071,7 @@
       cmpBar();
       cmpReadouts();
     }
-    // The readouts of Split Compare: the compact card of each half (when the AF panel is not hidden and the scores are shown) and
+    // The readouts of Compare: the compact card of each half (when the Info panel is not hidden and the scores are shown) and
     // the EXIF of B at the level of the main readout (A's EXIF is the main #vexif, so e and Shift+E rule both). The #tl column
     // (A) and #cmpr (B) are sized to their half; a half under 70 px shows none. Written only when the text changes.
     function cmpReadouts() {

@@ -122,7 +122,7 @@ Details: [docs/INSTALL.md section 6b](../INSTALL.md#6b-c-sharpness-library-libsh
 
 ## Required: CR3 metadata reader and fast decoder (crxfast)
 
-crxfast reads the CR3 maker notes (the `crxfast_read_meta` exports, about 0.1 ms per frame; there is no Python parser) and decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The viewer and `af_field.py` exit at startup with the build commands when it is missing or lacks the metadata exports; only the library view's *RAW* switch keeps a rawpy fallback. Clone it next to this repository, so that `<repo>/../crxfast` exists (`launch.py` clones it when it is missing; the remote is `MAGPIE_CRXFAST_GIT`), then build it:
+crxfast reads the CR3 maker notes (the `crxfast_read_meta` exports, about 0.1 ms per frame; there is no Python parser) and decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The viewer and `af_field.py` exit at startup with the build commands when it is missing or lacks the metadata exports; only the Inspector's *RAW* switch keeps a rawpy fallback. Clone it next to this repository, so that `<repo>/../crxfast` exists (`launch.py` clones it when it is missing; the remote is `MAGPIE_CRXFAST_GIT`), then build it:
 
 ```sh
 cd ../crxfast

@@ -12,7 +12,7 @@ Magpie rates the focus and sharpness of Canon EOS R5 Mark II CR3 bursts, for any
 
 Raw files are only ever read. Nothing in this repository writes, renames or moves a CR3.
 
-![Viewer mode: a frame with the AF box, the focus level and the AF panel](docs/viewer/img/viewer-mode.png)
+![Image view: a frame with the AF box, the focus level and the Info panel](docs/viewer/img/viewer-mode.png)
 
 ## Features
 
@@ -23,14 +23,14 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 - **Your own ratings.** Rate frames with keys 1 to 7 on a blur-size scale. The ratings go to a local CSV file (see [Ratings stay local](#ratings-stay-local)).
 - **Blind rating.** Hide the scores while you rate, so the model does not influence you.
 - **Blur-scale panel** (key R). It shows what each grade looks like and which focus miss it means.
-- **Library view.** It shows what the sharpness library measured: tiles, masks and the subject outline.
+- **Inspector.** It shows what the sharpness library measured: tiles, masks and the subject outline.
 - **EXIF readout** (key E).
 - **Culling** (FastStone-style). C opens a list of the folders you copied into last, where you can also create a new folder anywhere; C C within half a second copies the frame straight into the last used folder.
 - **Fast analysis.** Analysis runs in worker processes, with the C++ sharpness library ([sharplib](#relation-to-sharplib), required) and optional compiled C kernels.
 
-| Browse grid | Library view |
+| Browse grid | Inspector |
 |---|---|
-| ![Browse grid with focus levels on the thumbnails](docs/viewer/img/browse-grid.png) | ![Library view with the measured tiles](docs/viewer/img/library-view.png) |
+| ![Browse grid with focus levels on the thumbnails](docs/viewer/img/browse-grid.png) | ![Inspector with the measured tiles](docs/viewer/img/library-view.png) |
 | **Blur-scale panel** | **EXIF readout** |
 | ![Blur-scale panel with the grade swatches](docs/viewer/img/blur-scale.png) | ![EXIF readout of a frame](docs/viewer/img/viewer-exif-readout.png) |
 
@@ -144,7 +144,7 @@ The full list, including the detector and kernel variables, is in [docs/getting-
 ## Rating modes and ratings
 
 - **Rating modes** (key M): *AF box* rates the subject inside the camera's AF box. *Subject* rates the whole subject. *Auto* uses the subject where a frame has a Subject reading, else the AF box. See [USER-GUIDE: Rating mode and subject source](docs/viewer/USER-GUIDE.md#rating-mode-and-subject-source) and [FOCUS-MODEL: Subject mode](docs/viewer/FOCUS-MODEL.md#subject-mode-and-subject-sources).
-- **Subject selection** (key T): with the detector, T lists the candidates in the frame; without it, drag a box and the Template Tracker follows it (box only, no mask). The selected subject replaces the AF zone in the levels and the Library View. Shift+T undoes it.
+- **Subject selection** (key T): with the detector, T lists the candidates in the frame; without it, drag a box and the Template Tracker follows it (box only, no mask). The selected subject replaces the AF zone in the levels and the Inspector. Shift+T undoes it.
 - **Rating scale v2:** keys 1 to 3 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (more than 3 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
 - **Hidden scores** for blind rating: [USER-GUIDE: Hidden scores](docs/viewer/USER-GUIDE.md#hidden-scores-blind-rating).
 - **Culling** (C, C C): [USER-GUIDE: Culling](docs/viewer/USER-GUIDE.md#culling-c-and-c-c).

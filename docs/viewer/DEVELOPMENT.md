@@ -292,7 +292,7 @@ python tools/bench_browse.py <scratch>/w2 --scratch <scratch>/bench --port 8104 
 ```
 
 - `first`: the first pass on a fresh state folder (cold) and again on the kept cache (warm): time to the first rows, time to done, frames per second. `-j` sets the analysis workers; `--repeats` runs more cold and warm pairs.
-- `requests` (alias `frames`): the requests the page makes when it switches to a frame (`/api/prvw`, `/api/thumb`, `/api/full`, `/api/exif`, `/api/subject`, the Library View endpoints), each timed on the first hit and on a repeat, with the reply size, for `--samples` frames; plus the size of `/api/folder` and `/api/status`.
+- `requests` (alias `frames`): the requests the page makes when it switches to a frame (`/api/prvw`, `/api/thumb`, `/api/full`, `/api/exif`, `/api/subject`, the Inspector endpoints), each timed on the first hit and on a repeat, with the reply size, for `--samples` frames; plus the size of `/api/folder` and `/api/status`.
 - `burst`: subject selection on a burst: `/api/trackcands` and `POST /api/track`, the first call and a repeat.
 - `--src` runs another source tree (a candidate worktree) with `--py` as its Python, so a baseline and a candidate can be timed in turn.
 
@@ -303,7 +303,7 @@ python tools/bench_browse_page.py <scratch>/w2 --scratch <scratch>/page --port 8
     --modes grid,view,viewz --cadences slow,held --n 40 --warm 6
 ```
 
-- Modes: `grid` (browse mode, left preview), `view` (the viewer at fit) and `viewz` (the viewer zoomed to full resolution).
+- Modes: `grid` (the Library, left preview), `view` (the viewer at fit) and `viewz` (the viewer zoomed to full resolution).
 - Cadences: `slow` (one press every `--slow-ms`, default 1500 ms, so prefetches finish) and `held` (one press every `--held-ms`, default 80 ms, like a held arrow key).
 - Each mode and cadence runs one cold traversal (fresh browser profile and fresh viewer) and `--warm` warm ones over the same frames.
 - Per press it records the time to the new frame's preview on the canvas, to the overlays and readings, and (zoomed) to the full-resolution image; previews that came late or never; the requests and bytes by endpoint; long tasks; and the main-thread cost of the page functions on the switch path (`createImageBitmap`, `drawStrip`, `afPanel`, `render`, `renderInfo`). The report gives p50, p90 and maximum per traversal.
