@@ -489,6 +489,8 @@ R100) and four real shoots (bird in flight, card2 bursts, the diag set, a 300-fr
   crxfast refuses with "unsupported frame geometry"; native uses rawpy for all of them). The 2 R5 files first lost
   their metadata in the browser; the engine now reads it from the header alone, as field/fastmeta.py does.
 - Rows and bursts against a native scratch viewer: 619 frames in 96 bursts, 79 row keys equal, 0 mismatches.
+- In headless Chrome the whole bodies folder (506 files) passes; one R10 HDR PQ file (HEVC previews, no JPEG) had no
+  thumbnail, and now gets its preview from the RAW view.
 - The site in headless Chrome on the 300-frame folder (external USB SSD): the metadata of all 300 frames read in
   4.2 s, thumbnails, Image view, RAW view (2.0 s for a 45 MP frame in the backend while thumbnails load), the
   uncompressed RAW view through the relay in 1.3 s, no page errors.

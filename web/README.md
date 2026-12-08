@@ -64,6 +64,9 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   files that crxfast refuses with "unsupported frame geometry"): the native viewer renders them with rawpy; the browser
   shows the camera JPEG and says why. Their metadata is read from the header alone, as `field/fastmeta.py` does, so the
   rows still match native.
+- An HDR PQ CR3 (HEVC previews, no JPEG): its preview and thumbnail are made from the RAW view (native decodes the
+  HEVC with ffmpeg, else shows a placeholder); the frame is listed at the end of the folder as unreadable, where native
+  places it in time order with its metadata.
 - RAW + pass (`rawv`, the View Pass) is served as the plain RAW view; the badge still says *RAW + pass*.
 - Nothing is scored: frames show as Unsure and bursts have no level counts. Routes beyond the Library and the Image
   view (Pair Rating, the Inspector, tracking, Compare's measurements, settings stored on the server) answer 404.
