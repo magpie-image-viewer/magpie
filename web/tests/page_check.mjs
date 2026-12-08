@@ -27,7 +27,7 @@ const until = async (expr, ms, step = 100) => { for (let t = 0; t < ms; t += ste
 const shot = async n => { let data; for (let i = 0; i < 3 && !data; i++) data = (await C.send('Page.captureScreenshot', { format: 'png' }).catch(e => (console.log('     screenshot retry: ' + e.message), sleep(1000).then(() => ({}))))).data;
   if (!data) return ok(false, 'screenshot ' + n); writeFileSync(resolve(shots, n + '.png'), Buffer.from(data, 'base64')); console.log('     screenshot ' + resolve(shots, n + '.png')); };
 const key = async (k, code, mods = 0, text) => {
-  for (const type of ['keyDown', 'keyUp']) await C.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27 }[k], text: type === 'keyDown' ? text : undefined });
+  for (const type of ['keyDown', 'keyUp']) await C.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 }[k], text: type === 'keyDown' ? text : undefined });
 };
 try {
   await C.send('Page.enable'); await C.send('Runtime.enable'); await C.send('Log.enable');
@@ -58,6 +58,10 @@ try {
   await C.evaluate(`loadTree(${JSON.stringify(dir)}).then(() => true)`);
   ok(await until(`S.dir === ${JSON.stringify(dir)} && S.frames.size === ${files.length} && S.ready !== false`, 120000), `Library opened ${dir}: ${await C.evaluate('S.frames.size')} frames (${Date.now() - t1} ms)`);
   ok(await C.evaluate("!document.getElementById('web-welcome') || document.getElementById('web-welcome').offsetParent === null"), 'welcome card hidden once a folder is open');
+  // the Info panel's evidence route is not ported: it answers 200 with unavailable (the page shows a note), not a 404
+  const ev = await C.evaluate(`fetch('/api/libview/rows?p=' + encodeURIComponent(S.dir + '/' + S.files[0]) + '&blind=0').then(async r => ({ s: r.status, j: await r.json() }))`);
+  ok(ev.s === 200 && !!ev.j.unavailable, 'evidence route answers unavailable: ' + JSON.stringify(ev));
+  console.log('     pre-capture frames (precap, from the worker): ' + await C.evaluate('JSON.stringify([...S.frames.values()].filter(f => f && f.precap).map(f => f.file + " " + f.precap.idx_in_press + "/" + f.precap.press_idx).slice(0, 4).concat([...S.frames.values()].filter(f => f && f.precap).length))'));
   const thumbs = await until(`(() => { const im = [...document.querySelectorAll('#grid img, #burstStacksGrid img')].filter(i => i.getBoundingClientRect().height > 0);
     return im.length && im.every(i => i.complete && i.naturalWidth > 0) ? im.length + ' thumbnails, ' + im[0].naturalWidth + 'x' + im[0].naturalHeight : null; })()`, 60000, 250);
   ok(!!thumbs, 'Library thumbnails shown: ' + (thumbs || 'none loaded'));
@@ -71,6 +75,17 @@ try {
   ok(await until('S.mode === "view"', 5000), 'Image view open');
   ok(await until('apiLog.some(a => a.url.startsWith("/api/prvw") && a.status === 200)', 15000), 'Image view preview served');
   await sleep(1500); await shot('2-image-view');
+  // the Info panel (its evidence block reads the unported /api/libview/rows: a note, not an error text)
+  await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
+  await sleep(300);
+  await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true"); // compact, then extended (Info cycles hidden, compact, extended)
+  await sleep(500); await key('ArrowRight', 'ArrowRight'); // the next frame with the panel open: the page asks for its evidence
+  const evNote = await until("document.body.innerText.includes('Evidence: not in the browser version yet')", 20000); // the page asks once the picture is painted (evArm: up to 10 s)
+  if (!evNote) console.log('     evidence debug: ' + await C.evaluate("JSON.stringify({ api: apiLog.filter(a => /libview/.test(a.url)).map(a => a.status + ' ' + a.url.slice(0, 60)), ev: [...EV.c.entries()].map(([k, e]) => [k.slice(-30), !!e.d, e.d && Object.keys(e.d)]), q: EVQ.k, shown: evShown(), scores: scoresOn(), mode: S.mode, painted: evPainted(vFrame()), act: document.getElementById('ldind')?.innerText })").catch(e => 'eval failed: ' + e.message));
+  ok(!!evNote, 'the Info panel evidence block shows its note: Evidence: not in the browser version yet');
+  await sleep(300); await shot('2b-info-panel');
+  ok(!(await C.evaluate('document.body.innerText')).includes('is not available in the browser version yet'), 'no route error text on the page with the Info panel open');
+  await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
   // the camera JPEG at full size (zoom 1:1 through the page's own full-size path)
   const before = await C.evaluate('apiLog.length');
   await key('S', 'KeyS', 8, 'S');

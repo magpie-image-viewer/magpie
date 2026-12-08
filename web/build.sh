@@ -6,7 +6,8 @@
 #   1. crxfast for wasm32 (scalar C++ with SIMD128 auto-vectorisation, no threads, no libjpeg)
 #   2. sharplib for wasm32 and field/native's C kernels; web/engine/mw.cpp (crxfast) and frame.cpp (the JPEG half of the
 #      first pass) linked with them into OUT/web/engine/crxweb.js + crxweb.wasm (an ES module factory)
-#   3. the engine's JavaScript next to it, the app (web/app), the Service Worker at the site root
+#   3. the engine's JavaScript next to it, the Fusion Score (web/engine/score.cpp) as OUT/web/app/scorewasm.js, the app
+#      (web/app), the Service Worker at the site root
 #   4. the page (web/assemble.mjs: viewer/index.html with its main script started by web/app/boot.js) and its icons
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -54,13 +55,18 @@ em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$SHARP_SRC/include" -I"$IMGCO
   -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_mw_frame_jpeg,_mw_frame_raw,_mw_frame_debug,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
 cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
+# the Fusion Score (web/engine/score.cpp, plain C++17): its own small module, called on the page's thread by the backend
+em++ -std=c++17 $FLAGS "$here/engine/score.cpp" -o "$OUT/web/app/scorewasm.js" \
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
+  -sEXPORTED_FUNCTIONS=_mw_score,_mw_score_fields,_mw_score_nfields,_mw_level_of,_mw_score_consts,_mw_score_grid,_mw_free,_malloc,_free \
+  -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPF64
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it
 cp "$CRXFAST_SRC/LICENSE" "$ENG/LICENSE-crxfast.txt"
 cp "$CRXFAST_SRC/NOTICE.md" "$ENG/NOTICE-crxfast.md"
 echo "engine: $ENG ($(du -h "$ENG/crxweb.wasm" | cut -f1) wasm)"
 
 # the app and the page
-cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,sources.js,pool.js,store.js,unported.js,folders.js,magpiefolder.js,copypicks.js} "$OUT/web/app/"
+cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,score.js,precap.js,analyse.js,sources.js,pool.js,store.js,unported.js,folders.js,magpiefolder.js,copypicks.js} "$OUT/web/app/"
 cp "$here/app/sw.js" "$OUT/sw.js"
 node "$here/assemble.mjs" "$repo/viewer/index.html" "$repo/af_viewer.py" "$OUT/index.html"
 rm -rf "$OUT/icons" && cp -r "$repo/viewer/icons" "$OUT/icons"
