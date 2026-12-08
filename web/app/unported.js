@@ -13,7 +13,7 @@ export const OFF = [
   { name: 'Follow: Registered', tip: /^Follow: Registered\b/, keys: ['G'] },
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
-  { name: 'Copy to folder', tip: /^Copy (to folder|picks)\b/, keys: ['c', 'C', 'P'] },
+  { name: 'Copy to folder', tip: /^Copy to folder\b/, keys: ['c', 'C'] }, // Copy picks (Shift+P): copypicks.js
   { name: 'Debug package', tip: /^Debug package\b/ },
   { name: 'Motion view', tip: /^Motion view\b/, keys: ['d'] },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },

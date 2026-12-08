@@ -18,7 +18,10 @@ to reconnect; grey: this browser) and its menu changes it, or exports and import
 welcome card asks once, after the first photos open. Folders opened with folder access or dropped in Chromium, and
 the Magpie folder, are remembered and opened again after a reload; after a browser restart a sheet lists them with ticks
 and Reconnect asks the browser once for each. A folder that holds the open photos or CR3 files is refused as the Magpie
-folder: photo folders are only read. The Shift+P dialog comes next.
+folder: photo folders are only read. Copy picks (Shift+P, slice 4c, `app/copypicks.js`) copies the picked frames of
+the open folder into a folder (Chromium; skips files already there, numbers another file of the same name), downloads
+them (separate files or one uncompressed .zip, ZIP64 past 4 GB), or gives a pick list (names, a copy script, XMP
+sidecars: picks 1 star, heroes 2). Progress goes to the activity area; Esc cancels.
 Controls of features not ported yet are greyed (`app/unported.js`): their tip says so, and a click or their hotkey
 shows a toast. Nothing here is used by the native viewer.
 
@@ -50,6 +53,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns) and burst grouping, as the native viewer. |
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
+| `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
 | `app/unported.js` | Greys the controls of features the browser version does not have yet, and stops their hotkeys. |
 | `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (IndexedDB or the Magpie folder; memory when IndexedDB is missing). |
 | `tests/` | Checks against the native code (below), a static server and a small DevTools client. Not part of the site. |
@@ -66,6 +70,8 @@ node web/tests/rows_check.mjs FOLDER.json REF.jsonl DIR            # frame rows 
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots
 node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)
+node web/tests/copy_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3            # Copy picks: dialog, copy, .zip, pick lists
+node web/tests/zip_check.mjs TMPDIR A.CR3 B.CR3 C.CR3                 # the .zip writer against unzip (plain and ZIP64)
 ```
 
 FIXTURES holds the native viewer's replies for DIR (`/api/tree`, `/api/folder`, `/api/status` and the other routes
