@@ -1,0 +1,43 @@
+# Handoff: browser port step 3, the Fusion Score (2026-12-08)
+
+Branch web-score-3 (worktree .claude/worktrees/web-score-3), stacked on web-frame-2b (still waiting for eagle-2a and
+woodpecker-4a; merge web-frame-2b first, then this). Plan: notes/2026-12-07-browser-port-spike.md section 13; step 2b:
+notes/2026-12-08-browser-2b-handoff.md. Owner: "Continue iterating, port more functionality ... Get it over the finish line."
+
+## Done
+
+- f4b60a2 web/engine/score.cpp: rawgate.score_frames in plain C++17 (framenoise.resolve, row_sn_ref, emptytarget.decide /
+  detail_snr, cutofflib.coarse_z, cppmodel.classify in float32 with diffraction.lib_row / tile75, merged.burst_explain's main
+  path and J5, levelv3.level_of with every part on, the competition rank). Flat ABI: one row of doubles a frame
+  (mw_score_fields), JSON out with the why texts as codes. web/tests/score_check.py (native .so, ctypes, same process):
+  constants and all 750 U_GRID values; level_of on every scoring call and 20000 generated inputs (every branch reached);
+  score_frames on f300 / mixed / edge and a mutated copy (J5 j5raw / j5noise, Empty Target, nodata, pool and slope noise).
+  Negative control: 137/300 rows differ.
+- 081614c web/app/score.js + scorewasm.js (build.sh), backend.js scores the folder on the page's thread, main.js loads it;
+  score.cpp also gives diffraction.row_cols and memoises level_of; rows.js sensor_diag (optics.sensor_diag_of; without it
+  airy was 0). web/tests/score_js_check.mjs (wasm through score.js vs ref_score.py): 761/761 rows.
+- c0037e6 api_check.mjs compares every scored column, the levels dict and the scored burst columns with the native reply:
+  all checks pass on f300, bif, card2 and diag (619 frames) against native viewers run with SHARP_ISA=scalar and
+  --detector off (fixtures magpie-data/browser-port/real/fx-*-sc/), on the SIMD128 engine (site-3).
+- page_check.mjs in Chrome: all pass; the Library shows levels (screenshot magpie-data/browser-port/shots-3/1-library.png).
+- woodpecker-5 briefed on the scoring UI / API (site-3, port 8112); its report is pending.
+
+This is a port with parity, not a model change: no version constant, no Order Stability table (the reply equals native's).
+
+## Not ported yet (next, in this order)
+
+1. precap.annotate (field/precap.py, 264 lines): the pre-capture state of R6III / R1 frames (frames[].precap; native
+   fixtures have it on 18 of 300 f300 frames).
+2. The burst analysis columns of burst.analyse (box_geometry, box_behaviour, focus_distance, focus_scores: verdict, es_rel,
+   es_ref, floor, frozen, jump, kind_flip, fd_rev, dof_mm, mag, coc_mm, ...) and the 18 burst summary keys they feed
+   (api_check prints "burst keys the browser does not produce yet: 18 of 56").
+3. The JPEG box of a frame with no RAW Box (boxbackend.cpp_box_measure: lib_* and legacy_fa): J5's input for rawpy-only
+   bodies, boxes under 32 px and failed decodes; today such a frame reads nodata / unsure in the browser.
+4. The subject stage (detector), Burst Registration (gd_z, bl_rel: advisories, no weight), the Library View breakdown
+   (levelv3.breakdown, mg_ex): later.
+
+## How to run the checks
+
+See web/README.md, Checks. Reference rows: magpie-data/browser-port/sc3/ (ref_score.py on real/sc/frame-*.jsonl, with
+--mutate for *-mut). Native fixtures: real/fx-{f300,bif,card2,diag}-sc/ (folder.json, status.json; the other route
+replies copied from the older fx-*).
