@@ -562,3 +562,20 @@ a "restart" (permission prompt stubbed) with the sheet and one request per folde
 browser, a folder inside a photo folder refused, two stores on one folder keeping both marks, imported marks shown
 at once, a remembered folder gone. api_check: a mark made in '/f300 (2)' shows in '/f300'. page_check passes. Not verified: real dialogs and permission prompts (Chrome on Windows / macOS
 and Linux outside /run), a real directory-handle drop, Firefox / Safari.
+
+### 12.3 Slice 4c: Copy picks, Shift+P (2026-12-08)
+
+Built as picked in section 12 (layout B; web/app/copypicks.js): the dialog "Copy N picks" with the best way first (Copy
+into a folder… in Chromium, Download as one .zip elsewhere, where Copy is greyed "Needs Chrome or Edge") and Other ways:
+Copy into a folder; Download separate files or one .zip (stored, not compressed; ZIP64 when it passes 4 GB; the Blob
+references the files, nothing is copied in memory); Pick list: names (.txt), a copy script (.sh, .cmd on Windows), XMP
+sidecars (a .zip of NAME.xmp with xmp:Rating 1 for a pick, 2 for a picked hero: a convention to confirm with the owner).
+Copy skips a file already there with the same size and gives another file of that name a numbered name, as native;
+it refuses a destination that is, holds or sits inside an open photo folder. Progress goes to the page's activity area
+(act.set), the result to its idle text and a toast; Esc cancels. C (Copy to folder, one frame) stays greyed.
+
+Checks: copy_check (new) and zip_check (new: unzip -t and byte-identical extraction, plain and ZIP64) pass; page_check
+and mf_check pass. Not verified: a real folder dialog, the browser's own download prompts, Firefox / Safari, a zip past 4 GB.
+
+Owner, 2026-12-08, after 4b: "Go with the full port of the functionality, with exclusions that we agreed on earlier."
+Exclusions: Motion overlay and Pan Diff (not ported), Pair Rating and Anchor Rating (native only). Plan: section 13.

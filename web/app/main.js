@@ -8,6 +8,7 @@ import { Sources, HandleSource, FileListSource, fromFileList } from './sources.j
 import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
 import { setupFolders } from './folders.js';
 import { restore, remember, setupMagpieFolder } from './magpiefolder.js';
+import { setupCopyPicks } from './copypicks.js';
 
 // Open folder (POST /api/root/pick, as af_viewer.post_root_pick): the browser's folder dialog. Chromium: a directory
 // handle opened for reading (showDirectoryPicker); other browsers: a folder input. -> {ok, root, open} or {cancelled}.
@@ -100,6 +101,7 @@ export async function start() {
       ui = setupFolders({ open: way => window.magpieWeb.openFolder(way), addList: (n, f) => window.magpieWeb.addList(n, f), addDirHandle: h => window.magpieWeb.addDirHandle(h) });
       ui.sync(sources.list().length);
       if (db) mf = setupMagpieFolder({ db, stores, idb, sources, pending: back.pending, opened });
+      setupCopyPicks({ backend });
       if (back.photos.length && !(typeof S === 'object' && S && S.dir)) await opened(back.photos[0]); // S: the page's state
     },
   };
