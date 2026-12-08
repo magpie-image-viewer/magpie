@@ -644,9 +644,9 @@ Order (sections 9 and 10 unchanged; each step one branch, its own gate):
    registration pass), Copy to folder (C), Debug package (a download), Session log, the engine / worker / nn settings,
    the AF ring overlay (crxfast export), caches.
 
-Open owner decision (to ask; needed by step 5, work goes on meanwhile):
-- The detector weights. Native never redistributes them: launch.py downloads yolo11m-seg.pt from Ultralytics on the
-  user's machine and exports the ONNX there (needs torch); no ONNX is published upstream. YOLO11 weights are AGPL-3.0
-  and tens of MB. Host an exported ONNX on the Pages site, or let the user pick the model file once (kept in the Magpie
-  folder)?
-- Still to ask from 4b: one real run of choose a Magpie folder, restart Chrome, reconnect (headless can only stub it).
+Owner answers (2026-12-08): "5. Subject detection in the browser. - skipped for now, no need to download the models.
+They never worked at satisfying speeds. The restart test seems to work fine."
+- Step 5 is skipped: no detector in the browser and no model download. The subject screens of step 6 that need the
+  detector (subject selection, AutoSubject, the Subject target) stay greyed; a user-drawn box or mask, if ported, needs
+  no detector.
+- The Magpie folder reconnect after a real Chrome restart works (owner's own run).

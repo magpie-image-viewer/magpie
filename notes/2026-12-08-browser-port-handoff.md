@@ -5,8 +5,10 @@ notes/2026-12-08-browser-port-inventory.md; layout and checks: web/README.md.
 
 Done and merged on main: slices 1, 2 (engine, page), 4a (open-folder ways, welcome card, drops, marks in IndexedDB),
 4b (Magpie folder, remembered folders, reconnect sheet), 4c (Copy picks, Shift+P). QA by woodpecker: 4a 31/31 pass,
-4b 59/59 pass; 4c QA was running at the time of writing (4c had no second check before its merge; the owner checked
-copying by hand: "I just checked the copying and it seems to work").
+4b 59/59 pass, 4c 31/31 pass (4c had no second check before its merge; the owner checked copying by hand: "I just
+checked the copying and it seems to work"). Owner: subject detection in the browser skipped (section 13); the real
+Magpie folder restart works. To look at: woodpecker saw Shift+H set a hero in Stacks but not in Grid once (compare
+with the native viewer first).
 
 Next: section 13 step 1 (SIMD128 and a wasm build of sharplib), starting with the precedents and a measurement.
 
