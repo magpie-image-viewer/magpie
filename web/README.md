@@ -72,6 +72,7 @@ node web/tests/rows_check.mjs FOLDER.json REF.jsonl DIR            # frame rows 
 python web/tests/ref_frame.py FILE.CR3 ... > FRAME.jsonl         # the native first-pass rows (field/native built: launch.py or cmake)
 node web/tests/frame_check.mjs OUT/web/engine FRAME.jsonl            # the first-pass columns in Node, identical to native (--shift: negative control)
 node web/tests/browser_frame_check.mjs OUT FRAME.jsonl TMPDIR    # the same through the engine worker in headless Chrome
+python web/tests/numpy_order_check.py                              # canary: numpy still sums float32 in the order frame.cpp reproduces
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots
 node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)

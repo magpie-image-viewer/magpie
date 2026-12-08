@@ -56,10 +56,12 @@ for (let i = 0; i < rows.length; i++) {
     const { mode, mbox } = measuredBox(m.meta || {}, W, H);
     const t0 = performance.now();
     const w = E.frameJpeg(jpg, prvw(head), { mode, mbox, exp_s: (m.meta || {}).ExposureTime });
+    const mboxSame = !('ref_mbox_f' in r) || JSON.stringify(r.ref_mbox_f) === JSON.stringify(mbox);
     const t = performance.now() - t0;
     ms += t;
     if (w.why) throw new Error(w.why);
     const diff = diffCols(r, w);
+    if (!mboxSame) diff.push('measured box doubles native ' + JSON.stringify(r.ref_mbox_f) + ' web ' + JSON.stringify(mbox));
     cols += KEYS.filter(k => k in r || k in w).length;
     if (diff.length) bad++;
     console.log(`${basename(file)} ${r.af_mode} ${diff.length ? 'FAIL\n  ' + diff.join('\n  ') : 'same'} (${t.toFixed(0)} ms)`);

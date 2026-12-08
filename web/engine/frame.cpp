@@ -332,8 +332,13 @@ Rated rate_region(const uint8_t *g, int w, int h, int stride)
         blur_params(&P), init = true;
     ic_image im = { (void *)g, w, h, (ptrdiff_t)stride, IC_U8, IC_GREY };
     static sharp_blur_result R;
-    if (sharp_blur_region(&im, nullptr, MIN_FRAC, &P, &R) != IC_OK)
+    // IC_E_SMALL: an empty region, which native's numpy fallback rates as no tiles too; any other failure (out of memory
+    // under the wasm cap) is an error, not "not rated"
+    const ic_status st = sharp_blur_region(&im, nullptr, MIN_FRAC, &P, &R);
+    if (st == IC_E_SMALL)
         return q;
+    if (st != IC_OK)
+        throw "sharp_blur_region failed";
     q.px = R.blur_px, q.dir = R.blur_dir, q.la = R.blur_la, q.lc = R.blur_lc, q.tiles = R.tiles, q.tile = R.tile;
     return q;
 }

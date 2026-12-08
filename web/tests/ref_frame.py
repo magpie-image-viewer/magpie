@@ -15,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.getcwd())
-from field import cr3compat  # noqa: E402
+from field import cr3compat, fastframe, frame, meta, tjdec
 
 
 def clean(v):
@@ -31,4 +31,11 @@ def clean(v):
 for p in sys.argv[1:]:
     row = cr3compat.work(os.path.abspath(p))
     row = {k: clean(v) for k, v in row.items()}
+    # the measured box before rounding (fastframe._use_box), for the bit-exact check of rows.js measuredBox: the region
+    # of the crop truncates it, so one ulp can move the crop by a pixel
+    if 'error' not in row:
+        e, head, jpg = fastframe._meta(p, os.path.basename(p), False)
+        W, H, _ = tjdec.header(jpg)
+        mbox = fastframe._use_box(meta.af_boxes(e, W, H), frame._in_focus_points(e), W, H)[2]
+        row['ref_mbox_f'] = [float(v) for v in mbox] if mbox else None
     print(json.dumps(row, sort_keys=True))

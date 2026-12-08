@@ -752,5 +752,16 @@ Found on the way, not changed here (native):
 - page_check's last step expected '/Photos' for a second upload of the same folder; since 4b (62b7a27) a second source
   of the same name is '/Photos (2)' (marks follow the base name). The test is updated; it failed on main too.
 
+Review (eagle, 2026-12-08): PASS for 2a; keep the sharplib fix (the 8p - n accounting holds in every refill state,
+seek and restart; urun and skip_prefix test the exact bit position and have no such flaw). Taken in: a failed
+sharp_blur_region other than IC_E_SMALL is an error, not "not rated"; ref_frame.py writes the unrounded measured box
+and frame_check requires rows.js measuredBox to give the same doubles (105/105); numpy_order_check.py is a canary for
+numpy's float32 order. Left for later: box_mean / box_std from the exact integer sums in both runtimes (a value
+change: cache key, pairs gate, eagle); libm differences (musl vs glibc hypotf, atan2f, log, exp) are not ruled out by
+design, so frame_check runs on every new body or test set. Before 2b: the native self-test turns off focuskern kernels
+one at a time (today the box resample failure turns off luma and demosaic too, and the demosaic is never tested), then
+the Pillow pass order in fk_box_resample_u8 (eagle: 2400 x 1080 sources differ, 1620 x 1080 either way never), and
+focuskern luma and demosaic proven bit-equal to numpy on real RAW windows.
+
 Not covered: a CR3 without a PRVW (native then makes the descriptors from the full JPEG at 1/4 scale with PIL's RGB to
 L; the browser leaves them out) and a truncated PRVW (turbojpeg decodes it with zeros, sharplib refuses it).
