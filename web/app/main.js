@@ -10,9 +10,9 @@ import { MemoryStore } from './store.js';
 // Open folder (POST /api/root/pick, as af_viewer.post_root_pick): the browser's folder dialog. Chromium: a directory
 // handle opened for reading (showDirectoryPicker); other browsers: a folder input. -> {ok, root, open} or {cancelled}.
 // The page's click is still the user's gesture here: the request came from it a moment ago.
-async function pickFolder(sources, backend) {
+async function pickFolder(sources, backend, upload = false) {
   let path;
-  if (window.showDirectoryPicker) {
+  if (window.showDirectoryPicker && !upload) {
     let h;
     try { h = await window.showDirectoryPicker({ id: 'magpie-photos', mode: 'read' }); } catch (e) {
       if (e && e.name === 'AbortError') return { cancelled: true };
@@ -59,9 +59,11 @@ export async function start() {
     addFiles: (files, name) => sources.add(fromFileList(files, name)).path,
     // Open folder from the page's button: the dialog opens inside the click (a browser shows it only during a user
     // gesture), then the page opens the first folder with frames, as after POST /api/root/pick
-    openFolder: async () => {
+    // upload: the folder input instead of folder access (Chrome refuses folder access under /run, where Linux mounts
+    // removable drives, and to the home, Desktop, Documents and Downloads folders themselves)
+    openFolder: async (upload = false) => {
       try {
-        const j = await pickFolder(sources, backend);
+        const j = await pickFolder(sources, backend, upload);
         if (!j.cancelled) await window.loadTree(j.open || j.root);
       } catch (e) {
         window.toast('Open folder failed: ' + ((e && e.message) || e), true);
