@@ -1,0 +1,46 @@
+# Handoff: browser port step 2b, the RAW columns (2026-12-08)
+
+Branch web-frame-2b (worktree .claude/worktrees/web-frame-2b), on main 68288ff. Plan: notes/2026-12-07-browser-port-spike.md
+section 13.2. Owner: "Go with the next steps." (2026-12-08). Step 2b is split in two branches-in-one (each its own gate):
+
+- **2b-1**: geometry (rawgate._box: af_mode single only, else raw_gate stays unset), window decode (crxfast), Dark Strip
+  (sharp_raw_ob_measure via rawfeat_cpp.measure_rows; black reordered (blk0, blk1, blk3, blk2)), read variances
+  (sharp_raw_ob_variance), Frame Noise (sharp_raw_noise_frame; framenoise.own_ok / line_ok are pure Python
+  thresholds), RAW Detail (sharp_raw_lum_features, mean_exact), Empty Target (sharp_raw_empty_target2, pack = repr of
+  11 floats), Spectral Cutoff (cutofflib.square + sharp_raw_cutoff + cut_of over 40 bins in float64 + pack = repr of
+  side, mask flag, S x40, V x40), RAW Edge Width (sharp_raw_mosaic_edge_width when edge_ok = own_ok or (line_ok and
+  contam >= 0.85)). Columns: raw_a, raw_a_se, raw_bins, raw_mw (0.5 (mean G1 + mean G2)), raw_bg, raw_contam,
+  raw_nbits, raw_full (white - black[1]), raw_dec, raw_gate, raw_why, raw_gv ('g27'), raw_td, raw_cx, raw_cut,
+  lum_r2post, lum_z2_log10, raw_ew_x / s / se / state / core / share.
+- **2b-2**: the RAW Box (rawgate.box_features): box_region (RB_MARGIN 32, even origin), shrink plan
+  (rawgate.shrink_plan; BOX_SHRINK 1.0), rawcrop.shrink_box (margin 18, origin & ~3), full decode + crxfast_shrink_hf,
+  luma (fk_luma_mhc_u16; wy = [0.299, 0.587, 0.114] @ rgb_cam in float32; gain = wb / (white - mean(black)) float32),
+  sharp_tone_m (with_gain), Noise Range Floor (noise_patches + noise_range_floor, rawcrop.py:937-993: draws done, see
+  below; float64 pairwise mean / std of 40 x 40 patches; np.power for the sRGB gamma (libm or SVML: check)),
+  begate.lut_map (2 x 2 mean, rint, LUT gather), sharp_measure_tiles_nf (tiles 120 and 240, two-pass q75 geometric
+  mean), the under-32 px early return (rb_rc E_SMALL), and the no-shrink branch (pruned decode, no floor).
+  Columns rb_* (RB_KEYS: es_c50, es_n50, ob_q25, ob_med, ob_n, tiles_c, hf_n, tx_ok, p_tex, es_q75, noise_sigma,
+  tiles), rb_rc, rb_es_q75_2p, rb_ms.
+
+Done on the branch: web/engine/nrfdraws.h, numpy's PCG64 + float32 ziggurat from the state numpy's SeedSequence gives
+20261027 (state / inc read from numpy 2.5.4), tables from numpy v2.5.4 ziggurat_constants.h (BSD-3). All 147,456 draws
+(9 levels x 4 planes x 64 x 64) bit-equal to numpy in gcc, clang and wasm (sha16 43a8c473ac86911b) after one fix:
+musl's log1pf is 1 ulp off on 2 of the 35 tail draws, so log1p in double rounded to float is used. Scripts:
+magpie-data/browser-port/scripts/nrf_dump.cpp, nrf_cmp.py, nrf_diff.py. To add: a canary of numpy's draw hash
+(numpy does not promise a stable stream across versions) and the section 13 text (it said "a fixed table").
+
+Reference coverage (bx refs: f300 300 + mixed 80 + edge 1 = 381 rows): 335 single rows with raw_gate on (332 crxfast,
+3 rawpy: R100/2608197547, R100/8302531314, bodies/273A9506: known difference, list by path), 46 multi / none rows
+without RAW columns; raw_ew_state edge 291, texture 40, '' 4; raw_cx empty 72 (cutoff too small), rb_es_q75_2p empty
+59. Tool: magpie-data/browser-port/scripts/tab_raw.py.
+
+Advisor (before code): glue in C++ against the sharplib / crxfast headers (sharplib/include/sharp/rawfeat.h,
+rawcutoff.h, rawedge.h, measure.h; crxfast/include/crxfast.h); harden web/tests/ref_frame.py first (fail if native
+left the compiled path: native._luma_ok, has_* flags, raw_gv g27; emit stage intermediates: window coords + hash of
+the decoded window, measured black, read variances, luma weights / gain as float32 bits, hashes of the shrunk mosaic,
+luma and grey, the 256-entry floor); regenerate the refs at the new base; one repr(float) formatter unit-tested on
+1e-5, 1e16, 1.0, -0.0, nan and a subnormal; check the literal 0 of crxfast_decode_window and the 1.0 of
+sharp_raw_lum_features in the headers; exclude raw_ms / rb_ms; extend backend ROW_ONLY for columns the native
+folder reply lacks; eagle reviews both parts (stored readings), woodpecker the row change.
+
+Inventory with path:line: the code-io report of 2026-12-08 (kept in the session; the essentials are above).
