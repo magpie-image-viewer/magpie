@@ -602,8 +602,9 @@ before each step):
 - The Noise Range Floor (rawcrop.noise_range_floor / noise_patches) draws seeded numpy random patches and feeds the
   stored rb_es_q75_2p. Read 2026-12-08 (rawcrop.py:937-982): the seed (NRF_SEED) and the draw shapes (NRF_V levels x
   4 planes x NRF_PATCH/2 squared) are fixed; the frame only scales the draws (sd from its noise line a, read variances
-  obv, black levels, white balance, gain). So the standard-normal draws are one fixed table, generated once from numpy
-  and embedded in C++: values unchanged, no owner decision.
+  obv, black levels, white balance, gain). So the standard-normal draws are the same for every frame. Done
+  2026-12-08: web/engine/nrfdraws.h generates them with numpy's PCG64 and float32 ziggurat (bit-equal, 147,456 draws;
+  web/tests/nrf_canary.py fails when a numpy update changes them): values unchanged, no owner decision.
 - sharplib's sharp_fusion_* export is merged14 (no level v3, missing inputs) and unused: it cannot stand in for merged38.
 - sharplib: CMake, C++17, ABI 4, 108 exports, simd.h with scalar / AVX2 / AVX-512 / NEON levels compiled per ISA unit,
   imgcore's std::thread pool and find_package(Threads) unconditional (no Emscripten guard), pocketfft vendored.
@@ -620,7 +621,7 @@ Order (sections 9 and 10 unchanged; each step one branch, its own gate):
    in two stages, wasm scalar against native with SHARP_ISA=scalar, then wasm SIMD128 against wasm scalar (reduction
    order may differ: explain each difference), on the f300, diag and bodies frames; speed per frame.
 2. **The worker pass in C++.** boxkern and focuskern kernels into sharplib (or imgcore) with exports; the Noise Range
-   Floor draws as a fixed table generated once from the numpy code (values unchanged); one export per frame that returns
+   Floor draws reproduced from numpy's generator (values unchanged); one export per frame that returns
    the stored row columns. boxkern.c and focuskern.c are C: first try linking them into the wasm module as they are.
    Eagle reviews this step too (it writes stored readings).
    Native switches to it only when its rows are identical on every test set (CACHE_V unchanged if identical).
@@ -678,7 +679,7 @@ difference explained before it merges), and native moves to the C++ code of a pa
   grey for the descriptors is checked against tjdec.decode(gray=True) first.
 - **2b, the RAW columns** (rawgate.add_to_row): window decode and shrink (crxfast, already in wasm), Dark Strip and read
   variances, Frame Noise, the RAW Box grey (focuskern luma, sharp_tone_m), the Noise Range Floor (its standard-normal
-  draws as a fixed table), two-pass Box Edges (sharp_measure_tiles_nf), lum features, Empty Target, cutoff, RAW Edge
+  draws from numpy's generator, web/engine/nrfdraws.h), two-pass Box Edges (sharp_measure_tiles_nf), lum features, Empty Target, cutoff, RAW Edge
   Width (sharp_raw_mosaic_edge_width; the numpy path for a mask ROI is not needed: no subject in the browser).
 - **2c, finish_box and the per-frame classification**: fa_* from the RAW Box (cppmodel.raw_fa), classify_row,
   diffraction.row_cols. This is score math and joins step 3 if it is cleaner there.

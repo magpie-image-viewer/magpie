@@ -42,7 +42,9 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 |---|---|
 | `build.sh` | Builds everything into an output folder (nothing generated is committed). Needs Emscripten (`emcc`) and the sibling checkouts `../crxfast`, `../sharplib` and `../imgcore` (or `CRXFAST_SRC`, `SHARP_SRC`, `IMGCORE_SRC`; set them when building from a worktree). |
 | `engine/mw.cpp` | The C shim over crxfast that becomes `crxweb.wasm` (LGPL-2.1-only, as crxfast), linked with sharplib (no threads: imgcore's pool runs every task on the caller in wasm; the page runs one engine worker per core). |
-| `engine/frame.cpp` | The JPEG half of the native first pass (`fastframe.analyse`): the box statistics (`fastsharp.measures`) and the preview descriptors, over sharplib and `field/native`'s `boxkern.c` and `focuskern.c`, linked unchanged; Python's and numpy's rounding is reproduced and the box mean and SD come from exact integer sums, so the columns are the native doubles. The RAW half and the rating come next. |
+| `engine/frame.cpp` | The JPEG half of the native first pass (`fastframe.analyse`): the box statistics (`fastsharp.measures`) and the preview descriptors, over sharplib and `field/native`'s `boxkern.c` and `focuskern.c`, linked unchanged; Python's and numpy's rounding is reproduced and the box mean and SD come from exact integer sums, so the columns are the native doubles. |
+| `engine/rawframe.cpp` | The RAW half of the native first pass (`rawgate.add_to_row` for a single-box frame): window decode, Dark Strip, read variances, Frame Noise, RAW Detail, Empty Target, Spectral Cutoff, RAW Edge Width and the RAW Box (`rawgate.box_features`: the shrunk full decode, the luma and Scoring Tone, the Noise Range Floor, the two-pass Box Edges). The same doubles as native built for the scalar ISA path; FFT and libm readings within 1e-11 relative (musl and glibc round a few of those in the last bit). A RAW crxfast cannot decode (native reads it with rawpy) answers "not ported". The rating comes next. |
+| `engine/nrfdraws.h` | numpy's PCG64 and float32 ziggurat: the standard-normal draws of the Noise Range Floor, bit-equal to `default_rng(NRF_SEED)` (`tests/nrf_canary.py` checks numpy still gives them). |
 | `engine/engine.js` | The calls of the module: metadata (`crxfast_read_meta`, partial mode plus the second tier), the RAW view (`crxfast_render`) and the first-pass columns (`frameJpeg`). |
 | `engine/params.js` | The RAW view parameters ported from `field/rawrender.py` and `field/rawcrop.py`: tone LUTs, camera matrix, white balance, levels. |
 | `engine/cr3.js` | The CR3 container: header, PRVW preview, full-size JPEG (`field/cr3.py`). |
@@ -70,7 +72,8 @@ node web/tests/sharp_smoke.mjs OUT/web/engine                        # sharplib 
 node web/tests/browser_engine_check.mjs OUT REF.jsonl TMPDIR     # the engine worker in headless Chrome
 node web/tests/rows_check.mjs FOLDER.json REF.jsonl DIR            # frame rows and bursts against a native /api/folder reply
 python web/tests/ref_frame.py FILE.CR3 ... > FRAME.jsonl         # the native first-pass rows (field/native built: launch.py or cmake)
-node web/tests/frame_check.mjs OUT/web/engine FRAME.jsonl            # the first-pass columns in Node, identical to native (--shift: negative control)
+node web/tests/frame_check.mjs OUT/web/engine FRAME.jsonl            # the first-pass columns in Node, identical to native (--shift: negative control; RAW half: FRAME.jsonl made with SHARP_ISA=scalar)
+python web/tests/nrf_canary.py                                       # numpy still gives the Noise Range Floor draws the engine reproduces
 node web/tests/browser_frame_check.mjs OUT FRAME.jsonl TMPDIR    # the same through the engine worker in headless Chrome
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots

@@ -44,3 +44,21 @@ sharp_raw_lum_features in the headers; exclude raw_ms / rb_ms; extend backend RO
 folder reply lacks; eagle reviews both parts (stored readings), woodpecker the row change.
 
 Inventory with path:line: the code-io report of 2026-12-08 (kept in the session; the essentials are above).
+
+## 2b-2 done (2026-12-08)
+
+web/engine/rawframe.cpp raw_box: rawgate.box_features with shrink_plan, called where features() calls it (after the
+Frame Noise, before the RAW Detail; an Unavailable from it fails the row). Orders copied from numpy and checked:
+float32 mean of the 4 black levels and float64 add.reduce are the identity 0 plus numpy's pairwise sum
+(magpie-data/browser-port/scripts/np_order.py: 3000/3000 and 300/300 std of 40 x 40 patches); numpy.interp from
+compiled_base.c (v2.5.4); rgb_cam from params.js inv3; the luma weights summed in order in float32. The Noise Range
+Floor runs only with a shrink plan (noise slope a > 0, read variances finite); the no-shrink branch is the pruned
+decode with no floor. web/tests/nrf_canary.py checks numpy's draws (sha16 43a8c473ac86911b).
+
+Parity (frame_check, --tol 1e-11 on LIBM_KEYS, every rb_* exact but rb_es_q75_2p (log2 / pow: LIBM)): SHARP_ISA=scalar
+native rows f300 300/300, mixed 80/80 (3 rawpy known differences), edge 1/1; --shift 0/80; Chrome 80/80 (median
+180 ms a file, one worker). Against native on its default AVX-512 path, rb_noise_sigma, rb_hf_n, rb_p_tex, rb_es_n50,
+rb_ob_med, rb_es_c50 differ by up to 3.6e-5 relative on 36 of 62 frames (ISA float sums; rules: bit-identical across
+ISA paths not required); api_check compares rb_noise_sigma (the one rb column in the native reply) within 1e-5 for
+that reason. api, rows (300 frames, 0 mismatches), engine (300), sharp_smoke and page checks pass.
+Speed: the RAW half takes about 240 ms a frame in Node on f300 (one thread), of which the RAW Box about 25-50 ms.

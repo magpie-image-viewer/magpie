@@ -10,10 +10,13 @@
 // (raw_why "not ported: ...") instead of the native numbers. The RAW Box (rb_*) is part 2.
 #include "crxfast/crxfast.h"
 #include "json.h"
+#include "nrfdraws.h"
+#include "sharp/measure.h"
 #include "sharp/rawcutoff.h"
 #include "sharp/rawedge.h"
 #include "sharp/rawfeat.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -197,6 +200,415 @@ struct Frame { // the open crxfast handle and its info (rawcrop._CrxFrame)
     }
 };
 
+// ---- the RAW Box (rawgate.box_features): the library's box features of a grey image made from the RAW itself ----
+
+extern "C" int fk_luma_mhc_u16(const unsigned short *win, long ws, int h, int w, const int *cw, const float *bk,
+                               const float *gain, const float *wy, float *out); // field/native/focuskern.c
+
+const double TONE_MID = 0.18, TONE_TOP = 0.98, TONE_TOP_Q = 99.9; // rawcrop.tone_m (cap off: the scoring grey)
+const double NRF_K = 8.0;                                         // rawcrop.NRF_K, NRF_V, NRF_PATCH, NRF_EDGE
+const double NRF_V[9] = { 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8 };
+const int NRF_PATCH = 128, NRF_EDGE = 24;
+const int32_t TWO_PASS_TILES[2] = { 120, 240 }; // cppbox.TWO_PASS_TILES
+const float BOX_SHRINK = 1.0f;                  // rawcrop.BOX_SHRINK, the strength k
+const double XYZ_RGB_D[3][3] = { { 0.412453, 0.357580, 0.180423 },
+                                 { 0.212671, 0.715160, 0.072169 },
+                                 { 0.019334, 0.119193, 0.950227 } };
+
+// numpy's float64 add.reduce of a contiguous run: the identity 0 plus the pairwise sum (8 accumulators up to 128
+// values, halves on a multiple of 8 above)
+double pw_sum(const double *a, long n)
+{
+    if (n < 8) {
+        double r = 0.;
+        for (long i = 0; i < n; i++)
+            r += a[i];
+        return r;
+    }
+    if (n <= 128) {
+        double r[8];
+        for (int j = 0; j < 8; j++)
+            r[j] = a[j];
+        long i = 8;
+        for (; i < n - n % 8; i += 8)
+            for (int j = 0; j < 8; j++)
+                r[j] += a[i + j];
+        double res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; i++)
+            res += a[i];
+        return res;
+    }
+    long n2 = n / 2;
+    n2 -= n2 % 8;
+    return pw_sum(a, n2) + pw_sum(a + n2, n - n2);
+}
+double np_sum(const double *a, long n) { return 0.0 + pw_sum(a, n); }
+
+// rawcrop._rgb_cam: camera RGB (white balanced) -> linear sRGB, float32 row-major; numpy.linalg.inv's LU (LAPACK dgetf2
+// with the reciprocal pivot, dgetrs on the identity), as web/engine/params.js inv3
+void rgb_cam(const float cx[4][3], float out[9])
+{
+    double a[3][3], s[3];
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++)
+            a[i][j] = (double)cx[i][0] * XYZ_RGB_D[0][j] + (double)cx[i][1] * XYZ_RGB_D[1][j] +
+                      (double)cx[i][2] * XYZ_RGB_D[2][j];
+        s[i] = a[i][0] + a[i][1] + a[i][2];
+    }
+    if (!(std::fabs(s[0]) > 1e-6 && std::fabs(s[1]) > 1e-6 && std::fabs(s[2]) > 1e-6)) {
+        const float e[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        memcpy(out, e, sizeof e);
+        return;
+    }
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+            a[i][j] /= s[i];
+    int piv[3] = { 0, 1, 2 };
+    for (int j = 0; j < 3; j++) {
+        int p = j;
+        for (int i = j + 1; i < 3; i++)
+            if (std::fabs(a[i][j]) > std::fabs(a[p][j]))
+                p = i;
+        if (p != j) {
+            for (int k = 0; k < 3; k++)
+                std::swap(a[p][k], a[j][k]);
+            std::swap(piv[p], piv[j]);
+        }
+        const double r = 1 / a[j][j];
+        for (int i = j + 1; i < 3; i++)
+            a[i][j] *= r;
+        for (int i = j + 1; i < 3; i++)
+            for (int k = j + 1; k < 3; k++)
+                a[i][k] -= a[i][j] * a[j][k];
+    }
+    for (int c = 0; c < 3; c++) {
+        double b[3];
+        for (int i = 0; i < 3; i++)
+            b[i] = piv[i] == c ? 1 : 0;
+        for (int i = 1; i < 3; i++)
+            for (int k = 0; k < i; k++)
+                b[i] -= a[i][k] * b[k];
+        for (int i = 2; i >= 0; i--) {
+            for (int k = i + 1; k < 3; k++)
+                b[i] -= a[i][k] * b[k];
+            b[i] /= a[i][i];
+        }
+        for (int i = 0; i < 3; i++)
+            out[3 * i + c] = (float)b[i];
+    }
+}
+
+// the frame constants of rawcrop.luma: white balance (rawcrop._meta, float32 R, G, B over G) and the luma weights
+// [0.299, 0.587, 0.114] @ rgb_cam in float32, summed in order (numpy's float32 vector-matrix product)
+struct LumaConst {
+    float wb[3], wy[3];
+};
+LumaConst luma_const(const crxfast_info &I)
+{
+    LumaConst L;
+    float w[4];
+    for (int i = 0; i < 4; i++)
+        w[i] = I.cam_mul[i];
+    if (!(w[0] > 0 && w[1] > 0 && w[2] > 0))
+        w[0] = 2.0f, w[1] = 1.0f, w[2] = 1.5f, w[3] = 1.0f;
+    for (int c = 0; c < 3; c++)
+        L.wb[c] = w[c] / w[1];
+    float rc[9];
+    rgb_cam(I.cam_xyz, rc);
+    const float k[3] = { 0.299f, 0.587f, 0.114f };
+    for (int j = 0; j < 3; j++) {
+        float t = k[0] * rc[j];
+        t = t + k[1] * rc[3 + j];
+        L.wy[j] = t + k[2] * rc[6 + j];
+    }
+    return L;
+}
+
+// the float32 luma of the h x w region whose window (h + 4) x (w + 4) starts at win (row stride ws), its pixel (0, 0)
+// being sensor (wx, wy) (rawcrop.luma, the native kernel); black: R, G1, G2, B; gain: float32 per colour
+std::vector<float> luma_of(const uint16_t *win, long ws, long h, long w, const Phase &ph, long wx, long wy,
+                           const double black[4], const float gain[3], const float wyt[3])
+{
+    int cw[4];
+    for (int r = 0; r < 2; r++)
+        for (int c = 0; c < 2; c++)
+            cw[2 * r + c] = ph.ph[(wy + r) % 2][(wx + c) % 2];
+    const float bk[3] = { (float)black[0], (float)black[1], (float)black[3] }; // bl[:3] of (R, G1, B, G2)
+    std::vector<float> y((size_t)h * w);
+    if (fk_luma_mhc_u16(win, ws, (int)h, (int)w, cw, bk, gain, wyt, y.data()) != 0)
+        throw LibFailed{ "the RAW decode or the library failed (fk_luma_mhc_u16 failed)" };
+    return y;
+}
+
+ic_image grey_img(const void *d, long w, long h, ic_pixel px)
+{
+    return ic_image{ const_cast<void *>(d), (int32_t)w, (int32_t)h, (ptrdiff_t)w, px, IC_GREY };
+}
+
+// rawcrop.shrink_mosaic: crxfast_shrink_hf of a contiguous h x w mosaic whose pixel (0, 0) is sensor (ox, oy)
+std::vector<uint16_t> shrink_of(const uint16_t *m, long w, long h, int cfa_layout, long ox, long oy,
+                                const double black[4], const double obv[4], double a)
+{
+    std::vector<uint16_t> out((size_t)w * h);
+    crxfast_shrink_params p;
+    memset(&p, 0, sizeof p);
+    p.version = CRXFAST_SHRINK_PARAMS_VERSION, p.cfa_layout = cfa_layout, p.origin_x = (int32_t)ox,
+    p.origin_y = (int32_t)oy, p.threads = 1;
+    for (int i = 0; i < 4; i++)
+        p.black[i] = (float)black[i], p.read_var[i] = (float)obv[i];
+    p.slope = (float)a, p.strength = BOX_SHRINK;
+    ic_image in = { const_cast<uint16_t *>(m), (int32_t)w, (int32_t)h, (ptrdiff_t)w, IC_U16, IC_CFA_RGGB };
+    ic_image o = { out.data(), (int32_t)w, (int32_t)h, (ptrdiff_t)w, IC_U16, IC_CFA_RGGB };
+    if (crxfast_shrink_hf(&in, &p, &o) != IC_OK)
+        throw LibFailed{ std::string("the RAW decode or the library failed (crxfast_shrink_hf: ") +
+                         crxfast_last_error() + ")" };
+    return out;
+}
+
+// rawcrop.noise_range_floor: float32[256] by binned grey level, NRF_K times the sd the frame's own noise line leaves
+// in the 2 x 2 binned scoring grey (synthetic flat patches through the shrink, the luma and the Scoring Tone)
+void noise_range_floor(const crxfast_info &I, const Phase &ph, const LumaConst &L, const double black[4],
+                       const double obv[4], double a, double gain, float lut[256])
+{
+    static std::vector<float> Z; // numpy's draws are the same for every frame
+    if (Z.empty()) {
+        Z.resize((size_t)nrf::LEVELS * nrf::PLANES * nrf::SIDE * nrf::SIDE);
+        nrf::draws(Z.data());
+    }
+    const int P = NRF_PATCH, E = NRF_EDGE, n = 9;
+    const long MW = (long)P * n;
+    const double bl[4] = { black[0], black[1], black[3], black[2] }; // luma order R, G, B, G2
+    const double blm = np_sum(bl, 4) / 4;
+    double wbg[3];
+    for (int c = 0; c < 3; c++)
+        wbg[c] = (double)L.wb[c] / ((double)I.maximum - blm);
+    int off[4][2];
+    ph.offsets(0, 0, off);
+    const int colour[4] = { 0, 1, 1, 2 };
+    std::vector<uint16_t> mos((size_t)P * MW);
+    const float *z = Z.data();
+    for (int i = 0; i < n; i++) {
+        const double y = NRF_V[i] / std::max(gain, 1e-9);
+        for (int p = 0; p < 4; p++) {
+            const double d = y / wbg[colour[p]];
+            const double sd = std::sqrt(std::max(a * d + obv[p], 0.0));
+            const float base = (float)(black[p] + d), sdf = (float)sd;
+            for (int r = 0; r < P / 2; r++)
+                for (int c = 0; c < P / 2; c++) {
+                    const float v = base + *z++ * sdf;
+                    const double q = std::nearbyint((double)v);
+                    mos[(size_t)(2 * r + off[p][0]) * MW + (size_t)i * P + 2 * c + off[p][1]] =
+                        (uint16_t)std::min(std::max(q, 0.0), 65535.0);
+                }
+        }
+    }
+    std::vector<uint16_t> sh = shrink_of(mos.data(), MW, P, I.cfa_layout, 0, 0, black, obv, a);
+    float g32[3];
+    for (int c = 0; c < 3; c++)
+        g32[c] = (float)wbg[c];
+    const long lh = P - 4, lw = MW - 4;
+    std::vector<float> lum = luma_of(sh.data(), MW, lh, lw, ph, 0, 0, black, g32, L.wy);
+    std::vector<double> g((size_t)lh * lw);
+    for (size_t k = 0; k < g.size(); k++) {
+        const double v = std::min(std::max((double)lum[k] * gain, 0.0), 1.0);
+        const double t = v <= 0.0031308 ? v * 12.92 : 1.055 * std::pow(v, 1 / 2.4) - 0.055;
+        g[k] = std::min(std::max(std::nearbyint(t * 255.0), 0.0), 255.0);
+    }
+    struct Pt {
+        double m, s;
+    };
+    std::vector<Pt> pts;
+    const int side = (P - 2 * E) / 2; // 40 binned px a side
+    std::vector<double> b((size_t)side * side);
+    for (int i = 0; i < n; i++) {
+        for (int r = 0; r < side; r++)
+            for (int c = 0; c < side; c++) {
+                const double *q = &g[(size_t)(E - 2 + 2 * r) * lw + (size_t)i * P + E - 2 + 2 * c];
+                b[(size_t)r * side + c] = (q[0] + q[1] + q[lw] + q[lw + 1]) / 4; // integers: exact in any order
+            }
+        const long N = (long)b.size();
+        const double m = np_sum(b.data(), N) / (double)N;
+        std::vector<double> e2(b.size());
+        for (size_t k = 0; k < b.size(); k++) {
+            const double e = b[k] - m;
+            e2[k] = e * e;
+        }
+        pts.push_back({ m, std::sqrt(np_sum(e2.data(), N) / (double)N) });
+    }
+    std::sort(pts.begin(), pts.end(), [](const Pt &u, const Pt &v) { return u.m < v.m || (u.m == v.m && u.s < v.s); });
+    double gm[9], sd[9], acc = -INFINITY;
+    for (int i = 0; i < n; i++) {
+        acc = std::max(acc, pts[i].m);
+        gm[i] = acc + (double)i * 1e-9;
+        sd[i] = pts[i].s;
+    }
+    // numpy.interp (arr_interp): left / right hold the end values; a knot hit exactly gives its value
+    double slope[8];
+    for (int i = 0; i < n - 1; i++)
+        slope[i] = (sd[i + 1] - sd[i]) / (gm[i + 1] - gm[i]);
+    for (int k = 0; k < 256; k++) {
+        const double x = k;
+        double v;
+        if (x < gm[0])
+            v = sd[0];
+        else if (x > gm[n - 1])
+            v = sd[n - 1];
+        else {
+            int j = 0;
+            while (j + 1 < n && gm[j + 1] <= x)
+                j++;
+            if (j == n - 1 || gm[j] == x)
+                v = sd[j];
+            else {
+                v = slope[j] * (x - gm[j]) + sd[j];
+                if (std::isnan(v)) {
+                    v = slope[j] * (x - gm[j + 1]) + sd[j + 1];
+                    if (std::isnan(v) && sd[j] == sd[j + 1])
+                        v = sd[j];
+                }
+            }
+        }
+        lut[k] = (float)(NRF_K * v);
+    }
+}
+
+// begate.lut_map: the half-grid map of the u8 grey img (w x h): lut at the rounded mean of each 2 x 2 cell (an odd
+// last row or column repeats its neighbour)
+std::vector<float> lut_map(const uint8_t *img, long w, long h, const float lut[256])
+{
+    const long hh = (h + 1) / 2, hw = (w + 1) / 2;
+    std::vector<float> m((size_t)hh * hw);
+    for (long r = 0; r < hh; r++)
+        for (long c = 0; c < hw; c++) {
+            const long y0 = 2 * r, y1 = std::min(2 * r + 1, h - 1), x0 = 2 * c, x1 = std::min(2 * c + 1, w - 1);
+            const float s =
+                (float)img[y0 * w + x0] + (float)img[y0 * w + x1] + (float)img[y1 * w + x0] + (float)img[y1 * w + x1];
+            const float v = std::nearbyint(s / 4);
+            m[(size_t)r * hw + c] = lut[(int)std::min(std::max(v, 0.0f), 255.0f)];
+        }
+    return m;
+}
+
+// cppbox._two_pass: the geometric mean of the finite positive es_q75 of the two passes
+double two_pass(const float q[2])
+{
+    double s = 0;
+    int n = 0;
+    for (int i = 0; i < 2; i++)
+        if (std::isfinite(q[i]) && q[i] > 0)
+            s += std::log2((double)q[i]), n++;
+    return n ? std::pow(2.0, s / n) : NaN;
+}
+
+const char *RB_KEYS[12] = { "es_c50", "es_n50", "ob_q25", "ob_med", "ob_n",        "tiles_c",
+                            "hf_n",   "tx_ok",  "p_tex",  "es_q75", "noise_sigma", "tiles" };
+struct RawBox {
+    double rc = NaN, v[12], q2p = NaN, ms = 0;
+    RawBox()
+    {
+        for (double &x : v)
+            x = NaN;
+    }
+};
+
+// rawgate.box_features with rawgate.shrink_plan of the frame's noise estimate. big: the shared full decode (row stride
+// S), its pixel (0, 0) being sensor (0, by); it covers the shrink window (the read was widened for it)
+RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], const double obv[4], double a,
+               const uint16_t *big, ptrdiff_t S, long by, long bw, long bh)
+{
+    const crxfast_info &I = F.i;
+    RawBox out;
+    const long cw = I.cwidth, ch = I.cheight, cl = I.cleft, ct = I.ctop, W = I.raw_width, H = I.raw_height;
+    const long ib[4] = { std::max(0L, box[0]), std::max(0L, box[1]), std::min(cw, box[2]), std::min(ch, box[3]) };
+    if (ib[2] - ib[0] < 32 || ib[3] - ib[1] < 32) {
+        out.rc = IC_E_SMALL;
+        return out;
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    const long R[4] = { std::max(0L, ib[0] - RB_MARGIN) & ~1L, std::max(0L, ib[1] - RB_MARGIN) & ~1L,
+                        std::min(cw, ib[2] + RB_MARGIN), std::min(ch, ib[3] + RB_MARGIN) };
+    const int32_t bx[4] = { (int32_t)(ib[0] - R[0]), (int32_t)(ib[1] - R[1]), (int32_t)(ib[2] - R[0]),
+                            (int32_t)(ib[3] - R[1]) };
+    bool shrink = std::isfinite(a) && a > 0;
+    for (int p = 0; p < 4; p++)
+        shrink = shrink && std::isfinite(obv[p]) && obv[p] >= 0;
+    const LumaConst L = luma_const(I);
+    // rawcrop.luma: the region inside the crop, its window with the demosaic pad inside the sensor
+    if (!(0 <= R[0] && R[0] < R[2] && R[2] <= cw && 0 <= R[1] && R[1] < R[3] && R[3] <= ch))
+        throw Unavailable{ "the region (" + std::to_string(R[0]) + ", " + std::to_string(R[1]) + ", " +
+                           std::to_string(R[2]) + ", " + std::to_string(R[3]) + ") lies outside the RAW crop " +
+                           std::to_string(cw) + " x " + std::to_string(ch) };
+    const long sx0 = R[0] + cl - PAD, sy0 = R[1] + ct - PAD, sx1 = R[2] + cl + PAD, sy1 = R[3] + ct + PAD;
+    if (sx0 < 0 || sy0 < 0 || sx1 > W || sy1 > H)
+        throw Unavailable{ "the region reaches the edge of the sensor data" };
+    const float bl[4] = { (float)black[0], (float)black[1], (float)black[3], (float)black[2] };
+    const float blm = (((0.0f + bl[0]) + bl[1]) + bl[2]) + bl[3];
+    const float den = (float)I.maximum - blm / 4.0f;
+    float gain[3];
+    for (int c = 0; c < 3; c++)
+        gain[c] = L.wb[c] / den;
+    const long h = R[3] - R[1], w = R[2] - R[0];
+    std::vector<float> y;
+    if (shrink) { // rawcrop.box_luma with the shrink: the finest wavelet level of the shared full decode shrunk
+        const long m = PAD + SHRINK_MARGIN;
+        const long X0 = std::max(0L, R[0] + cl - m) & ~3L, Y0 = std::max(0L, R[1] + ct - m) & ~3L;
+        const long X1 = std::min(W & ~1L, (R[2] + cl + m + 1) & ~1L), Y1 = std::min(H & ~1L, (R[3] + ct + m + 1) & ~1L);
+        if (by > Y0 || X0 < 0 || bw < X1 || by + bh < Y1)
+            throw Unavailable{ "the shared read does not cover the shrink window" };
+        std::vector<uint16_t> win((size_t)(X1 - X0) * (Y1 - Y0));
+        for (long r = 0; r < Y1 - Y0; r++)
+            memcpy(&win[(size_t)r * (X1 - X0)], big + (Y0 - by + r) * S + X0, (size_t)(X1 - X0) * 2);
+        std::vector<uint16_t> sh = shrink_of(win.data(), X1 - X0, Y1 - Y0, I.cfa_layout, X0, Y0, black, obv, a);
+        if (X0 > sx0 || Y0 > sy0 || X1 < sx1 || Y1 < sy1)
+            throw Unavailable{ "the given mosaic does not cover the region" };
+        y = luma_of(sh.data() + (sy0 - Y0) * (X1 - X0) + (sx0 - X0), X1 - X0, h, w, F.ph, sx0, sy0, black, gain, L.wy);
+    } else { // the pruned decode of the window (rawcrop._CrxFrame.window with PRUNE_HF)
+        const long ex0 = sx0 & ~1L, ey0 = sy0 & ~1L, ex1 = (sx1 + 1) & ~1L, ey1 = (sy1 + 1) & ~1L;
+        std::vector<uint16_t> d((size_t)(ex1 - ex0) * (ey1 - ey0));
+        ic_image o = {
+            d.data(), (int32_t)(ex1 - ex0), (int32_t)(ey1 - ey0), (ptrdiff_t)(ex1 - ex0), IC_U16, IC_CFA_RGGB
+        };
+        ic_box b = { (int32_t)ex0, (int32_t)ey0, (int32_t)ex1, (int32_t)ey1 };
+        if (crxfast_decode_window(F.h, &b, 15 | CRXFAST_PRUNE_HF, 1, 0, &o) != IC_OK)
+            throw LibFailed{ std::string("the RAW decode or the library failed (") + crxfast_last_error() + ")" };
+        y = luma_of(d.data() + (sy0 - ey0) * (ex1 - ex0) + (sx0 - ex0), ex1 - ex0, h, w, F.ph, sx0, sy0, black, gain,
+                    L.wy);
+    }
+    // rawcrop.tone_m: the Scoring Tone (median to TONE_MID, sRGB gamma, rounded)
+    std::vector<uint8_t> img((size_t)h * w);
+    double tg = NaN;
+    {
+        ic_image yi = grey_img(y.data(), w, h, IC_F32), oi = grey_img(img.data(), w, h, IC_U8);
+        if (sharp_tone_m(&yi, TONE_MID, 0, TONE_TOP, TONE_TOP_Q, &oi, &tg) != IC_OK)
+            throw LibFailed{ "not ported: sharp_tone_m refused the RAW Box luma (native tones it in numpy)" };
+    }
+    // the two-pass Box Edges with the Noise Range Floor (rawgate.box_floor_map, begate MODE 'nrf'), cppbox.measure_u8_2p
+    sharp_features f;
+    memset(&f, 0, sizeof f);
+    float q75[2] = { NAN, NAN };
+    ic_image gi = grey_img(img.data(), w, h, IC_U8);
+    const ic_box b = { bx[0], bx[1], bx[2], bx[3] };
+    const float fiso = std::isfinite(iso) ? (float)iso : 0.0f;
+    ic_status rc;
+    if (shrink) {
+        float lut[256];
+        noise_range_floor(I, F.ph, L, black, obv, a, tg, lut);
+        std::vector<float> fm = lut_map(img.data(), w, h, lut);
+        ic_image fi = grey_img(fm.data(), (w + 1) / 2, (h + 1) / 2, IC_F32);
+        rc = sharp_measure_tiles_nf(&gi, &b, fiso, TWO_PASS_TILES, 2, &f, q75, &fi);
+    } else
+        rc = sharp_measure_tiles(&gi, &b, fiso, TWO_PASS_TILES, 2, &f, q75);
+    out.rc = rc;
+    if (rc == IC_OK) {
+        const double v[12] = { f.es_c50, f.es_n50,        f.ob_q25, f.ob_med, (double)f.ob_n, (double)f.tiles_c,
+                               f.hf_n,   (double)f.tx_ok, f.p_tex,  f.es_q75, f.noise_sigma,  (double)f.tiles };
+        memcpy(out.v, v, sizeof v);
+        out.q2p = two_pass(q75);
+    }
+    out.ms = 1e3 * std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    return out;
+}
+
 // the columns of rawgate.add_to_row for the frame's single AF box (embedded-JPEG px), part 1
 void raw_columns(Json &J, const char *path, const long box[4], double iso)
 {
@@ -345,6 +757,8 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
             throw LibFailed{ "the RAW decode or the library failed (sharp_raw_noise_frame failed (" +
                              std::to_string((int)rc) + "))" };
     }
+    // the RAW Box (rawgate.features calls box_features before the RAW Detail: its failure fails the row)
+    const RawBox rb = raw_box(F, box, iso, black, obv, est.a, big.data(), S, dy0, dx1, dy1 - dy0);
     // RAW Detail (sharp_raw_lum_features) and the plane means
     const int32_t wcfa = F.ph.cfa(sx0, sy0);
     double lum_r2post = NaN, lum_z2 = NaN, mean[4];
@@ -448,6 +862,11 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
     J.str("raw_ew_state", have_edge ? states[std::min(std::max(E.state, 0), 3)] : "");
     J.num("raw_ew_core", have_edge ? (double)E.core : NaN);
     J.num("raw_ew_share", have_edge ? E.share : NaN);
+    J.num("rb_rc", rb.rc);
+    for (int k = 0; k < 12; k++)
+        J.num((std::string("rb_") + RB_KEYS[k]).c_str(), rb.v[k]);
+    J.num("rb_es_q75_2p", rb.q2p);
+    J.num("rb_ms", rb.ms);
 }
 
 // the columns add_to_row writes whatever happens (the RAW Box ones come with part 2)

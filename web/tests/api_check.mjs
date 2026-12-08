@@ -101,7 +101,11 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
   const nrow = new Map(nf.frames.map(r => [r.file, r])), same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const ALL = [...KEYS, ...RAW_KEYS], ks = ALL.filter(k => nf.frames.some(r => k in r)), diff = [];
   // the RAW readings through an FFT or libm within 1e-11 relative (musl and glibc round a few of them differently)
-  const eq = (k, a, b) => same(a, b) || (LIBM_KEYS.includes(k) && near(a, b, 1e-11));
+  // rb_noise_sigma: the fixtures come from a native viewer on its default ISA path (AVX-512), whose float sums differ
+  // from its scalar path by up to ~1e-6 relative; the engine matches the scalar path bit for bit (frame_check.mjs
+  // against SHARP_ISA=scalar rows), so this column is compared within 1e-5 here
+  const ISA_KEYS = ['rb_noise_sigma'];
+  const eq = (k, a, b) => same(a, b) || (LIBM_KEYS.includes(k) && near(a, b, 1e-11)) || (ISA_KEYS.includes(k) && near(a, b, 1e-5));
   for (const r of f.frames) for (const k of ks) if (!eq(k, r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(nrow.get(r.file)?.[k]));
   ok(ks.length && !diff.length, `first-pass columns in the folder rows: ${ks.length} columns x ${f.frames.length} frames as the native reply${diff.length ? ', differ: ' + diff.slice(0, 6).join(', ') + (diff.length > 6 ? ' ...' : '') : ''}`);
   console.log('info first-pass columns the native reply does not carry: ' + ALL.filter(k => !ks.includes(k)).join(' '));

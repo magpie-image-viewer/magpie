@@ -13,7 +13,10 @@ const ROW_ONLY = ['box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40', 
   // the RAW half (step 2b): the readings the score reads, not in the native reply (af_viewer.py FRAME_COLS carries
   // raw_gate, raw_why and raw_ew_*)
   'lum_r2post', 'lum_z2_log10', 'raw_dec', 'raw_gv', 'raw_a', 'raw_a_se', 'raw_bins', 'raw_mw', 'raw_bg', 'raw_full',
-  'raw_contam', 'raw_nbits', 'raw_td', 'raw_cx', 'raw_cut'];
+  'raw_contam', 'raw_nbits', 'raw_td', 'raw_cx', 'raw_cut',
+  // the RAW Box (step 2b-2, rawgate.box_features; the reply carries rb_noise_sigma)
+  'rb_rc', 'rb_es_c50', 'rb_es_n50', 'rb_ob_q25', 'rb_ob_med', 'rb_ob_n', 'rb_tiles_c', 'rb_hf_n', 'rb_tx_ok', 'rb_p_tex',
+  'rb_es_q75', 'rb_tiles', 'rb_es_q75_2p', 'rb_ms'];
 // the Blur Meter columns of a frame row (af_viewer.py BLUR_COLS)
 const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles', 'blur_max', 'blur_region', 'blur_meas', 'blur_cap'];
 
