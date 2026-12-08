@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // web/engine/worker.js - one engine worker (module worker): the crxfast WebAssembly module and the image jobs of one
 // frame at a time. Messages {id, op, file, ...} -> {id, ok, ...} (buffers transferred). Ops:
-//   meta   -> {info, meta, metaStatus, metaWhy, img: [width, height] of the full-size JPEG or null, imgWhy}
+//   meta   -> {info, meta, metaStatus, metaWhy, img: [width, height] of the full-size JPEG or null, imgWhy}; with
+//             frame: true also cols, the JPEG half of the first-pass row (engine.js frameJpeg: box statistics, Blur
+//             Meter when blur is true, else blur_skip = 1; preview descriptors), or colsWhy when it could not be made
 //   render -> {rgba (ArrayBuffer), width, height} or {why}: the RAW view (tone 'exp' | 'std', ev, prune); with
 //             encode 'jpeg' {jpeg, width, height} instead (quality 0.92, as the native RAW view's JPEG)
 //   prvw   -> {jpeg}: the PRVW preview of the header (or the full JPEG shrunk to 1620 px when there is none, or the RAW
@@ -11,6 +13,7 @@
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
+import { measuredBox } from '../app/rows.js';
 
 const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
 let seq = 0;
@@ -72,7 +75,15 @@ const OPS = {
     if (s.why) return { ...r, img: null, imgWhy: s.why };
     let n = 65536, wh = null;
     while (!wh && n <= Math.min(s.size, 1 << 22)) (wh = jpegSize(await read(s.offset, Math.min(n, s.size)))), (n *= 4);
-    return { ...r, img: wh, imgWhy: wh ? '' : 'no JPEG frame header' };
+    const out = { ...r, img: wh, imgWhy: wh ? '' : 'no JPEG frame header' };
+    if (m.frame && wh) {
+      const { E } = await ready, e = r.meta || {}, { mode, mbox } = measuredBox(e, wh[0], wh[1]);
+      const jpg = await read(s.offset, s.size);
+      const c = jpg.length === s.size ? E.frameJpeg(jpg, prvw(head), { mode, mbox, exp_s: e.ExposureTime, blur: !!m.blur }) : { why: 'short read of the full-size JPEG' };
+      if (c.why) out.colsWhy = c.why;
+      else out.cols = c;
+    }
+    return out;
   },
   render: async m => {
     const r = await mounted(m.file, (E, p) => E.render(p, m));

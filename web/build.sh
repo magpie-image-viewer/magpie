@@ -4,7 +4,8 @@
 # Needs Emscripten on PATH (emcc; source emsdk_env.sh first) and the sibling checkouts of crxfast and imgcore
 # (CRXFAST_SRC, IMGCORE_SRC; default ../crxfast and ../imgcore beside this repository). Steps:
 #   1. crxfast for wasm32 (scalar C++ with SIMD128 auto-vectorisation, no threads, no libjpeg)
-#   2. web/engine/mw.cpp linked with it into OUT/engine/crxweb.js + crxweb.wasm (an ES module factory)
+#   2. sharplib for wasm32 and field/native's C kernels; web/engine/mw.cpp (crxfast) and frame.cpp (the JPEG half of the
+#      first pass) linked with them into OUT/web/engine/crxweb.js + crxweb.wasm (an ES module factory)
 #   3. the engine's JavaScript next to it, the app (web/app), the Service Worker at the site root
 #   4. the page (web/assemble.mjs: viewer/index.html with its main script started by web/app/boot.js) and its icons
 set -euo pipefail
@@ -36,14 +37,19 @@ emcmake cmake -S "$SHARP_SRC" -B "$BUILD/sharplib" -DCMAKE_BUILD_TYPE=Release \
   || { tail -30 "$BUILD/sharplib-cfg.log"; exit 1; }
 cmake --build "$BUILD/sharplib" -j "$JOBS" >"$BUILD/sharplib-build.log" 2>&1 || { grep -n "error" "$BUILD/sharplib-build.log" | head -30; exit 1; }
 
+# field/native's C kernels as they are (boxkern.c: the box statistics; focuskern.c: the preview descriptors), with the
+# flags of their own CMake build (-O3 -ffp-contract=off)
+mkdir -p "$BUILD/native"
+for k in boxkern focuskern; do emcc -c $FLAGS "$repo/field/native/$k.c" -o "$BUILD/native/$k.o"; done
+
 ENG="$OUT/web/engine"
 mkdir -p "$ENG" "$OUT/web/app"
-OBJS=$(find "$BUILD/crxfast/CMakeFiles/crxfast.dir" "$BUILD/sharplib/CMakeFiles/sharp.dir" -name '*.o' | sort)
-em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$SHARP_SRC/include" -I"$IMGCORE_SRC/include" "$here/engine/mw.cpp" $OBJS \
+OBJS=$(find "$BUILD/crxfast/CMakeFiles/crxfast.dir" "$BUILD/sharplib/CMakeFiles/sharp.dir" "$BUILD/native" -name '*.o' | sort)
+em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$SHARP_SRC/include" -I"$IMGCORE_SRC/include" "$here/engine/mw.cpp" "$here/engine/frame.cpp" $OBJS \
   -o "$ENG/crxweb.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
-  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_mw_frame_jpeg,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
 cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it

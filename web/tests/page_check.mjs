@@ -155,7 +155,9 @@ try {
   const viaBtn = await C.evaluate(`(async () => { const files = document.getElementById('pc-files').files, click = HTMLInputElement.prototype.click;
     HTMLInputElement.prototype.click = function () { if (this.webkitdirectory) { Object.defineProperty(this, 'files', { value: files }); setTimeout(() => this.onchange()); } else click.call(this); };
     try { magpieWeb.openFolder('upload'); await new Promise(r => setTimeout(r, 200)); } finally { HTMLInputElement.prototype.click = click; } return true; })()`);
-  ok(viaBtn && await until(`S.dir === '/Photos' && S.frames.size === ${files.length}`, 60000), 'Open folder via Upload with files opens them in the Library: ' + await C.evaluate('S.dir + " " + S.frames.size'));
+  // (the reload's addFiles above holds '/Photos', so this second source of the same folder is '/Photos (2)'; marks
+  // follow the folder's base name, sources.js)
+  ok(viaBtn && await until(`S.dir === '/Photos (2)' && S.frames.size === ${files.length}`, 60000), 'Open folder via Upload with files opens them in the Library: ' + await C.evaluate('S.dir + " " + S.frames.size'));
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');

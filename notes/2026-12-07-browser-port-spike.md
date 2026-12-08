@@ -696,3 +696,73 @@ shared by both. 2a in detail:
   gdesc (32 x 22) and bdesc (12 x 12) of the PRVW grey by fk_box_resample_u8, rounded to 0.1.
 - reference: web/tests/ref_frame.py runs the native first-pass worker on each file and writes its row; frame_check.mjs
   compares every 2a column (equal, or explained).
+
+### 13.3 Step 2a: the JPEG columns (2026-12-08)
+
+Done on branch web-frame-2a. The glue is C++ (web/engine/frame.cpp) rather than JavaScript: the crop, the float32 sums
+and Python's rounding stay in one place inside the module, and no crop crosses the JS / wasm boundary. It links
+field/native boxkern.c and focuskern.c and sharplib unchanged and returns the columns as JSON; engine.js frameJpeg calls
+it, the worker's meta op runs it when the backend asks (frame: true), rows.js measuredBox is fastframe._use_box.
+
+Parity (every 2a column identical, the same doubles; NaN as null on both sides):
+- Node (frame_check.mjs): 24/24 f300 files (648 columns) and 80/80 mixed files (2,030 columns: 8 bodies R1, R3, R5,
+  R5 Mark II, R6 Mark II, R10, R50, R100 plus the bodies folder, 25 diag-2026-10 frames, card3-lines, n-plain; single,
+  multi and no-box frames; box and ring Blur Meter regions; the fast-exposure columns). Negative control (--shift, each
+  file against the next file's row): every file fails.
+- Chrome (browser_frame_check.mjs, the real worker): 80/80 and 24/24 identical; median 44-66 ms a file per worker for
+  the metadata plus the columns (Node: 31-44 ms a frame for the columns).
+- The backend (api_check.mjs) against the native viewer's own /api/folder reply of f300: the 11 columns that reply
+  carries (box_mb and the Blur Meter columns, empty there: Motion switch off) equal for all 300 frames. The other
+  first-pass columns (box_es*, ring_*, box_es_dirs, box_lapn, box_mean, box_std, box_px, mbox, gdesc, bdesc) stay in
+  the stored row for 2b / 2c and are left out of the page's rows, as native leaves them out of its reply (gdesc alone
+  is 704 numbers a frame); api_check asserts no frame-row key the native reply lacks.
+- Branches the 105 reference frames reach (f300, mixed, one border frame found in a scan of 6,680 files): 86 single,
+  15 multi, 3 none (no mbox 5); box_es_dirs with a NaN direction 3 (Python writes "nan"; the glue writes "nan" whatever
+  the sign bit, where printf could write "-nan"); box_es40 finite with fewer than 3 directions 3; box_es40 NaN 3;
+  ring_lapn empty 13; fast-exposure columns 30; the cap clamp (blur_meas > blur_cap) 1; 1-2 Blur Meter tiles (no
+  level) 9; ring region 8; boxes over 1,200 px 24; mbox on the image border 1. Not reached: the measures early exit
+  (a box under 16 px after the clamp: the crop always carries its margin), a frame without ExposureTime (none in the
+  6,680), an empty bdesc (a measured box is at least 16 px, over 3 preview px).
+
+What it took (each is a finding, not a tuning):
+- numpy's float32 order for box_mean / box_std: yb.mean() of the strided box view sums blocks of max(1, 8192 // w)
+  whole rows, each pairwise, into a float32 accumulator (the buffered reduction); the variance sums the contiguous
+  squared deviations pairwise in one run. Checked on numpy 2.5 (8/8 random views exact, then 104/104 frames).
+- Python's round(x, 1) is printf's correctly rounded "%.1f" (ties to even) parsed back; numpy's float32 .round(1) is
+  rint(x * 10) / 10 in float32.
+- The reference must be made with field/native built (cmake -S field/native -B field/native/build): in a worktree
+  without it, fastsharp falls back to numpy, whose Laplacian sums are float32 (box_lapn, ring_lapn differ at 1e-8).
+- sharplib's luma decoder refused complete streams whose last MCUs are smaller than its 7-byte read-ahead (34 of 560
+  crops of the 80 files: whole PRVWs and bottom crops). Native fell back to turbojpeg (same pixels, slower); the wasm
+  build has no turbojpeg. Fixed in sharplib afbbb53 (merge 0e83117): the end test is on the bits consumed. 560/560 crops
+  then decode, 0 pixels different from turbojpeg; ctest 43/43; the native library is rebuilt. No numeric change.
+- The Motion switch (blur_meter in the viewer's config) is off by default natively: the first pass then skips the
+  Blur Meter (blur_skip) and the reply carries the columns empty. The browser does the same (Backend blurMeter =
+  false); the switch-on path is the one frame_check and browser_frame_check test. A control for the switch is not
+  ported yet.
+
+Found on the way, not changed here (native):
+- focuskern's self-test fails with Pillow 13 ("box_resample (64, 21) (12, 12)"), so field/native is turned off as a
+  whole on this machine and the native viewer runs the numpy paths of every focuskern kernel. Cause: Pillow 13's
+  ImagingResampleInner runs the vertical pass first when the height shrinks more than twice as much as the width
+  (horizontal_first); focuskern always runs the horizontal pass first (1 float32 ulp in 26 of 144 cells of the test
+  shape). The real descriptors (a 1620 x 1080 preview to 32 x 22 or 12 x 12, either orientation) always take the
+  horizontal pass first, so their values agree, and the browser matches the native rows. A bounded fix: the same
+  order rule in fk_box_resample_u8 (it then matches Pillow 13, and an older Pillow fails the self-test and keeps PIL).
+- page_check's last step expected '/Photos' for a second upload of the same folder; since 4b (62b7a27) a second source
+  of the same name is '/Photos (2)' (marks follow the base name). The test is updated; it failed on main too.
+
+Review (eagle, 2026-12-08): PASS for 2a; keep the sharplib fix (the 8p - n accounting holds in every refill state,
+seek and restart; urun and skip_prefix test the exact bit position and have no such flaw). Taken in: a failed
+sharp_blur_region other than IC_E_SMALL is an error, not "not rated"; ref_frame.py writes the unrounded measured box
+and frame_check requires rows.js measuredBox to give the same doubles (105/105); numpy_order_check.py is a canary for
+numpy's float32 order. Left for later: box_mean / box_std from the exact integer sums in both runtimes (a value
+change of ~1e-7; no cache-key bump: owner, 2026-12-08, "Forget the cache keys for now, pointless. We're probably not
+gonna use the native app that much anymore."); libm differences (musl vs glibc hypotf, atan2f, log, exp) are not ruled out by
+design, so frame_check runs on every new body or test set. Before 2b: the native self-test turns off focuskern kernels
+one at a time (today the box resample failure turns off luma and demosaic too, and the demosaic is never tested), then
+the Pillow pass order in fk_box_resample_u8 (eagle: 2400 x 1080 sources differ, 1620 x 1080 either way never), and
+focuskern luma and demosaic proven bit-equal to numpy on real RAW windows.
+
+Not covered: a CR3 without a PRVW (native then makes the descriptors from the full JPEG at 1/4 scale with PIL's RGB to
+L; the browser leaves them out) and a truncated PRVW (turbojpeg decodes it with zeros, sharplib refuses it).
