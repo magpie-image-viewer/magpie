@@ -579,3 +579,60 @@ and mf_check pass. Not verified: a real folder dialog, the browser's own downloa
 
 Owner, 2026-12-08, after 4b: "Go with the full port of the functionality, with exclusions that we agreed on earlier."
 Exclusions: Motion overlay and Pan Diff (not ported), Pair Rating and Anchor Rating (native only). Plan: section 13.
+
+## 13. Full port: plan (2026-12-08)
+
+Owner: "Go with the full port of the functionality, with exclusions that we agreed on earlier." Excluded: the Motion
+overlay and Pan Diff (not ported, section 11), Pair Rating and Anchor Rating (native only, Q16). Not portable and
+already listed as known differences: the bodies crxfast cannot decode (two-tile CRX of the EOS RP and M6 Mark II, the
+R100, some early R5 files; native uses rawpy) and the HEVC previews of HDR PQ files.
+
+Inventory (2026-12-08, two read-only sweeps; witnesses in the session record, re-check before each step):
+- Routes: of the native /api routes the browser answers 8 for real and 15 with stubs; about 35 are missing, nearly all
+  scoring and analysis (libview*, focusmap, blur, scale, subject, trackcands, track, autoseed, lineup, debug package,
+  afring), plus Copy to folder (cull, cull/batch), root management and the engine / worker / nn settings.
+- Score chain: the per-frame worker pass (fastframe.analyse -> rawgate.add_to_row -> boxbackend.finish_box) is mostly
+  sharplib already (sharp_measure_tiles_nf, sharp_raw_* exports), with four other compiled parts that reach S: crxfast
+  (decode window, shrink, metadata; already in wasm), field/native boxkern.c (bk_sharp_pass: box_mb, box_es_dirs, which
+  feed the smear cap), focuskern.c (luma / demosaic, resample, gblur, run_u8), turbojpeg (sharp_jpeg_* covers it), and
+  the YOLO detector (onnxruntime / ncnn). The score-time pass (score_target -> rawgate.score_frames -> merged.burst_explain,
+  levelv3, cppmodel, diffraction, framenoise.resolve, regdetail, burst.analyse) is Python / pandas, about 1,100 lines of
+  math plus about 700 of RAW-step glue. framenoise.resolve pools frames of the same settings (existing behaviour).
+- The Noise Range Floor (rawcrop.noise_range_floor / noise_patches) draws seeded numpy random patches and feeds the
+  stored rb_es_q75_2p: C++ cannot reproduce numpy's generator without porting it.
+- sharplib's sharp_fusion_* export is merged14 (no level v3, missing inputs) and unused: it cannot stand in for merged38.
+- sharplib: CMake, C++17, ABI 4, 108 exports, simd.h with scalar / AVX2 / AVX-512 / NEON levels compiled per ISA unit,
+  imgcore's std::thread pool and find_package(Threads) unconditional (no Emscripten guard), pocketfft vendored.
+
+Order (sections 9 and 10 unchanged; each step one branch, its own gate):
+
+1. **SIMD128 level and a wasm build of sharplib.** A WASM128 VF (N=4) in simd.h compiled as its own ISA unit under
+   Emscripten; the imgcore pool runs inline without threads in wasm (one engine worker per core does the parallel work,
+   so no SharedArrayBuffer is needed on GitHub Pages); web/build.sh links crxfast + sharplib into one module. Gate:
+   native libraries bit-identical before / after (the native ISA units do not change); wasm exports against native on
+   the f300, diag and bodies frames (rows equal within float rounding; any difference explained), speed per frame.
+2. **The worker pass in C++.** boxkern and focuskern kernels into sharplib (or imgcore) with exports; the Noise Range
+   Floor patches as a fixed table generated once from the numpy code (values unchanged; if they depend on the frame, an
+   owner decision on a new generator, which would move GATE_V); one export per frame that returns the stored row columns.
+   Native switches to it only when its rows are identical on every test set (CACHE_V unchanged if identical).
+3. **The score-time math in C++.** merged.burst_explain, levelv3, cppmodel, diffraction, framenoise.resolve, the rank,
+   regdetail's advisory, behind sharp_score_* (the stale sharp_fusion_* retired). Native switches only when S, the level,
+   the caps and the rank are identical on all frames of the test sets and the Ground Truth Fusion Order Stability table
+   (validate.py, recomputed) shows 0 flips; eagle reviews (measurement code), MODEL_V unchanged when identical.
+4. **Browser scoring.** The worker runs the per-frame export, the backend the score export; rows cached in the Magpie
+   folder (or IndexedDB) under CACHE_V / MODEL_V. Gate (Q3): a Node parity harness of browser rows and scores against
+   native on the test sets, validate.py on the browser scores (the table above, 0 flips), the diagnostic cases, a
+   headless-Chrome check on a small set, speed on 300 frames.
+5. **Subject.** The detector in the browser (onnxruntime-web, wasm backend; WebGPU only as an option, no vendor
+   dependency); its pre / post-processing and the subject measurement (focus_abs.measure_subject numpy parts, mask
+   features) in C++; same parity gate on the Subject target table.
+6. **The screens on top**, each with woodpecker QA: Info panel and level colours, Inspector (libview rows, maps),
+   Focus map, Blur Meter and Blur scale, subject selection and AutoSubject, tracking and Follow: Registered (burst
+   registration pass), Copy to folder (C), Debug package (a download), Session log, the engine / worker / nn settings,
+   the AF ring overlay (crxfast export), caches.
+
+Open owner decisions (asked 2026-12-08; work continues on step 1 meanwhile):
+- The detector weights: YOLO11 weights are AGPL-3.0 and tens of MB. Host them on the Pages site, or have the user pick
+  the model file once (kept in the Magpie folder)?
+- If the Noise Range Floor patches depend on the frame (step 2): a new generator in C++ changes stored values (GATE_V
+  bump, eagle review, the gate re-run) - acceptable?
