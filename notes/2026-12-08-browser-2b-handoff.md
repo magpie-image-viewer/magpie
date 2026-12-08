@@ -87,3 +87,24 @@ from about 254 to 236 ms (decode dominates). Against scalar, counts and es_q75 /
 differ as AVX-512's do (hf_n 7.4e-5, p_tex 3.6e-5, the rest under 1.5e-6 relative). Checks: frame_check --isa-tol 2e-4
 f300 300/300, mixed 80/80, edge 1/1 (scalar refs) and mixed 80/80 against the AVX-512 refs; Chrome 80/80; api, rows,
 smoke and page checks pass. SHARP_WASM_SIMD=OFF still builds the bit-identical scalar engine (mixed 80/80 exact).
+
+## State at the end of 2026-12-08 night and next steps
+
+- Branch web-frame-2b: e900380 (2b-1), f02667e (2b-2), 4f7707a (stage check + float64 fix), abf00ce (SIMD build). Waiting
+  for eagle (eagle-2a: both 2b commits) and woodpecker (woodpecker-4a: the reply change on site-simd). Merge after both.
+- sharplib branch wasm-simd128 (e180269, worktree sharplib/.claude/worktrees/wasm-simd128): merge into sharplib main
+  together with web-frame-2b (magpie's build.sh passes SHARP_WASM_SIMD; with sharplib main the option is ignored and
+  the engine is scalar).
+- Step 3 (score math), with 2c folded in (finish_box: fa_* from raw_fa, fa_p / fa_level from classify_row, which reads
+  mg_* once scored; diffraction.row_cols). Reference: the native viewer's /api/folder reply (fixtures under
+  magpie-data/browser-port/real/fx-*/folder.json: mg_p, mg_rank, mg_level, mg_uabs, mg_e, mg_cap, mg_why, mg_airy,
+  tg_*, diff_*, level, rank, levels) on the first-pass rows; for exact work regenerate them with SHARP_ISA=scalar and the
+  detector off (classify_row vetoes on subject columns). Read rawgate.score_frames (904-1049), merged_inputs and
+  resolve_noise (679-900), merged.burst_explain (577), levelv3 (353-398 level_of), framenoise.resolve (268) for the
+  cross-frame inputs before shaping the call. Port finish_box's else-branch too (JPEG box level for frames with no RAW
+  Box: rawpy-only bodies get their level from cpp_box_measure). Code: C++17 with no dependencies (web/engine/score*.cpp
+  first, sharp_score_* in sharplib once the call is shaped); native is not switched until its rows are identical.
+- Speed: done for now (decode dominates; see above). Remaining venues: SIMD128 for rawfeat / rawedge / rawcross
+  (about 18 ms of 236), wasm pthreads for latency only.
+- Parked sharpness work (Box Edges range correction, frame_noise2, Box Edges line refit): changes stored readings,
+  needs the owner's decision and the Order Stability table; not started.
