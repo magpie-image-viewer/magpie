@@ -569,7 +569,7 @@ KERN_API int fk_box_resample_u8(const unsigned char *src, long ss, int H, int W,
         }
         for (int yy = 0; yy < oh; yy++) {
             const float *row = tv + (size_t)yy * W;
-            if (!need_h) {
+            if (!need_h) { /* no horizontal pass means ow == W with the identity kernel: the row is the output */
                 memcpy(out + (size_t)yy * ow, row, (size_t)ow * sizeof(float));
                 continue;
             }
