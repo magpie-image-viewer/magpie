@@ -87,7 +87,7 @@ g++ -std=c++17 -O2 -ffp-contract=off -shared -fPIC -o LIB web/engine/score.cpp
 python web/tests/score_check.py LIB FRAME.jsonl FRAME.jsonl+mut    # the score in C++ against the Python in one process: constants and U_GRID, level_of on every scoring call and 20000 generated inputs, score_frames on the rows (+mut: a mutated copy reaching J5, Empty Target, no box data, pooled noise)
 python web/tests/ref_score.py [--mutate] FRAME.jsonl ROWS.jsonl > SCORE.jsonl  # the native scoring of the rows it writes
 node web/tests/score_js_check.mjs OUT ROWS.jsonl SCORE.jsonl ...      # the same through score.js and the wasm module
-node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off)
+node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots
 node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)
 node web/tests/copy_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3            # Copy picks: dialog, copy, .zip, pick lists

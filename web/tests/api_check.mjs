@@ -99,6 +99,11 @@ ok(f.state === 'done', 'folder pass done (' + f.state + (f.err ? ': ' + f.err : 
 ok(keys(f) === keys(nf), 'folder keys');
 ok(f.frames.length === nf.frames.length && f.bursts.length === nf.bursts.length, `frames ${f.frames.length}/${nf.frames.length}, bursts ${f.bursts.length}/${nf.bursts.length}`);
 ok(f.frames.every(r => !r.error), 'no unreadable frames');
+// expected to differ: a frame native reads through rawpy (a CRX layout crxfast does not decode) has no RAW reading here, so
+// its RAW columns, its score and its burst's scored columns are not compared (named, not hidden)
+const RAWPY = new Set(f.frames.filter(r => /^no RAW reading: not ported/.test(r.raw_why || '')).map(r => r.file));
+const RAWPY_B = new Set(f.frames.filter(r => RAWPY.has(r.file)).map(r => r.burst));
+if (RAWPY.size) console.log('info expected to differ (native reads them with rawpy): ' + RAWPY.size + ' frames, ' + RAWPY_B.size + ' bursts: ' + [...RAWPY].join(' '));
 // the Fusion Score (step 3: score.js) in the folder rows and bursts, against the native reply. Continuous columns within
 // 1e-9 relative (libm), the box noise and outline columns of the RAW Box (fa_sn, fa_ob: SIMD reductions) within 2e-4, the
 // rest exact
@@ -110,6 +115,7 @@ ok(f.frames.every(r => !r.error), 'no unreadable frames');
   const STR = ['mg_model', 'mg_level', 'mg_box_src', 'tg_state', 'mg_why', 'mg_cap', 'level', 'diff'];
   const diff = [], lv = new Map();
   for (const r of f.frames) {
+    if (RAWPY.has(r.file)) continue;
     const n = nrow.get(r.file) || {};
     for (const k of NUM) if (!within(r[k], n[k], 1e-9)) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(n[k]));
     for (const k of ['fa_sn', 'fa_ob']) if (!within(r[k], n[k], 2e-4)) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(n[k]));
@@ -123,7 +129,7 @@ ok(f.frames.every(r => !r.error), 'no unreadable frames');
   ok(!diff.length, 'scored columns in ' + f.frames.length + ' folder rows as the native reply (levels ' + [...lv].map(([k, v]) => k + ' ' + v).join(', ') + ')' + (diff.length ? ', differ (' + diff.length + '): ' + diff.slice(0, 8).join(', ') + (diff.length > 8 ? ' ...' : '') : ''));
   const nb = new Map(nf.bursts.map(b => [b.burst, b])), bd = [];
   const BK = ['best', 'levels', 'sharp', 'sharp_of_tracked', 'level_sharp', 'level_likely', 'level_unsure', 'level_soft', 'level_verysoft', 'level_wrong', 'lost', 'first_lost_ms', 'first_drop_ms'];
-  for (const b of f.bursts) for (const k of BK) if (!within(b[k], (nb.get(b.burst) || {})[k], 1e-12)) bd.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
+  for (const b of f.bursts) for (const k of BK) if (!RAWPY_B.has(b.burst) && !within(b[k], (nb.get(b.burst) || {})[k], 1e-12)) bd.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
   ok(!bd.length, 'the scored burst columns (' + BK.join(', ') + ') of ' + f.bursts.length + ' bursts as the native reply' + (bd.length ? ', differ: ' + bd.slice(0, 6).join(', ') : ''));
   // the analysis columns (web/app/analyse.js: burst.analyse, verdicts, af_target, af_note, the subject fills) and the burst
   // summary's analysis part, within 1e-9 relative (libm: hypot, the slope's sums), the rest exact; fd_slope_mm_s of a
@@ -154,7 +160,7 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
   // default ISA path (AVX-512), the engine runs scalar or SIMD128 kernels; each path sums in its own order (frame_check.mjs
   // checks the scalar engine bit for bit against SHARP_ISA=scalar rows), so these compare within 2e-4 relative here
   const eq = (k, a, b) => same(a, b) || (LIBM_KEYS.includes(k) && near(a, b, 1e-11)) || (ISA_KEYS.includes(k) && near(a, b, 2e-4));
-  for (const r of f.frames) for (const k of ks) if (!eq(k, r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(nrow.get(r.file)?.[k]));
+  for (const r of f.frames) for (const k of ks) if (!RAWPY.has(r.file) && !eq(k, r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(nrow.get(r.file)?.[k]));
   ok(ks.length && !diff.length, `first-pass columns in the folder rows: ${ks.length} columns x ${f.frames.length} frames as the native reply${diff.length ? ', differ: ' + diff.slice(0, 6).join(', ') + (diff.length > 6 ? ' ...' : '') : ''}`);
   console.log('info first-pass columns the native reply does not carry: ' + ALL.filter(k => !ks.includes(k)).join(' '));
   const nk = new Set(nf.frames.flatMap(r => Object.keys(r))), extra = [...new Set(f.frames.flatMap(r => Object.keys(r)))].filter(k => !nk.has(k));
@@ -164,7 +170,7 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
   const st = be.folders.get(src.path), stored = st && [...st.rows.values()];
   // a frame with no AF box (af_mode none) has no box columns, as natively; a single-box frame has the RAW ones
   const keep = r => 'gdesc' in r && (r.af_mode === 'none' || 'box_es40' in r) && (r.af_mode !== 'single' || ('raw_td' in r && 'raw_a' in r));
-  const lack = (stored || []).filter(r => !keep(r));
+  const lack = (stored || []).filter(r => !keep(r) && !RAWPY.has(r.file));
   ok(stored && !lack.length, 'the stored rows keep the first-pass columns (JPEG and RAW) for the next steps' +
     (lack.length ? ': not ' + lack.slice(0, 4).map(r => r.file + ' (' + r.af_mode + ', no ' + ['box_es40', 'gdesc', 'raw_td', 'raw_a'].filter(k => !(k in r)).join(' ') + '; ' + (r.cols_why || r.raw_why || r.error || '') + ')').join(', ') : ''));
 }

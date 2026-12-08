@@ -7,11 +7,11 @@ import { rint } from '../engine/params.js';
 
 const SETTING_TAGS = ['ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity', 'AFAccelDecelTracking',
   'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking', 'ContinuousDrive'];
-// meta.TEXT_TAGS without SubSecDateTimeOriginal and AFPointsInFocus (the row keeps them under other names) and
-// RFLensType (the viewer does not send it)
+// meta.TEXT_TAGS without SubSecDateTimeOriginal and AFPointsInFocus (the row keeps them under other names); RFLensType
+// stays in the row for burst.focus_scores' optics groups and is not served (backend.js NOT_SERVED), as natively
 const TEXT_TAGS = ['LensModel', 'Model', 'FocusMode', 'ShutterMode', 'SubjectSwitching', 'AIServoFirstImage',
   'AIServoSecondImage', 'ActionPriority', 'InitialAFPointInServo', 'ImageStabilization', 'Orientation', 'PictureStyle',
-  'Sharpness', 'HighISONoiseReduction', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality',
+  'Sharpness', 'HighISONoiseReduction', 'RFLensType', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality',
   ...SETTING_TAGS];
 // fastmeta.KEYS: the second-tier tags (None where a body has no such tag)
 const EXTRA_TAGS = ['Extender', 'ExitPupilCode', 'CameraTemperature2', 'CameraTemperature3', 'BlackoutFreeShooting',

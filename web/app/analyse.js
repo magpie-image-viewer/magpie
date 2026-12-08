@@ -196,7 +196,8 @@ function focusScores(df) {
   // the fallback groups of a short burst (one folder: dir is the same for every row): optics (lens + extender, f-number,
   // picture style, sharpening), else the style, else the folder; any injective key text does
   const fn1 = r => { const x = f64(r.fnum); return Number.isNaN(x) ? 'nan' : String(Math.round(x * 10) / 10); };
-  const lens = r => String(r.RFLensType !== undefined ? r.RFLensType : r.LensModel);
+  // the RFLensType column (every native row has it: meta.TEXT_TAGS, None where the body has no such tag)
+  const lens = r => (r.RFLensType == null ? 'None' : String(r.RFLensType));
   const style = r => String(r.PictureStyle ?? '') + ' ' + String(r.Sharpness ?? '');
   const levels = [['optics', r => JSON.stringify([lens(r), fn1(r), style(r)])], ['style', r => style(r)], ['folder', () => '']];
   for (const r of df) (r.es_ref = NaN), (r.ref_scope = '');

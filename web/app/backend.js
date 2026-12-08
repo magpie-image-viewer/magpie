@@ -30,7 +30,7 @@ const RAW_VIEWS = ['raw', 'rawv'];
 const UNSCORED = 'not scored: the scoring module did not load';
 // the scored columns a frame row of the native reply carries (af_viewer.py FRAME_COLS) that score.js writes; fa_level
 // stays in the stored row only
-const NOT_SERVED = ['fa_level', 'pc_on', 'pm_gap']; // pc_on, pm_gap: precap's inputs, not served natively
+const NOT_SERVED = ['fa_level', 'pc_on', 'pm_gap', 'RFLensType']; // precap's inputs and the es reference's lens key: not served natively
 
 const json = (obj, status = 200) => ({ status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
 const text = (s, status) => ({ status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: s });

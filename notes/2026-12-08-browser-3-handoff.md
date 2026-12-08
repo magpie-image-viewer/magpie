@@ -32,6 +32,11 @@ This is a port with parity, not a model change: no version constant, no Order St
 1. (done: precap)
 2. (done: web/app/analyse.js; api_check compares 47 frame columns and the 18 burst keys, same on all four folders;
    no frame or burst key of the native reply is missing now. Not reached by the fixtures: ref_scope 'folder', JPG/ORF lag.)
+   A sixth fixture, the mixed-body folder calibration/bodies (8 bodies, 221 frames; real/fx-bodies-sc), found two
+   gaps, both fixed: RFLensType (the es reference's lens key) is kept in the browser row, unserved; score.js read
+   box_es_dirs and raw_td with JS Number, which rejects 'nan', where Python's float accepts it (4395344419.cr3 lost
+   its motion smear cap). All checks pass on the five folders; 7 frames native reads with rawpy (EOS R and two other
+   files in a CRX layout crxfast does not decode) are named by api_check as expected to differ.
    Was: The burst analysis columns of burst.analyse (box_geometry, box_behaviour, focus_distance, focus_scores: verdict, es_rel,
    es_ref, floor, frozen, jump, kind_flip, fd_rev, dof_mm, mag, coc_mm, ...) and the 18 burst summary keys they feed
    (api_check prints "burst keys the browser does not produce yet: 18 of 56").

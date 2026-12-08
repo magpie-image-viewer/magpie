@@ -40,13 +40,20 @@ export function whyText(code, r) {
   return WHY[code] ?? '';
 }
 
+// Python's float() of a text: 'nan', 'inf' and 'infinity' (any case, signed) are numbers; undefined where Python raises
+const pyFloat = s => {
+  const t = String(s).trim(), m = /^([+-]?)(nan|inf|infinity)$/i.exec(t);
+  if (m) return /nan/i.test(m[2]) ? NaN : m[1] === '-' ? -Infinity : Infinity;
+  const x = t ? Number(t) : NaN;
+  return Number.isNaN(x) ? undefined : x;
+};
 // Python's float(v): NaN for None, '' and text that is not a number
-const fl = v => (v === null || v === undefined || (typeof v === 'string' && !v.trim()) ? NaN : typeof v === 'boolean' ? +v : Number(v));
+const fl = v => (v === null || v === undefined || (typeof v === 'string' && !v.trim()) ? NaN : typeof v === 'boolean' ? +v : typeof v === 'string' ? pyFloat(v) ?? NaN : Number(v));
 // Python's [float(x) for x in str(t).split(',')] with its length in ns; null when one piece is not a number or the count is off
 function floats(t, ns) {
   if (t === null || t === undefined) return null;
-  const v = String(t).split(',').map(x => (x.trim() ? Number(x) : NaN));
-  return v.some(x => Number.isNaN(x)) || !ns.includes(v.length) ? null : v;
+  const v = String(t).split(',').map(pyFloat);
+  return v.some(x => x === undefined) || !ns.includes(v.length) ? null : v;
 }
 // framenoise._craw: True for C-RAW, False for another Quality text, None (-1) without one
 const craw = q => (typeof q !== 'string' || !q.trim() ? -1 : q.toLowerCase().replaceAll('-', '').replaceAll(' ', '').includes('craw') ? 1 : 0);
@@ -66,10 +73,11 @@ export function inputs(r, ids) {
   x.shutter_id = sid(r.ShutterMode);
   x.craw = craw(r.Quality);
   x.ew_state = { edge: 1, texture: 2 }[r.raw_ew_state] ?? 0;
-  const ds = r.box_es_dirs; // merged.motion_smear: Python's min of the parsed list
+  const ds = r.box_es_dirs; // merged.motion_smear: Python's min of the parsed list (float() reads 'nan' and 'inf'; min keeps
+  // its first value against a NaN: 'nan 0.1' gives NaN, '0.2 nan 0.1' gives 0.1)
   if (typeof ds === 'string' && ds) {
-    const v = ds.split(/\s+/).filter(Boolean).map(Number);
-    if (v.length && !v.some(Number.isNaN)) { let m = v[0]; for (const y of v) if (y < m) m = y; x.dirs_min = m; }
+    const v = ds.split(/\s+/).filter(Boolean).map(pyFloat);
+    if (v.length && !v.some(y => y === undefined)) { let m = v[0]; for (const y of v) if (y < m) m = y; x.dirs_min = m; }
   }
   const td = floats(r.raw_td ?? '', [9, 11]);
   x.td_n = td ? td.length : 0;
