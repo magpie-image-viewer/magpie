@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/app/unported.js - the controls of the viewer page whose features the browser version does not have yet, greyed
+// (owner, 2026-12-08: "Unported items - gray for now"). The page is the native one unchanged, so the controls are found
+// by their hover tip (title or data-tip) or a settings attribute, also when the page builds them later. A greyed control
+// keeps its tip, with a note in front; a click on it or its hotkey shows a toast instead of calling a route the
+// browser does not answer.
+const NOTE = 'Not in the browser version yet. ';
+// name: what the toast calls it; tip: the start of its hover tip; sel: a selector; keys: its hotkeys (KeyboardEvent.key)
+export const OFF = [
+  { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
+  { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
+  { name: 'Focus map', tip: /^Focus map\b/, keys: ['g'] },
+  { name: 'Follow: Registered', tip: /^Follow: Registered\b/, keys: ['G'] },
+  { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
+  { name: 'AutoSubject', tip: /^AutoSubject\b/ },
+  { name: 'Copy to folder', tip: /^Copy (to folder|picks)\b/, keys: ['c', 'C', 'P'] },
+  { name: 'Debug package', tip: /^Debug package\b/ },
+  { name: 'Motion view', tip: /^Motion view\b/, keys: ['d'] },
+  { name: 'Pan Diff', tip: /^Pan Diff\b/ },
+  { name: 'Prepare all roots', sel: '#t-prepare' },
+  { name: 'Neural networks', sel: '[data-nn]' },
+  { name: 'Reference noise', sel: '[data-bnoise]' },
+];
+const KEYS = new Map(OFF.flatMap(o => (o.keys || []).map(k => [k, o.name])));
+
+function ruleOf(el) {
+  for (const o of OFF) {
+    if (o.sel && el.matches(o.sel)) return o;
+    if (o.tip) {
+      const t = el.dataset.webTip ?? el.getAttribute('data-tip') ?? el.getAttribute('title');
+      if (t && o.tip.test(t)) return o;
+    }
+  }
+  return null;
+}
+
+function grey(root) {
+  for (const el of root.querySelectorAll('button, [role="button"], label, a, [data-nn], [data-bnoise], [title], [data-tip]')) {
+    if (el.classList.contains('web-off') || !(el.matches('button, [role="button"], a, [data-nn], [data-bnoise]') || el.closest('button'))) continue;
+    const o = ruleOf(el);
+    if (!o) continue;
+    el.classList.add('web-off');
+    el.setAttribute('aria-disabled', 'true');
+    el.dataset.webOff = o.name;
+    for (const a of ['title', 'data-tip']) {
+      const t = el.getAttribute(a);
+      if (t && !t.startsWith(NOTE)) { el.dataset.webTip = t; el.setAttribute(a, NOTE + t); }
+    }
+    if (!el.getAttribute('title') && !el.getAttribute('data-tip')) el.setAttribute('title', NOTE + o.name);
+  }
+}
+
+const say = name => (typeof toast === 'function' ? toast(name + ': not in the browser version yet') : null);
+
+export function greyUnported() {
+  const css = document.createElement('style');
+  css.textContent = '.web-off{opacity:.38!important;filter:grayscale(1)!important;cursor:not-allowed!important}';
+  document.head.append(css);
+  grey(document);
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; grey(document); });
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['title', 'data-tip'] });
+  // the page's own handlers run later (bubble phase): a click or a hotkey of a greyed feature stops here
+  const stop = (e, name) => { e.preventDefault(); e.stopImmediatePropagation(); say(name); };
+  for (const t of ['click', 'mousedown', 'pointerdown', 'dblclick'])
+    window.addEventListener(t, e => { const el = e.target.closest && e.target.closest('.web-off'); if (el) { e.preventDefault(); e.stopImmediatePropagation(); if (t === 'click') say(el.dataset.webOff); } }, true);
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.key)) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    stop(e, KEYS.get(e.key));
+  }, true);
+}

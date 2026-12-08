@@ -21,4 +21,11 @@
   const held = document.getElementById('magpie-main'), s = document.createElement('script');
   s.textContent = held.textContent;
   held.replaceWith(s);
+  (await import('./unported.js')).greyUnported();
+  // Open folder: the browser's folder dialog, opened inside the click (main.js openFolder)
+  window.addEventListener('click', e => {
+    if (!(e.target.closest && e.target.closest('#t-open, #t-first'))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    window.magpieWeb.openFolder();
+  }, true);
 })();
