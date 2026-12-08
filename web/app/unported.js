@@ -23,8 +23,12 @@ export const OFF = [
 // hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
 // Meter; owner, 2026-12-08: "Motion blur - let's not bother with porting or exposing it at all at the moment. It needs
 // more work on a fundamental level"): the page already hides the Motion view buttons and ignores D while they are
-// off, which /api/blurmeter always answers, so only their switch in Settings, Experimental is left to hide
-const HIDE = ['.srow:has([data-bmeter])'];
+// off, which /api/blurmeter always answers, so what is left to hide is their switch in Settings, Experimental, the
+// motion cell of the filmstrip bars (shown natively even with the switch off; its width goes to the sharpness cell)
+// and the Motion entry of the Options tip
+const HIDE = ['.srow:has([data-bmeter])', '.fbar-motion'];
+const CSS = '.fbar{grid-template-columns:24px 1fr 22px!important}';
+const TIP_CUT = [/,? Motion \(when on\)/];
 const KEYS = new Map(OFF.flatMap(o => (o.keys || []).map(k => [k, o.name])));
 
 function ruleOf(el) {
@@ -39,6 +43,13 @@ function ruleOf(el) {
 }
 
 function grey(root) {
+  for (const el of root.querySelectorAll('[title], [data-tip]'))
+    for (const a of ['title', 'data-tip']) {
+      const t = el.getAttribute(a);
+      if (!t) continue;
+      const u = TIP_CUT.reduce((s, re) => s.replace(re, ''), t);
+      if (u !== t) el.setAttribute(a, u);
+    }
   for (const el of root.querySelectorAll('button, [role="button"], label, a, [data-nn], [data-bnoise], [title], [data-tip]')) {
     if (el.classList.contains('web-off') || !(el.matches('button, [role="button"], a, [data-nn], [data-bnoise]') || el.closest('button'))) continue;
     const o = ruleOf(el);
@@ -59,7 +70,7 @@ const say = name => (typeof toast === 'function' ? toast(name + ': not in the br
 export function greyUnported() {
   const css = document.createElement('style');
   css.textContent = '.web-off{opacity:.38!important;filter:grayscale(1)!important;cursor:not-allowed!important}' +
-    HIDE.map(s => s + '{display:none!important}').join('');
+    HIDE.map(s => s + '{display:none!important}').join('') + CSS;
   document.head.append(css);
   grey(document);
   let queued = false;
