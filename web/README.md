@@ -4,11 +4,15 @@ The browser version of the viewer: the same page (`viewer/index.html`), with the
 browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssembly. Plan and decisions:
 `notes/2026-12-07-browser-port-spike.md`.
 
-Status: slices 1 and 2 of the first milestone: the engine, and the page running on it (Library and Image view, camera
-JPEG and RAW view, picks and rejects kept for the session). Nothing is scored yet. Open folder opens the browser's
-folder dialog (Chromium: folder access for reading; other browsers: a folder upload). Chromium refuses folder access
-under `/run` (where Linux mounts removable drives) and to the home, Desktop, Documents and Downloads folders themselves;
-Shift+click on Open folder uploads the folder instead; the folder screens come next.
+Status: slices 1, 2 and 4a of the first milestone: the engine, the page running on it (Library and Image view, camera
+JPEG and RAW view), and the ways to open a folder (`app/folders.js`). Nothing is scored yet. Open folder is a split
+button with two ways: *Open folder via Upload* (a folder input; every browser) and *Open folder* (File System Access,
+read only; Chromium). The upload is the default on Linux and in browsers without folder access, because Chromium
+refuses folder access under `/run` (where Linux mounts removable drives) and to the home, Desktop, Documents and
+Downloads folders themselves; folder access is the default in Chromium on Windows and macOS. The menu (▾) and
+Shift+click give the other way. While no folder is open a welcome card offers both ways and a drop zone; a folder
+can also be dropped anywhere on the page. Picks, rejects and heroes are kept in the browser's IndexedDB and come back
+when the same files are opened again (below). The Magpie folder and the Shift+P dialog come next.
 Controls of features not ported yet are greyed (`app/unported.js`): their tip says so, and a click or their hotkey
 shows a toast. Nothing here is used by the native viewer.
 
@@ -38,8 +42,9 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/sw.js` | The Service Worker: relays `/api` requests to the page and maps root icon paths into the site. |
 | `app/backend.js` | The `/api` routes the Library and the Image view need. Routes not ported answer 404 with a reason. |
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns) and burst grouping, as the native viewer. |
+| `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/unported.js` | Greys the controls of features the browser version does not have yet, and stops their hotkeys. |
-| `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (memory only for now). |
+| `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (IndexedDB; memory when IndexedDB is missing). |
 | `tests/` | Checks against the native code (below), a static server and a small DevTools client. Not part of the site. |
 
 ## Checks
@@ -76,6 +81,8 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
 - Nothing is scored: frames show as Unsure and bursts have no level counts. Greyed: the Inspector, Blur scale, Focus
   map, Follow: Registered, subject selection and AutoSubject, Copy to folder, Debug package, Motion view, Pan Diff,
   Prepare all roots, the neural networks and Reference noise settings. Other routes not ported answer 404.
-- Marks live in memory and are gone after a reload; the Magpie folder and IndexedDB stores come with the folder screens.
+- Marks are kept in this browser's IndexedDB by folder path (`/<folder name>/...`) and file name, each with the file's
+  size and date: a mark comes back only on a file with the same ones, so another folder of the same name does not
+  inherit it. They are not in the native viewer's state and not shared between browsers; the Magpie folder comes next.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

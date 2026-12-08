@@ -110,6 +110,15 @@ ok((await call('/api/marks', { d: '/elsewhere', name: nm, pick: 1 })).status ===
 ok((await mk({ pick: 2 })).status === 400, 'pick 2: 400');
 await mk({ pick: 0, reject: 0, hero: 0 });
 ok(!(nm in (await call('/api/marks?d=' + D)).j.marks), 'clearing every mark removes the entry');
+// a stored mark belongs to the file it was made on (size and date): another file of that name does not get it
+await mk({ pick: 1, hero: 1 });
+const ents = await be.store.marks(src.path);
+ok(ents[nm] && ents[nm].sig && !('sig' in (await call('/api/marks?d=' + D)).j.marks[nm]), 'the mark is stored with the file signature, which the reply leaves out');
+ents[nm].sig = '1:1'; await be.store.setMarks(src.path, ents);
+ok(!(nm in (await call('/api/marks?d=' + D)).j.marks), 'a mark made on another file of the same name is not shown');
+r = await mk({ reject: 1 });
+ok(JSON.stringify(r.j.mark) === '{"pick":0,"reject":1,"hero":0}', 'nor merged into a new mark');
+await mk({ pick: 0, reject: 0, hero: 0 });
 
 // images
 const P = encodeURIComponent(src.path + '/' + nm), jpg = b => b && b[0] === 0xff && b[1] === 0xd8;

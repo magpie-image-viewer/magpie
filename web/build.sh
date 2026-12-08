@@ -42,7 +42,7 @@ cp "$CRXFAST_SRC/NOTICE.md" "$ENG/NOTICE-crxfast.md"
 echo "engine: $ENG ($(du -h "$ENG/crxweb.wasm" | cut -f1) wasm)"
 
 # the app and the page
-cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,sources.js,pool.js,store.js,unported.js} "$OUT/web/app/"
+cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,sources.js,pool.js,store.js,unported.js,folders.js} "$OUT/web/app/"
 cp "$here/app/sw.js" "$OUT/sw.js"
 node "$here/assemble.mjs" "$repo/viewer/index.html" "$repo/af_viewer.py" "$OUT/index.html"
 rm -rf "$OUT/icons" && cp -r "$repo/viewer/icons" "$OUT/icons"

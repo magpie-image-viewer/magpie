@@ -512,3 +512,18 @@ longer description of this method and why it's used."
 | Picks after a reload | Kept by folder name and file name, size and date, so they come back when the same folder is opened again by either way. |
 | Shift+P | B: one button for the best way, the other two under "Other ways". Ways: Copy into a folder (Chromium; destination not under /run), Download (separate files or one uncompressed .zip), Pick list (names .txt, a copy script, XMP sidecars). Copy first in Chromium; Download first in Firefox / Safari, where Copy is greyed ("Needs Chrome or Edge"). |
 | Kept from section 10 | the two-step welcome card, the reconnect sheet, the Magpie folder chip in the top bar, the drop zone. |
+
+### 12.1 Slice 4a: the ways in and picks after a reload (2026-12-08)
+
+Built as picked (web/app/folders.js, store.js): the split button (default way, ▾ menu and Shift+click for the other),
+the welcome card while no folder is open (line, ? help, both ways, drop zone), folder drops anywhere on the page, the
+tree's own "Open folder…" button relabelled to the default way. Marks go to IndexedDB under the folder path and file
+name with the file's size and date; a mark shows only on a file with the same size and date.
+The ? help text is a placeholder: owner, "The help text is still quite contrived. Cont with the work, will fix it later."
+
+Checks: api_check on f300 (24 frames) passes, with three new ones: the signature is stored and left out of the reply, a mark of another
+file of the same name is not shown, nor merged. page_check (24 frames of f300 on the test drive) passes: welcome card
+shown then hidden, the tree button label, default way (upload on Linux) and the other on Shift+click and in the menu,
+a pick back after a hard reload and the same files added again, 0 page errors.
+Not verified: a real folder dialog and a real drop (headless Chrome has neither; both are stubbed or untested),
+Windows and macOS defaults, Firefox and Safari.
