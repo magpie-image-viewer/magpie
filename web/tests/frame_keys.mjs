@@ -39,6 +39,6 @@ export function diffCols(r, w, keys = KEYS, tol = 0) {
     if (k in r && k in w && tol > 0 && LIBM_KEYS.includes(k) && !same(r[k], w[k]) && near(r[k], w[k], tol)) continue;
     if (!(k in r) || !(k in w) || !same(r[k], w[k])) out.push(k + ' native ' + JSON.stringify(r[k])?.slice(0, 60) + ' web ' + JSON.stringify(w[k])?.slice(0, 60));
   }
-  for (const k of Object.keys(w)) if (!keys.includes(k) && !TIMINGS.includes(k)) out.push(k + ': not a compared column');
+  for (const k of Object.keys(w)) if (!keys.includes(k) && !TIMINGS.includes(k) && !k.startsWith('dbg_')) out.push(k + ': not a compared column');
   return out;
 }

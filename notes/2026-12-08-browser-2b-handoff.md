@@ -61,4 +61,17 @@ native rows f300 300/300, mixed 80/80 (3 rawpy known differences), edge 1/1; --s
 rb_ob_med, rb_es_c50 differ by up to 3.6e-5 relative on 36 of 62 frames (ISA float sums; rules: bit-identical across
 ISA paths not required); api_check compares rb_noise_sigma (the one rb column in the native reply) within 1e-5 for
 that reason. api, rows (300 frames, 0 mismatches), engine (300), sharp_smoke and page checks pass.
-Speed: the RAW half takes about 240 ms a frame in Node on f300 (one thread), of which the RAW Box about 25-50 ms.
+Stage check (advisor, after f02667e): the end-to-end rb_* columns cannot see the Noise Range Floor wherever 8 sd stays
+under the library's 40-level floor, and above it a small error rarely flips a candidate. web/tests/ref_rawbox.py +
+rawbox_check.mjs compare tone gain bits, the scoring grey, the synthetic mosaic, its luma and toned grey, and the 256
+floor values bit for bit. They found a real bug that f02667e's 380 exact frames hid: in noise_patches d and sd are numpy
+float64 scalars, so (NEP 50) black + d + draw * sd is summed in float64; the port summed in float32 and rounded 13-24 of
+the 147,456 synthetic samples differently per frame (negative control: scripts/nrf_f32_control.py). Fixed; now all
+stages equal on 24 f300 + 30 mixed frames (23 with a floor value above 40, one without a shrink plan).
+
+Speed (frame_check --debug, Node, one thread, f300 median ms): decode 162, RAW Box measure 33, edge 8.5, lum 5.4, NRF
+4.2, tone 3.9, empty 4.0, noise 2.9, luma 2.7, cutoff 2.2, dark 0.4. The decode is crxfast's own: native takes 114 ms
+median on the same windows with one thread (scripts/decode_bench.py), so wasm costs only 1.3x; CRX lines decode in
+sequence, the window reaches the Frame Noise band, and native hides it with 4 plane threads. No cheap per-frame win:
+throughput comes from one engine worker per core. Threads inside a frame (wasm pthreads, COOP/COEP from the Service
+Worker) would cut latency, not throughput.

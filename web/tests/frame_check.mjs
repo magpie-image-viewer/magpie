@@ -21,12 +21,15 @@ const di = args.indexOf('--dump'), dump = di >= 0 ? args.splice(di, 2)[1] : null
 // --tol R: the relative tolerance of the LIBM_KEYS (default 1e-11, for a reference made with SHARP_ISA=scalar; native's
 // AVX-512 FFT differs from its scalar one by up to about 1e-4 relative on a RAW Detail value near 0)
 const ti = args.indexOf('--tol'), tol = ti >= 0 ? Number(args.splice(ti, 2)[1]) : 1e-11;
-const [engDir, refPath, folder] = args.filter(a => a !== '--shift');
+// --debug: the RAW columns also carry the engine's stage hashes and timings (dbg_*, mw_frame_debug), for --dump
+const debug = args.includes('--debug');
+const [engDir, refPath, folder] = args.filter(a => a !== '--shift' && a !== '--debug');
 const dumped = [];
 const { default: createModule } = await import(pathToFileURL(resolve(engDir, 'crxweb.js')));
 const { makeEngine } = await import(pathToFileURL(resolve(engDir, 'engine.js')));
 const M = await createModule();
 const E = makeEngine(M);
+if (debug) M.cwrap('mw_frame_debug', null, ['number'])(1);
 const mounts = new Map();
 const pathOf = f => {
   const d = dirname(f);

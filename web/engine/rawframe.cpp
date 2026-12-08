@@ -200,6 +200,45 @@ struct Frame { // the open crxfast handle and its info (rawcrop._CrxFrame)
     }
 };
 
+// ---- debug readings (mw_frame_debug): stage hashes and timings for the parity and speed checks, never stored ----
+struct Dbg {
+    bool on = false;
+    std::vector<std::pair<std::string, std::string>> kv;
+    std::vector<std::pair<std::string, double>> t;
+    std::chrono::steady_clock::time_point last;
+    void start() { kv.clear(), t.clear(), last = std::chrono::steady_clock::now(); }
+    void tick(const char *name) // the time since the last tick, ms
+    {
+        const auto now = std::chrono::steady_clock::now();
+        t.emplace_back(name, 1e3 * std::chrono::duration<double>(now - last).count());
+        last = now;
+    }
+    void put(const char *k, const std::string &v)
+    {
+        if (on)
+            kv.emplace_back(k, v);
+    }
+} g_dbg;
+
+std::string fnv(const void *p, size_t n) // FNV-1a 64 of the bytes, 16 hex digits
+{
+    const uint8_t *b = (const uint8_t *)p;
+    uint64_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < n; i++)
+        h ^= b[i], h *= 1099511628211ULL;
+    char s[17];
+    snprintf(s, sizeof s, "%016llx", (unsigned long long)h);
+    return s;
+}
+std::string bits64(double v)
+{
+    uint64_t u;
+    memcpy(&u, &v, 8);
+    char s[17];
+    snprintf(s, sizeof s, "%016llx", (unsigned long long)u);
+    return s;
+}
+
 // ---- the RAW Box (rawgate.box_features): the library's box features of a grey image made from the RAW itself ----
 
 extern "C" int fk_luma_mhc_u16(const unsigned short *win, long ws, int h, int w, const int *cw, const float *bk,
@@ -392,16 +431,17 @@ void noise_range_floor(const crxfast_info &I, const Phase &ph, const LumaConst &
         for (int p = 0; p < 4; p++) {
             const double d = y / wbg[colour[p]];
             const double sd = std::sqrt(std::max(a * d + obv[p], 0.0));
-            const float base = (float)(black[p] + d), sdf = (float)sd;
+            // d and sd are numpy float64 scalars, so numpy computes black + d + draw * sd in float64 (NEP 50)
+            const double base = black[p] + d;
             for (int r = 0; r < P / 2; r++)
                 for (int c = 0; c < P / 2; c++) {
-                    const float v = base + *z++ * sdf;
-                    const double q = std::nearbyint((double)v);
+                    const double q = std::nearbyint(base + (double)*z++ * sd);
                     mos[(size_t)(2 * r + off[p][0]) * MW + (size_t)i * P + 2 * c + off[p][1]] =
                         (uint16_t)std::min(std::max(q, 0.0), 65535.0);
                 }
         }
     }
+    g_dbg.put("dbg_mos", fnv(mos.data(), mos.size() * 2));
     std::vector<uint16_t> sh = shrink_of(mos.data(), MW, P, I.cfa_layout, 0, 0, black, obv, a);
     float g32[3];
     for (int c = 0; c < 3; c++)
@@ -413,6 +453,13 @@ void noise_range_floor(const crxfast_info &I, const Phase &ph, const LumaConst &
         const double v = std::min(std::max((double)lum[k] * gain, 0.0), 1.0);
         const double t = v <= 0.0031308 ? v * 12.92 : 1.055 * std::pow(v, 1 / 2.4) - 0.055;
         g[k] = std::min(std::max(std::nearbyint(t * 255.0), 0.0), 255.0);
+    }
+    if (g_dbg.on) {
+        g_dbg.put("dbg_lum", fnv(lum.data(), lum.size() * 4));
+        std::vector<uint8_t> g8(g.size());
+        for (size_t k = 0; k < g.size(); k++)
+            g8[k] = (uint8_t)g[k];
+        g_dbg.put("dbg_g", fnv(g8.data(), g8.size()));
     }
     struct Pt {
         double m, s;
@@ -574,6 +621,7 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
         y = luma_of(d.data() + (sy0 - ey0) * (ex1 - ex0) + (sx0 - ex0), ex1 - ex0, h, w, F.ph, sx0, sy0, black, gain,
                     L.wy);
     }
+    g_dbg.tick("rb_luma");
     // rawcrop.tone_m: the Scoring Tone (median to TONE_MID, sRGB gamma, rounded)
     std::vector<uint8_t> img((size_t)h * w);
     double tg = NaN;
@@ -582,6 +630,9 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
         if (sharp_tone_m(&yi, TONE_MID, 0, TONE_TOP, TONE_TOP_Q, &oi, &tg) != IC_OK)
             throw LibFailed{ "not ported: sharp_tone_m refused the RAW Box luma (native tones it in numpy)" };
     }
+    g_dbg.put("dbg_gain", bits64(tg));
+    g_dbg.put("dbg_grey", fnv(img.data(), img.size()));
+    g_dbg.tick("rb_tone");
     // the two-pass Box Edges with the Noise Range Floor (rawgate.box_floor_map, begate MODE 'nrf'), cppbox.measure_u8_2p
     sharp_features f;
     memset(&f, 0, sizeof f);
@@ -593,11 +644,24 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
     if (shrink) {
         float lut[256];
         noise_range_floor(I, F.ph, L, black, obv, a, tg, lut);
+        if (g_dbg.on) {
+            std::string s;
+            char x[9];
+            for (int k = 0; k < 256; k++) {
+                uint32_t u;
+                memcpy(&u, &lut[k], 4);
+                snprintf(x, sizeof x, "%08x", u);
+                s += x;
+            }
+            g_dbg.put("dbg_lut", s);
+        }
         std::vector<float> fm = lut_map(img.data(), w, h, lut);
+        g_dbg.tick("rb_nrf");
         ic_image fi = grey_img(fm.data(), (w + 1) / 2, (h + 1) / 2, IC_F32);
         rc = sharp_measure_tiles_nf(&gi, &b, fiso, TWO_PASS_TILES, 2, &f, q75, &fi);
     } else
         rc = sharp_measure_tiles(&gi, &b, fiso, TWO_PASS_TILES, 2, &f, q75);
+    g_dbg.tick("rb_measure");
     out.rc = rc;
     if (rc == IC_OK) {
         const double v[12] = { f.es_c50, f.es_n50,        f.ob_q25, f.ob_med, (double)f.ob_n, (double)f.tiles_c,
@@ -674,6 +738,8 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
                                  "not ported: the crxfast window decode failed (native reads it with rawpy): ") +
                              crxfast_last_error() };
     }
+    g_dbg.tick("decode");
+    g_dbg.put("dbg_win", "0," + std::to_string(dy0) + "," + std::to_string(dx1) + "," + std::to_string(dy1));
     const ptrdiff_t S = dx1;
     const uint16_t *M = big.data() + (by0 - dy0) * S; // m: sensor rows by0 .. by1, columns 0 .. X1
     // rawfeat_cpp.measure_rows -> _band_native (sharp_raw_ob_measure), rawfeat._digest
@@ -744,6 +810,7 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
     double obv[4];
     if (sharp_raw_ob_variance(&ob, F.ph.cfa(o0, oy0), obv) != IC_OK)
         throw LibFailed{ "not ported: sharp_raw_ob_variance refused the strip (native measures it in numpy)" };
+    g_dbg.tick("dark");
     // Frame Noise
     const long xa = (lm + 2) & ~1L;
     ic_image band = view(M, S, xa, 0, X1, by1 - by0);
@@ -757,6 +824,7 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
             throw LibFailed{ "the RAW decode or the library failed (sharp_raw_noise_frame failed (" +
                              std::to_string((int)rc) + "))" };
     }
+    g_dbg.tick("noise");
     // the RAW Box (rawgate.features calls box_features before the RAW Detail: its failure fails the row)
     const RawBox rb = raw_box(F, box, iso, black, obv, est.a, big.data(), S, dy0, dx1, dy1 - dy0);
     // RAW Detail (sharp_raw_lum_features) and the plane means
@@ -791,6 +859,7 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
             mean[p] = (double)s / n - black[p];
         }
     }
+    g_dbg.tick("lum");
     // Empty Target
     std::string td;
     {
@@ -803,6 +872,7 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
         else if (rc != IC_E_SMALL)
             throw LibFailed{ "not ported: sharp_raw_empty_target2 refused the window (native reads it in numpy)" };
     }
+    g_dbg.tick("empty");
     // Spectral Cutoff (cutofflib.read; a failed call leaves no reading)
     std::string cx;
     double cut = NaN;
@@ -825,6 +895,7 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
             }
         }
     }
+    g_dbg.tick("cutoff");
     const double m_w = 0.5 * (mean[1] + mean[2]);
     const bool own = own_ok(est, m_w);
     const bool edge_ok = own || (line_ok(est) && est.contam >= 0.85);
@@ -837,6 +908,7 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
             throw LibFailed{ "not ported: sharp_raw_mosaic_edge_width refused the window (native reads it in numpy)" };
         have_edge = true;
     }
+    g_dbg.tick("edge");
     // the row (add_to_row)
     J.num("lum_r2post", lum_r2post);
     J.num("lum_z2_log10", lum_z2);
@@ -867,6 +939,17 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
         J.num((std::string("rb_") + RB_KEYS[k]).c_str(), rb.v[k]);
     J.num("rb_es_q75_2p", rb.q2p);
     J.num("rb_ms", rb.ms);
+    if (g_dbg.on) {
+        for (auto &kv : g_dbg.kv)
+            J.str(kv.first.c_str(), kv.second);
+        std::string t;
+        char x[48];
+        for (auto &p : g_dbg.t) {
+            snprintf(x, sizeof x, "%s%s:%.2f", t.empty() ? "" : ",", p.first.c_str(), p.second);
+            t += x;
+        }
+        J.str("dbg_t", t);
+    }
 }
 
 // the columns add_to_row writes whatever happens (the RAW Box ones come with part 2)
@@ -897,6 +980,7 @@ extern "C" {
 char *mw_frame_raw(const char *path, int single, int x0, int y0, int x1, int y1, double iso, const char **why)
 {
     *why = "";
+    g_dbg.start();
     try {
         Json J;
         if (single) {
@@ -924,5 +1008,8 @@ char *mw_frame_raw(const char *path, int single, int x0, int y0, int x1, int y1,
     }
     return nullptr;
 }
+
+// debug readings in the RAW columns (dbg_*: stage hashes and timings; web/tests and scratch scripts only)
+void mw_frame_debug(int on) { g_dbg.on = on != 0; }
 
 } // extern "C"
