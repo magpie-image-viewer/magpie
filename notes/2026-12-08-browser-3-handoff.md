@@ -35,6 +35,26 @@ notes/2026-12-08-browser-2b-handoff.md. Owner: "Continue iterating, port more fu
 
 This is a port with parity, not a model change: no version constant, no Order Stability table (the reply equals native's).
 
+## Reviews and merges (2026-12-08, later)
+
+- eagle-2a: e900380 CHANGES; its findings 1 (a RAW Edge Width IC_E_SMALL failed the frame) and 2 (the no-left-margin
+  text) are fixed in 0706c59 on web-frame-2b; f02667e and f02667e..4f7707a PASS. frame_check on the scalar build after
+  the fix: 381/381 files identical (f300, mixed, edge). The tag-black fallback is confirmed by reading the code only.
+- woodpecker-4a: site-simd at abf00ce, 27 PASS, 0 FAIL.
+- Merged: web-frame-2b into magpie main (de0baf5); sharplib wasm-simd128 into sharplib main (bfee2fd; native rebuilt,
+  ABI 4, avx512).
+- woodpecker-5 on web-score-3:
+  - c0037e6 scoring data: 300/300 the same as native.
+  - 8c747c2 pre-capture and burst summary: PASS.
+  - FAIL: /api/libview/rows answered 404 and its error text showed in the Info panel. Fixed in b3d9117: the route
+    answers {unavailable}, and the page shows "Evidence: not in the browser version yet"; page_check screenshots it.
+  - WARN: several BEST frames per burst on ties at S=100. This is the native page and the owner's rule (rank = S,
+    ties share rank 1), not a port issue.
+  - WARN: no buffer tint on the filmstrip. Native page code too: the tint is on the Info panel strip.
+  - Still asked of it: the f742f0e build on the bodies folder in Chrome. web-score-3 merges after that.
+- woodpecker-5's Chrome timings: 300 frames from upload to all levels in 81-91 s (one run 31.8 s), with other
+  agents' Chrome running on the machine.
+
 ## Not ported yet (next, in this order)
 
 1. (done: precap)
