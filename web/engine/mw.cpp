@@ -62,6 +62,25 @@ char *mw_meta_json(crxfast_handle *h, int flags, int *status)
     return s;
 }
 
+// the metadata JSON read from the file's header alone (crxfast_read_meta_path, as field/fastmeta.py): for a file
+// crxfast_open refuses (a frame geometry it does not decode), so the frame still has its metadata. Status as above.
+char *mw_meta_path_json(const char *path, int flags, int *status)
+{
+    int32_t n = 0;
+    int st = crxfast_read_meta_path(path, flags, nullptr, 0, &n);
+    if (st != IC_E_SMALL && st != IC_OK && st != CRXFAST_META_UNSUPPORTED) {
+        *status = st;
+        return nullptr;
+    }
+    char *s = (char *)malloc((size_t)n + 1);
+    *status = crxfast_read_meta_path(path, flags, s, n + 1, &n);
+    if (*status != IC_OK && *status != CRXFAST_META_UNSUPPORTED) {
+        free(s);
+        return nullptr;
+    }
+    return s;
+}
+
 // renders the box (x0, y0, x1, y1) of h into rgba (w * h * 4 bytes, alpha 255) with the given levels, white balance,
 // matrix and tone LUT (CRXFAST_RENDER_LUT_N entries); prune: skip the Level 0 high-frequency subbands. Returns the
 // crxfast status.

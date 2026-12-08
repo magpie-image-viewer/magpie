@@ -4,7 +4,8 @@
 //   meta   -> {info, meta, metaStatus, metaWhy, img: [width, height] of the full-size JPEG or null, imgWhy}
 //   render -> {rgba (ArrayBuffer), width, height} or {why}: the RAW view (tone 'exp' | 'std', ev, prune); with
 //             encode 'jpeg' {jpeg, width, height} instead (quality 0.92, as the native RAW view's JPEG)
-//   prvw   -> {jpeg}: the PRVW preview of the header (or the full JPEG shrunk to 1620 px when there is none)
+//   prvw   -> {jpeg}: the PRVW preview of the header (or the full JPEG shrunk to 1620 px when there is none, or the RAW
+//             view at 1620 px when the file has no JPEG: HDR PQ)
 //   thumb  -> {jpeg}: the preview at a quarter size, quality 0.8 (af_viewer.thumb_bytes)
 //   full   -> {jpeg} or {why}: the full-size camera JPEG, its EXIF orientation reset to 1
 import createModule from './crxweb.js';
@@ -53,7 +54,15 @@ async function preview(file) {
   if (p) return p.slice();
   const f = await fullJpeg(file);
   if (f.jpeg) return shrinkJpeg(f.jpeg, 1620, 0.85);
-  throw new Error(f.why);
+  // no JPEG at all (an HDR PQ CR3 embeds HEVC images): the preview is made from the RAW (the native viewer decodes
+  // the HEVC with ffmpeg, else shows a placeholder)
+  const r = await mounted(file, (E, path) => E.render(path, { tone: 'exp', prune: true }));
+  if (r.why) throw new Error(f.why + '; no RAW view either: ' + r.why);
+  const bmp = await createImageBitmap(new ImageData(new Uint8ClampedArray(r.rgba.buffer), r.width, r.height), { resizeWidth: 1620, resizeQuality: 'medium' });
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  bmp.close();
+  return new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
 }
 
 const OPS = {

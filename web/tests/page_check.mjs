@@ -24,7 +24,8 @@ let bad = 0;
 const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) bad++; return c; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (expr, ms, step = 100) => { for (let t = 0; t < ms; t += step) { const v = await C.evaluate(expr).catch(() => null); if (v) return v; await sleep(step); } return null; };
-const shot = async n => { const { data } = await C.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(resolve(shots, n + '.png'), Buffer.from(data, 'base64')); console.log('     screenshot ' + resolve(shots, n + '.png')); };
+const shot = async n => { let data; for (let i = 0; i < 3 && !data; i++) data = (await C.send('Page.captureScreenshot', { format: 'png' }).catch(e => (console.log('     screenshot retry: ' + e.message), sleep(1000).then(() => ({}))))).data;
+  if (!data) return ok(false, 'screenshot ' + n); writeFileSync(resolve(shots, n + '.png'), Buffer.from(data, 'base64')); console.log('     screenshot ' + resolve(shots, n + '.png')); };
 const key = async (k, code, mods = 0, text) => {
   for (const type of ['keyDown', 'keyUp']) await C.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27 }[k], text: type === 'keyDown' ? text : undefined });
 };
@@ -66,7 +67,6 @@ try {
   await sleep(1500); await shot('2-image-view');
   // the camera JPEG at full size (zoom 1:1 through the page's own full-size path)
   const before = await C.evaluate('apiLog.length');
-  await C.evaluate('S.fullSrc', 0);
   await key('S', 'KeyS', 8, 'S');
   ok(await until('S.fullSrc === "raw"', 3000), 'Shift+S switches the full image source to RAW');
   const raw = await until(`apiLog.slice(${before}).find(a => a.url.startsWith('/api/full') && a.url.includes('r=raw'))`, 60000, 200);

@@ -60,8 +60,13 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
 - RAW view black level: the camera's tag (`ChannelBlackLevel`). The native viewer measures the dark strip
   (`rawfeat.measure_frame`), so deep shadows can differ by a level or two. The measurement moves into sharplib with
   the score chain.
-- Bodies crxfast does not decode (the two-tile CRX of the EOS RP and the M6 Mark II): the native viewer renders them
-  with rawpy; the browser shows the camera JPEG and says why.
+- Bodies crxfast does not decode (the two-tile CRX of the EOS RP and the M6 Mark II, the EOS R100, and some early EOS R5
+  files that crxfast refuses with "unsupported frame geometry"): the native viewer renders them with rawpy; the browser
+  shows the camera JPEG and says why. Their metadata is read from the header alone, as `field/fastmeta.py` does, so the
+  rows still match native.
+- An HDR PQ CR3 (HEVC previews, no JPEG): its preview and thumbnail are made from the RAW view (native decodes the
+  HEVC with ffmpeg, else shows a placeholder); the frame is listed at the end of the folder as unreadable, where native
+  places it in time order with its metadata.
 - RAW + pass (`rawv`, the View Pass) is served as the plain RAW view; the badge still says *RAW + pass*.
 - Nothing is scored: frames show as Unsure and bursts have no level counts. Routes beyond the Library and the Image
   view (Pair Rating, the Inspector, tracking, Compare's measurements, settings stored on the server) answer 404.
