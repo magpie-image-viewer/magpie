@@ -8,7 +8,10 @@ uses its numpy code, which gives the same results, only slower.
 
 On load, each kernel is run on small random arrays and compared with the numpy reference
 bit for bit (a library built with fused multiply-add, for example, would differ in the last
-bits). Any mismatch disables the library for the process.
+bits). A mismatch turns that kernel off for the process (the focus steps as a group, the RAW
+luma, the BOX resize, the demosaic); the others stay on. The BOX resize follows the installed
+Pillow's pass order (Pillow 13 runs the vertical pass first for some shapes, as focuskern does
+now), so with Pillow 12 or older that one kernel is off and PIL resizes.
 """
 
 import ctypes, os, sys
@@ -191,11 +194,13 @@ def box_resample_u8(a, size, box=None):
 
 
 def _selftest():
-    """compare each kernel with the numpy reference on random data; disable the library on a mismatch"""
-    global _lib, reason
+    """compare each kernel with the numpy reference on random data; a mismatch (or a crash) turns that kernel off:
+    the focus steps (gblur, local_range, run_u8) turn the whole library off, the others only their own flag"""
+    global _lib, reason, _luma_ok, _box_ok, _dem_ok
     from . import focus_abs, rawcrop, sharp
 
     rng = np.random.default_rng(12345)
+    off = []
     try:
         for shape in ((37, 53), (64, 21), (5, 90)):
             y32 = (rng.random(shape) * 255).astype(np.float32)
@@ -214,6 +219,11 @@ def _selftest():
                     for mx, op in ((1, np.maximum), (0, np.minimum)):
                         if not np.array_equal(run_u8(u, k, ax, mx), sharp._run(u, k, ax, op)):
                             raise ValueError(f'run_u8 k={k} axis={ax}')
+    except Exception as e:  # mismatch or crash: numpy only
+        _lib = None
+        reason = f'self-test failed ({e}); using numpy'
+        return
+    try:
         if _luma_ok:
             cws = ((0, 1, 1, 2), (1, 0, 2, 1), (1, 2, 0, 1), (2, 1, 1, 0))  # RGGB, GRBG, GBRG, BGGR
             for cw in cws:
@@ -228,10 +238,14 @@ def _selftest():
                     got = luma(win, cw, bk, gain, wy)
                     if got is None or not np.array_equal(got.view(np.uint32), ref.view(np.uint32)):
                         raise ValueError(f'luma cfa={cw} {h}x{w}')
+    except Exception as e:
+        _luma_ok = False
+        off.append(f'luma ({e})')
+    try:
         if _box_ok:
             from PIL import Image
 
-            for shape in ((1080, 1620), (37, 53), (64, 21)):
+            for shape in ((1080, 1620), (37, 53), (64, 21), (300, 40)):
                 u8 = rng.integers(0, 256, shape, dtype=np.uint8)
                 H, W = shape
                 for size, box in (
@@ -245,6 +259,10 @@ def _selftest():
                     got = box_resample_u8(u8, size, box)
                     if got is None or not np.array_equal(got.view(np.uint32), ref.view(np.uint32)):
                         raise ValueError(f'box_resample {shape} {size} {box}')
+    except Exception as e:
+        _box_ok = False
+        off.append(f'box_resample ({e})')
+    try:
         if _dem_ok:
             for cw in ((0, 1, 1, 2), (1, 0, 2, 1), (1, 2, 0, 1), (2, 1, 1, 0)):
                 for h, w in ((1, 1), (1, 6), (7, 1), (6, 9), (13, 14), (20, 21)):
@@ -256,9 +274,11 @@ def _selftest():
                         not np.array_equal(got[i].view(np.uint32), ref[i].view(np.uint32)) for i in range(3)
                     ):
                         raise ValueError(f'demosaic cfa={cw} {h}x{w}')
-    except Exception as e:  # mismatch or crash: numpy only
-        _lib = None
-        reason = f'self-test failed ({e}); using numpy'
+    except Exception as e:
+        _dem_ok = False
+        off.append(f'demosaic ({e})')
+    if off:
+        reason = f'{reason}; self-test turned off: {"; ".join(off)} (numpy / PIL for those)'
 
 
 _load()

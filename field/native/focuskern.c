@@ -547,6 +547,44 @@ KERN_API int fk_box_resample_u8(const unsigned char *src, long ss, int H, int W,
         free(kh);
         return -2;
     }
+    /* Pillow 13 (ImagingResampleInner): when the height shrinks more than twice as much as the width, the vertical
+     * pass runs first, over every column of the input, then the horizontal pass on its rows (need_v holds then:
+     * H > oh). Pillow 12 and older always ran the horizontal pass first; field/native.py's self-test compares with the installed
+     * Pillow and turns this kernel off on a mismatch. */
+    if ((H - oh) > 0 && (H - oh) > (W - ow) * 2) {
+        float *tv = (float *)malloc((size_t)oh * W * sizeof(float));
+        if (!tv) {
+            free(bh), free(kh), free(bv), free(kv);
+            return -2;
+        }
+        for (int yy = 0; yy < oh; yy++) {
+            int ymin = bv[yy * 2], ymax = bv[yy * 2 + 1];
+            const double *k = &kv[(size_t)yy * ksv];
+            for (int xx = 0; xx < W; xx++) {
+                double acc = 0.0;
+                for (int y = 0; y < ymax; y++)
+                    acc += (double)src[(size_t)(y + ymin) * ss + xx] * k[y];
+                tv[(size_t)yy * W + xx] = (float)acc;
+            }
+        }
+        for (int yy = 0; yy < oh; yy++) {
+            const float *row = tv + (size_t)yy * W;
+            if (!need_h) {
+                memcpy(out + (size_t)yy * ow, row, (size_t)ow * sizeof(float));
+                continue;
+            }
+            for (int xx = 0; xx < ow; xx++) {
+                int xmin = bh[xx * 2], xmax = bh[xx * 2 + 1];
+                const double *k = &kh[(size_t)xx * ksh];
+                double acc = 0.0;
+                for (int x = 0; x < xmax; x++)
+                    acc += (double)row[x + xmin] * k[x];
+                out[(size_t)yy * ow + xx] = (float)acc;
+            }
+        }
+        free(tv), free(bh), free(kh), free(bv), free(kv);
+        return 0;
+    }
     int y_first = bv[0], y_last = bv[oh * 2 - 2] + bv[oh * 2 - 1];
     /* the image after the horizontal pass (or the input as float): rows y_first .. y_last when need_h, else all */
     int th = need_h ? y_last - y_first : H, tw = need_h ? ow : W;
