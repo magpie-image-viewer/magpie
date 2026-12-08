@@ -517,13 +517,17 @@ longer description of this method and why it's used."
 
 Built as picked (web/app/folders.js, store.js): the split button (default way, ▾ menu and Shift+click for the other),
 the welcome card while no folder is open (line, ? help, both ways, drop zone), folder drops anywhere on the page, the
-tree's own "Open folder…" button relabelled to the default way. Marks go to IndexedDB under the folder path and file
-name with the file's size and date; a mark shows only on a file with the same size and date.
+tree's own "Open folder…" button relabelled to the default way. Marks go to IndexedDB under the folder path, keyed
+by file name with the file's size and date (R52_xxxx names repeat across cards, so two cards opened under the same
+folder name keep separate marks); a mark shows only on a file with the same name, size and date. Each mark is
+changed in one IndexedDB transaction: before that fix, ten marks posted at once kept 2 (page_check shows it).
 The ? help text is a placeholder: owner, "The help text is still quite contrived. Cont with the work, will fix it later."
 
 Checks: api_check on f300 (24 frames) passes, with three new ones: the signature is stored and left out of the reply, a mark of another
 file of the same name is not shown, nor merged. page_check (24 frames of f300 on the test drive) passes: welcome card
 shown then hidden, the tree button label, default way (upload on Linux) and the other on Shift+click and in the menu,
-a pick back after a hard reload and the same files added again, 0 page errors.
+a pick back after a hard reload and the same files added again, ten marks posted at once all kept, the drop walker
+reading a 251-file folder in batches of 100 (fake entries), Open folder via Upload with files (the input stubbed to
+hand them over) opening them in the Library, 0 page errors.
 Not verified: a real folder dialog and a real drop (headless Chrome has neither; both are stubbed or untested),
 Windows and macOS defaults, Firefox and Safari.

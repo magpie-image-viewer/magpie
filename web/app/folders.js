@@ -37,7 +37,7 @@ body.web-dragging #web-welcome .drop,body.web-dragging #web-dropall{border-color
 `;
 
 // the files of a dropped folder (webkitGetAsEntry: every browser), as {rel, file} under the folder's name
-async function dropped(items) {
+export async function dropped(items) {
   const out = [];
   const readAll = r => new Promise((ok, no) => { const all = []; const next = () => r.readEntries(b => (b.length ? (all.push(...b), next()) : ok(all)), no); next(); });
   const walk = async (e, rel) => {

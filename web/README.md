@@ -81,8 +81,8 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
 - Nothing is scored: frames show as Unsure and bursts have no level counts. Greyed: the Inspector, Blur scale, Focus
   map, Follow: Registered, subject selection and AutoSubject, Copy to folder, Debug package, Motion view, Pan Diff,
   Prepare all roots, the neural networks and Reference noise settings. Other routes not ported answer 404.
-- Marks are kept in this browser's IndexedDB by folder path (`/<folder name>/...`) and file name, each with the file's
-  size and date: a mark comes back only on a file with the same ones, so another folder of the same name does not
-  inherit it. They are not in the native viewer's state and not shared between browsers; the Magpie folder comes next.
+- Marks are kept in this browser's IndexedDB by folder path (`/<folder name>/...`), keyed by file name with the file's
+  size and date: a mark comes back only on a file with the same name, size and date, so another card with the same
+  file names does not inherit it. They are not in the native viewer's state and not shared between browsers; the Magpie folder comes next.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

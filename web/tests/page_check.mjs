@@ -108,6 +108,20 @@ try {
   const f0 = await C.evaluate('S.files[0]');
   const pk = await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: S.dir, name: ${JSON.stringify(f0)}, pick: true }) }).then(r => r.status)`);
   ok(pk === 200, 'pick saved (POST /api/marks ' + pk + ')');
+  // ten marks posted at once all land (one IndexedDB transaction each)
+  const many = await C.evaluate(`(async () => { const post = b => fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: S.dir, ...b }) });
+    const names = S.files.slice(1, 11); await Promise.all(names.map(n => post({ name: n, hero: 1 })));
+    const m = (await (await fetch('/api/marks?d=' + encodeURIComponent(S.dir))).json()).marks, got = names.filter(n => m[n] && m[n].hero).length;
+    await Promise.all(names.map(n => post({ name: n, hero: 0 }))); return got + '/' + names.length; })()`);
+  ok(many === '10/10', 'ten marks posted at the same time all kept: ' + many);
+  // a dropped folder: the walker reads every batch of a directory reader (Chromium gives at most 100 entries a call)
+  const dr = await C.evaluate(`(async () => { const { dropped } = await import('./web/app/folders.js');
+    const file = n => ({ isFile: true, isDirectory: false, name: n, file: (ok) => ok(new File(['x'], n)) });
+    const dir = (n, kids) => ({ isFile: false, isDirectory: true, name: n, createReader: () => { let i = 0; return { readEntries: (ok) => setTimeout(() => { ok(kids.slice(i, i + 100)); i += 100; }) }; } });
+    const kids = [...Array(250)].map((_, i) => file('R52_' + String(i).padStart(4, '0') + '.CR3')); kids.push(dir('sub', [file('a.CR3')]));
+    const d = await dropped([{ webkitGetAsEntry: () => dir('card', kids) }]);
+    return d.name + ' ' + d.files.length + ' ' + d.files.some(f => f.rel === 'sub/a.CR3'); })()`);
+  ok(dr === 'card 251 true', 'a dropped folder of 251 files in batches of 100 and a subfolder is read whole: ' + dr);
   // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
   const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
   ok(/Inspector/.test(off) && /Blur scale/.test(off) && /Copy to folder/.test(off), 'greyed controls: ' + off);
@@ -137,6 +151,11 @@ try {
   const mk = await C.evaluate(`fetch('/api/marks?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json())`);
   ok(dir2 === dir && mk.marks && mk.marks[f0] && mk.marks[f0].pick && Object.keys(mk.marks).length === 1, 'pick kept after the reload on the same files: ' + JSON.stringify(mk.marks));
   await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: ${JSON.stringify(dir2)}, name: ${JSON.stringify(f0)}, pick: false }) }).then(r => r.status)`);
+  // the real button path with files: Open folder (upload, stubbed to hand over the test files) opens them in the Library
+  const viaBtn = await C.evaluate(`(async () => { const files = document.getElementById('pc-files').files, click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () { if (this.webkitdirectory) { Object.defineProperty(this, 'files', { value: files }); setTimeout(() => this.onchange()); } else click.call(this); };
+    try { magpieWeb.openFolder('upload'); await new Promise(r => setTimeout(r, 200)); } finally { HTMLInputElement.prototype.click = click; } return true; })()`);
+  ok(viaBtn && await until(`S.dir === '/Photos' && S.frames.size === ${files.length}`, 60000), 'Open folder via Upload with files opens them in the Library: ' + await C.evaluate('S.dir + " " + S.frames.size'));
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');

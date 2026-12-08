@@ -3,10 +3,13 @@
 // IndexedDB, so picks survive a reload: the backend stores each file's mark with the file's size and date and shows
 // it again only on a file with the same ones (an uploaded folder opened again; another folder of the same name does
 // not inherit). MemoryStore is the fallback when IndexedDB is not available. The Magpie folder store comes next.
+// update(d, fn): fn(ents) changes the folder's entries in place and returns false to write nothing; one transaction,
+// so marks posted at the same time do not overwrite each other.
 export class MemoryStore {
   constructor() { this.m = new Map(); this.kind = 'memory'; }
   async marks(d) { return this.m.get(d) || {}; }
   async setMarks(d, ents) { this.m.set(d, ents); }
+  async update(d, fn) { const e = this.m.get(d) || {}; if (fn(e) !== false) this.m.set(d, e); }
 }
 
 export class IdbStore {
@@ -24,10 +27,14 @@ export class IdbStore {
       const t = this.db.transaction('marks', mode), r = fn(t.objectStore('marks'));
       t.oncomplete = () => ok(r.result);
       t.onerror = () => no(t.error);
+      t.onabort = () => no(t.error || new Error('IndexedDB transaction aborted'));
     });
   }
   async marks(d) { return (await this.req('readonly', s => s.get(d))) || {}; }
   async setMarks(d, ents) { await this.req('readwrite', s => s.put(ents, d)); }
+  async update(d, fn) {
+    await this.req('readwrite', s => { const g = s.get(d); g.onsuccess = () => { const e = g.result || {}; if (fn(e) !== false) s.put(e, d); }; return g; });
+  }
 }
 
 export async function openStore() {

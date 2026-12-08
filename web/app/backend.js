@@ -13,7 +13,9 @@ const UNSCORED = 'not scored: the browser version reads and shows frames, scorin
 
 const json = (obj, status = 200) => ({ status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
 const text = (s, status) => ({ status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: s });
-const sigOf = f => f.size + ':' + f.lastModified; // a file's identity for its stored mark
+// a stored mark's key: the file name with its size and date, so a file of the same name on another card (R52_xxxx
+// names repeat) or a changed file does not get it
+const markKey = (name, f) => name + '|' + (f ? f.size + ':' + f.lastModified : '');
 const hash = s => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); };
 
 class LRU {
@@ -196,11 +198,11 @@ P.get = {
   async '/api/culls'() { return json({ files: {} }); },
   async '/api/tracked'(q) { return json({ dir: q.d, bursts: {}, pending: false, failed: {}, left: 0, of: 0 }); },
   async '/api/marks'(q) {
-    // a stored mark counts only on the file it was made on (same size and date): see store.js
+    // a stored mark counts only on the file it was made on (same name, size and date): see store.js and markKey
     const ents = (await this.store.marks(q.d)) || {}, out = {};
-    let st = null;
-    try { st = this.folder(q.d); await st.listed; } catch { st = null; }
-    for (const [n, m] of Object.entries(ents)) if (!m.sig || (st && st.handles && st.handles.has(n) && sigOf(st.handles.get(n)) === m.sig)) out[n] = { pick: m.pick, reject: m.reject, hero: m.hero };
+    let st;
+    try { st = this.folder(q.d); await st.listed; } catch { return json({ marks: out }); }
+    for (const n of st.files) { const m = ents[markKey(n, st.handles.get(n))]; if (m) out[n] = { pick: m.pick, reject: m.reject, hero: m.hero }; }
     return json({ marks: out });
   },
   async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
@@ -229,16 +231,18 @@ P.post = {
     if (!Object.keys(nw).length) return json({ error: 'nothing to do' }, 400);
     const st = this.folders.get(d);
     await st.listed;
-    const f = st.handles && st.handles.get(name);
-    const ents = (await this.store.marks(d)) || {}, cur = ents[name] && (!ents[name].sig || (f && ents[name].sig === sigOf(f))) ? ents[name] : {};
-    const mark = Object.fromEntries(KEYS.map(k => [k, cur[k] ? 1 : 0]));
-    Object.assign(mark, nw);
-    if (nw.pick && !('reject' in nw)) mark.reject = 0;
-    if (nw.reject && !('pick' in nw)) mark.pick = 0;
-    if (mark.pick && mark.reject) return json({ error: 'pick and reject are exclusive' }, 400);
-    if (Object.values(mark).some(Boolean)) ents[name] = f ? { ...mark, sig: sigOf(f) } : mark;
-    else delete ents[name];
-    await this.store.setMarks(d, ents);
+    const k = markKey(name, st.handles && st.handles.get(name));
+    let mark, bad = false;
+    await this.store.update(d, ents => {
+      mark = Object.fromEntries(KEYS.map(x => [x, ents[k] && ents[k][x] ? 1 : 0]));
+      Object.assign(mark, nw);
+      if (nw.pick && !('reject' in nw)) mark.reject = 0;
+      if (nw.reject && !('pick' in nw)) mark.pick = 0;
+      if (mark.pick && mark.reject) return !(bad = true);
+      if (Object.values(mark).some(Boolean)) ents[k] = mark;
+      else delete ents[k];
+    });
+    if (bad) return json({ error: 'pick and reject are exclusive' }, 400);
     return json({ ok: true, name, mark });
   },
   async '/api/sessionlog'() { return json({ ok: true }); },
