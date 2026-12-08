@@ -15,7 +15,7 @@ Next: section 13 step 1 (SIMD128 and a wasm build of sharplib), starting with th
 Build and checks (bulk output under magpie-data/browser-port, never in the repository):
 
     source <emsdk>/emsdk_env.sh                 # emsdk under magpie-data/browser-port/emsdk
-    web/build.sh OUT
+    web/build.sh OUT                            # from a worktree: set CRXFAST_SRC, SHARP_SRC, IMGCORE_SRC
     node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl
     node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 --name NAME
     node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3
