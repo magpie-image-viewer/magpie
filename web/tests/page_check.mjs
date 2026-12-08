@@ -93,6 +93,12 @@ try {
   const of = await C.evaluate(`(async () => { let asked = 0; window.showDirectoryPicker = async () => { asked++; throw new DOMException('cancelled', 'AbortError'); };
     document.getElementById('t-open').click(); await new Promise(r => setTimeout(r, 300)); return asked; })()`);
   ok(of === 1, 'Open folder asks the browser for a folder (dialog opened ' + of + ' time)');
+  const up = await C.evaluate(`(async () => { let asked = 0, input = null; window.showDirectoryPicker = async () => { asked++; throw new DOMException('x', 'AbortError'); };
+    const click = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { input = this; };
+    document.getElementById('t-open').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    await new Promise(r => setTimeout(r, 300)); HTMLInputElement.prototype.click = click;
+    const r = { asked, upload: !!(input && input.webkitdirectory), tip: document.getElementById('t-open').title }; if (input) input.oncancel(); return r; })()`);
+  ok(up.asked === 0 && up.upload && /Shift\+click: upload/.test(up.tip), 'Shift+click on Open folder uploads a folder instead (tip names it)');
   // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
   const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
   ok(/Inspector/.test(off) && /Blur scale/.test(off) && /Copy to folder/.test(off), 'greyed controls: ' + off);

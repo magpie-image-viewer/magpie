@@ -6,7 +6,9 @@ browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssem
 
 Status: slices 1 and 2 of the first milestone: the engine, and the page running on it (Library and Image view, camera
 JPEG and RAW view, picks and rejects kept for the session). Nothing is scored yet. Open folder opens the browser's
-folder dialog (Chromium: folder access for reading; other browsers: a folder upload); the folder screens come next.
+folder dialog (Chromium: folder access for reading; other browsers: a folder upload). Chromium refuses folder access
+under `/run` (where Linux mounts removable drives) and to the home, Desktop, Documents and Downloads folders themselves;
+Shift+click on Open folder uploads the folder instead; the folder screens come next.
 Controls of features not ported yet are greyed (`app/unported.js`): their tip says so, and a click or their hotkey
 shows a toast. Nothing here is used by the native viewer.
 
