@@ -141,8 +141,11 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
   const nk = new Set(nf.frames.flatMap(r => Object.keys(r))), extra = [...new Set(f.frames.flatMap(r => Object.keys(r)))].filter(k => !nk.has(k));
   ok(!extra.length, 'no frame-row key the native reply lacks' + (extra.length ? ': ' + extra.join(', ') : ''));
   const st = be.folders.get(src.path), stored = st && [...st.rows.values()];
-  ok(stored && stored.every(r => 'box_es40' in r && 'gdesc' in r) && stored.filter(r => r.af_mode === 'single').every(r => 'raw_td' in r && 'raw_a' in r),
-    'the stored rows keep the first-pass columns (JPEG and RAW) for the next steps');
+  // a frame with no AF box (af_mode none) has no box columns, as natively; a single-box frame has the RAW ones
+  const keep = r => 'gdesc' in r && (r.af_mode === 'none' || 'box_es40' in r) && (r.af_mode !== 'single' || ('raw_td' in r && 'raw_a' in r));
+  const lack = (stored || []).filter(r => !keep(r));
+  ok(stored && !lack.length, 'the stored rows keep the first-pass columns (JPEG and RAW) for the next steps' +
+    (lack.length ? ': not ' + lack.slice(0, 4).map(r => r.file + ' (' + r.af_mode + ', no ' + ['box_es40', 'gdesc', 'raw_td', 'raw_a'].filter(k => !(k in r)).join(' ') + '; ' + (r.cols_why || r.raw_why || r.error || '') + ')').join(', ') : ''));
 }
 ok(keys((await call('/api/status?d=' + D)).j) === keys(nat('status')), 'status keys');
 const bk = new Set(Object.keys(nf.bursts[0])), wbk = new Set(Object.keys(f.bursts[0]));

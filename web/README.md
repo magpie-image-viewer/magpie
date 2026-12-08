@@ -5,7 +5,8 @@ browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssem
 `notes/2026-12-07-browser-port-spike.md`.
 
 Status: slices 1, 2 and 4a of the first milestone: the engine, the page running on it (Library and Image view, camera
-JPEG and RAW view), and the ways to open a folder (`app/folders.js`). Nothing is scored yet. Open folder is a split
+JPEG and RAW view), the ways to open a folder (`app/folders.js`), the first pass and the Fusion Score (levels, rank, the
+burst's best frame; `app/score.js` over `engine/score.cpp`). Open folder is a split
 button with two ways: *Open folder via Upload* (a folder input; every browser) and *Open folder* (File System Access,
 read only; Chromium). The upload is the default on Linux and in browsers without folder access, because Chromium
 refuses folder access under `/run` (where Linux mounts removable drives) and to the home, Desktop, Documents and
@@ -44,6 +45,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `engine/mw.cpp` | The C shim over crxfast that becomes `crxweb.wasm` (LGPL-2.1-only, as crxfast), linked with sharplib (no threads: imgcore's pool runs every task on the caller in wasm; the page runs one engine worker per core). |
 | `engine/frame.cpp` | The JPEG half of the native first pass (`fastframe.analyse`): the box statistics (`fastsharp.measures`) and the preview descriptors, over sharplib and `field/native`'s `boxkern.c` and `focuskern.c`, linked unchanged; Python's and numpy's rounding is reproduced and the box mean and SD come from exact integer sums, so the columns are the native doubles. |
 | `engine/rawframe.cpp` | The RAW half of the native first pass (`rawgate.add_to_row` for a single-box frame): window decode, Dark Strip, read variances, Frame Noise, RAW Detail, Empty Target, Spectral Cutoff, RAW Edge Width and the RAW Box (`rawgate.box_features`: the shrunk full decode, the luma and Scoring Tone, the Noise Range Floor, the two-pass Box Edges). The same doubles as native built for the scalar ISA path; FFT and libm readings within 1e-11 relative (musl and glibc round a few of those in the last bit). A RAW crxfast cannot decode (native reads it with rawpy) answers "not ported". The rating comes next. |
+| `engine/score.cpp` | The Fusion Score of a folder table (`rawgate.score_frames` with the Frame Noise chain, the Empty Target rule, the contrast model in float32, level v3's posterior and J5; `diffraction.row_cols`), plain C++17 built as its own module `app/scorewasm.js`. The caller gives one row of doubles a frame (`mw_score_fields` names them) and gets the scored columns with the why texts as codes. numpy's sum order, cumsum, interp and arange are copied; libm readings within 1e-9 relative. |
 | `engine/nrfdraws.h` | numpy's PCG64 and float32 ziggurat: the standard-normal draws of the Noise Range Floor, bit-equal to `default_rng(NRF_SEED)` (`tests/nrf_canary.py` checks numpy still gives them). |
 | `engine/engine.js` | The calls of the module: metadata (`crxfast_read_meta`, partial mode plus the second tier), the RAW view (`crxfast_render`) and the first-pass columns (`frameJpeg`). |
 | `engine/params.js` | The RAW view parameters ported from `field/rawrender.py` and `field/rawcrop.py`: tone LUTs, camera matrix, white balance, levels. |
@@ -53,7 +55,8 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/boot.js`, `app/main.js` | Start the page: Service Worker, backend, then the viewer's script. |
 | `app/sw.js` | The Service Worker: relays `/api` requests to the page and maps root icon paths into the site. |
 | `app/backend.js` | The `/api` routes the Library and the Image view need. Routes not ported answer 404 with a reason. |
-| `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns, the measured box) and burst grouping, as the native viewer. |
+| `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns, the measured box, the sensor diagonal) and burst grouping, as the native viewer. |
+| `app/score.js` | Scores the folder's rows on the page's thread (`scorewasm.js`), then what `field/score_target.py` serves: fa_*, fa_p, level, rank, n_ranked, the levels of the three keys (the subject keys as the native viewer with the detector off) and the burst's best frame and level counts. Not ported: the JPEG box of a frame with no RAW Box (J5's input), the burst analysis columns (verdict, es_rel, frozen, ...), pre-capture, Burst Registration. |
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
@@ -78,7 +81,11 @@ python web/tests/ref_rawbox.py FRAME.jsonl 30 > RAWBOX.jsonl         # the nativ
 node web/tests/rawbox_check.mjs RAWBOX.jsonl WEB.jsonl               # the stages bit for bit (the floor table the rb_* columns cannot see)
 python web/tests/nrf_canary.py                                       # numpy still gives the Noise Range Floor draws the engine reproduces
 node web/tests/browser_frame_check.mjs OUT FRAME.jsonl TMPDIR    # the same through the engine worker in headless Chrome
-node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
+g++ -std=c++17 -O2 -ffp-contract=off -shared -fPIC -o LIB web/engine/score.cpp
+python web/tests/score_check.py LIB FRAME.jsonl FRAME.jsonl+mut    # the score in C++ against the Python in one process: constants and U_GRID, level_of on every scoring call and 20000 generated inputs, score_frames on the rows (+mut: a mutated copy reaching J5, Empty Target, no box data, pooled noise)
+python web/tests/ref_score.py [--mutate] FRAME.jsonl ROWS.jsonl > SCORE.jsonl  # the native scoring of the rows it writes
+node web/tests/score_js_check.mjs OUT ROWS.jsonl SCORE.jsonl ...      # the same through score.js and the wasm module
+node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off)
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots
 node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)
 node web/tests/copy_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3            # Copy picks: dialog, copy, .zip, pick lists
