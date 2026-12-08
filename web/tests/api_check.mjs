@@ -16,6 +16,7 @@ import { MemoryStore } from '../app/store.js';
 import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr3.js';
 import { frameRow, measuredBox } from '../app/rows.js';
 import { KEYS, RAW_KEYS, LIBM_KEYS, ISA_KEYS, near } from './frame_keys.mjs';
+import { makeScorer } from '../app/score.js';
 
 const [engDir, fx, dir, refPath] = process.argv.slice(2);
 const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
@@ -70,7 +71,9 @@ const engine = {
 };
 
 const sources = new Sources(), src = sources.add(new DiskSource(resolve(dir)));
-const be = new Backend({ sources, engine, store: new MemoryStore() });
+// the Fusion Score module built beside the engine (OUT/web/app/scorewasm.js)
+const scorer = makeScorer(await (await import(pathToFileURL(resolve(engDir, '../app/scorewasm.js')))).default());
+const be = new Backend({ sources, engine, store: new MemoryStore(), scorer });
 const call = async (url, body) => { const r = await be.handle({ method: body ? 'POST' : 'GET', url, body: body && JSON.stringify(body) }); return { ...r, j: /json/.test(r.headers['Content-Type']) ? JSON.parse(r.body) : null }; };
 const nat = n => JSON.parse(readFileSync(resolve(fx, n + '.json'), 'utf8'));
 const D = encodeURIComponent(src.path);
@@ -94,7 +97,34 @@ const nf = nat('folder');
 ok(f.state === 'done', 'folder pass done (' + f.state + (f.err ? ': ' + f.err : '') + ')');
 ok(keys(f) === keys(nf), 'folder keys');
 ok(f.frames.length === nf.frames.length && f.bursts.length === nf.bursts.length, `frames ${f.frames.length}/${nf.frames.length}, bursts ${f.bursts.length}/${nf.bursts.length}`);
-ok(f.frames.every(r => !r.error && r.level === undefined), 'no unreadable frames, no level (the page shows them unrated)');
+ok(f.frames.every(r => !r.error), 'no unreadable frames');
+// the Fusion Score (step 3: score.js) in the folder rows and bursts, against the native reply. Continuous columns within
+// 1e-9 relative (libm), the box noise and outline columns of the RAW Box (fa_sn, fa_ob: SIMD reductions) within 2e-4, the
+// rest exact
+{
+  const nrow = new Map(nf.frames.map(r => [r.file, r]));
+  const within = (a, b, t) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= t * Math.max(Math.abs(a), Math.abs(b)));
+  const NUM = ['mg_p', 'mg_rank', 'mg_p_lvl', 'mg_e', 'mg_uabs', 'mg_airy', 'mg_tile75', 'tg_l', 'tg_u', 'raw_a_used', 'raw_step', 'rb_sn_ref', 'fa_p',
+    'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_obn', 'rank', 'n_ranked', 'diff_neff', 'diff_sa', 'diff_dr2'];
+  const STR = ['mg_model', 'mg_level', 'mg_box_src', 'tg_state', 'mg_why', 'mg_cap', 'level', 'diff'];
+  const diff = [], lv = new Map();
+  for (const r of f.frames) {
+    const n = nrow.get(r.file) || {};
+    for (const k of NUM) if (!within(r[k], n[k], 1e-9)) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(n[k]));
+    for (const k of ['fa_sn', 'fa_ob']) if (!within(r[k], n[k], 2e-4)) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(n[k]));
+    for (const k of STR) if ((r[k] ?? '') !== (n[k] ?? '')) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(n[k]));
+    for (const [k, v] of Object.entries(n.levels || {})) {
+      const w = (r.levels || {})[k] || [];
+      if (v.length !== w.length || v.some((x, i) => !within(w[i], x, 1e-9))) diff.push(r.file + ' levels.' + k + ' ' + JSON.stringify(w) + ' / ' + JSON.stringify(v));
+    }
+    lv.set(r.level, (lv.get(r.level) || 0) + 1);
+  }
+  ok(!diff.length, 'scored columns in ' + f.frames.length + ' folder rows as the native reply (levels ' + [...lv].map(([k, v]) => k + ' ' + v).join(', ') + ')' + (diff.length ? ', differ (' + diff.length + '): ' + diff.slice(0, 8).join(', ') + (diff.length > 8 ? ' ...' : '') : ''));
+  const nb = new Map(nf.bursts.map(b => [b.burst, b])), bd = [];
+  const BK = ['best', 'levels', 'sharp', 'sharp_of_tracked', 'level_sharp', 'level_likely', 'level_unsure', 'level_soft', 'level_verysoft', 'level_wrong', 'lost', 'first_lost_ms', 'first_drop_ms'];
+  for (const b of f.bursts) for (const k of BK) if (!within(b[k], (nb.get(b.burst) || {})[k], 1e-12)) bd.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
+  ok(!bd.length, 'the scored burst columns (' + BK.join(', ') + ') of ' + f.bursts.length + ' bursts as the native reply' + (bd.length ? ', differ: ' + bd.slice(0, 6).join(', ') : ''));
+}
 ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
 // the JPEG half of the first pass (step 2a) in the folder rows, against the native viewer's rows where it has the column
 {

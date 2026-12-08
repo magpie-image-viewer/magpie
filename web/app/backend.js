@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // web/app/backend.js - the /api routes of the viewer page answered in the browser: the part of af_viewer.py the
 // Library and the Image view need, on folders the user opened (sources.js) and the engine workers (pool.js).
-// handle({method, url, body}) -> {status, headers, body, own}; own: the body is not kept here (it may be transferred). Nothing is scored yet: frame rows carry the metadata
-// columns only (rows.js) and the page shows them unrated.
+// handle({method, url, body}) -> {status, headers, body, own}; own: the body is not kept here (it may be transferred). The
+// frame rows carry the metadata (rows.js), the first-pass readings (the engine workers) and the Fusion Score (score.js,
+// on the page's thread over the whole folder: the noise chain pools frames and the rank reads the burst).
 import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
+import { scoreRows } from './score.js';
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -23,7 +25,10 @@ const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blu
 const LEVELS = ['sharp', 'likely', 'soft', 'verysoft']; // field/merged.py LEVELS
 const BANDS = [74, 45, 28]; // S cut-offs of the levels, field/merged.py
 const RAW_VIEWS = ['raw', 'rawv'];
-const UNSCORED = 'not scored: the browser version reads and shows frames, scoring comes later';
+const UNSCORED = 'not scored: the scoring module did not load';
+// the scored columns a frame row of the native reply carries (af_viewer.py FRAME_COLS) that score.js writes; fa_level
+// stays in the stored row only
+const NOT_SERVED = ['fa_level'];
 
 const json = (obj, status = 200) => ({ status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
 const text = (s, status) => ({ status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: s });
@@ -49,8 +54,10 @@ export class Backend {
   // The Blur Meter (the native Motion switch) is not ported (owner, 2026-12-08: "Motion blur - let's not bother with
   // porting or exposing it at all at the moment"): the frame rows carry its columns empty, as the native reply does
   // with the switch off (its default), and /api/blurmeter answers off
-  constructor({ sources, engine, store, boot = Date.now().toString(16) }) {
+  // scorer: a promise of score.js's scorer (loadScorer), or null; a scorer that fails to load leaves the frames unrated
+  constructor({ sources, engine, store, scorer = null, boot = Date.now().toString(16) }) {
     Object.assign(this, { sources, engine, store, boot });
+    this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
     this.prvws = new LRU(200);
@@ -119,6 +126,7 @@ export class Backend {
             // the metadata columns, then the JPEG half of the native first pass (step 2a) and its RAW half for a
             // single-box frame (step 2b; the rating comes later)
             const row = frameRow(n, r.meta || {}, r.img[0], r.img[1]);
+            row.box_backend = 'cpp'; // the box readings are sharplib's (the native viewer's only backend)
             if (r.cols) Object.assign(row, r.cols);
             else if (r.colsWhy) row.cols_why = r.colsWhy;
             if (r.raw) Object.assign(row, r.raw);
@@ -136,18 +144,22 @@ export class Backend {
     return st;
   }
 
-  grouped(st) {
+  // the folder's frames and bursts as the reply serves them, scored (sc: the scorer, null: unrated)
+  grouped(st, sc) {
     if (st.cache) return st.cache;
     const ok = [...st.rows.values()].filter(r => !r.error), bad = [...st.rows.values()].filter(r => r.error);
-    const g = group(ok, st.dir), sums = summarise(g), size = new Map(sums.map(b => [b.burst, b.n]));
+    const g = group(ok, st.dir), extra = sc ? scoreRows(sc, g) : null;
+    if (!sc) for (const r of g) Object.assign(r, { rank: null, n_ranked: 0, mg_why: UNSCORED });
+    const sums = summarise(g), size = new Map(sums.map(b => [b.burst, b.n]));
     const frames = g.map(r => {
       const o = { ...r };
       delete o._ts;
       for (const k of ROW_ONLY) delete o[k];
+      for (const k of NOT_SERVED) delete o[k];
       for (const k of BLUR_COLS) o[k] = null; // the native reply with the Motion switch off (af_viewer.py BLUR_COLS)
-      return Object.assign(o, { n: size.get(r.burst), rank: null, n_ranked: 0, mg_why: UNSCORED, sources: [], precap: null, sj: null });
+      return Object.assign(o, { n: size.get(r.burst), sources: [], precap: null, sj: null });
     });
-    for (const b of sums) b.best = null;
+    for (const b of sums) Object.assign(b, extra ? extra.get(b.burst) : { best: null });
     st.cache = { frames: frames.concat(bad), bursts: sums };
     // a row that changed (its own reading, or its burst after a regrouping) gets the current rev
     for (const r of st.cache.frames) { const s = JSON.stringify(r); if (st.sent.get(r.file) !== s) st.sent.set(r.file, s), st.frev.set(r.file, st.rev); }
@@ -160,7 +172,7 @@ export class Backend {
     return {
       dir: st.dir, state: st.state, done: st.done, total: st.total, err: st.err, rev: st.rev, boot: this.boot,
       det: { mode: 'off', reason: 'not in the browser version yet' },
-      box: { state: 'done', done: 0, total: 0, backend: 'wasm', requested: 'auto', reason: 'browser: no scoring yet' },
+      box: { state: 'done', done: 0, total: 0, backend: 'wasm', requested: 'auto', reason: this.scoreErr ? 'browser: the scoring module failed: ' + this.scoreErr : 'browser: WebAssembly' },
       occ: { on: false }, rgd: { state: 'idle', done: 0, total: 0 }, bmeter: { on: false, fill: 0, total: 0 },
       wrongpart: false, levels: LEVELS, bands: BANDS, noise_max: null, phase: '',
       nn: { on: false, setting: false, forced: '', state: '', loaded: false },
@@ -211,7 +223,7 @@ P.get = {
     if (!q.d) return json({ error: 'no folder' }, 400);
     const st = this.folder(q.d);
     await st.listed; // the first reply lists the files, as the native one does
-    const g = this.grouped(st), since = /^\d+$/.test(q.since || '') ? Number(q.since) : null, out = this.status(st);
+    const g = this.grouped(st, await this.scorer), since = /^\d+$/.test(q.since || '') ? Number(q.since) : null, out = this.status(st);
     if (since === null) return json({ ...out, fv: st.fv, files: st.files, frames: g.frames, bursts: g.bursts, sj_bursts: [], delta: false });
     if (st.orev > since) out.order = g.frames.map(r => r.file);
     return json({ ...out, files: st.files, frames: g.frames.filter(r => st.frev.get(r.file) > since), bursts: g.bursts, sj_bursts: [], delta: true });
@@ -241,7 +253,7 @@ P.get = {
   async '/api/autoseedset'() { return json({ on: false }); },
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
   async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
-  async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: no scoring yet' }, owner: '' }); },
+  async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { const n = this.engine.size; return json({ n, active: n, pool: n, busy: 0, size: n, usable: n, default: n, forced: null, mb_per_worker: 0, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } }); },
   async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
   async '/api/caches'() { return json({ state: 'browser memory', sections: [] }); },

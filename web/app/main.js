@@ -3,6 +3,7 @@
 // workers, answering the Service Worker's /api messages. window.magpieWeb lets the folder screens (and the checks)
 // add folders.
 import { Backend } from './backend.js';
+import { loadScorer } from './score.js';
 import { Pool } from './pool.js';
 import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
 import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
@@ -45,7 +46,7 @@ export async function start() {
   let db = null, idb;
   try { db = await openDb(); idb = new IdbStore(db); } catch (e) { if (e && e.blocked) throw e; idb = new MemoryStore(); }
   const stores = new SwitchStore(idb);
-  const backend = new Backend({ sources, engine, store: stores });
+  const backend = new Backend({ sources, engine, store: stores, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
   // the folders the browser still allows are open before the page's first request
   const back = db ? await restore({ db, stores, sources }) : { photos: [], pending: [] };
   let ui = null, mf = null;

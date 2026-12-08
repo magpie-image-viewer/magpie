@@ -24,6 +24,7 @@ import pandas as pd
 
 sys.path.insert(0, os.getcwd())
 from field import burst, cutofflib, emptytarget, framenoise, levelv3, merged, rawgate
+from web.tests.ref_score import mutate
 
 TOL = 1e-9  # relative, for the continuous outputs (libm and numpy's SIMD exp / log differ by an ulp)
 args = sys.argv[1:]
@@ -301,47 +302,6 @@ STR = (('model', 'mg_model'), ('level', 'mg_level'), ('box_src', 'mg_box_src'), 
 EXACT = ('mg_rank', 'raw_step')
 
 
-def mutate(rows):
-    """the rows with every sixth one changed to reach the scoring paths the test frames do not: J5 for a failed RAW step (j5raw)
-    and for a missing Dark Strip variance (j5noise), an Empty Target (the band sums scaled down), no box data (es_c50 missing),
-    and a frame without its own noise slope (raw_bins 0: the pool, the scaled pool or the ISO slope)"""
-    out = []
-    for i, r in enumerate(rows):
-        r = dict(r)
-        k = i % 6
-        if k == 1:
-            # the JPEG box measured instead (the first pass measures it only for a frame with no RAW Box): the RAW Box's values
-            r.update(
-                {
-                    'lib_' + k: r.get('rb_' + k)
-                    for k in (
-                        'es_c50',
-                        'es_n50',
-                        'ob_q25',
-                        'ob_med',
-                        'ob_n',
-                        'tiles_c',
-                        'hf_n',
-                        'tx_ok',
-                        'p_tex',
-                        'es_q75_2p',
-                    )
-                }
-            )
-            r.update(rb_rc=None, raw_gate='fail', raw_why='no RAW reading: test')
-        elif k == 2:
-            r.update(raw_bg=None)
-        elif k == 3 and r.get('raw_td'):
-            v = r['raw_td'].split(',')
-            r['raw_td'] = ','.join([repr(float(x) * 1e-7) for x in v[:3]] + v[3:])
-        elif k == 4:
-            r.update(rb_es_c50=None, lib_es_c50=None)
-        elif k == 5:
-            r.update(raw_bins=0)
-        out.append(r)
-    return out
-
-
 def table(path):
     mut = path.endswith('+mut')
     path = path[:-4] if mut else path
@@ -368,6 +328,12 @@ def table(path):
             p = '' if p is None or (isinstance(p, float) and math.isnan(p)) else p
             if p != o[a]:
                 d.append(f'{b} {p!r} != {o[a]!r}')
+        for k in ('diff_neff', 'diff_sa', 'diff_dr2'):
+            p, q = _f(r.get(k)), o.get(k)
+            if r.get('af_mode') == 'single' and not close(p, math.nan if q is None else q):
+                d.append(f'{k} {p!r} != {q!r}')
+        if r.get('af_mode') == 'single' and (r.get('diff') or None) != o.get('diff'):
+            d.append(f'diff {r.get("diff")!r} != {o.get("diff")!r}')
         ex = r.get('mg_ex') or {}
         if why_text(o['why'], r, None) != (r.get('mg_why') or ''):
             d.append(f'mg_why {r.get("mg_why")!r} != {o["why"]} {why_text(o["why"], r, None)!r}')

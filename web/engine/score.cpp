@@ -10,6 +10,10 @@
 // libm (exp, log, log2, pow, hypot) may differ from numpy's SIMD loops and Python's math.hypot by an ulp.
 #include "json.h"
 #include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <map>
 #include <climits>
 #include <cmath>
 #include <cstdlib>
@@ -176,6 +180,7 @@ double lg(double v) { return (has(v) && v > 0) ? -std::log2(v) : NaN; } // _lg: 
 struct LvIn { // level_of's dict f (box_src 'raw')
     double fa_tile75, raw_cut, sn_ref, airy, tdf, ew_s, c_zc, z2;
 };
+static_assert(sizeof(LvIn) == 64, "LvIn: eight doubles");
 struct LvOut {
     int state; // 0 measured, 1 blur-evidenced, 2 noise-limited, 3 not-measurable
     double S, u, u1, u2, ue, u_lim, ln;
@@ -616,6 +621,58 @@ double airy_sigma(const Row &r) // terms(r)['sa'], NaN for None
     const double ne = n * (1.0 + m);
     return GAUSS_K * LAMBDA_MID_UM * ne / pitch;
 }
+// diffraction.terms' flag and N_eff of a row: flag 0 none (no f-number or pitch), 1 abs, 2 abs-m0 (no magnification),
+// 3 abs-mhigh (magnification above MHIGH)
+int diff_terms(const Row &r, double &ne, double &pitch)
+{
+    const double n = r[F_fnum], diag = r[F_sensor_diag], w = r[F_img_w], h = r[F_img_h];
+    pitch = diag > 0 && w > 0 && h > 0 ? 1000.0 * diag / std::hypot(w, h) : NaN;
+    if (!(n > 0 && pitch > 0))
+        return 0;
+    const double f = r[F_fl], d = r[F_fd_mm];
+    const bool known = f > 0 && d > 0 && !(d < 4.0 * f);
+    const double m = known ? f / (d - f) : 0.0;
+    ne = n * (1.0 + m);
+    return !known ? 2 : m > 0.25 ? 3 : 1;
+}
+// numpy.linspace(lo, hi, n): arange * step + lo, the last value hi
+void linspace(double lo, double hi, int n, double *y)
+{
+    const double step = (hi - lo) / (n - 1);
+    for (int i = 0; i < n; i++)
+        y[i] = (double)i * step + lo;
+    y[n - 1] = hi;
+}
+// diffraction.band_mean_sq: the ring-weighted mean of the polychromatic MTF^2 over lo..hi
+double band_mean_sq(double lo, double hi, double ne, double pitch)
+{
+    double lam[21], f[201], t[201], m[21];
+    linspace(0.45, 0.65, 21, lam);
+    linspace(lo, hi, 201, f);
+    for (int i = 0; i < 201; i++) {
+        for (int j = 0; j < 21; j++) {
+            double nu = std::fabs((f[i] / pitch) * lam[j] * ne);
+            nu = std::min(std::max(nu, 0.0), 1.0);
+            m[j] = (2.0 / M_PI) * (std::acos(nu) - nu * std::sqrt(1.0 - nu * nu));
+        }
+        const double v = np_sum(m, 21) / 21.0;
+        t[i] = v * v * f[i];
+    }
+    return np_sum(t, 201) / np_sum(f, 201);
+}
+double round_dec(double x, int d) // Python's round(x, d): the exact binary value rounded half to even, as printf does
+{
+    char b[64];
+    snprintf(b, sizeof b, "%.*f", d, x);
+    return strtod(b, nullptr);
+}
+// diffraction.delta_r2 (n_eff to 0.01, the pitch to 0.001 um)
+double delta_r2(double ne, double pitch)
+{
+    const double n = round_dec(ne, 2), p = round_dec(pitch, 3);
+    return std::log10(band_mean_sq(0.15, 0.25, n, p) / band_mean_sq(0.05, 0.10, n, p));
+}
+
 double width_fix(double s, double sa, double s_min)
 {
     const double mn = std::min(s, s_min);
@@ -768,7 +825,8 @@ char *mw_score(const double *in, int n)
         SNR[i] = row_sn_ref(rows[i], A[i], STEP[i]);
     struct Out {
         double p = NaN, rank = NaN, pl = NaN, e = NaN, ua = NaN, airy = NaN, t75 = NaN, tl = NaN, tu = NaN;
-        std::string model, level, bs, tg, why, cap;
+        std::string model, level, bs, tg, why, cap, diff;
+        double neff = NaN, sa = NaN, dr2 = NaN;
         LvOut v3;
         bool has_v3 = false;
     };
@@ -781,6 +839,20 @@ char *mw_score(const double *in, int n)
         if (r[F_single] != 1) {
             o.why = "notarget";
             continue;
+        }
+        { // boxbackend.finish_box: the Diffraction Correction columns of a frame with a box (diffraction.row_cols)
+            static const char *FLAG[4] = { "none", "abs", "abs-m0", "abs-mhigh" };
+            double ne = NaN, pitch = NaN;
+            const int fl = diff_terms(r, ne, pitch);
+            o.diff = FLAG[fl];
+            if (fl) {
+                static std::map<std::pair<double, double>, double> dmemo;
+                const std::pair<double, double> k(round_dec(ne, 2), round_dec(pitch, 3));
+                auto h = dmemo.find(k);
+                if (h == dmemo.end())
+                    h = dmemo.emplace(k, delta_r2(ne, pitch)).first;
+                o.neff = ne, o.sa = airy_sigma(r), o.dr2 = h->second;
+            }
         }
         if (r[F_hold] == 1) {
             o.why = "hold", o.level = "unsure";
@@ -846,7 +918,19 @@ char *mw_score(const double *in, int n)
             LvIn f;
             f.fa_tile75 = num(tile), f.raw_cut = num(r[F_raw_cut]), f.sn_ref = sn, f.airy = airy;
             f.tdf = num(tdf), f.ew_s = r[F_raw_ew_s], f.c_zc = coarse_z(r), f.z2 = num(r[F_lum_z2_log10]);
-            const LvOut v = level_of(f, smear);
+            // level_of is a pure function of its eight inputs and smear: a folder scored again during its first pass
+            // (every new row) reads the frames it scored before from the memo
+            static std::map<std::array<uint64_t, 9>, LvOut> memo;
+            std::array<uint64_t, 9> key;
+            memcpy(key.data(), &f, sizeof f);
+            key[8] = smear;
+            auto hit = memo.find(key);
+            if (hit == memo.end()) {
+                if (memo.size() > 200000)
+                    memo.clear();
+                hit = memo.emplace(key, level_of(f, smear)).first;
+            }
+            const LvOut v = hit->second;
             o.v3 = v, o.has_v3 = true, o.model = "main";
             if (!has(v.S)) { // unrated
                 o.level = v.state == 3 ? "noedge" : "unsure";
@@ -897,6 +981,8 @@ char *mw_score(const double *in, int n)
         J.num("tg_u", o.tu), J.num("raw_a_used", A[i]), J.num("raw_step", STEP[i]), J.num("rb_sn_ref", SNR[i]);
         J.str("model", o.model), J.str("level", o.level), J.str("box_src", o.bs), J.str("tg_state", o.tg);
         J.str("why", o.why), J.str("cap", o.cap);
+        if (!o.diff.empty())
+            J.str("diff", o.diff), J.num("diff_neff", o.neff), J.num("diff_sa", o.sa), J.num("diff_dr2", o.dr2);
         if (o.has_v3) {
             J.str("v3_state", STATES[o.v3.state]), J.num("v3_S", o.v3.S), J.num("v3_u", o.v3.u);
             J.num("v3_u1", o.v3.u1), J.num("v3_u2", o.v3.u2), J.num("v3_ue", o.v3.ue), J.num("v3_u_lim", o.v3.u_lim);

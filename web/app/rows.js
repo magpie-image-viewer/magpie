@@ -103,6 +103,22 @@ export function measuredBox(e, W, H) {
 
 const boxText = bs => bs.map(b => b.map(v => rint(v)).join(',')).join(';');
 
+// optics.sensor_diag_of (fastframe.analyse's sensor_diag): the maker note's FocalPlaneDiagonal, else the sensor diagonal
+// in mm from the Exif focal-plane resolution tags (diag_from_resolution: pixels per unit, the unit 2 inch, 3 cm, 4 mm, 2
+// when absent; the Exif image size, else the JPEG's); null when a tag is missing
+const UNIT_MM = { 2: 25.4, 3: 10.0, 4: 1.0 };
+export function sensorDiag(e, W, H) {
+  const d = get(e, 'FocalPlaneDiagonal');
+  if (d) return d;
+  if (!('FocalPlaneXResolution' in e) || !('FocalPlaneYResolution' in e)) return null;
+  const f = v => (v === null || v === undefined || v === '' ? NaN : Number.isFinite(Number(v)) ? Number(v) : NaN);
+  const u = e.FocalPlaneResolutionUnit, mm = UNIT_MM[u === null || u === undefined ? 2 : Math.trunc(Number(u))];
+  const xr = f(e.FocalPlaneXResolution), yr = f(e.FocalPlaneYResolution);
+  const w = f('ExifImageWidth' in e ? e.ExifImageWidth : W), h = f('ExifImageHeight' in e ? e.ExifImageHeight : H);
+  if (!(mm && xr > 0 && yr > 0 && w > 0 && h > 0)) return null;
+  return Math.hypot((w * mm) / xr, (h * mm) / yr);
+}
+
 // the frame row of one file: e is the metadata object, [W, H] the full-size JPEG's size
 export function frameRow(name, e, W, H) {
   const boxes = afBoxes(e, W, H), [fd, fdSrc] = focusMm(e), pts = inFocusPoints(e);
@@ -110,7 +126,7 @@ export function frameRow(name, e, W, H) {
   const row = {
     file: name, time: get(e, 'SubSecDateTimeOriginal'), img_w: W, img_h: H,
     fd_mm: fd, fd_src: fdSrc, fd_lo: get(e, 'FocusDistanceLower'), fd_hi: get(e, 'FocusDistanceUpper'),
-    fl: get(e, 'FocalLength'), fnum: get(e, 'FNumber'), exp_s: get(e, 'ExposureTime'), iso: get(e, 'ISO'),
+    fl: get(e, 'FocalLength'), fnum: get(e, 'FNumber'), sensor_diag: sensorDiag(e, W, H), exp_s: get(e, 'ExposureTime'), iso: get(e, 'ISO'),
     expcomp: get(e, 'ExposureCompensation'), roll: get(e, 'RollAngle'), pitch: get(e, 'PitchAngle'), ev: get(e, 'MeasuredEV'),
     setting: settingsKey(e), servo: servoLabel(e),
   };
