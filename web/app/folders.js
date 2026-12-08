@@ -51,7 +51,7 @@ export async function dropped(items) {
   return { name: dir.name, files: out };
 }
 
-export function setupFolders({ open, addList }) {
+export function setupFolders({ open, addList, addDirHandle }) {
   const st = document.createElement('style');
   st.textContent = css;
   document.head.append(st);
@@ -128,7 +128,12 @@ export function setupFolders({ open, addList }) {
     e.preventDefault();
     depth = 0; document.body.classList.remove('web-dragging');
     try {
-      const d = await dropped(e.dataTransfer.items);
+      // Chromium: a dropped folder as a directory handle, which is remembered (asked for before the first await:
+      // the drop's items are gone after it)
+      const items = [...e.dataTransfer.items], hp = addDirHandle ? items.map(i => (i.kind === 'file' && i.getAsFileSystemHandle ? i.getAsFileSystemHandle() : null)) : [];
+      const d0 = dropped(items);
+      for (const p of hp) { const h = p && (await p.catch(() => null)); if (h && h.kind === 'directory') { d0.catch(() => {}); return await addDirHandle(h); } }
+      const d = await d0;
       if (!d) return window.toast && window.toast('Drop a folder (not single files) to open it', true);
       await addList(d.name, d.files);
     } catch (err) {

@@ -11,8 +11,14 @@ read only; Chromium). The upload is the default on Linux and in browsers without
 refuses folder access under `/run` (where Linux mounts removable drives) and to the home, Desktop, Documents and
 Downloads folders themselves; folder access is the default in Chromium on Windows and macOS. The menu (▾) and
 Shift+click give the other way. While no folder is open a welcome card offers both ways and a drop zone; a folder
-can also be dropped anywhere on the page. Picks, rejects and heroes are kept in the browser's IndexedDB and come back
-when the same files are opened again (below). The Magpie folder and the Shift+P dialog come next.
+can also be dropped anywhere on the page. Picks, rejects and heroes are kept in the browser's IndexedDB, or in the
+*Magpie folder* (slice 4b, `app/magpiefolder.js`): a folder on this computer the user chooses (Chromium), where they go to
+the file `web-marks.json`. The top-bar chip *Magpie folder* shows where picks go (green dot: a folder; amber: a folder
+to reconnect; grey: this browser) and its menu changes it, or exports and imports picks (every browser). Step 2 of the
+welcome card asks once, after the first photos open. Folders opened with folder access or dropped in Chromium, and
+the Magpie folder, are remembered and opened again after a reload; after a browser restart a sheet lists them with ticks
+and Reconnect asks the browser once for each. A folder that holds the open photos or CR3 files is refused as the Magpie
+folder: photo folders are only read. The Shift+P dialog comes next.
 Controls of features not ported yet are greyed (`app/unported.js`): their tip says so, and a click or their hotkey
 shows a toast. Nothing here is used by the native viewer.
 
@@ -43,8 +49,9 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/backend.js` | The `/api` routes the Library and the Image view need. Routes not ported answer 404 with a reason. |
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns) and burst grouping, as the native viewer. |
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
+| `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/unported.js` | Greys the controls of features the browser version does not have yet, and stops their hotkeys. |
-| `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (IndexedDB; memory when IndexedDB is missing). |
+| `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (IndexedDB or the Magpie folder; memory when IndexedDB is missing). |
 | `tests/` | Checks against the native code (below), a static server and a small DevTools client. Not part of the site. |
 
 ## Checks
@@ -58,6 +65,7 @@ node web/tests/browser_engine_check.mjs OUT REF.jsonl TMPDIR     # the engine wo
 node web/tests/rows_check.mjs FOLDER.json REF.jsonl DIR            # frame rows and bursts against a native /api/folder reply
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots
+node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)
 ```
 
 FIXTURES holds the native viewer's replies for DIR (`/api/tree`, `/api/folder`, `/api/status` and the other routes
@@ -83,6 +91,7 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   Prepare all roots, the neural networks and Reference noise settings. Other routes not ported answer 404.
 - Marks are kept in this browser's IndexedDB by folder path (`/<folder name>/...`), keyed by file name with the file's
   size and date: a mark comes back only on a file with the same name, size and date, so another card with the same
-  file names does not inherit it. They are not in the native viewer's state and not shared between browsers; the Magpie folder comes next.
+  file names does not inherit it. They are not in the native viewer's state; the Magpie folder's `web-marks.json` is its own file, beside (never
+  instead of) a native `marks.json`, because the browser's folder paths are not the native ones.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

@@ -531,3 +531,26 @@ reading a 251-file folder in batches of 100 (fake entries), Open folder via Uplo
 hand them over) opening them in the Library, 0 page errors.
 Not verified: a real folder dialog and a real drop (headless Chrome has neither; both are stubbed or untested),
 Windows and macOS defaults, Firefox and Safari.
+
+### 12.2 Slice 4b: the Magpie folder (2026-12-08)
+
+Owner on 4a: "Hell yeah, seems to look great. Go with next steps." Built as picked in section 10 (web/app/magpiefolder.js):
+- **Top-bar chip** "Magpie folder" before the activity area: green dot and the folder name, amber "<name> (reconnect)",
+  grey "In this browser". Menu: Choose / Change Magpie folder…, Reconnect <name>, Keep picks in this browser, Export
+  picks…, Import picks… (Firefox / Safari: a note that picks stay in the browser, plus Export and Import).
+- **Welcome card**: "Step 1 of 2" on the first card; after the first photos open, step 2 "Where to keep your picks" with
+  Choose Magpie folder… and Keep in this browser for now (asked once; localStorage).
+- **Remembered folders** (IndexedDB 'handles'): photo folders opened with folder access or dropped in Chromium (as a
+  directory handle), at most 12, and the Magpie folder. Those the browser still allows open at start before the page's
+  first request; the others wait for the **reconnect sheet** (ticks, × to forget, Reconnect asks once per ticked folder,
+  Not now).
+- **Store**: the Magpie folder's file web-marks.json ({format: magpie-web-marks/1, folders}), never the native
+  marks.json. Switching moves the entries: into a folder they leave IndexedDB (so an old browser copy cannot come back
+  over a later change), back to the browser the folder's file stays. Writes are serialised. A folder that is an open
+  photo folder or holds CR3 files at its top level is refused as the Magpie folder.
+
+Checks: mf_check (new; OPFS folders stand in for the dialogs, so remembering, writing and reopening are real) passes:
+both steps, the move into the folder, a photo folder refused with nothing written into it, a reload reopening both,
+a "restart" (permission prompt stubbed) with the sheet and one request per folder, export, import, back to the
+browser. page_check and api_check pass. Not verified: real dialogs and permission prompts (Chrome on Windows / macOS
+and Linux outside /run), a real directory-handle drop, Firefox / Safari.
