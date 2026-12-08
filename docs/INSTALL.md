@@ -279,7 +279,7 @@ $MAGPIE_DATA/_venv_det/bin/python -c "from field import subject; print(subject.a
 - Without the library, the pure-numpy code runs, with the same results.
 - With it, `focus_abs.measure` and `measure_subject` run about 3 to 5 times faster.
 
-Each kernel repeats numpy's operations in numpy's order, so the results are bit-identical. On the first use in each process, `field/native.py` runs a self-test that compares every kernel with the numpy code on random arrays. On any mismatch it uses numpy and records the reason. A build with fused multiply-add fails this test, for example.
+Each kernel repeats numpy's operations in numpy's order, so the results are bit-identical. On the first use in each process, `field/native.py` runs a self-test that compares every kernel with the numpy code on random arrays. On a mismatch it turns that kernel off (the focus steps, the RAW luma, the BOX resize of the preview descriptors or the demosaic; the others stay on), uses numpy or PIL for it and records the reason. A build with fused multiply-add fails this test, for example. The BOX resize follows Pillow 13's pass order (the vertical pass first when the height shrinks more than twice as much as the width), so with Pillow 12 or older that one kernel is off.
 
 **Linux / macOS** (gcc or clang; from the repository root):
 ```
