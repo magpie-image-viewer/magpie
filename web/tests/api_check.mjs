@@ -125,6 +125,21 @@ ok(f.frames.every(r => !r.error), 'no unreadable frames');
   const BK = ['best', 'levels', 'sharp', 'sharp_of_tracked', 'level_sharp', 'level_likely', 'level_unsure', 'level_soft', 'level_verysoft', 'level_wrong', 'lost', 'first_lost_ms', 'first_drop_ms'];
   for (const b of f.bursts) for (const k of BK) if (!within(b[k], (nb.get(b.burst) || {})[k], 1e-12)) bd.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
   ok(!bd.length, 'the scored burst columns (' + BK.join(', ') + ') of ' + f.bursts.length + ' bursts as the native reply' + (bd.length ? ', differ: ' + bd.slice(0, 6).join(', ') : ''));
+  // the analysis columns (web/app/analyse.js: burst.analyse, verdicts, af_target, af_note, the subject fills) and the burst
+  // summary's analysis part, within 1e-9 relative (libm: hypot, the slope's sums), the rest exact; fd_slope_mm_s of a
+  // burst at one focus distance is 0 here and a rounding residue of np.polyfit natively: within 1e-9 mm/s absolute (the
+  // least-squares slope on a near-constant distance cancels; numpy's lstsq and the closed form differ in the last bits)
+  const AN = ['zone_box', 'zone_src', 'roi_src', 'roi_mask', 'roi_poly', 'zone_why', 'zone_hold', 'cam_box', 'box_kind', 'box_kind_s', 'box_size', 'box_size_img', 'kind_flip', 'jump', 'frozen',
+    'box_same', 'box_run', 'box_speed', 'out_change', 'fd_img', 'dof_mm', 'mag', 'coc_mm', 'sensor_mm', 'fd_rev', 'fd_vel', 'floor', 'es', 'ring_es', 'es_ref', 'ref_scope', 'es_rel',
+    'bg_ratio', 'ring_rel', 'bg_rel', 'mb_ex', 'smear_px', 'verdict', 'af_note', 'subj_box', 'fa_s_mask', 'fa_s_tiles', 'fa_s_conf', 'lib_tiles_total', 'lib_es_c50', 'gd_z', 'bl_term'];
+  const ad = [];
+  for (const r of f.frames) for (const k of AN) { const n = (nrow.get(r.file) || {})[k]; if (!within(r[k], n, 1e-9) && !(r[k] === 0 && n === 0)) ad.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(n)); }
+  ok(!ad.length, 'analysis columns (' + AN.length + ') in ' + f.frames.length + ' rows as the native reply' + (ad.length ? ', differ (' + ad.length + '): ' + ad.slice(0, 8).join(', ') : ''));
+  const BA = ['floor', 'es_ref', 'ref_scope', 'head_share', 'frozen', 'first_frozen_ms', 'jumps', 'kind_flips', 'kind_flips_per_s', 'fd_start_m', 'fd_end_m', 'fd_slope_mm_s', 'fd_rev', 'dof_mm',
+    'smear_med_px', 'mb_med', 'ref_vs_folder', 'ref_low'], ba = [];
+  const zero = (k, a, b) => k === 'fd_slope_mm_s' && typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9;
+  for (const b of f.bursts) for (const k of BA) if (!within(b[k], (nb.get(b.burst) || {})[k], 1e-9) && !zero(k, b[k], (nb.get(b.burst) || {})[k])) ba.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
+  ok(!ba.length, 'the burst analysis columns of ' + f.bursts.length + ' bursts as the native reply' + (ba.length ? ', differ (' + ba.length + '): ' + ba.slice(0, 8).join(', ') : ''));
   // pre-capture (web/app/precap.js: precap.annotate)
   const pd = f.frames.filter(r => JSON.stringify(r.precap ?? null) !== JSON.stringify((nrow.get(r.file) || {}).precap ?? null)).map(r => r.file);
   ok(!pd.length, 'precap of ' + f.frames.length + ' rows as the native reply (' + f.frames.filter(r => r.precap).length + ' pre-capture frames)' + (pd.length ? ', differ: ' + pd.slice(0, 6).join(', ') : ''));
@@ -144,6 +159,8 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
   console.log('info first-pass columns the native reply does not carry: ' + ALL.filter(k => !ks.includes(k)).join(' '));
   const nk = new Set(nf.frames.flatMap(r => Object.keys(r))), extra = [...new Set(f.frames.flatMap(r => Object.keys(r)))].filter(k => !nk.has(k));
   ok(!extra.length, 'no frame-row key the native reply lacks' + (extra.length ? ': ' + extra.join(', ') : ''));
+  const wk = new Set(f.frames.flatMap(r => Object.keys(r)));
+  console.log('info frame keys the browser does not produce yet: ' + [...nk].filter(k => !wk.has(k)).join(' '));
   const st = be.folders.get(src.path), stored = st && [...st.rows.values()];
   // a frame with no AF box (af_mode none) has no box columns, as natively; a single-box frame has the RAW ones
   const keep = r => 'gdesc' in r && (r.af_mode === 'none' || 'box_es40' in r) && (r.af_mode !== 'single' || ('raw_td' in r && 'raw_a' in r));
@@ -154,7 +171,7 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
 ok(keys((await call('/api/status?d=' + D)).j) === keys(nat('status')), 'status keys');
 const bk = new Set(Object.keys(nf.bursts[0])), wbk = new Set(Object.keys(f.bursts[0]));
 // the burst summary's score part (level counts, references, tracking) comes with scoring; the page guards each one
-console.log('info burst keys the browser does not produce yet: ' + [...bk].filter(k => !wbk.has(k)).length + ' of ' + bk.size);
+console.log('info burst keys the browser does not produce yet: ' + [...bk].filter(k => !wbk.has(k)).length + ' of ' + bk.size + ': ' + [...bk].filter(k => !wbk.has(k)).join(' '));
 ok([...wbk].every(k => bk.has(k) || k === 'best'), 'no burst key the native viewer lacks');
 
 // the other routes the page calls on load

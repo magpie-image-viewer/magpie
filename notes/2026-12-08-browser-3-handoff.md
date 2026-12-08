@@ -30,7 +30,9 @@ This is a port with parity, not a model change: no version constant, no Order St
 ## Not ported yet (next, in this order)
 
 1. (done: precap)
-2. The burst analysis columns of burst.analyse (box_geometry, box_behaviour, focus_distance, focus_scores: verdict, es_rel,
+2. (done: web/app/analyse.js; api_check compares 47 frame columns and the 18 burst keys, same on all four folders;
+   no frame or burst key of the native reply is missing now. Not reached by the fixtures: ref_scope 'folder', JPG/ORF lag.)
+   Was: The burst analysis columns of burst.analyse (box_geometry, box_behaviour, focus_distance, focus_scores: verdict, es_rel,
    es_ref, floor, frozen, jump, kind_flip, fd_rev, dof_mm, mag, coc_mm, ...) and the 18 burst summary keys they feed
    (api_check prints "burst keys the browser does not produce yet: 18 of 56").
 3. The JPEG box of a frame with no RAW Box (boxbackend.cpp_box_measure: lib_* and legacy_fa): J5's input for rawpy-only

@@ -8,6 +8,7 @@ import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
+import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -150,9 +151,14 @@ export class Backend {
   grouped(st, sc) {
     if (st.cache) return st.cache;
     const ok = [...st.rows.values()].filter(r => !r.error), bad = [...st.rows.values()].filter(r => r.error);
-    const g = group(ok, st.dir), extra = sc ? scoreRows(sc, g) : null;
+    const g = group(ok, st.dir);
+    analyse(g); // burst.analyse: box behaviour, focus distance, the es references
+    const extra = sc ? scoreRows(sc, g) : null;
     if (!sc) for (const r of g) Object.assign(r, { rank: null, n_ranked: 0, mg_why: UNSCORED });
+    verdicts(g);
+    for (const r of g) subjectFill(r);
     const sums = summarise(g), size = new Map(sums.map(b => [b.burst, b.n])), pcs = precapOf(g);
+    summariseMore(g, sums);
     const frames = g.map((r, i) => {
       const o = { ...r };
       delete o._ts;
