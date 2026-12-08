@@ -40,7 +40,13 @@ This is a port with parity, not a model change: no version constant, no Order St
    Was: The burst analysis columns of burst.analyse (box_geometry, box_behaviour, focus_distance, focus_scores: verdict, es_rel,
    es_ref, floor, frozen, jump, kind_flip, fd_rev, dof_mm, mag, coc_mm, ...) and the 18 burst summary keys they feed
    (api_check prints "burst keys the browser does not produce yet: 18 of 56").
-3. The JPEG box of a frame with no RAW Box (boxbackend.cpp_box_measure: lib_* and legacy_fa): J5's input for rawpy-only
+3. PARKED (2026-12-08): no frame of the five fixtures (840) is rated by J5 natively, so no fixture can check a port; it
+   would change only frames the browser cannot read the RAW of (7 rawpy frames of the bodies folder: J5 instead of
+   unsure) and boxes under 32 px. Scope found: cppbox.measure_u8_2p is sharp_measure_tiles (already called by
+   rawframe.cpp for the RAW Box) on the JPEG grey crop (fastframe: box + 32 px margin, union with the descriptor region,
+   x0/y0 even), then cppmodel.row_features / lib_level and classify_row; check with a ref script that calls
+   boxbackend.cpp_box_measure per frame. The better fix for the rawpy frames is crxfast decoding their layout (an
+   owner decision: the EOS RP layout stays on rawpy by rule). Original item: The JPEG box of a frame with no RAW Box (boxbackend.cpp_box_measure: lib_* and legacy_fa): J5's input for rawpy-only
    bodies, boxes under 32 px and failed decodes; today such a frame reads nodata / unsure in the browser.
 4. The subject stage (detector), Burst Registration (gd_z, bl_rel: advisories, no weight), the Library View breakdown
    (levelv3.breakdown, mg_ex): later.
