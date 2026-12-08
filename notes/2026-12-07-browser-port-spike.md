@@ -650,3 +650,16 @@ They never worked at satisfying speeds. The restart test seems to work fine."
   detector (subject selection, AutoSubject, the Subject target) stay greyed; a user-drawn box or mask, if ported, needs
   no detector.
 - The Magpie folder reconnect after a real Chrome restart works (owner's own run).
+
+### 13.1 Step 1: sharplib in the engine module (2026-12-08)
+
+- Precedents read: imgcore's pool (pool.hpp) catches a thread that cannot start and carries on with the threads that
+  did, so in a wasm build without pthreads every task runs on the caller: no imgcore change. sharplib main (9156858)
+  is the spike's source plus its two Emscripten lines and nothing since, so the spike's parity (section 3.1: grey, Box
+  Edges and features bit-identical to native scalar on 30 of 30 frames; Empty Target within 3.9e-16) holds for it.
+- web/build.sh builds sharplib for wasm32 (-msimd128 auto-vectorisation, POCKETFFT_NO_MULTITHREADING, no turbojpeg,
+  no CLI or tests) and links it with crxfast into one module: 460 KB of wasm. sharp_smoke passes (ABI 4, 56 struct
+  sizes); engine_check on f300: 300 files, 0 mismatches (crxfast unchanged).
+- The hand-written SIMD128 level waits for a measurement on the production per-frame pass (step 2): in the spike a
+  wasm frame took about 200 ms on one core, decode 136 ms of it and Box Edges 35 ms (7.7 ms native AVX-512), so a
+  SIMD128 Box Edges saves at most about a tenth of a frame. Decided on that measurement, not before.

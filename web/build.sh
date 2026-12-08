@@ -12,6 +12,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/.." && pwd)
 OUT=$(mkdir -p "${1:?usage: web/build.sh OUT}" && cd "$1" && pwd)
 CRXFAST_SRC=${CRXFAST_SRC:-$repo/../crxfast}
+SHARP_SRC=${SHARP_SRC:-$repo/../sharplib}
 IMGCORE_SRC=${IMGCORE_SRC:-$repo/../imgcore}
 BUILD=${WEB_BUILD_DIR:-$OUT.build} # intermediate files, outside OUT (OUT is what gets published)
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
@@ -26,14 +27,23 @@ emcmake cmake -S "$CRXFAST_SRC" -B "$BUILD/crxfast" -DCMAKE_BUILD_TYPE=Release \
   || { tail -30 "$BUILD/crxfast-cfg.log"; exit 1; }
 cmake --build "$BUILD/crxfast" -j "$JOBS" >"$BUILD/crxfast-build.log" 2>&1 || { tail -40 "$BUILD/crxfast-build.log"; exit 1; }
 
+# sharplib for wasm32 (its Emscripten branch has no AVX units; no threads: imgcore's pool runs every task on the caller
+# when no thread can start, and the page runs one engine worker per core instead)
+emcmake cmake -S "$SHARP_SRC" -B "$BUILD/sharplib" -DCMAKE_BUILD_TYPE=Release \
+  -DFETCHCONTENT_SOURCE_DIR_IMGCORE="$IMGCORE_SRC" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+  -DSHARP_WITH_TURBOJPEG=OFF -DSHARP_BUILD_CLI=OFF -DSHARP_BUILD_TESTS=OFF \
+  -DCMAKE_C_FLAGS="$FLAGS -DPOCKETFFT_NO_MULTITHREADING" -DCMAKE_CXX_FLAGS="$FLAGS -DPOCKETFFT_NO_MULTITHREADING" >"$BUILD/sharplib-cfg.log" 2>&1 \
+  || { tail -30 "$BUILD/sharplib-cfg.log"; exit 1; }
+cmake --build "$BUILD/sharplib" -j "$JOBS" >"$BUILD/sharplib-build.log" 2>&1 || { grep -n "error" "$BUILD/sharplib-build.log" | head -30; exit 1; }
+
 ENG="$OUT/web/engine"
 mkdir -p "$ENG" "$OUT/web/app"
-OBJS=$(find "$BUILD/crxfast/CMakeFiles/crxfast.dir" -name '*.o' | sort)
-em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$IMGCORE_SRC/include" "$here/engine/mw.cpp" $OBJS \
+OBJS=$(find "$BUILD/crxfast/CMakeFiles/crxfast.dir" "$BUILD/sharplib/CMakeFiles/sharp.dir" -name '*.o' | sort)
+em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$SHARP_SRC/include" -I"$IMGCORE_SRC/include" "$here/engine/mw.cpp" $OBJS \
   -o "$ENG/crxweb.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
-  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
 cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it

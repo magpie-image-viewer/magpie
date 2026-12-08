@@ -40,8 +40,8 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 
 | Path | What |
 |---|---|
-| `build.sh` | Builds everything into an output folder (nothing generated is committed). Needs Emscripten (`emcc`) and the sibling checkouts `../crxfast` and `../imgcore` (or `CRXFAST_SRC`, `IMGCORE_SRC`). |
-| `engine/mw.cpp` | The C shim over crxfast that becomes `crxweb.wasm` (LGPL-2.1-only, as crxfast). |
+| `build.sh` | Builds everything into an output folder (nothing generated is committed). Needs Emscripten (`emcc`) and the sibling checkouts `../crxfast`, `../sharplib` and `../imgcore` (or `CRXFAST_SRC`, `SHARP_SRC`, `IMGCORE_SRC`; set them when building from a worktree). |
+| `engine/mw.cpp` | The C shim over crxfast that becomes `crxweb.wasm` (LGPL-2.1-only, as crxfast), linked with sharplib (no threads: imgcore's pool runs every task on the caller in wasm; the page runs one engine worker per core). Only a few `sharp_*` exports are exported yet (`sharp_smoke.mjs`); the per-frame pass comes next. |
 | `engine/engine.js` | The calls of the module: metadata (`crxfast_read_meta`, partial mode plus the second tier) and the RAW view (`crxfast_render`). |
 | `engine/params.js` | The RAW view parameters ported from `field/rawrender.py` and `field/rawcrop.py`: tone LUTs, camera matrix, white balance, levels. |
 | `engine/cr3.js` | The CR3 container: header, PRVW preview, full-size JPEG (`field/cr3.py`). |
@@ -65,6 +65,7 @@ source <emsdk>/emsdk_env.sh
 web/build.sh OUT
 python web/tests/ref_engine.py FILE.CR3 ... > REF.jsonl          # the native reference (the repository's venv)
 node web/tests/engine_check.mjs OUT/web/engine REF.jsonl            # the engine in Node
+node web/tests/sharp_smoke.mjs OUT/web/engine                        # sharplib in the engine module: ABI 4, struct sizes
 node web/tests/browser_engine_check.mjs OUT REF.jsonl TMPDIR     # the engine worker in headless Chrome
 node web/tests/rows_check.mjs FOLDER.json REF.jsonl DIR            # frame rows and bursts against a native /api/folder reply
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR
