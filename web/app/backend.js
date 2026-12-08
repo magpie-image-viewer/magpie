@@ -6,6 +6,9 @@
 import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
 
+// the Blur Meter columns of a frame row (af_viewer.py BLUR_COLS)
+const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles', 'blur_max', 'blur_region', 'blur_meas', 'blur_cap'];
+
 const LEVELS = ['sharp', 'likely', 'soft', 'verysoft']; // field/merged.py LEVELS
 const BANDS = [74, 45, 28]; // S cut-offs of the levels, field/merged.py
 const RAW_VIEWS = ['raw', 'rawv'];
@@ -32,8 +35,10 @@ class LRU {
 
 export class Backend {
   // sources: the Sources of sources.js; engine: {run(op, file, opts) -> Promise<result>, size}; store: marks etc.
-  constructor({ sources, engine, store, boot = Date.now().toString(16) }) {
-    Object.assign(this, { sources, engine, store, boot });
+  // blurMeter: the Motion switch of the native viewer (blurmeter.ENABLED, off by default): off, the first pass leaves
+  // the Blur Meter out (blur_skip) and the frame rows carry the Blur Meter columns empty, as the native reply does
+  constructor({ sources, engine, store, boot = Date.now().toString(16), blurMeter = false }) {
+    Object.assign(this, { sources, engine, store, boot, blurMeter });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
     this.prvws = new LRU(200);
@@ -97,9 +102,14 @@ export class Backend {
         while (next < st.files.length) {
           const n = st.files[next++];
           try {
-            const r = await this.engine.run('meta', st.handles.get(n));
+            const r = await this.engine.run('meta', st.handles.get(n), { frame: true, blur: this.blurMeter });
             if (!r.img) throw new Error(r.imgWhy || 'no full-size JPEG');
-            st.rows.set(n, frameRow(n, r.meta || {}, r.img[0], r.img[1]));
+            // the metadata columns, then the JPEG half of the native first pass (step 2a; the RAW half and the
+            // rating come in the next steps)
+            const row = frameRow(n, r.meta || {}, r.img[0], r.img[1]);
+            if (r.cols) Object.assign(row, r.cols);
+            else if (r.colsWhy) row.cols_why = r.colsWhy;
+            st.rows.set(n, row);
           } catch (e) {
             st.rows.set(n, { file: n, error: 'unreadable', note: String((e && e.message) || e) });
           }
@@ -119,6 +129,10 @@ export class Backend {
     const frames = g.map(r => {
       const o = { ...r };
       delete o._ts;
+      if (o.blur_skip) { // the native reply: the Blur Meter columns empty, no blur_skip (af_viewer.py BLUR_COLS)
+        delete o.blur_skip;
+        for (const k of BLUR_COLS) o[k] = null;
+      }
       return Object.assign(o, { n: size.get(r.burst), rank: null, n_ranked: 0, mg_why: UNSCORED, sources: [], precap: null, sj: null });
     });
     for (const b of sums) b.best = null;

@@ -91,6 +91,16 @@ export function servoLabel(e) {
     : `TS${g('AFTrackingSensitivity')} AD${g('AFAccelDecelTracking')}`;
 }
 
+// fastframe._use_box: {mode, mbox}, mbox the measured box [x0, y0, x1, y1] (the single box, or the union of the
+// in-focus boxes) clipped to the image, null when absent or smaller than 16 px
+export function measuredBox(e, W, H) {
+  const [mode, use] = afModeUse(afBoxes(e, W, H), inFocusPoints(e), W, H);
+  if (!use.length) return { mode, mbox: null };
+  const m = [Math.min(...use.map(b => b[0])), Math.min(...use.map(b => b[1])), Math.max(...use.map(b => b[2])), Math.max(...use.map(b => b[3]))];
+  const mbox = [Math.max(0, m[0]), Math.max(0, m[1]), Math.min(W, m[2]), Math.min(H, m[3])];
+  return { mode, mbox: mbox[2] - mbox[0] < 16 || mbox[3] - mbox[1] < 16 ? null : mbox };
+}
+
 const boxText = bs => bs.map(b => b.map(v => rint(v)).join(',')).join(';');
 
 // the frame row of one file: e is the metadata object, [W, H] the full-size JPEG's size

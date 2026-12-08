@@ -14,6 +14,8 @@ import { Backend } from '../app/backend.js';
 import { Sources } from '../app/sources.js';
 import { MemoryStore } from '../app/store.js';
 import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr3.js';
+import { measuredBox } from '../app/rows.js';
+import { KEYS } from './frame_keys.mjs';
 
 const [engDir, fx, dir, refPath] = process.argv.slice(2);
 const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
@@ -45,7 +47,14 @@ const engine = {
     const read = readerOf(f.diskPath), nfs = '/d/' + f.name;
     if (op === 'meta') {
       const r = E.meta(nfs), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
-      return { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '' };
+      const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '' };
+      if (opts.frame && out.img) { // as worker.js: the JPEG half of the first-pass row
+        const e = r.meta || {}, { mode, mbox } = measuredBox(e, out.img[0], out.img[1]);
+        const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox, exp_s: e.ExposureTime, blur: !!opts.blur });
+        if (c.why) out.colsWhy = c.why;
+        else out.cols = c;
+      }
+      return out;
     }
     if (op === 'thumb' || op === 'prvw') { const { head } = await readHead(read); return { jpeg: prvw(head).slice() }; }
     if (op === 'full') { const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov); return s.why ? { why: s.why } : { jpeg: uprightTag(await read(s.offset, s.size)) }; }
@@ -81,6 +90,14 @@ ok(keys(f) === keys(nf), 'folder keys');
 ok(f.frames.length === nf.frames.length && f.bursts.length === nf.bursts.length, `frames ${f.frames.length}/${nf.frames.length}, bursts ${f.bursts.length}/${nf.bursts.length}`);
 ok(f.frames.every(r => !r.error && r.level === undefined), 'no unreadable frames, no level (the page shows them unrated)');
 ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
+// the JPEG half of the first pass (step 2a) in the folder rows, against the native viewer's rows where it has the column
+{
+  const nrow = new Map(nf.frames.map(r => [r.file, r])), same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const ks = KEYS.filter(k => nf.frames.some(r => k in r)), diff = [];
+  for (const r of f.frames) for (const k of ks) if (!same(r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k);
+  ok(ks.length && !diff.length, `first-pass columns in the folder rows: ${ks.length} columns x ${f.frames.length} frames as the native reply${diff.length ? ', differ: ' + diff.slice(0, 6).join(', ') + (diff.length > 6 ? ' ...' : '') : ''}`);
+  console.log('info step 2a columns the native reply does not carry: ' + KEYS.filter(k => !ks.includes(k)).join(' '));
+}
 ok(keys((await call('/api/status?d=' + D)).j) === keys(nat('status')), 'status keys');
 const bk = new Set(Object.keys(nf.bursts[0])), wbk = new Set(Object.keys(f.bursts[0]));
 // the burst summary's score part (level counts, references, tracking) comes with scoring; the page guards each one

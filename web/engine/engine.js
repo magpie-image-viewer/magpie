@@ -3,6 +3,7 @@
 // crxfast by web/build.sh) on a file path inside the module's file system. Used by worker.js (the browser, files
 // mounted with WORKERFS) and by web/tests/engine_check.mjs (Node, NODEFS). One frame at a time, single threaded.
 import { lutExposure, lutMatched, renderParams, LUT_N } from './params.js';
+import { jpegSize } from './cr3.js';
 
 export const META_PARTIAL = 0x1, META_MORE = 0x2; // crxfast/meta.h flags
 
@@ -44,8 +45,33 @@ export function makeEngine(M) {
     return JSON.parse(takeText(p));
   };
 
+  const frameJpeg = M.cwrap('mw_frame_jpeg', 'number',
+    ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
+  const bytesIn = a => {
+    const p = M._malloc(Math.max(1, a.length));
+    M.HEAPU8.set(a, p);
+    return p;
+  };
+
   return {
     abi: M.cwrap('mw_abi', 'number', [])(),
+    // the JPEG half of the native first-pass row (web/engine/frame.cpp: fastframe.analyse's box statistics, Blur Meter
+    // and preview descriptors): jpg the full-size camera JPEG, prv the PRVW preview or null (their sizes from cr3.js
+    // jpegSize), mode 'single' | 'multi' |
+    // 'none' and mbox [x0, y0, x1, y1] or null (rows.js measuredBox), exp_s the exposure time. -> the columns, or {why}
+    frameJpeg(jpg, prv, { mode, mbox, exp_s, blur = true }) {
+      const pj = bytesIn(jpg), pp = prv ? bytesIn(prv) : 0, pw = M._malloc(4);
+      try {
+        const b = mbox || [0, 0, 0, 0], e = exp_s == null || exp_s === '' ? NaN : Number(exp_s);
+        const [W, H] = jpegSize(jpg) || [0, 0], [pw, ph] = (prv && jpegSize(prv)) || [0, 0];
+        const p = frameJpeg(pj, jpg.length, W, H, pp, prv ? prv.length : 0, pw, ph, { single: 1, multi: 2 }[mode] || 0, mbox ? 1 : 0,
+          b[0], b[1], b[2], b[3], e, blur ? 1 : 0, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        return JSON.parse(takeText(p));
+      } finally {
+        for (const p of [pj, pp, pw]) if (p) M._free(p);
+      }
+    },
     // {info, meta, metaStatus, metaWhy, openWhy}: the crxfast info and the ExifTool-named tags (partial mode plus the
     // second tier, the CTMD keys included: the file is open). A file crxfast cannot open gets info null, openWhy, and
     // the tags read from its header alone (crxfast_read_meta_path, as field/fastmeta.py)
