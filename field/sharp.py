@@ -26,6 +26,7 @@ on each side (capped at 400 px), minus the box. Boxes larger than 1200 px are
 measured on their central 1200 x 1200 px.
 """
 
+import math
 import numpy as np
 from . import native
 
@@ -126,6 +127,14 @@ def _level_sums(a):
     return float(h @ v), float(h @ (v * v))
 
 
+def exact_mean_std(b1, b2, n):
+    """exact mean and population SD of n grey levels (within ~1e-7 of numpy's float32 mean and std, which depend on
+    the summation order) from their exact integer sum b1 and sum of squares b2: b1 / n and sqrt(n * b2 - b1 ** 2) / n
+    with the numerator in integers, correctly rounded once (web/engine/frame.cpp computes the same doubles)"""
+    b1, b2 = int(b1), int(b2)
+    return b1 / n, math.sqrt(max(n * b2 - b1 * b1, 0)) / n
+
+
 def measures(y, box, budget=600_000):
     """y: grey crop (2-D uint8/float) of the decode region; box in crop pixels.
     -> dict: box_es25/40/60, ring_es25/40/60, box_es_dirs, box_mb, box_mb_dir,
@@ -198,12 +207,13 @@ def measures(y, box, budget=600_000):
             out['box_mb_dir'] = float((0, 45, 90, 135)[int(np.nanargmin(p))])  # widest edges: gradient along the motion
             out['box_es_dirs'] = ' '.join(f'{v:.3f}' for v in per)
     yb = y[y0:y1, x0:x1]
-    out['box_mean'], out['box_std'] = float(yb.mean()), float(yb.std())
     n_all, n_b = y.size, yb.size
     if integral:  # grey levels: exact integer sums from the histogram equal numpy's float64 sums in any order
         s1, s2 = _level_sums(y_in)
         b1, b2 = _level_sums(y_in[y0:y1, x0:x1])
+        out['box_mean'], out['box_std'] = exact_mean_std(b1, b2, n_b)
     else:
+        out['box_mean'], out['box_std'] = float(yb.mean()), float(yb.std())
         s1, s2 = float(y.sum(dtype=np.float64)), float((y.astype(np.float64) ** 2).sum())
         b1, b2 = float(yb.sum(dtype=np.float64)), float((yb.astype(np.float64) ** 2).sum())
     rstd = float(np.sqrt(max((s2 - b2) / max(n_all - n_b, 1) - ((s1 - b1) / max(n_all - n_b, 1)) ** 2, 0)))

@@ -64,55 +64,15 @@ long pyround_int(double x) { return (long)std::nearbyint(x); } // round(x) to an
 // numpy's float32 a.round(1): multiply, rint and divide in float32
 float np_round1(float v) { return std::nearbyintf(v * 10.0f) / 10.0f; }
 
-// numpy's pairwise sum of n contiguous float32 (loops_utils.h: blocks of 8 accumulators up to 128, halves above)
-float pairwise(const float *a, long n)
+// float(yb.mean()), float(yb.std()) of the box as field/sharp.exact_mean_std computes them: from the exact integer sums
+// of the grey levels (b1, b2 from bk_sums, exact in double), mean = b1 / n, SD = sqrt(n * b2 - b1^2) / n with the
+// numerator in 128-bit integers; Python's int / int, float(int) and math.sqrt round the same way. __int128 is fine
+// for emcc only: a port to sharplib (MSVC) needs int64, which holds n * b2 for boxes up to ~1.2e7 px
+void exact_mean_std(double b1, double b2, long n, double *mean, double *sd)
 {
-    if (n < 8) {
-        float res = 0.f;
-        for (long i = 0; i < n; i++)
-            res += a[i];
-        return res;
-    }
-    if (n <= 128) {
-        float r[8];
-        for (int j = 0; j < 8; j++)
-            r[j] = a[j];
-        long i;
-        for (i = 8; i < n - (n % 8); i += 8)
-            for (int j = 0; j < 8; j++)
-                r[j] += a[i + j];
-        float res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        for (; i < n; i++)
-            res += a[i];
-        return res;
-    }
-    long n2 = n / 2;
-    n2 -= n2 % 8;
-    return pairwise(a, n2) + pairwise(a + n2, n - n2);
-}
-
-// float(yb.mean()), float(yb.std()) of the float32 view yb = y[y0:y1, x0:x1] (rows not contiguous): numpy's buffered
-// reduction sums blocks of max(1, 8192 // w) whole rows, each pairwise, into a float32 accumulator; the variance sums
-// the squared deviations of the contiguous temporary pairwise in one run (checked on numpy 2.5)
-void np_mean_std(const float *y, int stride, int x0, int y0, int x1, int y1, double *mean, double *sd)
-{
-    const int w = x1 - x0, h = y1 - y0;
-    const long n = (long)w * h;
-    std::vector<float> t((size_t)n);
-    for (int r = 0; r < h; r++)
-        memcpy(&t[(size_t)r * w], y + (size_t)(y0 + r) * stride + x0, sizeof(float) * w);
-    const int k = std::max(1, 8192 / w);
-    float acc = 0.f;
-    for (int r = 0; r < h; r += k)
-        acc += pairwise(&t[(size_t)r * w], (long)std::min(k, h - r) * w);
-    const float m = acc / (float)n;
-    for (long i = 0; i < n; i++) {
-        float d = t[i] - m;
-        t[i] = d * d;
-    }
-    const float var = pairwise(t.data(), n) / (float)n;
-    *mean = m;
-    *sd = std::sqrt(var);
+    const __int128 i1 = (__int128)(int64_t)b1, i2 = (__int128)(int64_t)b2, num = (__int128)n * i2 - i1 * i1;
+    *mean = b1 / (double)n;
+    *sd = std::sqrt(num > 0 ? (double)num : 0.0) / (double)n;
 }
 
 struct Json {
@@ -252,9 +212,9 @@ void measures(Json &J, const uint8_t *crop, int cw, int ch, const double *box, b
                 }
             }
         }
-        np_mean_std(y.data(), W, x0, y0, x1, y1, &mean, &sd);
         double S[4];
         bk_sums(y.data(), H, W, W, x0, y0, x1, y1, S);
+        exact_mean_std(S[2], S[3], (long)(x1 - x0) * (y1 - y0), &mean, &sd);
         double n_all = (double)W * H, n_b = (double)(x1 - x0) * (y1 - y0), no = std::max(n_all - n_b, 1.0);
         double a = (S[1] - S[3]) / no - ((S[0] - S[2]) / no) * ((S[0] - S[2]) / no);
         double rstd = std::sqrt(std::max(a, 0.0));

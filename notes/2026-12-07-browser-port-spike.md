@@ -756,9 +756,13 @@ Review (eagle, 2026-12-08): PASS for 2a; keep the sharplib fix (the 8p - n accou
 seek and restart; urun and skip_prefix test the exact bit position and have no such flaw). Taken in: a failed
 sharp_blur_region other than IC_E_SMALL is an error, not "not rated"; ref_frame.py writes the unrounded measured box
 and frame_check requires rows.js measuredBox to give the same doubles (105/105); numpy_order_check.py is a canary for
-numpy's float32 order. Left for later: box_mean / box_std from the exact integer sums in both runtimes (a value
-change of ~1e-7; no cache-key bump: owner, 2026-12-08, "Forget the cache keys for now, pointless. We're probably not
-gonna use the native app that much anymore."); libm differences (musl vs glibc hypotf, atan2f, log, exp) are not ruled out by
+numpy's float32 order (removed with the next change). Done after the review (branch box-exact): box_mean / box_std
+come from the exact integer sums in both runtimes (field/sharp.exact_mean_std, frame.cpp exact_mean_std: mean = b1 / n,
+SD = sqrt(n b2 - b1^2) / n with an integer numerator), so no summation order is reproduced any more and
+numpy_order_check.py is gone. Native rows move by ~1e-7 relative in box_mean, box_std and box_lapn only (75 of 80 mixed
+rows; no other column; the score reads none of them); native and browser stay identical (frame_check 300/300 f300,
+80/80 mixed, 1/1 edge; Chrome 80/80; the old refs fail as they should). No cache-key bump: owner, 2026-12-08, "Forget
+the cache keys for now, pointless. We're probably not gonna use the native app that much anymore."; libm differences (musl vs glibc hypotf, atan2f, log, exp) are not ruled out by
 design, so frame_check runs on every new body or test set. Before 2b: the native self-test turns off focuskern kernels
 one at a time (today the box resample failure turns off luma and demosaic too, and the demosaic is never tested), then
 the Pillow pass order in fk_box_resample_u8 (eagle: 2400 x 1080 sources differ, 1620 x 1080 either way never), and
