@@ -37,21 +37,23 @@ body.web-dragging #web-welcome .drop,body.web-dragging #web-dropall{border-color
 `;
 
 // the files of a dropped folder (webkitGetAsEntry: every browser), as {rel, file} under the folder's name
-export async function dropped(items) {
+// the drop's entries: taken at once, inside the drop event (the items are gone after its first await)
+const entriesOf = items => [...items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+export const dropped = items => walkDropped(entriesOf(items));
+async function walkDropped(roots) {
   const out = [];
   const readAll = r => new Promise((ok, no) => { const all = []; const next = () => r.readEntries(b => (b.length ? (all.push(...b), next()) : ok(all)), no); next(); });
   const walk = async (e, rel) => {
     if (e.isFile) out.push({ rel, file: await new Promise((ok, no) => e.file(ok, no)) });
     else if (e.isDirectory) for (const c of await readAll(e.createReader())) await walk(c, rel ? rel + '/' + c.name : c.name);
   };
-  const roots = [...items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
   const dir = roots.find(e => e.isDirectory);
   if (!dir) return null;
   await walk(dir, '');
   return { name: dir.name, files: out };
 }
 
-export function setupFolders({ open, addList }) {
+export function setupFolders({ open, addList, addDirHandle }) {
   const st = document.createElement('style');
   st.textContent = css;
   document.head.append(st);
@@ -128,7 +130,13 @@ export function setupFolders({ open, addList }) {
     e.preventDefault();
     depth = 0; document.body.classList.remove('web-dragging');
     try {
-      const d = await dropped(e.dataTransfer.items);
+      // Chromium: a dropped folder as a directory handle, which is remembered (asked for before the first await:
+      // the drop's items are gone after it)
+      // Linux: folder access is not the default (Chrome refuses it under /run), so a drop is read as files there
+      const items = [...e.dataTransfer.items], roots = entriesOf(items);
+      const hp = addDirHandle && defaultWay() === 'fs' ? items.map(i => (i.kind === 'file' && i.getAsFileSystemHandle ? i.getAsFileSystemHandle() : null)) : [];
+      for (const p of hp) { const h = p && (await p.catch(() => null)); if (h && h.kind === 'directory') return await addDirHandle(h); }
+      const d = await walkDropped(roots);
       if (!d) return window.toast && window.toast('Drop a folder (not single files) to open it', true);
       await addList(d.name, d.files);
     } catch (err) {

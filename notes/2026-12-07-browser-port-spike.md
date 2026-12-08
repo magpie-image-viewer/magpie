@@ -531,3 +531,34 @@ reading a 251-file folder in batches of 100 (fake entries), Open folder via Uplo
 hand them over) opening them in the Library, 0 page errors.
 Not verified: a real folder dialog and a real drop (headless Chrome has neither; both are stubbed or untested),
 Windows and macOS defaults, Firefox and Safari.
+
+### 12.2 Slice 4b: the Magpie folder (2026-12-08)
+
+Owner on 4a: "Hell yeah, seems to look great. Go with next steps." Built as picked in section 10 (web/app/magpiefolder.js):
+- **Top-bar chip** "Magpie folder" before the activity area: green dot and the folder name, amber "<name> (reconnect)",
+  grey "In this browser". Menu: Choose / Change Magpie folder…, Reconnect <name>, Keep picks in this browser, Export
+  picks…, Import picks… (Firefox / Safari: a note that picks stay in the browser, plus Export and Import).
+- **Welcome card**: "Step 1 of 2" on the first card; after the first photos open, step 2 "Where to keep your picks" with
+  Choose Magpie folder… and Keep in this browser for now (asked once; localStorage).
+- **Remembered folders** (IndexedDB 'handles'): photo folders opened with folder access or dropped in Chromium (as a
+  directory handle), at most 12, and the Magpie folder. Those the browser still allows open at start before the page's
+  first request; the others wait for the **reconnect sheet** (ticks, × to forget, Reconnect asks once per ticked folder,
+  Not now).
+- **Store**: the Magpie folder's file web-marks.json ({format: magpie-web-marks/1, folders}), never the native
+  marks.json. Switching moves the entries: into a folder they leave IndexedDB (so an old browser copy cannot come back
+  over a later change), back to the browser the folder's file stays. Writes are serialised. A folder that is an open
+  photo folder, sits inside one or holds one (open or remembered; FileSystemHandle.resolve both ways), or holds CR3 files
+  at its top level is refused as the Magpie folder. Each change of the folder's file re-reads, changes and writes it
+  under one Web Lock, so two tabs on one folder keep both marks. Marks are stored under the folder's own name, so
+  '/100CANON' and '/100CANON (2)' (two folders of one name, opened in either order) keep theirs; the key's size and
+  date tell their files apart. A remembered folder that is gone is listed as not found; Reconnect asks only for a
+  folder the browser does not allow yet and says which were not reconnected. The IndexedDB upgrade to version 2 says
+  "close the other Magpie tabs" when an older tab blocks it (not tested). A drop is read as a directory handle only
+  where folder access is the default (not on Linux).
+
+Checks: mf_check (new; OPFS folders stand in for the dialogs, so remembering, writing and reopening are real) passes:
+both steps, the move into the folder, a photo folder refused with nothing written into it, a reload reopening both,
+a "restart" (permission prompt stubbed) with the sheet and one request per folder, export, import, back to the
+browser, a folder inside a photo folder refused, two stores on one folder keeping both marks, imported marks shown
+at once, a remembered folder gone. api_check: a mark made in '/f300 (2)' shows in '/f300'. page_check passes. Not verified: real dialogs and permission prompts (Chrome on Windows / macOS
+and Linux outside /run), a real directory-handle drop, Firefox / Safari.

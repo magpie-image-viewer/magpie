@@ -5,13 +5,14 @@
 import { Backend } from './backend.js';
 import { Pool } from './pool.js';
 import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
-import { openStore } from './store.js';
+import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
 import { setupFolders } from './folders.js';
+import { restore, remember, setupMagpieFolder } from './magpiefolder.js';
 
 // Open folder (POST /api/root/pick, as af_viewer.post_root_pick): the browser's folder dialog. Chromium: a directory
 // handle opened for reading (showDirectoryPicker); other browsers: a folder input. -> {ok, root, open} or {cancelled}.
 // The page's click is still the user's gesture here: the request came from it a moment ago.
-async function pickFolder(sources, backend, upload = false) {
+async function pickFolder(sources, backend, upload = false, db = null) {
   let path;
   if (window.showDirectoryPicker && !upload) {
     let h;
@@ -20,6 +21,7 @@ async function pickFolder(sources, backend, upload = false) {
       throw e;
     }
     path = sources.add(new HandleSource(h)).path;
+    if (db) await remember(db, 'photos', h).catch(() => {}); // opened again after a reload (magpiefolder.js)
   } else {
     const files = await new Promise(ok => {
       const i = document.createElement('input');
@@ -38,10 +40,17 @@ async function pickFolder(sources, backend, upload = false) {
 export async function start() {
   const sources = new Sources();
   const engine = new Pool(new URL('../engine/worker.js', import.meta.url));
-  const backend = new Backend({ sources, engine, store: await openStore() });
-  let ui = null;
+  // marks: IndexedDB, or the Magpie folder once chosen (magpiefolder.js); memory when IndexedDB is missing
+  let db = null, idb;
+  try { db = await openDb(); idb = new IdbStore(db); } catch (e) { if (e && e.blocked) throw e; idb = new MemoryStore(); }
+  const stores = new SwitchStore(idb);
+  const backend = new Backend({ sources, engine, store: stores });
+  // the folders the browser still allows are open before the page's first request
+  const back = db ? await restore({ db, stores, sources }) : { photos: [], pending: [] };
+  let ui = null, mf = null;
   const opened = async path => {
     ui && ui.sync(sources.list().length);
+    mf && mf.maybeStep2();
     const dirs = await backend.tree(), first = dirs.find(d => (d.path === path || d.path.startsWith(path + '/')) && d.raw > 0);
     await window.loadTree(first ? first.path : path);
   };
@@ -59,7 +68,7 @@ export async function start() {
       port.postMessage({ status: 500, headers: { 'Content-Type': 'text/plain' }, body: String((e && e.message) || e) });
     }
   };
-  backend.pickFolder = () => pickFolder(sources, backend);
+  backend.pickFolder = () => pickFolder(sources, backend, false, db);
   window.magpieWeb = {
     backend, sources,
     addHandle: h => sources.add(new HandleSource(h)).path,
@@ -70,7 +79,7 @@ export async function start() {
     openFolder: async way => {
       const upload = way === true || way === 'upload';
       try {
-        const j = await pickFolder(sources, backend, upload);
+        const j = await pickFolder(sources, backend, upload, db);
         if (j.cancelled) {
           if (!upload) window.toast('No folder opened. For a folder Chrome will not open (a USB drive under /run, or your home folder itself), use Open folder via Upload.');
           return;
@@ -82,7 +91,16 @@ export async function start() {
     },
     // a dropped folder: files = [{rel, file}] under its name
     addList: async (name, files) => opened(sources.add(new FileListSource(name, files)).path),
-    setupFolders: () => { ui = setupFolders({ open: way => window.magpieWeb.openFolder(way), addList: (n, f) => window.magpieWeb.addList(n, f) }); ui.sync(sources.list().length); },
+    // a folder dropped in Chromium comes as a directory handle: remembered like one opened with folder access
+    addDirHandle: async h => { const p = sources.add(new HandleSource(h)).path; if (db) await remember(db, 'photos', h).catch(() => {}); return opened(p); },
+    stores, db,
+    // after the page's script: the folder buttons, the Magpie folder chip and the reconnect sheet
+    setupFolders: async () => {
+      ui = setupFolders({ open: way => window.magpieWeb.openFolder(way), addList: (n, f) => window.magpieWeb.addList(n, f), addDirHandle: h => window.magpieWeb.addDirHandle(h) });
+      ui.sync(sources.list().length);
+      if (db) mf = setupMagpieFolder({ db, stores, idb, sources, pending: back.pending, opened });
+      if (back.photos.length && !(typeof S === 'object' && S && S.dir)) await opened(back.photos[0]); // S: the page's state
+    },
   };
   return window.magpieWeb;
 }
