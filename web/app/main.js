@@ -81,7 +81,8 @@ export async function start() {
       try {
         const j = await pickFolder(sources, backend, upload, db);
         if (j.cancelled) {
-          if (!upload) window.toast('No folder opened. For a folder Chrome will not open (a USB drive under /run, or your home folder itself), use Open folder via Upload.');
+          // a plain cancel needs no message; on Linux, where Chrome refuses folders under /run, a short hint
+          if (!upload && /linux/i.test(navigator.userAgentData?.platform || navigator.platform || '')) window.toast('Tip: for a USB drive or your home folder, use Open folder via Upload');
           return;
         }
         await opened(j.root);
