@@ -757,7 +757,8 @@ seek and restart; urun and skip_prefix test the exact bit position and have no s
 sharp_blur_region other than IC_E_SMALL is an error, not "not rated"; ref_frame.py writes the unrounded measured box
 and frame_check requires rows.js measuredBox to give the same doubles (105/105); numpy_order_check.py is a canary for
 numpy's float32 order. Left for later: box_mean / box_std from the exact integer sums in both runtimes (a value
-change: cache key, pairs gate, eagle); libm differences (musl vs glibc hypotf, atan2f, log, exp) are not ruled out by
+change of ~1e-7; no cache-key bump: owner, 2026-12-08, "Forget the cache keys for now, pointless. We're probably not
+gonna use the native app that much anymore."); libm differences (musl vs glibc hypotf, atan2f, log, exp) are not ruled out by
 design, so frame_check runs on every new body or test set. Before 2b: the native self-test turns off focuskern kernels
 one at a time (today the box resample failure turns off luma and demosaic too, and the demosaic is never tested), then
 the Pillow pass order in fk_box_resample_u8 (eagle: 2400 x 1080 sources differ, 1620 x 1080 either way never), and
