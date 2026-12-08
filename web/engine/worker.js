@@ -13,7 +13,7 @@
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
-import { measuredBox } from '../app/rows.js';
+import { frameRow, measuredBox } from '../app/rows.js';
 
 const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
 let seq = 0;
@@ -82,6 +82,14 @@ const OPS = {
       const c = jpg.length === s.size ? E.frameJpeg(jpg, prvw(head), { mode, mbox }) : { why: 'short read of the full-size JPEG' };
       if (c.why) out.colsWhy = c.why;
       else out.cols = c;
+      // the RAW half (rawgate.add_to_row, run by native for a single-box frame only): rawgate._box reads the first box
+      const fr = frameRow(m.file.name, e, wh[0], wh[1]);
+      if (fr.af_mode === 'single') {
+        const b = String(fr.af_boxes || '').split(';')[0].split(',').map(v => parseInt(v, 10));
+        const rc = await mounted(m.file, (E2, p) => E2.frameRaw(p, { box: b.length === 4 && b.every(Number.isInteger) ? b : [0, 0, 0, 0], iso: fr.iso }));
+        if (rc.why) out.rawWhy = rc.why;
+        else out.raw = rc;
+      }
     }
     return out;
   },

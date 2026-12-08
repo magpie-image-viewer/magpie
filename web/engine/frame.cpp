@@ -8,6 +8,7 @@
 // bother with porting or exposing it at all at the moment. It needs more work on a fundamental level").
 // Rounding follows Python and numpy: round(x, n) is correctly rounded with ties to even (printf does the same), and
 // numpy's float32 .round(1) is rint(x * 10) / 10 in float32.
+#include "json.h"
 #include "sharp/jpeg.h"
 #include <algorithm>
 #include <cmath>
@@ -68,62 +69,7 @@ void exact_mean_std(double b1, double b2, long n, double *mean, double *sd)
     *sd = std::sqrt(num > 0 ? (double)num : 0.0) / (double)n;
 }
 
-struct Json {
-    std::string s = "{";
-    void key(const char *k)
-    {
-        if (s.size() > 1)
-            s += ',';
-        s += '"';
-        s += k;
-        s += "\":";
-    }
-    void num(const char *k, double v)
-    {
-        key(k);
-        put(v);
-    }
-    void put(double v)
-    {
-        if (!std::isfinite(v)) {
-            s += "null";
-            return;
-        }
-        char b[40];
-        snprintf(b, sizeof b, "%.17g", v);
-        s += b;
-    }
-    void integer(const char *k, long v)
-    {
-        key(k);
-        s += std::to_string(v);
-    }
-    void str(const char *k, const std::string &v)
-    {
-        key(k);
-        s += '"';
-        s += v; // plain ASCII values only
-        s += '"';
-    }
-    void floats(const char *k, const std::vector<float> &v)
-    {
-        key(k);
-        s += '[';
-        for (size_t i = 0; i < v.size(); i++) {
-            if (i)
-                s += ',';
-            put(v[i]);
-        }
-        s += ']';
-    }
-    char *done()
-    {
-        s += '}';
-        char *p = (char *)malloc(s.size() + 1);
-        memcpy(p, s.c_str(), s.size() + 1);
-        return p;
-    }
-};
+using mw::Json;
 
 // sharp._stripes: row stripes [a, b) of 64 rows covering <= budget pixels, evenly spread
 std::vector<int> stripes(int H, int W, long budget)

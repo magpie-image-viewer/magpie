@@ -47,6 +47,7 @@ export function makeEngine(M) {
 
   const frameJpeg = M.cwrap('mw_frame_jpeg', 'number',
     ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
+  const frameRaw = M.cwrap('mw_frame_raw', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -70,6 +71,20 @@ export function makeEngine(M) {
         return JSON.parse(takeText(p));
       } finally {
         for (const p of [pj, pp, pw]) if (p) M._free(p);
+      }
+    },
+    // the RAW half of the native first-pass row, part 1 (web/engine/rawframe.cpp: rawgate.add_to_row before the RAW
+    // Box): path the mounted CR3, box [x0, y0, x1, y1] the single AF box (embedded-JPEG px; null for a frame without
+    // one: no RAW columns), iso the frame's ISO. -> the columns, or {why}
+    frameRaw(path, { box, iso }) {
+      const pw = M._malloc(4);
+      try {
+        const b = box || [0, 0, 0, 0], i = iso == null || iso === '' ? NaN : Number(iso);
+        const p = frameRaw(path, box ? 1 : 0, b[0], b[1], b[2], b[3], i, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        return JSON.parse(takeText(p));
+      } finally {
+        M._free(pw);
       }
     },
     // {info, meta, metaStatus, metaWhy, openWhy}: the crxfast info and the ExifTool-named tags (partial mode plus the
