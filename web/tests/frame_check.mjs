@@ -55,7 +55,7 @@ for (let i = 0; i < rows.length; i++) {
     const [W, H] = jpegSize(jpg);
     const { mode, mbox } = measuredBox(m.meta || {}, W, H);
     const t0 = performance.now();
-    const w = E.frameJpeg(jpg, prvw(head), { mode, mbox, exp_s: (m.meta || {}).ExposureTime });
+    const w = E.frameJpeg(jpg, prvw(head), { mode, mbox });
     const mboxSame = !('ref_mbox_f' in r) || JSON.stringify(r.ref_mbox_f) === JSON.stringify(mbox);
     const t = performance.now() - t0;
     ms += t;

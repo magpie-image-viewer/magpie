@@ -46,7 +46,7 @@
   // the JPEG half of the first-pass row, as the page's backend asks for it (web/tests/browser_frame_check.mjs)
   window.frameOne = async i => {
     const file = document.getElementById('f').files[i], t = performance.now();
-    const m = await job({ op: 'meta', file, frame: true, blur: true }); // the Motion switch on: every column
+    const m = await job({ op: 'meta', file, frame: true });
     return { name: file.name, ms: performance.now() - t, cols: m.ok ? m.cols : null, why: m.ok ? m.colsWhy || m.imgWhy : m.error };
   };
   window.ready = true;

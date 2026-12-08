@@ -42,7 +42,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 |---|---|
 | `build.sh` | Builds everything into an output folder (nothing generated is committed). Needs Emscripten (`emcc`) and the sibling checkouts `../crxfast`, `../sharplib` and `../imgcore` (or `CRXFAST_SRC`, `SHARP_SRC`, `IMGCORE_SRC`; set them when building from a worktree). |
 | `engine/mw.cpp` | The C shim over crxfast that becomes `crxweb.wasm` (LGPL-2.1-only, as crxfast), linked with sharplib (no threads: imgcore's pool runs every task on the caller in wasm; the page runs one engine worker per core). |
-| `engine/frame.cpp` | The JPEG half of the native first pass (`fastframe.analyse`): the box statistics (`fastsharp.measures`), the Blur Meter (`blurmeter.rate_crop`, `row_cols`) and the preview descriptors, over sharplib and `field/native`'s `boxkern.c` and `focuskern.c`, linked unchanged; Python's and numpy's rounding and float32 sums are reproduced, so the columns are the native doubles. The RAW half and the rating come next. |
+| `engine/frame.cpp` | The JPEG half of the native first pass (`fastframe.analyse`): the box statistics (`fastsharp.measures`) and the preview descriptors, over sharplib and `field/native`'s `boxkern.c` and `focuskern.c`, linked unchanged; Python's and numpy's rounding is reproduced and the box mean and SD come from exact integer sums, so the columns are the native doubles. The RAW half and the rating come next. |
 | `engine/engine.js` | The calls of the module: metadata (`crxfast_read_meta`, partial mode plus the second tier), the RAW view (`crxfast_render`) and the first-pass columns (`frameJpeg`). |
 | `engine/params.js` | The RAW view parameters ported from `field/rawrender.py` and `field/rawcrop.py`: tone LUTs, camera matrix, white balance, levels. |
 | `engine/cr3.js` | The CR3 container: header, PRVW preview, full-size JPEG (`field/cr3.py`). |
@@ -97,10 +97,13 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   HEVC with ffmpeg, else shows a placeholder); the frame is listed at the end of the folder as unreadable, where native
   places it in time order with its metadata.
 - RAW + pass (`rawv`, the View Pass) is served as the plain RAW view; the badge still says *RAW + pass*.
-- The Motion switch (the Blur Meter in the first pass) is off, the native default; it has no control in the browser
-  yet. The first pass then leaves the Blur Meter out and the rows carry its columns empty, as native does.
+- The Motion measurements (the Blur Meter) are not ported and not shown (owner, 2026-12-08: "Motion blur - let's not
+  bother with porting or exposing it at all at the moment. It needs more work on a fundamental level"). The rows carry
+  its columns empty, as native does with its Motion switch off (the default); the switch is hidden in Settings and
+  the Motion view (D) stays off. The smear detector of the score (`box_mb`, `box_es_dirs`) is not the Blur Meter
+  and is computed.
 - Nothing is scored: frames show as Unsure and bursts have no level counts. Greyed: the Inspector, Blur scale, Focus
-  map, Follow: Registered, subject selection and AutoSubject, Copy to folder, Debug package, Motion view, Pan Diff,
+  map, Follow: Registered, subject selection and AutoSubject, Copy to folder, Debug package, Pan Diff,
   Prepare all roots, the neural networks and Reference noise settings. Other routes not ported answer 404.
 - Marks are kept in this browser's IndexedDB by folder path (`/<folder name>/...`), keyed by file name with the file's
   size and date: a mark comes back only on a file with the same name, size and date, so another card with the same

@@ -15,12 +15,16 @@ export const OFF = [
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
   { name: 'Copy to folder', tip: /^Copy to folder\b/, keys: ['c', 'C'] }, // Copy picks (Shift+P): copypicks.js
   { name: 'Debug package', tip: /^Debug package\b/ },
-  { name: 'Motion view', tip: /^Motion view\b/, keys: ['d'] },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },
   { name: 'Prepare all roots', sel: '#t-prepare' },
   { name: 'Neural networks', sel: '[data-nn]' },
   { name: 'Reference noise', sel: '[data-bnoise]' },
 ];
+// hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
+// Meter; owner, 2026-12-08: "Motion blur - let's not bother with porting or exposing it at all at the moment. It needs
+// more work on a fundamental level"): the page already hides the Motion view buttons and ignores D while they are
+// off, which /api/blurmeter always answers, so only their switch in Settings, Experimental is left to hide
+const HIDE = ['.srow:has([data-bmeter])'];
 const KEYS = new Map(OFF.flatMap(o => (o.keys || []).map(k => [k, o.name])));
 
 function ruleOf(el) {
@@ -54,7 +58,8 @@ const say = name => (typeof toast === 'function' ? toast(name + ': not in the br
 
 export function greyUnported() {
   const css = document.createElement('style');
-  css.textContent = '.web-off{opacity:.38!important;filter:grayscale(1)!important;cursor:not-allowed!important}';
+  css.textContent = '.web-off{opacity:.38!important;filter:grayscale(1)!important;cursor:not-allowed!important}' +
+    HIDE.map(s => s + '{display:none!important}').join('');
   document.head.append(css);
   grey(document);
   let queued = false;

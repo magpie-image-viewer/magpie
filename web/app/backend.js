@@ -39,10 +39,11 @@ class LRU {
 
 export class Backend {
   // sources: the Sources of sources.js; engine: {run(op, file, opts) -> Promise<result>, size}; store: marks etc.
-  // blurMeter: the Motion switch of the native viewer (blurmeter.ENABLED, off by default): off, the first pass leaves
-  // the Blur Meter out (blur_skip) and the frame rows carry the Blur Meter columns empty, as the native reply does
-  constructor({ sources, engine, store, boot = Date.now().toString(16), blurMeter = false }) {
-    Object.assign(this, { sources, engine, store, boot, blurMeter });
+  // The Blur Meter (the native Motion switch) is not ported (owner, 2026-12-08: "Motion blur - let's not bother with
+  // porting or exposing it at all at the moment"): the frame rows carry its columns empty, as the native reply does
+  // with the switch off (its default), and /api/blurmeter answers off
+  constructor({ sources, engine, store, boot = Date.now().toString(16) }) {
+    Object.assign(this, { sources, engine, store, boot });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
     this.prvws = new LRU(200);
@@ -106,7 +107,7 @@ export class Backend {
         while (next < st.files.length) {
           const n = st.files[next++];
           try {
-            const r = await this.engine.run('meta', st.handles.get(n), { frame: true, blur: this.blurMeter });
+            const r = await this.engine.run('meta', st.handles.get(n), { frame: true });
             if (!r.img) throw new Error(r.imgWhy || 'no full-size JPEG');
             // the metadata columns, then the JPEG half of the native first pass (step 2a; the RAW half and the
             // rating come in the next steps)
@@ -134,10 +135,7 @@ export class Backend {
       const o = { ...r };
       delete o._ts;
       for (const k of ROW_ONLY) delete o[k];
-      if (o.blur_skip) { // the native reply: the Blur Meter columns empty, no blur_skip (af_viewer.py BLUR_COLS)
-        delete o.blur_skip;
-        for (const k of BLUR_COLS) o[k] = null;
-      }
+      for (const k of BLUR_COLS) o[k] = null; // the native reply with the Motion switch off (af_viewer.py BLUR_COLS)
       return Object.assign(o, { n: size.get(r.burst), rank: null, n_ranked: 0, mg_why: UNSCORED, sources: [], precap: null, sj: null });
     });
     for (const b of sums) b.best = null;

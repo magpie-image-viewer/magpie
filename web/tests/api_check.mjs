@@ -50,7 +50,7 @@ const engine = {
       const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '' };
       if (opts.frame && out.img) { // as worker.js: the JPEG half of the first-pass row
         const e = r.meta || {}, { mode, mbox } = measuredBox(e, out.img[0], out.img[1]);
-        const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox, exp_s: e.ExposureTime, blur: !!opts.blur });
+        const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox });
         if (c.why) out.colsWhy = c.why;
         else out.cols = c;
       }
