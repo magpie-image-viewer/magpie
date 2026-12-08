@@ -202,6 +202,7 @@ P.get = {
   async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: no scoring yet' }, owner: '' }); },
   async '/api/workers'() { const n = this.engine.size; return json({ n, active: n, pool: n, busy: 0, size: n, usable: n, default: n, forced: null, mb_per_worker: 0, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } }); },
+  async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
   async '/api/caches'() { return json({ state: 'browser memory', sections: [] }); },
 };
 P.post = {

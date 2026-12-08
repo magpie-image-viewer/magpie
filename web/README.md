@@ -5,8 +5,10 @@ browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssem
 `notes/2026-12-07-browser-port-spike.md`.
 
 Status: slices 1 and 2 of the first milestone: the engine, and the page running on it (Library and Image view, camera
-JPEG and RAW view, picks and rejects kept for the session). Nothing is scored yet, and folders are added from the
-console or a test (`magpieWeb.addFiles`); the folder screens come next. Nothing here is used by the native viewer.
+JPEG and RAW view, picks and rejects kept for the session). Nothing is scored yet. Open folder opens the browser's
+folder dialog (Chromium: folder access for reading; other browsers: a folder upload); the folder screens come next.
+Controls of features not ported yet are greyed (`app/unported.js`): their tip says so, and a click or their hotkey
+shows a toast. Nothing here is used by the native viewer.
 
 ## How the page runs
 
@@ -34,6 +36,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/sw.js` | The Service Worker: relays `/api` requests to the page and maps root icon paths into the site. |
 | `app/backend.js` | The `/api` routes the Library and the Image view need. Routes not ported answer 404 with a reason. |
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns) and burst grouping, as the native viewer. |
+| `app/unported.js` | Greys the controls of features the browser version does not have yet, and stops their hotkeys. |
 | `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (memory only for now). |
 | `tests/` | Checks against the native code (below), a static server and a small DevTools client. Not part of the site. |
 
@@ -68,8 +71,9 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   HEVC with ffmpeg, else shows a placeholder); the frame is listed at the end of the folder as unreadable, where native
   places it in time order with its metadata.
 - RAW + pass (`rawv`, the View Pass) is served as the plain RAW view; the badge still says *RAW + pass*.
-- Nothing is scored: frames show as Unsure and bursts have no level counts. Routes beyond the Library and the Image
-  view (Pair Rating, the Inspector, tracking, Compare's measurements, settings stored on the server) answer 404.
+- Nothing is scored: frames show as Unsure and bursts have no level counts. Greyed: the Inspector, Blur scale, Focus
+  map, Follow: Registered, subject selection and AutoSubject, Copy to folder, Debug package, Motion view, Pan Diff,
+  Prepare all roots, the neural networks and Reference noise settings. Other routes not ported answer 404.
 - Marks live in memory and are gone after a reload; the Magpie folder and IndexedDB stores come with the folder screens.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

@@ -89,6 +89,24 @@ try {
   ok(!fails.length, 'no failed /api reply' + (fails.length ? ': ' + fails.slice(0, 8).join('; ') : ''));
   const routes = await C.evaluate('[...new Set(apiLog.map(a => a.url.split("?")[0]))].sort().join(" ")');
   console.log('     routes the page called: ' + routes);
+  // Open folder: the click opens the browser's folder dialog (stubbed here: headless Chrome has none)
+  const of = await C.evaluate(`(async () => { let asked = 0; window.showDirectoryPicker = async () => { asked++; throw new DOMException('cancelled', 'AbortError'); };
+    document.getElementById('t-open').click(); await new Promise(r => setTimeout(r, 300)); return asked; })()`);
+  ok(of === 1, 'Open folder asks the browser for a folder (dialog opened ' + of + ' time)');
+  // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
+  const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
+  ok(/Inspector/.test(off) && /Blur scale/.test(off) && /Copy to folder/.test(off), 'greyed controls: ' + off);
+  const n0 = await C.evaluate('apiLog.length');
+  await key('v', 'KeyV', 0, 'v');
+  await sleep(800);
+  const lv = await C.evaluate(`({ calls: apiLog.slice(${n0}).map(a => a.url.split('?')[0]), toast: [...document.querySelectorAll('.toast, #toast')].map(t => t.textContent).join(' | ') })`);
+  ok(!lv.calls.some(u => u.startsWith('/api/libview')) && /not in the browser version yet/.test(lv.toast), 'V (Inspector) stopped with a toast: ' + (lv.toast || '(no toast)').slice(0, 90));
+  await key('o', 'KeyO', 0, 'o');
+  await sleep(1000);
+  const bad = await C.evaluate(`apiLog.slice(${n0}).filter(a => a.status >= 400).map(a => a.status + ' ' + a.url.split('?')[0])`);
+  ok(!bad.length, 'Settings opens with no failed request' + (bad.length ? ': ' + bad.join(', ') : ''));
+  await shot('4-settings');
+  await key('Escape', 'Escape');
   // a hard reload loads the page without the Service Worker; the page must take it back and start
   await C.send('Page.reload', { ignoreCache: true });
   await sleep(300);

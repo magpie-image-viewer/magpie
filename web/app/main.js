@@ -7,6 +7,33 @@ import { Pool } from './pool.js';
 import { Sources, HandleSource, fromFileList } from './sources.js';
 import { MemoryStore } from './store.js';
 
+// Open folder (POST /api/root/pick, as af_viewer.post_root_pick): the browser's folder dialog. Chromium: a directory
+// handle opened for reading (showDirectoryPicker); other browsers: a folder input. -> {ok, root, open} or {cancelled}.
+// The page's click is still the user's gesture here: the request came from it a moment ago.
+async function pickFolder(sources, backend) {
+  let path;
+  if (window.showDirectoryPicker) {
+    let h;
+    try { h = await window.showDirectoryPicker({ id: 'magpie-photos', mode: 'read' }); } catch (e) {
+      if (e && e.name === 'AbortError') return { cancelled: true };
+      throw e;
+    }
+    path = sources.add(new HandleSource(h)).path;
+  } else {
+    const files = await new Promise(ok => {
+      const i = document.createElement('input');
+      i.type = 'file'; i.webkitdirectory = true; i.multiple = true;
+      i.onchange = () => ok(i.files);
+      i.oncancel = () => ok(null);
+      i.click();
+    });
+    if (!files || !files.length) return { cancelled: true };
+    path = sources.add(fromFileList(files)).path;
+  }
+  const dirs = await backend.tree(), first = dirs.find(d => (d.path === path || d.path.startsWith(path + '/')) && d.raw > 0);
+  return { ok: true, root: path, open: first ? first.path : path };
+}
+
 export async function start() {
   const sources = new Sources();
   const engine = new Pool(new URL('../engine/worker.js', import.meta.url));
@@ -25,10 +52,21 @@ export async function start() {
       port.postMessage({ status: 500, headers: { 'Content-Type': 'text/plain' }, body: String((e && e.message) || e) });
     }
   };
+  backend.pickFolder = () => pickFolder(sources, backend);
   window.magpieWeb = {
     backend, sources,
     addHandle: h => sources.add(new HandleSource(h)).path,
     addFiles: (files, name) => sources.add(fromFileList(files, name)).path,
+    // Open folder from the page's button: the dialog opens inside the click (a browser shows it only during a user
+    // gesture), then the page opens the first folder with frames, as after POST /api/root/pick
+    openFolder: async () => {
+      try {
+        const j = await pickFolder(sources, backend);
+        if (!j.cancelled) await window.loadTree(j.open || j.root);
+      } catch (e) {
+        window.toast('Open folder failed: ' + ((e && e.message) || e), true);
+      }
+    },
   };
   return window.magpieWeb;
 }
