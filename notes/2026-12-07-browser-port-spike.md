@@ -587,7 +587,8 @@ overlay and Pan Diff (not ported, section 11), Pair Rating and Anchor Rating (na
 already listed as known differences: the bodies crxfast cannot decode (two-tile CRX of the EOS RP and M6 Mark II, the
 R100, some early R5 files; native uses rawpy) and the HEVC previews of HDR PQ files.
 
-Inventory (2026-12-08, two read-only sweeps; witnesses in the session record, re-check before each step):
+Inventory (2026-12-08, two read-only sweeps, kept verbatim in notes/2026-12-08-browser-port-inventory.md; re-check
+before each step):
 - Routes: of the native /api routes the browser answers 8 for real and 15 with stubs; about 35 are missing, nearly all
   scoring and analysis (libview*, focusmap, blur, scale, subject, trackcands, track, autoseed, lineup, debug package,
   afring), plus Copy to folder (cull, cull/batch), root management and the engine / worker / nn settings.
@@ -599,28 +600,40 @@ Inventory (2026-12-08, two read-only sweeps; witnesses in the session record, re
   levelv3, cppmodel, diffraction, framenoise.resolve, regdetail, burst.analyse) is Python / pandas, about 1,100 lines of
   math plus about 700 of RAW-step glue. framenoise.resolve pools frames of the same settings (existing behaviour).
 - The Noise Range Floor (rawcrop.noise_range_floor / noise_patches) draws seeded numpy random patches and feeds the
-  stored rb_es_q75_2p: C++ cannot reproduce numpy's generator without porting it.
+  stored rb_es_q75_2p. Read 2026-12-08 (rawcrop.py:937-982): the seed (NRF_SEED) and the draw shapes (NRF_V levels x
+  4 planes x NRF_PATCH/2 squared) are fixed; the frame only scales the draws (sd from its noise line a, read variances
+  obv, black levels, white balance, gain). So the standard-normal draws are one fixed table, generated once from numpy
+  and embedded in C++: values unchanged, no owner decision.
 - sharplib's sharp_fusion_* export is merged14 (no level v3, missing inputs) and unused: it cannot stand in for merged38.
 - sharplib: CMake, C++17, ABI 4, 108 exports, simd.h with scalar / AVX2 / AVX-512 / NEON levels compiled per ISA unit,
   imgcore's std::thread pool and find_package(Threads) unconditional (no Emscripten guard), pocketfft vendored.
 
 Order (sections 9 and 10 unchanged; each step one branch, its own gate):
 
-1. **SIMD128 level and a wasm build of sharplib.** A WASM128 VF (N=4) in simd.h compiled as its own ISA unit under
-   Emscripten; the imgcore pool runs inline without threads in wasm (one engine worker per core does the parallel work,
+1. **SIMD128 level and a wasm build of sharplib.** First the precedents: how crxfast's wasm build copes with imgcore's
+   pool, and the spike's sharplib wasm timing (section 4: Box Edges 4.6x slower than native). Measure each kernel in
+   the scalar wasm build with -msimd128 auto-vectorisation before writing a hand level. Prefer selecting a WASM128 VF
+   (N=4, NEON as the template) inside sharplib's Emscripten branch with no new imgcore ISA id (an imgcore change means a
+   pin bump in sharplib and crxfast and both rebuilt); the imgcore pool runs inline without threads in wasm (one engine worker per core does the parallel work,
    so no SharedArrayBuffer is needed on GitHub Pages); web/build.sh links crxfast + sharplib into one module. Gate:
-   native libraries bit-identical before / after (the native ISA units do not change); wasm exports against native on
-   the f300, diag and bodies frames (rows equal within float rounding; any difference explained), speed per frame.
+   native outputs equal from two fresh builds (base and branch) in scratch build folders, never sharplib/build; parity
+   in two stages, wasm scalar against native with SHARP_ISA=scalar, then wasm SIMD128 against wasm scalar (reduction
+   order may differ: explain each difference), on the f300, diag and bodies frames; speed per frame.
 2. **The worker pass in C++.** boxkern and focuskern kernels into sharplib (or imgcore) with exports; the Noise Range
-   Floor patches as a fixed table generated once from the numpy code (values unchanged; if they depend on the frame, an
-   owner decision on a new generator, which would move GATE_V); one export per frame that returns the stored row columns.
+   Floor draws as a fixed table generated once from the numpy code (values unchanged); one export per frame that returns
+   the stored row columns. boxkern.c and focuskern.c are C: first try linking them into the wasm module as they are.
+   Eagle reviews this step too (it writes stored readings).
    Native switches to it only when its rows are identical on every test set (CACHE_V unchanged if identical).
 3. **The score-time math in C++.** merged.burst_explain, levelv3, cppmodel, diffraction, framenoise.resolve, the rank,
-   regdetail's advisory, behind sharp_score_* (the stale sharp_fusion_* retired). Native switches only when S, the level,
+   regdetail's advisory, behind sharp_score_* (the stale sharp_fusion_* retired). Before shaping the export, read
+   burst_explain and framenoise.resolve: the reader says the score reads other frames (a noise pool of the same settings,
+   a burst rank), which meets the one-shot rule; a cross-frame noise resolve stays its own export, and if S itself reads
+   burst neighbours that is reported to the owner, not ported or fixed silently. Native switches only when S, the level,
    the caps and the rank are identical on all frames of the test sets and the Ground Truth Fusion Order Stability table
    (validate.py, recomputed) shows 0 flips; eagle reviews (measurement code), MODEL_V unchanged when identical.
 4. **Browser scoring.** The worker runs the per-frame export, the backend the score export; rows cached in the Magpie
-   folder (or IndexedDB) under CACHE_V / MODEL_V. Gate (Q3): a Node parity harness of browser rows and scores against
+   folder (or IndexedDB) under CACHE_V / MODEL_V. validate.py recomputes through the wasm engine at the commit under
+   test, with one negative control (a constant perturbed: the table must move). Gate (Q3): a Node parity harness of browser rows and scores against
    native on the test sets, validate.py on the browser scores (the table above, 0 flips), the diagnostic cases, a
    headless-Chrome check on a small set, speed on 300 frames.
 5. **Subject.** The detector in the browser (onnxruntime-web, wasm backend; WebGPU only as an option, no vendor
@@ -631,8 +644,9 @@ Order (sections 9 and 10 unchanged; each step one branch, its own gate):
    registration pass), Copy to folder (C), Debug package (a download), Session log, the engine / worker / nn settings,
    the AF ring overlay (crxfast export), caches.
 
-Open owner decisions (asked 2026-12-08; work continues on step 1 meanwhile):
-- The detector weights: YOLO11 weights are AGPL-3.0 and tens of MB. Host them on the Pages site, or have the user pick
-  the model file once (kept in the Magpie folder)?
-- If the Noise Range Floor patches depend on the frame (step 2): a new generator in C++ changes stored values (GATE_V
-  bump, eagle review, the gate re-run) - acceptable?
+Open owner decision (to ask; needed by step 5, work goes on meanwhile):
+- The detector weights. Native never redistributes them: launch.py downloads yolo11m-seg.pt from Ultralytics on the
+  user's machine and exports the ONNX there (needs torch); no ONNX is published upstream. YOLO11 weights are AGPL-3.0
+  and tens of MB. Host an exported ONNX on the Pages site, or let the user pick the model file once (kept in the Magpie
+  folder)?
+- Still to ask from 4b: one real run of choose a Magpie folder, restart Chrome, reconnect (headless can only stub it).
