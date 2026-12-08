@@ -128,9 +128,9 @@ def _level_sums(a):
 
 
 def exact_mean_std(b1, b2, n):
-    """mean and population SD (numpy's mean and std) of n grey levels from their exact integer sum b1 and sum of
-    squares b2: b1 / n and sqrt(n * b2 - b1 ** 2) / n with the numerator in integers, so the result does not depend
-    on a summation order (web/engine/frame.cpp computes the same doubles)"""
+    """exact mean and population SD of n grey levels (within ~1e-7 of numpy's float32 mean and std, which depend on
+    the summation order) from their exact integer sum b1 and sum of squares b2: b1 / n and sqrt(n * b2 - b1 ** 2) / n
+    with the numerator in integers, correctly rounded once (web/engine/frame.cpp computes the same doubles)"""
     b1, b2 = int(b1), int(b2)
     return b1 / n, math.sqrt(max(n * b2 - b1 * b1, 0)) / n
 

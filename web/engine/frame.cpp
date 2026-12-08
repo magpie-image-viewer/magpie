@@ -66,7 +66,8 @@ float np_round1(float v) { return std::nearbyintf(v * 10.0f) / 10.0f; }
 
 // float(yb.mean()), float(yb.std()) of the box as field/sharp.exact_mean_std computes them: from the exact integer sums
 // of the grey levels (b1, b2 from bk_sums, exact in double), mean = b1 / n, SD = sqrt(n * b2 - b1^2) / n with the
-// numerator in 128-bit integers; Python's int / int, float(int) and math.sqrt round the same way
+// numerator in 128-bit integers; Python's int / int, float(int) and math.sqrt round the same way. __int128 is fine
+// for emcc only: a port to sharplib (MSVC) needs int64, which holds n * b2 for boxes up to ~1.2e7 px
 void exact_mean_std(double b1, double b2, long n, double *mean, double *sd)
 {
     const __int128 i1 = (__int128)(int64_t)b1, i2 = (__int128)(int64_t)b2, num = (__int128)n * i2 - i1 * i1;
