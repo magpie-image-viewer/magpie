@@ -20,7 +20,15 @@ notes/2026-12-08-browser-2b-handoff.md. Owner: "Continue iterating, port more fu
   all checks pass on f300, bif, card2 and diag (619 frames) against native viewers run with SHARP_ISA=scalar and
   --detector off (fixtures magpie-data/browser-port/real/fx-*-sc/), on the SIMD128 engine (site-3).
 - page_check.mjs in Chrome: all pass; the Library shows levels (screenshot magpie-data/browser-port/shots-3/1-library.png).
-- woodpecker-5 briefed on the scoring UI / API (site-3, port 8112); its report is pending.
+- woodpecker-5 briefed on the scoring UI / API (site-3, port 8112); its report is pending. site-3 was rebuilt under it at
+  08:12, 08:47 and 09:2x (a82e017, 8c747c2, f742f0e); it was told about the first two and asked for screenshots of the
+  PRE line and the burst summary.
+- a82e017 pre-capture (web/app/precap.js), 8c747c2 the burst analysis columns (web/app/analyse.js), f742f0e RFLensType
+  kept in the row and Python float parsing in score.js (found by the bodies fixture: 4395344419.cr3 lost its motion smear
+  cap), e550354 docs, then api_check: a frame skipped as rawpy must be rawpy in REF (all 7 are, all EOS R).
+- State: api_check passes on five folders (f300, bif, card2, diag, calibration/bodies: 840 frames, eight bodies);
+  coverage over them: ref_scope burst 437 / optics 255 / style 146 / folder 2; verdict sharp, soft, motion, bg, nodata,
+  lost all reached; frozen 36, jump 19, fd_rev 6. Not reached: the JPG / ORF focus-distance lag.
 - web/app/precap.js: field/precap.py (read and annotate); the worker adds pc_on / pm_gap to the row, the backend serves
   frames[].precap. api_check compares precap: same on all four folders (221 pre-capture frames on f300, press index 15 /
   11 / 17 / 0 / none); page_check logs the real worker's precap (R52_0214.. 0/15, 1/15, ... as native).
@@ -31,7 +39,7 @@ This is a port with parity, not a model change: no version constant, no Order St
 
 1. (done: precap)
 2. (done: web/app/analyse.js; api_check compares 47 frame columns and the 18 burst keys, same on all four folders;
-   no frame or burst key of the native reply is missing now. Not reached by the fixtures: ref_scope 'folder', JPG/ORF lag.)
+   no frame or burst key of the native reply is missing now. Not reached by the fixtures: ref_scope JPG/ORF lag; 'folder' is reached by the bodies fixture.)
    A sixth fixture, the mixed-body folder calibration/bodies (8 bodies, 221 frames; real/fx-bodies-sc), found two
    gaps, both fixed: RFLensType (the es reference's lens key) is kept in the browser row, unserved; score.js read
    box_es_dirs and raw_td with JS Number, which rejects 'nan', where Python's float accepts it (4395344419.cr3 lost

@@ -104,6 +104,11 @@ ok(f.frames.every(r => !r.error), 'no unreadable frames');
 const RAWPY = new Set(f.frames.filter(r => /^no RAW reading: not ported/.test(r.raw_why || '')).map(r => r.file));
 const RAWPY_B = new Set(f.frames.filter(r => RAWPY.has(r.file)).map(r => r.burst));
 if (RAWPY.size) console.log('info expected to differ (native reads them with rawpy): ' + RAWPY.size + ' frames, ' + RAWPY_B.size + ' bursts: ' + [...RAWPY].join(' '));
+{ // a skipped frame must be one the native reference (ref_engine.py) read with rawpy: a decode the browser lost is a failure
+  const back = new Map(readFileSync(refPath, 'utf8').trim().split('\n').map(l => JSON.parse(l.replace(/\bNaN\b/g, 'null'))).filter(o => o.file).map(o => [basename(o.file), o.backend]));
+  const odd = [...RAWPY].filter(n => back.get(n) !== 'rawpy');
+  ok(!odd.length, 'every frame without a RAW reading here is one native reads with rawpy (' + RAWPY.size + ')' + (odd.length ? ': not ' + odd.map(n => n + ' (' + back.get(n) + ')').join(', ') : ''));
+}
 // the Fusion Score (step 3: score.js) in the folder rows and bursts, against the native reply. Continuous columns within
 // 1e-9 relative (libm), the box noise and outline columns of the RAW Box (fa_sn, fa_ob: SIMD reductions) within 2e-4, the
 // rest exact
