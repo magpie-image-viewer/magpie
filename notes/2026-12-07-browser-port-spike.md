@@ -682,3 +682,17 @@ difference explained before it merges), and native moves to the C++ code of a pa
   Width (sharp_raw_mosaic_edge_width; the numpy path for a mask ROI is not needed: no subject in the browser).
 - **2c, finish_box and the per-frame classification**: fa_* from the RAW Box (cppmodel.raw_fa), classify_row,
   diffraction.row_cols. This is score math and joins step 3 if it is cleaner there.
+
+Revision (2026-12-08, before any step-2 code): field/native boxkern.c and focuskern.c compile with emcc unchanged (both
+GPL-3.0, as sharplib), so step 2 links them into the engine module as they are and ports only the thin per-frame glue to
+JavaScript, the way web/app/rows.js already ports the metadata columns (rows_check is its parity check). The native
+viewer does not change in step 2, so its stored values cannot move. The score math (step 3) still goes into sharplib,
+shared by both. 2a in detail:
+- engine exports: bk_sharp_pass, bk_top_ratios, bk_dir_medians, bk_sums (boxkern), fk_box_resample_u8 (focuskern),
+  sharp_jpeg_luma, sharp_blur_region.
+- glue (a worker op on the frame's File): the AF mode, boxes and mbox from rows.js; sharp.region (MAX_BOX, RING, RING_PX)
+  and the box_measure margin; the crop decode; fastsharp.measures (stripes of 64 rows within 600,000 px, FLOORS 25 / 40
+  / 60, K_RANGE 21, TOP 0.10, MIN_EDGES 30; ring_* NaN for a multi frame); blurmeter.rate_crop / row_cols / fast_cols;
+  gdesc (32 x 22) and bdesc (12 x 12) of the PRVW grey by fk_box_resample_u8, rounded to 0.1.
+- reference: web/tests/ref_frame.py runs the native first-pass worker on each file and writes its row; frame_check.mjs
+  compares every 2a column (equal, or explained).
