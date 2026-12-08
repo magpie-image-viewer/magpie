@@ -258,6 +258,9 @@ P.get = {
   },
   async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
   async '/api/blurmeter'() { return json({ on: false }); },
+  // the evidence behind a level (the Info panel's cards and rows; levelv3.breakdown): not ported yet. The page shows an
+  // unavailable reply as a note ("Evidence: ...") instead of the 404's error text
+  async '/api/libview/rows'() { return json({ unavailable: 'not in the browser version yet' }); },
   async '/api/autoseedset'() { return json({ on: false }); },
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
   async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
