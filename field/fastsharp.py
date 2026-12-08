@@ -133,13 +133,14 @@ def measures(y, box, budget=600_000):
             out['box_mb_dir'] = float((0, 45, 90, 135)[int(np.nanargmin(p))])
             out['box_es_dirs'] = ' '.join(f'{v:.3f}' for v in per)
     yb = y[y0:y1, x0:x1]
-    out['box_mean'], out['box_std'] = float(yb.mean()), float(yb.std())
     n_all, n_b = y.size, yb.size
     if integral:  # integer grey levels: float64 sums are exact, any order gives numpy's value
         S = np.empty(4, np.float64)
         lib.bk_sums(_P(y, fastbox._F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _P(S, fastbox._D))
         s1, s2, b1, b2 = (float(v) for v in S)
+        out['box_mean'], out['box_std'] = sharp.exact_mean_std(b1, b2, n_b)
     else:
+        out['box_mean'], out['box_std'] = float(yb.mean()), float(yb.std())
         s1, s2 = float(y.sum(dtype=np.float64)), float((y.astype(np.float64) ** 2).sum())
         b1, b2 = float(yb.sum(dtype=np.float64)), float((yb.astype(np.float64) ** 2).sum())
     rstd = float(np.sqrt(max((s2 - b2) / max(n_all - n_b, 1) - ((s1 - b1) / max(n_all - n_b, 1)) ** 2, 0)))
