@@ -494,3 +494,21 @@ R100) and four real shoots (bird in flight, card2 bursts, the diag set, a 300-fr
 - The site in headless Chrome on the 300-frame folder (external USB SSD): the metadata of all 300 frames read in
   4.2 s, thumbnails, Image view, RAW view (2.0 s for a 45 MP frame in the backend while thumbnails load), the
   uncompressed RAW view through the relay in 1.3 s, no page errors.
+
+## 12. Opening folders and copying picks: owner picks (2026-12-08)
+
+Concept page: a private artifact, "Magpie browser folders and copying picks". Owner: "Unported items - gray for now"
+(done, web/app/unported.js); "Agreed on the recs"; "I selected B for both options"; on the copy: "Too long, too
+descriptive. We need something shorter and more straightforward. Open folder via Upload, and the description is like
+'Open this folder in an isolated environment of a local upload, files are not sent anywhere'. And a ? button with a
+longer description of this method and why it's used."
+
+| Element | Pick |
+|---|---|
+| Ways in | Two: **Open folder via Upload** (folder input; every browser, any folder; not kept after a reload) and **Open folder** (File System Access, Chromium; remembered; refused under /run and for the home, Desktop, Documents, Downloads folders themselves). |
+| Default | Upload on Linux (USB drives mount under /run) and in Firefox / Safari; Open folder on Windows and macOS in Chromium. |
+| Buttons | B: one split button with the default; the other way in its menu and on Shift+click. |
+| Copy | "Open folder via Upload"; line: "Open this folder as a local upload in an isolated environment. Files are not sent anywhere." plus a ? button with the longer text (what Upload is, why it is there, what it costs). |
+| Picks after a reload | Kept by folder name and file name, size and date, so they come back when the same folder is opened again by either way. |
+| Shift+P | B: one button for the best way, the other two under "Other ways". Ways: Copy into a folder (Chromium; destination not under /run), Download (separate files or one uncompressed .zip), Pick list (names .txt, a copy script, XMP sidecars). Copy first in Chromium; Download first in Firefox / Safari, where Copy is greyed ("Needs Chrome or Edge"). |
+| Kept from section 10 | the two-step welcome card, the reconnect sheet, the Magpie folder chip in the top bar, the drop zone. |
