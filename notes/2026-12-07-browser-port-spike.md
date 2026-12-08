@@ -547,10 +547,18 @@ Owner on 4a: "Hell yeah, seems to look great. Go with next steps." Built as pick
 - **Store**: the Magpie folder's file web-marks.json ({format: magpie-web-marks/1, folders}), never the native
   marks.json. Switching moves the entries: into a folder they leave IndexedDB (so an old browser copy cannot come back
   over a later change), back to the browser the folder's file stays. Writes are serialised. A folder that is an open
-  photo folder or holds CR3 files at its top level is refused as the Magpie folder.
+  photo folder, sits inside one or holds one (open or remembered; FileSystemHandle.resolve both ways), or holds CR3 files
+  at its top level is refused as the Magpie folder. Each change of the folder's file re-reads, changes and writes it
+  under one Web Lock, so two tabs on one folder keep both marks. Marks are stored under the folder's own name, so
+  '/100CANON' and '/100CANON (2)' (two folders of one name, opened in either order) keep theirs; the key's size and
+  date tell their files apart. A remembered folder that is gone is listed as not found; Reconnect asks only for a
+  folder the browser does not allow yet and says which were not reconnected. The IndexedDB upgrade to version 2 says
+  "close the other Magpie tabs" when an older tab blocks it (not tested). A drop is read as a directory handle only
+  where folder access is the default (not on Linux).
 
 Checks: mf_check (new; OPFS folders stand in for the dialogs, so remembering, writing and reopening are real) passes:
 both steps, the move into the folder, a photo folder refused with nothing written into it, a reload reopening both,
 a "restart" (permission prompt stubbed) with the sheet and one request per folder, export, import, back to the
-browser. page_check and api_check pass. Not verified: real dialogs and permission prompts (Chrome on Windows / macOS
+browser, a folder inside a photo folder refused, two stores on one folder keeping both marks, imported marks shown
+at once, a remembered folder gone. api_check: a mark made in '/f300 (2)' shows in '/f300'. page_check passes. Not verified: real dialogs and permission prompts (Chrome on Windows / macOS
 and Linux outside /run), a real directory-handle drop, Firefox / Safari.

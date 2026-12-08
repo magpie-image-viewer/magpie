@@ -42,7 +42,7 @@ try {
   // "forgot" its permissions, as after a restart, and allows each folder when asked
   await C.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.__mf = { asked: [], req: 0 };
-    window.showDirectoryPicker = async (o = {}) => { const m = o.mode || 'read'; __mf.asked.push(m); const root = await navigator.storage.getDirectory(); return root.getDirectoryHandle(localStorage.getItem('mf-pick-' + m) || 'mf', { create: true }); };
+    window.showDirectoryPicker = async (o = {}) => { const m = o.mode || 'read'; __mf.asked.push(m); let d = await navigator.storage.getDirectory(); for (const n of (localStorage.getItem('mf-pick-' + m) || 'mf').split('/')) d = await d.getDirectoryHandle(n, { create: true }); return d; };
     if (localStorage.getItem('mf-prompt')) { FileSystemHandle.prototype.queryPermission = async function () { return 'prompt'; }; FileSystemHandle.prototype.requestPermission = async function () { __mf.req++; return 'granted'; }; }` });
   await C.send('Page.navigate', { url: `http://127.0.0.1:${port}/magpie/` });
   ok(await started(), 'page started');
@@ -70,12 +70,20 @@ try {
   ok(JSON.stringify(await C.evaluate("magpieWeb.stores.cur === magpieWeb.stores.cur && (async () => { const r = indexedDB.open('magpie-web'); await new Promise(o => r.onsuccess = o); return new Promise(o => { const g = r.result.transaction('marks').objectStore('marks').count(); g.onsuccess = () => o(g.result); }); })()")) === '0', 'and left the browser store');
   await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: S.dir, name: ${JSON.stringify(f1)}, reject: 1 }) }).then(r => r.status)`);
   ok(/"reject": 1/.test((await opfs('mf/web-marks.json')) || ''), 'a new mark is written to the Magpie folder');
-  // a photo folder is refused as the Magpie folder
-  await C.evaluate("localStorage.setItem('mf-pick-readwrite', 'photos'), true");
-  const ch = await menu('Change Magpie folder');
-  await sleep(300);
-  ok(ch === 'ok' && (await chip()) === 'folder mf' && /holds your photos/.test(await C.evaluate("[...document.querySelectorAll('.toast, #toast')].map(t => t.textContent).join(' | ')")), 'a photo folder is refused as the Magpie folder; chip ' + await chip());
-  ok((await opfs('photos/web-marks.json')) === null, 'nothing written into the photo folder');
+  // a photo folder, or a folder inside one, is refused as the Magpie folder
+  for (const p of ['photos', 'photos/sub']) {
+    await C.evaluate(`localStorage.setItem('mf-pick-readwrite', ${JSON.stringify(p)}), document.querySelectorAll('.toast, #toast').forEach(t => t.textContent = ''), true`);
+    const ch = await menu('Change Magpie folder');
+    await sleep(400);
+    ok(ch === 'ok' && (await chip()) === 'folder mf' && /photo folder/.test(await C.evaluate("[...document.querySelectorAll('.toast, #toast')].map(t => t.textContent).join(' | ')")), `${p} refused as the Magpie folder; chip ${await chip()}`);
+  }
+  ok((await opfs('photos/web-marks.json')) === null && (await opfs('photos/sub/web-marks.json')) === null, 'nothing written into the photo folder');
+  // two tabs on one Magpie folder: two stores, one mark each at the same moment; the file keeps both
+  const two = await C.evaluate(`(async () => { const { FolderStore } = await import('./web/app/store.js'); const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('mf2', { create: true });
+    const a = await FolderStore.open(d), b = await FolderStore.open(d);
+    await Promise.all([a.update('/x', e => { e['a|1:1'] = { pick: 1, reject: 0, hero: 0 }; }), b.update('/x', e => { e['b|1:1'] = { pick: 0, reject: 1, hero: 0 }; })]);
+    return Object.keys((await a.all())['/x']).sort().join(','); })()`);
+  ok(two === 'a|1:1,b|1:1', 'two stores on one Magpie folder keep both marks: ' + two);
   await C.evaluate("localStorage.setItem('mf-pick-readwrite', 'mf'), true");
   // a reload opens both folders again with no question
   await C.send('Page.reload', {});
@@ -114,6 +122,7 @@ try {
     await new Promise(r => setTimeout(r, 500)); HTMLInputElement.prototype.click = c; return true; })()`);
   m = await marks();
   ok(im && m[f1]?.hero === 1 && m[f1]?.reject === 0, 'Import picks replaces the mark of that file: ' + JSON.stringify(m[f1]));
+  ok(await C.evaluate(`(MK.h[S.dir] || []).includes(${JSON.stringify(f1)}) && !(MK.m[S.dir] || {})[${JSON.stringify(f1)}]`), 'the page shows the imported mark at once');
   // back to this browser: the marks come along, the folder's file stays
   ok((await menu('Keep picks in this browser')) === 'ok' && await until("document.getElementById('web-mf').className === 'browser'", 3000), 'Keep picks in this browser: chip ' + await chip());
   m = await marks();
@@ -122,6 +131,16 @@ try {
   await C.send('Page.reload', {});
   await sleep(300);
   ok(await started() && (await chip()) === 'browser In this browser' && await C.evaluate("document.getElementById('web-reconnect').hidden"), 'after a reload: still this browser, no sheet');
+  // a remembered photo folder that is gone: the page still starts and lists it as not found
+  await C.evaluate("navigator.storage.getDirectory().then(r => r.removeEntry('photos', { recursive: true })).then(() => true)");
+  await C.send('Page.reload', {});
+  await sleep(300);
+  ok(await started(), 'page starts with a remembered folder gone');
+  const gone = await until("(() => { const s = document.getElementById('web-reconnect'); return !s.hidden && s.innerText.replace(/\\s+/g, ' '); })()", 5000);
+  ok(gone && /photos/.test(gone) && /not found/.test(gone) && !(await C.evaluate("magpieWeb.sources.list().some(s => s.name === 'photos')")), 'the gone folder is listed as not found and not opened: ' + gone);
+  await C.evaluate("document.querySelector('#web-reconnect li .x').click(), true");
+  await sleep(300);
+  ok(await C.evaluate("document.getElementById('web-reconnect').hidden && magpieWeb.db && true"), 'forgetting it closes the sheet');
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');

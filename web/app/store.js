@@ -23,7 +23,14 @@ export function openDb(name = 'magpie-web') {
   return new Promise((ok, no) => {
     const r = indexedDB.open(name, 2);
     r.onupgradeneeded = () => { for (const s of ['marks', 'handles']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
-    r.onsuccess = () => ok(r.result);
+    // another tab still runs an older Magpie and holds the old version open
+    r.onblocked = () => no(Object.assign(new Error('Close the other Magpie tabs, then reload this one: they run an older version.'), { blocked: true }));
+    r.onsuccess = () => {
+      const db = r.result;
+      // a newer Magpie in another tab needs the storage: let it go and say so
+      db.onversionchange = () => { db.close(); window.toast && window.toast('Magpie was updated in another tab: reload this one', true); };
+      ok(db);
+    };
     r.onerror = () => no(r.error);
   });
 }
@@ -53,30 +60,26 @@ export class IdbStore {
 }
 
 export class FolderStore {
-  // dir: a FileSystemDirectoryHandle with readwrite permission
-  constructor(dir, data) { this.dir = dir; this.data = data; this.kind = 'folder'; this.name = dir.name; this.chain = Promise.resolve(); }
+  // dir: a FileSystemDirectoryHandle with readwrite permission. Every call reads the file again, and a change reads,
+  // changes and writes it under one lock of this browser (Web Locks), so two tabs on one folder keep both their marks.
+  constructor(dir) { this.dir = dir; this.kind = 'folder'; this.name = dir.name; }
   static FILE = 'web-marks.json';
-  static async open(dir) {
-    let data = {};
-    try {
-      const t = JSON.parse(await (await (await dir.getFileHandle(FolderStore.FILE)).getFile()).text());
-      if (t && t.format === FORMAT && t.folders && typeof t.folders === 'object') data = t.folders;
-      else throw new Error(FolderStore.FILE + ' in this folder is not a Magpie browser marks file');
-    } catch (e) {
-      if (!(e && e.name === 'NotFoundError')) throw e;
+  static async open(dir) { const s = new FolderStore(dir); await s.read(); return s; } // a foreign file throws here
+  async read() {
+    let t;
+    try { t = JSON.parse(await (await (await this.dir.getFileHandle(FolderStore.FILE)).getFile()).text()); } catch (e) {
+      if (e && e.name === 'NotFoundError') return {};
+      throw e;
     }
-    return new FolderStore(dir, data);
+    if (!(t && t.format === FORMAT && t.folders && typeof t.folders === 'object')) throw new Error(FolderStore.FILE + ' in this folder is not a Magpie browser marks file');
+    return t.folders;
   }
-  // one write after another; createWritable writes a swap file and replaces the file on close
-  save() {
-    const body = JSON.stringify({ format: FORMAT, folders: this.data }, null, 1);
-    this.chain = this.chain.then(async () => { const w = await (await this.dir.getFileHandle(FolderStore.FILE, { create: true })).createWritable(); await w.write(body); await w.close(); });
-    return this.chain;
-  }
-  async marks(d) { return structuredClone(this.data[d] || {}); }
-  async setMarks(d, ents) { this.data[d] = ents; await this.save(); }
-  async update(d, fn) { const e = this.data[d] || {}; if (fn(e) !== false) { this.data[d] = e; await this.save(); } }
-  async all() { return structuredClone(this.data); }
+  async write(data) { const w = await (await this.dir.getFileHandle(FolderStore.FILE, { create: true })).createWritable(); await w.write(JSON.stringify({ format: FORMAT, folders: data }, null, 1)); await w.close(); }
+  locked(fn) { return navigator.locks ? navigator.locks.request('magpie-web-folder-store', fn) : fn(); }
+  async marks(d) { return (await this.read())[d] || {}; }
+  async setMarks(d, ents) { await this.locked(async () => { const data = await this.read(); data[d] = ents; await this.write(data); }); }
+  async update(d, fn) { await this.locked(async () => { const data = await this.read(), e = data[d] || {}; if (fn(e) !== false) { data[d] = e; await this.write(data); } }); }
+  async all() { return this.read(); }
 }
 
 export class SwitchStore {

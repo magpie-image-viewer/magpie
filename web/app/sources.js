@@ -7,6 +7,7 @@ export class Sources {
   constructor() { this.all = []; }
   list() { return this.all.slice(); }
   add(src) {
+    src.base = src.base || src.name; // the folder's own name; name gets ' (2)' when it is taken
     let name = src.name, k = 2;
     while (this.all.some(s => s.name === name)) name = `${src.name} (${k++})`;
     src.name = name;

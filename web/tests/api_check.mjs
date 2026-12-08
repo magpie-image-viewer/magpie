@@ -120,6 +120,13 @@ r = await mk({ reject: 1 });
 ok(JSON.stringify(r.j.mark) === '{"pick":0,"reject":1,"hero":0}', 'nor merged into a new mark');
 await mk({ pick: 0, reject: 0, hero: 0 });
 ok(Object.keys(await be.store.marks(src.path)).join() === nm + '|1:1', 'clearing removes only this file\'s entry');
+// the same folder opened twice is '/<name> (2)': its marks are stored with the folder's own name, so they show in both
+const src2 = sources.add(new DiskSource(resolve(dir)));
+await call('/api/folder?d=' + encodeURIComponent(src2.path));
+r = await call('/api/marks', { d: src2.path, name: nm, hero: 1 });
+ok(r.status === 200 && src2.path.endsWith(' (2)') && (await call('/api/marks?d=' + D)).j.marks[nm]?.hero === 1, 'a mark made in ' + src2.path + ' shows in ' + src.path);
+await call('/api/marks', { d: src2.path, name: nm, hero: 0 });
+sources.remove(src2.path);
 
 // images
 const P = encodeURIComponent(src.path + '/' + nm), jpg = b => b && b[0] === 0xff && b[1] === 0xd8;

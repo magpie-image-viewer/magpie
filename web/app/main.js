@@ -42,7 +42,7 @@ export async function start() {
   const engine = new Pool(new URL('../engine/worker.js', import.meta.url));
   // marks: IndexedDB, or the Magpie folder once chosen (magpiefolder.js); memory when IndexedDB is missing
   let db = null, idb;
-  try { db = await openDb(); idb = new IdbStore(db); } catch { idb = new MemoryStore(); }
+  try { db = await openDb(); idb = new IdbStore(db); } catch (e) { if (e && e.blocked) throw e; idb = new MemoryStore(); }
   const stores = new SwitchStore(idb);
   const backend = new Backend({ sources, engine, store: stores });
   // the folders the browser still allows are open before the page's first request

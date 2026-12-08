@@ -31,6 +31,8 @@ export async function remember(db, kind, handle) {
 }
 export const forget = (db, key) => idbReq(db, 'handles', 'readwrite', s => s.delete(key));
 
+// a folder can be allowed and still gone (an unplugged drive, a deleted folder)
+const reachable = async h => { try { for await (const _ of h.keys()) break; return true; } catch { return false; } };
 const perm = async (h, kind) => { try { return await h.queryPermission({ mode: MODE[kind] }); } catch { return 'denied'; } };
 
 // at start: open what the browser still allows -> {photos: [page paths], pending: [remembered]}
@@ -40,6 +42,7 @@ export async function restore({ db, stores, sources }) {
   try { list = await remembered(db); } catch { return out; }
   for (const r of list) {
     if ((await perm(r.handle, r.kind)) !== 'granted') { out.pending.push(r); continue; }
+    if (!(await reachable(r.handle))) { out.pending.push({ ...r, gone: true }); continue; }
     try {
       if (r.kind === 'photos') out.photos.push(sources.add(new HandleSource(r.handle)).path);
       else await stores.use(await FolderStore.open(r.handle));
@@ -113,6 +116,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       if (wait) items.push({ label: 'Reconnect ' + wait.name, tip: 'Ask the browser again for the Magpie folder ' + wait.name + '.', run: () => reconnect([wait]) });
       items.push({ label: stores.kind === 'folder' ? 'Change Magpie folder\u{2026}' : 'Choose Magpie folder\u{2026}', tip: 'Keep picks in a folder on this computer: they stay when this browser\u{2019}s data is cleared, and another browser can use the same folder.', run: choose });
       if (stores.kind === 'folder' || wait) items.push({ label: 'Keep picks in this browser', tip: 'Stop using the Magpie folder; the picks come along. The folder and its file stay as they are.', run: toBrowser });
+      if (waiting.length) items.push({ label: 'Reconnect folders\u{2026}', tip: 'The remembered folders the browser has not allowed again yet (' + waiting.map(r => r.name).join(', ') + ').', run: showSheet });
     } else items.push({ note: 'Picks are kept in this browser. A Magpie folder needs Chrome or Edge.' });
     items.push({ label: 'Export picks\u{2026}', tip: 'Save all picks, rejects and heroes as a file (' + FORMAT + ').', run: exportPicks });
     items.push({ label: 'Import picks\u{2026}', tip: 'Add the picks of an exported file; they replace marks of the same files.', run: importPicks });
@@ -125,8 +129,9 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       if (!(e && e.name === 'AbortError')) toast('Could not open that folder: ' + ((e && e.message) || e), true);
       return false;
     }
-    // never write into a photo folder
-    for (const p of photoHandles()) if (await h.isSameEntry(p).catch(() => false)) return toast('That folder holds your photos. Choose another folder for Magpie\u{2019}s files.', true), false;
+    // never write into a photo folder: not the same, not inside one, not one that holds one (open or remembered)
+    const photos = [...photoHandles(), ...(await remembered(db)).filter(r => r.kind === 'photos').map(r => r.handle)];
+    for (const p of photos) if ((await p.resolve(h).catch(() => null)) || (await h.resolve(p).catch(() => null))) return toast('That folder is, holds or sits inside a photo folder. Choose another folder for Magpie\u{2019}s files.', true), false;
     for await (const [n, e] of h.entries()) if (e.kind === 'file' && /\.cr3$/i.test(n)) return toast('That folder holds CR3 files. Choose another folder for Magpie\u{2019}s files.', true), false;
     try {
       await stores.use(await FolderStore.open(h));
@@ -134,7 +139,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     await remember(db, 'magpie', h);
     waiting = waiting.filter(r => r.kind !== 'magpie');
     localStorage.setItem(DECIDED, 'folder');
-    render(); hideStep2();
+    render(); hideStep2(); await refreshMarks();
     toast('Picks are kept in the Magpie folder ' + h.name);
     return true;
   }
@@ -143,7 +148,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     for (const r of await remembered(db)) if (r.kind === 'magpie') await forget(db, r.key);
     waiting = waiting.filter(r => r.kind !== 'magpie');
     localStorage.setItem(DECIDED, 'browser');
-    render(); hideStep2();
+    render(); hideStep2(); await refreshMarks();
     toast('Picks are kept in this browser');
   }
   async function exportPicks() {
@@ -161,7 +166,8 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
         const t = JSON.parse(await i.files[0].text());
         if (!t || t.format !== FORMAT) throw new Error('not a Magpie picks file');
         const n = await mergeInto(stores, t.folders, true);
-        toast(n + ' marks imported' + (n ? '; open the folder again to see them' : ''));
+        await refreshMarks();
+        toast(n + ' marks imported');
       } catch (e) { toast('Import failed: ' + ((e && e.message) || e), true); }
     };
     i.click();
@@ -171,12 +177,26 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
   const sheet = document.createElement('div');
   sheet.id = 'web-reconnect'; sheet.hidden = true;
   document.body.append(sheet);
+  // the page's marks of the open folder again, after the store changed (a switch, an import, a reconnect)
+  async function refreshMarks() {
+    if (!(typeof S === 'object' && S && S.dir && typeof marksLoad === 'function')) return;
+    const d = S.dir;
+    try {
+      const j = await (await fetch('/api/marks?d=' + encodeURIComponent(d))).json();
+      if (S.dir !== d) return;
+      MK.m[d] = {}; MK.h[d] = [];
+      await marksLoad(d, j.marks);
+      if (S.view && S.view.length) marksTouched(S.view.map(f => f.file));
+    } catch { /* the page shows the old marks until the folder is opened again */ }
+  }
   async function reconnect(list) {
-    const got = [];
+    const got = [], no = [];
     for (const r of list) {
-      let p = 'denied';
-      try { p = await r.handle.requestPermission({ mode: MODE[r.kind] }); } catch { p = 'denied'; }
-      if (p !== 'granted') continue;
+      // one browser question per folder, and none for a folder it already allows
+      let p = await perm(r.handle, r.kind);
+      if (p !== 'granted') { try { p = await r.handle.requestPermission({ mode: MODE[r.kind] }); } catch { p = 'denied'; } }
+      if (p !== 'granted') { no.push(r.name + ' (not allowed)'); continue; }
+      if (!(await reachable(r.handle))) { no.push(r.name + ' (not found: unplugged or moved?)'); continue; }
       try {
         if (r.kind === 'photos') got.push(sources.add(new HandleSource(r.handle)).path);
         else await stores.use(await FolderStore.open(r.handle));
@@ -184,6 +204,8 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       } catch (e) { toast('Could not open ' + r.name + ': ' + ((e && e.message) || e), true); }
     }
     render();
+    if (no.length) toast('Not reconnected: ' + no.join(', ') + '. The Magpie folder button lists them again.', true);
+    if (!waiting.some(r => r.kind === 'magpie')) await refreshMarks();
     if (got.length) await opened(got[0]);
     return got;
   }
@@ -195,7 +217,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       const li = document.createElement('li');
       li.innerHTML = '<label><input type="checkbox" checked> <span class="n"></span></label><span class="k"></span><button class="x" title="Forget this folder. No hotkey">\u{00d7}</button>';
       li.querySelector('.n').textContent = r.name;
-      li.querySelector('.k').textContent = r.kind === 'magpie' ? 'Magpie folder' : 'Photos';
+      li.querySelector('.k').textContent = (r.kind === 'magpie' ? 'Magpie folder' : 'Photos') + (r.gone ? ' (not found)' : '');
       li.querySelector('.x').onclick = async () => { await forget(db, r.key); waiting = waiting.filter(x => x !== r); li.remove(); render(); if (!waiting.length) sheet.hidden = true; };
       li.r = r;
       ul.append(li);
@@ -205,6 +227,8 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       sheet.hidden = true;
       await reconnect(ticked);
     };
+    sheet.querySelector('.go').title = 'Ask the browser again for each ticked folder. No hotkey';
+    sheet.querySelector('.later').title = 'Close; the Magpie folder button in the top bar offers this again. No hotkey';
     sheet.querySelector('.later').onclick = () => { sheet.hidden = true; };
     sheet.hidden = false;
   }

@@ -142,6 +142,11 @@ export class Backend {
     };
   }
 
+  // marks are stored under the folder's path with the opened folder's own name: two folders of one name opened in
+  // another order ('/100CANON', '/100CANON (2)') keep their marks; the key's size and date tell their files apart
+  bucket(d) {
+    try { const { source, rel } = this.sources.resolve(d); return ['', source.base || source.name, ...rel].join('/'); } catch { return d; }
+  }
   fileOf(p) {
     if (!p) throw Object.assign(new Error('not under a root'), { status: 403 });
     const i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
@@ -199,7 +204,7 @@ P.get = {
   async '/api/tracked'(q) { return json({ dir: q.d, bursts: {}, pending: false, failed: {}, left: 0, of: 0 }); },
   async '/api/marks'(q) {
     // a stored mark counts only on the file it was made on (same name, size and date): see store.js and markKey
-    const ents = (await this.store.marks(q.d)) || {}, out = {};
+    const ents = (await this.store.marks(this.bucket(q.d))) || {}, out = {};
     let st;
     try { st = this.folder(q.d); await st.listed; } catch { return json({ marks: out }); }
     for (const n of st.files) { const m = ents[markKey(n, st.handles.get(n))]; if (m) out[n] = { pick: m.pick, reject: m.reject, hero: m.hero }; }
@@ -233,7 +238,7 @@ P.post = {
     await st.listed;
     const k = markKey(name, st.handles && st.handles.get(name));
     let mark, bad = false;
-    await this.store.update(d, ents => {
+    await this.store.update(this.bucket(d), ents => {
       mark = Object.fromEntries(KEYS.map(x => [x, ents[k] && ents[k][x] ? 1 : 0]));
       Object.assign(mark, nw);
       if (nw.pick && !('reject' in nw)) mark.reject = 0;
