@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { launch } from './cdp.mjs';
 import { diffCols, RAW_KEYS } from './frame_keys.mjs';
 
+// ISA_TOL (environment): the RAW Box reductions within this relative tolerance for a SIMD128 engine (frame_check.mjs --isa-tol)
+const isaTol = Number(process.env.ISA_TOL || 0);
 const [out, refPath, tmp, port = '8107', dport = '9286'] = process.argv.slice(2);
 const here = dirname(fileURLToPath(import.meta.url));
 const refs = readFileSync(refPath, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(r => r.path);
@@ -31,7 +33,7 @@ try {
     const d = r.error ? ['native error: ' + r.error.slice(0, 60)] : o.cols ? diffCols(r, o.cols) : ['no columns: ' + o.why];
     // the RAW half of a single-box frame (step 2b; FFT and libm readings within 1e-11 relative of a SHARP_ISA=scalar
     // reference); a frame native read with rawpy is a known difference
-    if (!r.error && o.raw && !(r.raw_dec === 'rawpy' && String(o.raw.raw_why).includes('not ported'))) d.push(...diffCols(r, o.raw, RAW_KEYS, 1e-11));
+    if (!r.error && o.raw && !(r.raw_dec === 'rawpy' && String(o.raw.raw_why).includes('not ported'))) d.push(...diffCols(r, o.raw, RAW_KEYS, 1e-11, isaTol));
     if (!r.error && r.raw_gate != null && !o.raw) d.push('no RAW columns: ' + (o.rawWhy || 'none'));
     bad += d.length ? 1 : 0;
     ms.push(o.ms);

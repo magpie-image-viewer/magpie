@@ -28,11 +28,13 @@ emcmake cmake -S "$CRXFAST_SRC" -B "$BUILD/crxfast" -DCMAKE_BUILD_TYPE=Release \
   || { tail -30 "$BUILD/crxfast-cfg.log"; exit 1; }
 cmake --build "$BUILD/crxfast" -j "$JOBS" >"$BUILD/crxfast-build.log" 2>&1 || { tail -40 "$BUILD/crxfast-build.log"; exit 1; }
 
-# sharplib for wasm32 (its Emscripten branch has no AVX units; no threads: imgcore's pool runs every task on the caller
-# when no thread can start, and the page runs one engine worker per core instead)
+# sharplib for wasm32 (its Emscripten branch has no AVX units; the measurement kernels use SIMD128 unless
+# SHARP_WASM_SIMD=OFF, the scalar build the parity checks compare with native SHARP_ISA=scalar rows bit for bit; no
+# threads: imgcore's pool runs every task on the caller when no thread can start, and the page runs one engine worker
+# per core instead)
 emcmake cmake -S "$SHARP_SRC" -B "$BUILD/sharplib" -DCMAKE_BUILD_TYPE=Release \
   -DFETCHCONTENT_SOURCE_DIR_IMGCORE="$IMGCORE_SRC" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
-  -DSHARP_WITH_TURBOJPEG=OFF -DSHARP_BUILD_CLI=OFF -DSHARP_BUILD_TESTS=OFF \
+  -DSHARP_WITH_TURBOJPEG=OFF -DSHARP_BUILD_CLI=OFF -DSHARP_BUILD_TESTS=OFF -DSHARP_WASM_SIMD="${SHARP_WASM_SIMD:-ON}" \
   -DCMAKE_C_FLAGS="$FLAGS -DPOCKETFFT_NO_MULTITHREADING" -DCMAKE_CXX_FLAGS="$FLAGS -DPOCKETFFT_NO_MULTITHREADING" >"$BUILD/sharplib-cfg.log" 2>&1 \
   || { tail -30 "$BUILD/sharplib-cfg.log"; exit 1; }
 cmake --build "$BUILD/sharplib" -j "$JOBS" >"$BUILD/sharplib-build.log" 2>&1 || { grep -n "error" "$BUILD/sharplib-build.log" | head -30; exit 1; }

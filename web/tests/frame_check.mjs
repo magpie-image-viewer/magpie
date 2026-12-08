@@ -21,6 +21,9 @@ const di = args.indexOf('--dump'), dump = di >= 0 ? args.splice(di, 2)[1] : null
 // --tol R: the relative tolerance of the LIBM_KEYS (default 1e-11, for a reference made with SHARP_ISA=scalar; native's
 // AVX-512 FFT differs from its scalar one by up to about 1e-4 relative on a RAW Detail value near 0)
 const ti = args.indexOf('--tol'), tol = ti >= 0 ? Number(args.splice(ti, 2)[1]) : 1e-11;
+// --isa-tol R: for an engine built with SIMD128 kernels (web/build.sh, SHARP_WASM_SIMD on), the RAW Box reductions
+// (ISA_KEYS) within R relative of the scalar reference; 0 (default): exact, for SHARP_WASM_SIMD=OFF builds
+const ii = args.indexOf('--isa-tol'), isaTol = ii >= 0 ? Number(args.splice(ii, 2)[1]) : 0;
 // --debug: the RAW columns also carry the engine's stage hashes and timings (dbg_*, mw_frame_debug), for --dump
 const debug = args.includes('--debug');
 const [engDir, refPath, folder] = args.filter(a => a !== '--shift' && a !== '--debug');
@@ -85,7 +88,7 @@ for (let i = 0; i < rows.length; i++) {
         if (x.why) diff.push('frameRaw: ' + x.why);
         else if (r.raw_dec === 'rawpy' && String(x.raw_why).includes('not ported')) known++, note = ' (RAW: known difference, native used rawpy)';
         else {
-          diff.push(...diffCols(r, x, RAW_KEYS, tol));
+          diff.push(...diffCols(r, x, RAW_KEYS, tol, isaTol));
           cols += RAW_KEYS.filter(k => k in r || k in x).length;
         }
       } else if ('raw_gate' in r && r.raw_gate != null) diff.push('native has RAW columns for a ' + fr.af_mode + ' frame');

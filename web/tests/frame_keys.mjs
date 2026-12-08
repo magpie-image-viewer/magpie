@@ -22,6 +22,9 @@ const TIMINGS = ['raw_ms', 'rb_ms'];
 // the RAW readings that go through an FFT or the C library's transcendental functions (cos / sin of the FFT twiddles,
 // log, exp): musl (wasm) and glibc round a few of those differently in the last bit, so these compare within a relative
 // tolerance (the numbers of a packed string one by one); every other column is compared exactly
+// the RAW Box readings that are reductions in sharplib's kernels: a SIMD path (native AVX-512, the engine's SIMD128 build)
+// sums them in another order than the scalar path, up to about 1e-4 relative (hf_n); --isa-tol compares these within it
+export const ISA_KEYS = ['rb_hf_n', 'rb_p_tex', 'rb_noise_sigma', 'rb_es_c50', 'rb_es_n50', 'rb_ob_med', 'rb_ob_q25', 'rb_es_q75', 'rb_es_q75_2p'];
 export const LIBM_KEYS = ['lum_r2post', 'lum_z2_log10', 'raw_td', 'raw_cx', 'raw_cut', 'raw_ew_x', 'raw_ew_s', 'raw_ew_se', 'rb_es_q75_2p'];
 const nums = v => (typeof v === 'string' && v.includes(',') ? v.split(',').map(Number) : typeof v === 'number' ? [v] : null);
 export function near(a, b, tol) {
@@ -32,11 +35,12 @@ export function near(a, b, tol) {
 
 // the differences of the step 2a columns (or of keys) between a native row r and the browser's columns w (empty when
 // identical)
-export function diffCols(r, w, keys = KEYS, tol = 0) {
+export function diffCols(r, w, keys = KEYS, tol = 0, isaTol = 0) {
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), out = [];
   for (const k of keys) {
     if (!(k in r) && !(k in w)) continue;
     if (k in r && k in w && tol > 0 && LIBM_KEYS.includes(k) && !same(r[k], w[k]) && near(r[k], w[k], tol)) continue;
+    if (k in r && k in w && isaTol > 0 && ISA_KEYS.includes(k) && !same(r[k], w[k]) && near(r[k], w[k], isaTol)) continue;
     if (!(k in r) || !(k in w) || !same(r[k], w[k])) out.push(k + ' native ' + JSON.stringify(r[k])?.slice(0, 60) + ' web ' + JSON.stringify(w[k])?.slice(0, 60));
   }
   for (const k of Object.keys(w)) if (!keys.includes(k) && !TIMINGS.includes(k) && !k.startsWith('dbg_')) out.push(k + ': not a compared column');

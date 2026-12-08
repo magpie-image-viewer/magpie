@@ -75,3 +75,15 @@ median on the same windows with one thread (scripts/decode_bench.py), so wasm co
 sequence, the window reaches the Frame Noise band, and native hides it with 4 plane threads. No cheap per-frame win:
 throughput comes from one engine worker per core. Threads inside a frame (wasm pthreads, COOP/COEP from the Service
 Worker) would cut latency, not throughput.
+
+## Box Edges with SIMD128 (2026-12-08)
+
+On one core, sharp_measure_tiles_nf on the same 60 RAW Box greys took 29.4 ms native AVX-512, 74.2 ms native scalar and
+75 ms in wasm (scripts/measure_bench.py): the -msimd128 auto-vectorisation gained nothing. sharplib branch
+wasm-simd128 (worktree sharplib/.claude/worktrees/wasm-simd128, commit e180269) adds SHARP_ISA_LEVEL 4, a WebAssembly
+SIMD128 VF (NEON as the template), and kernels_wasm128*.cpp, picked in an Emscripten build (SHARP_WASM_SIMD, ON).
+Native is unchanged (ctest 43/43). Result: the measure's median falls from 33.4 to 15.7 ms (f300, Node); the RAW half
+from about 254 to 236 ms (decode dominates). Against scalar, counts and es_q75 / es_q75_2p are unchanged; reductions
+differ as AVX-512's do (hf_n 7.4e-5, p_tex 3.6e-5, the rest under 1.5e-6 relative). Checks: frame_check --isa-tol 2e-4
+f300 300/300, mixed 80/80, edge 1/1 (scalar refs) and mixed 80/80 against the AVX-512 refs; Chrome 80/80; api, rows,
+smoke and page checks pass. SHARP_WASM_SIMD=OFF still builds the bit-identical scalar engine (mixed 80/80 exact).
