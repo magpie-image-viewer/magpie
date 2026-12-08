@@ -46,7 +46,7 @@ export function makeEngine(M) {
   };
 
   const frameJpeg = M.cwrap('mw_frame_jpeg', 'number',
-    ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
+    ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -55,17 +55,17 @@ export function makeEngine(M) {
 
   return {
     abi: M.cwrap('mw_abi', 'number', [])(),
-    // the JPEG half of the native first-pass row (web/engine/frame.cpp: fastframe.analyse's box statistics, Blur Meter
-    // and preview descriptors): jpg the full-size camera JPEG, prv the PRVW preview or null (their sizes from cr3.js
+    // the JPEG half of the native first-pass row (web/engine/frame.cpp: fastframe.analyse's box statistics and
+    // preview descriptors; no Blur Meter): jpg the full-size camera JPEG, prv the PRVW preview or null (their sizes from cr3.js
     // jpegSize), mode 'single' | 'multi' |
-    // 'none' and mbox [x0, y0, x1, y1] or null (rows.js measuredBox), exp_s the exposure time. -> the columns, or {why}
-    frameJpeg(jpg, prv, { mode, mbox, exp_s, blur = true }) {
+    // 'none' and mbox [x0, y0, x1, y1] or null (rows.js measuredBox). -> the columns, or {why}
+    frameJpeg(jpg, prv, { mode, mbox }) {
       const pj = bytesIn(jpg), pp = prv ? bytesIn(prv) : 0, pw = M._malloc(4);
       try {
-        const b = mbox || [0, 0, 0, 0], e = exp_s == null || exp_s === '' ? NaN : Number(exp_s);
+        const b = mbox || [0, 0, 0, 0];
         const [W, H] = jpegSize(jpg) || [0, 0], [pw, ph] = (prv && jpegSize(prv)) || [0, 0];
         const p = frameJpeg(pj, jpg.length, W, H, pp, prv ? prv.length : 0, pw, ph, { single: 1, multi: 2 }[mode] || 0, mbox ? 1 : 0,
-          b[0], b[1], b[2], b[3], e, blur ? 1 : 0, pw);
+          b[0], b[1], b[2], b[3], pw);
         if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
         return JSON.parse(takeText(p));
       } finally {

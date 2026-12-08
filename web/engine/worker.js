@@ -2,8 +2,8 @@
 // web/engine/worker.js - one engine worker (module worker): the crxfast WebAssembly module and the image jobs of one
 // frame at a time. Messages {id, op, file, ...} -> {id, ok, ...} (buffers transferred). Ops:
 //   meta   -> {info, meta, metaStatus, metaWhy, img: [width, height] of the full-size JPEG or null, imgWhy}; with
-//             frame: true also cols, the JPEG half of the first-pass row (engine.js frameJpeg: box statistics, Blur
-//             Meter when blur is true, else blur_skip = 1; preview descriptors), or colsWhy when it could not be made
+//             frame: true also cols, the JPEG half of the first-pass row (engine.js frameJpeg: box statistics and
+//             preview descriptors; the Blur Meter is not ported), or colsWhy when it could not be made
 //   render -> {rgba (ArrayBuffer), width, height} or {why}: the RAW view (tone 'exp' | 'std', ev, prune); with
 //             encode 'jpeg' {jpeg, width, height} instead (quality 0.92, as the native RAW view's JPEG)
 //   prvw   -> {jpeg}: the PRVW preview of the header (or the full JPEG shrunk to 1620 px when there is none, or the RAW
@@ -79,7 +79,7 @@ const OPS = {
     if (m.frame && wh) {
       const { E } = await ready, e = r.meta || {}, { mode, mbox } = measuredBox(e, wh[0], wh[1]);
       const jpg = await read(s.offset, s.size);
-      const c = jpg.length === s.size ? E.frameJpeg(jpg, prvw(head), { mode, mbox, exp_s: e.ExposureTime, blur: !!m.blur }) : { why: 'short read of the full-size JPEG' };
+      const c = jpg.length === s.size ? E.frameJpeg(jpg, prvw(head), { mode, mbox }) : { why: 'short read of the full-size JPEG' };
       if (c.why) out.colsWhy = c.why;
       else out.cols = c;
     }

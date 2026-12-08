@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // web/engine/frame.cpp - the JPEG half of the native first pass for the browser engine (step 2a of
 // notes/2026-12-07-browser-port-spike.md section 13): the columns fastframe.analyse writes from the full-size camera JPEG
-// and the PRVW preview, with the same kernels. sharplib (sharp_jpeg_luma, sharp_blur_region) and field/native's
-// boxkern.c and focuskern.c are linked unchanged; this file ports only the glue of field/fastframe.py,
-// field/fastsharp.py (measures), field/sharp.py (region, _stripes), field/blurmeter.py (rate_crop, row_cols,
-// fast_cols, native_params) and field/frame.py (the descriptors), and writes the row as JSON.
-// Rounding follows Python and numpy: round(x, n) is correctly rounded with ties to even (printf does the same), numpy's
-// float32 .round(1) is rint(x * 10) / 10 in float32, and yb.mean() / yb.std() sum in float32 in numpy's order.
+// and the PRVW preview, with the same kernels. sharplib (sharp_jpeg_luma) and field/native's boxkern.c and focuskern.c
+// are linked unchanged; this file ports only the glue of field/fastframe.py, field/fastsharp.py (measures),
+// field/sharp.py (region, _stripes, exact_mean_std) and field/frame.py (the descriptors), and writes the row as JSON.
+// The Blur Meter (field/blurmeter.py, the Motion switch) is not ported (owner, 2026-12-08: "Motion blur - let's not
+// bother with porting or exposing it at all at the moment. It needs more work on a fundamental level").
+// Rounding follows Python and numpy: round(x, n) is correctly rounded with ties to even (printf does the same), and
+// numpy's float32 .round(1) is rint(x * 10) / 10 in float32.
 #include "sharp/jpeg.h"
-#include "sharp/measure.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -40,13 +40,6 @@ const double NaN = std::nan("");
 const int FLOORS[3] = { 25, 40, 60 };
 const int K_RANGE = 21, MIN_EDGES = 30;
 const double TOP = 0.10, RING = 0.5, RING_PX = 400, MAX_BOX = 1200;
-// field/blurmeter.py
-const int KS[] = { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64 };
-const int TILE = 192, TILE_MIN = 48, LAG_FULL = 8, EDGE_MIN_FLOOR = 24, EDGE_MIN = 150, MIN_TILES = 3, MAX_TILES = 12;
-const int WORK_MAX = 700, PAD = 8;
-const double SLOPE_X = 1.5, GATE_G = 4.0, NOISE_K = 3.0, D_MIN = 8.0, MIN_FRAC = 0.2, FIT_TOL = 0.3, TOP_Q = 0.5;
-const double CAL[3] = { 7.2, 5.5, 5.5 }, V_MAX = 30000, SMEAR_PX = 30;
-const double MAX_PX[3][2] = { { 48, 55 }, { 96, 75 }, { 192, 85 } };
 // field/frame.py
 const int GDESC_W = 32, GDESC_H = 22, DESC = 12;
 
@@ -240,107 +233,6 @@ void measures(Json &J, const uint8_t *crop, int cw, int ch, const double *box, b
     J.integer("box_px", box_px);
 }
 
-const char *level(double px)
-{
-    if (!std::isfinite(px))
-        return "";
-    return px < 15 ? "none" : px < 30 ? "slight" : px < 60 ? "visible" : "heavy";
-}
-
-// blurmeter.max_px: np.interp over MAX_PX
-double max_px(double t)
-{
-    if (t <= MAX_PX[0][0])
-        return MAX_PX[0][1];
-    if (t >= MAX_PX[2][0])
-        return MAX_PX[2][1];
-    int i = t < MAX_PX[1][0] ? 0 : 1;
-    double x0 = MAX_PX[i][0], x1 = MAX_PX[i + 1][0], y0 = MAX_PX[i][1], y1 = MAX_PX[i + 1][1];
-    double s = (y1 - y0) / (x1 - x0);
-    return s * (t - x0) + y0;
-}
-
-void blur_params(sharp_blur_params *p)
-{
-    memset(p, 0, sizeof *p);
-    p->n_ks = (int)(sizeof KS / sizeof KS[0]);
-    for (int i = 0; i < p->n_ks; i++)
-        p->ks[i] = KS[i];
-    p->lag_full = LAG_FULL, p->tile_min = TILE_MIN, p->tile_max = TILE, p->work_max = WORK_MAX, p->pad = PAD;
-    p->edge_min_floor = EDGE_MIN_FLOOR, p->edge_min = EDGE_MIN, p->min_tiles = MIN_TILES, p->max_tiles = MAX_TILES;
-    p->slope_x = SLOPE_X, p->gate_g = GATE_G, p->noise_k = NOISE_K, p->d_min = D_MIN, p->fit_tol = FIT_TOL,
-    p->top_q = TOP_Q;
-    for (int i = 0; i < 3; i++)
-        p->cal[i] = CAL[i];
-}
-
-struct Rated {
-    double px = NaN, dir = NaN, la = NaN, lc = NaN;
-    int tiles = 0, tile = 0;
-    std::string region;
-};
-
-// blurmeter.rate_region on a uint8 view (the library's sharp_blur_region); a failed call rates nothing
-Rated rate_region(const uint8_t *g, int w, int h, int stride)
-{
-    Rated q;
-    if (w < 1 || h < 1)
-        return q;
-    static sharp_blur_params P;
-    static bool init = false;
-    if (!init)
-        blur_params(&P), init = true;
-    ic_image im = { (void *)g, w, h, (ptrdiff_t)stride, IC_U8, IC_GREY };
-    static sharp_blur_result R;
-    // IC_E_SMALL: an empty region, which native's numpy fallback rates as no tiles too; any other failure (out of memory
-    // under the wasm cap) is an error, not "not rated"
-    const ic_status st = sharp_blur_region(&im, nullptr, MIN_FRAC, &P, &R);
-    if (st == IC_E_SMALL)
-        return q;
-    if (st != IC_OK)
-        throw "sharp_blur_region failed";
-    q.px = R.blur_px, q.dir = R.blur_dir, q.la = R.blur_la, q.lc = R.blur_lc, q.tiles = R.tiles, q.tile = R.tile;
-    return q;
-}
-
-// blurmeter.rate_crop then row_cols (or fast_cols), exp_s NaN when the frame has none
-void blur_cols(Json &J, const uint8_t *crop, int cw, int ch, const double *box, double exp_s)
-{
-    double cap = exp_s * V_MAX; // NaN without an exposure
-    if (cap > 0 && cap < SMEAR_PX) { // fast_cols
-        J.num("blur_px", NaN), J.num("blur_dir", NaN), J.str("blur_lvl", ""), J.num("blur_la", NaN);
-        J.num("blur_lc", NaN), J.integer("blur_tiles", 0), J.num("blur_max", NaN), J.str("blur_region", "");
-        J.num("blur_meas", NaN), J.num("blur_cap", pyround(cap, 1));
-        return;
-    }
-    long x0 = pyround_int(box[0]), y0 = pyround_int(box[1]), x1 = pyround_int(box[2]), y1 = pyround_int(box[3]);
-    long a0 = std::max(0L, x0), b0 = std::max(0L, y0), a1 = std::min((long)cw, x1), b1 = std::min((long)ch, y1);
-    Rated r = rate_region(crop + b0 * cw + a0, (int)std::max(0L, a1 - a0), (int)std::max(0L, b1 - b0), cw);
-    r.region = "box";
-    if (r.tiles < MIN_TILES && (long)cw * ch > (x1 - x0) * (y1 - y0)) {
-        Rated r2 = rate_region(crop, cw, ch, cw);
-        if (r2.tiles > r.tiles)
-            r = r2, r.region = "ring";
-    }
-    double px = pyround(r.px, 1);
-    std::string lvl = r.tiles >= MIN_TILES ? level(r.px) : "";
-    if (!(cap > 0))
-        cap = NaN;
-    const double meas = px;
-    if (std::isfinite(meas) && std::isfinite(cap) && meas > cap)
-        px = pyround(cap, 1), lvl = level(cap);
-    J.num("blur_px", px);
-    J.num("blur_dir", pyround(r.dir, 1));
-    J.str("blur_lvl", lvl);
-    J.num("blur_la", pyround(r.la, 1));
-    J.num("blur_lc", pyround(r.lc, 1));
-    J.integer("blur_tiles", r.tiles);
-    J.num("blur_max", r.tiles ? pyround(max_px(r.tile), 0) : NaN);
-    J.str("blur_region", r.tiles ? r.region : "");
-    J.num("blur_meas", meas);
-    J.num("blur_cap", std::isfinite(cap) ? pyround(cap, 1) : cap);
-}
-
 // the luma of a whole JPEG (the PRVW preview) or of a region of it; false when it does not decode
 // (W x H: the JPEG's size; sharp_jpeg_size needs turbojpeg, which the wasm build leaves out)
 bool luma(const uint8_t *jpg, size_t n, int W, int H, const ic_box *region, std::vector<uint8_t> &out, int *w, int *h)
@@ -361,10 +253,9 @@ extern "C" {
 // text). jpg: the full-size camera JPEG (W x H); prv: the PRVW preview (pw x ph; null when the file has none: no
 // descriptors);
 // mode 0 none, 1 single, 2 multi; mbox (x0, y0, x1, y1) the measured box (fastframe._use_box), has_mbox 0 when the
-// frame has none; exp_s the exposure time in s (NaN when absent); blur 0 leaves the Blur Meter out (blur_skip = 1).
+// frame has none.
 char *mw_frame_jpeg(const uint8_t *jpg, size_t njpg, int W, int H, const uint8_t *prv, size_t nprv, int pw, int ph,
-                    int mode, int has_mbox, double mx0, double my0, double mx1, double my1, double exp_s, int blur,
-                    const char **why)
+                    int mode, int has_mbox, double mx0, double my0, double mx1, double my1, const char **why)
 {
     *why = "";
     try {
@@ -391,10 +282,6 @@ char *mw_frame_jpeg(const uint8_t *jpg, size_t njpg, int W, int H, const uint8_t
             snprintf(b, sizeof b, "%ld,%ld,%ld,%ld", pyround_int(mx0), pyround_int(my0), pyround_int(mx1),
                      pyround_int(my1));
             J.str("mbox", b);
-            if (blur)
-                blur_cols(J, crop.data(), cw, ch, lb, exp_s);
-            else
-                J.integer("blur_skip", 1);
         }
         if (prv && nprv) {
             std::vector<uint8_t> g;

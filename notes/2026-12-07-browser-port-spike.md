@@ -770,3 +770,15 @@ focuskern luma and demosaic proven bit-equal to numpy on real RAW windows.
 
 Not covered: a CR3 without a PRVW (native then makes the descriptors from the full JPEG at 1/4 scale with PIL's RGB to
 L; the browser leaves them out) and a truncated PRVW (turbojpeg decodes it with zeros, sharplib refuses it).
+
+### 13.4 The Blur Meter left out of the browser (2026-12-08)
+
+Owner: "Motion blur - let's not bother with porting or exposing it at all at the moment. It needs more work on a
+fundamental level". Branch web-no-blur: frame.cpp drops the Blur Meter glue (sharp_blur_region, rate_crop, row_cols,
+fast_cols) and its arguments; the wasm shrinks from 600,435 to 564,556 bytes. The frame rows carry the blur_* columns
+empty, as the native reply does with its Motion switch off (the default), and /api/blurmeter answers off, so the page
+hides the Motion view buttons and ignores D; web/app/unported.js hides the Motion measurements switch in Settings,
+Experimental (no longer greyed: it is not coming). Kept: box_mb, box_mb_dir and box_es_dirs, the inputs of the score's
+smear detector (merged.motion_smear), which is not the Blur Meter; its blur_px >= 30 px branch reads nothing, as
+natively with the switch off. Checks: frame_check 300/300, 80/80, 1/1 (the blur_* columns no longer compared), --shift
+0/300; Chrome 80/80; engine, smoke, rows, api and page checks pass.
