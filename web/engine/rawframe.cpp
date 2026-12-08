@@ -743,8 +743,8 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
     const ptrdiff_t S = dx1;
     const uint16_t *M = big.data() + (by0 - dy0) * S; // m: sensor rows by0 .. by1, columns 0 .. X1
     // rawfeat_cpp.measure_rows -> _band_native (sharp_raw_ob_measure), rawfeat._digest
-    if (lm <= 0)
-        throw LibFailed{ "not ported: no left margin (native measures the Dark Strip in numpy)" };
+    if (lm <= 0) // rawfeat.measure_rows: kind 'unmeasurable', then ob_cols(0) is None -> rawgate's Unavailable
+        throw Unavailable{ "no optical-black strip: the file has no left margin to measure" };
     sharp_ob_params P = { OB_INSET[0], OB_INSET[1],    OB_MIN_W, OB_GUARD,    OB_SCAN_PAST, OB_REF[0],
                           OB_REF[1],   OB_BLACK_MIN_W, OB_BLOCK, OB_BAND_MIN, OB_SETTLE_K,  OB_STEP_MIN };
     sharp_ob_measure O;
@@ -904,7 +904,10 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
     sharp_raw_edge_width E;
     memset(&E, 0, sizeof E);
     if (edge_ok) {
-        if (sharp_raw_mosaic_edge_width(&win, wcfa, black, obv, est.a, white, &E) != IC_OK)
+        // IC_E_SMALL (a window under about 66 sensor px): the library has filled E as state NONE, NaN readings, core 0,
+        // share 0, which is what native's numpy reference gives there (rawedge.read falls back to read_numpy)
+        const ic_status erc = sharp_raw_mosaic_edge_width(&win, wcfa, black, obv, est.a, white, &E);
+        if (erc != IC_OK && erc != IC_E_SMALL)
             throw LibFailed{ "not ported: sharp_raw_mosaic_edge_width refused the window (native reads it in numpy)" };
         have_edge = true;
     }
