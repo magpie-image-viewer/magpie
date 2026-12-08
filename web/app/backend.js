@@ -9,7 +9,14 @@ import { group, summarise } from './bursts.js';
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
 const ROW_ONLY = ['box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40', 'ring_es60', 'box_mb_dir', 'box_es_dirs',
-  'box_lapn', 'ring_lapn', 'box_mean', 'box_std', 'box_px', 'mbox', 'gdesc', 'bdesc', 'cols_why'];
+  'box_lapn', 'ring_lapn', 'box_mean', 'box_std', 'box_px', 'mbox', 'gdesc', 'bdesc', 'cols_why',
+  // the RAW half (step 2b): the readings the score reads, not in the native reply (af_viewer.py FRAME_COLS carries
+  // raw_gate, raw_why and raw_ew_*)
+  'lum_r2post', 'lum_z2_log10', 'raw_dec', 'raw_gv', 'raw_a', 'raw_a_se', 'raw_bins', 'raw_mw', 'raw_bg', 'raw_full',
+  'raw_contam', 'raw_nbits', 'raw_td', 'raw_cx', 'raw_cut',
+  // the RAW Box (step 2b-2, rawgate.box_features; the reply carries rb_noise_sigma)
+  'rb_rc', 'rb_es_c50', 'rb_es_n50', 'rb_ob_q25', 'rb_ob_med', 'rb_ob_n', 'rb_tiles_c', 'rb_hf_n', 'rb_tx_ok', 'rb_p_tex',
+  'rb_es_q75', 'rb_tiles', 'rb_es_q75_2p', 'rb_ms'];
 // the Blur Meter columns of a frame row (af_viewer.py BLUR_COLS)
 const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles', 'blur_max', 'blur_region', 'blur_meas', 'blur_cap'];
 
@@ -109,11 +116,13 @@ export class Backend {
           try {
             const r = await this.engine.run('meta', st.handles.get(n), { frame: true });
             if (!r.img) throw new Error(r.imgWhy || 'no full-size JPEG');
-            // the metadata columns, then the JPEG half of the native first pass (step 2a; the RAW half and the
-            // rating come in the next steps)
+            // the metadata columns, then the JPEG half of the native first pass (step 2a) and its RAW half for a
+            // single-box frame (step 2b; the rating comes later)
             const row = frameRow(n, r.meta || {}, r.img[0], r.img[1]);
             if (r.cols) Object.assign(row, r.cols);
             else if (r.colsWhy) row.cols_why = r.colsWhy;
+            if (r.raw) Object.assign(row, r.raw);
+            else if (r.rawWhy) Object.assign(row, { raw_gate: 'fail', raw_why: 'no RAW reading: ' + r.rawWhy });
             st.rows.set(n, row);
           } catch (e) {
             st.rows.set(n, { file: n, error: 'unreadable', note: String((e && e.message) || e) });

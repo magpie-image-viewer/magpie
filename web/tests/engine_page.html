@@ -47,7 +47,7 @@
   window.frameOne = async i => {
     const file = document.getElementById('f').files[i], t = performance.now();
     const m = await job({ op: 'meta', file, frame: true });
-    return { name: file.name, ms: performance.now() - t, cols: m.ok ? m.cols : null, why: m.ok ? m.colsWhy || m.imgWhy : m.error };
+    return { name: file.name, ms: performance.now() - t, cols: m.ok ? m.cols : null, raw: m.ok ? m.raw || null : null, rawWhy: m.ok ? m.rawWhy : '', why: m.ok ? m.colsWhy || m.imgWhy : m.error };
   };
   window.ready = true;
 </script>

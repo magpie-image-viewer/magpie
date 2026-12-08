@@ -14,8 +14,8 @@ import { Backend } from '../app/backend.js';
 import { Sources } from '../app/sources.js';
 import { MemoryStore } from '../app/store.js';
 import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr3.js';
-import { measuredBox } from '../app/rows.js';
-import { KEYS } from './frame_keys.mjs';
+import { frameRow, measuredBox } from '../app/rows.js';
+import { KEYS, RAW_KEYS, LIBM_KEYS, ISA_KEYS, near } from './frame_keys.mjs';
 
 const [engDir, fx, dir, refPath] = process.argv.slice(2);
 const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
@@ -53,6 +53,12 @@ const engine = {
         const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox });
         if (c.why) out.colsWhy = c.why;
         else out.cols = c;
+        const fr = frameRow(f.name, e, out.img[0], out.img[1]); // and the RAW half of a single-box frame
+        if (fr.af_mode === 'single') {
+          const x = E.frameRaw(nfs, { box: String(fr.af_boxes).split(';')[0].split(',').map(v => parseInt(v, 10)), iso: fr.iso });
+          if (x.why) out.rawWhy = x.why;
+          else out.raw = x;
+        }
       }
       return out;
     }
@@ -93,14 +99,20 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
 // the JPEG half of the first pass (step 2a) in the folder rows, against the native viewer's rows where it has the column
 {
   const nrow = new Map(nf.frames.map(r => [r.file, r])), same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const ks = KEYS.filter(k => nf.frames.some(r => k in r)), diff = [];
-  for (const r of f.frames) for (const k of ks) if (!same(r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k);
+  const ALL = [...KEYS, ...RAW_KEYS], ks = ALL.filter(k => nf.frames.some(r => k in r)), diff = [];
+  // the RAW readings through an FFT or libm within 1e-11 relative (musl and glibc round a few of them differently)
+  // the RAW Box reductions (rb_noise_sigma is the one in the reply): the fixtures come from a native viewer on its
+  // default ISA path (AVX-512), the engine runs scalar or SIMD128 kernels; each path sums in its own order (frame_check.mjs
+  // checks the scalar engine bit for bit against SHARP_ISA=scalar rows), so these compare within 2e-4 relative here
+  const eq = (k, a, b) => same(a, b) || (LIBM_KEYS.includes(k) && near(a, b, 1e-11)) || (ISA_KEYS.includes(k) && near(a, b, 2e-4));
+  for (const r of f.frames) for (const k of ks) if (!eq(k, r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k + ' ' + JSON.stringify(r[k]) + ' / ' + JSON.stringify(nrow.get(r.file)?.[k]));
   ok(ks.length && !diff.length, `first-pass columns in the folder rows: ${ks.length} columns x ${f.frames.length} frames as the native reply${diff.length ? ', differ: ' + diff.slice(0, 6).join(', ') + (diff.length > 6 ? ' ...' : '') : ''}`);
-  console.log('info step 2a columns the native reply does not carry: ' + KEYS.filter(k => !ks.includes(k)).join(' '));
+  console.log('info first-pass columns the native reply does not carry: ' + ALL.filter(k => !ks.includes(k)).join(' '));
   const nk = new Set(nf.frames.flatMap(r => Object.keys(r))), extra = [...new Set(f.frames.flatMap(r => Object.keys(r)))].filter(k => !nk.has(k));
   ok(!extra.length, 'no frame-row key the native reply lacks' + (extra.length ? ': ' + extra.join(', ') : ''));
   const st = be.folders.get(src.path), stored = st && [...st.rows.values()];
-  ok(stored && stored.every(r => 'box_es40' in r && 'gdesc' in r), 'the stored rows keep the first-pass columns for the next steps');
+  ok(stored && stored.every(r => 'box_es40' in r && 'gdesc' in r) && stored.filter(r => r.af_mode === 'single').every(r => 'raw_td' in r && 'raw_a' in r),
+    'the stored rows keep the first-pass columns (JPEG and RAW) for the next steps');
 }
 ok(keys((await call('/api/status?d=' + D)).j) === keys(nat('status')), 'status keys');
 const bk = new Set(Object.keys(nf.bursts[0])), wbk = new Set(Object.keys(f.bursts[0]));
