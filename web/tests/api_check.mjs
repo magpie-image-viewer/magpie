@@ -110,6 +110,16 @@ ok((await call('/api/marks', { d: '/elsewhere', name: nm, pick: 1 })).status ===
 ok((await mk({ pick: 2 })).status === 400, 'pick 2: 400');
 await mk({ pick: 0, reject: 0, hero: 0 });
 ok(!(nm in (await call('/api/marks?d=' + D)).j.marks), 'clearing every mark removes the entry');
+// a stored mark belongs to the file it was made on (name, size and date): another file of that name does not get it
+await mk({ pick: 1, hero: 1 });
+const ents = await be.store.marks(src.path), k0 = Object.keys(ents).find(k => k.startsWith(nm + '|'));
+ok(k0 && /\|\d+:\d+$/.test(k0) && Object.keys((await call('/api/marks?d=' + D)).j.marks[nm]).join() === 'pick,reject,hero', 'the mark is stored under name|size:date; the reply has the native fields only');
+ents[nm + '|1:1'] = ents[k0]; delete ents[k0]; await be.store.setMarks(src.path, ents);
+ok(!(nm in (await call('/api/marks?d=' + D)).j.marks), 'a mark made on another file of the same name is not shown');
+r = await mk({ reject: 1 });
+ok(JSON.stringify(r.j.mark) === '{"pick":0,"reject":1,"hero":0}', 'nor merged into a new mark');
+await mk({ pick: 0, reject: 0, hero: 0 });
+ok(Object.keys(await be.store.marks(src.path)).join() === nm + '|1:1', 'clearing removes only this file\'s entry');
 
 // images
 const P = encodeURIComponent(src.path + '/' + nm), jpg = b => b && b[0] === 0xff && b[1] === 0xd8;

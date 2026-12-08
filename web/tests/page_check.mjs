@@ -44,6 +44,11 @@ try {
     b.handle = async m => { const t = performance.now(), r = await h(m); apiLog.push({ url: m.url, status: r.status, ms: performance.now() - t, fb: r.headers['X-Raw-Fallback'] || '' }); return r; };
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'pc-files'; i.style.display = 'none'; document.body.append(i); return true; })()`);
   await shot('0-start');
+  // no folder yet: the welcome card (folders.js) with the default way; Open folder is a split button
+  const wc = await C.evaluate(`(() => { const c = document.getElementById('web-welcome'); return { shown: !!c && c.offsetParent !== null, text: c ? c.innerText.replace(/\\s+/g, ' ').slice(0, 160) : '', more: !!document.getElementById('t-open-more'), first: document.getElementById('t-first')?.textContent || '' }; })()`);
+  ok(!wc.first || wc.first === (await C.evaluate("document.getElementById('t-open').textContent")), 'the tree button has the top button label: ' + wc.first);
+  ok(wc.shown && /Open your photos/.test(wc.text) && wc.more, 'welcome card shown before a folder is open, Open folder has its menu: ' + wc.text);
+  await C.evaluate('window.probeOpen = ' + "(async (shift, sel) => { const got = []; window.showDirectoryPicker = async () => { got.push('fs'); throw new DOMException('x', 'AbortError'); };\n    const click = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.webkitdirectory) { got.push('upload'); setTimeout(() => this.oncancel && this.oncancel(), 0); } else click.call(this); };\n    document.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: shift }));\n    await new Promise(r => setTimeout(r, 300)); HTMLInputElement.prototype.click = click; return got.join(','); })" + ', true');
   // add the folder, as the folder screens will, and open it from the folder list
   const { root } = await C.send('DOM.getDocument');
   const { nodeId } = await C.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#pc-files' });
@@ -52,6 +57,7 @@ try {
   const t1 = Date.now();
   await C.evaluate(`loadTree(${JSON.stringify(dir)}).then(() => true)`);
   ok(await until(`S.dir === ${JSON.stringify(dir)} && S.frames.size === ${files.length} && S.ready !== false`, 120000), `Library opened ${dir}: ${await C.evaluate('S.frames.size')} frames (${Date.now() - t1} ms)`);
+  ok(await C.evaluate("!document.getElementById('web-welcome') || document.getElementById('web-welcome').offsetParent === null"), 'welcome card hidden once a folder is open');
   const thumbs = await until(`(() => { const im = [...document.querySelectorAll('#grid img, #burstStacksGrid img')].filter(i => i.getBoundingClientRect().height > 0);
     return im.length && im.every(i => i.complete && i.naturalWidth > 0) ? im.length + ' thumbnails, ' + im[0].naturalWidth + 'x' + im[0].naturalHeight : null; })()`, 60000, 250);
   ok(!!thumbs, 'Library thumbnails shown: ' + (thumbs || 'none loaded'));
@@ -89,16 +95,33 @@ try {
   ok(!fails.length, 'no failed /api reply' + (fails.length ? ': ' + fails.slice(0, 8).join('; ') : ''));
   const routes = await C.evaluate('[...new Set(apiLog.map(a => a.url.split("?")[0]))].sort().join(" ")');
   console.log('     routes the page called: ' + routes);
-  // Open folder: the click opens the browser's folder dialog (stubbed here: headless Chrome has none)
-  const of = await C.evaluate(`(async () => { let asked = 0; window.showDirectoryPicker = async () => { asked++; throw new DOMException('cancelled', 'AbortError'); };
-    document.getElementById('t-open').click(); await new Promise(r => setTimeout(r, 300)); return asked; })()`);
-  ok(of === 1, 'Open folder asks the browser for a folder (dialog opened ' + of + ' time)');
-  const up = await C.evaluate(`(async () => { let asked = 0, input = null; window.showDirectoryPicker = async () => { asked++; throw new DOMException('x', 'AbortError'); };
-    const click = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { input = this; };
-    document.getElementById('t-open').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-    await new Promise(r => setTimeout(r, 300)); HTMLInputElement.prototype.click = click;
-    const r = { asked, upload: !!(input && input.webkitdirectory), tip: document.getElementById('t-open').title }; if (input) input.oncancel(); return r; })()`);
-  ok(up.asked === 0 && up.upload && /Shift\+click: upload/.test(up.tip), 'Shift+click on Open folder uploads a folder instead (tip names it)');
+  // Open folder: the click opens the browser's folder dialog (stubbed here: headless Chrome has none). The default way
+  // is the folder upload on Linux and without folder access, else folder access; Shift+click and the menu give the other
+  const way = await C.evaluate("(navigator.userAgentData?.platform || navigator.platform || '').toLowerCase().includes('linux') || !window.showDirectoryPicker ? 'upload' : 'fs'");
+  const oth = way === 'upload' ? 'fs' : 'upload';
+  const plain = await C.evaluate("probeOpen(false, '#t-open')"), shifted = await C.evaluate("probeOpen(true, '#t-open')");
+  ok(plain === way && shifted === oth, `Open folder opens the default way (${way}: ${plain}); Shift+click the other (${oth}: ${shifted})`);
+  await C.evaluate("document.getElementById('t-open-more').click(), true");
+  const viaMenu = await C.evaluate("probeOpen(false, '.web-menu button')");
+  ok(viaMenu === oth, 'the Open folder menu offers the other way: ' + viaMenu);
+  // a pick, kept in IndexedDB with the file's size and date
+  const f0 = await C.evaluate('S.files[0]');
+  const pk = await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: S.dir, name: ${JSON.stringify(f0)}, pick: true }) }).then(r => r.status)`);
+  ok(pk === 200, 'pick saved (POST /api/marks ' + pk + ')');
+  // ten marks posted at once all land (one IndexedDB transaction each)
+  const many = await C.evaluate(`(async () => { const post = b => fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: S.dir, ...b }) });
+    const names = S.files.slice(1, 11); await Promise.all(names.map(n => post({ name: n, hero: 1 })));
+    const m = (await (await fetch('/api/marks?d=' + encodeURIComponent(S.dir))).json()).marks, got = names.filter(n => m[n] && m[n].hero).length;
+    await Promise.all(names.map(n => post({ name: n, hero: 0 }))); return got + '/' + names.length; })()`);
+  ok(many === '10/10', 'ten marks posted at the same time all kept: ' + many);
+  // a dropped folder: the walker reads every batch of a directory reader (Chromium gives at most 100 entries a call)
+  const dr = await C.evaluate(`(async () => { const { dropped } = await import('./web/app/folders.js');
+    const file = n => ({ isFile: true, isDirectory: false, name: n, file: (ok) => ok(new File(['x'], n)) });
+    const dir = (n, kids) => ({ isFile: false, isDirectory: true, name: n, createReader: () => { let i = 0; return { readEntries: (ok) => setTimeout(() => { ok(kids.slice(i, i + 100)); i += 100; }) }; } });
+    const kids = [...Array(250)].map((_, i) => file('R52_' + String(i).padStart(4, '0') + '.CR3')); kids.push(dir('sub', [file('a.CR3')]));
+    const d = await dropped([{ webkitGetAsEntry: () => dir('card', kids) }]);
+    return d.name + ' ' + d.files.length + ' ' + d.files.some(f => f.rel === 'sub/a.CR3'); })()`);
+  ok(dr === 'card 251 true', 'a dropped folder of 251 files in batches of 100 and a subfolder is read whole: ' + dr);
   // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
   const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
   ok(/Inspector/.test(off) && /Blur scale/.test(off) && /Copy to folder/.test(off), 'greyed controls: ' + off);
@@ -119,6 +142,20 @@ try {
   ok(await until('!!(window.magpieWeb && typeof openDir === "function" && navigator.serviceWorker.controller)', 15000), 'page starts again after a hard reload');
   const tr = await C.evaluate('fetch("/api/tree").then(r => r.json()).then(j => Array.isArray(j.dirs))').catch(() => false);
   ok(tr, '/api answers after the hard reload');
+  // the same files opened again: the pick is back; a file of another size or date would not get it
+  const r2 = await C.send('DOM.getDocument');
+  await C.evaluate(`(() => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'pc-files'; i.style.display = 'none'; document.body.append(i); return true; })()`);
+  const n2 = (await C.send('DOM.querySelector', { nodeId: r2.root.nodeId, selector: '#pc-files' })).nodeId;
+  await C.send('DOM.setFileInputFiles', { nodeId: n2, files });
+  const dir2 = await C.evaluate(`magpieWeb.addFiles(document.getElementById('pc-files').files, ${JSON.stringify(name)})`);
+  const mk = await C.evaluate(`fetch('/api/marks?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json())`);
+  ok(dir2 === dir && mk.marks && mk.marks[f0] && mk.marks[f0].pick && Object.keys(mk.marks).length === 1, 'pick kept after the reload on the same files: ' + JSON.stringify(mk.marks));
+  await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: ${JSON.stringify(dir2)}, name: ${JSON.stringify(f0)}, pick: false }) }).then(r => r.status)`);
+  // the real button path with files: Open folder (upload, stubbed to hand over the test files) opens them in the Library
+  const viaBtn = await C.evaluate(`(async () => { const files = document.getElementById('pc-files').files, click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () { if (this.webkitdirectory) { Object.defineProperty(this, 'files', { value: files }); setTimeout(() => this.onchange()); } else click.call(this); };
+    try { magpieWeb.openFolder('upload'); await new Promise(r => setTimeout(r, 200)); } finally { HTMLInputElement.prototype.click = click; } return true; })()`);
+  ok(viaBtn && await until(`S.dir === '/Photos' && S.frames.size === ${files.length}`, 60000), 'Open folder via Upload with files opens them in the Library: ' + await C.evaluate('S.dir + " " + S.frames.size'));
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');

@@ -4,8 +4,9 @@
 // add folders.
 import { Backend } from './backend.js';
 import { Pool } from './pool.js';
-import { Sources, HandleSource, fromFileList } from './sources.js';
-import { MemoryStore } from './store.js';
+import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
+import { openStore } from './store.js';
+import { setupFolders } from './folders.js';
 
 // Open folder (POST /api/root/pick, as af_viewer.post_root_pick): the browser's folder dialog. Chromium: a directory
 // handle opened for reading (showDirectoryPicker); other browsers: a folder input. -> {ok, root, open} or {cancelled}.
@@ -37,7 +38,13 @@ async function pickFolder(sources, backend, upload = false) {
 export async function start() {
   const sources = new Sources();
   const engine = new Pool(new URL('../engine/worker.js', import.meta.url));
-  const backend = new Backend({ sources, engine, store: new MemoryStore() });
+  const backend = new Backend({ sources, engine, store: await openStore() });
+  let ui = null;
+  const opened = async path => {
+    ui && ui.sync(sources.list().length);
+    const dirs = await backend.tree(), first = dirs.find(d => (d.path === path || d.path.startsWith(path + '/')) && d.raw > 0);
+    await window.loadTree(first ? first.path : path);
+  };
   navigator.serviceWorker.onmessage = async ev => {
     if (!ev.data || ev.data.type !== 'magpie-api') return;
     const port = ev.ports[0];
@@ -56,19 +63,26 @@ export async function start() {
   window.magpieWeb = {
     backend, sources,
     addHandle: h => sources.add(new HandleSource(h)).path,
-    addFiles: (files, name) => sources.add(fromFileList(files, name)).path,
-    // Open folder from the page's button: the dialog opens inside the click (a browser shows it only during a user
-    // gesture), then the page opens the first folder with frames, as after POST /api/root/pick
-    // upload: the folder input instead of folder access (Chrome refuses folder access under /run, where Linux mounts
-    // removable drives, and to the home, Desktop, Documents and Downloads folders themselves)
-    openFolder: async (upload = false) => {
+    addFiles: (files, name) => { const p = sources.add(fromFileList(files, name)).path; ui && ui.sync(sources.list().length); return p; },
+    // Open folder from the page's buttons (folders.js): the dialog opens inside the click (a browser shows it only
+    // during a user gesture), then the page opens the first folder with frames, as after POST /api/root/pick.
+    // way 'upload': the folder input; 'fs': folder access (Chromium)
+    openFolder: async way => {
+      const upload = way === true || way === 'upload';
       try {
         const j = await pickFolder(sources, backend, upload);
-        if (!j.cancelled) await window.loadTree(j.open || j.root);
+        if (j.cancelled) {
+          if (!upload) window.toast('No folder opened. For a folder Chrome will not open (a USB drive under /run, or your home folder itself), use Open folder via Upload.');
+          return;
+        }
+        await opened(j.root);
       } catch (e) {
         window.toast('Open folder failed: ' + ((e && e.message) || e), true);
       }
     },
+    // a dropped folder: files = [{rel, file}] under its name
+    addList: async (name, files) => opened(sources.add(new FileListSource(name, files)).path),
+    setupFolders: () => { ui = setupFolders({ open: way => window.magpieWeb.openFolder(way), addList: (n, f) => window.magpieWeb.addList(n, f) }); ui.sync(sources.list().length); },
   };
   return window.magpieWeb;
 }

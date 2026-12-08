@@ -22,13 +22,5 @@
   s.textContent = held.textContent;
   held.replaceWith(s);
   (await import('./unported.js')).greyUnported();
-  // Open folder: the browser's folder dialog, opened inside the click (main.js openFolder)
-  window.addEventListener('click', e => {
-    if (!(e.target.closest && e.target.closest('#t-open, #t-first'))) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    window.magpieWeb.openFolder(e.shiftKey);
-  }, true);
-  const ob = document.getElementById('t-open');
-  if (ob && window.showDirectoryPicker)
-    ob.title = ob.title.replace(/\.?\s*$/, '.') + ' Shift+click: upload the folder instead (for a folder Chrome will not open, such as one on a removable drive under /run; an uploaded folder is not kept after a reload).';
+  window.magpieWeb.setupFolders();
 })();
