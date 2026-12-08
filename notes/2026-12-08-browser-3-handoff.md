@@ -21,13 +21,15 @@ notes/2026-12-08-browser-2b-handoff.md. Owner: "Continue iterating, port more fu
   --detector off (fixtures magpie-data/browser-port/real/fx-*-sc/), on the SIMD128 engine (site-3).
 - page_check.mjs in Chrome: all pass; the Library shows levels (screenshot magpie-data/browser-port/shots-3/1-library.png).
 - woodpecker-5 briefed on the scoring UI / API (site-3, port 8112); its report is pending.
+- web/app/precap.js: field/precap.py (read and annotate); the worker adds pc_on / pm_gap to the row, the backend serves
+  frames[].precap. api_check compares precap: same on all four folders (221 pre-capture frames on f300, press index 15 /
+  11 / 17 / 0 / none); page_check logs the real worker's precap (R52_0214.. 0/15, 1/15, ... as native).
 
 This is a port with parity, not a model change: no version constant, no Order Stability table (the reply equals native's).
 
 ## Not ported yet (next, in this order)
 
-1. precap.annotate (field/precap.py, 264 lines): the pre-capture state of R6III / R1 frames (frames[].precap; native
-   fixtures have it on 18 of 300 f300 frames).
+1. (done: precap)
 2. The burst analysis columns of burst.analyse (box_geometry, box_behaviour, focus_distance, focus_scores: verdict, es_rel,
    es_ref, floor, frozen, jump, kind_flip, fd_rev, dof_mm, mag, coc_mm, ...) and the 18 burst summary keys they feed
    (api_check prints "burst keys the browser does not produce yet: 18 of 56").

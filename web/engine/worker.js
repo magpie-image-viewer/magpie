@@ -14,6 +14,7 @@ import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
 import { frameRow, measuredBox } from '../app/rows.js';
+import { read as precapRead } from '../app/precap.js';
 
 const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
 let seq = 0;
@@ -72,10 +73,12 @@ const OPS = {
   meta: async m => {
     const r = await mounted(m.file, (E, p) => E.meta(p));
     const read = reader(m.file), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
-    if (s.why) return { ...r, img: null, imgWhy: s.why };
+    if (s.why) return { ...r, img: null, imgWhy: s.why, pc: await precapRead(r.meta, head, read) };
     let n = 65536, wh = null;
     while (!wh && n <= Math.min(s.size, 1 << 22)) (wh = jpegSize(await read(s.offset, Math.min(n, s.size)))), (n *= 4);
     const out = { ...r, img: wh, imgWhy: wh ? '' : 'no JPEG frame header' };
+    // pre-capture on / off and the press marker counter gap (field/precap.py read, as fastframe adds them to the row)
+    out.pc = await precapRead(r.meta, head, read);
     if (m.frame && wh) {
       const { E } = await ready, e = r.meta || {}, { mode, mbox } = measuredBox(e, wh[0], wh[1]);
       const jpg = await read(s.offset, s.size);

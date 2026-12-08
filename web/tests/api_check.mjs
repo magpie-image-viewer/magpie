@@ -17,6 +17,7 @@ import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr
 import { frameRow, measuredBox } from '../app/rows.js';
 import { KEYS, RAW_KEYS, LIBM_KEYS, ISA_KEYS, near } from './frame_keys.mjs';
 import { makeScorer } from '../app/score.js';
+import { read as precapRead } from '../app/precap.js';
 
 const [engDir, fx, dir, refPath] = process.argv.slice(2);
 const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
@@ -48,7 +49,7 @@ const engine = {
     const read = readerOf(f.diskPath), nfs = '/d/' + f.name;
     if (op === 'meta') {
       const r = E.meta(nfs), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
-      const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '' };
+      const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '', pc: await precapRead(r.meta, head, read) };
       if (opts.frame && out.img) { // as worker.js: the JPEG half of the first-pass row
         const e = r.meta || {}, { mode, mbox } = measuredBox(e, out.img[0], out.img[1]);
         const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox });
@@ -124,6 +125,9 @@ ok(f.frames.every(r => !r.error), 'no unreadable frames');
   const BK = ['best', 'levels', 'sharp', 'sharp_of_tracked', 'level_sharp', 'level_likely', 'level_unsure', 'level_soft', 'level_verysoft', 'level_wrong', 'lost', 'first_lost_ms', 'first_drop_ms'];
   for (const b of f.bursts) for (const k of BK) if (!within(b[k], (nb.get(b.burst) || {})[k], 1e-12)) bd.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
   ok(!bd.length, 'the scored burst columns (' + BK.join(', ') + ') of ' + f.bursts.length + ' bursts as the native reply' + (bd.length ? ', differ: ' + bd.slice(0, 6).join(', ') : ''));
+  // pre-capture (web/app/precap.js: precap.annotate)
+  const pd = f.frames.filter(r => JSON.stringify(r.precap ?? null) !== JSON.stringify((nrow.get(r.file) || {}).precap ?? null)).map(r => r.file);
+  ok(!pd.length, 'precap of ' + f.frames.length + ' rows as the native reply (' + f.frames.filter(r => r.precap).length + ' pre-capture frames)' + (pd.length ? ', differ: ' + pd.slice(0, 6).join(', ') : ''));
 }
 ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
 // the JPEG half of the first pass (step 2a) in the folder rows, against the native viewer's rows where it has the column

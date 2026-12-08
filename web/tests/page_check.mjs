@@ -58,6 +58,7 @@ try {
   await C.evaluate(`loadTree(${JSON.stringify(dir)}).then(() => true)`);
   ok(await until(`S.dir === ${JSON.stringify(dir)} && S.frames.size === ${files.length} && S.ready !== false`, 120000), `Library opened ${dir}: ${await C.evaluate('S.frames.size')} frames (${Date.now() - t1} ms)`);
   ok(await C.evaluate("!document.getElementById('web-welcome') || document.getElementById('web-welcome').offsetParent === null"), 'welcome card hidden once a folder is open');
+  console.log('     pre-capture frames (precap, from the worker): ' + await C.evaluate('JSON.stringify([...S.frames.values()].filter(f => f && f.precap).map(f => f.file + " " + f.precap.idx_in_press + "/" + f.precap.press_idx).slice(0, 4).concat([...S.frames.values()].filter(f => f && f.precap).length))'));
   const thumbs = await until(`(() => { const im = [...document.querySelectorAll('#grid img, #burstStacksGrid img')].filter(i => i.getBoundingClientRect().height > 0);
     return im.length && im.every(i => i.complete && i.naturalWidth > 0) ? im.length + ' thumbnails, ' + im[0].naturalWidth + 'x' + im[0].naturalHeight : null; })()`, 60000, 250);
   ok(!!thumbs, 'Library thumbnails shown: ' + (thumbs || 'none loaded'));

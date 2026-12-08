@@ -7,6 +7,7 @@
 import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
+import { annotate as precapOf } from './precap.js';
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -28,7 +29,7 @@ const RAW_VIEWS = ['raw', 'rawv'];
 const UNSCORED = 'not scored: the scoring module did not load';
 // the scored columns a frame row of the native reply carries (af_viewer.py FRAME_COLS) that score.js writes; fa_level
 // stays in the stored row only
-const NOT_SERVED = ['fa_level'];
+const NOT_SERVED = ['fa_level', 'pc_on', 'pm_gap']; // pc_on, pm_gap: precap's inputs, not served natively
 
 const json = (obj, status = 200) => ({ status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
 const text = (s, status) => ({ status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: s });
@@ -126,6 +127,7 @@ export class Backend {
             // the metadata columns, then the JPEG half of the native first pass (step 2a) and its RAW half for a
             // single-box frame (step 2b; the rating comes later)
             const row = frameRow(n, r.meta || {}, r.img[0], r.img[1]);
+            if (r.pc) Object.assign(row, r.pc);
             row.box_backend = 'cpp'; // the box readings are sharplib's (the native viewer's only backend)
             if (r.cols) Object.assign(row, r.cols);
             else if (r.colsWhy) row.cols_why = r.colsWhy;
@@ -150,14 +152,14 @@ export class Backend {
     const ok = [...st.rows.values()].filter(r => !r.error), bad = [...st.rows.values()].filter(r => r.error);
     const g = group(ok, st.dir), extra = sc ? scoreRows(sc, g) : null;
     if (!sc) for (const r of g) Object.assign(r, { rank: null, n_ranked: 0, mg_why: UNSCORED });
-    const sums = summarise(g), size = new Map(sums.map(b => [b.burst, b.n]));
-    const frames = g.map(r => {
+    const sums = summarise(g), size = new Map(sums.map(b => [b.burst, b.n])), pcs = precapOf(g);
+    const frames = g.map((r, i) => {
       const o = { ...r };
       delete o._ts;
       for (const k of ROW_ONLY) delete o[k];
       for (const k of NOT_SERVED) delete o[k];
       for (const k of BLUR_COLS) o[k] = null; // the native reply with the Motion switch off (af_viewer.py BLUR_COLS)
-      return Object.assign(o, { n: size.get(r.burst), sources: [], precap: null, sj: null });
+      return Object.assign(o, { n: size.get(r.burst), sources: [], precap: pcs[i], sj: null });
     });
     for (const b of sums) Object.assign(b, extra ? extra.get(b.burst) : { best: null });
     st.cache = { frames: frames.concat(bad), bursts: sums };

@@ -5,7 +5,7 @@
 // columns, as the native viewer with the detector off), level (burst.verdicts), rank and n_ranked, the levels of the three
 // keys (source_levels: box.yolo, sub.yolo nodata, mix.yolo the box level with its case) and the burst's best frame and
 // level counts. Not ported: Burst Registration (gd_z, bl_rel: advisories with no weight), the subject stage, the burst
-// analysis columns (verdict, es_rel, frozen, ...) and pre-capture (precap). The why texts are field/*.py's, by code.
+// analysis columns (verdict, es_rel, frozen, ...); pre-capture is web/app/precap.js. The why texts are field/*.py's, by code.
 
 const NO_TARGET_WHY = 'No target: this frame has no single AF box and no subject is selected. Run subject detection (T) to rate it.';
 const V3_WHY = { // merged._V3_WHY
