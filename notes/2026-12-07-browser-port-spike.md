@@ -712,7 +712,17 @@ Parity (every 2a column identical, the same doubles; NaN as null on both sides):
 - Chrome (browser_frame_check.mjs, the real worker): 80/80 and 24/24 identical; median 44-66 ms a file per worker for
   the metadata plus the columns (Node: 31-44 ms a frame for the columns).
 - The backend (api_check.mjs) against the native viewer's own /api/folder reply of f300: the 11 columns that reply
-  carries (box_mb and the Blur Meter columns, empty there: Motion switch off) equal for all 300 frames.
+  carries (box_mb and the Blur Meter columns, empty there: Motion switch off) equal for all 300 frames. The other
+  first-pass columns (box_es*, ring_*, box_es_dirs, box_lapn, box_mean, box_std, box_px, mbox, gdesc, bdesc) stay in
+  the stored row for 2b / 2c and are left out of the page's rows, as native leaves them out of its reply (gdesc alone
+  is 704 numbers a frame); api_check asserts no frame-row key the native reply lacks.
+- Branches the 105 reference frames reach (f300, mixed, one border frame found in a scan of 6,680 files): 86 single,
+  15 multi, 3 none (no mbox 5); box_es_dirs with a NaN direction 3 (Python writes "nan"; the glue writes "nan" whatever
+  the sign bit, where printf could write "-nan"); box_es40 finite with fewer than 3 directions 3; box_es40 NaN 3;
+  ring_lapn empty 13; fast-exposure columns 30; the cap clamp (blur_meas > blur_cap) 1; 1-2 Blur Meter tiles (no
+  level) 9; ring region 8; boxes over 1,200 px 24; mbox on the image border 1. Not reached: the measures early exit
+  (a box under 16 px after the clamp: the crop always carries its margin), a frame without ExposureTime (none in the
+  6,680), an empty bdesc (a measured box is at least 16 px, over 3 preview px).
 
 What it took (each is a finding, not a tuning):
 - numpy's float32 order for box_mean / box_std: yb.mean() of the strided box view sums blocks of max(1, 8192 // w)

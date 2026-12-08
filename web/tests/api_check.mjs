@@ -97,6 +97,10 @@ ok(JSON.stringify(f.files) === JSON.stringify(nf.files), 'file list');
   for (const r of f.frames) for (const k of ks) if (!same(r[k], nrow.get(r.file)?.[k])) diff.push(r.file + ' ' + k);
   ok(ks.length && !diff.length, `first-pass columns in the folder rows: ${ks.length} columns x ${f.frames.length} frames as the native reply${diff.length ? ', differ: ' + diff.slice(0, 6).join(', ') + (diff.length > 6 ? ' ...' : '') : ''}`);
   console.log('info step 2a columns the native reply does not carry: ' + KEYS.filter(k => !ks.includes(k)).join(' '));
+  const nk = new Set(nf.frames.flatMap(r => Object.keys(r))), extra = [...new Set(f.frames.flatMap(r => Object.keys(r)))].filter(k => !nk.has(k));
+  ok(!extra.length, 'no frame-row key the native reply lacks' + (extra.length ? ': ' + extra.join(', ') : ''));
+  const st = be.folders.get(src.path), stored = st && [...st.rows.values()];
+  ok(stored && stored.every(r => 'box_es40' in r && 'gdesc' in r), 'the stored rows keep the first-pass columns for the next steps');
 }
 ok(keys((await call('/api/status?d=' + D)).j) === keys(nat('status')), 'status keys');
 const bk = new Set(Object.keys(nf.bursts[0])), wbk = new Set(Object.keys(f.bursts[0]));

@@ -6,6 +6,10 @@
 import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
 
+// first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
+// the next steps, left out of the page's rows
+const ROW_ONLY = ['box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40', 'ring_es60', 'box_mb_dir', 'box_es_dirs',
+  'box_lapn', 'ring_lapn', 'box_mean', 'box_std', 'box_px', 'mbox', 'gdesc', 'bdesc', 'cols_why'];
 // the Blur Meter columns of a frame row (af_viewer.py BLUR_COLS)
 const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles', 'blur_max', 'blur_region', 'blur_meas', 'blur_cap'];
 
@@ -129,6 +133,7 @@ export class Backend {
     const frames = g.map(r => {
       const o = { ...r };
       delete o._ts;
+      for (const k of ROW_ONLY) delete o[k];
       if (o.blur_skip) { // the native reply: the Blur Meter columns empty, no blur_skip (af_viewer.py BLUR_COLS)
         delete o.blur_skip;
         for (const k of BLUR_COLS) o[k] = null;

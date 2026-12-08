@@ -243,7 +243,11 @@ void measures(Json &J, const uint8_t *crop, int cw, int ch, const double *box, b
                 mb_dir = deg[imin];
                 char b[32];
                 for (int i = 0; i < 4; i++) {
-                    snprintf(b, sizeof b, "%s%.3f", i ? " " : "", per[i]);
+                    if (std::isnan(
+                            per[i])) // Python's f'{v:.3f}' writes "nan" whatever the sign bit; printf may write "-nan"
+                        snprintf(b, sizeof b, "%snan", i ? " " : "");
+                    else
+                        snprintf(b, sizeof b, "%s%.3f", i ? " " : "", per[i]);
                     dirs += b;
                 }
             }
