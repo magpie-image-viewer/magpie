@@ -663,3 +663,22 @@ They never worked at satisfying speeds. The restart test seems to work fine."
 - The hand-written SIMD128 level waits for a measurement on the production per-frame pass (step 2): in the spike a
   wasm frame took about 200 ms on one core, decode 136 ms of it and Box Edges 35 ms (7.7 ms native AVX-512), so a
   SIMD128 Box Edges saves at most about a tenth of a frame. Decided on that measurement, not before.
+
+### 13.2 Step 2: the per-frame pass, in three parts (2026-12-08)
+
+Read: fastframe.analyse (field/fastframe.py:194-318). The row of one frame has a JPEG half and a RAW half; each part is
+one branch with its own parity gate (browser rows against native rows of the same files, every column equal; any
+difference explained before it merges), and native moves to the C++ code of a part only when its rows are identical.
+
+- **2a, the JPEG columns** (from the embedded full-size JPEG and the PRVW): the AF box crop (sharp.region, the box
+  margin of box_measure), fastsharp.measures (box_es*, ring_es*, box_mb, box_mb_dir, box_es_dirs: field/native boxkern.c
+  plus Python statistics), the Blur Meter (sharp_blur_region; blur_* or the fast-exposure columns), gdesc / bdesc
+  (focuskern box resample of the PRVW grey). The crop decode is sharplib's own sharp_jpeg_luma (libjpeg's islow IDCT,
+  pixels equal to turbojpeg; the native viewer already decodes with it), so the browser needs no turbojpeg; the PRVW
+  grey for the descriptors is checked against tjdec.decode(gray=True) first.
+- **2b, the RAW columns** (rawgate.add_to_row): window decode and shrink (crxfast, already in wasm), Dark Strip and read
+  variances, Frame Noise, the RAW Box grey (focuskern luma, sharp_tone_m), the Noise Range Floor (its standard-normal
+  draws as a fixed table), two-pass Box Edges (sharp_measure_tiles_nf), lum features, Empty Target, cutoff, RAW Edge
+  Width (sharp_raw_mosaic_edge_width; the numpy path for a mask ROI is not needed: no subject in the browser).
+- **2c, finish_box and the per-frame classification**: fa_* from the RAW Box (cppmodel.raw_fa), classify_row,
+  diffraction.row_cols. This is score math and joins step 3 if it is cleaner there.
