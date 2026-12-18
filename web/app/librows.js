@@ -8,18 +8,23 @@
 // is merged.burst_explain of the frame alone (one-shot: the same as its burst's), level_of and breakdown are score.cpp's.
 import { f as ff, g as fg } from './pyfmt.js';
 
-const MODEL_V = 'merged38+v3:split,content,ew,smear,unmeas,diffr,rd'; // merged.MODEL_V (with levelv3.TAG)
 const LEVELS = ['sharp', 'likely', 'soft', 'verysoft'];
-const BANDS = [74.0, 45.0, 28.0];
-const D_PIX = 0.9, BETA = 0.12, CAP_S = 73.9, Z_F_MIN = 3.0, BAR_LOG2 = 3.0;
-const RD_Z = Math.log10(3.0 * 1.94), Z_FLOOR = 0.3; // levelv3.RD_Z, rawfeat.Z_FLOOR
-const SN_MAX = 13.1123; // merged.SN_MAX
-const MAIN = { s0: 2.10038161277771, lo: -0.21091073250140494, hi: 2.0894913287535988,
+const BAR_LOG2 = 3.0;
+// the constants shared with the score module (web/engine/score.cpp mw_score_consts, pinned to field/ by
+// web/tests/score_check.py): set from the scorer by bind()
+let MODEL_V, BANDS, D_PIX, BETA, CAP_S, Z_F_MIN, RD_Z, SN_MAX, J5, bound = null;
+const MAIN = { s0: NaN, lo: NaN, hi: NaN,
   z: [['fa_p', 0.26153600215911865, 0.3264816293254336, 0.2524057026376239],
     ['fa_tile75', 0.2067818591407675, 0.20440839658844565, 0.047903152468782566],
     ['x_E', -0.39304790446015525, -0.3620851469786237, 0.5552438301734667]] };
-const J5 = { bias: 0.6373714004698584, terms: [['fa_p', 0.500094056499563, 0.6306270168165563, 0.555512697112649, 0.33875750185425996],
-  ['fa_tile75', 1.122098881064105, 0.2510221004486084, 0.2491321812058849, 0.06118594969170665]] };
+function bind(sc) {
+  const c = sc.consts;
+  if (bound === c) return;
+  ({ MODEL_V, BANDS, D_PIX, BETA, CAP_S, Z_F_MIN, RD_Z, SN_MAX } = c);
+  Object.assign(MAIN, { s0: c.MAIN_S0, lo: c.MAIN_LO, hi: c.MAIN_HI });
+  J5 = { bias: c.J5_BIAS, cuts: c.J5_CUTS, terms: [['fa_p', ...c.J5_T[0]], ['fa_tile75', ...c.J5_T[1]]] };
+  bound = c;
+}
 const MOTION_WHY = 'directional motion smear detected: level capped at most likely';
 const OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely';
 const NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely';
@@ -174,6 +179,7 @@ const lvIn = f => LV_KEYS.map(k => { const x = pf(f[k]); return x; });
 
 // merged.explain(feats): burst_explain of the frame alone. sc: the scorer (level_of)
 export function explain(f, sc) {
+  bind(sc);
   if (noiseTerm(f) === null) { // J5
     let s = J5.bias;
     const terms = J5.terms.map(([k, w, med, mu, sd]) => {
@@ -183,8 +189,8 @@ export function explain(f, sc) {
     });
     let p = s > -700 ? 1.0 / (1.0 + Math.exp(-s)) : 0.0;
     const capped = capWhy(f);
-    if (capped) p = Math.min(p, 0.82 - 0.001);
-    return { model: 'J5', p, u_abs: null, u_lim: null, e: null, terms, noise: null, level: p >= 0.82 ? 'sharp' : p >= 0.45 ? 'likely' : 'soft', capped, airy: 0.0 };
+    if (capped) p = Math.min(p, J5.cuts[0] - 0.001);
+    return { model: 'J5', p, u_abs: null, u_lim: null, e: null, terms, noise: null, level: p >= J5.cuts[0] ? 'sharp' : p >= J5.cuts[1] ? 'likely' : 'soft', capped, airy: 0.0 };
   }
   const L = noiseTerm(f), Z = boxZ(f), airy = num(f.airy) || 0.0;
   const r = sc.levelOf(lvIn(f), f._smear);
@@ -403,11 +409,12 @@ export function mapNumbers(row, fr) {
 // librows.build for the AF target (no zone, no subject): fr the served frame, row the stored first-pass row, fx the score
 // module's readings of the frame, geom {img, crop, sensor}, sc the scorer (levelOf, breakdown), burst {n, reg, pending}
 // or null, maps (mapNumbers), whyRaw (rawWhy); -> the reply's dict
-export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst = null, maps = null, whyRaw = null }) {
+export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst = null, maps = null, whyRaw = null, feats: given = null }) {
+  bind(sc);
   const box = afBox(row);
   const regA = box ? regions(box, geom) : {};
   const A = k => regA[k] ?? null;
-  const feats = features(fr, row, fx);
+  const feats = given || features(fr, row, fx); // given: generated readings (web/tests/librows_check.mjs --gen)
   const rawBox = feats._raw_box;
   const single = fr.af_mode === 'single';
   const scoring = single;
@@ -428,8 +435,10 @@ export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst =
   let bd = null;
   if (ex && !j5) {
     bd = sc.breakdown(lvIn(feats), feats._smear);
-    const bu = bd.lv_u;
-    if (ex.u_abs !== null && (bu === null || Math.abs(bu - ex.u_abs) > U_TOL)) bd = null;
+    // the composition must be of the scored reading (librows.py compares with the scored explain dict, mg_ex; here the
+    // frame's served mg_uabs): a frame scored on other readings shows no composition
+    const bu = bd.lv_u, su = ex.u_abs === null ? null : num(fr.mg_uabs) ?? ex.u_abs;
+    if (su !== null && (bu === null || Math.abs(bu - su) > U_TOL)) bd = null;
   }
   const rated = bd !== null && bd.total !== null;
   let advEs = null;

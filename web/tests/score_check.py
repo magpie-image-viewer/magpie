@@ -81,6 +81,28 @@ want = {
 from field import diffraction
 
 want['S0_PX'] = diffraction.S0_PX
+# the constants web/app/librows.js reads from the module
+want.update(
+    BETA=levelv3.BETA,
+    CAP_S=levelv3.CAP_S,
+    SN_MAX=merged.SN_MAX,
+    Z_F_MIN=levelv3.Z_F_MIN,
+    BANDS=list(levelv3.BANDS),
+    MAIN_S0=merged.MAIN['s0'],
+    MAIN_LO=merged.MAIN['lo'],
+    MAIN_HI=merged.MAIN['hi'],
+    J5_BIAS=merged.J5['bias'],
+    J5_CUTS=list(merged.J5_CUTS),
+    J5_T=[list(t[1:]) for t in merged.J5['terms']],
+    MODEL_V=merged.MODEL_V,
+)
+for k, py in (('D_PIX', merged.D_PIX), ('BETA', merged.BETA), ('BANDS', list(merged.BANDS))):  # merged's own copies
+    if want[k] != py:
+        print(f'consts: merged.{k} {py!r} != levelv3 {want[k]!r}')
+        bad += 1
+if [t[0] for t in merged.J5['terms']] != ['fa_p', 'fa_tile75']:
+    print('consts: J5 terms are not fa_p, fa_tile75')
+    bad += 1
 for k, v in want.items():
     if c[k] != v:
         print(f'consts: {k} {c[k]!r} != {v!r}')

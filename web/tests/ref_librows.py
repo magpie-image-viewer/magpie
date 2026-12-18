@@ -10,7 +10,9 @@ frame; none for every seventh frame). Prints one JSON line a frame: path, burst,
 (the three replies, NaN as null). Run from the repository root:
     python web/tests/ref_librows.py [--mutate] FRAME.jsonl ROWS_OUT.jsonl > LIBROWS.jsonl
     python web/tests/ref_librows.py --regions N > REGIONS.jsonl
+    python web/tests/ref_librows.py --gen N FRAME.jsonl > GEN.jsonl
 --regions: librows.regions on N generated boxes and geometries instead (border boxes, small and odd ones).
+--gen: librows.build on N generated readings (librows.inputs replaced) on FRAME.jsonl's single-box rows.
 --mutate: web/tests/ref_score.py mutate(rows); ROWS_OUT keeps the rows scored (the stored rows of the browser's check,
 web/tests/librows_check.mjs)
 """
@@ -154,7 +156,108 @@ def regions_cases(n):
         print(json.dumps({'box': box, 'geom': geom, 'out': clean(librows.regions(box, geom))}))
 
 
+def mutate_more(rows):
+    """three more paths of the evidence rows on the rows ref_score.mutate leaves alone (every sixth): no reading at all
+    (not measurable), the noise raised far above the detail (noise-limited) and a plain target (no Box Edges and no
+    edge width: RAW Detail and the Spectral Cutoff carry the level)"""
+    out = []
+    for i, r in enumerate(rows):
+        r = dict(r)
+        k = i % 18
+        none = {'rb_es_q75': None, 'raw_ew_s': None, 'raw_ew_x': None}
+        if k == 0:
+            r.update(none, raw_cut=None, raw_cx=None, raw_ew_state=None, lum_z2_log10=None, lum_r2post=None)
+        elif k == 6 and r.get('raw_bg') is not None:
+            r.update(none, raw_bg=float(r['raw_bg']) * 1e4 + 1e4)
+        elif k == 12:
+            r.update(none)
+        out.append(r)
+    return out
+
+
+def gen_cases(n, frame_path):
+    """librows.build on n generated readings (librows.inputs replaced: the features dict is given), on the stored rows and
+    frames of FRAME.jsonl's single-box frames (their AF box, raw_cx, ISO), with the frame's mg_p, level and cap those of
+    merged.explain of the readings (its ex): every path of the rows the real frames reach rarely (unrated main frames, a
+    plain target with RAW Detail, J5, clipped noise). Generator after eagle's review of web-evidence-5"""
+    import random
+
+    from field import merged
+
+    with open(frame_path) as fh:
+        base = [json.loads(line) for line in fh if line.strip()]
+    base = [r for r in base if 'error' not in r and r.get('af_mode') == 'single']
+    R = random.Random(20261218)
+
+    def maybe(v, p=0.25):
+        return None if R.random() < p else v
+
+    for i in range(n):
+        row = base[i % len(base)]
+        f = {
+            'fa_p': maybe(R.random()),
+            'fa_tile75': maybe(R.uniform(0.08, 0.45), 0.4),
+            'sn_ref': R.choice([R.uniform(0.3, 30), R.uniform(0.3, 6), None]),
+            'x_E': maybe(R.uniform(-2, 3), 0.4),
+            'es_n50': maybe(R.uniform(0.05, 0.4)),
+            'tdf': maybe(R.uniform(-0.6, 1.5), 0.2),
+            'tdm': maybe(R.uniform(-0.6, 1.5)),
+            'airy': R.choice([0.0, R.uniform(0.3, 3.0)]),
+            'raw_cut': maybe(R.uniform(0.003, 0.25), 0.4),
+            'ew_s': R.choice([math.nan, R.uniform(0.3, 8.0), 0.40]),
+            'c_zc': maybe(R.uniform(-1, 2)),
+            'lum_z2_log10': maybe(R.uniform(-0.6, 2), 0.4),
+            'lum_r2post': maybe(R.uniform(-0.2, 0.9), 0.4),
+            'box_src': 'raw',
+            'ew_state': R.choice(['edge', 'texture', None]),
+        }
+        ex = merged.explain(f)
+        fr = dict(
+            row,
+            mg_p=ex['p'],
+            mg_uabs=ex.get('u_abs'),
+            mg_model=ex['model'],
+            mg_why='',
+            mg_cap=ex.get('capped') or '',
+            level=ex['level'],
+        )
+        for k in BLUR_COLS:
+            fr[k] = None
+        fr['subj_box'] = '' if not isinstance(row.get('subj_box'), str) else row['subj_box']
+        geom = geom_of(row['path'], row, i)
+        librows.inputs = lambda fr_, row_, rawf_, f=f: (dict(f), True, None)
+        outs = []
+        for bm, blind in ((True, False), (False, False), (True, True)):
+            o = librows.build(
+                fr,
+                row,
+                None,
+                'no RAW reading: test',
+                geom,
+                None,
+                bm=bm,
+                blind=blind,
+                box=None,
+                scored=True,
+                maps=map_numbers(row, fr),
+                ex=ex,
+            )
+            o.update(file=os.path.basename(row['path']), mode='box', basis='af', header='AF box')
+            outs.append(clean(libview.clean(o)))
+        g = {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in f.items()}
+        g['ew_s_nan'] = math.isnan(f['ew_s'])
+        print(
+            json.dumps(
+                {'path': row['path'], 'geom': geom, 'fr': clean(fr), 'row': clean(row), 'feats': g, 'outs': outs},
+                default=str,
+            )
+        )
+
+
 def main(argv):
+    if argv[:1] == ['--gen']:
+        gen_cases(int(argv[1]), argv[2])
+        return
     if argv[:1] == ['--regions']:
         regions_cases(int(argv[1]))
         return
@@ -164,7 +267,7 @@ def main(argv):
         rows = [json.loads(line) for line in fh if line.strip()]
     rows = [r for r in rows if 'error' not in r]
     if mut:
-        rows = mutate(rows)
+        rows = mutate_more(mutate(rows))
     with open(argv[1], 'w') as fh:
         fh.writelines(json.dumps(r, default=str) + '\n' for r in rows)
     stored = {r['path']: r for r in rows}

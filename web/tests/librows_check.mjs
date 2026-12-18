@@ -7,6 +7,7 @@
 // Registration (librows.RGD_WHY) where the native viewer says its pass has not reached the frame. Prints one line per
 // differing reply (the first differences) and a summary with the coverage; exit 1 on a difference.
 // --regions REGIONS.jsonl (ref_librows.py --regions N): librows.regions on generated boxes and geometries too.
+// --gen GEN.jsonl (ref_librows.py --gen N FRAME.jsonl): the build on generated readings (the paths real frames rarely reach).
 //   node web/tests/librows_check.mjs OUT [--regions REGIONS.jsonl] ROWS.jsonl LIBROWS.jsonl [ROWS.jsonl LIBROWS.jsonl ...]
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,6 +17,7 @@ import { build, mapNumbers, rawWhy, regions, RGD_WHY } from '../app/librows.js';
 
 const NATIVE_RGD = 'the registration pass has not reached this frame yet';
 const args = process.argv.slice(2), ri = args.indexOf('--regions'), regFile = ri >= 0 ? args.splice(ri, 2)[1] : null;
+const gi = args.indexOf('--gen'), genFile = gi >= 0 ? args.splice(gi, 2)[1] : null;
 const [out, ...pairs] = args;
 const create = (await import(pathToFileURL(resolve(out, 'web/app/scorewasm.js')))).default;
 const sc = makeScorer(await create());
@@ -37,7 +39,7 @@ function diff(a, b, at, out) {
   if (Array.isArray(a) && a.length !== b.length) out.push(at + ' length ' + a.length + ' / ' + b.length);
   for (const k of ka) if (k in b) diff(a[k], b[k], at + (Array.isArray(a) ? '[' + (a[k] && a[k].id ? a[k].id : k) + ']' : '.' + k), out);
 }
-let bad = 0, total = 0;
+let bad = 0, total = 0, extra = 0; // extra: differing generated replies and regions
 const cover = {};
 const tally = t => { cover[t] = (cover[t] || 0) + 1; };
 for (let k = 0; k < pairs.length; k += 2) {
@@ -62,10 +64,34 @@ for (let k = 0; k < pairs.length; k += 2) {
         tally('scorer=' + x.outs[0].scorer);
         tally('geom=' + (x.geom.crop ? 'yes' : 'none'));
         for (const r of x.outs[0].rows) if (r.group === 'term') tally(r.id + '=' + r.state);
+        if (x.outs[0].scorer === 'main') tally('main.' + (x.outs[0].blur && x.outs[0].blur.total !== undefined ? 'rated' : 'unrated ' + (x.outs[0].blur || {}).level));
+        const rd = x.outs[0].rows.find(r => r.id === 'rawdetail');
+        if (rd && rd.weight !== undefined && rd.weight !== null) tally('rawdetail weighted');
       }
       if (d.length) { bad++; if (bad <= 40) console.log(x.path.split('/').pop() + ' bm=' + +bm + ' blind=' + +blind + ': ' + d.join('; ')); }
     });
   });
+}
+if (genFile) { // generated readings (ref_librows.py --gen): the build on the same features dict
+  let gb = 0, gn = 0;
+  const gc = {};
+  for (const x of lines(genFile)) {
+    const feats = { ...x.feats, ew_s: x.feats.ew_s_nan ? NaN : x.feats.ew_s, _smear: false, _raw_box: true };
+    delete feats.ew_s_nan;
+    const geom = { img: x.geom.img, crop: x.geom.crop, sensor: x.geom.sensor };
+    const o0 = x.outs[0], rd = o0.rows.find(r => r.id === 'rawdetail');
+    const t = (o0.scorer || 'none') + (o0.scorer === 'main' ? (o0.blur && o0.blur.total !== undefined ? ' rated' : ' unrated ' + o0.blur.level) : '') + (rd && rd.weight != null ? ' +rd' : '');
+    gc[t] = (gc[t] || 0) + 1;
+    [[true, false], [false, false], [true, true]].forEach(([bm, blind], v) => {
+      gn++;
+      const got = { ...build({ fr: x.fr, row: x.row, fx: {}, geom, sc, bm, blind, burst: null, maps: mapNumbers(x.row, x.fr), whyRaw: 'no RAW reading: test', feats }), file: x.path.split('/').pop(), mode: 'box', basis: 'af', header: 'AF box' };
+      const d = [];
+      diff(x.outs[v], JSON.parse(JSON.stringify(got)), '', d);
+      if (d.length) { gb++; if (gb <= 10) console.log('gen ' + t + ' bm=' + +bm + ' blind=' + +blind + ': ' + d.join('; ')); }
+    });
+  }
+  extra += gb;
+  console.log('generated: ' + (gn - gb) + '/' + gn + ' replies same (' + Object.entries(gc).sort().map(([k, v]) => k + ' ' + v).join(', ') + ')');
 }
 if (regFile) {
   let rb = 0, rn = 0;
@@ -77,9 +103,9 @@ if (regFile) {
     for (const [k, v] of Object.entries(c.out)) if (v) kinds[k] = (kinds[k] || 0) + 1;
     if (d.length) { rb++; if (rb <= 10) console.log('regions ' + JSON.stringify(c.box) + ': ' + d.join('; ')); }
   }
-  bad += rb;
+  extra += rb;
   console.log('regions: ' + (rn - rb) + '/' + rn + ' same (areas present: ' + Object.entries(kinds).map(([k, v]) => k + ' ' + v).join(', ') + ')');
 }
 console.log('coverage: ' + Object.entries(cover).sort().map(([k, v]) => k + ' ' + v).join(', '));
 console.log((total - bad) + '/' + total + ' replies same' + (swapped ? '; the Burst Registration reason swapped in ' + swapped + ' texts' : ''));
-process.exit(bad ? 1 : 0);
+process.exit(bad || extra ? 1 : 0);

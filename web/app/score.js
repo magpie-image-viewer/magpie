@@ -92,8 +92,10 @@ export function inputs(r, ids) {
 export function makeScorer(M) {
   const str = p => { const s = M.UTF8ToString(p); M._mw_free(p); return s; };
   const FIELDS = JSON.parse(str(M._mw_score_fields())), NF = FIELDS.length;
+  const consts = JSON.parse(str(M._mw_score_consts())); // the model constants web/app/librows.js shares (pinned to field/ by score_check)
   if (NF !== M._mw_score_nfields()) throw new Error('scorewasm: field list');
   return {
+    consts,
     // levelv3.level_of of one input (fa_tile75, raw_cut, sn_ref, airy, tdf, ew_s, c_zc, lum_z2_log10; NaN for None)
     levelOf(f, smear) {
       const p = M._malloc(8 * 8 + 9 * 8);

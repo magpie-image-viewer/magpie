@@ -74,6 +74,12 @@ Run them in this order and stop at the first FAIL.
    - Eyes need PASS (>= 80 % within one level, no owner-sharp eye at Very soft). Every diagnostic case passes except the known Case 8. The cases are acceptance checks: never set or sweep a constant against them.
    - Rank = the shown S (competition rank, ties share). There is no separate rank formula.
 6. Speed, when the first pass changes: time the bif folder (116 frames, 22.5 s at merged32) before and after.
+7. **Browser version** (`web/`), and every change to `field/` that the browser ports (the score, the level, `field/librows.py`, the first pass). The commands are in `web/README.md`, "Checks". Rebuild the site (`web/build.sh`) first. Run them all:
+   - `score_check.py`: the constants (also the ones `librows.js` reads from the module), level_of, the breakdown and score_frames, with the `+mut` tables.
+   - `score_js_check.mjs`.
+   - `librows_check.mjs` with `--gen` (`ref_librows.py --gen 3000`) and `--regions`, on the real tables and their `--mutate` copies. The real frames almost never reach an unrated main frame or a weighted RAW Detail row (eagle, web-evidence-5); the generated readings do. Read the coverage line.
+   - `page_check.mjs` with `--geom`.
+   - A change to a `field/` module the browser ports with no matching `web/` change: these checks show where the browser now differs. Port it in the same branch, or name the difference in `web/README.md`.
 
 ## 6. Second eyes (required because nobody reviews the diff)
 

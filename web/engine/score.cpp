@@ -96,6 +96,8 @@ const double EW_PIN = -0x1.5269e12f346e2p+0; // log2(0.40)
 const double CUT_PIN = 0.0078125, CZC_PIN = 0.5, F_FINE = 0.08;
 const double RD_Z = 0x1.87a3fc460f59bp-1, RD_X_FLOOR = 0x1.0bb6c34d81502p-1, RD_LN_MAX = 2.0, RD_CZC = 1.25;
 const double CAP_S = 73.9;
+// the model version the browser's Library View rows name (merged.MODEL_V with the default level v3 parts)
+const char *const MODEL_V = "merged38+v3:split,content,ew,smear,unmeas,diffr,rd";
 const int NG = 750; // U_GRID = numpy.arange(-0.5, 7.0, 0.01)
 
 struct Line {
@@ -1015,6 +1017,24 @@ char *mw_score_consts(void)
     J.num("grid_sum", np_sum(U.data(), NG));
     J.num("grid_last", U[NG - 1]);
     J.num("grid_1", U[1]);
+    // the constants web/app/librows.js shares with this file (it reads them from here)
+    auto arr = [](const double *v, int n) {
+        std::string s = "[";
+        char b[40];
+        for (int i = 0; i < n; i++) {
+            snprintf(b, sizeof b, "%.17g", v[i]);
+            s += (i ? "," : "") + std::string(b);
+        }
+        return s + "]";
+    };
+    J.num("BETA", BETA), J.num("CAP_S", CAP_S), J.num("SN_MAX", SN_MAX), J.num("Z_F_MIN", Z_F_MIN);
+    J.raw("BANDS", arr(BANDS, 3));
+    J.num("MAIN_S0", MAIN_S0), J.num("MAIN_LO", MAIN_LO), J.num("MAIN_HI", MAIN_HI);
+    J.num("J5_BIAS", J5_BIAS);
+    const double cuts[2] = { J5_CUT0, J5_CUT1 };
+    J.raw("J5_CUTS", arr(cuts, 2));
+    J.raw("J5_T", "[" + arr(J5_T[0], 4) + "," + arr(J5_T[1], 4) + "]");
+    J.str("MODEL_V", MODEL_V);
     return J.done();
 }
 
