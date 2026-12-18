@@ -9,6 +9,7 @@ import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
+import { build as libRows, mapNumbers, rawWhy } from './librows.js';
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -20,7 +21,10 @@ const ROW_ONLY = ['box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40', 
   'raw_contam', 'raw_nbits', 'raw_td', 'raw_cx', 'raw_cut',
   // the RAW Box (step 2b-2, rawgate.box_features; the reply carries rb_noise_sigma)
   'rb_rc', 'rb_es_c50', 'rb_es_n50', 'rb_ob_q25', 'rb_ob_med', 'rb_ob_n', 'rb_tiles_c', 'rb_hf_n', 'rb_tx_ok', 'rb_p_tex',
-  'rb_es_q75', 'rb_tiles', 'rb_es_q75_2p', 'rb_ms'];
+  'rb_es_q75', 'rb_tiles', 'rb_es_q75_2p', 'rb_ms',
+  // the sensor crop of the embedded JPEG and the sensor size (crxfast's info: cleft, ctop, cwidth, cheight, raw_width,
+  // raw_height), for the areas of the Library View's rows (rawcrop.info: crop, sensor)
+  'raw_geom'];
 // the Blur Meter columns of a frame row (af_viewer.py BLUR_COLS)
 const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles', 'blur_max', 'blur_region', 'blur_meas', 'blur_cap'];
 
@@ -139,6 +143,8 @@ export class Backend {
             row.box_backend = 'cpp'; // the box readings are sharplib's (the native viewer's only backend)
             if (r.cols) Object.assign(row, r.cols);
             else if (r.colsWhy) row.cols_why = r.colsWhy;
+            const inf = r.info;
+            if (inf && inf.cwidth && inf.cheight) row.raw_geom = [inf.cleft, inf.ctop, inf.cwidth, inf.cheight, inf.raw_width, inf.raw_height];
             if (r.raw) Object.assign(row, r.raw);
             else if (r.rawWhy) Object.assign(row, { raw_gate: 'fail', raw_why: 'no RAW reading: ' + r.rawWhy });
             st.rows.set(n, row);
@@ -177,7 +183,7 @@ export class Backend {
       return Object.assign(o, { n: size.get(r.burst), sources: [], precap: pcs[i], sj: null });
     });
     for (const b of sums) Object.assign(b, extra ? extra.get(b.burst) : { best: null });
-    st.cache = { frames: frames.concat(bad), bursts: sums };
+    st.cache = { frames: frames.concat(bad), bursts: sums, fx: new Map(g.map(r => [r.file, r._fx])) };
     // a row that changed (its own reading, or its burst after a regrouping) gets the current rev
     for (const r of st.cache.frames) { const s = JSON.stringify(r); if (st.sent.get(r.file) !== s) st.sent.set(r.file, s), st.frev.set(r.file, st.rev); }
     const order = st.cache.frames.map(r => r.file).join('/');
@@ -293,7 +299,27 @@ P.get = {
   async '/api/blurmeter'() { return json({ on: false }); },
   // the evidence behind a level (the Info panel's cards and rows; levelv3.breakdown): not ported yet. The page shows an
   // unavailable reply as a note ("Evidence: ...") instead of the 404's error text
-  async '/api/libview/rows'() { return json({ unavailable: 'not in the browser version yet' }); },
+  // af_viewer.get_libview_rows for the AF target (librows.js): no subject, no Library View maps, no Burst Registration
+  async '/api/libview/rows'(q) {
+    const p = q.p || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+    if (!d || !this.folders.has(d)) return json({ error: 'not under a root' }, 403);
+    const st = this.folders.get(d);
+    await st.listed;
+    const row = st.rows.get(name);
+    if (!row || row.error) return json({ unavailable: row ? 'the analysis could not read this frame' : 'not analysed yet', retry: !row });
+    const sc = await this.scorer;
+    if (!sc) return json({ unavailable: UNSCORED });
+    const g = this.grouped(st, sc), fr = g.frames.find(f => f.file === name), fx = g.fx.get(name);
+    if (!fr || !fx) return json({ unavailable: 'the frame is not scored yet', retry: true });
+    const rg = row.raw_geom, geom = rg ? { img: [rg[2], rg[3]], crop: rg.slice(0, 4), sensor: rg.slice(4, 6) } : { img: null, crop: null, sensor: null };
+    let burst = null;
+    if ('rgd_ok' in fr) { // what regdetail.apply needs for a burst term (no Burst Registration in the browser: none registered)
+      const peers = g.frames.filter(f => f.burst === fr.burst && !f.error), okf = v => typeof v === 'number' && Number.isFinite(v);
+      burst = { n: peers.length, reg: peers.filter(f => f.rgd_ok === 1 && okf(f.gd_z)).length, pending: peers.some(f => (f.af_mode === 'single' || f.zone_box) && !okf(f.rgd_ok)) };
+    }
+    const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr), whyRaw: rawWhy(fr, row, fx) });
+    return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
+  },
   async '/api/autoseedset'() { return json({ on: false }); },
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
   async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },

@@ -94,6 +94,24 @@ export function makeScorer(M) {
   const FIELDS = JSON.parse(str(M._mw_score_fields())), NF = FIELDS.length;
   if (NF !== M._mw_score_nfields()) throw new Error('scorewasm: field list');
   return {
+    // levelv3.level_of of one input (fa_tile75, raw_cut, sn_ref, airy, tdf, ew_s, c_zc, lum_z2_log10; NaN for None)
+    levelOf(f, smear) {
+      const p = M._malloc(8 * 8 + 9 * 8);
+      try {
+        M.HEAPF64.set(f, p >> 3);
+        M._mw_level_of(p, smear ? 1 : 0, p + 64);
+        const o = M.HEAPF64.subarray((p + 64) >> 3, (p + 64 >> 3) + 9), v = x => (Number.isNaN(x) ? null : x);
+        return { state: ['measured', 'blur-evidenced', 'noise-limited', 'not-measurable'][o[0]], S: v(o[1]), u: v(o[2]), u1: v(o[3]), u2: v(o[4]), ue: v(o[5]), u_lim: v(o[6]), ln: v(o[7]), capped: o[8] === 1 };
+      } finally { M._free(p); }
+    },
+    // levelv3.breakdown of one input (as levelOf): the composition of S the Library View's rows show
+    breakdown(f, smear) {
+      const p = M._malloc(8 * 8);
+      try {
+        M.HEAPF64.set(f, p >> 3);
+        return JSON.parse(str(M._mw_breakdown(p, smear ? 1 : 0)));
+      } finally { M._free(p); }
+    },
     // rawgate.score_frames over the rows of one table (after grouping: burst set) -> one result object a row
     score(rows) {
       const ids = new Map(), n = rows.length, buf = new Float64Array(Math.max(1, n * NF)).fill(NaN);
@@ -136,6 +154,9 @@ export function scoreRows(scorer, rows) {
       mg_why: whyText(o.why, r), mg_cap: whyText(o.cap, r),
     });
     if (o.diff !== undefined) Object.assign(r, { diff: o.diff, diff_neff: o.diff_neff, diff_sa: o.diff_sa, diff_dr2: o.diff_dr2 });
+    // the readings the Library View's rows show (rawgate.merged_inputs; librows.js), not a served column
+    Object.defineProperty(r, '_fx', { value: { p: o.fx_p ?? NaN, tile: o.fx_tile ?? NaN, sn: o.fx_sn ?? NaN, tdm: o.fx_tdm ?? NaN, tdf: o.fx_tdf ?? NaN,
+      czc: o.fx_czc ?? NaN, airy: o.fx_airy ?? 0.0, a: o.fx_a ?? NaN, raw: !!o.fx_raw, smear: !!o.fx_smear }, enumerable: false, configurable: true });
   });
   // boxbackend.finish_box: the fa_* box columns of a frame with a RAW Box are the RAW Box's (cppmodel.raw_fa); a frame
   // without one keeps none (the JPEG box the native viewer measures for it, cpp_box_measure, is not ported)

@@ -58,7 +58,7 @@ cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # the Fusion Score (web/engine/score.cpp, plain C++17): its own small module, called on the page's thread by the backend
 em++ -std=c++17 $FLAGS "$here/engine/score.cpp" -o "$OUT/web/app/scorewasm.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 \
-  -sEXPORTED_FUNCTIONS=_mw_score,_mw_score_fields,_mw_score_nfields,_mw_level_of,_mw_score_consts,_mw_score_grid,_mw_free,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_mw_score,_mw_score_fields,_mw_score_nfields,_mw_level_of,_mw_breakdown,_mw_score_consts,_mw_score_grid,_mw_free,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPF64
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it
 cp "$CRXFAST_SRC/LICENSE" "$ENG/LICENSE-crxfast.txt"

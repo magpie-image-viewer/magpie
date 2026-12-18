@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """web/tests/score_check.py - the browser engine's Fusion Score (web/engine/score.cpp, built natively as a shared library)
-against the native Python in the same process (never imported at runtime). Three checks:
+against the native Python in the same process (never imported at runtime). Four checks:
   consts  the constants and the U_GRID of levelv3 (all 750 values bit for bit)
   level   levelv3.level_of on every call the scoring of the rows makes and on N generated inputs (each field None, a value at
           a threshold, just off it, or random): state and capped exact, S, u, u1, u2, ue, u_lim, ln within TOL relative
+  bd      levelv3.breakdown (the Library View's composition of S) on the same inputs: binding, censored, used and the why
+          texts exact, the numbers within BD_TOL (finite differences of the log likelihood: an ulp of libm is amplified)
+  fx      rawgate.merged_inputs of every row of the tables (the readings the Library View's rows show) against mw_score's
+          fx_* columns
   table   rawgate.score_frames on the rows of FRAME.jsonl files (web/tests/ref_frame.py, after burst.analyse) against
           mw_score on the same rows marshalled as web/app/score.js does: the scored columns, the levels, ranks, why and cap texts
 A discrete mismatch prints the margin of the reading that decides it. Run from the repository root, SHARP_ISA=scalar not needed
@@ -37,6 +41,8 @@ lib.mw_score_fields.restype = ctypes.c_void_p
 lib.mw_score_consts.restype = ctypes.c_void_p
 lib.mw_score.restype = ctypes.c_void_p
 lib.mw_free.argtypes = [ctypes.c_void_p]
+lib.mw_breakdown.restype = ctypes.c_void_p
+BD_TOL = 1e-7
 
 
 def text(p):
@@ -118,6 +124,38 @@ def level_cmp(f, smear, tag):
     if d:
         print(f'level {tag}: ' + '; '.join(d) + f' (f {json.dumps({k: f.get(k) for k in LV_KEYS})}, smear {smear})')
     return 1 if d else 0
+
+
+BD_NUM = ('base', 'noise', 'cap', 'rest', 'total')
+BD_ROW = ('w', 'c', 'm', 'sd_u')
+
+
+def bd_cmp(f, smear, tag):
+    # rawgate.merged_inputs gives ew_s as a float (NaN when missing, never None), which the gate's reason reads
+    f = dict(f, ew_s=math.nan if f.get('ew_s') is None else f['ew_s'])
+    p = levelv3.breakdown(dict(f, box_src='raw'), smear)
+    a = (ctypes.c_double * 8)(*[d(f.get(k)) for k in LV_KEYS])
+    q = json.loads(text(lib.mw_breakdown(a, int(bool(smear)))))
+    dd = []
+    for k in BD_NUM:
+        if not close(p[k], q[k], BD_TOL):
+            dd.append(f'{k} {p[k]!r} != {q[k]!r}')
+    if p['binding'] != q['binding']:
+        dd.append(f'binding {p["binding"]!r} != {q["binding"]!r}')
+    for k in ('u', 'ln', 'S'):
+        if not close(p['level'][k], q['lv_' + k]):
+            dd.append(f'level {k} {p["level"][k]!r} != {q["lv_" + k]!r}')
+    for rk in ('be', 'cut', 'ew', 'rd'):
+        pr, qr = p['rows'][rk], q['rows'][rk]
+        for k in BD_ROW:
+            if not close(pr[k], qr[k], BD_TOL):
+                dd.append(f'{rk}.{k} {pr[k]!r} != {qr[k]!r}')
+        for k in ('censored', 'used', 'why'):
+            if pr[k] != qr[k]:
+                dd.append(f'{rk}.{k} {pr[k]!r} != {qr[k]!r}')
+    if dd:
+        print(f'bd {tag}: ' + '; '.join(dd) + f' (f {json.dumps({k: f.get(k) for k in LV_KEYS})}, smear {smear})')
+    return 1 if dd else 0
 
 
 calls = []
@@ -339,6 +377,24 @@ def table(path):
             d.append(f'mg_why {r.get("mg_why")!r} != {o["why"]} {why_text(o["why"], r, None)!r}')
         if why_text(o['cap'], r, None) != (r.get('mg_cap') or ''):
             d.append(f'mg_cap {r.get("mg_cap")!r} != {o["cap"]}')
+        # the Library View's readings of the frame (rawgate.merged_inputs; librows.inputs): fx_*
+        fx, _, _ = rawgate.merged_inputs(r)
+        for k, q in (
+            ('fa_p', 'fx_p'),
+            ('fa_tile75', 'fx_tile'),
+            ('sn_ref', 'fx_sn'),
+            ('tdm', 'fx_tdm'),
+            ('tdf', 'fx_tdf'),
+            ('c_zc', 'fx_czc'),
+            ('airy', 'fx_airy'),
+        ):
+            p_, q_ = _f(fx.get(k)), o.get(q)
+            if not close(p_, math.nan if q_ is None else q_):
+                d.append(f'fx {k} {p_!r} != {q_!r}')
+        from field import cppmodel
+
+        if bool(cppmodel.has_raw_box(r)) != o['fx_raw'] or bool(merged.motion_smear(fx)) != o['fx_smear']:
+            d.append(f'fx raw_box {o["fx_raw"]} / smear {o["fx_smear"]}')
         if d:
             nb += 1
             v3 = ex.get('v3') or {}
@@ -384,6 +440,17 @@ levelv3.level_of = spy
 nt = sum(table(p) for p in args)
 levelv3.level_of = _lo
 bad += nt
+nb = sum(bd_cmp(f, s, f'call {i}') for i, (f, s) in enumerate(calls))
+print(f'bd: {len(calls) - nb}/{len(calls)} scoring calls same')
+R2 = random.Random(20261218)
+R, R0 = R2, R
+nbg = 0
+for i in range(fuzz):
+    f, s = gen()
+    nbg += bd_cmp(f, s, f'gen {i}')
+R = R0
+print(f'bd: {fuzz - nbg}/{fuzz} generated inputs same')
+bad += nb + nbg
 nl = sum(level_cmp(f, s, f'call {i}') for i, (f, s) in enumerate(calls))
 print(f'level: {len(calls) - nl}/{len(calls)} scoring calls same')
 ng = 0
