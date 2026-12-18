@@ -211,6 +211,8 @@ def gen_cases(n, frame_path):
             'box_src': 'raw',
             'ew_state': R.choice(['edge', 'texture', None]),
         }
+        if R.random() < 0.15:  # a directional smear (merged.motion_smear): the Level Cap's cap and floor
+            f.update(box_mb=0.3, box_es_dirs='0.1 0.3')
         ex = merged.explain(f)
         fr = dict(
             row,
@@ -246,6 +248,7 @@ def gen_cases(n, frame_path):
             outs.append(clean(libview.clean(o)))
         g = {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in f.items()}
         g['ew_s_nan'] = math.isnan(f['ew_s'])
+        g['_smear'] = merged.motion_smear(f)
         print(
             json.dumps(
                 {'path': row['path'], 'geom': geom, 'fr': clean(fr), 'row': clean(row), 'feats': g, 'outs': outs},
@@ -255,6 +258,10 @@ def gen_cases(n, frame_path):
 
 
 def main(argv):
+    from field import regdetail
+
+    if not regdetail.enabled():  # the advisory rows would read "libsharp not available" (eagle): set MAGPIE_SHARPLIB
+        sys.exit('ref_librows.py: the sharplib library is not loaded (MAGPIE_SHARPLIB): the reference would differ')
     if argv[:1] == ['--gen']:
         gen_cases(int(argv[1]), argv[2])
         return

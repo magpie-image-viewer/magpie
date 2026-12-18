@@ -76,11 +76,11 @@ if (genFile) { // generated readings (ref_librows.py --gen): the build on the sa
   let gb = 0, gn = 0;
   const gc = {};
   for (const x of lines(genFile)) {
-    const feats = { ...x.feats, ew_s: x.feats.ew_s_nan ? NaN : x.feats.ew_s, _smear: false, _raw_box: true };
+    const feats = { ...x.feats, ew_s: x.feats.ew_s_nan ? NaN : x.feats.ew_s, _smear: !!x.feats._smear, _raw_box: true };
     delete feats.ew_s_nan;
     const geom = { img: x.geom.img, crop: x.geom.crop, sensor: x.geom.sensor };
     const o0 = x.outs[0], rd = o0.rows.find(r => r.id === 'rawdetail');
-    const t = (o0.scorer || 'none') + (o0.scorer === 'main' ? (o0.blur && o0.blur.total !== undefined ? ' rated' : ' unrated ' + o0.blur.level) : '') + (rd && rd.weight != null ? ' +rd' : '');
+    const t = (x.feats._smear ? 'smear ' : '') + (o0.scorer || 'none') + (o0.scorer === 'main' ? (o0.blur && o0.blur.total !== undefined ? ' rated' : ' unrated ' + o0.blur.level) : '') + (rd && rd.weight != null ? ' +rd' : '');
     gc[t] = (gc[t] || 0) + 1;
     [[true, false], [false, false], [true, true]].forEach(([bm, blind], v) => {
       gn++;
