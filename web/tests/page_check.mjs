@@ -94,10 +94,17 @@ try {
   ok(await until('apiLog.some(a => a.url.startsWith("/api/prvw") && a.status === 200)', 15000), 'Image view preview served');
   await sleep(1500); await shot('2-image-view');
   // the Info panel's evidence block (cards from /api/libview/rows) on a frame the page shows it for (Sharp to Unsure)
+  // first opened on a frame already shown (woodpecker-7: the page asked nothing until the frame changed), then on the
+  // next such frame with the panel open
+  await C.evaluate("(infoSet('hidden'), true)");
+  for (let i = 0; i < 20 && !(await C.evaluate("['sharp', 'likely', 'unsure', 'wrongpart'].includes(levelOf(vFrame()))")); i++) { await key('ArrowRight', 'ArrowRight'); await sleep(300); }
+  await sleep(2000);
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
   await sleep(300);
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true"); // compact, then extended (Info cycles hidden, compact, extended)
-  await sleep(500); await key('ArrowRight', 'ArrowRight'); // the next frame with the panel open: the page asks for its evidence
+  const evFirst = await until("(n => n ? n + ' cards' : null)(document.querySelectorAll('.ev .evc').length)", 20000);
+  ok(!!evFirst, 'Info opened on the frame already shown: its evidence cards load: ' + evFirst + ' (' + await C.evaluate('vFrame().file + " " + levelOf(vFrame())') + ')');
+  await key('ArrowRight', 'ArrowRight'); // the next frame with the panel open: the page asks for its evidence
   for (let i = 0; i < 20 && !(await C.evaluate("['sharp', 'likely', 'unsure', 'wrongpart'].includes(levelOf(vFrame()))")); i++) { await key('ArrowRight', 'ArrowRight'); await sleep(300); }
   const evNote = await until("(n => n ? n + ' cards, first: ' + document.querySelector('.ev .evc b').textContent : null)(document.querySelectorAll('.ev .evc').length)", 20000); // the page asks once the picture is painted (evArm: up to 10 s)
   if (!evNote) console.log('     evidence debug: ' + await C.evaluate("JSON.stringify({ api: apiLog.filter(a => /libview/.test(a.url)).map(a => a.status + ' ' + a.url.slice(0, 60)), ev: [...EV.c.entries()].map(([k, e]) => [k.slice(-30), !!e.d, e.d && Object.keys(e.d)]), q: EVQ.k, shown: evShown(), scores: scoresOn(), mode: S.mode, painted: evPainted(vFrame()), act: document.getElementById('ldind')?.innerText })").catch(e => 'eval failed: ' + e.message));

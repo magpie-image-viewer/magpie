@@ -15379,6 +15379,7 @@
       if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
       else store.set('info', m);
       infoApply(); relayoutViewer(); setRender(); tbSync();
+      if (S.mode === 'view' && evShown() && vFrame() && scoresOn()) evEnsure(vFrame());   // the panel opened on the shown frame: its evidence is asked for now (it asks nothing while hidden)
       toast('Info panel: ' + m + '. I cycles hidden, compact, extended.');
     }
     function toggleInfo() { infoSet(INFO_MODES[(INFO_MODES.indexOf(infoMode()) + 1) % INFO_MODES.length]); }
