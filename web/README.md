@@ -139,7 +139,7 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   with no RAW Box. The evidence rows are those native serves before the Library View has opened the frame: the map
   numbers come from the stored row.
   Greyed: the Inspector, Blur scale, Focus map, Follow: Registered, subject selection and AutoSubject, Copy to folder
-  (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the neural networks and Reference
+  (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
   noise settings. Other routes not ported answer 404.
 - Caches (Settings): Focus results are the rows kept in this browser (native: cache.json in the state folder);
   Previews are the image caches in memory. The page's own texts of the section (Reset all mentions subject tracks and
