@@ -10,6 +10,7 @@
 //             view at 1620 px when the file has no JPEG: HDR PQ)
 //   thumb  -> {jpeg}: the preview at a quarter size, quality 0.8 (af_viewer.thumb_bytes)
 //   full   -> {jpeg} or {why}: the full-size camera JPEG, its EXIF orientation reset to 1
+//   focusmap -> the chunk measures of grid rows [r0, r1) of the full-size JPEG (engine.js focusMap), ms; or {why}
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
@@ -102,6 +103,14 @@ const OPS = {
     const c = new OffscreenCanvas(r.width, r.height);
     c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer), r.width, r.height), 0, 0);
     return { jpeg: new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()), width: r.width, height: r.height };
+  },
+  // the focus map's chunk measures of grid rows [m.r0, m.r1) of the full-size JPEG (engine.js focusMap)
+  focusmap: async m => {
+    const f = await fullJpeg(m.file); // no full-size JPEG (HDR PQ): the preview, as af_viewer.full_bytes
+    if (!f.jpeg) f.jpeg = await preview(m.file);
+    const { E } = await ready, t0 = performance.now();
+    const r = E.focusMap(f.jpeg, m);
+    return { ...r, ms: performance.now() - t0 };
   },
   prvw: async m => ({ jpeg: await preview(m.file) }),
   thumb: async m => {

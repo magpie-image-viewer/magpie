@@ -9,7 +9,6 @@ const NOTE = 'Not in the browser version yet. ';
 export const OFF = [
   { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
   { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
-  { name: 'Focus map', tip: /^Focus map\b/, keys: ['g'] },
   { name: 'Follow: Registered', tip: /^Follow: Registered\b/, keys: ['G'] },
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },

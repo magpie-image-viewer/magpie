@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/tests/node_backend.mjs - the browser backend (web/app/backend.js) in Node, for the checks that call its routes
+// (api_check.mjs, focusmap_check.mjs). The folder sources and the engine are Node stand-ins: the folder is read from
+// disk, the engine is the WebAssembly module of OUT/web/engine on NODEFS, run on this thread (no workers); the JPEG
+// routes serve the camera previews unscaled (Node has no image encoder).
+import { readdirSync, statSync, openSync, readSync, closeSync, openAsBlob, realpathSync } from 'node:fs';
+import { resolve, basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Backend } from '../app/backend.js';
+import { Sources } from '../app/sources.js';
+import { MemoryStore } from '../app/store.js';
+import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr3.js';
+import { frameRow, measuredBox } from '../app/rows.js';
+import { makeScorer } from '../app/score.js';
+import { read as precapRead } from '../app/precap.js';
+
+// a folder on disk as a source (File objects backed by the files)
+export class DiskSource {
+  constructor(root) { this.root = root; this.name = basename(root); }
+  join(rel) { return [this.path, ...rel].join('/'); }
+  async entries(rel) { return readdirSync(resolve(this.root, ...rel), { withFileTypes: true }).map(e => ({ name: e.name, kind: e.isDirectory() ? 'dir' : 'file' })); }
+  async file(rel) {
+    const p = resolve(this.root, ...rel), st = statSync(p);
+    const f = new File([await openAsBlob(p)], rel[rel.length - 1], { lastModified: st.mtimeMs });
+    f.diskPath = p;
+    return f;
+  }
+}
+
+// engDir: OUT/web/engine; dir: the folder; size: the engine pool size the backend sees (the bands of a focus map)
+export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
+  const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
+  const { makeEngine } = await import(pathToFileURL(resolve(engDir, 'engine.js')));
+  const M = await createModule(), E = makeEngine(M);
+  // the whole disk under /host, files by their real path: NODEFS does not follow a symbolic link that leaves its root
+  M.FS.mkdir('/host');
+  M.FS.mount(M.NODEFS, { root: '/' }, '/host');
+
+  const readerOf = p => async (off, n) => { const b = Buffer.alloc(n), fd = openSync(p, 'r'); try { return new Uint8Array(b.buffer, 0, readSync(fd, b, 0, n, off)); } finally { closeSync(fd); } };
+  const engine = {
+    size,
+    async run(op, f, opts = {}) {
+      const read = readerOf(f.diskPath), nfs = '/host' + realpathSync(f.diskPath);
+      if (op === 'meta') {
+        const r = E.meta(nfs), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+        const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '', pc: await precapRead(r.meta, head, read) };
+        if (opts.frame && out.img) { // as worker.js: the JPEG half of the first-pass row
+          const e = r.meta || {}, { mode, mbox } = measuredBox(e, out.img[0], out.img[1]);
+          const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox });
+          if (c.why) out.colsWhy = c.why;
+          else out.cols = c;
+          const fr = frameRow(f.name, e, out.img[0], out.img[1]); // and the RAW half of a single-box frame
+          if (fr.af_mode === 'single') {
+            const x = E.frameRaw(nfs, { box: String(fr.af_boxes).split(';')[0].split(',').map(v => parseInt(v, 10)), iso: fr.iso });
+            if (x.why) out.rawWhy = x.why;
+            else out.raw = x;
+          }
+        }
+        return out;
+      }
+      if (op === 'thumb' || op === 'prvw') { const { head } = await readHead(read); return { jpeg: prvw(head).slice() }; }
+      if (op === 'full') { const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov); return s.why ? { why: s.why } : { jpeg: uprightTag(await read(s.offset, s.size)) }; }
+      if (op === 'focusmap') { // as worker.js: the full-size JPEG, else the preview
+        const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+        const jpg = s.why ? prvw(head).slice() : uprightTag(await read(s.offset, s.size)), t0 = performance.now();
+        return { ...E.focusMap(jpg, opts), ms: performance.now() - t0 };
+      }
+      if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
+      throw new Error('op ' + op);
+    },
+  };
+
+  const sources = new Sources(), src = sources.add(new DiskSource(resolve(dir)));
+  // the Fusion Score module built beside the engine (OUT/web/app/scorewasm.js)
+  const scorer = makeScorer(await (await import(pathToFileURL(resolve(engDir, '../app/scorewasm.js')))).default());
+  const be = new Backend({ sources, engine, store: new MemoryStore(), scorer });
+  const call = async (url, body) => { const r = await be.handle({ method: body ? 'POST' : 'GET', url, body: body && JSON.stringify(body) }); return { ...r, j: /json/.test(r.headers['Content-Type']) ? JSON.parse(r.body) : null }; };
+  return { M, E, engine, sources, src, be, call };
+}

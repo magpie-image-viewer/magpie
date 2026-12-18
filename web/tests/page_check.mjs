@@ -113,6 +113,18 @@ try {
   await sleep(300); await shot('2b-info-panel');
   ok(!(await C.evaluate('document.body.innerText')).includes('is not available in the browser version yet'), 'no route error text on the page with the Info panel open');
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
+  // the Focus map (G): the key draws the chunk grid of the frame (GET /api/focusmap), the button is not greyed; G again
+  // turns it off
+  ok(!(await C.evaluate("document.getElementById('t-fmap')?.classList.contains('web-off')")), 'the Focus map button is not greyed');
+  const fm0 = await C.evaluate('apiLog.length'), tfm = Date.now();
+  await key('g', 'KeyG', 0, 'g');
+  const fmr = await until('FM.on && fmReady(vFrame()) && JSON.stringify({ cols: FM.d.cols, rows: FM.d.rows, n: FM.d.p.length, chunk: FM.d.chunk, pmax: FM.d.features.p_max, ms: FM.d.measure_ms })', 120000, 200);
+  ok(!!fmr && JSON.parse(fmr).n === JSON.parse(fmr).cols * JSON.parse(fmr).rows, 'G draws the focus map: ' + (fmr || 'none (' + await C.evaluate('FM.err') + ')') + ` (${Date.now() - tfm} ms on the page)`);
+  ok((await C.evaluate(`apiLog.slice(${fm0}).filter(a => a.url.startsWith('/api/focusmap')).map(a => a.status).join(',')`)) === '200', 'one /api/focusmap request, 200');
+  ok((await C.evaluate("document.body.innerText")).includes('focus map ('), 'the top bar names the focus map summary');
+  await sleep(500); await shot('2c-focus-map');
+  await key('g', 'KeyG', 0, 'g');
+  ok(await until('!FM.on', 3000), 'G again turns the focus map off');
   // the camera JPEG at full size (zoom 1:1 through the page's own full-size path)
   const before = await C.evaluate('apiLog.length');
   await key('S', 'KeyS', 8, 'S');

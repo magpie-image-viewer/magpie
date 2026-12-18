@@ -10,6 +10,7 @@ import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, rawWhy } from './librows.js';
+import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -69,6 +70,7 @@ export class Backend {
     this.thumbs = new LRU(4000);
     this.prvws = new LRU(200);
     this.fulls = new LRU(4);
+    this.fmaps = new LRU(128); // the focus maps of the last frames (af_viewer FOCUSMAPS and STACKMAPS; display only)
   }
 
   async handle({ method = 'GET', url, body }) {
@@ -243,6 +245,30 @@ export class Backend {
     });
   }
 
+  // focusmap.compute of one frame: its grid rows split in bands over the engine workers
+  focusMapOf(f, key, iso, chunk, H) {
+    return this.fmaps.get(`${key}|${chunk}|${iso}`, async () => {
+      const t0 = performance.now(), bs = H > 0 ? bands(H, chunk, this.engine.size) : [[0, 1 << 30]];
+      const parts = await Promise.all(bs.map(([r0, r1]) => this.engine.run('focusmap', f, { iso, chunk, r0, r1 })));
+      const bad = parts.find(r => r.why);
+      if (bad) throw new Error(bad.why);
+      if (H > 0 && parts[0].H !== H) return assemble(await Promise.all(bands(parts[0].H, chunk, this.engine.size).map(([r0, r1]) => this.engine.run('focusmap', f, { iso, chunk, r0, r1 }))), chunk, performance.now() - t0);
+      return assemble(parts, chunk, performance.now() - t0);
+    });
+  }
+
+  // af_viewer.stack_of: the maps of every frame of the burst (a failed one is null), then stackmap.summary
+  async stackFor(st, d, name, chunk) {
+    const sc = await this.scorer, g = this.grouped(st, sc), me = g.frames.find(x => x.file === name);
+    if (!me) return null;
+    const rows = burstRows(g.frames, me);
+    const maps = await Promise.all(rows.map(x => {
+      const rr = st.rows.get(x.file) || {}, iso0 = Number(x.iso), iso = x.iso !== null && x.iso !== undefined && x.iso !== '' && Number.isFinite(iso0) ? iso0 : null;
+      return this.focusMapOf(st.handles.get(x.file), `${d}/${x.file}:${st.fv[x.file]}`, iso, chunk, Number(rr.img_h) || 0).catch(() => null);
+    }));
+    return stackOf(rows, maps, rows.indexOf(me));
+  }
+
   async image(kind, q) {
     const { f, key } = await this.fileOf(q.p);
     const jpeg = b => ({ status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }, body: b });
@@ -321,6 +347,34 @@ P.get = {
     }
     const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr), whyRaw: rawWhy(fr, row, fx) });
     return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
+  },
+  // af_viewer.get_focusmap (focusmap.js): the whole-frame focus map, and on a frame without an AF box the Stack Map of
+  // its burst. No subject boxes in the browser (no detector)
+  async '/api/focusmap'(q) {
+    const p = q.p || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+    if (!d || !this.folders.has(d)) return json({ error: 'not under a root' }, 403);
+    const st = this.folders.get(d);
+    await st.listed;
+    const f = st.handles.get(name);
+    if (!f) return json({ error: 'not under a root' }, 403);
+    const r = st.rows.get(name) || {}, chunk = chunkOf(q.chunk, r.img_w);
+    const iso0 = Number(r.iso), iso = r.iso !== null && r.iso !== undefined && r.iso !== '' && Number.isFinite(iso0) ? iso0 : null;
+    let fm;
+    try {
+      fm = await this.focusMapOf(f, `${p}:${st.fv[name]}`, iso, chunk, Number(r.img_h) || 0);
+    } catch (e) {
+      return json({ error: `focus map failed (${String((e && e.message) || e)})` }, 500);
+    }
+    const af = parseBox(r.mbox) || parseBox(r.af_boxes);
+    const out = { ...fmJson(fm, fmFeatures(fm, af, {})), file: name, af, subjects: {}, sharp_p: SHARP_P };
+    if (r.af_mode === 'none') { // no AF box (manual focus): the Stack Map of the frame's burst (af_viewer.stack_of)
+      try {
+        out.stack = await this.stackFor(st, d, name, chunk);
+      } catch (e) {
+        out.stack = { error: String((e && e.message) || e) };
+      }
+    }
+    return json(out);
   },
   async '/api/autoseedset'() { return json({ on: false }); },
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },

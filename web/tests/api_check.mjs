@@ -7,75 +7,19 @@
 // the image routes' types and headers, the RAW view's size against the reference crop, 403 and 404.
 //   node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl
 // FIXTURES: the native /api replies of DIR (tree.json, folder.json, status.json, ...); REF.jsonl: ref_engine.py on DIR.
-import { readFileSync, readdirSync, statSync, openSync, readSync, closeSync, openAsBlob } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, basename } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { Backend } from '../app/backend.js';
-import { Sources } from '../app/sources.js';
-import { MemoryStore } from '../app/store.js';
-import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr3.js';
-import { frameRow, measuredBox } from '../app/rows.js';
+import { prvw } from '../engine/cr3.js';
 import { KEYS, RAW_KEYS, LIBM_KEYS, ISA_KEYS, near } from './frame_keys.mjs';
-import { makeScorer } from '../app/score.js';
-import { read as precapRead } from '../app/precap.js';
+import { nodeBackend, DiskSource } from './node_backend.mjs';
 
 const [engDir, fx, dir, refPath] = process.argv.slice(2);
-const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
-const { makeEngine } = await import(pathToFileURL(resolve(engDir, 'engine.js')));
-const M = await createModule(), E = makeEngine(M);
-M.FS.mkdir('/d');
-M.FS.mount(M.NODEFS, { root: resolve(dir) }, '/d');
+const { M, E, engine, sources, src, be, call } = await nodeBackend(engDir, dir);
 
 let bad = 0;
 const ok = (cond, what) => { if (!cond) { bad++; console.log('FAIL ' + what); } else console.log('ok   ' + what); };
 const keys = o => Object.keys(o).sort().join(',');
 
-// a folder on disk as a source (File objects backed by the files)
-class DiskSource {
-  constructor(root) { this.root = root; this.name = basename(root); }
-  join(rel) { return [this.path, ...rel].join('/'); }
-  async entries(rel) { return readdirSync(resolve(this.root, ...rel), { withFileTypes: true }).map(e => ({ name: e.name, kind: e.isDirectory() ? 'dir' : 'file' })); }
-  async file(rel) {
-    const p = resolve(this.root, ...rel), st = statSync(p);
-    const f = new File([await openAsBlob(p)], rel[rel.length - 1], { lastModified: st.mtimeMs });
-    f.diskPath = p;
-    return f;
-  }
-}
-const readerOf = p => async (off, n) => { const b = Buffer.alloc(n), fd = openSync(p, 'r'); try { return new Uint8Array(b.buffer, 0, readSync(fd, b, 0, n, off)); } finally { closeSync(fd); } };
-const engine = {
-  size: 2,
-  async run(op, f, opts = {}) {
-    const read = readerOf(f.diskPath), nfs = '/d/' + f.name;
-    if (op === 'meta') {
-      const r = E.meta(nfs), { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
-      const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '', pc: await precapRead(r.meta, head, read) };
-      if (opts.frame && out.img) { // as worker.js: the JPEG half of the first-pass row
-        const e = r.meta || {}, { mode, mbox } = measuredBox(e, out.img[0], out.img[1]);
-        const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox });
-        if (c.why) out.colsWhy = c.why;
-        else out.cols = c;
-        const fr = frameRow(f.name, e, out.img[0], out.img[1]); // and the RAW half of a single-box frame
-        if (fr.af_mode === 'single') {
-          const x = E.frameRaw(nfs, { box: String(fr.af_boxes).split(';')[0].split(',').map(v => parseInt(v, 10)), iso: fr.iso });
-          if (x.why) out.rawWhy = x.why;
-          else out.raw = x;
-        }
-      }
-      return out;
-    }
-    if (op === 'thumb' || op === 'prvw') { const { head } = await readHead(read); return { jpeg: prvw(head).slice() }; }
-    if (op === 'full') { const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov); return s.why ? { why: s.why } : { jpeg: uprightTag(await read(s.offset, s.size)) }; }
-    if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
-    throw new Error('op ' + op);
-  },
-};
-
-const sources = new Sources(), src = sources.add(new DiskSource(resolve(dir)));
-// the Fusion Score module built beside the engine (OUT/web/app/scorewasm.js)
-const scorer = makeScorer(await (await import(pathToFileURL(resolve(engDir, '../app/scorewasm.js')))).default());
-const be = new Backend({ sources, engine, store: new MemoryStore(), scorer });
-const call = async (url, body) => { const r = await be.handle({ method: body ? 'POST' : 'GET', url, body: body && JSON.stringify(body) }); return { ...r, j: /json/.test(r.headers['Content-Type']) ? JSON.parse(r.body) : null }; };
 const nat = n => JSON.parse(readFileSync(resolve(fx, n + '.json'), 'utf8'));
 const D = encodeURIComponent(src.path);
 
