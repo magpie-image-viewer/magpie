@@ -169,6 +169,8 @@ try {
   await sleep(1000);
   const bad = await C.evaluate(`apiLog.slice(${n0}).filter(a => a.status >= 400).map(a => a.status + ' ' + a.url.split('?')[0])`);
   ok(!bad.length, 'Settings opens with no failed request' + (bad.length ? ': ' + bad.join(', ') : ''));
+  const tko = await until("(b => b.length && b.every(e => e.classList.contains('web-off')) ? b.length : 0)([...document.querySelectorAll('[data-tkon]')])", 3000);
+  ok(!!tko, 'the Burst tracker switches in Settings are greyed: ' + tko);
   await shot('4-settings');
   await key('Escape', 'Escape');
   // a hard reload loads the page without the Service Worker; the page must take it back and start
