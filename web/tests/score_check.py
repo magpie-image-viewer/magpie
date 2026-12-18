@@ -393,6 +393,9 @@ def table(path):
                 d.append(f'fx {k} {p_!r} != {q_!r}')
         from field import cppmodel
 
+        a_ = rawgate.noise_of(r)[0]  # the slope rawgate.stored reads (librows.js rawWhy)
+        if not close(a_, math.nan if o.get('fx_a') is None else o['fx_a']):
+            d.append(f'fx a {a_!r} != {o.get("fx_a")!r}')
         if bool(cppmodel.has_raw_box(r)) != o['fx_raw'] or bool(merged.motion_smear(fx)) != o['fx_smear']:
             d.append(f'fx raw_box {o["fx_raw"]} / smear {o["fx_smear"]}')
         if d:

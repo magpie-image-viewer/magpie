@@ -8,7 +8,8 @@ Status: the engine, the page running on it (Library and Image view, camera JPEG 
 folder (`app/folders.js`), the first pass, the Fusion Score (levels, rank, the burst's best frame; `app/score.js` over
 `engine/score.cpp`), the burst analysis (`app/analyse.js`) and pre-capture (`app/precap.js`). The first-pass rows are
 kept in this browser (`app/rowcache.js`, IndexedDB) for the build that made them, so a folder opened again is not
-analysed again; Settings, Caches lists them and resets them. Open folder is a split
+analysed again; Settings, Caches lists them and resets them. The Info panel's evidence (`/api/libview/rows`, the cards
+and rows behind the level) is `app/librows.js`, for the AF box. Open folder is a split
 button with two ways: *Open folder via Upload* (a folder input; every browser) and *Open folder* (File System Access,
 read only; Chromium). The upload is the default on Linux and in browsers without folder access, because Chromium
 refuses folder access under `/run` (where Linux mounts removable drives) and to the home, Desktop, Documents and
@@ -59,6 +60,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/backend.js` | The `/api` routes the Library and the Image view need, and Settings, Caches (`/api/caches`, `/api/caches/reset`: Focus results, the stored rows; Previews, the image caches in memory). Routes not ported answer 404 with a reason. |
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns, the measured box, the sensor diagonal) and burst grouping, as the native viewer. |
 | `app/score.js` | Scores the folder's rows on the page's thread (`scorewasm.js`), then what `field/score_target.py` serves: fa_*, fa_p, level, rank, n_ranked, the levels of the three keys (the subject keys as the native viewer with the detector off) and the burst's best frame and level counts. Not ported: the JPEG box of a frame with no RAW Box (J5's input), Burst Registration. |
+| `app/librows.js`, `app/pyfmt.js` | The Info panel's evidence rows (`/api/libview/rows`): `field/librows.py` `build` for the AF box, as the native viewer serves it with the detector off and before the Library View has opened the frame (the display-map numbers from the stored row). The readings are `rawgate.merged_inputs` (the `fx_*` columns of `scorewasm.js`), the level's composition `levelv3.breakdown` (`mw_breakdown`), the areas from the sensor crop the first pass keeps (`raw_geom`, not served). `pyfmt.js` formats numbers as Python does (half to even, `g`). Burst Registration's advisories say it is not in the browser version; the Box Edges heat of the card (`/api/libview/heat`) answers not available. |
 | `app/rowcache.js` | The first-pass rows kept in IndexedDB (store `rows`), keyed by the build id and the file's name, size and date. The build id (`buildid.js`, written by `build.sh`) hashes the engine module and the JavaScript that makes a row (`engine/*.js`, `rows.js`, `precap.js`, `backend.js`), so rows an older build made are never read; they are deleted at start. About 20 KB a frame (the preview descriptors). Unreadable frames are not kept. The score, the burst analysis and pre-capture are computed again on every load. |
 | `app/analyse.js` | The rest of `field/burst.py`: `analyse` (box kind and flips, jumps, frozen boxes, the focus distance of each image, depth of field, reversals, the contrast floor and the es references), the `verdict` column, the analysis part of the burst summary, and the zone, AF note and subject columns of a folder with no selection. |
 | `app/precap.js` | Pre-capture (`field/precap.py`): `read` takes pc_on from crxfast's Custom Functions 2 tag and the press marker gap from the CameraInfo block of the CTMD sample (the worker reads the file), `annotate` gives each served row its `precap` (press, press frame, frames written from the buffer). |
@@ -90,8 +92,12 @@ g++ -std=c++17 -O2 -ffp-contract=off -shared -fPIC -o LIB web/engine/score.cpp
 python web/tests/score_check.py LIB FRAME.jsonl FRAME.jsonl+mut    # the score in C++ against the Python in one process: constants and U_GRID, level_of on every scoring call and 20000 generated inputs, score_frames on the rows (+mut: a mutated copy reaching J5, Empty Target, no box data, pooled noise)
 python web/tests/ref_score.py [--mutate] FRAME.jsonl ROWS.jsonl > SCORE.jsonl  # the native scoring of the rows it writes
 node web/tests/score_js_check.mjs OUT ROWS.jsonl SCORE.jsonl ...      # the same through score.js and the wasm module
+python web/tests/ref_librows.py [--mutate] FRAME.jsonl ROWS.jsonl > LIBROWS.jsonl  # field/librows.py build of every frame (bm, bm=0, blind) on generated geometries
+python web/tests/ref_librows.py --regions 20000 > REGIONS.jsonl      # librows.regions on generated boxes and geometries
+node web/tests/librows_check.mjs OUT [--regions REGIONS.jsonl] ROWS.jsonl LIBROWS.jsonl ...  # the evidence replies key by key both ways (the Burst Registration reason the one named difference)
+python web/tests/ref_geom.py DIR/*.CR3 > GEOM.json                   # the native sensor crop of the files (page_check --geom)
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
-node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3            # the site under /magpie/ in headless Chrome, screenshots; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
+node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
 node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)
 node web/tests/copy_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3            # Copy picks: dialog, copy, .zip, pick lists
 node web/tests/zip_check.mjs TMPDIR A.CR3 B.CR3 C.CR3                 # the .zip writer against unzip (plain and ZIP64)
@@ -121,8 +127,11 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   the Motion view (D) stays off. The smear detector of the score (`box_mb`, `box_es_dirs`) is not the Blur Meter
   and is computed.
 - A frame native reads with rawpy (above) has no RAW reading in the browser and stays unrated (native rates it from
-  the RAW). Not ported: the evidence rows of the Info panel (it shows "Evidence: not in the browser version yet"),
-  the subject stage (no detector), Burst Registration (its advisories), the J5 JPEG box of a frame with no RAW Box.
+  the RAW). Not ported: the subject stage (no detector), Burst Registration (its advisories; the evidence rows say
+  "Burst Registration is not in the browser version yet" where native says its pass has not reached the frame), the
+  Library View maps and the Box Edges heat (the evidence cards show their crops without it), the J5 JPEG box of a frame
+  with no RAW Box. The evidence rows are those native serves before the Library View has opened the frame: the map
+  numbers come from the stored row.
   Greyed: the Inspector, Blur scale, Focus map, Follow: Registered, subject selection and AutoSubject, Copy to folder
   (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the neural networks and Reference
   noise settings. Other routes not ported answer 404.

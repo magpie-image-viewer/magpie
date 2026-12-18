@@ -66,7 +66,7 @@ cp "$CRXFAST_SRC/NOTICE.md" "$ENG/NOTICE-crxfast.md"
 echo "engine: $ENG ($(du -h "$ENG/crxweb.wasm" | cut -f1) wasm)"
 
 # the app and the page
-cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,score.js,precap.js,analyse.js,sources.js,pool.js,store.js,rowcache.js,unported.js,folders.js,magpiefolder.js,copypicks.js} "$OUT/web/app/"
+cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,score.js,precap.js,analyse.js,sources.js,pool.js,store.js,rowcache.js,librows.js,pyfmt.js,unported.js,folders.js,magpiefolder.js,copypicks.js} "$OUT/web/app/"
 # the build id of the analysed rows (rowcache.js): a hash of the files that make a row, so rows an older engine made
 # are never read
 node -e '

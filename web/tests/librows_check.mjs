@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// web/tests/librows_check.mjs - the browser's Library View rows (web/app/librows.js, the reply of /api/libview/rows) against
+// field/librows.py build() of the same frames (web/tests/ref_librows.py): the stored rows are scored in WebAssembly as the
+// page does (web/app/score.js over OUT/web/app/scorewasm.js) for the readings (the fx columns), then each frame is built
+// with the reference's frame, geometry and switches and the reply compared key by key both ways: numbers within 1e-9
+// relative, texts and states exact. One known difference is allowed by name: the browser's reason for the missing Burst
+// Registration (librows.RGD_WHY) where the native viewer says its pass has not reached the frame. Prints one line per
+// differing reply (the first differences) and a summary with the coverage; exit 1 on a difference.
+// --regions REGIONS.jsonl (ref_librows.py --regions N): librows.regions on generated boxes and geometries too.
+//   node web/tests/librows_check.mjs OUT [--regions REGIONS.jsonl] ROWS.jsonl LIBROWS.jsonl [ROWS.jsonl LIBROWS.jsonl ...]
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { makeScorer, scoreRows } from '../app/score.js';
+import { build, mapNumbers, rawWhy, regions, RGD_WHY } from '../app/librows.js';
+
+const NATIVE_RGD = 'the registration pass has not reached this frame yet';
+const args = process.argv.slice(2), ri = args.indexOf('--regions'), regFile = ri >= 0 ? args.splice(ri, 2)[1] : null;
+const [out, ...pairs] = args;
+const create = (await import(pathToFileURL(resolve(out, 'web/app/scorewasm.js')))).default;
+const sc = makeScorer(await create());
+const lines = p => readFileSync(p, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+let swapped = 0;
+function diff(a, b, at, out) {
+  if (out.length > 6) return;
+  if (typeof a === 'string' && a.includes(NATIVE_RGD) && typeof b === 'string') { swapped++; a = a.replaceAll(NATIVE_RGD, RGD_WHY); }
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    if (typeof a === 'number' && typeof b === 'number') {
+      if (!(a === b || Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b)) + 1e-12)) out.push(at + ' ' + a + ' / ' + b);
+    } else if (a !== b) out.push(at + ' ' + JSON.stringify(a) + ' / ' + JSON.stringify(b));
+    return;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) { out.push(at + ' array / object'); return; }
+  const ka = Object.keys(a), kb = Object.keys(b);
+  for (const k of ka) if (!(k in b)) out.push(at + '.' + k + ' missing in the browser\'s');
+  for (const k of kb) if (!(k in a)) out.push(at + '.' + k + ' only in the browser\'s');
+  if (Array.isArray(a) && a.length !== b.length) out.push(at + ' length ' + a.length + ' / ' + b.length);
+  for (const k of ka) if (k in b) diff(a[k], b[k], at + (Array.isArray(a) ? '[' + (a[k] && a[k].id ? a[k].id : k) + ']' : '.' + k), out);
+}
+let bad = 0, total = 0;
+const cover = {};
+const tally = t => { cover[t] = (cover[t] || 0) + 1; };
+for (let k = 0; k < pairs.length; k += 2) {
+  const rows = lines(pairs[k]), ref = lines(pairs[k + 1]);
+  const byPath = new Map(rows.map(r => [r.path, r]));
+  const tab = ref.map(x => ({ ...byPath.get(x.path), burst: x.burst }));
+  scoreRows(sc, tab);
+  ref.forEach((x, i) => {
+    const fr = x.fr, row = byPath.get(x.path), fx = tab[i]._fx;
+    const geom = { img: x.geom.img, crop: x.geom.crop, sensor: x.geom.sensor };
+    let burst = null;
+    if ('rgd_ok' in fr) {
+      const peers = ref.filter(y => y.burst === x.burst).map(y => y.fr), okf = v => typeof v === 'number' && Number.isFinite(v);
+      burst = { n: peers.length, reg: peers.filter(f => f.rgd_ok === 1 && okf(f.gd_z)).length, pending: peers.some(f => (f.af_mode === 'single' || f.zone_box) && !okf(f.rgd_ok)) };
+    }
+    [[true, false], [false, false], [true, true]].forEach(([bm, blind], v) => {
+      total++;
+      const got = { ...build({ fr, row, fx, geom, sc, bm, blind, burst, maps: mapNumbers(row, fr), whyRaw: rawWhy(fr, row, fx) }), file: x.path.split('/').pop(), mode: 'box', basis: 'af', header: 'AF box' };
+      const d = [];
+      diff(x.outs[v], JSON.parse(JSON.stringify(got)), '', d);
+      if (v === 0) {
+        tally('scorer=' + x.outs[0].scorer);
+        tally('geom=' + (x.geom.crop ? 'yes' : 'none'));
+        for (const r of x.outs[0].rows) if (r.group === 'term') tally(r.id + '=' + r.state);
+      }
+      if (d.length) { bad++; if (bad <= 40) console.log(x.path.split('/').pop() + ' bm=' + +bm + ' blind=' + +blind + ': ' + d.join('; ')); }
+    });
+  });
+}
+if (regFile) {
+  let rb = 0, rn = 0;
+  const kinds = {};
+  for (const c of lines(regFile)) {
+    rn++;
+    const d = [];
+    diff(c.out, JSON.parse(JSON.stringify(regions(c.box, c.geom))), 'regions', d);
+    for (const [k, v] of Object.entries(c.out)) if (v) kinds[k] = (kinds[k] || 0) + 1;
+    if (d.length) { rb++; if (rb <= 10) console.log('regions ' + JSON.stringify(c.box) + ': ' + d.join('; ')); }
+  }
+  bad += rb;
+  console.log('regions: ' + (rn - rb) + '/' + rn + ' same (areas present: ' + Object.entries(kinds).map(([k, v]) => k + ' ' + v).join(', ') + ')');
+}
+console.log('coverage: ' + Object.entries(cover).sort().map(([k, v]) => k + ' ' + v).join(', '));
+console.log((total - bad) + '/' + total + ' replies same' + (swapped ? '; the Burst Registration reason swapped in ' + swapped + ' texts' : ''));
+process.exit(bad ? 1 : 0);

@@ -299,6 +299,8 @@ P.get = {
   async '/api/blurmeter'() { return json({ on: false }); },
   // the evidence behind a level (the Info panel's cards and rows; levelv3.breakdown): not ported yet. The page shows an
   // unavailable reply as a note ("Evidence: ...") instead of the 404's error text
+  // the Box Edges heat of the evidence card: the Library View's tile map is not ported (the card shows its crop without it)
+  async '/api/libview/heat'() { return json({ ok: false, why: 'the Box Edges heat is not in the browser version yet' }); },
   // af_viewer.get_libview_rows for the AF target (librows.js): no subject, no Library View maps, no Burst Registration
   async '/api/libview/rows'(q) {
     const p = q.p || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);

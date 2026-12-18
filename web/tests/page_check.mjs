@@ -4,15 +4,17 @@
 // (a file input, as the folder screens will), the Library fills with thumbnails, the Image view opens on the camera
 // JPEG and then on the RAW view (Shift+S), and the uncompressed RAW view (fmt=rgba) is timed. Screenshots go to SHOTS;
 // every page exception, console error and failed /api reply is a failure.
-//   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone]
+// The Info panel's evidence rows of every frame are checked against the folder's frames (p, level, blind=1) and, with
+// --geom (web/tests/ref_geom.py of the same files), their geometry against the native rawcrop.info.
+//   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone] [--geom GEOM.json]
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from './cdp.mjs';
 
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; };
-const port = opt('--port') || '8103', name = opt('--name') || 'Photos';
+const port = opt('--port') || '8103', name = opt('--name') || 'Photos', geomFile = opt('--geom');
 const [out, shots, tmp, ...files] = args;
 const here = dirname(fileURLToPath(import.meta.url));
 mkdirSync(shots, { recursive: true });
@@ -63,9 +65,20 @@ try {
     if (j.state === 'done') return JSON.stringify({ frames: j.frames, bursts: j.bursts }); await new Promise(r => setTimeout(r, 100)); } return null; })()`);
   const t2 = Date.now(), first = await folderOf(dir);
   ok(!!first, `first pass done (${Date.now() - t2} ms after the Library opened)`);
-  // the Info panel's evidence route is not ported: it answers 200 with unavailable (the page shows a note), not a 404
-  const ev = await C.evaluate(`fetch('/api/libview/rows?p=' + encodeURIComponent(S.dir + '/' + S.files[0]) + '&blind=0').then(async r => ({ s: r.status, j: await r.json() }))`);
-  ok(ev.s === 200 && !!ev.j.unavailable, 'evidence route answers unavailable: ' + JSON.stringify(ev));
+  // the Info panel's evidence rows (librows.js) of every frame: rows served, p and level those of the folder's frame, the
+  // geometry that of the native rawcrop.info (--geom: web/tests/ref_geom.py), and blind=1 withholding the numbers
+  const evs = JSON.parse(await C.evaluate(`(async () => { const fr = new Map(JSON.parse(${JSON.stringify(first)}).frames.map(f => [f.file, f])), out = [];
+    for (const f of S.files) { const q = '/api/libview/rows?p=' + encodeURIComponent(S.dir + '/' + f);
+      const j = await (await fetch(q + '&blind=0')).json(), b = await (await fetch(q + '&blind=1')).json(), x = fr.get(f) || {};
+      out.push({ f, rows: (j.rows || []).length, terms: (j.rows || []).filter(r => r.group === 'term' && r.state === 'ok').length, un: j.unavailable || j.error || null,
+        p: j.p ?? null, mg_p: x.mg_p ?? null, level: j.level ?? null, flevel: x.level ?? null, img: j.img, cl: j.crop_left, ct: j.crop_top,
+        blind: b.blind === true && b.p === null && (b.rows || []).every(r => r.value === null && r.value_txt === '') }); }
+    return JSON.stringify(out); })()`));
+  const gref = geomFile ? JSON.parse(readFileSync(geomFile, 'utf8')) : null;
+  const evBad = evs.filter(e => e.un || !e.rows || !e.blind || (e.mg_p === null ? e.p !== null : Math.abs(e.p - e.mg_p) > 1e-12) || e.level !== e.flevel ||
+    (gref && (!gref[e.f] || JSON.stringify(e.img) !== JSON.stringify(gref[e.f].img) || e.cl !== gref[e.f].crop[0] || e.ct !== gref[e.f].crop[1])));
+  ok(!evBad.length, `evidence rows of ${evs.length} frames: ${evs.filter(e => e.terms).length} with readings, p and level those of the frame, blind=1 withholds them${gref ? ', geometry that of rawcrop.info' : ''}` +
+    (evBad.length ? ': ' + JSON.stringify(evBad.slice(0, 3)) : ''));
   console.log('     pre-capture frames (precap, from the worker): ' + await C.evaluate('JSON.stringify([...S.frames.values()].filter(f => f && f.precap).map(f => f.file + " " + f.precap.idx_in_press + "/" + f.precap.press_idx).slice(0, 4).concat([...S.frames.values()].filter(f => f && f.precap).length))'));
   const thumbs = await until(`(() => { const im = [...document.querySelectorAll('#grid img, #burstStacksGrid img')].filter(i => i.getBoundingClientRect().height > 0);
     return im.length && im.every(i => i.complete && i.naturalWidth > 0) ? im.length + ' thumbnails, ' + im[0].naturalWidth + 'x' + im[0].naturalHeight : null; })()`, 60000, 250);
@@ -80,14 +93,16 @@ try {
   ok(await until('S.mode === "view"', 5000), 'Image view open');
   ok(await until('apiLog.some(a => a.url.startsWith("/api/prvw") && a.status === 200)', 15000), 'Image view preview served');
   await sleep(1500); await shot('2-image-view');
-  // the Info panel (its evidence block reads the unported /api/libview/rows: a note, not an error text)
+  // the Info panel's evidence block (cards from /api/libview/rows) on a frame the page shows it for (Sharp to Unsure)
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
   await sleep(300);
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true"); // compact, then extended (Info cycles hidden, compact, extended)
   await sleep(500); await key('ArrowRight', 'ArrowRight'); // the next frame with the panel open: the page asks for its evidence
-  const evNote = await until("document.body.innerText.includes('Evidence: not in the browser version yet')", 20000); // the page asks once the picture is painted (evArm: up to 10 s)
+  for (let i = 0; i < 20 && !(await C.evaluate("['sharp', 'likely', 'unsure', 'wrongpart'].includes(levelOf(vFrame()))")); i++) { await key('ArrowRight', 'ArrowRight'); await sleep(300); }
+  const evNote = await until("(n => n ? n + ' cards, first: ' + document.querySelector('.ev .evc b').textContent : null)(document.querySelectorAll('.ev .evc').length)", 20000); // the page asks once the picture is painted (evArm: up to 10 s)
   if (!evNote) console.log('     evidence debug: ' + await C.evaluate("JSON.stringify({ api: apiLog.filter(a => /libview/.test(a.url)).map(a => a.status + ' ' + a.url.slice(0, 60)), ev: [...EV.c.entries()].map(([k, e]) => [k.slice(-30), !!e.d, e.d && Object.keys(e.d)]), q: EVQ.k, shown: evShown(), scores: scoresOn(), mode: S.mode, painted: evPainted(vFrame()), act: document.getElementById('ldind')?.innerText })").catch(e => 'eval failed: ' + e.message));
-  ok(!!evNote, 'the Info panel evidence block shows its note: Evidence: not in the browser version yet');
+  ok(!!evNote, 'the Info panel evidence block shows its cards: ' + evNote + ' (' + await C.evaluate('vFrame().file + " " + levelOf(vFrame())') + ')');
+  ok(!(await C.evaluate('document.body.innerText')).includes('Evidence: '), 'no evidence note (unavailable or error) on the page');
   await sleep(300); await shot('2b-info-panel');
   ok(!(await C.evaluate('document.body.innerText')).includes('is not available in the browser version yet'), 'no route error text on the page with the Info panel open');
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
