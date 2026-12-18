@@ -26,6 +26,13 @@ detector. Plan of record: `notes/2026-12-07-browser-port-spike.md`; how to build
 3. The Inspector (Library View, V): /api/libview and its map images (tiles, edges, points, grain, band, tex, alias)
    and the Box Edges heat of the evidence cards. The largest piece left; the evidence rows' map numbers then come
    from the view's result, as native.
+   Before the Inspector is enabled, fix in web/app/librows.js (eagle's review of web-evidence-5, point 3): the map rows'
+   "open the layer to compute" (no layers in the browser); the Tile Map and Blur Points numbers are always the
+   stored fa_tile75 / fa_ob under the es_c50 / ob_med scales (the browser rows have no lib_es_c50); the status motion
+   texts name the Blur Meter, which the browser hides (give the smear detector only).
+   Native, outside the port (eagle): the "Edge crispness" card reads the merged-era MAIN z of fa_p / fa_tile75, not
+   what level v3 reads (a frame at S 100 can read "average crispness"); an unrated frame's blur.u_lim is
+   merged.u_limit, not levelv3.limit.
 4. Focus map (g), Blur scale (r), Follow: Registered (G), Debug package: each its own route; greyed today.
 5. The J5 JPEG box of a frame with no RAW Box (no test frame of the five folders needs it natively).
 
