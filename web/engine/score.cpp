@@ -96,6 +96,8 @@ const double EW_PIN = -0x1.5269e12f346e2p+0; // log2(0.40)
 const double CUT_PIN = 0.0078125, CZC_PIN = 0.5, F_FINE = 0.08;
 const double RD_Z = 0x1.87a3fc460f59bp-1, RD_X_FLOOR = 0x1.0bb6c34d81502p-1, RD_LN_MAX = 2.0, RD_CZC = 1.25;
 const double CAP_S = 73.9;
+// the model version the browser's Library View rows name (merged.MODEL_V with the default level v3 parts)
+const char *const MODEL_V = "merged38+v3:split,content,ew,smear,unmeas,diffr,rd";
 const int NG = 750; // U_GRID = numpy.arange(-0.5, 7.0, 0.01)
 
 struct Line {
@@ -341,6 +343,218 @@ LvOut level_of(LvIn f0, bool smear)
             o.S = std::max(o.S, BANDS[2]);
     }
     return o;
+}
+
+// ---- levelv3.breakdown: the composition of one frame's S (display only, the Library View's rows) ----
+std::string fmt(const char *f, double v)
+{
+    char b[64];
+    snprintf(b, sizeof b, f, v);
+    return b;
+}
+// gate() with the reasons of what it left out (levelv3.gate's why: PIN_WHY, TWG_WHY)
+LvIn gate_why(LvIn f, std::string &cut_why, std::string &ew_why)
+{
+    double cut = f.raw_cut;
+    if (has(cut) && cut <= CUT_PIN * (1 + 1e-9) && (!has(f.c_zc) || f.c_zc < CZC_PIN)) {
+        f.raw_cut = NaN, cut = NaN;
+        cut_why =
+            "left out: the cutoff sits at its lowest-bin floor (1/128 c/px) with too little coarse content (c_zc < "
+            "0.5) for the content line";
+    }
+    // (merged_inputs gives ew_s as a float, NaN when missing, never None: Python's "is not None" holds for every frame)
+    if (has(cut) && cut < F_FINE && !has(lg(f.fa_tile75))) {
+        f.ew_s = NaN;
+        ew_why =
+            "left out: a texture-only target whose Spectral Cutoff lies below the fine band (0.08 c/px), where the "
+            "edge width reads";
+    }
+    return f;
+}
+// levelv3.rd_x with its reason (every part on)
+double rd_x_why(const LvIn &f, std::string &why)
+{
+    if (!has(f.z2)) {
+        why = "no RAW Detail reading";
+        return NaN;
+    }
+    if (has(lg(f.fa_tile75))) {
+        why = "not used: the target has edges (Box Edges reads); RAW Detail runs on plain targets only";
+        return NaN;
+    }
+    if (has(f.c_zc) && f.c_zc >= RD_CZC) {
+        why = "not used: the target has coarse content (c_zc " + fmt("%.2f", f.c_zc) +
+              " >= 1.25); RAW Detail runs on plain targets only";
+        return NaN;
+    }
+    if (-f.z2 >= RD_X_FLOOR - 1e-9) {
+        why = "at its floor (z2 <= 0.3): enters censored, P(z2 at or below the floor | u)";
+        return -f.z2;
+    }
+    if (f.z2 < RD_Z) {
+        why = "not detected (z2 " + fmt("%.1f", std::pow(10.0, f.z2)) + " below 3 null sd, " +
+              fmt("%.2f", std::pow(10.0, RD_Z)) + "): its value still enters";
+        return -f.z2;
+    }
+    why = "";
+    return -f.z2;
+}
+// levelv3._line_ll at one u: kind 0 Box Edges, 1 cutoff, 2 RAW Detail, 3 the floor of the RAW Edge Width (x = log2 u_floor)
+double line_ll(int kind, double x, double ln, const LvIn &f, double u)
+{
+    if (kind == 3)
+        return norm_logcdf(EW.b * (x - u) / sigma(EW, ln));
+    if (kind == 2) {
+        const double l = std::max(0.0, std::min(ln, RD_LN_MAX));
+        const double mu = RD.a + RD.b * u + (RD.c0 * l + RD.c1 * l * l), sd = sigma(RD, ln);
+        if (x < RD_X_FLOOR - 1e-9)
+            return -0.5 * ((x - mu) / sd) * ((x - mu) / sd) - std::log(sd * std::sqrt(2 * M_PI));
+        return norm_logcdf((mu - RD_X_FLOOR) / sd);
+    }
+    const Line &k = kind == 0 ? BE : CUT2;
+    double mu = k.a + k.b * u + drift(k, ln);
+    if (kind == 1 && k.g != 0)
+        mu = mu + k.g * (f.c_zc - C_REF);
+    const double sd = sigma(k, ln);
+    if (kind == 1 && x <= X_NYQ + 1e-9)
+        return norm_logcdf((X_NYQ - mu) / sd);
+    if (kind == 0 && x >= k.hi - 1e-9)
+        return norm_logcdf((mu - k.hi) / sd);
+    return -0.5 * ((x - mu) / sd) * ((x - mu) / sd) - std::log(sd * std::sqrt(2 * M_PI));
+}
+struct BdRow {
+    double w = NaN, c = NaN, m = NaN, sd_u = NaN; // NaN: None
+    bool censored = false, used = false;
+    std::string why;
+};
+struct Bd {
+    LvOut lv;
+    double base, noise, cap = 0.0, rest = 0.0, total = NaN;
+    std::string binding; // '' None
+    BdRow r[4]; // be, cut, ew, rd (the dict order of the Python rows)
+};
+Bd breakdown(const LvIn &f0, bool smear)
+{
+    std::string cw, ew;
+    const LvIn f = gate_why(f0, cw, ew);
+    Bd o;
+    o.lv = level_of(f, smear);
+    const double ln = o.lv.ln, a = (has(f.airy) && f.airy != 0) ? f.airy : 0.0;
+    o.base = std::log2(std::hypot(D_PIX, KD_LIM * a));
+    o.noise = BETA * std::max(0.0, ln);
+    BdRow &be = o.r[0], &cut = o.r[1], &ewr = o.r[2], &rd = o.r[3];
+    const double xb = lg(f.fa_tile75);
+    double xc = lg(f.raw_cut);
+    if (has(xb))
+        be.sd_u = sigma(BE, ln) / BE.b, be.censored = xb >= BE.hi - 1e-9;
+    else
+        be.why = "no Box Edges reading";
+    if (has(xc) && has(f.c_zc))
+        cut.sd_u = sigma(CUT2, ln) / CUT2.b, cut.censored = xc <= X_NYQ + 1e-9;
+    else {
+        cut.why = !cw.empty() ? cw
+                  : !has(xc)  ? "no Spectral Cutoff reading"
+                              : "no coarse band: the cutoff line needs it";
+        xc = NaN;
+    }
+    std::string rwhy;
+    const double xr = rd_x_why(f, rwhy);
+    rd.why = rwhy;
+    if (has(xr))
+        rd.sd_u = sigma(RD, ln) / RD.b, rd.censored = xr >= RD_X_FLOOR - 1e-9;
+    const double ue = o.lv.ue;
+    if (!has(ue))
+        ewr.why = !ew.empty() ? ew : "not used: no reading, or the fine band is not detected (z_f < 3)";
+    if (!has(o.lv.S) || !has(o.lv.u))
+        return o;
+    const double u = o.lv.u;
+    const bool at_floor = has(ue) && f.ew_s <= 0.40 + 1e-9;
+    if (has(ue) && std::fabs(u - ue) <= 1e-12) {
+        o.binding = "ew";
+        ewr.w = 1.0, ewr.c = o.base - ue, ewr.m = ue, ewr.sd_u = sigma(EW, ln) / EW.b, ewr.censored = at_floor;
+        ewr.used = true;
+        for (int k : { 0, 1, 3 })
+            if (has(o.r[k].sd_u))
+                o.r[k].w = 0.0, o.r[k].c = 0.0,
+                o.r[k].why = "not used: the RAW Edge Width reads sharper, u = min(u2, ue)";
+    } else {
+        o.binding = at_floor ? "ew-floor" : "post";
+        if (has(ue) && !at_floor)
+            ewr.w = 0.0, ewr.c = 0.0, ewr.m = ue, ewr.why = "not used: the posterior u2 reads sharper, u = min(u2, ue)";
+        struct T {
+            int key, kind;
+            double x;
+        };
+        std::vector<T> terms;
+        if (has(be.sd_u))
+            terms.push_back({ 0, 0, xb });
+        if (has(xc))
+            terms.push_back({ 1, 1, xc });
+        if (has(xr) && !terms.empty())
+            terms.push_back({ 3, 2, xr });
+        if (at_floor) {
+            terms.push_back({ 2, 3, u_floor(a) });
+            ewr.censored = true, ewr.sd_u = sigma(EW, ln) / EW.b;
+        }
+        const double h = 0.02;
+        std::vector<double> i2s, ms;
+        for (const T &t : terms) {
+            const double l0 = line_ll(t.kind, t.x, ln, f, u - h), l1 = line_ll(t.kind, t.x, ln, f, u),
+                         l2 = line_ll(t.kind, t.x, ln, f, u + h);
+            const double s = (l2 - l0) / (2 * h), i2 = std::max(1e-6, -(l2 - 2 * l1 + l0) / (h * h));
+            i2s.push_back(i2), ms.push_back(u + s / i2);
+        }
+        double tot = 0.0;
+        for (double i2 : i2s)
+            tot += i2;
+        std::vector<double> ws;
+        for (double i2 : i2s)
+            ws.push_back(tot > 0 ? i2 / tot : 0.0);
+        double ubar = 0.0;
+        for (size_t j = 0; j < terms.size(); j++)
+            ubar += ws[j] * ms[j];
+        for (size_t j = 0; j < terms.size(); j++) {
+            BdRow &q = o.r[terms[j].key];
+            const bool cen = q.censored || terms[j].key == 2;
+            q.w = ws[j], q.c = ws[j] * (o.base - u) + ws[j] * (ubar - ms[j]), q.m = cen ? NaN : ms[j], q.used = true;
+        }
+    }
+    double cs = 0.0;
+    for (const BdRow &q : o.r)
+        if (has(q.c))
+            cs += q.c;
+    o.rest = (o.base - u) - cs;
+    o.total = o.base + o.noise - u;
+    const double s_pre = 100.0 * std::pow(2.0, -std::max(0.0, u - o.lv.u_lim));
+    if (o.lv.S != s_pre && o.lv.S > 0)
+        o.cap = std::log2(o.lv.S / s_pre);
+    return o;
+}
+std::string bd_json(const Bd &o)
+{
+    mw::Json J;
+    J.num("base", o.base), J.num("noise", o.noise), J.num("cap", o.cap), J.num("rest", o.rest), J.num("total", o.total);
+    if (o.binding.empty())
+        J.raw("binding", "null");
+    else
+        J.str("binding", o.binding);
+    J.num("lv_u", o.lv.u), J.num("lv_ln", o.lv.ln), J.num("lv_S", o.lv.S);
+    static const char *K[4] = { "be", "cut", "ew", "rd" };
+    std::string rows = "{";
+    for (int k = 0; k < 4; k++) {
+        mw::Json R;
+        const BdRow &q = o.r[k];
+        R.num("w", q.w), R.num("c", q.c), R.num("m", q.m), R.num("sd_u", q.sd_u);
+        R.boolean("censored", q.censored), R.boolean("used", q.used), R.str("why", q.why);
+        char *t = R.done();
+        rows += std::string(k ? "," : "") + "\"" + K[k] + "\":" + t;
+        free(t);
+    }
+    J.raw("rows", rows + "}");
+    char *t = J.done();
+    std::string s(t);
+    free(t);
+    return s;
 }
 
 // ---- the row inputs ----
@@ -780,6 +994,18 @@ void mw_level_of(const double *f, int smear, double *out)
     memcpy(out, v, sizeof v);
 }
 
+// levelv3.breakdown of one input f (as mw_level_of) and smear -> JSON: base, noise, cap, rest, total, binding, lv_u, lv_ln,
+// lv_S and rows {be, cut, ew, rd: {w, c, m, sd_u, censored, used, why}} (None as null). Display only: the Library View's
+// rows (web/app/librows.js) ask for it for one frame at a time
+char *mw_breakdown(const double *f, int smear)
+{
+    const LvIn in = { f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7] };
+    const std::string s = bd_json(breakdown(in, smear != 0));
+    char *p = (char *)malloc(s.size() + 1);
+    memcpy(p, s.c_str(), s.size() + 1);
+    return p;
+}
+
 // the grid and constants the check compares with Python's
 char *mw_score_consts(void)
 {
@@ -791,6 +1017,24 @@ char *mw_score_consts(void)
     J.num("grid_sum", np_sum(U.data(), NG));
     J.num("grid_last", U[NG - 1]);
     J.num("grid_1", U[1]);
+    // the constants web/app/librows.js shares with this file (it reads them from here)
+    auto arr = [](const double *v, int n) {
+        std::string s = "[";
+        char b[40];
+        for (int i = 0; i < n; i++) {
+            snprintf(b, sizeof b, "%.17g", v[i]);
+            s += (i ? "," : "") + std::string(b);
+        }
+        return s + "]";
+    };
+    J.num("BETA", BETA), J.num("CAP_S", CAP_S), J.num("SN_MAX", SN_MAX), J.num("Z_F_MIN", Z_F_MIN);
+    J.raw("BANDS", arr(BANDS, 3));
+    J.num("MAIN_S0", MAIN_S0), J.num("MAIN_LO", MAIN_LO), J.num("MAIN_HI", MAIN_HI);
+    J.num("J5_BIAS", J5_BIAS);
+    const double cuts[2] = { J5_CUT0, J5_CUT1 };
+    J.raw("J5_CUTS", arr(cuts, 2));
+    J.raw("J5_T", "[" + arr(J5_T[0], 4) + "," + arr(J5_T[1], 4) + "]");
+    J.str("MODEL_V", MODEL_V);
     return J.done();
 }
 
@@ -829,6 +1073,11 @@ char *mw_score(const double *in, int n)
         double neff = NaN, sa = NaN, dr2 = NaN;
         LvOut v3;
         bool has_v3 = false;
+        // rawgate.merged_inputs of the row (the Library View's rows; display only): fa_p, fa_tile75, sn_ref, tdm, tdf,
+        // c_zc, airy, the RAW Box flag and the smear detector
+        double fx_p = NaN, fx_tile = NaN, fx_sn = NaN, fx_tdm = NaN, fx_tdf = NaN, fx_czc = NaN, fx_airy = NaN,
+               fx_a = NaN;
+        bool fx_raw = false, fx_smear = false;
     };
     std::vector<Out> O(n);
     std::vector<std::pair<double, std::vector<int>>> groups; // burst id -> rows, in first-seen order
@@ -836,6 +1085,15 @@ char *mw_score(const double *in, int n)
     for (int i = 0; i < n; i++) {
         const Row &r = rows[i];
         Out &o = O[i];
+        { // merged_inputs (the readings the rows of the Library View show, for every frame; nothing here is scored)
+            const bool rb = r[F_rb_rc] == 0.0;
+            o.fx_raw = rb, o.fx_p = classify(r, rb).p;
+            o.fx_tile = tile75(r, rb ? F_rb_es_q75_2p : F_lib_es_q75_2p);
+            o.fx_sn = rb ? row_sn_ref(r, A[i], STEP[i]) : NaN;
+            detail_snr(td_of(r), noise_of(r, A[i], STEP[i]), r[F_raw_bg], o.fx_tdm, o.fx_tdf);
+            o.fx_czc = coarse_z(r), o.fx_airy = airy_px(r), o.fx_smear = motion_smear(r);
+            o.fx_a = noise_of(r, A[i], STEP[i]); // rawgate.noise_of: the slope stored() needs (NaN: none)
+        }
         if (r[F_single] != 1) {
             o.why = "notarget";
             continue;
@@ -983,6 +1241,9 @@ char *mw_score(const double *in, int n)
         J.str("why", o.why), J.str("cap", o.cap);
         if (!o.diff.empty())
             J.str("diff", o.diff), J.num("diff_neff", o.neff), J.num("diff_sa", o.sa), J.num("diff_dr2", o.dr2);
+        J.num("fx_p", o.fx_p), J.num("fx_tile", o.fx_tile), J.num("fx_sn", o.fx_sn), J.num("fx_tdm", o.fx_tdm);
+        J.num("fx_tdf", o.fx_tdf), J.num("fx_czc", o.fx_czc), J.num("fx_airy", o.fx_airy), J.num("fx_a", o.fx_a);
+        J.boolean("fx_raw", o.fx_raw), J.boolean("fx_smear", o.fx_smear);
         if (o.has_v3) {
             J.str("v3_state", STATES[o.v3.state]), J.num("v3_S", o.v3.S), J.num("v3_u", o.v3.u);
             J.num("v3_u1", o.v3.u1), J.num("v3_u2", o.v3.u2), J.num("v3_ue", o.v3.ue), J.num("v3_u_lim", o.v3.u_lim);

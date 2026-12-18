@@ -37,6 +37,16 @@ struct Json {
         snprintf(b, sizeof b, "%.17g", v);
         s += b;
     }
+    void raw(const char *k, const std::string &v) // v: JSON text of its own (an object or an array)
+    {
+        key(k);
+        s += v;
+    }
+    void boolean(const char *k, bool v)
+    {
+        key(k);
+        s += v ? "true" : "false";
+    }
     void integer(const char *k, long v)
     {
         key(k);

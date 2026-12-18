@@ -4,15 +4,17 @@
 // (a file input, as the folder screens will), the Library fills with thumbnails, the Image view opens on the camera
 // JPEG and then on the RAW view (Shift+S), and the uncompressed RAW view (fmt=rgba) is timed. Screenshots go to SHOTS;
 // every page exception, console error and failed /api reply is a failure.
-//   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone]
+// The Info panel's evidence rows of every frame are checked against the folder's frames (p, level, blind=1) and, with
+// --geom (web/tests/ref_geom.py of the same files), their geometry against the native rawcrop.info.
+//   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone] [--geom GEOM.json]
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from './cdp.mjs';
 
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; };
-const port = opt('--port') || '8103', name = opt('--name') || 'Photos';
+const port = opt('--port') || '8103', name = opt('--name') || 'Photos', geomFile = opt('--geom');
 const [out, shots, tmp, ...files] = args;
 const here = dirname(fileURLToPath(import.meta.url));
 mkdirSync(shots, { recursive: true });
@@ -58,9 +60,25 @@ try {
   await C.evaluate(`loadTree(${JSON.stringify(dir)}).then(() => true)`);
   ok(await until(`S.dir === ${JSON.stringify(dir)} && S.frames.size === ${files.length} && S.ready !== false`, 120000), `Library opened ${dir}: ${await C.evaluate('S.frames.size')} frames (${Date.now() - t1} ms)`);
   ok(await C.evaluate("!document.getElementById('web-welcome') || document.getElementById('web-welcome').offsetParent === null"), 'welcome card hidden once a folder is open');
-  // the Info panel's evidence route is not ported: it answers 200 with unavailable (the page shows a note), not a 404
-  const ev = await C.evaluate(`fetch('/api/libview/rows?p=' + encodeURIComponent(S.dir + '/' + S.files[0]) + '&blind=0').then(async r => ({ s: r.status, j: await r.json() }))`);
-  ok(ev.s === 200 && !!ev.j.unavailable, 'evidence route answers unavailable: ' + JSON.stringify(ev));
+  // the folder's analysed rows, to compare with the reply made from the stored rows after the reload (rowcache.js)
+  const folderOf = d => C.evaluate(`(async () => { for (let i = 0; i < 1200; i++) { const j = await (await fetch('/api/folder?d=' + encodeURIComponent(${JSON.stringify(d)}))).json();
+    if (j.state === 'done') return JSON.stringify({ frames: j.frames, bursts: j.bursts }); await new Promise(r => setTimeout(r, 100)); } return null; })()`);
+  const t2 = Date.now(), first = await folderOf(dir);
+  ok(!!first, `first pass done (${Date.now() - t2} ms after the Library opened)`);
+  // the Info panel's evidence rows (librows.js) of every frame: rows served, p and level those of the folder's frame, the
+  // geometry that of the native rawcrop.info (--geom: web/tests/ref_geom.py), and blind=1 withholding the numbers
+  const evs = JSON.parse(await C.evaluate(`(async () => { const fr = new Map(JSON.parse(${JSON.stringify(first)}).frames.map(f => [f.file, f])), out = [];
+    for (const f of S.files) { const q = '/api/libview/rows?p=' + encodeURIComponent(S.dir + '/' + f);
+      const j = await (await fetch(q + '&blind=0')).json(), b = await (await fetch(q + '&blind=1')).json(), x = fr.get(f) || {};
+      out.push({ f, rows: (j.rows || []).length, terms: (j.rows || []).filter(r => r.group === 'term' && r.state === 'ok').length, un: j.unavailable || j.error || null,
+        p: j.p ?? null, mg_p: x.mg_p ?? null, level: j.level ?? null, flevel: x.level ?? null, img: j.img, cl: j.crop_left, ct: j.crop_top,
+        blind: b.blind === true && b.p === null && (b.rows || []).every(r => r.value === null && r.value_txt === '') }); }
+    return JSON.stringify(out); })()`));
+  const gref = geomFile ? JSON.parse(readFileSync(geomFile, 'utf8')) : null;
+  const evBad = evs.filter(e => e.un || !e.rows || !e.blind || (e.mg_p === null ? e.p !== null : Math.abs(e.p - e.mg_p) > 1e-12) || e.level !== e.flevel ||
+    (gref && (!gref[e.f] || JSON.stringify(e.img) !== JSON.stringify(gref[e.f].img) || e.cl !== gref[e.f].crop[0] || e.ct !== gref[e.f].crop[1])));
+  ok(!evBad.length, `evidence rows of ${evs.length} frames: ${evs.filter(e => e.terms).length} with readings, p and level those of the frame, blind=1 withholds them${gref ? ', geometry that of rawcrop.info' : ''}` +
+    (evBad.length ? ': ' + JSON.stringify(evBad.slice(0, 3)) : ''));
   console.log('     pre-capture frames (precap, from the worker): ' + await C.evaluate('JSON.stringify([...S.frames.values()].filter(f => f && f.precap).map(f => f.file + " " + f.precap.idx_in_press + "/" + f.precap.press_idx).slice(0, 4).concat([...S.frames.values()].filter(f => f && f.precap).length))'));
   const thumbs = await until(`(() => { const im = [...document.querySelectorAll('#grid img, #burstStacksGrid img')].filter(i => i.getBoundingClientRect().height > 0);
     return im.length && im.every(i => i.complete && i.naturalWidth > 0) ? im.length + ' thumbnails, ' + im[0].naturalWidth + 'x' + im[0].naturalHeight : null; })()`, 60000, 250);
@@ -75,14 +93,23 @@ try {
   ok(await until('S.mode === "view"', 5000), 'Image view open');
   ok(await until('apiLog.some(a => a.url.startsWith("/api/prvw") && a.status === 200)', 15000), 'Image view preview served');
   await sleep(1500); await shot('2-image-view');
-  // the Info panel (its evidence block reads the unported /api/libview/rows: a note, not an error text)
+  // the Info panel's evidence block (cards from /api/libview/rows) on a frame the page shows it for (Sharp to Unsure)
+  // first opened on a frame already shown (woodpecker-7: the page asked nothing until the frame changed), then on the
+  // next such frame with the panel open
+  await C.evaluate("(infoSet('hidden'), true)");
+  for (let i = 0; i < 20 && !(await C.evaluate("['sharp', 'likely', 'unsure', 'wrongpart'].includes(levelOf(vFrame()))")); i++) { await key('ArrowRight', 'ArrowRight'); await sleep(300); }
+  await sleep(2000);
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
   await sleep(300);
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true"); // compact, then extended (Info cycles hidden, compact, extended)
-  await sleep(500); await key('ArrowRight', 'ArrowRight'); // the next frame with the panel open: the page asks for its evidence
-  const evNote = await until("document.body.innerText.includes('Evidence: not in the browser version yet')", 20000); // the page asks once the picture is painted (evArm: up to 10 s)
+  const evFirst = await until("(n => n ? n + ' cards' : null)(document.querySelectorAll('.ev .evc').length)", 20000);
+  ok(!!evFirst, 'Info opened on the frame already shown: its evidence cards load: ' + evFirst + ' (' + await C.evaluate('vFrame().file + " " + levelOf(vFrame())') + ')');
+  await key('ArrowRight', 'ArrowRight'); // the next frame with the panel open: the page asks for its evidence
+  for (let i = 0; i < 20 && !(await C.evaluate("['sharp', 'likely', 'unsure', 'wrongpart'].includes(levelOf(vFrame()))")); i++) { await key('ArrowRight', 'ArrowRight'); await sleep(300); }
+  const evNote = await until("(n => n ? n + ' cards, first: ' + document.querySelector('.ev .evc b').textContent : null)(document.querySelectorAll('.ev .evc').length)", 20000); // the page asks once the picture is painted (evArm: up to 10 s)
   if (!evNote) console.log('     evidence debug: ' + await C.evaluate("JSON.stringify({ api: apiLog.filter(a => /libview/.test(a.url)).map(a => a.status + ' ' + a.url.slice(0, 60)), ev: [...EV.c.entries()].map(([k, e]) => [k.slice(-30), !!e.d, e.d && Object.keys(e.d)]), q: EVQ.k, shown: evShown(), scores: scoresOn(), mode: S.mode, painted: evPainted(vFrame()), act: document.getElementById('ldind')?.innerText })").catch(e => 'eval failed: ' + e.message));
-  ok(!!evNote, 'the Info panel evidence block shows its note: Evidence: not in the browser version yet');
+  ok(!!evNote, 'the Info panel evidence block shows its cards: ' + evNote + ' (' + await C.evaluate('vFrame().file + " " + levelOf(vFrame())') + ')');
+  ok(!(await C.evaluate('document.body.innerText')).includes('Evidence: '), 'no evidence note (unavailable or error) on the page');
   await sleep(300); await shot('2b-info-panel');
   ok(!(await C.evaluate('document.body.innerText')).includes('is not available in the browser version yet'), 'no route error text on the page with the Info panel open');
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
@@ -149,6 +176,8 @@ try {
   await sleep(1000);
   const bad = await C.evaluate(`apiLog.slice(${n0}).filter(a => a.status >= 400).map(a => a.status + ' ' + a.url.split('?')[0])`);
   ok(!bad.length, 'Settings opens with no failed request' + (bad.length ? ': ' + bad.join(', ') : ''));
+  const tko = await until("(b => b.length && b.every(e => e.classList.contains('web-off')) ? b.length : 0)([...document.querySelectorAll('[data-tkon]')])", 3000);
+  ok(!!tko, 'the Burst tracker switches in Settings are greyed: ' + tko);
   await shot('4-settings');
   await key('Escape', 'Escape');
   // a hard reload loads the page without the Service Worker; the page must take it back and start
@@ -163,6 +192,12 @@ try {
   const n2 = (await C.send('DOM.querySelector', { nodeId: r2.root.nodeId, selector: '#pc-files' })).nodeId;
   await C.send('DOM.setFileInputFiles', { nodeId: n2, files });
   const dir2 = await C.evaluate(`magpieWeb.addFiles(document.getElementById('pc-files').files, ${JSON.stringify(name)})`);
+  // the engine's first-pass jobs from here on: none, the rows come from this browser's store (rowcache.js)
+  await C.evaluate(`(() => { window.metaJobs = 0; const e = magpieWeb.backend.engine, run = e.run.bind(e);
+    e.run = (op, f, o) => { if (op === 'meta' && o && o.frame) metaJobs++; return run(op, f, o); }; return true; })()`);
+  const t3 = Date.now(), again = await folderOf(dir2), ms3 = Date.now() - t3;
+  const stored = await C.evaluate(`magpieWeb.backend.folders.get(${JSON.stringify(dir2)}).stored`);
+  ok(again === first && stored === files.length && (await C.evaluate('metaJobs')) === 0, `after the reload the folder comes from the stored rows: ${stored} rows, ${await C.evaluate('metaJobs')} engine jobs, reply ${again === first ? 'equal to' : 'NOT equal to'} the first pass (${ms3} ms)`);
   const mk = await C.evaluate(`fetch('/api/marks?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json())`);
   ok(dir2 === dir && mk.marks && mk.marks[f0] && mk.marks[f0].pick && Object.keys(mk.marks).length === 1, 'pick kept after the reload on the same files: ' + JSON.stringify(mk.marks));
   await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: ${JSON.stringify(dir2)}, name: ${JSON.stringify(f0)}, pick: false }) }).then(r => r.status)`);
@@ -173,6 +208,28 @@ try {
   // (the reload's addFiles above holds '/Photos', so this second source of the same folder is '/Photos (2)'; marks
   // follow the folder's base name, sources.js)
   ok(viaBtn && await until(`S.dir === '/Photos (2)' && S.frames.size === ${files.length}`, 60000), 'Open folder via Upload with files opens them in the Library: ' + await C.evaluate('S.dir + " " + S.frames.size'));
+  // Settings, Caches: the stored rows are listed, and Reset of Focus results drops them; the folder is analysed again
+  const ch = await C.evaluate("fetch('/api/caches').then(r => r.json())");
+  const foc = (ch.sections || []).find(s => s.id === 'focus');
+  ok(foc && foc.entries.startsWith(`${files.length} frames saved`), 'Caches lists the stored rows: ' + (foc ? foc.entries : JSON.stringify(ch)));
+  const rs = await C.evaluate("(metaJobs = 0, fetch('/api/caches/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'focus', d: S.dir }) }).then(r => r.json()))");
+  const foc2 = (rs.sections || []).find(s => s.id === 'focus');
+  ok(rs.ok && foc2 && foc2.entries.startsWith('0 frames saved'), 'Reset of Focus results: ' + rs.msg + ' / ' + (foc2 ? foc2.entries : ''));
+  // (the page asks for its folder's status meanwhile, which starts the new pass at once)
+  const after = await folderOf('/Photos (2)');
+  await key('o', 'KeyO', 0, 'o');
+  await sleep(500);
+  await C.evaluate("([...document.querySelectorAll('#settings *')].find(e => e.children.length <= 1 && /^\\W*Caches\\s*$/.test(e.textContent)) || {}).click?.(), true");
+  await sleep(800); await shot('5-caches');
+  // the page's own Reset button with Settings open: once the new pass ends, the open panel shows the saved frames again
+  // (woodpecker-6: it kept the counts of the moment of the reset)
+  await C.evaluate("(metaJobs = 0, window.confirm = () => true, document.querySelector('#settings button[data-cache=\"focus\"]').click(), true)");
+  const zero = await until("document.getElementById('settings').innerText.includes(' 0 frames saved') || /^0 frames saved/m.test(document.getElementById('settings').innerText)", 20000, 20);
+  ok(!!zero, 'Reset in Settings: the open Caches panel shows 0 frames saved at once');
+  const panel = await until(`(t => t.includes('${files.length} frames saved') ? t.match(/\\d+ frames saved[^·\\n]*/)[0] : null)(document.getElementById('settings').innerText)`, 60000, 200);
+  ok(!!panel, 'after Reset in Settings the open Caches panel follows the new pass: ' + (panel || await C.evaluate("(document.getElementById('settings').innerText.match(/\\d+ frames saved[^·\\n]*/) || ['none'])[0]")));
+  await key('Escape', 'Escape');
+  ok(!!after && (await C.evaluate('metaJobs')) === files.length, `after the reset the folder is analysed again: ${await C.evaluate('metaJobs')} engine jobs`);
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');

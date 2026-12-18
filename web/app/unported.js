@@ -19,6 +19,7 @@ export const OFF = [
   { name: 'Prepare all roots', sel: '#t-prepare' },
   { name: 'Neural networks', sel: '[data-nn]' },
   { name: 'Reference noise', sel: '[data-bnoise]' },
+  { name: 'Burst tracker', sel: '[data-tkon]', keys: ['k'] }, // the trackers follow a subject T selects: not ported
 ];
 // hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
 // Meter; owner, 2026-12-08: "Motion blur - let's not bother with porting or exposing it at all at the moment. It needs

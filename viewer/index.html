@@ -8306,7 +8306,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         if (S.boot && st.boot && st.boot !== S.boot || st.rev < S.rev) return openDir(d, S.view[S.sel]?.file);   // the server restarted: its rev numbering began again, a delta would be empty
-        S.state = st.state; S.det = st.det;
+        S.state = st.state; S.det = st.det; chFresh(st.state);
         setBmeter(st.bmeter); setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         const nf = st.state === 'running' || reboxing(st) || rgdBusy(st);
         if (nf !== S.nf) { S.nf = nf; if (S.mode === 'view') stripRender(true); }   // the strip markers of frames without a reading show pending while it runs
@@ -8365,7 +8365,12 @@
       }
       S.ready = S.frames.size > 0;
     }
+    // the open Caches panel (Settings) asks again once the folder a cache reset dropped is analysed again
+    function chFresh(state) {
+      if (S.chStale && state === 'done' && $('#settings').classList.contains('open')) { S.chStale = false; cachesLoad(); }
+    }
     function applyFolder(r, selFile) {
+      chFresh(r.state);
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
       S.boot = r.boot || '';
       if (r.fps !== undefined) S.fps = r.fps;
@@ -15374,6 +15379,7 @@
       if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
       else store.set('info', m);
       infoApply(); relayoutViewer(); setRender(); tbSync();
+      if (S.mode === 'view' && evShown() && vFrame() && scoresOn()) evEnsure(vFrame());   // the panel opened on the shown frame: its evidence is asked for now (it asks nothing while hidden)
       toast('Info panel: ' + m + '. I cycles hidden, compact, extended.');
     }
     function toggleInfo() { infoSet(INFO_MODES[(INFO_MODES.indexOf(infoMode()) + 1) % INFO_MODES.length]); }
@@ -16083,7 +16089,7 @@
       setTimeout(() => { if (act.idle.text === msg) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 8000);
       setRender();
       // the page forgets what it holds of the dropped results: rows, tracks and AutoSubject's per-burst state (openDir)
-      if (!err && S.dir && ['focus', 'tracks_auto', 'tracks_all', 'all'].includes(id)) { const fr = curFrame(); openDir(S.dir, fr && fr.file); }
+      if (!err && S.dir && ['focus', 'tracks_auto', 'tracks_all', 'all'].includes(id)) { const fr = curFrame(); S.chStale = true; openDir(S.dir, fr && fr.file); }
     }
     function setOpen(open) {
       const el = $('#settings'), o = open ?? !el.classList.contains('open');

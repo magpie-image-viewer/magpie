@@ -9,6 +9,7 @@ import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
+import { build as libRows, mapNumbers, rawWhy } from './librows.js';
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -20,7 +21,10 @@ const ROW_ONLY = ['box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40', 
   'raw_contam', 'raw_nbits', 'raw_td', 'raw_cx', 'raw_cut',
   // the RAW Box (step 2b-2, rawgate.box_features; the reply carries rb_noise_sigma)
   'rb_rc', 'rb_es_c50', 'rb_es_n50', 'rb_ob_q25', 'rb_ob_med', 'rb_ob_n', 'rb_tiles_c', 'rb_hf_n', 'rb_tx_ok', 'rb_p_tex',
-  'rb_es_q75', 'rb_tiles', 'rb_es_q75_2p', 'rb_ms'];
+  'rb_es_q75', 'rb_tiles', 'rb_es_q75_2p', 'rb_ms',
+  // the sensor crop of the embedded JPEG and the sensor size (crxfast's info: cleft, ctop, cwidth, cheight, raw_width,
+  // raw_height), for the areas of the Library View's rows (rawcrop.info: crop, sensor)
+  'raw_geom'];
 // the Blur Meter columns of a frame row (af_viewer.py BLUR_COLS)
 const BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles', 'blur_max', 'blur_region', 'blur_meas', 'blur_cap'];
 
@@ -57,8 +61,9 @@ export class Backend {
   // porting or exposing it at all at the moment"): the frame rows carry its columns empty, as the native reply does
   // with the switch off (its default), and /api/blurmeter answers off
   // scorer: a promise of score.js's scorer (loadScorer), or null; a scorer that fails to load leaves the frames unrated
-  constructor({ sources, engine, store, scorer = null, boot = Date.now().toString(16) }) {
-    Object.assign(this, { sources, engine, store, boot });
+  // rows: a RowCache (rowcache.js) that keeps the first-pass rows between loads, or null (none kept)
+  constructor({ sources, engine, store, scorer = null, rows = null, boot = Date.now().toString(16) }) {
+    Object.assign(this, { sources, engine, store, rows, boot });
     this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
@@ -118,10 +123,16 @@ export class Backend {
     })();
     st.ready = (async () => {
       await st.listed;
+      // rows analysed before (by this build, of the same files) are not analysed again
+      const stored = this.rows ? await this.rows.getMany(st.files.map(n => [n, st.handles.get(n)])).catch(() => new Map()) : new Map();
+      for (const [n, row] of stored) st.rows.set(n, row);
+      st.done += stored.size; st.stored = stored.size;
+      if (stored.size) (st.rev++, st.cache = null);
+      const todo = st.files.filter(n => !stored.has(n));
       let next = 0;
       const work = async () => {
-        while (next < st.files.length) {
-          const n = st.files[next++];
+        while (next < todo.length && !st.cancelled) {
+          const n = todo[next++];
           try {
             const r = await this.engine.run('meta', st.handles.get(n), { frame: true });
             if (!r.img) throw new Error(r.imgWhy || 'no full-size JPEG');
@@ -132,9 +143,12 @@ export class Backend {
             row.box_backend = 'cpp'; // the box readings are sharplib's (the native viewer's only backend)
             if (r.cols) Object.assign(row, r.cols);
             else if (r.colsWhy) row.cols_why = r.colsWhy;
+            const inf = r.info;
+            if (inf && inf.cwidth && inf.cheight) row.raw_geom = [inf.cleft, inf.ctop, inf.cwidth, inf.cheight, inf.raw_width, inf.raw_height];
             if (r.raw) Object.assign(row, r.raw);
             else if (r.rawWhy) Object.assign(row, { raw_gate: 'fail', raw_why: 'no RAW reading: ' + r.rawWhy });
             st.rows.set(n, row);
+            if (this.rows) this.rows.put(n, st.handles.get(n), row);
           } catch (e) {
             st.rows.set(n, { file: n, error: 'unreadable', note: String((e && e.message) || e) });
           }
@@ -142,6 +156,7 @@ export class Backend {
         }
       };
       await Promise.all(Array.from({ length: Math.max(1, this.engine.size) }, work));
+      if (this.rows) this.rows.flush();
       st.state = 'done'; st.rev++; st.cache = null;
     })().catch(e => { st.state = 'error'; st.err = String((e && e.message) || e); st.rev++; });
     return st;
@@ -168,12 +183,36 @@ export class Backend {
       return Object.assign(o, { n: size.get(r.burst), sources: [], precap: pcs[i], sj: null });
     });
     for (const b of sums) Object.assign(b, extra ? extra.get(b.burst) : { best: null });
-    st.cache = { frames: frames.concat(bad), bursts: sums };
+    st.cache = { frames: frames.concat(bad), bursts: sums, fx: new Map(g.map(r => [r.file, r._fx])) };
     // a row that changed (its own reading, or its burst after a regrouping) gets the current rev
     for (const r of st.cache.frames) { const s = JSON.stringify(r); if (st.sent.get(r.file) !== s) st.sent.set(r.file, s), st.frev.set(r.file, st.rev); }
     const order = st.cache.frames.map(r => r.file).join('/');
     if (order !== st.order) (st.order = order), (st.orev = st.rev);
     return st.cache;
+  }
+
+  // the Caches section of Settings (af_viewer.caches_info): what the browser version keeps
+  async caches() {
+    const saved = this.rows ? await this.rows.count().catch(() => null) : null;
+    let mem = 0;
+    for (const st of this.folders.values()) mem += st.rows.size;
+    return [
+      {
+        id: 'focus', name: 'Focus results',
+        what: 'The analysis of every frame, kept in this browser for this version of Magpie, so a folder opened again is not analysed again. ' +
+          'Reset: the results are dropped and the open folder is analysed again from the start',
+        where: this.rows ? 'this browser and memory' : 'memory',
+        entries: (saved == null ? '' : saved + ' frames saved, ') + mem + ' frames in memory', bytes: null,
+        buttons: [{ id: 'focus', label: 'Reset', tip: 'Drop the focus results and analyse the open folder again',
+          confirm: 'Reset focus results?\n\nEvery analysed frame is dropped (memory and this browser) and the open folder is analysed again from the start. A pass that runs now is cancelled.' }],
+      },
+      {
+        id: 'previews', name: 'Previews',
+        what: 'Thumbnails, preview images and full images of the last frames', where: 'memory',
+        entries: `${this.thumbs.m.size} thumbnails, ${this.prvws.m.size} previews, ${this.fulls.m.size} full images`, bytes: null,
+        buttons: [{ id: 'previews', label: 'Reset', tip: 'Drop the thumbnails, previews and full images', confirm: '' }],
+      },
+    ];
   }
 
   status(st) {
@@ -260,14 +299,36 @@ P.get = {
   async '/api/blurmeter'() { return json({ on: false }); },
   // the evidence behind a level (the Info panel's cards and rows; levelv3.breakdown): not ported yet. The page shows an
   // unavailable reply as a note ("Evidence: ...") instead of the 404's error text
-  async '/api/libview/rows'() { return json({ unavailable: 'not in the browser version yet' }); },
+  // the Box Edges heat of the evidence card: the Library View's tile map is not ported (the card shows its crop without it)
+  async '/api/libview/heat'() { return json({ ok: false, why: 'the Box Edges heat is not in the browser version yet' }); },
+  // af_viewer.get_libview_rows for the AF target (librows.js): no subject, no Library View maps, no Burst Registration
+  async '/api/libview/rows'(q) {
+    const p = q.p || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+    if (!d || !this.folders.has(d)) return json({ error: 'not under a root' }, 403);
+    const st = this.folders.get(d);
+    await st.listed;
+    const row = st.rows.get(name);
+    if (!row || row.error) return json({ unavailable: row ? 'the analysis could not read this frame' : 'not analysed yet', retry: !row });
+    const sc = await this.scorer;
+    if (!sc) return json({ unavailable: UNSCORED });
+    const g = this.grouped(st, sc), fr = g.frames.find(f => f.file === name), fx = g.fx.get(name);
+    if (!fr || !fx) return json({ unavailable: 'the frame is not scored yet', retry: true });
+    const rg = row.raw_geom, geom = rg ? { img: [rg[2], rg[3]], crop: rg.slice(0, 4), sensor: rg.slice(4, 6) } : { img: null, crop: null, sensor: null };
+    let burst = null;
+    if ('rgd_ok' in fr) { // what regdetail.apply needs for a burst term (no Burst Registration in the browser: none registered)
+      const peers = g.frames.filter(f => f.burst === fr.burst && !f.error), okf = v => typeof v === 'number' && Number.isFinite(v);
+      burst = { n: peers.length, reg: peers.filter(f => f.rgd_ok === 1 && okf(f.gd_z)).length, pending: peers.some(f => (f.af_mode === 'single' || f.zone_box) && !okf(f.rgd_ok)) };
+    }
+    const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr), whyRaw: rawWhy(fr, row, fx) });
+    return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
+  },
   async '/api/autoseedset'() { return json({ on: false }); },
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
   async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { const n = this.engine.size; return json({ n, active: n, pool: n, busy: 0, size: n, usable: n, default: n, forced: null, mb_per_worker: 0, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } }); },
   async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
-  async '/api/caches'() { return json({ state: 'browser memory', sections: [] }); },
+  async '/api/caches'() { return json({ state: this.rows ? 'this browser' : 'this browser, memory only', sections: await this.caches() }); },
 };
 P.post = {
   async '/api/marks'(q, body) {
@@ -298,6 +359,27 @@ P.post = {
     });
     if (bad) return json({ error: 'pick and reject are exclusive' }, 400);
     return json({ ok: true, name, mark });
+  },
+  // af_viewer.post_caches_reset: {id, d} -> {ok, msg, sections}; focus drops the stored rows and the folders in memory
+  // (the page opens its folder again, which analyses it again), previews the image caches, all both
+  async '/api/caches/reset'(q, body) {
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    const id = String(b && b.id);
+    if (!['focus', 'previews', 'all'].includes(id)) return json({ error: 'unknown cache section' }, 400);
+    const msg = [];
+    if (id === 'focus' || id === 'all') {
+      const n = this.rows ? await this.rows.count().catch(() => 0) : 0;
+      if (this.rows) await this.rows.clear();
+      for (const st of this.folders.values()) st.cancelled = true; // a pass that runs now stops
+      this.folders.clear();
+      msg.push(`focus results dropped (${n} saved frames); the open folder is analysed again`);
+    }
+    if (id === 'previews' || id === 'all') {
+      for (const c of [this.thumbs, this.prvws, this.fulls]) c.m.clear();
+      msg.push('previews dropped');
+    }
+    return json({ ok: true, msg: msg.join('; '), sections: await this.caches() });
   },
   async '/api/sessionlog'() { return json({ ok: true }); },
   async '/api/ratemode'() { return json({ ok: true }); },
