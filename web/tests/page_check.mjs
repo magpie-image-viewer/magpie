@@ -204,16 +204,23 @@ try {
   // Settings, Caches: the stored rows are listed, and Reset of Focus results drops them; the folder is analysed again
   const ch = await C.evaluate("fetch('/api/caches').then(r => r.json())");
   const foc = (ch.sections || []).find(s => s.id === 'focus');
-  ok(foc && foc.entries.startsWith(`${files.length} rows saved`), 'Caches lists the stored rows: ' + (foc ? foc.entries : JSON.stringify(ch)));
+  ok(foc && foc.entries.startsWith(`${files.length} frames saved`), 'Caches lists the stored rows: ' + (foc ? foc.entries : JSON.stringify(ch)));
   const rs = await C.evaluate("(metaJobs = 0, fetch('/api/caches/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'focus', d: S.dir }) }).then(r => r.json()))");
   const foc2 = (rs.sections || []).find(s => s.id === 'focus');
-  ok(rs.ok && foc2 && foc2.entries.startsWith('0 rows saved'), 'Reset of Focus results: ' + rs.msg + ' / ' + (foc2 ? foc2.entries : ''));
+  ok(rs.ok && foc2 && foc2.entries.startsWith('0 frames saved'), 'Reset of Focus results: ' + rs.msg + ' / ' + (foc2 ? foc2.entries : ''));
   // (the page asks for its folder's status meanwhile, which starts the new pass at once)
   const after = await folderOf('/Photos (2)');
   await key('o', 'KeyO', 0, 'o');
   await sleep(500);
   await C.evaluate("([...document.querySelectorAll('#settings *')].find(e => e.children.length <= 1 && /^\\W*Caches\\s*$/.test(e.textContent)) || {}).click?.(), true");
   await sleep(800); await shot('5-caches');
+  // the page's own Reset button with Settings open: once the new pass ends, the open panel shows the saved frames again
+  // (woodpecker-6: it kept the counts of the moment of the reset)
+  await C.evaluate("(metaJobs = 0, window.confirm = () => true, document.querySelector('#settings button[data-cache=\"focus\"]').click(), true)");
+  const zero = await until("document.getElementById('settings').innerText.includes(' 0 frames saved') || /^0 frames saved/m.test(document.getElementById('settings').innerText)", 20000, 20);
+  ok(!!zero, 'Reset in Settings: the open Caches panel shows 0 frames saved at once');
+  const panel = await until(`(t => t.includes('${files.length} frames saved') ? t.match(/\\d+ frames saved[^·\\n]*/)[0] : null)(document.getElementById('settings').innerText)`, 60000, 200);
+  ok(!!panel, 'after Reset in Settings the open Caches panel follows the new pass: ' + (panel || await C.evaluate("(document.getElementById('settings').innerText.match(/\\d+ frames saved[^·\\n]*/) || ['none'])[0]")));
   await key('Escape', 'Escape');
   ok(!!after && (await C.evaluate('metaJobs')) === files.length, `after the reset the folder is analysed again: ${await C.evaluate('metaJobs')} engine jobs`);
 } finally {

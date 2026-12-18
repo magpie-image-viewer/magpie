@@ -199,11 +199,11 @@ export class Backend {
     return [
       {
         id: 'focus', name: 'Focus results',
-        what: 'The analysis of every frame (AF box and RAW readings, metadata), kept in this browser for this version of Magpie. ' +
-          'Reset: the rows are dropped and the open folder is analysed again from the start',
-        where: this.rows ? 'this browser (IndexedDB) and memory' : 'memory',
-        entries: (saved == null ? '' : saved + ' rows saved, ') + mem + ' rows in memory', bytes: null,
-        buttons: [{ id: 'focus', label: 'Reset', tip: 'Drop the analysed rows and analyse the open folder again',
+        what: 'The analysis of every frame, kept in this browser for this version of Magpie, so a folder opened again is not analysed again. ' +
+          'Reset: the results are dropped and the open folder is analysed again from the start',
+        where: this.rows ? 'this browser and memory' : 'memory',
+        entries: (saved == null ? '' : saved + ' frames saved, ') + mem + ' frames in memory', bytes: null,
+        buttons: [{ id: 'focus', label: 'Reset', tip: 'Drop the focus results and analyse the open folder again',
           confirm: 'Reset focus results?\n\nEvery analysed frame is dropped (memory and this browser) and the open folder is analysed again from the start. A pass that runs now is cancelled.' }],
       },
       {
@@ -328,7 +328,7 @@ P.get = {
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { const n = this.engine.size; return json({ n, active: n, pool: n, busy: 0, size: n, usable: n, default: n, forced: null, mb_per_worker: 0, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } }); },
   async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
-  async '/api/caches'() { return json({ state: this.rows ? 'this browser (IndexedDB)' : 'browser memory', sections: await this.caches() }); },
+  async '/api/caches'() { return json({ state: this.rows ? 'this browser' : 'this browser, memory only', sections: await this.caches() }); },
 };
 P.post = {
   async '/api/marks'(q, body) {
@@ -373,7 +373,7 @@ P.post = {
       if (this.rows) await this.rows.clear();
       for (const st of this.folders.values()) st.cancelled = true; // a pass that runs now stops
       this.folders.clear();
-      msg.push(`focus results dropped (${n} saved rows); the open folder is analysed again`);
+      msg.push(`focus results dropped (${n} saved frames); the open folder is analysed again`);
     }
     if (id === 'previews' || id === 'all') {
       for (const c of [this.thumbs, this.prvws, this.fulls]) c.m.clear();
