@@ -18,11 +18,12 @@ export class MemoryStore {
   async all() { return Object.fromEntries(this.m); }
 }
 
-// the browser version's IndexedDB: marks (folder path -> entries) and handles (remembered folders, magpiefolder.js)
+// the browser version's IndexedDB: marks (folder path -> entries), handles (remembered folders, magpiefolder.js) and
+// rows (the analysed rows, rowcache.js; version 3)
 export function openDb(name = 'magpie-web') {
   return new Promise((ok, no) => {
-    const r = indexedDB.open(name, 2);
-    r.onupgradeneeded = () => { for (const s of ['marks', 'handles']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
+    const r = indexedDB.open(name, 3);
+    r.onupgradeneeded = () => { for (const s of ['marks', 'handles', 'rows']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
     // another tab still runs an older Magpie and holds the old version open
     r.onblocked = () => no(Object.assign(new Error('Close the other Magpie tabs, then reload this one: they run an older version.'), { blocked: true }));
     r.onsuccess = () => {

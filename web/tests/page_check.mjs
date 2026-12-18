@@ -58,6 +58,11 @@ try {
   await C.evaluate(`loadTree(${JSON.stringify(dir)}).then(() => true)`);
   ok(await until(`S.dir === ${JSON.stringify(dir)} && S.frames.size === ${files.length} && S.ready !== false`, 120000), `Library opened ${dir}: ${await C.evaluate('S.frames.size')} frames (${Date.now() - t1} ms)`);
   ok(await C.evaluate("!document.getElementById('web-welcome') || document.getElementById('web-welcome').offsetParent === null"), 'welcome card hidden once a folder is open');
+  // the folder's analysed rows, to compare with the reply made from the stored rows after the reload (rowcache.js)
+  const folderOf = d => C.evaluate(`(async () => { for (let i = 0; i < 1200; i++) { const j = await (await fetch('/api/folder?d=' + encodeURIComponent(${JSON.stringify(d)}))).json();
+    if (j.state === 'done') return JSON.stringify({ frames: j.frames, bursts: j.bursts }); await new Promise(r => setTimeout(r, 100)); } return null; })()`);
+  const t2 = Date.now(), first = await folderOf(dir);
+  ok(!!first, `first pass done (${Date.now() - t2} ms after the Library opened)`);
   // the Info panel's evidence route is not ported: it answers 200 with unavailable (the page shows a note), not a 404
   const ev = await C.evaluate(`fetch('/api/libview/rows?p=' + encodeURIComponent(S.dir + '/' + S.files[0]) + '&blind=0').then(async r => ({ s: r.status, j: await r.json() }))`);
   ok(ev.s === 200 && !!ev.j.unavailable, 'evidence route answers unavailable: ' + JSON.stringify(ev));
@@ -163,6 +168,12 @@ try {
   const n2 = (await C.send('DOM.querySelector', { nodeId: r2.root.nodeId, selector: '#pc-files' })).nodeId;
   await C.send('DOM.setFileInputFiles', { nodeId: n2, files });
   const dir2 = await C.evaluate(`magpieWeb.addFiles(document.getElementById('pc-files').files, ${JSON.stringify(name)})`);
+  // the engine's first-pass jobs from here on: none, the rows come from this browser's store (rowcache.js)
+  await C.evaluate(`(() => { window.metaJobs = 0; const e = magpieWeb.backend.engine, run = e.run.bind(e);
+    e.run = (op, f, o) => { if (op === 'meta' && o && o.frame) metaJobs++; return run(op, f, o); }; return true; })()`);
+  const t3 = Date.now(), again = await folderOf(dir2), ms3 = Date.now() - t3;
+  const stored = await C.evaluate(`magpieWeb.backend.folders.get(${JSON.stringify(dir2)}).stored`);
+  ok(again === first && stored === files.length && (await C.evaluate('metaJobs')) === 0, `after the reload the folder comes from the stored rows: ${stored} rows, ${await C.evaluate('metaJobs')} engine jobs, reply ${again === first ? 'equal to' : 'NOT equal to'} the first pass (${ms3} ms)`);
   const mk = await C.evaluate(`fetch('/api/marks?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json())`);
   ok(dir2 === dir && mk.marks && mk.marks[f0] && mk.marks[f0].pick && Object.keys(mk.marks).length === 1, 'pick kept after the reload on the same files: ' + JSON.stringify(mk.marks));
   await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: ${JSON.stringify(dir2)}, name: ${JSON.stringify(f0)}, pick: false }) }).then(r => r.status)`);
@@ -173,6 +184,21 @@ try {
   // (the reload's addFiles above holds '/Photos', so this second source of the same folder is '/Photos (2)'; marks
   // follow the folder's base name, sources.js)
   ok(viaBtn && await until(`S.dir === '/Photos (2)' && S.frames.size === ${files.length}`, 60000), 'Open folder via Upload with files opens them in the Library: ' + await C.evaluate('S.dir + " " + S.frames.size'));
+  // Settings, Caches: the stored rows are listed, and Reset of Focus results drops them; the folder is analysed again
+  const ch = await C.evaluate("fetch('/api/caches').then(r => r.json())");
+  const foc = (ch.sections || []).find(s => s.id === 'focus');
+  ok(foc && foc.entries.startsWith(`${files.length} rows saved`), 'Caches lists the stored rows: ' + (foc ? foc.entries : JSON.stringify(ch)));
+  const rs = await C.evaluate("(metaJobs = 0, fetch('/api/caches/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'focus', d: S.dir }) }).then(r => r.json()))");
+  const foc2 = (rs.sections || []).find(s => s.id === 'focus');
+  ok(rs.ok && foc2 && foc2.entries.startsWith('0 rows saved'), 'Reset of Focus results: ' + rs.msg + ' / ' + (foc2 ? foc2.entries : ''));
+  // (the page asks for its folder's status meanwhile, which starts the new pass at once)
+  const after = await folderOf('/Photos (2)');
+  await key('o', 'KeyO', 0, 'o');
+  await sleep(500);
+  await C.evaluate("([...document.querySelectorAll('#settings *')].find(e => e.children.length <= 1 && /^\\W*Caches\\s*$/.test(e.textContent)) || {}).click?.(), true");
+  await sleep(800); await shot('5-caches');
+  await key('Escape', 'Escape');
+  ok(!!after && (await C.evaluate('metaJobs')) === files.length, `after the reset the folder is analysed again: ${await C.evaluate('metaJobs')} engine jobs`);
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');
