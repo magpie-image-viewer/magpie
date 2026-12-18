@@ -29,6 +29,12 @@ sidecars: picks 1 star, heroes 2). Progress goes to the activity area; Esc cance
 Controls of features not ported yet are greyed (`app/unported.js`): their tip says so, and a click or their hotkey
 shows a toast. Nothing here is used by the native viewer.
 
+## Licences
+
+The site is GPL-3.0-or-later (`LICENSE.txt`, the repository's licence; sharplib, compiled in, is GPL-3.0 too).
+crxfast (`web/engine/LICENSE-crxfast.txt`, `NOTICE-crxfast.md`: LGPL-2.1-only, derived from LibRaw) and imgcore
+(`web/engine/LICENSE-imgcore.txt`, LGPL-2.1) are compiled into `crxweb.wasm`; their texts ship beside it.
+
 ## How the page runs
 
 `web/build.sh` copies `viewer/index.html` unchanged apart from three points (`assemble.mjs`): the image version, icon

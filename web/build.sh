@@ -63,6 +63,7 @@ em++ -std=c++17 $FLAGS "$here/engine/score.cpp" -o "$OUT/web/app/scorewasm.js" \
 # crxfast is LGPL-2.1-only: its licence and notice travel with the module built from it
 cp "$CRXFAST_SRC/LICENSE" "$ENG/LICENSE-crxfast.txt"
 cp "$CRXFAST_SRC/NOTICE.md" "$ENG/NOTICE-crxfast.md"
+cp "$IMGCORE_SRC/LICENSE" "$ENG/LICENSE-imgcore.txt" # imgcore (LGPL-2.1) is compiled into crxweb.wasm with crxfast
 echo "engine: $ENG ($(du -h "$ENG/crxweb.wasm" | cut -f1) wasm)"
 
 # the app and the page
