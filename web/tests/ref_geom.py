@@ -10,13 +10,15 @@ import os
 import sys
 
 sys.path.insert(0, os.getcwd())
-from field import rawcrop  # noqa: E402
+from field import rawcrop
 
 out = {}
 for p in sys.argv[1:]:
     inf = rawcrop.info(p, measure=False)
     c = inf['crop']
-    out[os.path.basename(p)] = dict(
-        img=[int(c[2]), int(c[3])], crop=[int(v) for v in c[:4]], sensor=[int(v) for v in inf['sensor']]
-    )
+    out[os.path.basename(p)] = {
+        'img': [int(c[2]), int(c[3])],
+        'crop': [int(v) for v in c[:4]],
+        'sensor': [int(v) for v in inf['sensor']],
+    }
 print(json.dumps(out))

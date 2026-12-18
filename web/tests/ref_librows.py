@@ -25,18 +25,70 @@ import pandas as pd
 
 sys.path.insert(0, os.getcwd())
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import burst, librows, libview, rawgate  # noqa: E402
-from ref_score import clean, mutate  # noqa: E402
+from ref_score import clean, mutate
 
-SUBJ_NAN = (
-    'fa_s_conf fa_s_iou fa_s_off fa_s_cov fa_s_tile75 fa_s_hf fa_s_ob fa_s_ob25 fa_s_obz fa_s_bb fa_z_tile75 fa_z_hf fa_s_bf25 s_mode '
-    'lib_es_c50 lib_es_n50 lib_ob_med lib_ob_q25 lib_noise_ref lib_p_tex fa_sm_zone fa_sm_tiles_q fa_sm_rej fa_sm_tiles_rej '
-    'fa_sm_tiles_meas gd_z gd_rel rgd_ok rgd_ref rgd_why mg_p_base bl_x bl_rel bl_term'
-).split()
-BLUR_COLS = 'blur_px blur_dir blur_lvl blur_la blur_lc blur_tiles blur_max blur_region blur_meas blur_cap'.split()
-SUBJ_ZERO = (
-    'fa_s_mask fa_s_tiles fa_s_obn fa_s_bbn fa_z_tiles fa_s_bfn lib_tiles_c lib_tiles_total lib_ob_n lib_tx_ok'.split()
-)
+from field import burst, librows, libview, rawgate
+
+SUBJ_NAN = [
+    'fa_s_conf',
+    'fa_s_iou',
+    'fa_s_off',
+    'fa_s_cov',
+    'fa_s_tile75',
+    'fa_s_hf',
+    'fa_s_ob',
+    'fa_s_ob25',
+    'fa_s_obz',
+    'fa_s_bb',
+    'fa_z_tile75',
+    'fa_z_hf',
+    'fa_s_bf25',
+    's_mode',
+    'lib_es_c50',
+    'lib_es_n50',
+    'lib_ob_med',
+    'lib_ob_q25',
+    'lib_noise_ref',
+    'lib_p_tex',
+    'fa_sm_zone',
+    'fa_sm_tiles_q',
+    'fa_sm_rej',
+    'fa_sm_tiles_rej',
+    'fa_sm_tiles_meas',
+    'gd_z',
+    'gd_rel',
+    'rgd_ok',
+    'rgd_ref',
+    'rgd_why',
+    'mg_p_base',
+    'bl_x',
+    'bl_rel',
+    'bl_term',
+]
+BLUR_COLS = [
+    'blur_px',
+    'blur_dir',
+    'blur_lvl',
+    'blur_la',
+    'blur_lc',
+    'blur_tiles',
+    'blur_max',
+    'blur_region',
+    'blur_meas',
+    'blur_cap',
+]
+SUBJ_ZERO = [
+    'fa_s_mask',
+    'fa_s_tiles',
+    'fa_s_obn',
+    'fa_s_bbn',
+    'fa_z_tiles',
+    'fa_s_bfn',
+    'lib_tiles_c',
+    'lib_tiles_total',
+    'lib_ob_n',
+    'lib_tx_ok',
+]
 
 
 def num(v):
@@ -65,13 +117,13 @@ def map_numbers(row, fr):
 def geom_of(path, row, i):
     """a sensor crop and size for the frame (rawcrop.info's crop and sensor; img the crop's size), varied by a hash of its path"""
     if i % 7 == 6:
-        return dict(img=None, crop=None, sensor=None)
+        return {'img': None, 'crop': None, 'sensor': None}
     h = hashlib.sha256(str(path).encode()).digest()
     w = int(num(row.get('img_w')) or 6000)
     hh = int(num(row.get('img_h')) or 4000)
     cl, ct = h[0] % 160, h[1] % 120
     sw, sh = cl + w + h[2] % 96, ct + hh + h[3] % 64
-    return dict(img=(w, hh), crop=(cl, ct, w, hh), sensor=(sw, sh))
+    return {'img': (w, hh), 'crop': (cl, ct, w, hh), 'sensor': (sw, sh)}
 
 
 def regions_cases(n):
@@ -82,12 +134,16 @@ def regions_cases(n):
     for i in range(n):
         w, h = R.choice((6000, 6720, 8192, 3000, 641)), R.choice((4000, 4480, 5464, 2000, 427))
         cl, ct = R.randint(0, 200), R.randint(0, 150)
-        geom = dict(img=(w, h), crop=(cl, ct, w, h), sensor=(cl + w + R.randint(0, 120), ct + h + R.randint(0, 80)))
+        geom = {
+            'img': (w, h),
+            'crop': (cl, ct, w, h),
+            'sensor': (cl + w + R.randint(0, 120), ct + h + R.randint(0, 80)),
+        }
         k = i % 5
         if k == 0:
-            geom = dict(img=None, crop=None, sensor=None)
+            geom = {'img': None, 'crop': None, 'sensor': None}
         elif k == 1:
-            geom = dict(img=(w, h), crop=None, sensor=None)
+            geom = {'img': (w, h), 'crop': None, 'sensor': None}
         x0 = R.choice((R.randint(-40, 40), R.randint(0, w), w - R.randint(0, 60)))
         y0 = R.choice((R.randint(-40, 40), R.randint(0, h), h - R.randint(0, 60)))
         bw, bh = (
@@ -95,7 +151,7 @@ def regions_cases(n):
             R.choice((R.randint(1, 31), R.randint(32, 900))),
         )
         box = (x0, y0, x0 + bw, y0 + bh)
-        print(json.dumps(dict(box=box, geom=geom, out=clean(librows.regions(box, geom)))))
+        print(json.dumps({'box': box, 'geom': geom, 'out': clean(librows.regions(box, geom))}))
 
 
 def main(argv):
@@ -138,13 +194,13 @@ def main(argv):
         def fin(v):
             return num(v) is not None
 
-        bst = dict(
-            n=len(peers),
-            reg=sum(1 for f in peers if f.get('rgd_ok') == 1 and fin(f.get('gd_z'))),
-            pending=any(
+        bst = {
+            'n': len(peers),
+            'reg': sum(1 for f in peers if f.get('rgd_ok') == 1 and fin(f.get('gd_z'))),
+            'pending': any(
                 (f.get('af_mode') == 'single' or f.get('zone_box')) and not fin(f.get('rgd_ok')) for f in peers
             ),
-        )
+        }
         outs = []
         for bm, blind in ((True, False), (False, False), (True, True)):
             o = librows.build(
@@ -167,14 +223,14 @@ def main(argv):
             outs.append(clean(libview.clean(o)))
         print(
             json.dumps(
-                dict(
-                    path=r['path'],
-                    burst=clean(r.get('burst')),
-                    geom=geom,
-                    fr=clean(fr),
-                    outs=outs,
-                    nofeat=not (rawf or why),
-                ),
+                {
+                    'path': r['path'],
+                    'burst': clean(r.get('burst')),
+                    'geom': geom,
+                    'fr': clean(fr),
+                    'outs': outs,
+                    'nofeat': not (rawf or why),
+                },
                 default=str,
             )
         )
