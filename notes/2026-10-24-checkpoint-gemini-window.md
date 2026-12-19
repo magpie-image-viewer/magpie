@@ -59,7 +59,7 @@ re-runs the table per model against freshly scored frames before any of merged17
 (memory rule "acceptance before merge").
 
 B4. **Absolute paths and the owner's user name in a tracked tool.** `tools/check_diagnostic_cases.py:32-34` lists
-`/run/media/yaro/EOS_DIGITAL/...` and `/home/yaro/r52-raws/...` (RULES.md "Code": no absolute paths, no personal
+`<media>/EOS_DIGITAL/...` and `<r52-raws>/...` (RULES.md "Code": no absolute paths, no personal
 data). The tool also returns PASS for a case whose files are missing (`SKIP` returns True, :74-76 and siblings), so
 it reports success on any machine without the RAWs, and scores cases outside their bursts. Verified. Fix: read the
 roots from `MAGPIE_RAWS` / `field/paths.py`, make a missing file a failure (or exit 2), list the tool in CLAUDE.md.
