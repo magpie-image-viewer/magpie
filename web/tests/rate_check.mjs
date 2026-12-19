@@ -3,7 +3,7 @@
 // /api/ratetools routes of backend.js) in Node, against the native ratings file of the same sequence of ratings
 // (web/tests/ref_rate.py: af_viewer.parse_rating, rate_snapshot, Ratings.add on the native folder rows). Checks: the
 // constants of ratecols.js, every reply, the folder reply, the rated count, the rows column by column (t, path and the
-// microseconds of mtime aside), the CSV store on a folder on disk (header, append, a last line without its newline, a
+// microseconds of mtime aside; the Blur scale columns of SCALE.record as exact text), the CSV store on a folder on disk (header, append, a last line without its newline, a
 // header without a newer column, a file that is not a ratings file), the move between stores, and that a row counts
 // only on the file it was made on.
 //   node web/tests/rate_check.mjs OUT/web/engine DIR REF.json SCRATCH
@@ -52,6 +52,7 @@ ok((await call('/api/ratetools')).j.rated === ref.rated && (await call('/api/rat
     cnt.set(k, (cnt.get(k) || 0) + (b !== '' ? 1 : 0));
     if (a === b) continue;
     if (k === 'mtime' && Math.abs(num(a) - num(b)) < 0.001) continue; // File.lastModified is in ms
+    if (C.SCALE_COLS.includes(k)) { if (!diff.has(k)) diff.set(k, []); diff.get(k).push(i + ' ' + J(a) + ' / ' + J(b)); continue; } // Blur scale columns: as written, exactly
     const x = num(a), y = num(b);
     if (Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y))) continue;
     if (!diff.has(k)) diff.set(k, []);

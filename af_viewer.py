@@ -999,7 +999,9 @@ class BlurScale:
             if not usable(f) or not (rs or f.get('level') == 'sharp') or (blind and fn == name):
                 continue
             fl = fnum(f.get('fl'))
-            sim = bool(math.isfinite(fl0) and math.isfinite(fl) and fl > 0 and abs(math.log(fl / fl0)) < 0.2)
+            sim = bool(
+                math.isfinite(fl0) and fl0 > 0 and math.isfinite(fl) and fl > 0 and abs(math.log(fl / fl0)) < 0.2
+            )
             p = fnum(f.get('fa_p'))
             key = (f.get('burst') == cur.get('burst'), rs, sim, p if math.isfinite(p) else 0)
             if bkey is None or key > bkey:

@@ -2,14 +2,15 @@
 """web/tests/ref_rate.py - the native ratings file for web/tests/rate_check.mjs: the same sequence of POST /api/rate
 bodies as that check (STEPS below; rate_check.mjs reads them from this file's output) through af_viewer's own
 parse_rating, rate_snapshot and Ratings.add, on the frames of a native /api/folder reply (the fixture folder.json of
-DIR), into a scratch ratings file. Blur scale is not in the browser version: SCALE.record's columns stay empty on both
-sides (extra=None here).
+DIR), into a scratch ratings file, with SCALE.record's columns (the Blur scale, default settings: load_config answers {},
+no subject reference) computed before the row is added, as af_viewer does.
 
     python web/tests/ref_rate.py DIR FOLDER_JSON OUT.json      # the reference
     python web/tests/ref_rate.py --cols                        # web/app/ratecols.js, the constants the browser uses
 
 OUT.json: {steps, replies, csv, folder (Ratings.folder(DIR)), rated, consts}. The ratings file goes to a temporary
-folder that is removed; nothing of the viewer's state is read or written (the SQLite mirror is off)."""
+folder that is removed; nothing of the viewer's state is read or written (the SQLite mirror is off, config.json is not
+read)."""
 
 import json
 import os
@@ -19,6 +20,20 @@ import tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 import af_viewer as av
 from field import blurscale, focus_abs
+
+av.load_config = lambda: {}
+av.sig = lambda p: ''
+av.BlurScale.subject_ref = staticmethod(lambda *a: None)
+
+
+class Store:
+    def __init__(self, d, frames):
+        st = dict(frames=frames, fmap={f['file']: f for f in frames})
+        self.folders = {d: st}
+
+    def loaded(self, d):
+        return self.folders.get(d) or {}
+
 
 # (file index in the folder's file list, body without p); the error steps are answered, not written
 STEPS = [
@@ -59,7 +74,7 @@ def post(rates, fmap, d, files, i, body):
     rt = av.parse_rating(q, fr)
     if isinstance(rt, str):
         return dict(status=400, error='bad path or rating: ' + rt)
-    row = rates.add(p, *rt, q.get('shown'), av.rate_snapshot(fr, None, q), None)
+    row = rates.add(p, *rt, q.get('shown'), av.rate_snapshot(fr, None, q), av.SCALE.record(p, fr, not q.get('shown')))
     return dict(
         status=200,
         ok=True,
@@ -90,6 +105,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, 'ratings.csv')
         rates = av.Ratings(path, use_db=False)
+        av.RATES, av.STORE = rates, Store(d, frames)
         replies = [post(rates, fmap, d, files, i, b) for i, b in STEPS]
         with open(path, encoding='utf-8', newline='') as f:
             text = f.read()

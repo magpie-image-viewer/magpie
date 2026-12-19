@@ -3,6 +3,7 @@
 // workers, answering the Service Worker's /api messages. window.magpieWeb lets the folder screens (and the checks)
 // add folders.
 import { Backend, WORKERS_KEY } from './backend.js';
+import { SETTINGS_KEY as SCALE_KEY } from './blurscale.js';
 import { loadScorer } from './score.js';
 import { Pool, DEFAULT_SIZE } from './pool.js';
 import { SessionLog } from './sessionlog.js';
@@ -65,6 +66,9 @@ export async function start() {
   const prefs = { get: () => { try { const v = localStorage.getItem(RATETOOLS_KEY); return v === null ? null : v === '1'; } catch { return null; } },
     set: v => { try { localStorage.setItem(RATETOOLS_KEY, v ? '1' : '0'); } catch { /* no storage */ } } };
   const ratings = new Ratings(rhome, prefs);
+  // the Blur scale settings (reference source, pattern, reference noise, your reference per burst), as config.json natively
+  const scalePrefs = { get: () => { try { return JSON.parse(localStorage.getItem(SCALE_KEY) || 'null'); } catch { return null; } },
+    set: v => { try { localStorage.setItem(SCALE_KEY, JSON.stringify(v)); } catch { /* no storage: this session only */ } } };
   // Copy to folder (cull.js): granted folders in IndexedDB; the copy log beside the ratings (web-culls.csv)
   const chome = db ? new IdbRatings(db, 'culls') : new MemRatings(), clog = new RowLog(chome);
   const canPick = typeof window.showDirectoryPicker === 'function';
@@ -77,7 +81,7 @@ export async function start() {
     await ratings.use(next.kind === 'folder' ? new CsvRatings(next.dir) : rhome);
     await clog.use(next.kind === 'folder' ? new CsvRatings(next.dir, { file: LOG_FILE, cols: CULL_COLS, need: ['path', 'dest', 'status'], what: 'copy log' }) : chome);
   };
-  const backend = new Backend({ sources, engine, store: stores, rows, log, ratings, cull, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
+  const backend = new Backend({ sources, engine, store: stores, rows, log, ratings, cull, scalePrefs, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
   // the folders the browser still allows are open before the page's first request
   const back = db ? await restore({ db, stores, sources }) : { photos: [], pending: [] };
   let ui = null, mf = null;

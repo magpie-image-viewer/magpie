@@ -96,14 +96,15 @@ export function stamp(d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
 }
-// Ratings.add: the row of one rating. path: the folder path and file name; file: the File (size and date); fr: snapshot()
-export function makeRow(path, file, grade, tags, focus, shown, fr) {
+// Ratings.add: the row of one rating. path: the folder path and file name; file: the File (size and date); fr: snapshot();
+// scale: the Blur scale columns (blurscale.record, SCALE.record natively), empty without
+export function makeRow(path, file, grade, tags, focus, shown, fr, scale) {
   fr = fr || {};
   const rating = ratingLabel(grade, tags), i = path.lastIndexOf('/'), dir = path.slice(0, i);
   const own = new Set(['t', 'path', 'dir', 'file', 'size', 'mtime', 'rating', 'shown', 'model', 'grade', 'tags', 'focus_x', 'focus_y']);
   const row = {};
   for (const k of RATE_COLS) if (!own.has(k) && !SCALE_COLS.includes(k)) row[k] = cell(fr[k]);
-  for (const k of SCALE_COLS) row[k] = ''; // Blur scale (SCALE.record) is not in the browser version
+  for (const k of SCALE_COLS) row[k] = scale && scale[k] !== undefined ? String(scale[k]) : '';
   Object.assign(row, {
     t: stamp(), path, dir: dir.slice(dir.lastIndexOf('/') + 1), file: path.slice(i + 1),
     size: file ? String(file.size) : '', mtime: file ? (file.lastModified / 1000).toFixed(6) : '',
