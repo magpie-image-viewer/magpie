@@ -18,13 +18,21 @@ State of main: 287f18b plus the branches below. Port state and the owner's decis
   value shows only in the reply (Info panel rows reply, debug package). Checks: magpie-data/browser-port/ulim.sh
   (ref_librows on mixed, f300, edge, their --mutate, --gen 3000; librows_check), all pass; negative control below.
 
-## Owner item 7 part 2: the Edge crispness card (not started)
+- `web-slog-1` (111ec81, worktree .claude/worktrees/web-slog-1, on top of web-small-1): the Session log in IndexedDB
+  (sessionlog.js), the log page (viewer/log.html + logboot.js, its own tab) with Export; page_check passes (6-log
+  screenshot checked). Needs woodpecker (Settings > Session log > Open page in a new tab, Export downloads a .jsonl,
+  Auto-refresh follows the viewer). Merge after web-small-1.
+
+## Owner item 7 part 2: the Edge crispness card (design with eagle)
+
+Sent to eagle-ties as its second job (2026-12-19): the card's quantity, bands and wording. Box Edges alone has
+sd_u ~1.1 log2 px (b 0.296, sg 0.32), wider than the level bands, so banding its own blur estimate would show noise.
 
 The card (viewer/index.html EV_CARDS 'edge') bands the z of the afbox row of /api/libview/rows, and that z is the
 merged-era MAIN standardised reading of fa_p and fa_tile75 (librows._term_row over merged.explain terms), not what
 level v3 reads: a frame at S 100 can read "average crispness" (eagle, review of web-evidence-5).
 
-Proposed (display only, both sides; send to eagle with the numbers before merging):
+First idea (superseded by eagle's design, kept for the record):
 - Level v3's Box Edges reading is fa_tile75 on its line BE (levelv3.BE / BE_ONE). Its own blur estimate m_be (log2
   sensor px, equal-disc diameter) is the u that maximises _line_ll(be, x, ln, f, 'be', U_GRID); censored at the top
   (x >= hi) it reads at or past the grid end (soft).
