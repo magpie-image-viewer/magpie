@@ -1,4 +1,10 @@
-# Magpie in the browser (work in progress)
+# Magpie in the browser
+
+Live at https://magpie-image-viewer.github.io/magpie/ (GitHub Pages, the `gh-pages` branch: the built site only).
+
+To publish a new build: build from a clean checkout of `main` (`bash web/build.sh OUT`, the SIMD128 engine), run
+`web/tests/page_check.mjs OUT ...` on it, then replace the contents of the `gh-pages` branch with OUT plus an empty
+`.nojekyll` and push that branch. The page's build info (`web/app/buildinfo.js`) names the commits it was built from.
 
 The browser version of the viewer: the same page (`viewer/index.html`), with the `/api` routes answered inside the
 browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssembly. Plan and decisions:
