@@ -55,6 +55,33 @@ First idea (superseded by eagle's design, kept for the record):
 - R52_0136 (wp-cache4/root, browser site-card): the Rating line says "Unsure" while /api/libview/rows gives level
   verysoft (woodpecker-8, 2026-12-19). Check the same frame natively before calling it a browser difference.
 
+## Rating tools: facts (code-io read of af_viewer.py, 2026-12-19) and the plan
+
+Native (af_viewer.py):
+- class Ratings :601: append-only CSV, the last row per full path wins; a clear appends a row with grade, tags,
+  focus and rating empty. Header written when the file is new; new columns extend the header once (tmp + replace).
+- RATE_COLS (91 columns, af_viewer.RATE_COLS): t, path, dir, file, rating, shown, band, fa_* snapshot columns,
+  iso, box_kind, af_boxes, es, es_rel, verdict, burst, model, subj_box, fa_s_* ..., box_backend, scale, bs_* and
+  miss_* (blurscale.RATING_COLS), grade, tags, focus_x, focus_y, mode, source, band_box.yolo ... p_mix.yolo,
+  fa_sm_* ..., rmode, size, mtime. Ratings.add writes t, path, dir, file, size, mtime, rating, shown, model, grade,
+  tags, focus_x, focus_y, scale ('v2'); rate_snapshot :864 fills the rest.
+- rating = blurscale.rating_label(grade, tags): the first tag in nosubject, wrongpart, motion, else the grade.
+  Grades sharp, slight, soft, verysoft; tags motion, wrongpart, nosubject.
+- GET /api/ratetools -> {on, setting, rated} (on = saved rating_tools if bool, else rated > 0).
+  POST /api/ratetools {on: bool} -> {ok, on, setting, rated}; 'on must be true or false' 400.
+- GET /api/ratings?d=DIR -> {basename: {rating, grade, tags, focus [x, y] or null, t, shown, scale}} for rows with a
+  rating; 403 {error: 'not under a root'}.
+- POST /api/rate {p, grade, tags, focus, shown, mode, rmode, source} (parse_rating :831: 'unknown grade',
+  'unknown tag', 'bad focus point', 'focus point outside the frame'; focus dropped without grade and tags; a
+  'bad path or rating' 400) -> {ok, file, rating, grade, tags, focus}. The page reads only r.ok (else alerts the
+  text). Keys 1, 2, 3 grades; 5, 6, 7 tags; Delete clears; Shift+click sets the in-focus point (index.html :11796).
+
+Plan (owner: "a CSV in the Magpie folder, in the layout of the native ratings file"): web/app/ratings.js with the
+91 columns in order, the rows the page posts (snapshot columns from the frame row where the browser has them, else
+empty), appended to ratings.csv in the Magpie folder (folder store) or kept in IndexedDB (store 'ratings') when no
+Magpie folder is chosen; the same last-row-wins read. Routes in backend.js; unported.js stops greying [data-rt] and
+the rating keys. Checks: an api_check section on the rules above, page_check (switch on, key 1, Delete, reload).
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
