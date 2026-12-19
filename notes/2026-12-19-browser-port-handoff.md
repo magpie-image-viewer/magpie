@@ -109,6 +109,29 @@ web-culls.csv in the Magpie folder; cull_check (diag, f300, card2) and page_chec
 Site with both: magpie-data/browser-port/site-copy. Woodpecker: Rating tools QA running on site-rate; Copy to folder
 QA next on site-copy. Merge order: web-rate-1, then web-copy-1.
 
+## Blur scale (R, Shift+R): facts (code-io read, 2026-12-19) and a staged plan
+
+Native: GET /api/scale/config {source, pattern, noise}; GET /api/scale?p&s(32..256, default 96)&blind -> SCALE.info
+(af_viewer.py:1058-1140: scale, limits, grades [{key, name, lo, hi, rep, swatch url}], size, categories, pitch_um,
+pitch_src, optics {fl, fnum, fd_m, fd_src, airy_px, diffraction, sharp_eff, eff_px, miss, reason, mag, mag_src, n_eff,
+sensor_diag_mm, sensor_src, coc_mm, dof_mm}, ref, source, pattern, noise, patterns, override); GET
+/api/scale/swatch?ref&s&d(0..28)&n -> PNG; POST /api/scale/ref {d, p, cur}; POST /api/scale/config {source, pattern,
+noise}. class BlurScale af_viewer.py:886 (settings in config.json blur_source/pattern/ref/limits/noise; pitch :933
+from the sensor diagonal; choose :963 the reference: pin, rated or auto sharp; record :1141 -> SCALE_COLS via
+blurscale.snapshot; swatch :1185: full JPEG decode, AF-box crop at 100 %, disc blur, matched noise from
+frame_noise + white_noise seeded by sha1 of the frame sig, PNG). field/blurscale.py: LIMITS_PX (1.5, 3, 6), optics
+:167, focus_miss :155 (mm), airy_px :138, eff_limits :147, snapshot :224, disc_kernel / blur (FFT) :262-299,
+crop_reference :360, noise_model :473, frame_noise :554, white_noise :564, pattern :625 (PIL, text uses a font).
+Page: index.html :12545 BS state, :13370-13530 bsUpdate / bsRender / bsUseThis / bsAuto / setupBlurScale; R toggles,
+Shift+R uses this frame; a Sharp rating refreshes it (:8677). web/: unported.js greys it; backend.js stubs
+/api/scale/config; ratings.js leaves SCALE_COLS empty.
+
+Plan: stage A = the numbers (info JSON without swatches, the reference choice, settings, the SCALE_COLS of a
+rating) against a native ref script, exact; stage B = the swatches (JPEG crop at 100 % through the engine, disc blur,
+sRGB) within a pixel tolerance, patterns drawn on a canvas (PIL fonts cannot match), matched noise last (numpy's
+generator is not reproduced: compare noise statistics, not pixels). Ask eagle whether matched noise needs the same
+generator.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
