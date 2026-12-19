@@ -19,8 +19,9 @@ Owner scope (2026-12-08 and 2026-12-19): not ported are the Motion measurements 
 Pan Diff, Pair and Anchor Rating, the subject detector (with AutoSubject and the detector settings) and the older
 two-tile CRX frames (EOS R, EOS RP, M6 Mark II: "Older style dual pane frames like EOS R - do not port for now").
 
-Last full check: 2026-12-19, main 7d224a9: api_check on five folders (840 frames), frame_check on 381 frames, and a
-QA run that pressed every control and key of the page (woodpecker-8; "QA" in the notes below).
+Last full check: 2026-12-19, main 467e7f3 (scalar build): api_check on five folders (840 frames) and frame_check on 381
+frames, all identical to native; QA of every control and key by woodpecker-8 on 7d224a9, its greying fixes re-checked on
+the branch ("QA" in the notes below).
 
 ## Reading the files
 
@@ -99,7 +100,8 @@ QA run that pressed every control and key of the page (woodpecker-8; "QA" in the
 |---|---|---|---|---|
 | Inspector (V, Up/Down, Shift+V) and its maps | `/api/libview`, `/api/libview/img`, `/api/libview/atlas` | none | Greyed | The largest piece left |
 | Bayer Denoiser panel (experimental, in the Inspector) | `/api/libview` | none | Greyed | With the Inspector; its toast named the Inspector until 2026-12-19 |
-| Focus map (G), its Stack Map | `/api/focusmap` | `/api/focusmap` (sharp_measure per chunk in WebAssembly) | Same | focusmap_check: 104/104 frames of eight bodies, 18288 chunks exact (scalar), SIMD within 2e-4; the Stack Map 3000/3000 (--gen); page_check; QA (woodpecker-8, 2026-12-19): G, G again, h, stepping 20 frames, alignment at fit and 100 %. About 0.5 to 1.3 s a 45 MP frame on the page |
+| Focus map (G) | `/api/focusmap` | `/api/focusmap` (sharp_measure per chunk in WebAssembly) | Same | focusmap_check: 104/104 frames of eight bodies, 18288 chunks exact (scalar), SIMD within 2e-4; page_check; QA (woodpecker-8, 2026-12-19): G, G again, h, stepping 20 frames, alignment at fit and 100 %; its one "AF chunk –" was R52_0136, whose AF chunk has no p natively too. About 0.5 to 1.3 s a 45 MP frame on the page |
+| Stack Map (Focus map of a frame with no AF box, in a focus stack) | `/api/focusmap` `stack` | the same, from the burst's maps | Works | focusmap_check --gen: 3000/3000 generated stacks against `af_viewer.stack_of`. No real stack frame checked (the recorded folders have none) and not seen on the page |
 | Blur-scale panel (R, Shift+R) and Reference noise | `/api/scale*` | none | Greyed | |
 | Motion view (D), Motion switch | `/api/blurmeter`, `/api/blur`, `/api/motion` | none | Hidden | Owner, 2026-12-08 |
 | Pan Diff overlay (N, Shift+N, Shift+M), User Anchors | `/api/motion/anchor` | none | Hidden | Owner |
