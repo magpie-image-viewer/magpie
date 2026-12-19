@@ -116,6 +116,8 @@ const OPS = {
         const rc = await mounted(m.file, (E2, p) => E2.frameRaw(p, { box: b.length === 4 && b.every(Number.isInteger) ? b : [0, 0, 0, 0], iso: fr.iso }));
         if (rc.why) out.rawWhy = rc.why;
         else out.raw = rc;
+        // boxbackend.finish_box: a frame with no RAW Box measures its JPEG box now (the J5 fallback; engine.js finishBox)
+        if (!c.why) Object.assign(out, E.finishBox(jpg, mbox, b, Number(fr.iso), rc));
       }
     }
     return out;

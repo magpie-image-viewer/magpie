@@ -6,7 +6,7 @@ For each CR3 given, prints one JSON line: the row the native viewer's first-pass
 NaN written as null. The browser's per-frame pass must reproduce its columns (notes/2026-12-07-browser-port-spike.md
 section 13, step 2). Needs the built sharplib (MAGPIE_SHARPLIB) and field/native. The files are only read.
 Each line keeps the file's path (REF.jsonl stays outside the repository). Run from the repository root:
-    python web/tests/ref_frame.py FILE.CR3 ... > REF.jsonl
+    python web/tests/ref_frame.py [--noraw] FILE.CR3 ... > REF.jsonl
 """
 
 import json
@@ -28,8 +28,11 @@ def clean(v):
     return v
 
 
-for p in sys.argv[1:]:
-    row = cr3compat.work(os.path.abspath(p))
+# --noraw: the RAW step left out (cr3compat.work raw=False), so every single-box frame measures its JPEG box (the J5
+# fallback's columns, boxbackend.finish_box); the reference of web/tests/frame_check.mjs --jbox
+noraw = '--noraw' in sys.argv[1:]
+for p in [a for a in sys.argv[1:] if a != '--noraw']:
+    row = cr3compat.work(os.path.abspath(p), raw=not noraw)
     row = {k: clean(v) for k, v in row.items()}
     # the measured box before rounding (fastframe._use_box), for the bit-exact check of rows.js measuredBox: the region
     # of the crop truncates it, so one ulp can move the crop by a pixel

@@ -56,6 +56,7 @@ export function makeEngine(M) {
   const lvFree = M.cwrap('mw_libview_free', null, []);
   const heatRun = M.cwrap('mw_heat', 'number', ['string', ...Array(8).fill('number')]);
   const cropRun = M.cwrap('mw_target_crop', 'number', ['string', 'number', 'number', 'number', 'number', 'number']);
+  const jpegBox = M.cwrap('mw_jpeg_box', 'number', Array(15).fill('number'));
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -81,6 +82,31 @@ export function makeEngine(M) {
         return JSON.parse(takeText(p));
       } finally {
         for (const p of [pj, pp, pw]) if (p) M._free(p);
+      }
+    },
+    // boxbackend.finish_box after the RAW half of a single-box frame (worker.js and the Node stand-in share it): rc the RAW
+    // half's reply (its columns, or {why}); a frame with no RAW Box measures its JPEG box (jpegBox, the J5 fallback). Not a
+    // frame native reads with rawpy ('not ported', as the why or the columns' raw_why): native has its RAW Box there, so the
+    // browser leaves it unrated rather than rate it otherwise. box the AF box in ints (the row's af_boxes). -> {jbox} (the
+    // columns), {jboxWhy}, or null (a RAW Box, or nothing to measure)
+    finishBox(jpg, mbox, box, iso, rc) {
+      const noBox = (rc.why ? true : rc.rb_rc !== 0) && !/not ported/.test(rc.why || rc.raw_why || '');
+      if (!noBox || !mbox || box.length !== 4 || !box.every(Number.isInteger)) return null;
+      const j = this.jpegBox(jpg, mbox, box, iso);
+      return j.why ? { jboxWhy: j.why } : { jbox: j };
+    },
+    // the JPEG box of a single-box frame with no RAW Box (the J5 fallback, web/engine/frame.cpp mw_jpeg_box): jpg the
+    // full-size JPEG, mbox the measured box (rows.js measuredBox), box the AF box in ints (the row's af_boxes), iso the
+    // frame's ISO (NaN: none). -> the row columns (lib_*, fa_*), or {why} ('small': the library refuses the box)
+    jpegBox(jpg, mbox, box, iso) {
+      const pj = bytesIn(jpg), pw = M._malloc(4);
+      try {
+        const [W, H] = jpegSize(jpg) || [0, 0];
+        const p = jpegBox(pj, jpg.length, W, H, mbox[0], mbox[1], mbox[2], mbox[3], box[0], box[1], box[2], box[3], Number.isFinite(iso) ? iso : NaN, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        return JSON.parse(takeText(p));
+      } finally {
+        M._free(pj), M._free(pw);
       }
     },
     // the RGB pixels of the half-open region [x0, x1) x [y0, y1) of a JPEG (web/engine/frame.cpp mw_jpeg_rgb:

@@ -85,12 +85,15 @@ async function lvOf(q, isJson) {
   let asked = q.mode === 'centre' ? 'centre' : q.mode === 'subject' || q.mode === 'afsub' ? q.mode : 'box';
   if (asked !== 'box' && asked !== 'centre') // no subject reading in the browser (no detector): as native, no fallback
     return { reply: { unavailable: 'no subject reading: the browser version has no subject detector', backend, asked, library: true } };
+  // a J5 row (its JPEG box measured): the contrast p of the box (the scored row's merged_inputs fa_p) for the stored block
+  let fxp;
+  if (row.lib_skip === 0) { const sc = await this.scorer, g = sc ? this.grouped(st, sc) : null; fxp = g?.fx.get(name)?.p; }
   const chain = isJson && asked === 'box' ? ['box', 'centre'] : [asked];
   let first = null;
   for (const m of chain) {
     const ck = `${p}:${key}|${m}|${dec}`, cached = this.lviews.m.has(ck);
     const r = await this.lviews.get(ck, () => {
-      const pr = this.engine.run('libview', f, { row, dec, centre: m === 'centre' });
+      const pr = this.engine.run('libview', f, { row: lvRow(row, fxp), dec, centre: m === 'centre' });
       pr.then(x => { pr.res = x; }, () => {}); // read by the rows route (map numbers) without waiting
       return pr;
     });
@@ -108,6 +111,10 @@ function pyFloat(v) {
   if (/^[+-]?(inf|infinity|nan)$/i.test(t)) return /nan/i.test(t) ? NaN : t[0] === '-' ? -Infinity : Infinity;
   return new RegExp(`^[+-]?(${d}(\\.(${d})?)?|\\.${d})([eE][+-]?${d})?$`).test(t) ? Number(t.replace(/_/g, '')) : NaN;
 }
+
+// the row the Inspector's worker gets: with the box's contrast p of a J5 row (libview.js stored), as an own key (the row's
+// _fx is not enumerable and a worker message would drop it)
+const lvRow = (row, p) => (p === undefined ? row : { ...row, _fx: { p } });
 
 export class Backend {
   // sources: the Sources of sources.js; engine: {run(op, file, opts) -> Promise<result>, size}; store: marks etc.
@@ -257,6 +264,11 @@ export class Backend {
             if (inf && inf.cwidth && inf.cheight) row.raw_geom = [inf.cleft, inf.ctop, inf.cwidth, inf.cheight, inf.raw_width, inf.raw_height];
             if (r.raw) Object.assign(row, r.raw);
             else if (r.rawWhy) Object.assign(row, { raw_gate: 'fail', raw_why: 'no RAW reading: ' + r.rawWhy });
+            // the JPEG box of a frame with no RAW Box (the J5 fallback, worker.js). A box the library refuses: native's
+            // finish_box raises there (cppmodel.legacy_fa on empty features, KeyError) and stores an error row; so does this
+            if (r.jbox) Object.assign(row, r.jbox);
+            else if (r.jboxWhy === 'small') row.error = 'the AF box is too small for the JPEG box measure (under 32 px)';
+            else if (r.jboxWhy) row.cols_why = 'the JPEG box: ' + r.jboxWhy;
             st.rows.set(n, row);
             if (this.rows) this.rows.put(n, st.handles.get(n), row);
           } catch (e) {

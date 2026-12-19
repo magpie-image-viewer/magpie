@@ -161,7 +161,7 @@ export function scoreRows(scorer, rows) {
       czc: o.fx_czc ?? NaN, airy: o.fx_airy ?? 0.0, a: o.fx_a ?? NaN, raw: !!o.fx_raw, smear: !!o.fx_smear }, enumerable: false, configurable: true });
   });
   // boxbackend.finish_box: the fa_* box columns of a frame with a RAW Box are the RAW Box's (cppmodel.raw_fa); a frame
-  // without one keeps none (the JPEG box the native viewer measures for it, cpp_box_measure, is not ported)
+  // without one has its JPEG box's (cppmodel.legacy_fa, set by the first pass: worker.js, frame.cpp mw_jpeg_box)
   const rint = x => { const f = Math.floor(x), d = x - f; return d > 0.5 ? f + 1 : d < 0.5 ? f : f % 2 === 0 ? f : f + 1; };
   for (const r of rows) {
     if (r.af_mode !== 'single' || fl(r.rb_rc) !== 0) continue;

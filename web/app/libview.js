@@ -144,11 +144,34 @@ function score(d, feat) {
   return out;
 }
 
-// libview._stored: the stored row next to the library's result
-function stored(row) {
+// cppmodel.LIB_COLS: the library features a row keeps (lib_*), ms a timing
+const LIB_COLS = ['noise_sigma', 'es_q50', 'es_q75', 'es_q75_2p', 'tiles', 'tiles_total', 'hf_snr', 'hp_snr', 'ob_med', 'ob_q25', 'ob_q75',
+  'ob_n', 'noise_ref', 'es_n50', 'es_n75', 'tiles_n', 'hf_n', 'hp_n', 'es_c50', 'es_c75', 'tiles_c', 'ms', 'tx', 'tx_ok', 'tx_s', 'p_tex'];
+// cppmodel.lib_level of a row with its JPEG box measured (the J5 fallback): p is the contrast model on the corrected widths,
+// score.cpp's classify (the row's merged_inputs fa_p, _fx.p, set by score.js), the level that of cppmodel._level with the
+// model m (the library's, d.model) and the wrong-part rule off; NaN p: noedge (no qualifying tile, a band reading), else nodata
+function libLevel(row, m) {
+  const p = row._fx ? row._fx.p : NaN, f = Math.fround;
+  if (!Number.isFinite(p)) return [NaN, fnum(row.lib_tiles_c) === 0 && fnum(row.lib_hf_n) !== null ? 'noedge' : 'nodata'];
+  return [p, f(p) >= f(m.t_sharp) ? 'sharp' : f(p) >= f(m.t_likely) ? 'likely' : 'unsure'];
+}
+
+// libview._stored: the stored row next to the library's result; a row with its JPEG box measured (lib_skip 0: no RAW Box)
+// also carries the box's own level and the features that differ from the library's result (float32; a missing or
+// non-finite value equals another)
+function stored(row, feat, m) {
   const out = { backend: row.box_backend || 'numpy', level: row.fa_level ?? null, p: fnum(row.fa_p) };
-  if ('lib_es_c50' in row && !fnum(row.lib_skip))
-    throw new Error('not ported: a row with the JPEG box features (lib_*) to compare'); // browser rows carry lib_skip
+  if ('lib_es_c50' in row && !fnum(row.lib_skip)) {
+    const f32 = v => { const x = fnum(v); return x === null ? null : Math.fround(x); };
+    if (row._fx) { // the scored row's p (backend.js lvRow); without it the box level is left out
+      const [p, b] = libLevel(row, m);
+      Object.assign(out, { box_p: p, box_level: b });
+    }
+    out.compared = LIB_COLS.length - 1;
+    out.differ = LIB_COLS.filter(k => k !== 'ms' && f32(row['lib_' + k]) !== f32(feat[k]));
+    // native's first-pass level (fa_level of the cache row) against it; the browser's stored rows keep no first-pass level
+    if ('box_level' in out && row.fa_level != null) out.detector_changed = out.box_level !== row.fa_level;
+  }
   return out;
 }
 
@@ -192,7 +215,7 @@ export function info(res, blind = false) {
     band: { block: BAND_BLOCK, k: GRAIN_K.band, ok: ok(ge1) && ok(ref), floor: HF_FLOOR, ln_lo: MAP_LN[0], ln_hi: MAP_LN[1] },
     tex: { block: TEX_BLOCK, k2: GRAIN_K.tex2, k3: GRAIN_K.tex3, margin: TEX_MARGIN, ok: ok(tgo[0]) && ok(tgo[1]) && ok(ref), ln_lo: MAP_LN[0], ln_hi: MAP_LN[1] },
   };
-  let st = stored(res.row);
+  let st = stored(res.row, feat, d.model);
   if (res.points) out.points = true;
   if (res.centre) {
     out.centre = true;
