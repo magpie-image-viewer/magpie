@@ -137,6 +137,16 @@ for (const [n, url] of [['ratings', '/api/ratings'], ['culls', '/api/culls?d=' +
   ok(r.status === 200 && keys(r.j) === keys(nat(n)), n + ' keys');
 }
 
+// Analysis workers (pool.js resize): the count only; Auto and Measure answer not ok
+{
+  let w = await call('/api/workers', { n: 3 });
+  ok(w.status === 200 && w.j.ok && w.j.n === 3 && (await call('/api/workers')).j.n === 3, 'workers: a new count applies');
+  w = await call('/api/workers', { n: 99 });
+  ok(w.j.ok && w.j.n === w.j.usable, 'workers: the count stops at the CPU count');
+  ok((await call('/api/workers', { auto: 1 })).j.ok === false, 'workers: Auto is not in the browser version');
+  await call('/api/workers', { n: 2 });
+}
+
 // marks: af_viewer.post_marks semantics
 const nm = f.files[0], mk = b => call('/api/marks', { d: src.path, name: nm, ...b });
 let r = await mk({ pick: 1 });

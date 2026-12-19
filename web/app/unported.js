@@ -10,7 +10,6 @@ export const OFF = [
   { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel; before the Inspector rule, whose tip it shares
   { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
   { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
-  { name: 'Follow: Registered', tip: /^Follow: Registered\b/, keys: ['G'] },
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
   { name: 'Copy to folder', tip: /^Copy to folder\b/, keys: ['c', 'C'] }, // Copy picks (Shift+P): copypicks.js
@@ -26,9 +25,6 @@ export const OFF = [
   { name: 'Camera AF ring', sel: '#lt-afring' },
   { name: 'Occluder Rejection', sel: '[data-occ]' },
   { name: 'Session log page', sel: '[data-logpage]' },
-  { name: 'Analysis workers', sel: '#wkn' }, // the browser's engine pool is fixed
-  { name: 'Auto workers', sel: '[data-wkauto]' },
-  { name: 'Find best worker count', sel: '[data-wkm], [data-wkuse]' },
   { name: 'Camera AF ring', sel: '[data-aring]' }, // its Settings switch (Experimental)
 ];
 // hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
@@ -37,7 +33,14 @@ export const OFF = [
 // off, which /api/blurmeter always answers, so what is left to hide is their switch in Settings, Experimental, the
 // motion cell of the filmstrip bars (shown natively even with the switch off; its width goes to the sharpness cell)
 // and the Motion entry of the Options tip
-const HIDE = ['.srow:has([data-bmeter])', '.fbar-motion'];
+const HIDE = ['.srow:has([data-bmeter])', '.fbar-motion',
+  // Burst Registration and Follow: Registered stay native (owner, 2026-12-19: "keep it native only ... Those measurements
+  // are for library adjustments for the most part anyway"): the two buttons and the Registered choice of Follow target
+  '#lt-lineup', '#t-lineup', '[data-ft="reg"]',
+  // Performance: the count only (owner, 2026-12-19); Auto workers and Find best worker count are native
+  '.srow:has([data-wkauto])', '.srow:has([data-wkm])'];
+// the keys of hidden features: swallowed without a note (Shift+G, Follow: Registered), and their help rows removed
+const QUIET = new Set(['G']);
 // removed, not hidden: Pair Rating's Settings row (native only, owner; its page is not in the site: woodpecker-8 saw the
 // row survive the CSS rule)
 const REMOVE = ['[data-ppage]'];
@@ -83,6 +86,7 @@ function grey(root) {
   for (const r of root.querySelectorAll('#hkeys .hr:not(.web-offrow)')) {
     const ks = (r.querySelector('.hk')?.getAttribute('title') || '').split(/\s*\/\s*|\s+/)
       .map(t => (/^Shift\+[A-Z]$/.test(t) ? t.slice(6) : /^[A-Z]$/.test(t) ? t.toLowerCase() : null)).filter(Boolean);
+    if (ks.length && ks.every(k => QUIET.has(k))) { r.remove(); continue; }
     if (!ks.some(k => KEYS.has(k))) continue;
     r.classList.add('web-offrow');
     r.querySelector('.hd')?.insertAdjacentHTML('beforeend', '<span class="sc">not in the browser version yet</span>');
@@ -108,9 +112,10 @@ export function greyUnported() {
   for (const t of ['click', 'mousedown', 'pointerdown', 'dblclick'])
     window.addEventListener(t, e => { const el = e.target.closest && e.target.closest('.web-off'); if (el) { e.preventDefault(); e.stopImmediatePropagation(); if (t === 'click') say(el.dataset.webOff); } }, true);
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.key)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !(KEYS.has(e.key) || QUIET.has(e.key))) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (QUIET.has(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     stop(e, KEYS.get(e.key));
   }, true);
 }

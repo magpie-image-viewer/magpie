@@ -11,6 +11,7 @@ import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, rawWhy } from './librows.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
+export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
 // first-pass columns the native /api/folder reply does not carry (af_viewer.py FRAME_COLS): kept in the stored row for
 // the next steps, left out of the page's rows
@@ -63,6 +64,11 @@ export class Backend {
   // with the switch off (its default), and /api/blurmeter answers off
   // scorer: a promise of score.js's scorer (loadScorer), or null; a scorer that fails to load leaves the frames unrated
   // rows: a RowCache (rowcache.js) that keeps the first-pass rows between loads, or null (none kept)
+  // the reply of /api/workers in the shape of the native one (af_viewer: workers_state), the count only
+  workers() {
+    const e = this.engine, n = e.size, mb = e.heap ? Math.round(e.heap / 1048576) : '?';
+    return { n, active: n, pool: n, busy: 0, size: n, usable: e.max || n, default: e.dflt || n, forced: null, mb_per_worker: mb, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } };
+  }
   constructor({ sources, engine, store, scorer = null, rows = null, boot = Date.now().toString(16) }) {
     Object.assign(this, { sources, engine, store, rows, boot });
     this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
@@ -157,7 +163,8 @@ export class Backend {
           st.done++; st.rev++; st.cache = null;
         }
       };
-      await Promise.all(Array.from({ length: Math.max(1, this.engine.size) }, work));
+      // as many loops as the pool can grow to: the pool's size is the limit, so a new worker count applies at once
+      await Promise.all(Array.from({ length: Math.max(1, this.engine.max || this.engine.size) }, work));
       if (this.rows) this.rows.flush();
       st.state = 'done'; st.rev++; st.cache = null;
     })().catch(e => { st.state = 'error'; st.err = String((e && e.message) || e); st.rev++; });
@@ -380,11 +387,20 @@ P.get = {
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
   async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
-  async '/api/workers'() { const n = this.engine.size; return json({ n, active: n, pool: n, busy: 0, size: n, usable: n, default: n, forced: null, mb_per_worker: 0, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } }); },
+  async '/api/workers'() { return json(this.workers()); },
   async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
   async '/api/caches'() { return json({ state: this.rows ? 'this browser' : 'this browser, memory only', sections: await this.caches() }); },
 };
 P.post = {
+  // Settings > Performance, Analysis workers: the engine pool's size, 1 to the CPU count, kept in this browser (owner,
+  // 2026-12-19: one slider over the pool; Auto workers and Find best worker count are hidden, unported.js)
+  async '/api/workers'(q, body) {
+    const b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}, n = b.n ?? b.use;
+    if (n == null) return json({ ...this.workers(), ok: false, error: 'workers: only the count is in the browser version' });
+    this.engine.resize(Number(n));
+    try { localStorage.setItem(WORKERS_KEY, String(this.engine.size)); } catch (e) { /* no storage: this session only */ }
+    return json({ ...this.workers(), ok: true });
+  },
   async '/api/marks'(q, body) {
     // af_viewer.post_marks: {d, name, pick?, reject?, hero?} merged into the file's mark; pick and reject exclusive
     let b;

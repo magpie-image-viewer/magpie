@@ -66,7 +66,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/backend.js` | The `/api` routes the Library and the Image view need, and Settings, Caches (`/api/caches`, `/api/caches/reset`: Focus results, the stored rows; Previews, the image caches in memory). Routes not ported answer 404 with a reason. |
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns, the measured box, the sensor diagonal) and burst grouping, as the native viewer. |
 | `app/score.js` | Scores the folder's rows on the page's thread (`scorewasm.js`), then what `field/score_target.py` serves: fa_*, fa_p, level, rank, n_ranked, the levels of the three keys (the subject keys as the native viewer with the detector off) and the burst's best frame and level counts. Not ported: the JPEG box of a frame with no RAW Box (J5's input), Burst Registration. |
-| `app/librows.js`, `app/pyfmt.js` | The Info panel's evidence rows (`/api/libview/rows`): `field/librows.py` `build` for the AF box, as the native viewer serves it with the detector off and before the Library View has opened the frame (the display-map numbers from the stored row). The readings are `rawgate.merged_inputs` (the `fx_*` columns of `scorewasm.js`), the level's composition `levelv3.breakdown` (`mw_breakdown`), the areas from the sensor crop the first pass keeps (`raw_geom`, not served). `pyfmt.js` formats numbers as Python does (half to even, `g`). Burst Registration's advisories say it is not in the browser version; the Box Edges heat of the card (`/api/libview/heat`) answers not available. |
+| `app/librows.js`, `app/pyfmt.js` | The Info panel's evidence rows (`/api/libview/rows`): `field/librows.py` `build` for the AF box, as the native viewer serves it with the detector off and before the Library View has opened the frame (the display-map numbers from the stored row). The readings are `rawgate.merged_inputs` (the `fx_*` columns of `scorewasm.js`), the level's composition `levelv3.breakdown` (`mw_breakdown`), the areas from the sensor crop the first pass keeps (`raw_geom`, not served). `pyfmt.js` formats numbers as Python does (half to even, `g`). Burst Registration's advisories say it runs in the native viewer only; the Box Edges heat of the card (`/api/libview/heat`) answers not available. |
 | `app/focusmap.js` | The Focus map (G, `/api/focusmap`): `field/focusmap.py` (the grid, the summary against the AF box, the reply) and, on a frame without an AF box, the Stack Map of its burst (`field/stackmap.py`, `af_viewer.stack_of` and the parts of `field/optics.py` it reads). The chunk measures come from the engine (`web/engine/frame.cpp` `mw_focusmap`: `sharp_measure` on every chunk of the full-size JPEG), the frame cut into bands of grid rows over the engine workers. Display only. |
 | `app/rowcache.js` | The first-pass rows kept in IndexedDB (store `rows`), keyed by the build id and the file's name, size and date. The build id (`buildid.js`, written by `build.sh`) hashes the engine module and the JavaScript that makes a row (`engine/*.js`, `rows.js`, `precap.js`, `backend.js`), so rows an older build made are never read; they are deleted at start. About 20 KB a frame (the preview descriptors). Unreadable frames are not kept. The score, the burst analysis and pre-capture are computed again on every load. |
 | `app/analyse.js` | The rest of `field/burst.py`: `analyse` (box kind and flips, jumps, frozen boxes, the focus distance of each image, depth of field, reversals, the contrast floor and the es references), the `verdict` column, the analysis part of the burst summary, and the zone, AF note and subject columns of a folder with no selection. |
@@ -139,14 +139,18 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   the Motion view (D) stays off. The smear detector of the score (`box_mb`, `box_es_dirs`) is not the Blur Meter
   and is computed.
 - A frame native reads with rawpy (above) has no RAW reading in the browser and stays unrated (native rates it from
-  the RAW). Not ported: the subject stage (no detector), Burst Registration (its advisories; the evidence rows say
-  "Burst Registration is not in the browser version yet" where native says its pass has not reached the frame), the
+  the RAW). Not ported: the subject stage (no detector), Burst Registration and Follow: Registered (native only, owner 2026-12-19; the evidence
+  rows say "Burst Registration runs in the native viewer only" where native says its pass has not reached the frame;
+  the Registered buttons and choice are hidden, Shift+G does nothing), the
   Library View maps and the Box Edges heat (the evidence cards show their crops without it), the J5 JPEG box of a frame
   with no RAW Box. The evidence rows are those native serves before the Library View has opened the frame: the map
   numbers come from the stored row.
-  Greyed: the Inspector, Blur scale, Follow: Registered, subject selection and AutoSubject, Copy to folder
+  Greyed: the Inspector, Blur scale, subject selection and AutoSubject, Copy to folder
   (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
-  noise settings. Other routes not ported answer 404.
+  noise settings, Rating tools, Camera AF ring, Occluder Rejection, the Session log page. Other routes not ported answer 404.
+- Settings, Performance: Analysis workers sets the size of the engine pool (1 to the CPU count, kept in this browser's
+  storage, not the state folder its tip names); Auto workers and Find best worker count are hidden. Its memory figure
+  is the largest WebAssembly memory one worker reported, "?" before the first frame.
 - Focus map (G): the chunk measures are native's (a 45 MP frame takes about 0.5 to 1.3 s on the page, shared over the
   engine workers; native about 0.3 s on 8 threads), but the reply's `reason` names the WebAssembly library, and
   `decode_ms` is 0 with the decode counted in `measure_ms` (the bands decode their own rows). No subject boxes (no

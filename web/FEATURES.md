@@ -35,7 +35,7 @@ the branch ("QA" in the notes below).
 | Two-tile CRX bodies (EOS R, EOS RP, M6 Mark II), R100, early R5 files crxfast refuses | rawpy | camera JPEG, unrated | Hidden | Owner, 2026-12-19. api_check names them (7 on the bodies folder) |
 | JPEG box of a frame with no RAW Box (J5) | `boxbackend.cpp_box_measure` | none: the frame reads no data | Greyed | No frame of the five test folders needs it natively |
 | HDR PQ CR3 (HEVC previews) | ffmpeg | preview made from the RAW view | Works | Listed at the end of the folder as unreadable |
-| Burst Registration (Green Detail, Burst Octaves advisories) | `field/regdetail.py` | not run | Greyed | The evidence rows say "Burst Registration is not in the browser version yet" |
+| Burst Registration (Green Detail, Burst Octaves advisories) | `field/regdetail.py` | not run | N/A | Native only (owner, 2026-12-19: "keep it native only ... Those measurements are for library adjustments for the most part anyway"). The evidence rows say "Burst Registration runs in the native viewer only" |
 | Subject stage (detector, masks) | YOLO, `field/subject*.py` | none | Hidden | Owner, 2026-12-08 |
 | Motion measurements (Blur Meter) | `field/blurmeter` path | none | Hidden | The smear detector of the score (box_mb, box_es_dirs) is computed |
 
@@ -72,7 +72,7 @@ the branch ("QA" in the notes below).
 | Zoom (Z, X, wheel, click), pan, saved zoom, navigator (Shift+I) | page | page | Works | QA: Z, X, Shift+I; wheel and pan not checked |
 | Follow (L): AF box | page | page | Works | QA: L, with a reason toast when the burst has no subject |
 | Follow (L): Subject | subject stage | none | Hidden | No detector |
-| Follow: Registered (Shift+G) | `/api/lineup` | none | Greyed | Needs Burst Registration |
+| Follow: Registered (Shift+G) | `/api/lineup` | none | Hidden | Native only with Burst Registration (owner, 2026-12-19): the two buttons and the Registered choice of Follow target are hidden, Shift+G does nothing, its help row is removed |
 | Compare (Q, Shift+Q, Shift+Z, [ ]) | page | page | Works | QA: on and off, Linked, the three resets, [ ] |
 | Full screen (F) | page | page | Works | QA |
 | Display exposure ([ ] - + \\ 0) | page | page | Works | QA: \\ resets |
@@ -139,7 +139,7 @@ the branch ("QA" in the notes below).
 | Settings page (O), sections, overlay styles, Info panel, focus levels | page, `config.json` | page, browser storage | Works | QA: every row but AF box opacity, Reset order and Thumbnail size. Themes reload the page, as native; an uploaded folder is then not reopened. Follow target Subject and Registered do nothing in Settings without a note (the key and the button say why) |
 | Caches panel and resets | `/api/caches` | Focus results (stored rows), Previews | Works | page_check: the reset shows 0, then the new count |
 | Neural networks and detector settings | `/api/nn`, `/api/engine` | none | Greyed | |
-| Performance: Analysis workers, Auto workers, Find best worker count | `/api/workers` | a fixed engine pool | Greyed | QA: Measure gave a 404 toast; greyed since 2026-12-19 |
+| Performance: Analysis workers | `/api/workers` | the engine pool's size (`pool.js` resize), 1 to the CPU count, kept in this browser | Works | api_check: a new count applies, it stops at the CPU count. Auto workers and Find best worker count are hidden (owner, 2026-12-19: the count only). The row's memory figure is the largest WebAssembly memory a worker reported ("?" before the first frame) |
 | Help table (?) | page | page | Works | QA. Rows of greyed features say "not in the browser version yet" since 2026-12-19 |
 | Session log | `/api/sessionlog`, `/api/sessionlogs` | logging is a no-op; the log page is greyed | Stub | No owner decision yet |
 | Debug package | `/api/debug/package` | none | Greyed | |
