@@ -27,7 +27,10 @@ export const OFF = [
   { name: 'Camera AF ring', sel: '#lt-afring' },
   { name: 'Occluder Rejection', sel: '[data-occ]' },
   { name: 'Session log page', sel: '[data-logpage]' },
-  { name: 'Worker count', sel: '#wkn, [data-wkauto], [data-wkm], [data-wkuse]' }, // the browser's engine pool is fixed
+  { name: 'Analysis workers', sel: '#wkn' }, // the browser's engine pool is fixed
+  { name: 'Auto workers', sel: '[data-wkauto]' },
+  { name: 'Find best worker count', sel: '[data-wkm], [data-wkuse]' },
+  { name: 'Camera AF ring', sel: '[data-aring]' }, // its Settings switch (Experimental)
 ];
 // hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
 // Meter; owner, 2026-12-08: "Motion blur - let's not bother with porting or exposing it at all at the moment. It needs
@@ -35,7 +38,10 @@ export const OFF = [
 // off, which /api/blurmeter always answers, so what is left to hide is their switch in Settings, Experimental, the
 // motion cell of the filmstrip bars (shown natively even with the switch off; its width goes to the sharpness cell)
 // and the Motion entry of the Options tip
-const HIDE = ['.srow:has([data-bmeter])', '.fbar-motion', '.srow:has([data-ppage])']; // Pair Rating: native only (owner)
+const HIDE = ['.srow:has([data-bmeter])', '.fbar-motion'];
+// removed, not hidden: Pair Rating's Settings row (native only, owner; its page is not in the site: woodpecker-8 saw the
+// row survive the CSS rule)
+const REMOVE = ['[data-ppage]'];
 const CSS = '.fbar{grid-template-columns:24px 1fr 22px!important}';
 const TIP_CUT = [/,? Motion \(when on\)/];
 const KEYS = new Map(OFF.flatMap(o => (o.keys || []).map(k => [k, o.name])));
@@ -52,6 +58,7 @@ function ruleOf(el) {
 }
 
 function grey(root) {
+  for (const el of root.querySelectorAll(REMOVE.join(','))) (el.closest('.srow') || el).remove();
   for (const el of root.querySelectorAll('[title], [data-tip]'))
     for (const a of ['title', 'data-tip']) {
       const t = el.getAttribute(a);

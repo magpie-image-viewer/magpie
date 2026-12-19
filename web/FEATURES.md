@@ -81,7 +81,7 @@ QA run that pressed every control and key of the page (woodpecker-8; "QA" in the
 | EXIF readout (E), its editor (Shift+E) | `/api/exif` | `/api/exif` | Works | QA: E cycles, Shift+E and Options, Edit EXIF rows open the editor |
 | Filmstrip (W), focus levels bar | page | page | Works | The motion cell of the bars is hidden (owner) |
 | Focus distance trace | page | page | Not checked | |
-| Camera AF ring (experimental) | `/api/afring` | none | Greyed | QA found a 404 toast; greyed since 2026-12-19 |
+| Camera AF ring (experimental) | `/api/afring` | none | Greyed | QA found a 404 toast; the button and its Settings switch are greyed since 2026-12-19 |
 | Tools bar (Y) | page | page | Works | QA: hidden, compact, extended; every button |
 | Rating mode (M) | page | page | Works | QA. Without a subject every mode rates the AF box |
 
