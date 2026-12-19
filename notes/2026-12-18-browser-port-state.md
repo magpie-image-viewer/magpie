@@ -36,7 +36,9 @@ detector. Plan of record: `notes/2026-12-07-browser-port-spike.md`; how to build
    Native, outside the port (eagle): the "Edge crispness" card reads the merged-era MAIN z of fa_p / fa_tile75, not
    what level v3 reads (a frame at S 100 can read "average crispness"); an unrated frame's blur.u_lim is
    merged.u_limit, not levelv3.limit.
-4. Focus map (g), Blur scale (r), Follow: Registered (G), Debug package: each its own route; greyed today.
+4. Focus map (g): done 2026-12-19 (main 467e7f3), with its Stack Map; focusmap_check 104/104, --gen 3000/3000, QA
+   by woodpecker-8. Blur scale (r), Follow: Registered (G), Debug package: each its own route; greyed today.
+   Feature by feature: `web/FEATURES.md`.
 5. The J5 JPEG box of a frame with no RAW Box (no test frame of the five folders needs it natively).
 
 The feature table, native vs browser, is `web/FEATURES.md` (owner, 2026-12-19); it is kept current with every change.
