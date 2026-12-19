@@ -251,8 +251,9 @@ generator.
   on 80 frames, scalar and SIMD128 engines alike; Green Detail / Burst Octaves as without registration.
 - Engine bug found on the way (web/engine/engine.js frameJpeg, since the JPEG half was ported): the preview's
   [pw, ph] shadowed the why pointer pw, so mw_frame_jpeg wrote its why pointer (4 bytes) into the module's static
-  memory at the preview's width (address 1620) every first-pass frame. In this build a string literal sat there and
-  the Edge Width heat's JSON came out corrupt; earlier builds' checks passed (the bytes hit something unused). Fixed
+  memory at the preview's width (address 1620) every first-pass frame. In this build the "wsy" key literal of mw_heat sat
+  there and the Edge Width heat's JSON came out corrupt; in the earlier builds (site-lv-sc) the address held the first
+  four bytes of the JPEG decoder's error text "unsupported frame geometry", so only that message, when shown, was garbled. Fixed
   (qw, qh); the low 64 KiB no longer change across a first pass (traced on six frames).
 - Owner, 2026-12-19: "Bayer Denoiser - skip, Debug package - yes, JPEG only score - okay. Subject detector - review
   the effort first ... we can skip it for now." Next: the Debug package, then the J5 JPEG-only score; the Alias Map
