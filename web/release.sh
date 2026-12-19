@@ -80,7 +80,9 @@ console.log("build info names " + process.argv[2] + " in all four repositories, 
 ' "$W/site/web/app/buildinfo.js" "$TAG"
 
 say "4. checks of the built site"
-if grep -rIl -E '/home/[a-z]|/run/media/|/Users/[A-Za-z]|[A-Z]:\\Users\\' "$W/site"; then die "a local path in the built site (files above)"; fi
+# (Emscripten's runtime makes /home/web_user in its in-memory file system: not a path of this machine)
+paths=$(grep -rIoh -E '/home/[A-Za-z0-9_.-]+|/run/media/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|[A-Z]:\\Users\\[A-Za-z0-9_.-]+' "$W/site" | grep -vx '/home/web_user' | sort -u || true)
+[ -z "$paths" ] || { echo "$paths"; die "a local path in the built site (above)"; }
 echo "no local path in the built site"
 node "$src/magpie/web/tests/blocklist_check.mjs" "$W/site" "$W/lists" || die "an ad or tracker block list stops part of the site"
 rm -rf "$W/pc" && mkdir -p "$W/pc/shots" "$W/pc/tmp"
