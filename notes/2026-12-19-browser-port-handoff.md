@@ -48,7 +48,7 @@ First idea (superseded by eagle's design, kept for the record):
 
 - Merged on main: web-small-1, web-ulim-1, web-slog-1 (woodpecker QA PASS), web-card-1 (95d79e5: eagle PASS, woodpecker
   PASS on the 13 sharp frames of wp-cache4/root; cards show only for sharp / likely / unsure / wrongpart, as before).
-- eagle-ties: the tie test stopped (16 tied owner pairs < 20); the owner is asked whether to run a blind pick session.
+- eagle-ties: the tie test stopped (16 tied owner pairs < 20); owner: "Nah, keep them" (no blind session, ties stay).
 
 ## Open from QA (not investigated)
 

@@ -57,7 +57,8 @@ Decided 2026-12-19 (owner):
 - Worker count: one plain slider over the engine pool (1 to the CPU count; default today min(8, cores - 1)); no Auto,
   no Measure.
 - Camera AF ring: stays greyed while it is experimental natively.
-- BEST on ties at S = 100: owner: "can we tighten up the scoring for these? So the frames get a lower rating while
+- BEST on ties at S = 100: closed 2026-12-19, ties kept (owner: "Nah, keep them") after eagle's test stopped at 16 tied
+  owner pairs (notes/eagle/2026-12-19-sublimit-spread.md). Earlier question: "can we tighten up the scoring for these? So the frames get a lower rating while
   keeping their levels?" A model change (S below the limit): design with eagle, pre-registered test on the owner's pairs
   that tie at 100 today, Order Stability table and level checks before any merge.
 - Info panel texts that disagree with level v3 (the Edge crispness card, an unrated frame's limit): fix in both,
