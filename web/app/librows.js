@@ -601,12 +601,41 @@ export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst =
   }
   const out = { model: MODEL_V, p, level: fr.level ?? null, noise: { ln: L, sn_ref: sn }, box_src: ex ? feats.box_src || 'raw' : null, scorer: ex ? ex.model : null,
     blur, status: statusOf(fr, bm), rows, img: geom.img ? [...geom.img] : null, crop_left: geom.crop ? geom.crop[0] : null, crop_top: geom.crop ? geom.crop[1] : null,
-    coords: 'image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)', bar_log2: BAR_LOG2 };
+    coords: 'image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)', bar_log2: BAR_LOG2,
+    // level_of again: mw_breakdown's reply has lv_u and lv_S but not the state, the limit or the cap (native reads bd['level'])
+    edge: bd !== null ? edgeCard(bd, sc.levelOf(lvIn(feats), feats._smear), feats) : null };
   if (blind) {
-    Object.assign(out, { p: null, level: null, blur: null, blind: true, noise: { ln: null, sn_ref: null } });
+    Object.assign(out, { p: null, level: null, blur: null, blind: true, noise: { ln: null, sn_ref: null }, edge: null });
     out.status.model = { short: 'model hidden', detail: BLIND_WHY };
   }
   return clean(out);
+}
+
+// librows.edge_card: the Info panel's Edge crispness card (eagle, 2026-12-19): level v3's own blur over the limit
+// e = u - u_lim (log2 sensor px, before the smear cap) at the level cuts, worded by what set u. lv: level_of of the frame
+const EDGE_KEYS = ['strong', 'good', 'neutral', 'weak'], EDGE_WORDS = ['crisp', 'fairly crisp', 'soft', 'very soft'];
+export function edgeCard(bd, lv, feats) {
+  if (lv.S === null || lv.u === null) {
+    const s = lv.state === 'not-measurable' ? 'No edge or fine detail clear enough to measure.'
+      : lv.state === 'noise-limited' ? 'Edges cannot be told from the noise at this noise level.' : 'No edge reading.';
+    return { band: null, e: null, source: 'unrated', sentence: s };
+  }
+  const e = lv.u - lv.u_lim, cuts = BANDS.map(b => Math.log2(100.0 / b));
+  let i = cuts.findIndex(c => e < c);
+  if (i < 0) i = 3;
+  const w = EDGE_WORDS[i], be = bd.rows.be;
+  let src, s;
+  if (bd.binding === 'ew') {
+    const ew = num(feats.ew_s);
+    src = 'ew';
+    s = `The crispest edges are ${w}` + (ew !== null && ew <= 0.40 + 1e-9 ? ' (edge width at the 0.40 px floor).' : ` (edge width ${ff(ew, 2)} px).`);
+  } else if ((be.w ?? 0.0) >= 0.5) (src = 'be'), (s = `The target edges are ${w}.`);
+  else if (be.sd_u !== null) (src = 'mixed'), (s = `The target edges and fine texture read ${w}.`);
+  else (src = 'texture'), (s = `Few clean edges: the fine texture reads ${w}.`);
+  const sPre = 100.0 * 2.0 ** -Math.max(0.0, e); // S before the smear rule (it caps S at CAP_S and floors it at the Soft cut)
+  if (lv.S < sPre - 1e-9) s += ' Motion smear holds the level lower.'; // the tolerance: pow differs from Python's in the last bit
+  else if (lv.S > sPre + 1e-9) s += ' Motion smear holds the level at Soft.';
+  return { band: EDGE_KEYS[i], e, source: src, sentence: s };
 }
 
 // libview.clean: NaN and infinities as null
