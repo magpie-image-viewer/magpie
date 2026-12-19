@@ -49,6 +49,7 @@ export function makeEngine(M) {
     ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const focusMap = M.cwrap('mw_focusmap', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const frameRaw = M.cwrap('mw_frame_raw', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
+  const jpegRgb = M.cwrap('mw_jpeg_rgb', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -72,6 +73,21 @@ export function makeEngine(M) {
         return JSON.parse(takeText(p));
       } finally {
         for (const p of [pj, pp, pw]) if (p) M._free(p);
+      }
+    },
+    // the RGB pixels of the half-open region [x0, x1) x [y0, y1) of a JPEG (web/engine/frame.cpp mw_jpeg_rgb:
+    // libjpeg-turbo's decode, as field/tjdec.decode(jpg, region, 1, gray=False)). -> {rgb (Uint8Array, rows of
+    // (x1 - x0) * 3 bytes), width, height} or {why}
+    jpegRgb(jpg, [x0, y0, x1, y1]) {
+      const w = x1 - x0, h = y1 - y0;
+      if (!(w > 0 && h > 0)) return { why: 'empty region' };
+      const pj = bytesIn(jpg), po = M._malloc(w * h * 3);
+      try {
+        const rc = jpegRgb(pj, jpg.length, x0, y0, x1, y1, po);
+        if (rc) return { why: 'the JPEG region does not decode (status ' + rc + ')' };
+        return { rgb: M.HEAPU8.slice(po, po + w * h * 3), width: w, height: h };
+      } finally {
+        M._free(pj), M._free(po);
       }
     },
     // the focus map's chunk measures of grid rows [r0, r1) (web/engine/frame.cpp mw_focusmap; field/focusmap.py

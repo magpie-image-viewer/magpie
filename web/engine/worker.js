@@ -11,11 +11,15 @@
 //   thumb  -> {jpeg}: the preview at a quarter size, quality 0.8 (af_viewer.thumb_bytes)
 //   full   -> {jpeg} or {why}: the full-size camera JPEG, its EXIF orientation reset to 1
 //   focusmap -> the chunk measures of grid rows [r0, r1) of the full-size JPEG (engine.js focusMap), ms; or {why}
+//   region -> {rgb, width, height, rx0, ry0, W, H}: the RGB pixels of the region of the full-size JPEG (else the preview,
+//             as af_viewer.full_bytes) around box for an n px window (swatch.js jpegRegion, at most 2 halfMax a side;
+//             engine.js jpegRgb), for the Blur scale swatches; or {why}
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
 import { frameRow, measuredBox } from '../app/rows.js';
 import { read as precapRead } from '../app/precap.js';
+import { jpegRegion } from '../app/swatch.js';
 
 const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
 let seq = 0;
@@ -112,6 +116,13 @@ const OPS = {
     const r = E.focusMap(f.jpeg, m);
     return { ...r, ms: performance.now() - t0 };
   },
+  region: async m => {
+    const f = await fullJpeg(m.file), jpg = f.jpeg || (await preview(m.file));
+    const [W, H] = jpegSize(jpg) || [0, 0];
+    if (!W) return { why: 'no JPEG frame header' };
+    const reg = jpegRegion(W, H, m.box, m.n, m.halfMax), { E } = await ready, r = E.jpegRgb(jpg, reg);
+    return r.why ? { why: r.why } : { rgb: r.rgb, width: r.width, height: r.height, rx0: reg[0], ry0: reg[1], W, H };
+  },
   prvw: async m => ({ jpeg: await preview(m.file) }),
   thumb: async m => {
     const p = await preview(m.file);
@@ -131,7 +142,7 @@ self.onmessage = async ev => {
   try {
     const r = await OPS[m.op](m);
     const bufs = [];
-    for (const k of ['rgba', 'jpeg']) if (r && r[k]) (r[k] = r[k].buffer), bufs.push(r[k]);
+    for (const k of ['rgba', 'jpeg', 'rgb']) if (r && r[k]) (r[k] = r[k].buffer), bufs.push(r[k]);
     const { M } = await ready;
     self.postMessage({ id: m.id, ok: true, ...r, heap: M.HEAPU8.length }, bufs); // heap: the module's memory, for Settings
   } catch (e) {
