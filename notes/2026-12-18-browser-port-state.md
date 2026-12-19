@@ -18,8 +18,11 @@ detector. Plan of record: `notes/2026-12-07-browser-port-spike.md`; how to build
 
 ## Left, in the order I would take them
 
-1. The five-folder api_check and frame_check against native fixtures: they need the test drive mounted (it was not
-   on 2026-12-18). Run them before publishing.
+1. Done 2026-12-19 on main 7d224a9: api_check on the five folders (f300, bif, card2, diag, calibration/bodies; 840
+   frames, eight bodies) passes with the same checks as on 2026-12-08, plus the new one (every frame without a RAW
+   reading is one native reads with rawpy: 0, 0, 0, 0, 7). The native fixtures date from 2026-12-08 08:00; no `field/`
+   commit came after them. frame_check against native rows made again on main (SHARP_ISA=scalar): f300 300/300, mixed
+   80/80, edge 1/1 identical on the scalar build (bit for bit) and on the SIMD128 build (--isa-tol 2e-4).
 2. Burst Registration (regdetail): advisories only (Green Detail, Burst Octaves; no weight in S). Needs the
    registration kernels in the wasm build and a pass over the burst after the first pass. The evidence rows already
    carry the advisory rows and say it is missing.
@@ -36,10 +39,15 @@ detector. Plan of record: `notes/2026-12-07-browser-port-spike.md`; how to build
 4. Focus map (g), Blur scale (r), Follow: Registered (G), Debug package: each its own route; greyed today.
 5. The J5 JPEG box of a frame with no RAW Box (no test frame of the five folders needs it natively).
 
-## Owner decisions still open
+The feature table, native vs browser, is `web/FEATURES.md` (owner, 2026-12-19); it is kept current with every change.
 
-- EOS R frames (a CRX layout crxfast does not decode; native reads them with rawpy): add the layout to crxfast or
-  port the J5 path for them.
+## Owner decisions
+
+- Closed 2026-12-19: the older two-tile CRX frames (EOS R, EOS RP, M6 Mark II) are not ported for now (owner: "Older
+  style dual pane frames like EOS R - do not port for now"). No crxfast layout, no J5 path for them. Q7 of 2026-12-07
+  ("only the new, single pane files supported") already said so.
+
+Still open:
 - BEST on ties at S = 100.
 - The Info panel's unrated-reason text.
 - The parked sharpness work (Box Edges range correction, frame_noise2, line refit).

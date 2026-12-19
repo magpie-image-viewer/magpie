@@ -79,6 +79,7 @@ Run them in this order and stop at the first FAIL.
    - `score_js_check.mjs`.
    - `librows_check.mjs` with `--gen` (`ref_librows.py --gen 3000`) and `--regions`, on the real tables and their `--mutate` copies. The real frames almost never reach an unrated main frame or a weighted RAW Detail row (eagle, web-evidence-5); the generated readings do. Read the coverage line.
    - `page_check.mjs` with `--geom`.
+   - `web/FEATURES.md`, the native vs browser feature table (owner, 2026-12-19: "keep that updated as you work through features"): move the feature's row in the same branch, with its status and the check or QA run that shows it. A cell nothing has checked says *Not checked*.
    - A change to a `field/` module the browser ports with no matching `web/` change: these checks show where the browser now differs. Port it in the same branch, or name the difference in `web/README.md`.
 
 ## 6. Second eyes (required because nobody reviews the diff)
