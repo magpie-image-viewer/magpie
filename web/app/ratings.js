@@ -176,11 +176,12 @@ export class MemRatings {
   async append(rows) { this.r.push(...rows.map(r => ({ ...r }))); }
   async clear() { this.r = []; }
 }
+// (also the copy log's stores, cull.js: another IndexedDB store, another file name and columns)
 export class IdbRatings {
-  constructor(db) { this.db = db; this.kind = 'browser'; }
+  constructor(db, store = 'ratings') { this.db = db; this.store = store; this.kind = 'browser'; }
   tx(mode, fn) {
     return new Promise((ok, no) => {
-      const t = this.db.transaction('ratings', mode), r = fn(t.objectStore('ratings'));
+      const t = this.db.transaction(this.store, mode), r = fn(t.objectStore(this.store));
       t.oncomplete = () => ok(r && r.result);
       t.onerror = () => no(t.error);
       t.onabort = () => no(t.error || new Error('IndexedDB transaction aborted'));
@@ -194,22 +195,23 @@ export class IdbRatings {
 // their rows). A file without the path and rating columns is refused; a header without a newer column gets it (the
 // whole file written once, as Ratings._extend_header); a last line without its newline gets one first
 export class CsvRatings {
-  constructor(dir) { this.dir = dir; this.kind = 'folder'; }
-  locked(fn) { return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('magpie-web-ratings', fn) : fn(); }
+  // file, cols: the file name and its columns; need: the columns a file of this kind must have; what: its kind, for the error
+  constructor(dir, { file = FILE, cols = RATE_COLS, need = ['path', 'rating'], what = 'ratings' } = {}) { Object.assign(this, { dir, file, cols, need, what }); this.kind = 'folder'; }
+  locked(fn) { return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('magpie-web-' + this.file, fn) : fn(); }
   async text() {
-    try { return await (await (await this.dir.getFileHandle(FILE)).getFile()).text(); } catch (e) { if (e && e.name === 'NotFoundError') return ''; throw e; }
+    try { return await (await (await this.dir.getFileHandle(this.file)).getFile()).text(); } catch (e) { if (e && e.name === 'NotFoundError') return ''; throw e; }
   }
-  static check(cols) { if (!(cols.includes('path') && cols.includes('rating'))) throw new Error(FILE + ' in the Magpie folder is not a ratings file (no path and rating columns)'); }
-  async rows() { const t = await this.text(), r = readRows(t); if (t) CsvRatings.check(r.cols); return r.rows; }
+  check(cols) { if (!this.need.every(k => cols.includes(k))) throw new Error(this.file + ' in the Magpie folder is not a ' + this.what + ' file (no ' + this.need.join(' and ') + ' columns)'); }
+  async rows() { const t = await this.text(), r = readRows(t); if (t) this.check(r.cols); return r.rows; }
   async append(rows) {
     if (!rows.length) return;
     await this.locked(async () => {
-      const h = await this.dir.getFileHandle(FILE, { create: true }), f = await h.getFile(), text = f.size ? await f.text() : '';
-      let cols = RATE_COLS, head = '', pre = '', whole = null;
+      const h = await this.dir.getFileHandle(this.file, { create: true }), f = await h.getFile(), text = f.size ? await f.text() : '';
+      let cols = this.cols, head = '', pre = '', whole = null;
       if (text) {
         const nl = text.indexOf('\n'), first = parseCsv(nl < 0 ? text : text.slice(0, nl + 1))[0] || [];
-        CsvRatings.check(first);
-        const miss = RATE_COLS.filter(k => !first.includes(k));
+        this.check(first);
+        const miss = this.cols.filter(k => !first.includes(k));
         cols = [...first, ...miss];
         if (!/\n$/.test(text)) pre = '\r\n';
         if (miss.length) whole = csvLine(cols) + (nl < 0 ? '' : text.slice(nl + 1)) + pre;
@@ -231,6 +233,22 @@ export function lastRows(rows) {
   return [...m.values()];
 }
 export function memPrefs() { let v = null; return { get: () => v, set: x => { v = x; } }; }
+
+// rows in one store at a time, moved along when the store changes; rows leave IndexedDB when they move into a folder,
+// as the marks do (store.js SwitchStore.use). keep(rows): what a move takes along (all of them: a log)
+export class RowLog {
+  constructor(cur, keep = rows => rows) { this.cur = cur; this.keep = keep; }
+  get kind() { return this.cur.kind; }
+  async use(next) {
+    if (next === this.cur) return;
+    const prev = this.cur;
+    await next.append(this.keep(await prev.rows()));
+    this.cur = next;
+    if (prev.kind === 'browser' && next.kind === 'folder') await prev.clear();
+  }
+  async rows() { return this.cur.rows(); }
+  async add(row) { await this.cur.append([row]); return row; }
+}
 
 // what the backend holds: the current store and the Rating tools setting (prefs: get / set of the saved choice)
 export class Ratings {

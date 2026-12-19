@@ -12,7 +12,6 @@ export const OFF = [
   { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
-  { name: 'Copy to folder', tip: /^Copy to folder\b/, keys: ['c', 'C'] }, // Copy picks (Shift+P): copypicks.js
   { name: 'Debug package', tip: /^Debug package\b/ },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },
   { name: 'Prepare all roots', sel: '#t-prepare' },

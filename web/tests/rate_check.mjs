@@ -7,9 +7,10 @@
 // header without a newer column, a file that is not a ratings file), the move between stores, and that a row counts
 // only on the file it was made on.
 //   node web/tests/rate_check.mjs OUT/web/engine DIR REF.json SCRATCH
-import { readFileSync, writeFileSync, mkdirSync, rmSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { nodeBackend } from './node_backend.mjs';
+import { NodeDir } from './nodedir.mjs';
 import * as C from '../app/ratecols.js';
 import { Ratings, MemRatings, CsvRatings, readRows, csvLine, FILE, pyStr, pyRound } from '../app/ratings.js';
 
@@ -81,25 +82,7 @@ let t = await call('/api/ratetools', { on: false });
 ok(t.status === 200 && J(t.j) === J({ ok: true, on: false, setting: false, rated: ref.rated }), 'switch off: ' + J(t.j));
 ok((await call('/api/ratetools', { on: 'yes' })).status === 400 && (await call('/api/ratetools')).j.on === false, 'on must be a boolean: 400, the setting kept');
 
-// the CSV store on a folder on disk (a stand-in for a FileSystemDirectoryHandle)
-class NodeDir {
-  constructor(p) { this.p = p; mkdirSync(p, { recursive: true }); }
-  async getFileHandle(name, o = {}) {
-    const fp = resolve(this.p, name);
-    if (!existsSync(fp)) { if (!o.create) throw Object.assign(new Error('not found'), { name: 'NotFoundError' }); writeFileSync(fp, ''); }
-    return {
-      getFile: async () => new File([readFileSync(fp)], name, { lastModified: statSync(fp).mtimeMs }),
-      createWritable: async (w = {}) => {
-        let buf = w.keepExistingData ? Buffer.from(readFileSync(fp)) : Buffer.alloc(0), pos = 0;
-        return {
-          seek: async n => { pos = n; },
-          write: async s => { const b = Buffer.from(s, 'utf8'), out = Buffer.alloc(Math.max(buf.length, pos + b.length)); buf.copy(out); b.copy(out, pos); buf = out; pos += b.length; },
-          close: async () => writeFileSync(fp, buf),
-        };
-      },
-    };
-  }
-}
+// the CSV store on a folder on disk (nodedir.mjs: a stand-in for a FileSystemDirectoryHandle)
 {
   const sp = resolve(scratch, 'rate-csv');
   rmSync(sp, { recursive: true, force: true });

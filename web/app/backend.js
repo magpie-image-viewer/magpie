@@ -11,7 +11,8 @@ import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, rawWhy } from './librows.js';
 import { files as slFiles, read as slRead } from './sessionlog.js';
-import { Ratings, MemRatings, parseRating, snapshot, makeRow } from './ratings.js';
+import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow } from './ratings.js';
+import { Cull, MemFolders, CullError } from './cull.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
@@ -72,9 +73,10 @@ export class Backend {
     return { n, active: n, pool: n, busy: 0, size: n, usable: e.max || n, default: e.dflt || n, forced: null, mb_per_worker: mb, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } };
   }
   // log: a SessionLog (sessionlog.js) or null (the log routes answer empty)
-  constructor({ sources, engine, store, scorer = null, rows = null, log = null, ratings = null, boot = Date.now().toString(16) }) {
+  constructor({ sources, engine, store, scorer = null, rows = null, log = null, ratings = null, cull = null, boot = Date.now().toString(16) }) {
     Object.assign(this, { sources, engine, store, rows, log, boot });
     this.ratings = ratings || new Ratings(new MemRatings()); // ratings.js: Rating tools
+    this.cull = cull || new Cull({ folders: new MemFolders(), log: new RowLog(new MemRatings()) }); // cull.js: Copy to folder
     this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
@@ -242,6 +244,16 @@ export class Backend {
 
   // marks are stored under the folder's path with the opened folder's own name: two folders of one name opened in
   // another order ('/100CANON', '/100CANON (2)') keep their marks; the key's size and date tell their files apart
+  // a Copy to folder route: the body parsed, a CullError as its status with {error, suggest}
+  async culled(body, fn) {
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    if (!b || typeof b !== 'object') return json({ error: 'bad JSON' }, 400);
+    try { return json(await fn(b)); } catch (e) {
+      if (e instanceof CullError) return json(e.suggest ? { error: e.message, suggest: e.suggest } : { error: e.message }, e.status);
+      return json({ error: String((e && e.message) || e) }, 500);
+    }
+  }
   bucket(d) {
     try { const { source, rel } = this.sources.resolve(d); return ['', source.base || source.name, ...rel].join('/'); } catch { return d; }
   }
@@ -327,7 +339,14 @@ P.get = {
     try { st = this.folder(q.d); await st.listed; } catch { return json({ error: 'not under a root' }, 403); }
     try { return json(await this.ratings.folder(this.bucket(q.d), st.files.map(n => [n, st.handles.get(n)]))); } catch (e) { return json({ error: String((e && e.message) || e) }, 500); }
   },
-  async '/api/culls'() { return json({ files: {} }); },
+  // Cull.culls: the copy marks of a folder's frames
+  async '/api/culls'(q) {
+    if (!q.d) return json({ files: {} });
+    let st;
+    try { st = this.folder(q.d); await st.listed; } catch { return json({ error: 'not under a root' }, 403); }
+    return json({ files: await this.cull.culls(this.bucket(q.d), st.files.map(n => [n, st.handles.get(n)])) });
+  },
+  async '/api/cull/folders'() { return json({ ...(await this.cull.list()), local: this.cull.local }); },
   async '/api/tracked'(q) { return json({ dir: q.d, bursts: {}, pending: false, failed: {}, left: 0, of: 0 }); },
   async '/api/marks'(q) {
     // a stored mark counts only on the file it was made on (same name, size and date): see store.js and markKey
@@ -471,6 +490,18 @@ P.post = {
     return json({ ok: true, n: this.log ? this.log.client(b.events) : 0 });
   },
   async '/api/ratemode'() { return json({ ok: true }); },
+  // Copy to folder (cull.js): POST /api/cull {path, dest, new, near} or {path, last: true}, rename after a 409
+  async '/api/cull'(q, body) {
+    return this.culled(body, async b => {
+      const p = typeof b.path === 'string' ? b.path : '', i = p.lastIndexOf('/');
+      let f;
+      try { f = (await this.fileOf(p)).f; } catch { throw new CullError(403, 'not under a root'); }
+      const out = await this.cull.copy(this.bucket(p.slice(0, i)) + '/' + p.slice(i + 1), f, { dest: b.dest, isNew: !!b.new, near: b.near || null, last: !!b.last, rename: !!b.rename });
+      return { ...out, ok: true };
+    });
+  },
+  async '/api/cull/pick'(q, body) { return this.culled(body, () => this.cull.choose()); },
+  async '/api/cull/forget'(q, body) { return this.culled(body, b => this.cull.forget(b.dest)); },
   // af_viewer.post_ratetools: {on} -> the Rating tools setting (kept in this browser)
   async '/api/ratetools'(q, body) {
     let b;

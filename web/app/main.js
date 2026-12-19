@@ -8,7 +8,8 @@ import { Pool, DEFAULT_SIZE } from './pool.js';
 import { SessionLog } from './sessionlog.js';
 import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
 import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
-import { Ratings, IdbRatings, MemRatings, CsvRatings } from './ratings.js';
+import { Ratings, IdbRatings, MemRatings, CsvRatings, RowLog } from './ratings.js';
+import { Cull, IdbFolders, MemFolders, CULL_COLS, LOG_FILE, photoRefuse, setupCopyText, setupCopyDownload } from './cull.js';
 const RATETOOLS_KEY = 'magpie-web-ratetools'; // localStorage: the Rating tools switch ('1' on, '0' off; none: on once a rating is stored)
 import { RowCache } from './rowcache.js';
 import { BUILD } from './buildid.js';
@@ -64,8 +65,19 @@ export async function start() {
   const prefs = { get: () => { try { const v = localStorage.getItem(RATETOOLS_KEY); return v === null ? null : v === '1'; } catch { return null; } },
     set: v => { try { localStorage.setItem(RATETOOLS_KEY, v ? '1' : '0'); } catch { /* no storage */ } } };
   const ratings = new Ratings(rhome, prefs);
-  stores.onUse = next => ratings.use(next.kind === 'folder' ? new CsvRatings(next.dir) : rhome);
-  const backend = new Backend({ sources, engine, store: stores, rows, log, ratings, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
+  // Copy to folder (cull.js): granted folders in IndexedDB; the copy log beside the ratings (web-culls.csv)
+  const chome = db ? new IdbRatings(db, 'culls') : new MemRatings(), clog = new RowLog(chome);
+  const canPick = typeof window.showDirectoryPicker === 'function';
+  const cull = new Cull({
+    folders: db ? new IdbFolders(db) : new MemFolders(), log: clog,
+    pick: canPick ? () => window.showDirectoryPicker({ id: 'magpie-copy', mode: 'readwrite' }).catch(e => { if (e && e.name === 'AbortError') return null; throw e; }) : null,
+    refuse: photoRefuse(sources),
+  });
+  stores.onUse = async next => {
+    await ratings.use(next.kind === 'folder' ? new CsvRatings(next.dir) : rhome);
+    await clog.use(next.kind === 'folder' ? new CsvRatings(next.dir, { file: LOG_FILE, cols: CULL_COLS, need: ['path', 'dest', 'status'], what: 'copy log' }) : chome);
+  };
+  const backend = new Backend({ sources, engine, store: stores, rows, log, ratings, cull, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
   // the folders the browser still allows are open before the page's first request
   const back = db ? await restore({ db, stores, sources }) : { photos: [], pending: [] };
   let ui = null, mf = null;
@@ -124,6 +136,8 @@ export async function start() {
       ui.sync(sources.list().length);
       if (db) mf = setupMagpieFolder({ db, stores, idb, sources, pending: back.pending, opened });
       setupCopyPicks({ backend });
+      setupCopyText();
+      if (!canPick) setupCopyDownload({ backend });
       if (back.photos.length && !(typeof S === 'object' && S && S.dir)) await opened(back.photos[0]); // S: the page's state
     },
   };

@@ -122,7 +122,7 @@ the branch ("QA" in the notes below).
 | Pick (P), Reject (Shift+X), Hero (Shift+H), Auto-advance | `/api/marks` | IndexedDB or the Magpie folder | Same | api_check: the marks rules of `af_viewer.post_marks`; QA: keys and dock buttons |
 | Dock (Shift+D) | page | page | Works | QA |
 | Copy picks (Shift+P) | `/api/cull/batch` | `web/app/copypicks.js`: copy into a folder or a .zip | Works | copy_check, zip_check |
-| Copy to folder (C, C C) | `/api/cull`, `/api/cull/pick` | none | Greyed | |
+| Copy to folder (C, C C) | `/api/cull`, `/api/cull/pick`, `/api/cull/folders`, `/api/cull/forget`, `/api/culls` | `web/app/cull.js` | Works | Chromium: granted folders; elsewhere C downloads the frame (owner, 2026-12-19). cull_check: 16 steps as native af_viewer.Cull (replies, copy log, marks), copies byte for byte; page_check: C, B, C C, marks. Same file = same name and size; a typed new folder is made inside the selected one; no free-space check |
 | Copy log (the copy list) | `/api/culls` | empty | Stub | |
 
 ## Rating

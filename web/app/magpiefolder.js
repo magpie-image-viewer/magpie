@@ -39,7 +39,7 @@ const perm = async (h, kind) => { try { return await h.queryPermission({ mode: M
 export async function restore({ db, stores, sources }) {
   const out = { photos: [], pending: [] };
   let list = [];
-  try { list = await remembered(db); } catch { return out; }
+  try { list = (await remembered(db)).filter(r => r.kind !== 'copy'); } catch { return out; } // copy folders: asked at a copy (cull.js)
   for (const r of list) {
     if ((await perm(r.handle, r.kind)) !== 'granted') { out.pending.push(r); continue; }
     if (!(await reachable(r.handle))) { out.pending.push({ ...r, gone: true }); continue; }
