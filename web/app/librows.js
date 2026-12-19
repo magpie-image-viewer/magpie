@@ -209,8 +209,8 @@ export function explain(f, sc) {
   const rawLn = Math.log2(num(f.sn_ref) / MAIN.s0);
   const noise = { value: num(f.sn_ref), ln: L, clipped: rawLn < MAIN.lo ? 'low' : rawLn > MAIN.hi ? 'high' : null };
   if (!rated) {
-    const ulim = Math.log2(Math.max(D_PIX, airy)) + 0.0 + BETA * L; // merged.u_limit (l_lens 0)
-    return { model: 'main', p: null, u_abs: null, u_lim: ulim, e: null, terms, noise, level: ne ? 'noedge' : 'unsure', capped: '', airy };
+    // u_lim: level v3's limit (levelv3.limit), as native since 2026-12-19 (it was merged.u_limit)
+    return { model: 'main', p: null, u_abs: null, u_lim: r.u_lim, e: null, terms, noise, level: ne ? 'noedge' : 'unsure', capped: '', airy };
   }
   let lv = BANDS.filter(b => r.S < b).length;
   if (r.capped) lv = Math.max(lv, 1);

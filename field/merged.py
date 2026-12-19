@@ -718,7 +718,9 @@ def burst_explain(feats):
             score=None if un else float(sc[k]),
             p_lvl=None if un else float(pl[k]),
             u_abs=None if un else float(u_abs[k]),
-            u_lim=float(u_lim[k]),
+            u_lim=float(r3['u_lim'])
+            if r3 is not None
+            else float(u_lim[k]),  # level v3's limit also for a frame it leaves unrated (not merged.u_limit)
             e=None if un else float(e_rel[k]),
             terms=terms,
             noise=noise,

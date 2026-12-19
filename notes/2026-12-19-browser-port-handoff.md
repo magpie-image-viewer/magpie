@@ -1,0 +1,57 @@
+# Browser port: handoff, 2026-12-19
+
+State of main: 287f18b plus the branches below. Port state and the owner's decisions of 2026-12-19:
+`notes/2026-12-18-browser-port-state.md`; feature by feature: `web/FEATURES.md`.
+
+## Branches in flight
+
+- `web-small-1` (5503699, worktree .claude/worktrees/web-small-1): Burst Registration native only (Follow: Registered
+  hidden, Shift+G swallowed, help row removed, librows reason "runs in the native viewer only"); Analysis workers sets
+  the engine pool (pool.js resize, POST /api/workers, localStorage); page_check stops when its port is taken. api_check
+  diag and page_check pass. Waiting on woodpecker-8's QA (brief: hidden controls, slider, plus the burst preview strip
+  and the focus distance trace that nobody had checked). Merge after its PASS. Eagle left two untracked files in that
+  worktree (notes/eagle/2026-12-19-sublimit-spread.md, notes/eagle/proto/2026-12-19-sublimit-run.py): eagle's, for
+  the tie-scoring job; move them to the main checkout before removing the worktree.
+- `web-ulim-1` (worktree .claude/worktrees/web-ulim-1): owner item 7 part 1, display only. An unrated frame's
+  blur.u_lim was merged.u_limit (max(D_PIX, airy), no KD_LIM); now level v3's limit (levelv3.limit) in field/merged.py
+  burst_explain and web/app/librows.js. The page shows no blur line for an unrated frame (fin(u_abs) is false), so the
+  value shows only in the reply (Info panel rows reply, debug package). Checks: magpie-data/browser-port/ulim.sh
+  (ref_librows on mixed, f300, edge, their --mutate, --gen 3000; librows_check), all pass; negative control below.
+
+## Owner item 7 part 2: the Edge crispness card (not started)
+
+The card (viewer/index.html EV_CARDS 'edge') bands the z of the afbox row of /api/libview/rows, and that z is the
+merged-era MAIN standardised reading of fa_p and fa_tile75 (librows._term_row over merged.explain terms), not what
+level v3 reads: a frame at S 100 can read "average crispness" (eagle, review of web-evidence-5).
+
+Proposed (display only, both sides; send to eagle with the numbers before merging):
+- Level v3's Box Edges reading is fa_tile75 on its line BE (levelv3.BE / BE_ONE). Its own blur estimate m_be (log2
+  sensor px, equal-disc diameter) is the u that maximises _line_ll(be, x, ln, f, 'be', U_GRID); censored at the top
+  (x >= hi) it reads at or past the grid end (soft).
+- e_be = m_be - u_lim (log2 px), banded with the level cuts: <= log2(100/74) = 0.434 strong (the reading alone would
+  rate Sharp), <= log2(100/45) = 1.152 good, <= log2(100/28) = 1.837 neutral, else weak.
+- Put it on the afbox row as a new key (for example band and e_be), computed in field/librows.py from levelv3 (a
+  helper in levelv3, e.g. be_own(f) -> m_be), mirrored in score.cpp (a new export or a field of mw_breakdown) and
+  librows.js; the page's card uses row.band when present, else z (native page change: woodpecker check).
+- Checks: score_check.py (the helper against Python on the rows and generated inputs), librows_check (rows, mutate,
+  gen), page_check; a count of frames at S 100 whose card moves from neutral/weak to strong/good, with one example.
+
+## Then, in order
+
+1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
+   Copy to folder (granted folder on Chromium, zip elsewhere) with the copy log.
+2. Blur scale (field/blurscale.py, 705 lines; send the read to code-io), the Inspector (libview, 1220 lines; fix
+   eagle's latent texts in librows.js first, see the state note item 3), Debug package, J5.
+3. eagle-ties (running): the sub-limit spread of S for ties at 100 (owner: "can we tighten up the scoring for these?
+   So the frames get a lower rating while keeping their levels?"), pre-registered kill test on the owner pairs tied at
+   100. A model change: Order Stability table, level checks, eagle review before any merge.
+
+## Lessons of this session
+
+- page_check's site server: a run that crashed before Chrome started left serve.mjs on 8103, and the next runs
+  talked to it (another site). page_check now fails when its server exits at start; kill leftovers by PID.
+- The REPL's $ template times out at 120 s; use $(cmd, ms) for long runs.
+- librows_check imports ../app/librows.js of the checkout it runs from, not of OUT: a negative control must run from
+  a checkout with the old code. web-ulim-1's real control (web-small-1's librows.js against the new refs) fails 1436
+  of 9000 generated replies on blur.u_lim (airy 1.19 px: 0.349 now, 0.504 before), as it should; the new code passes
+  2283/2283 real replies, 9000/9000 generated, 20000/20000 regions.
