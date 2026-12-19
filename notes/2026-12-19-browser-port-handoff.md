@@ -156,6 +156,13 @@ generator.
   CR3, a 1:1 or 4:3 file and an R5 Mark II (about 4.39 um R5, 6 um R6). Extender: EXIF FNumber and fl already include
   it. snapshot rounding: Python round half even and %g for the limits.
 
+## Merged after QA (2026-12-19)
+
+- web-rate-1 (6eebb45) and web-copy-1: woodpecker PASS (Rating tools 6/6; Copy to folder 9/9, the rated filter
+  narrows the grid). WARNs, wording only: a folder made inside another is named by its own name in the toast ("sub",
+  not "wp-copy/sub"); copy marks show in the Image view and the filmstrip, not on grid cards (as native).
+- Next: Blur scale stage A (the numbers) on a new branch from main, per the plan and eagle's rules above.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
