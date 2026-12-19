@@ -189,19 +189,24 @@ generator.
   native routes must use the ref scripts, not a native viewer, unless the owner adds the card as a root.
 - frame_check refs from 2026-12-08 (real/frame-*.jsonl) are stale for some rb_* RAW columns on every engine: remake them.
 
-## Blur scale stage B2: on branch web-swatch-2 (matched noise), reviews running
+## Blur scale stage B2: merged (matched noise)
 
-- Commits ac39864 (the port) and 117ee1e (generated regions, SIMD engine, wording). web/app/noise.js, worker op noise,
-  engine exports fk_local_range_f32 / fk_gblur_f32, /api/scale/swatch with n=, panel and Reference noise un-greyed.
-- Evidence: see web/FEATURES.md (Blur-scale row). Real frames exact on every mask and the level curve, psd / sig / c
-  within 4.4e-14; noisy swatches with native's white noise max 1 of 255; route end to end; generator rule 5.
+- Branch web-swatch-2 (ac39864, 117ee1e, f5bb2a5, c6b2525). web/app/noise.js, worker op noise, engine exports
+  fk_local_range_f32 / fk_gblur_f32, /api/scale/swatch with n=, panel and Reference noise un-greyed.
+- Evidence in web/FEATURES.md (Blur-scale row): 54 real frames exact on every mask, quantile and the level curve,
+  psd / sig / c within 4.4e-14 (scalar and SIMD engines); 48 generated regions (no-model paths, white spectrum, level
+  128, ties at the cut checked with native's tiles fed); 1056 noisy swatches with native's white noise max 1 of 255;
+  route end to end; generator rule 5 plus channel correlations; negative controls fail.
+- eagle (eagle-ties): PASS, fixes confirmed. woodpecker (woodpecker-8): steps 1-5 PASS; grain strength of 12 Chrome
+  swatches within 3.1 % of native (limit 5 %); stepping with the panel open: four matched swatches in 263 ms median,
+  no long task over 50 ms, so blur and grain stay on the page thread.
 - Known differences: own white-noise generator (grain pattern differs, spectrum and level match); EOS R frames take
-  the own estimate (no fa_sn here); HDR PQ measured on the RAW-made preview; ties at the flatness cut picked stably.
-- Grain costs 20-35 ms per 96 px swatch on the page thread (150-175 ms at 256 px): woodpecker times stepping; if it
-  stutters, move blur and grain into the worker (follow-up).
-- Pending: eagle review (eagle-ties), woodpecker QA (woodpecker-8), then merge.
+  the own estimate; HDR PQ frames get clean swatches and a panel note (the browser's /api/scale note field).
+- Open owner question (asked 2026-12-19): grey the Blur scale panel on HDR PQ frames in both engines (its px limits
+  mean px at 100 %, a PQ frame has only its preview).
+- Native page behaviour kept: "Sharp frame here" in the source menu does not clear a Use-frame choice; Auto does.
 
-## Next: stage B2, the matched noise (plan confirmed by eagle, 2026-12-19)
+## Done: stage B2 plan (kept for the record; confirmed by eagle, 2026-12-19)
 
 - Port noise_model / frame_noise (512 px region, half_max 256; box None -> image centre) in the worker, using the
   engine's own fk_local_range_f32 and fk_gblur_f32 (focuskern.c, already linked) so local_range and _gblur are exact.
