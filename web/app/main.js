@@ -8,6 +8,8 @@ import { Pool, DEFAULT_SIZE } from './pool.js';
 import { SessionLog } from './sessionlog.js';
 import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
 import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
+import { Ratings, IdbRatings, MemRatings, CsvRatings } from './ratings.js';
+const RATETOOLS_KEY = 'magpie-web-ratetools'; // localStorage: the Rating tools switch ('1' on, '0' off; none: on once a rating is stored)
 import { RowCache } from './rowcache.js';
 import { BUILD } from './buildid.js';
 import { setupFolders } from './folders.js';
@@ -56,7 +58,14 @@ export async function start() {
   if (rows) rows.prune().catch(() => {});
   // the session log (sessionlog.js): this page load's records, kept in this browser
   const log = db ? new SessionLog(db, { build: BUILD, workers: engine.size, cpus: navigator.hardwareConcurrency || null }) : null;
-  const backend = new Backend({ sources, engine, store: stores, rows, log, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
+  // the ratings of Rating tools (ratings.js): web-ratings.csv in the Magpie folder once chosen, else IndexedDB; they move
+  // with the marks; the Rating tools switch is kept in this browser
+  const rhome = db ? new IdbRatings(db) : new MemRatings();
+  const prefs = { get: () => { try { const v = localStorage.getItem(RATETOOLS_KEY); return v === null ? null : v === '1'; } catch { return null; } },
+    set: v => { try { localStorage.setItem(RATETOOLS_KEY, v ? '1' : '0'); } catch { /* no storage */ } } };
+  const ratings = new Ratings(rhome, prefs);
+  stores.onUse = next => ratings.use(next.kind === 'folder' ? new CsvRatings(next.dir) : rhome);
+  const backend = new Backend({ sources, engine, store: stores, rows, log, ratings, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
   // the folders the browser still allows are open before the page's first request
   const back = db ? await restore({ db, stores, sources }) : { photos: [], pending: [] };
   let ui = null, mf = null;

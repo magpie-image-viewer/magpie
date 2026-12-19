@@ -198,6 +198,10 @@ try {
   const vis = s => `[...document.querySelectorAll('${s}')].filter(e => e.getClientRects().length).length`;
   const hid = await C.evaluate(`[${vis('[data-ft="reg"]')}, ${vis('#lt-lineup')}, ${vis('#t-lineup')}, ${vis('[data-wkauto]')}, ${vis('[data-wkm]')}].join(',')`);
   ok(hid === '0,0,0,0,0', 'Registered (Follow target, buttons), Auto workers and Measure are hidden: ' + hid);
+  // Rating tools (ratings.js): the Settings switch turns them on
+  const rt0 = await C.evaluate('apiLog.length');
+  await C.evaluate(`(b => b && !b.classList.contains('web-off') && (b.click(), true))(document.querySelector('[data-rt]'))`);
+  ok(await until(`RT.on && apiLog.slice(${rt0}).some(a => a.url === '/api/ratetools' && a.method === 'POST' && a.status === 200)`, 5000), 'the Rating tools switch turns them on (POST /api/ratetools 200)');
   const wk0 = await C.evaluate('apiLog.length');
   const wkv = await C.evaluate(`(s => { if (!s || s.disabled) return 'disabled'; s.value = '2'; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); s.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); return 'set'; })(document.getElementById('wkn'))`);
   await sleep(1200);
@@ -210,6 +214,25 @@ try {
   await sleep(600);
   const gq = await C.evaluate(`({ calls: apiLog.slice(${g0}).map(a => a.url.split('?')[0]), toast: [...document.querySelectorAll('.toast, #toast')].map(t => t.textContent).join(' | ') })`);
   ok(!gq.calls.some(u => u.startsWith('/api/lineup')) && !/Registered/.test(gq.toast), 'Shift+G does nothing: ' + JSON.stringify(gq.calls));
+  // a rating: 1 rates the frame on screen Sharp, Delete clears it, 1 again keeps it for the reload below
+  const rf = await C.evaluate('curFrame() && curFrame().file'), rq = `fetch('/api/ratings?d=' + encodeURIComponent(S.dir)).then(r => r.json())`;
+  const r0 = await C.evaluate('apiLog.length');
+  await key('1', 'Digit1', 0, '1');
+  ok(await until(`apiLog.slice(${r0}).some(a => a.url === '/api/rate' && a.status === 200)`, 5000) && (await C.evaluate(rq))[rf]?.grade === 'sharp', 'key 1 rates ' + rf + ' Sharp: ' + JSON.stringify((await C.evaluate(rq))[rf] || null).slice(0, 120));
+  if ((await C.evaluate('curFrame() && curFrame().file')) !== rf) await key('ArrowLeft', 'ArrowLeft'); // 1 moved on to the next frame
+  await until(`curFrame() && curFrame().file === ${JSON.stringify(rf)}`, 3000);
+  const r1 = await C.evaluate('apiLog.length');
+  await key('Delete', 'Delete');
+  ok(await until(`apiLog.slice(${r1}).some(a => a.url === '/api/rate' && a.status === 200)`, 5000) && !(rf in (await C.evaluate(rq))), 'Delete clears the rating of ' + rf + ' (frame on screen: ' + await C.evaluate('curFrame() && curFrame().file') + ')');
+  await key('1', 'Digit1', 0, '1');
+  await until(`(${rq}).then(j => j[${JSON.stringify(rf)}])`, 5000);
+  // the ratings file in a real folder handle (the Origin Private File System as the Magpie folder): the append path
+  const opfs = await C.evaluate(`(async () => { const m = await import(new URL('web/app/ratings.js', document.baseURI).href), d = await navigator.storage.getDirectory();
+    try { await d.removeEntry(m.FILE); } catch { }
+    const c = new m.CsvRatings(d); await c.append([{ path: '/x/a.CR3', file: 'a.CR3', rating: 'sharp' }]); await c.append([{ path: '/x/b.CR3', file: 'b.CR3', rating: 'soft, "very"' }]);
+    const t = await c.text(), rows = await c.rows(); await d.removeEntry(m.FILE);
+    return JSON.stringify({ lines: t.split('\\r\\n').length - 1, head: t.startsWith('t,path,dir,file,rating,'), rows: rows.map(r => r.path + ' ' + r.rating) }); })()`).catch(e => 'failed: ' + e.message);
+  ok(opfs === JSON.stringify({ lines: 3, head: true, rows: ['/x/a.CR3 sharp', '/x/b.CR3 soft, "very"'] }), 'web-ratings.csv in a real folder handle: header, two appends, read back: ' + opfs);
   // a hard reload loads the page without the Service Worker; the page must take it back and start
   await C.send('Page.reload', { ignoreCache: true });
   await sleep(300);
@@ -230,6 +253,20 @@ try {
   ok(again === first && stored === files.length && (await C.evaluate('metaJobs')) === 0, `after the reload the folder comes from the stored rows: ${stored} rows, ${await C.evaluate('metaJobs')} engine jobs, reply ${again === first ? 'equal to' : 'NOT equal to'} the first pass (${ms3} ms)`);
   const mk = await C.evaluate(`fetch('/api/marks?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json())`);
   ok(dir2 === dir && mk.marks && mk.marks[f0] && mk.marks[f0].pick && Object.keys(mk.marks).length === 1, 'pick kept after the reload on the same files: ' + JSON.stringify(mk.marks));
+  const rk = await C.evaluate(`Promise.all([fetch('/api/ratetools').then(r => r.json()), fetch('/api/ratings?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json())]).then(([t, r]) => JSON.stringify({ on: t.on, setting: t.setting, rated: t.rated, files: Object.entries(r).map(([k, v]) => k + ' ' + v.grade) }))`);
+  ok(rk === JSON.stringify({ on: true, setting: true, rated: 1, files: [rf + ' sharp'] }), 'Rating tools and the rating kept after the reload: ' + rk);
+  // a Magpie folder chosen (the Origin Private File System's folder as one): the rating moves into its web-ratings.csv
+  // with the marks, and back into this browser when the folder is left
+  const mv = await C.evaluate(`(async () => { const st = await import(new URL('web/app/store.js', document.baseURI).href), rm = await import(new URL('web/app/ratings.js', document.baseURI).href);
+    const sw = magpieWeb.backend.store, home = sw.cur, d = await navigator.storage.getDirectory(), q = () => fetch('/api/ratings?d=' + encodeURIComponent(${JSON.stringify(dir2)})).then(r => r.json());
+    for (const f of [rm.FILE, st.FolderStore.FILE]) try { await d.removeEntry(f); } catch { }
+    await sw.use(await st.FolderStore.open(d));
+    const inFolder = (await new rm.CsvRatings(d).rows()).map(r => r.file + ' ' + r.rating), shown = Object.keys(await q()), kind = magpieWeb.backend.ratings.kind;
+    await sw.use(home);
+    const back = Object.keys(await q()), kind2 = magpieWeb.backend.ratings.kind;
+    for (const f of [rm.FILE, st.FolderStore.FILE]) try { await d.removeEntry(f); } catch { }
+    return JSON.stringify({ kind, inFolder, shown, kind2, back }); })()`).catch(e => 'failed: ' + e.message);
+  ok(mv === JSON.stringify({ kind: 'folder', inFolder: [rf + ' sharp'], shown: [rf], kind2: 'browser', back: [rf] }), 'a Magpie folder takes the rating into web-ratings.csv and gives it back when left: ' + mv);
   await C.evaluate(`fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ d: ${JSON.stringify(dir2)}, name: ${JSON.stringify(f0)}, pick: false }) }).then(r => r.status)`);
   // the real button path with files: Open folder (upload, stubbed to hand over the test files) opens them in the Library
   const viaBtn = await C.evaluate(`(async () => { const files = document.getElementById('pc-files').files, click = HTMLInputElement.prototype.click;

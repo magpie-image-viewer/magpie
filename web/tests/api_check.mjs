@@ -130,7 +130,7 @@ console.log('info burst keys the browser does not produce yet: ' + [...bk].filte
 ok([...wbk].every(k => bk.has(k) || k === 'best'), 'no burst key the native viewer lacks');
 
 // the other routes the page calls on load
-for (const [n, url] of [['ratings', '/api/ratings'], ['culls', '/api/culls?d=' + D], ['tracked', '/api/tracked?d=' + D], ['marks', '/api/marks?d=' + D],
+for (const [n, url] of [['ratings', '/api/ratings?d=' + D], ['culls', '/api/culls?d=' + D], ['tracked', '/api/tracked?d=' + D], ['marks', '/api/marks?d=' + D],
   ['ratetools', '/api/ratetools'], ['blurmeter', '/api/blurmeter'], ['autoseedset', '/api/autoseedset'], ['prepare', '/api/root/prepare'],
   ['sessionlogs', '/api/sessionlogs'], ['engines', '/api/engines'], ['workers', '/api/workers'], ['caches', '/api/caches']]) {
   const r = await call(url);

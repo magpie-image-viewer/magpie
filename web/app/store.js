@@ -22,8 +22,11 @@ export class MemoryStore {
 // rows (the analysed rows, rowcache.js; version 3)
 export function openDb(name = 'magpie-web') {
   return new Promise((ok, no) => {
-    const r = indexedDB.open(name, 4); // 4: the session log ('logs', sessionlog.js)
-    r.onupgradeneeded = () => { for (const s of ['marks', 'handles', 'rows', 'logs']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
+    const r = indexedDB.open(name, 5); // 4: the session log ('logs', sessionlog.js); 5: the ratings ('ratings', ratings.js)
+    r.onupgradeneeded = () => {
+      for (const s of ['marks', 'handles', 'rows', 'logs']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s);
+      if (!r.result.objectStoreNames.contains('ratings')) r.result.createObjectStore('ratings', { autoIncrement: true }); // rows in the order written
+    };
     // another tab still runs an older Magpie and holds the old version open
     r.onblocked = () => no(Object.assign(new Error('Close the other Magpie tabs, then reload this one: they run an older version.'), { blocked: true }));
     r.onsuccess = () => {
@@ -84,7 +87,7 @@ export class FolderStore {
 }
 
 export class SwitchStore {
-  constructor(cur) { this.cur = cur; }
+  constructor(cur) { this.cur = cur; this.onUse = null; } // onUse(next): the ratings follow the marks (main.js)
   get kind() { return this.cur.kind; }
   marks(d) { return this.cur.marks(d); }
   setMarks(d, ents) { return this.cur.setMarks(d, ents); }
@@ -99,6 +102,7 @@ export class SwitchStore {
     await mergeInto(next, all, true);
     this.cur = next;
     if (prev.kind === 'browser' && next.kind === 'folder') await prev.clear();
+    if (this.onUse) await this.onUse(next);
   }
 }
 
