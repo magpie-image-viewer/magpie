@@ -292,3 +292,16 @@ generator.
   a checkout with the old code. web-ulim-1's real control (web-small-1's librows.js against the new refs) fails 1436
   of 9000 generated replies on blur.u_lim (airy 1.19 px: 0.349 now, 0.504 before), as it should; the new code passes
   2283/2283 real replies, 9000/9000 generated, 20000/20000 regions.
+
+## J5 fallback (2026-12-19, branch web-j5, stacked on web-debugpkg)
+
+- What: a single-box frame whose RAW half gave no RAW Box measures its JPEG box after it (frame.cpp `mw_jpeg_box`,
+  engine.js jpegBox; the gate in engine.js finishBox, shared by worker.js and node_backend.mjs) and is scored by J5
+  (score.cpp had it). A 'not ported' RAW frame (native reads it with rawpy) stays unrated.
+- Checks: frame_check --jbox against `ref_frame.py --noraw` on the five folders (774 single-box frames) identical
+  (scalar); SIMD128 band-detail readings of 19 frames within 4e-6 absolute; score_check 840/840; api_check all pass;
+  j5_check 14/14. The reference needs field/native built in the worktree (else box_lapn differs at 1e-8).
+- Not run in Chrome: no test frame takes J5 (CR3 only; J5 runs on a failed RAW decode). A truncated CR3 copy in scratch
+  would exercise it; that copies owner data, so ask first.
+- Native bug for the owner: a box under 32 px on the J5 path raises KeyError in `cppmodel.row_features({})` (an error
+  row), while docs/STATUS.md says J5 scores it. The browser mirrors the error row with a plain text.
