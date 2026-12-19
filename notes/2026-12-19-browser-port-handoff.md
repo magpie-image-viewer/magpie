@@ -202,8 +202,8 @@ generator.
   no long task over 50 ms, so blur and grain stay on the page thread.
 - Known differences: own white-noise generator (grain pattern differs, spectrum and level match); EOS R frames take
   the own estimate; HDR PQ frames get clean swatches and a panel note (the browser's /api/scale note field).
-- Open owner question (asked 2026-12-19): grey the Blur scale panel on HDR PQ frames in both engines (its px limits
-  mean px at 100 %, a PQ frame has only its preview).
+- HDR PQ frames (owner, 2026-12-19): not a supported case, no plans to support them. The Blur scale panel is not
+  greyed on them in either engine; the browser's note stays. Its px limits mean px at 100 %, a PQ frame has only its preview.
 - Native page behaviour kept: "Sharp frame here" in the source menu does not clear a Use-frame choice; Auto does.
 
 ## Done: stage B2 plan (kept for the record; confirmed by eagle, 2026-12-19)
