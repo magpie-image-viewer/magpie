@@ -246,9 +246,13 @@ generator.
     toast; the same step on the pre-fix site fails (legacy closed after the first click, alias out of reach).
   - a no-target multi-point frame says "Run subject detection (T)", which the browser does not have.
   - the greyed Alias Map row and chip: the reason is in the tooltip only.
-- Next Inspector steps: the Box Edges heat (/api/libview/heat); then the Alias Map
-  (field/aliasmap.py); then the Bayer Denoiser (sharp_raw_denoise_grey in the engine, field/denoise.py). The detail
-  maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
+- The heat of the algorithm rows and of the Box Edges card (2026-12-19, owner: "Box edges heat - yes"):
+  field/libheat.py for afbox, edgewidth, rawnoise (engine mw_heat, web/app/heat.js); heat_check 234/234 against native
+  on 80 frames, scalar and SIMD128 engines alike; Green Detail / Burst Octaves as without registration.
+- Owner, 2026-12-19: "Bayer Denoiser - skip, Debug package - yes, JPEG only score - okay. Subject detector - review
+  the effort first ... we can skip it for now." Next: the Debug package, then the J5 JPEG-only score; the Alias Map
+  stays greyed for now (field/aliasmap.py); the Bayer Denoiser not ported (owner); the detector parked (effort
+  review only when asked). The detail maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
 
 ## Then, in order
 

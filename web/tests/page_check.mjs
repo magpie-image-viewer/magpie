@@ -214,6 +214,17 @@ try {
   chipSteps.push((aHit ? 'alias click' : 'alias out of reach') + ', toast: ' + await C.evaluate("document.getElementById('toast').textContent"));
   ok(chipSteps.join('; ') === 'legacy open; click -> tiles true, legacy open; click -> tiles false, legacy open; ' + chipSteps[3] && aHit && /Alias Map: not in the browser version yet/.test(chipSteps[3]), 'the layer chips by mouse: ' + chipSteps.join('; '));
   await shot('3c-inspector-chips');
+  // the heat of the selected algorithm row (GET /api/libview/heat, field/libheat.py): Box Edges' tiles, Edge Width's dots
+  // and RAW Noise's blocks, drawn inside the row's outline
+  const heats = [];
+  for (const rid of ['afbox', 'edgewidth', 'rawnoise']) {
+    const hit = await mclick(`#libview [data-lr="${rid}"]`);
+    const h = hit ? await until(`(e => e && !e.busy ? (e.ok ? e.kind + ' ' + (e.rects || e.px || e.blocks || []).length : 'no: ' + e.why) : null)(LH.c.get(lhKey(LR.path, ${JSON.stringify(rid)})))`, 30000) : 'row not clickable';
+    heats.push(rid + ' ' + h);
+    if (rid === 'afbox') await shot('3d-inspector-heat');
+  }
+  await key('Escape', 'Escape');
+  ok(heats.length === 3 && /^afbox tiles [1-9]/.test(heats[0]) && heats.every(h => !/ null|not clickable/.test(h) && (!/ no: /.test(h) || /^edgewidth no: the frame has no usable noise slope$/.test(h))), 'the algorithm rows draw their heat: ' + heats.join('; '));
   await key('v', 'KeyV', 0, 'v');
   ok(!!(await until('!LV.on', 3000)), 'V again closes the Inspector');
   await key('o', 'KeyO', 0, 'o');

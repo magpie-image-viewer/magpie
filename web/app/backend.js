@@ -10,6 +10,7 @@ import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, mergedOf, rawWhy } from './librows.js';
+import * as HEAT from './heat.js';
 import { files as slFiles, read as slRead } from './sessionlog.js';
 import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow, memPrefs } from './ratings.js';
 import { Cull, MemFolders, CullError } from './cull.js';
@@ -130,6 +131,7 @@ export class Backend {
     this.thumbs = new LRU(4000);
     this.prvws = new LRU(200);
     this.fulls = new LRU(4);
+    this.heats = new LRU(24); // the rows' heat (libheat MAX_HEAT), ok replies only
     this.lviews = new LRU(6); // the Inspector's views (af_viewer LIBVIEW and ATLAS): the reply body and its PNGs
     this.fmaps = new LRU(128); // the focus maps of the last frames (af_viewer FOCUSMAPS and STACKMAPS; display only)
     this.swRefs = new LRU(16); // the Blur scale's reference crops and patterns (af_viewer BlurScale.refs) and swatch PNGs
@@ -508,7 +510,30 @@ P.get = {
     if (!v.r.atlas) return text('the crop is too large for one atlas', 404);
     return { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }, body: v.r.atlas };
   },
-  async '/api/libview/heat'() { return json({ ok: false, why: 'the Box Edges heat is not in the browser version yet' }); },
+  // af_viewer.get_libview_heat with field/libheat.py (heat.js) for the AF target: the Box Edges tiles, the Edge Width
+  // dots and the RAW Noise blocks from the engine (mw_heat, on the pixels of the scored reading); Green Detail has no
+  // heat (no Burst Registration in the browser), Burst Octaves its outline. Replies kept per frame and row (24)
+  async '/api/libview/heat'(q) {
+    const t0 = performance.now(), p = q.p || q.path || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+    if (!d || !this.folders.has(d)) return json({ error: 'not under a root' }, 403);
+    if (q.blind === '1') return json({ ok: false, why: 'hidden' });
+    const st = this.folders.get(d), row = st.rows.get(name);
+    if (!row || row.error) return json({ ok: false, why: !row ? 'not analysed yet' : 'the analysis could not read this frame' });
+    if (q.mode === 'subject') return json({ ok: false, why: 'no subject selected on this frame: the Subject target has no map here' });
+    const rid = q.row || '', key = st.fv[name], ck = `${p}:${key}|${rid}`;
+    const pre = HEAT.early(rid, name);
+    if (pre) return json(HEAT.finish(rid, pre, t0));
+    const got = await this.heats.get(ck, () => (async () => {
+      let box;
+      try { box = HEAT.boxOf(row); } catch (e) { return { ok: false, why: e.message }; }
+      const sc = await this.scorer, g = sc ? this.grouped(st, sc) : null, fx = g ? g.fx.get(name) || {} : {};
+      const f = (await this.fileOf(p)).f;
+      const j = await this.engine.run('heat', f, { rid, box, iso: row.iso, a: fx.a ?? NaN });
+      return j.why !== undefined ? { ok: false, why: j.why } : HEAT.shape(rid, j);
+    })());
+    if (got.ok === false) this.heats.m.delete(ck); // as libheat: a reason is not kept
+    return json(HEAT.finish(rid, got, t0));
+  },
   // af_viewer.get_libview_rows for the AF target (librows.js): no subject, no Library View maps, no Burst Registration
   async '/api/libview/rows'(q) {
     const p = q.p || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);

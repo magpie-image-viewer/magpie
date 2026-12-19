@@ -54,6 +54,7 @@ export function makeEngine(M) {
   const fkGblur = M.cwrap('fk_gblur_f32', 'number', ['number', 'number', 'number', 'number', 'number', 'number']);
   const lvRun = M.cwrap('mw_libview', 'number', ['string', ...Array(16).fill('number')]);
   const lvFree = M.cwrap('mw_libview_free', null, []);
+  const heatRun = M.cwrap('mw_heat', 'number', ['string', ...Array(8).fill('number')]);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -118,6 +119,20 @@ export function makeEngine(M) {
       } finally {
         lvFree();
         M._free(pj), M._free(pw);
+      }
+    },
+    // the library part of field/libheat.py for one row (web/engine/rawframe.cpp mw_heat): path the mounted CR3, rid
+    // 'afbox' | 'edgewidth' | 'rawnoise', box the frame's single AF box (image px), iso its ISO, a the Frame Noise chain's
+    // slope (rawgate.noise_of; the edge width needs it) -> the JSON of mw_heat (heat.js shapes it) or {why}
+    heat(path, rid, { box, iso, a }) {
+      const pw = M._malloc(4);
+      try {
+        const i = iso == null || iso === '' ? NaN : Number(iso), r = { afbox: 0, edgewidth: 1, rawnoise: 2 }[rid];
+        const p = heatRun(path || '', r, box[0], box[1], box[2], box[3], i, a == null ? NaN : Number(a), pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        return JSON.parse(takeText(p));
+      } finally {
+        M._free(pw);
       }
     },
     // field/native's kernels as the native noise model runs them (focuskern.c): sharp.local_range of a float32 h x w

@@ -12,6 +12,8 @@
 #include "json.h"
 #include "nrfdraws.h"
 #include "sharp/debug.h"
+#include "sharp/heatbox.h"
+#include "sharp/heatedge.h"
 #include "sharp/jpeg.h"
 #include "sharp/measure.h"
 #include "sharp/rawcutoff.h"
@@ -577,6 +579,15 @@ struct LvCapture {
     std::vector<uint8_t> grey;
     std::vector<float> y;
     long w = 0, h = 0;
+    long cl = 0, ct = 0; // the RAW crop's left and top on the sensor (libheat's crop_left, crop_top)
+    long rx = 0, ry = 0; // the grey's origin (the RAW Box region, image px) and the box in its px (mw_heat)
+    int32_t bx[4] = { 0, 0, 0, 0 };
+    // mw_heat's RAW Edge Width: the window mosaic the scored reading used, its sensor origin, CFA and levels
+    bool keepwin = false, gotwin = false;
+    std::vector<uint16_t> win;
+    long ww = 0, wh = 0, wsx = 0, wsy = 0;
+    int32_t wcfa = 0;
+    double blk[4] = { 0, 0, 0, 0 }, obv[4] = { 0, 0, 0, 0 }, white = 0;
 } g_lv;
 
 // rawgate.box_features with rawgate.shrink_plan of the frame's noise estimate. big: the shared full decode (row stride
@@ -665,6 +676,9 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
     g_dbg.tick("rb_tone");
     if (g_lv.on) { // the Library View (mw_libview): keep the grey and its luma, measure nothing
         g_lv.grey = std::move(img), g_lv.y = std::move(y), g_lv.w = w, g_lv.h = h, g_lv.got = true;
+        g_lv.rx = R[0], g_lv.ry = R[1], g_lv.cl = cl, g_lv.ct = ct;
+        for (int k = 0; k < 4; k++)
+            g_lv.bx[k] = bx[k];
         out.rc = IC_OK;
         return out;
     }
@@ -860,6 +874,16 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
                              std::to_string((int)rc) + "))" };
     }
     g_dbg.tick("noise");
+    if (g_lv.on && g_lv.keepwin) { // mw_heat: the window of the RAW Edge Width reading (libheat._edgewidth)
+        g_lv.ww = sx1 - sx0, g_lv.wh = sy1 - sy0, g_lv.wsx = sx0, g_lv.wsy = sy0, g_lv.wcfa = F.ph.cfa(sx0, sy0);
+        g_lv.win.resize((size_t)g_lv.ww * g_lv.wh);
+        for (long r = 0; r < g_lv.wh; r++)
+            memcpy(&g_lv.win[(size_t)r * g_lv.ww], M + (sy0 - by0 + r) * S + sx0, (size_t)g_lv.ww * 2);
+        for (int p = 0; p < 4; p++)
+            g_lv.blk[p] = black[p], g_lv.obv[p] = obv[p];
+        g_lv.white = white, g_lv.gotwin = true, g_lv.cl = F.i.cleft, g_lv.ct = F.i.ctop;
+        return;
+    }
     // the RAW Box (rawgate.features calls box_features before the RAW Detail: its failure fails the row)
     const bool vown = g_lv.on && g_lv.vb;
     const RawBox rb =
@@ -1444,6 +1468,146 @@ char *mw_libview(const char *path, const uint8_t *jpg, size_t njpg, int W, int H
 
 // frees the buffers of the last mw_libview
 void mw_libview_free(void) { g_lvres = LvResult(); }
+
+// field/libheat.py of one row of the algorithm panel, the library part, as JSON (malloc'd; the caller frees it), or null
+// with *why set (libheat's Off reason). rid 0 afbox (sharp_heatbox_edge_map on the RAW Box grey of the scored reading),
+// 1 edgewidth (sharp_raw_mosaic_heat_edge on the window of the RAW Edge Width reading, with the slope a of the Frame
+// Noise chain, rawgate.noise_of), 2 rawnoise (sharp_heatbox_noise_map on the RAW Box grey). ax0..ay1: the frame's
+// single AF box (image px); iso: its ISO (NaN: 0). Numbers are the library's, unrounded (heat.js rounds as libheat);
+// rects and blocks in the grey's or the window's own px with the origins to add (rx, ry; wsx, wsy less the crop).
+char *mw_heat(const char *path, int rid, int ax0, int ay0, int ax1, int ay1, double iso, double a, const char **why)
+{
+    *why = "";
+    static std::string err;
+    g_lv = LvCapture();
+    try {
+        g_lv.on = true, g_lv.keepwin = rid == 1;
+        const long ab[4] = { ax0, ay0, ax1, ay1 };
+        Json K;
+        raw_columns(K, path, ab, iso);
+        g_lv.on = false;
+        Json J;
+        const float fiso = std::isfinite(iso) ? (float)iso : 0.0f;
+        const bool got = rid == 1 ? g_lv.gotwin : g_lv.got;
+        if (got)
+            J.integer("crop_left", g_lv.cl), J.integer("crop_top", g_lv.ct);
+        if (rid == 1) {
+            if (!g_lv.gotwin)
+                throw Unavailable{ "the RAW read gave no window" };
+            if (!(std::isfinite(a) && a > 0)) {
+                *why = "the frame has no usable noise slope";
+                g_lv = LvCapture();
+                return nullptr;
+            }
+            ic_image win = { g_lv.win.data(),    (int32_t)g_lv.ww, (int32_t)g_lv.wh,
+                             (ptrdiff_t)g_lv.ww, IC_U16,           IC_CFA_RGGB };
+            const long ph_ = (g_lv.wh & ~1L) / 2 - 1, pw_ = (g_lv.ww & ~1L) / 2 - 1; // heatlib_eg._plane_shape
+            const long zone = std::max(ph_ - 16, 0L) * std::max(pw_ - 16, 0L),
+                       nbk = ((ph_ + 15) / 16) * ((pw_ + 15) / 16);
+            std::vector<sharp_heat_edge_point> pts((size_t)std::max(zone, 1L));
+            std::vector<sharp_heat_edge_block> blk((size_t)std::max(nbk, 1L));
+            sharp_heat_edge out;
+            memset(&out, 0, sizeof out);
+            const ic_status rc = sharp_raw_mosaic_heat_edge(&win, g_lv.wcfa, g_lv.blk, g_lv.obv, a, g_lv.white,
+                                                            pts.data(), (int32_t)zone, blk.data(), (int32_t)nbk, &out);
+            if (rc != IC_OK) {
+                err = "ImgError: sharp_raw_mosaic_heat_edge failed (" + std::to_string((int)rc) + ")";
+                *why = err.c_str();
+                g_lv = LvCapture();
+                return nullptr;
+            }
+            J.integer("state", out.state), J.integer("core", out.core), J.integer("n_blocks", out.blocks);
+            J.num("s_hat", out.state == 1 || out.state == 2 ? out.s_hat : NaN), J.integer("block_px", out.block_px);
+            J.num("ms", out.total_ms);
+            J.integer("wsx", g_lv.wsx), J.integer("wsy", g_lv.wsy);
+            std::string P = "[", B = "[";
+            for (int i = 0; i < out.points_written; i++)
+                P += (i ? "," : "") + std::to_string(pts[i].x) + "," + std::to_string(pts[i].y) + "," +
+                     std::to_string(pts[i].block);
+            Json V;
+            for (int i = 0; i < out.blocks_written; i++) {
+                const sharp_heat_edge_block &b = blk[i];
+                B += (i ? "," : "") + std::to_string(b.x0) + "," + std::to_string(b.y0) + "," +
+                     std::to_string(b.status) + ",";
+                V.s.clear();
+                V.put(b.log2_s);
+                B += V.s;
+            }
+            J.raw("points", P + "]"), J.raw("blocks", B + "]");
+        } else {
+            if (!g_lv.got)
+                throw Unavailable{ "the AF box is under 32 px a side after clipping" };
+            ic_image gi = grey_img(g_lv.grey.data(), g_lv.w, g_lv.h, IC_U8);
+            const ic_box b = { g_lv.bx[0], g_lv.bx[1], g_lv.bx[2], g_lv.bx[3] };
+            J.integer("rx", g_lv.rx), J.integer("ry", g_lv.ry);
+            Json V;
+            std::string T = "[";
+            if (rid == 0) {
+                sharp_heatbox_edges out;
+                memset(&out, 0, sizeof out);
+                std::vector<sharp_heatbox_edge_tile> t;
+                ic_status rc = sharp_heatbox_edge_map(&gi, &b, fiso, &out, nullptr, 0);
+                if (rc == IC_OK || rc == IC_E_ARG) {
+                    t.resize((size_t)std::max(out.n_tiles, 1));
+                    rc = sharp_heatbox_edge_map(&gi, &b, fiso, &out, t.data(), out.n_tiles);
+                }
+                if (rc != IC_OK) {
+                    err = "ImgError: sharp_heatbox_edge_map failed (" + std::to_string((int)rc) + ")";
+                    *why = err.c_str();
+                    g_lv = LvCapture();
+                    return nullptr;
+                }
+                for (int i = 0; i < out.n_tiles; i++) {
+                    const sharp_heatbox_edge_tile &a_ = t[i];
+                    T += (i ? "," : "") + std::to_string(a_.x0) + "," + std::to_string(a_.y0) + "," +
+                         std::to_string(a_.x1) + "," + std::to_string(a_.y1) + ",";
+                    V.s.clear();
+                    V.put(a_.qualified ? (double)a_.value : NaN);
+                    T += V.s;
+                }
+                J.raw("tiles", T + "]");
+                J.integer("n_qualified", out.n_qualified), J.num("es_q75", out.es_q75);
+                J.num("es_q75_scored", out.es_q75_scored), J.num("ms", out.total_ms);
+            } else {
+                sharp_heatbox_noise out;
+                memset(&out, 0, sizeof out);
+                std::vector<sharp_heatbox_noise_block> nb;
+                ic_status rc = sharp_heatbox_noise_map(&gi, &b, fiso, &out, nullptr, 0);
+                if (rc == IC_OK || rc == IC_E_ARG) {
+                    nb.resize((size_t)std::max(out.n_blocks, 1));
+                    rc = sharp_heatbox_noise_map(&gi, &b, fiso, &out, nb.data(), out.n_blocks);
+                }
+                if (rc != IC_OK) {
+                    err = "ImgError: sharp_heatbox_noise_map failed (" + std::to_string((int)rc) + ")";
+                    *why = err.c_str();
+                    g_lv = LvCapture();
+                    return nullptr;
+                }
+                int k = 0;
+                for (int i = 0; i < out.n_blocks; i++)
+                    if (nb[i].used)
+                        T += (k++ ? "," : "") + std::to_string(nb[i].x0) + "," + std::to_string(nb[i].y0);
+                J.raw("used", T + "]");
+                J.integer("n_blocks", out.n_blocks), J.num("noise_sigma", out.noise_sigma);
+                J.num("scored", out.noise_sigma_scored), J.num("ms", out.total_ms);
+            }
+        }
+        g_lv = LvCapture();
+        return J.done();
+    } catch (const std::bad_alloc &) {
+        *why = "out of memory";
+    } catch (const Unavailable &u) {
+        err = u.why;
+        *why = err.c_str();
+    } catch (const LibFailed &u) {
+        err = u.why;
+        *why = err.c_str();
+    } catch (...) {
+        *why = "the heat failed";
+    }
+    g_lv = LvCapture();
+    return nullptr;
+}
 
 // The RAW-half columns of the native first pass (rawgate.add_to_row), part 1, as JSON (malloc'd; the caller frees it),
 // or null with *why set. path: the CR3 as the module's file system sees it; single: 1 when the frame has a single AF

@@ -23,6 +23,9 @@
 //             {info, layers (the served names), lay (the atlas layout, or null), atlas (its PNG) or pngs (one PNG per
 //             layer when the crop is too large for one atlas), nums (the display-map numbers, libview.js mapNums), ms} or
 //             {why}
+//   heat   -> the library part of the heat of one algorithm row (field/libheat.py; rawframe.cpp mw_heat): rid 'afbox' |
+//             'edgewidth' | 'rawnoise', box the single AF box, iso, a the Frame Noise chain's slope -> mw_heat's JSON
+//             (heat.js shape) or {why}
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
@@ -172,6 +175,8 @@ const OPS = {
     out.ms = { measure: t1 - t0, layers: performance.now() - t1 };
     return out;
   },
+  // the library part of a row's heat (field/libheat.py; heat.js shapes it): rid, box (the single AF box), iso, a
+  heat: async m => mounted(m.file, (E, path) => E.heat(path, m.rid, { box: m.box, iso: m.iso, a: m.a })),
   prvw: async m => ({ jpeg: await preview(m.file) }),
   thumb: async m => {
     const p = await preview(m.file);

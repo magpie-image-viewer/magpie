@@ -68,7 +68,7 @@ em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$SHARP_SRC/include" -I"$SHARP
   -o "$ENG/crxweb.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
-  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_mw_frame_jpeg,_mw_focusmap,_mw_frame_raw,_mw_frame_debug,_mw_jpeg_rgb,_fk_local_range_f32,_fk_gblur_f32,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_mw_libview,_mw_libview_free,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_mw_frame_jpeg,_mw_focusmap,_mw_frame_raw,_mw_frame_debug,_mw_jpeg_rgb,_fk_local_range_f32,_fk_gblur_f32,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_mw_libview,_mw_libview_free,_mw_heat,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32,HEAPF64
 cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # the Fusion Score (web/engine/score.cpp, plain C++17): its own small module, called on the page's thread by the backend

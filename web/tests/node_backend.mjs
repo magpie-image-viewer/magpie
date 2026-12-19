@@ -103,6 +103,7 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         out.ms = { measure: t1 - t0, layers: performance.now() - t1 };
         return out;
       }
+      if (op === 'heat') return E.heat(nfs, opts.rid, opts); // as worker.js
       if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
       throw new Error('op ' + op);
     },
