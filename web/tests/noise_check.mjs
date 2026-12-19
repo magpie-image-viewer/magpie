@@ -108,8 +108,8 @@ if (api) {
   process.exit(fails ? 1 : 0);
 }
 
-// constants
-{
+// constants (in the frame references)
+if (idx.gk) {
   const gk = [-3, -2, -1, 0, 1, 2, 3].map(x => Math.exp(-0.5 * x * x)), s = gk.reduce((a, b) => a + b, 0);
   const mine = gk.map(v => v / s);
   console.log('gkernel: Math.exp gives', diffCount(mine, idx.gk), 'of 7 different (noise.js holds numpy\'s values)');
@@ -122,7 +122,7 @@ if (api) {
 
 const stats = { rgb: { frames: 0, ycc_diff: 0, mask_diff: 0 }, y: { frames: 0 } };
 let worstSig = 0, worstC = 0, worstPsd = 0, ties = 0;
-const models = {};
+const models = {}, paths = { tiles: 0, no_tiles: 0, xs_128: 0 }, tied = new Set();
 for (const f of idx.frames) {
   if (f.error) { console.log('  ', f.file, 'region error (native too):', f.error); continue; }
   const [h, w] = f.shape, rgb = get(f.rgb), nyc = get(f.ycc, Float32Array), sn = snOf(f.fa_sn);
@@ -131,6 +131,7 @@ for (const f of idx.frames) {
     const tag = f.file + ' [' + mode + ']';
     if (f.none) {
       if (out && out.model) fail(tag, 'native has no model (' + f.none + '), this port has one');
+      else if (mode === 'y') paths['none_' + f.none] = (paths['none_' + f.none] || 0) + 1;
       continue;
     }
     if (!out || !out.model) { fail(tag, 'no model'); continue; }
@@ -156,7 +157,13 @@ for (const f of idx.frames) {
       const a = k === 'sn' ? s.sn : s[k], b = f[k];
       if (a !== b) fail(tag, k, a, b);
     }
-    if (f.pick && diffCount(s.pick, f.pick)) { if (f.cut_tie) ties++; else fail(tag, 'picked tiles differ'); }
+    // equal tile ranges at the cut: numpy's argsort is not stable (and its order of ties depends on the CPU's sort
+    // kernel), this port's is: other tiles may be picked, so the spectrum is not compared; counted
+    if (f.pick && diffCount(s.pick, f.pick)) {
+      if (f.cut_tie) { ties++; tied.add(f.file); if (diffCount(m.xs, nm.xs)) fail(tag, 'xs', m.xs, nm.xs); stats[mode].frames++; continue; }
+      fail(tag, 'picked tiles differ');
+    }
+    if (mode === 'y') paths[!f.pick ? 'no_tiles' : nm.xs.length === 1 && nm.xs[0] === 128 ? 'xs_128' : 'tiles']++;
     if (diffCount(m.xs, nm.xs)) fail(tag, 'xs', m.xs, nm.xs);
     const rs = maxRel(m.sig, nm.sig), rc = Math.abs(m.c - nm.c) / nm.c, np_ = get(nm.psd, Float32Array), mp = m.psd.reduce((a, b) => a + b, 0) / m.psd.length;
     const rp = maxRel(m.psd, np_, 1e-3 * mp);
@@ -170,6 +177,7 @@ for (const f of idx.frames) {
 console.log('models: y fed', stats.y.frames, 'frames, rgb fed', stats.rgb.frames, 'frames; YCbCr values differing', stats.rgb.ycc_diff,
   '; mask entries differing with rgb fed', stats.rgb.mask_diff, '; worst rel sig', worstSig.toExponential(2), 'c', worstC.toExponential(2),
   'psd', worstPsd.toExponential(2), '; pick ties at the cut', ties);
+console.log('paths (y fed):', JSON.stringify(paths));
 
 // noisy swatches: native's lin and white fed in; native's models, then this port's
 const nmodel = f => f && f.model ? { ...f.model, psd: get(f.model.psd, Float32Array) } : null;
@@ -181,6 +189,7 @@ for (const s of idx.swatches) {
   const lin = s.lin ? get(s.lin, Float32Array) : null;
   const star = SW.pattern('star', s.size).lin;
   for (const [which, M] of [['native', nmodel], ['port', f => models[f.file] || null]]) {
+    if (which === 'port' && (tied.has(s.target) || (s.ref_has_model && tied.has(s.ref)))) continue; // other tiles picked
     const t = M(byName[s.target]), r = s.ref_has_model ? M(byName[s.ref]) : null;
     if (!t) { fail(s.target, 'no target model', which); continue; }
     const jobs = [];

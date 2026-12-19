@@ -3,6 +3,7 @@
 white_noise, add_noise) for web/tests/noise_check.mjs.
 
     python web/tests/ref_noise.py DIR FOLDER_JSON OUT [N]
+    python web/tests/ref_noise.py --gen OUT      generated regions (flat, clipped, small, two levels, few tiles, ties)
 
 N frames of DIR (rows of the native /api/folder reply FOLDER_JSON, as ref_swatch.py picks them; up to 3 rows without an
 AF box are added: their model is taken around the image centre). Per frame: the decoded 512 px region (frame_noise,
@@ -194,5 +195,75 @@ def main(d, folder_json, out, n):
     print(f"{len(idx['frames'])} frames, {len(idx['swatches'])} swatch sets -> {out}.json")
 
 
+def gen(out, n=48):
+    """generated regions for the paths real frames do not reach: flat (own 0: no model), clipped, too small, sizes that
+    are not multiples of 32, boxes past the edges or none, two brightness levels (the level curve), a few unclipped
+    tiles only (white spectrum), quantised values (ties of the tile ranges at the cut); each with a noisy star swatch"""
+    w = Out(out)
+    g = np.random.default_rng(11)
+    idx = {'dir': '', 'frames': [], 'swatches': []}
+    for i in range(n):
+        kind = ['flat', 'clipped', 'small', 'noise', 'two', 'fewtiles', 'quant', 'gradient'][i % 8]
+        h, ww = int(g.integers(64, 420)), int(g.integers(64, 420))
+        if kind == 'small':
+            h = int(g.integers(8, 63))
+        base = np.full((h, ww, 3), float(g.uniform(20, 230)))
+        if kind == 'flat':
+            rgb = base
+        elif kind == 'clipped':
+            rgb = base * 0 + 255
+        elif kind == 'two':
+            base[:, : ww // 2] = 60
+            base[:, ww // 2 :] = 190
+            rgb = base + g.normal(0, float(g.uniform(0.5, 6)), (h, ww, 3))
+        elif kind == 'fewtiles':
+            rgb = base * 0 + 255
+            rgb[:40, :40] = 120 + g.normal(0, 3, (40, 40, 3))
+        elif kind == 'quant':
+            rgb = base + g.integers(0, 2, (h, ww, 1))
+        elif kind == 'gradient':
+            rgb = base + np.linspace(-60, 60, ww)[None, :, None] + g.normal(0, 2, (h, ww, 3))
+        else:
+            rgb = base + g.normal(0, float(g.uniform(0.3, 8)), (h, ww, 3)) * np.array([1, 0.8, 1.3])
+        rgb = np.clip(np.round(rgb), 0, 255).astype(np.uint8)
+        box = None
+        if i % 3:
+            x0, y0 = float(g.uniform(-40, ww)), float(g.uniform(-40, h))
+            box = (x0, y0, x0 + float(g.uniform(1, 300)), y0 + float(g.uniform(1, 300)))
+        sn = [None, float(g.uniform(0.3, 3)), float('nan')][i % 3]
+        ori = ['Horizontal (normal)', 'Rotate 90 CW', 'Rotate 270 CW', 'Rotate 180'][i % 4]
+        e = {'file': f'gen{i}-{kind}', 'box': None, 'orientation': ori, 'fa_sn': None if sn is None or sn != sn else sn}
+        e['shape'] = list(rgb.shape)
+        e['rgb'] = w.put(rgb)
+        e['rbox'] = list(box) if box is not None else None
+        e.update(model_steps(rgb, box, sn, ori, w))
+        idx['frames'].append(e)
+        if 'model' in e:
+            m = bs.noise_model(rgb, box, sn, ori)
+            white = bs.white_noise(32, i)
+            s = {
+                'target': e['file'],
+                'ref': e['file'],
+                'size': 32,
+                'seed': i,
+                'white': w.put(white),
+                'crop': {},
+                'star': {},
+            }
+            for dia in REPS:
+                s['star'][repr(dia)] = w.put(
+                    bs.swatch_rgb(bs.pattern('star', 32), dia, 32, {'white': white, 'target': m, 'ref': None})
+                )
+            s['ref_has_model'] = False
+            idx['swatches'].append(s)
+    with open(out + '.json', 'w') as f:
+        json.dump(idx, f)
+    print(f"{len(idx['frames'])} generated regions -> {out}.json")
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == '--gen':
+        assert native.check(), native.reason
+        gen(sys.argv[2])
+        sys.exit(0)
     main(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 24)
