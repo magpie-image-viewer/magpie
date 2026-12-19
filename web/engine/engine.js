@@ -84,6 +84,17 @@ export function makeEngine(M) {
         for (const p of [pj, pp, pw]) if (p) M._free(p);
       }
     },
+    // boxbackend.finish_box after the RAW half of a single-box frame (worker.js and the Node stand-in share it): rc the RAW
+    // half's reply (its columns, or {why}); a frame with no RAW Box measures its JPEG box (jpegBox, the J5 fallback). Not a
+    // frame native reads with rawpy ('not ported', as the why or the columns' raw_why): native has its RAW Box there, so the
+    // browser leaves it unrated rather than rate it otherwise. box the AF box in ints (the row's af_boxes). -> {jbox} (the
+    // columns), {jboxWhy}, or null (a RAW Box, or nothing to measure)
+    finishBox(jpg, mbox, box, iso, rc) {
+      const noBox = (rc.why ? true : rc.rb_rc !== 0) && !/not ported/.test(rc.why || rc.raw_why || '');
+      if (!noBox || !mbox || box.length !== 4 || !box.every(Number.isInteger)) return null;
+      const j = this.jpegBox(jpg, mbox, box, iso);
+      return j.why ? { jboxWhy: j.why } : { jbox: j };
+    },
     // the JPEG box of a single-box frame with no RAW Box (the J5 fallback, web/engine/frame.cpp mw_jpeg_box): jpg the
     // full-size JPEG, mbox the measured box (rows.js measuredBox), box the AF box in ints (the row's af_boxes), iso the
     // frame's ISO (NaN: none). -> the row columns (lib_*, fa_*), or {why} ('small': the library refuses the box)

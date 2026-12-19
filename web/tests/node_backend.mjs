@@ -64,12 +64,7 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
             // reading first, as a failed RAW step, so the J5 path runs on any folder
             if (process.env.MAGPIE_TEST_NORAW === '1') out.rawWhy = 'test: the RAW step left out' + (out.rawWhy || out.raw?.raw_why ? ' (' + (out.rawWhy || out.raw.raw_why) + ')' : ''), delete out.raw;
             const b = String(fr.af_boxes).split(';')[0].split(',').map(v => parseInt(v, 10));
-            const noBox = (out.rawWhy ? true : out.raw.rb_rc !== 0) && !/not ported/.test(out.rawWhy || out.raw.raw_why || '');
-            if (noBox && mbox && !c.why && b.length === 4 && b.every(Number.isInteger)) {
-              const j = E.jpegBox(jpg, mbox, b, Number(fr.iso));
-              if (j.why) out.jboxWhy = j.why;
-              else out.jbox = j;
-            }
+            if (!c.why) Object.assign(out, E.finishBox(jpg, mbox, b, Number(fr.iso), out.raw || { why: out.rawWhy }));
           }
         }
         return out;
