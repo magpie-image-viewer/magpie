@@ -41,7 +41,8 @@ try {
   versionGaps.push('versions: the constants a module computes (CACHE_V, MODEL_V, GATE_V) are missing: no Python at build time (' + String((e && e.message) || e).split('\n')[0] + ')');
 }
 const git = (dir, args) => { try { return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
-const state = dir => { const c = git(dir, ['rev-parse', 'HEAD']), s = git(dir, ['status', '--porcelain', '--untracked-files=no']); return { commit: c, dirty: s === null ? null : !!s }; };
+// the release tag on that commit (web/release.sh tags all four repositories with the same name), else null
+const state = dir => { const c = git(dir, ['rev-parse', 'HEAD']), s = git(dir, ['status', '--porcelain', '--untracked-files=no']); return { commit: c, dirty: s === null ? null : !!s, release: git(dir, ['describe', '--tags', '--exact-match', 'HEAD']) }; };
 // the library ABIs and crxfast's version string, read from their sources (the engine module is not loaded here)
 const grab = (file, re) => { try { const m = re.exec(readFileSync(file, 'utf8')); return m ? m[1] : null; } catch { return null; } };
 const sharpAbi = grab(join(sharp, 'include/sharp/core.h'), /#define SHARP_ABI_VERSION (\d+)/);
@@ -49,6 +50,7 @@ const crxAbi = grab(join(crx, 'include/crxfast/crxfast.h'), /#define CRXFAST_ABI
 const crxVer = grab(join(crx, 'src/api.cpp'), /crxfast_version\(void\) \{ return "([^"]+)"/);
 const info = {
   built: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+  imgcore: process.env.IMGCORE_SRC ? state(process.env.IMGCORE_SRC) : null,
   git: state(repo),
   sharplib: { ...state(sharp), abi: sharpAbi === null ? null : Number(sharpAbi) },
   crxfast: { ...state(crx), abi: crxAbi === null ? null : Number(crxAbi), version: crxVer },

@@ -6,6 +6,8 @@
 // every page exception, console error and failed /api reply is a failure.
 // The Info panel's evidence rows of every frame are checked against the folder's frames (p, level, blind=1) and, with
 // --geom (web/tests/ref_geom.py of the same files), their geometry against the native rawcrop.info.
+// Give at least 11 files with a Sharp to Unsure frame after the first: the ten-marks check posts on files 2-11, the Info
+// card checks walk right to such a frame, and C C copies the frame after the current one (fewer files fail those).
 //   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone] [--geom GEOM.json]
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';

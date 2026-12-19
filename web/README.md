@@ -1,10 +1,7 @@
 # Magpie in the browser
 
-Live at https://magpie-image-viewer.github.io/magpie/ (GitHub Pages, the `gh-pages` branch: the built site only).
-
-To publish a new build: build from a clean checkout of `main` (`bash web/build.sh OUT`, the SIMD128 engine), run
-`web/tests/page_check.mjs OUT ...` on it, then replace the contents of the `gh-pages` branch with OUT plus an empty
-`.nojekyll` and push that branch. The page's build info (`web/app/buildinfo.js`) names the commits it was built from.
+Live at https://magpie-image-viewer.github.io/magpie/ (GitHub Pages: the `gh-pages` branch holds the built site only).
+Releases are published with `web/release.sh` (below, "Publishing").
 
 The browser version of the viewer: the same page (`viewer/index.html`), with the `/api` routes answered inside the
 browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssembly. Plan and decisions:
@@ -12,7 +9,7 @@ browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssem
 
 Status: the engine, the page running on it (Library and Image view, camera JPEG and RAW view), the ways to open a
 folder (`app/folders.js`), the first pass, the Fusion Score (levels, rank, the burst's best frame; `app/score.js` over
-`engine/score.cpp`), the burst analysis (`app/analyse.js`) and pre-capture (`app/precap.js`). The first-pass rows are
+`engine/score.cpp`), the burst analysis (`app/burstcols.js`) and pre-capture (`app/precap.js`). The first-pass rows are
 kept in this browser (`app/rowcache.js`, IndexedDB) for the build that made them, so a folder opened again is not
 analysed again; Settings, Caches lists them and resets them. The Info panel's evidence (`/api/libview/rows`, the cards
 and rows behind the level) is `app/librows.js`, for the AF box. Open folder is a split
@@ -56,6 +53,22 @@ pool of engine workers (`app/pool.js`). Frame rows and bursts are built as the n
 from `field/fastmeta.py` and `field/frame.py`, `app/bursts.js` from `field/burst.py`). The site works from any
 subfolder (GitHub Pages serves a project site under `/<repository>/`).
 
+## Publishing
+
+`web/release.sh VERSION FILE.CR3...` (run from the main checkout, Emscripten on PATH, `gh` logged in) publishes a
+release: it tags magpie, sharplib, crxfast and imgcore with one version (annotated, the first is `V2.0`), builds the site
+from clean checkouts of those tags, checks that the build info names the tag in all four repositories, that no local path
+is in the built files, that no common ad or tracker block list stops a file or request of the page
+(`web/tests/blocklist_check.mjs`: EasyList, EasyPrivacy, AdGuard Tracking Protection, uBlock filters and privacy) and
+runs `web/tests/page_check.mjs` on the given frames (at least 11). Then it replaces the `gh-pages` branch with the site,
+waits for the Pages build, opens the live site in headless Chrome on the same frames (`web/tests/live_check.mjs`) and only
+then pushes main and the tag of each repository. `--no-push` stops after the checks of the local build. A step that
+already happened (a tag on HEAD, an unchanged site) is kept, so a failed run can be run again after the fix.
+
+Why the block-list check: an ad blocker that stops one module stops the whole page ("Magpie could not start: Failed to
+fetch dynamically imported module"). On 2026-12-20 EasyPrivacy's `/analyse.js` rule did this to the first published
+build; the module is `app/burstcols.js` since.
+
 ## Layout
 
 | Path | What |
@@ -82,7 +95,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/sessionlog.js`, `app/logboot.js`, `assemble_log.mjs` | The Session log (`field/sessionlog.py`'s records): one session per page load in IndexedDB (store `logs`, the newest 30), the page's batches (POST `/api/sessionlog`), the backend's startup and its failed or slow requests; `/api/sessionlogs` and `/api/sessionlog` read it. The log page (`viewer/log.html` with `logboot.js` before its script) answers those two in its own tab and adds Export (a session as JSON lines). |
 | `app/focusmap.js` | The Focus map (G, `/api/focusmap`): `field/focusmap.py` (the grid, the summary against the AF box, the reply) and, on a frame without an AF box, the Stack Map of its burst (`field/stackmap.py`, `af_viewer.stack_of` and the parts of `field/optics.py` it reads). The chunk measures come from the engine (`web/engine/frame.cpp` `mw_focusmap`: `sharp_measure` on every chunk of the full-size JPEG), the frame cut into bands of grid rows over the engine workers. Display only. |
 | `app/rowcache.js` | The first-pass rows kept in IndexedDB (store `rows`), keyed by the build id and the file's name, size and date. The build id (`buildid.js`, written by `build.sh`) hashes the engine module and the JavaScript that makes a row (`engine/*.js`, `rows.js`, `precap.js`, `backend.js`), so rows an older build made are never read; they are deleted at start. About 20 KB a frame (the preview descriptors). Unreadable frames are not kept. The score, the burst analysis and pre-capture are computed again on every load. |
-| `app/analyse.js` | The rest of `field/burst.py`: `analyse` (box kind and flips, jumps, frozen boxes, the focus distance of each image, depth of field, reversals, the contrast floor and the es references), the `verdict` column, the analysis part of the burst summary, and the zone, AF note and subject columns of a folder with no selection. |
+| `app/burstcols.js` | The rest of `field/burst.py`: `analyse` (box kind and flips, jumps, frozen boxes, the focus distance of each image, depth of field, reversals, the contrast floor and the es references), the `verdict` column, the analysis part of the burst summary, and the zone, AF note and subject columns of a folder with no selection. |
 | `app/precap.js` | Pre-capture (`field/precap.py`): `read` takes pc_on from crxfast's Custom Functions 2 tag and the press marker gap from the CameraInfo block of the CTMD sample (the worker reads the file), `annotate` gives each served row its `precap` (press, press frame, frames written from the buffer). |
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
@@ -115,6 +128,8 @@ node web/tests/frame_check.mjs OUT/web/engine NORAW.jsonl --jbox     # the JPEG 
 node web/tests/j5_check.mjs OUT/web/engine DIR NORAW.jsonl           # J5 end to end in Node: every RAW reading dropped (MAGPIE_TEST_NORAW), the stored rows' JPEG box columns as native's, every single-box frame scored J5
 node web/tests/cut_cr3.mjs CUTDIR FILE.CR3...                         # J5 test files: copies cut 256 KiB after the full-size JPEG (crxfast and rawpy fail, the JPEG reads)
 node web/tests/j5_page_check.mjs OUT TMPDIR OUT.json CUTDIR/*.CR3     # J5 through the real worker in headless Chrome (port 8103): model, level, p, why per frame, to compare with the native /api/folder
+node web/tests/blocklist_check.mjs OUT LISTDIR [BASE]                # no ad or tracker block list stops a file or an /api request of the site
+node web/tests/live_check.mjs URL OUT TMPDIR FILE.CR3...              # the published site: every file served, the page starts, the first pass of every frame
 python web/tests/ref_rawbox.py FRAME.jsonl 30 > RAWBOX.jsonl         # the native RAW Box stages (SHARP_ISA=scalar)
 node web/tests/rawbox_check.mjs RAWBOX.jsonl WEB.jsonl               # the stages bit for bit (the floor table the rb_* columns cannot see)
 python web/tests/nrf_canary.py                                       # numpy still gives the Noise Range Floor draws the engine reproduces

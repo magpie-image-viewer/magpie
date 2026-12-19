@@ -80,7 +80,7 @@ if (RAWPY.size) console.log('info expected to differ (native reads them with raw
   const BK = ['best', 'levels', 'sharp', 'sharp_of_tracked', 'level_sharp', 'level_likely', 'level_unsure', 'level_soft', 'level_verysoft', 'level_wrong', 'lost', 'first_lost_ms', 'first_drop_ms'];
   for (const b of f.bursts) for (const k of BK) if (!RAWPY_B.has(b.burst) && !within(b[k], (nb.get(b.burst) || {})[k], 1e-12)) bd.push('burst ' + b.burst + ' ' + k + ' ' + JSON.stringify(b[k]) + ' / ' + JSON.stringify((nb.get(b.burst) || {})[k]));
   ok(!bd.length, 'the scored burst columns (' + BK.join(', ') + ') of ' + f.bursts.length + ' bursts as the native reply' + (bd.length ? ', differ: ' + bd.slice(0, 6).join(', ') : ''));
-  // the analysis columns (web/app/analyse.js: burst.analyse, verdicts, af_target, af_note, the subject fills) and the burst
+  // the analysis columns (web/app/burstcols.js: burst.analyse, verdicts, af_target, af_note, the subject fills) and the burst
   // summary's analysis part, within 1e-9 relative (libm: hypot, the slope's sums), the rest exact; fd_slope_mm_s of a
   // burst at one focus distance is 0 here and a rounding residue of np.polyfit natively: within 1e-9 mm/s absolute (the
   // least-squares slope on a near-constant distance cancels; numpy's lstsq and the closed form differ in the last bits)

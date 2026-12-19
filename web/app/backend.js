@@ -8,7 +8,7 @@ import { frameRow } from './rows.js';
 import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
-import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
+import { analyse, verdicts, summariseMore, subjectFill } from './burstcols.js';
 import { build as libRows, mapNumbers, mergedOf, rawWhy, describe as rgdDescribe, noiseMax, overNoiseOf, OVERNOISE_WHY } from './librows.js';
 import * as DP from './debugpkg.js';
 import { zipBlob } from './copypicks.js';

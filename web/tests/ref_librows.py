@@ -3,7 +3,7 @@
 runtime): field/librows.py build() of every frame of FRAME.jsonl as af_viewer.get_libview_rows calls it for the AF target with
 the detector off and no Library View result (the display-map numbers from the stored row, map_numbers' fallback), scored by
 rawgate.score_frames after burst.analyse (the frame's explain dict is its mg_ex, the viewer's mgx). The frame gets the
-subject-stage columns the browser's frames carry (web/app/analyse.js subjectFill: NaN, 0 or '' when absent) and no Blur
+subject-stage columns the browser's frames carry (web/app/burstcols.js subjectFill: NaN, 0 or '' when absent) and no Blur
 Meter columns (the browser serves them as None). Each frame is
 built three times (bm=1 blind=0, bm=0 blind=0, bm=1 blind=1) on a generated geometry (the sensor crop and size, varied by
 frame; none for every seventh frame). Prints one JSON line a frame: path, burst, geom, fr (the frame given to build), outs
