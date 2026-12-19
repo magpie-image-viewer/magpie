@@ -23,7 +23,7 @@ detector. Plan of record: `notes/2026-12-07-browser-port-spike.md`; how to build
    reading is one native reads with rawpy: 0, 0, 0, 0, 7). The native fixtures date from 2026-12-08 08:00; no `field/`
    commit came after them. frame_check against native rows made again on main (SHARP_ISA=scalar): f300 300/300, mixed
    80/80, edge 1/1 identical on the scalar build (bit for bit) and on the SIMD128 build (--isa-tol 2e-4).
-2. Burst Registration (regdetail): advisories only (Green Detail, Burst Octaves; no weight in S). Needs the
+2. (Native only since 2026-12-19, owner.) Burst Registration (regdetail): advisories only (Green Detail, Burst Octaves; no weight in S). Needs the
    registration kernels in the wasm build and a pass over the burst after the first pass. The evidence rows already
    carry the advisory rows and say it is missing.
 3. The Inspector (Library View, V): /api/libview and its map images (tiles, edges, points, grain, band, tex, alias)
@@ -49,8 +49,20 @@ The feature table, native vs browser, is `web/FEATURES.md` (owner, 2026-12-19); 
   style dual pane frames like EOS R - do not port for now"). No crxfast layout, no J5 path for them. Q7 of 2026-12-07
   ("only the new, single pane files supported") already said so.
 
-Still open:
-- BEST on ties at S = 100.
-- The Info panel's unrated-reason text.
-- The parked sharpness work (Box Edges range correction, frame_noise2, line refit).
-- Publishing: the GitHub Pages workflow is the owner's step.
+Decided 2026-12-19 (owner):
+- Rating tools: port them; the ratings live in a CSV in the Magpie folder beside the picks, in the layout of the
+  native ratings file.
+- Copy to folder (C) and Copy picks: port them; a folder the user grants (Chromium), a zip download elsewhere.
+- Session log: port it; kept in browser storage with an export button.
+- Worker count: one plain slider over the engine pool (1 to the CPU count; default today min(8, cores - 1)); no Auto,
+  no Measure.
+- Camera AF ring: stays greyed while it is experimental natively.
+- BEST on ties at S = 100: owner: "can we tighten up the scoring for these? So the frames get a lower rating while
+  keeping their levels?" A model change (S below the limit): design with eagle, pre-registered test on the owner's pairs
+  that tie at 100 today, Order Stability table and level checks before any merge.
+- Info panel texts that disagree with level v3 (the Edge crispness card, an unrated frame's limit): fix in both,
+  display only.
+- The parked sharpness work stays parked while the browser port runs.
+- Publishing: keep the site unpublished for now.
+- Burst Registration (Green Detail, Burst Octaves) and Follow: Registered: native only (owner: "I think we can keep
+  it native only, I don't think I've ever used it"). Hide them in the browser.
