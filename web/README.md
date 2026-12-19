@@ -33,7 +33,11 @@ shows a toast. Nothing here is used by the native viewer.
 
 The site is GPL-3.0-or-later (`LICENSE.txt`, the repository's licence; sharplib, compiled in, is GPL-3.0 too).
 crxfast (`web/engine/LICENSE-crxfast.txt`, `NOTICE-crxfast.md`: LGPL-2.1-only, derived from LibRaw) and imgcore
-(`web/engine/LICENSE-imgcore.txt`, LGPL-2.1) are compiled into `crxweb.wasm`; their texts ship beside it.
+(`web/engine/LICENSE-imgcore.txt`, LGPL-2.1) are compiled into `crxweb.wasm`; their texts ship beside it. So is
+libjpeg-turbo 3.2.1 (`web/engine/LICENSE-libjpeg-turbo.md`: the IJG licence and the Modified BSD licence;
+`README-ijg.txt`: this software is based in part on the work of the Independent JPEG Group), built from a sibling
+checkout at that tag (`TURBOJPEG_SRC`, default `../libjpeg-turbo`): its C code without SIMD, for sharplib's
+`sharp_jpeg_decode`, the RGB crops of the Blur scale swatches with the native viewer's pixels.
 
 ## How the page runs
 
@@ -50,7 +54,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 
 | Path | What |
 |---|---|
-| `build.sh` | Builds everything into an output folder (nothing generated is committed). sharplib's measurement kernels use WebAssembly SIMD128 when its checkout has them (`SHARP_WASM_SIMD`, ON; `SHARP_WASM_SIMD=OFF` builds the scalar kernels the parity checks compare bit for bit). Needs Emscripten (`emcc`) and the sibling checkouts `../crxfast`, `../sharplib` and `../imgcore` (or `CRXFAST_SRC`, `SHARP_SRC`, `IMGCORE_SRC`; set them when building from a worktree). |
+| `build.sh` | Builds everything into an output folder (nothing generated is committed). sharplib's measurement kernels use WebAssembly SIMD128 when its checkout has them (`SHARP_WASM_SIMD`, ON; `SHARP_WASM_SIMD=OFF` builds the scalar kernels the parity checks compare bit for bit). Needs Emscripten (`emcc`) and the sibling checkouts `../crxfast`, `../sharplib`, `../imgcore` and `../libjpeg-turbo` (tag 3.2.1: `git clone --branch 3.2.1 https://github.com/libjpeg-turbo/libjpeg-turbo`) (or `CRXFAST_SRC`, `SHARP_SRC`, `IMGCORE_SRC`, `TURBOJPEG_SRC`; set them when building from a worktree). |
 | `engine/mw.cpp` | The C shim over crxfast that becomes `crxweb.wasm` (LGPL-2.1-only, as crxfast), linked with sharplib (no threads: imgcore's pool runs every task on the caller in wasm; the page runs one engine worker per core). |
 | `engine/frame.cpp` | The JPEG half of the native first pass (`fastframe.analyse`): the box statistics (`fastsharp.measures`) and the preview descriptors, over sharplib and `field/native`'s `boxkern.c` and `focuskern.c`, linked unchanged; Python's and numpy's rounding is reproduced and the box mean and SD come from exact integer sums, so the columns are the native doubles. |
 | `engine/rawframe.cpp` | The RAW half of the native first pass (`rawgate.add_to_row` for a single-box frame): window decode, Dark Strip, read variances, Frame Noise, RAW Detail, Empty Target, Spectral Cutoff, RAW Edge Width and the RAW Box (`rawgate.box_features`: the shrunk full decode, the luma and Scoring Tone, the Noise Range Floor, the two-pass Box Edges). The same doubles as native built for the scalar ISA path; FFT and libm readings within 1e-11 relative (musl and glibc round a few of those in the last bit). A RAW crxfast cannot decode (native reads it with rawpy) answers "not ported". The rating comes next. |
@@ -75,6 +79,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
+| `app/swatch.js` | The Blur scale swatches (`field/blurscale.py`, the swatch half): the JPEG region around the AF box (`_region`), the window with the most detail (`pick_window`, float32 as numpy), the linear crop, the disc blur, the patterns and the PNG. |
 | `app/blurscale.js`, `app/optics.js` | The Blur scale's numbers (`field/blurscale.py`, `af_viewer.BlurScale`: limits, the diffraction floor, the focus miss of each grade, the reference choice, the panel's JSON, the rating columns) and `field/optics.py` (sensor, pitch, circle of confusion, magnification, depth of field; also read by the Stack Map). |
 | `app/cull.js` | Copy to folder (C, C C): the copy folders, the copy, the copy log and marks (`af_viewer.Cull`). |
 | `app/ratings.js`, `app/ratecols.js` | Rating tools: the ratings file (`af_viewer.Ratings`) and its columns; also the CSV and IndexedDB row stores of the copy log. |
@@ -118,6 +123,13 @@ python web/tests/ref_scale.py --gen GEN.json                            # 4000 g
 node web/tests/scale_check.mjs --real REF.json FIXTURES/folder.json ... # the Blur scale numbers against them, exact (panel JSON swatches aside, rating columns as text)
 node web/tests/scale_check.mjs --gen GEN.json                           # every double exact (math.hypot correctly rounded)
 node web/tests/scale_check.mjs --api OUT/web/engine DIR REF.json FIXTURES/folder.json  # the /api/scale routes through backend.js
+python web/tests/ref_jpegrgb.py DIR REF.json [N]                       # native RGB decode of JPEG regions (SHA-1s)
+node web/tests/jpegrgb_check.mjs OUT/web/engine REF.json                # the engine's decode (libjpeg-turbo in wasm): every region identical
+python web/tests/ref_swatch.py --tables REF                            # srgb tables, disc kernels, star and lines, _region, pick_window, rot90 (REF.json + REF.bin)
+python web/tests/ref_swatch.py DIR FIXTURES/folder.json REF [N]       # region, window, linear crop and clean swatches of N frames
+node web/tests/swatch_check.mjs --tables REF                           # the tables (srgb_to_lin within 1 ulp: numpy's float32 power is not correctly rounded)
+node web/tests/swatch_check.mjs --crops OUT/web/engine REF             # region and window identical, crop within 1 ulp, swatches max |d| <= 1, mean <= 0.02
+node web/tests/swatch_check.mjs --api OUT/web/engine DIR REF [TABLES]  # the same through /api/scale/swatch (PNG decoded), bad requests, pattern swatches
 python web/tests/ref_geom.py DIR/*.CR3 > GEOM.json                   # the native sensor crop of the files (page_check --geom)
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
@@ -198,8 +210,13 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
 - Blur scale (R, Shift+R; `app/blurscale.js`, `app/optics.js`): stage A, the numbers. The panel's JSON
   (`/api/scale`), its settings (`/api/scale/config`) and your reference per burst (`/api/scale/ref`) answer as native,
   kept in this browser's storage instead of config.json, and every rating row carries the Blur scale columns (bs_*,
-  miss_*: `SCALE.record`, written before the row is added, as native). The swatches are not ported yet
-  (`/api/scale/swatch` answers 404), so the panel and Reference noise stay greyed. Differences: no subject reference
+  miss_*: `SCALE.record`, written before the row is added, as native). Stage B1, the clean swatches
+  (`app/swatch.js`, `/api/scale/swatch`): the reference crop at 100 % around the AF box (the engine decodes the JPEG
+  region with libjpeg-turbo, `engine.js` `jpegRgb`, worker op `region`; the window, chosen in float32 as numpy does, is
+  the same one), the disc blur in linear light (a direct convolution in the page instead of numpy's FFT: within 1 of
+  255) and the patterns (star and lines pixel for pixel; texture and small print drawn alike: numpy's generator and
+  Pillow's font are not reproduced; small print needs a canvas). The matched noise (stage B2) is not ported yet: a
+  swatch asked with `n` is clean, so the panel and Reference noise stay greyed. Differences: no subject reference
   (no tracker), no `blur_limits` override (config.json only natively, no control), the pixel pitch from the row's
   sensor diagonal only (native reads the same tags again when the row has none, which finds none either). A
   reference chosen among the two-tile frames (EOS R, RP, M6 Mark II) differs: the browser leaves them unrated.

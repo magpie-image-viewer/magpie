@@ -344,4 +344,15 @@ char *mw_focusmap(const uint8_t *jpg, size_t njpg, int W, int H, double iso, int
         return nullptr;
     }
 }
+
+// The RGB pixels of the half-open region [x0, x1) x [y0, y1) of a JPEG (the reference crop and the noise region of the
+// Blur scale swatches, field/blurscale.py _region): sharp_jpeg_decode at scale 1, which is what field/tjdec.decode(jpg,
+// region, 1, gray=False) calls natively, so the pixels are libjpeg-turbo's (accurate integer IDCT, fancy upsampling).
+// out: (x1 - x0) * (y1 - y0) * 3 bytes. -> 0, or the library's ic_status.
+int mw_jpeg_rgb(const uint8_t *jpg, size_t n, int x0, int y0, int x1, int y1, uint8_t *out)
+{
+    ic_box b = { x0, y0, x1, y1 };
+    ic_image im = { out, x1 - x0, y1 - y0, (ptrdiff_t)(x1 - x0) * 3, IC_U8, IC_RGB8 };
+    return (int)sharp_jpeg_decode(jpg, n, &b, 1, &im);
+}
 }

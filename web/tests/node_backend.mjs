@@ -13,6 +13,7 @@ import { readHead, prvw, fullJpegSpan, jpegSize, uprightTag } from '../engine/cr
 import { frameRow, measuredBox } from '../app/rows.js';
 import { makeScorer } from '../app/score.js';
 import { read as precapRead } from '../app/precap.js';
+import { jpegRegion } from '../app/swatch.js';
 
 // a folder on disk as a source (File objects backed by the files)
 export class DiskSource {
@@ -66,6 +67,13 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
         const jpg = s.why ? prvw(head).slice() : uprightTag(await read(s.offset, s.size)), t0 = performance.now();
         return { ...E.focusMap(jpg, opts), ms: performance.now() - t0 };
+      }
+      if (op === 'region') { // as worker.js: the full-size JPEG (else the preview), the region's RGB pixels
+        const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+        const jpg = s.why ? prvw(head).slice() : uprightTag(await read(s.offset, s.size)), [W, H] = jpegSize(jpg) || [0, 0];
+        if (!W) return { why: 'no JPEG frame header' };
+        const reg = jpegRegion(W, H, opts.box, opts.n, opts.halfMax), r = E.jpegRgb(jpg, reg);
+        return r.why ? { why: r.why } : { rgb: r.rgb, width: r.width, height: r.height, rx0: reg[0], ry0: reg[1], W, H };
       }
       if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
       throw new Error('op ' + op);

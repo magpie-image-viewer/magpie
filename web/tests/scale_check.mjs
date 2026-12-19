@@ -150,7 +150,7 @@ if (mode === '--real') {
   const sz = async s => (await call('/api/scale?p=' + enc(P(a.file)) + '&s=' + s)).status;
   ok((await sz(31)) === 400 && (await sz(257)) === 400 && (await sz('x')) === 400 && (await sz(32)) === 200 && (await sz(256)) === 200 && (await call('/api/scale?p=' + enc(P(a.file)))).j.size === 96, 'size: 32 to 256, 96 by default, else 400');
   ok((await call('/api/scale?p=' + enc('/elsewhere/x.CR3'))).status === 403 && (await call('/api/scale?p=' + enc(P('nope.CR3')))).status === 403, 'a frame not in an open folder: 403');
-  ok((await call('/api/scale/swatch?ref=pattern:star&s=96&d=1')).status === 404, 'the swatches are not served yet (404): the panel stays greyed');
+  { const r = await call('/api/scale/swatch?ref=pattern:star&s=96&d=1'); ok(r.status === 200 && r.headers['Content-Type'] === 'image/png', 'the swatches are served (PNG; their pixels: swatch_check.mjs)'); }
 } else {
   console.log('usage: --real REF.json FOLDER_JSON ... | --gen GEN.json');
   process.exit(2);

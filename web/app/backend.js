@@ -14,6 +14,7 @@ import { files as slFiles, read as slRead } from './sessionlog.js';
 import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow, memPrefs } from './ratings.js';
 import { Cull, MemFolders, CullError } from './cull.js';
 import * as BS from './blurscale.js';
+import * as SW from './swatch.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
@@ -61,6 +62,14 @@ class LRU {
   }
 }
 
+// Python's float() of a query value (NaN when it raises): digits with single underscores between them, inf, nan
+function pyFloat(v) {
+  if (typeof v !== 'string') return NaN;
+  const t = v.trim(), d = '\\d(?:_?\\d)*';
+  if (/^[+-]?(inf|infinity|nan)$/i.test(t)) return /nan/i.test(t) ? NaN : t[0] === '-' ? -Infinity : Infinity;
+  return new RegExp(`^[+-]?(${d}(\\.(${d})?)?|\\.${d})([eE][+-]?${d})?$`).test(t) ? Number(t.replace(/_/g, '')) : NaN;
+}
+
 export class Backend {
   // sources: the Sources of sources.js; engine: {run(op, file, opts) -> Promise<result>, size}; store: marks etc.
   // The Blur Meter (the native Motion switch) is not ported (owner, 2026-12-08: "Motion blur - let's not bother with
@@ -86,6 +95,27 @@ export class Backend {
     this.prvws = new LRU(200);
     this.fulls = new LRU(4);
     this.fmaps = new LRU(128); // the focus maps of the last frames (af_viewer FOCUSMAPS and STACKMAPS; display only)
+    this.swRefs = new LRU(16); // the Blur scale's reference crops and patterns (af_viewer BlurScale.refs) and swatch PNGs
+    this.swPngs = new LRU(256);
+  }
+  // af_viewer BlurScale.swatch: one swatch PNG of reference key (pattern:NAME or a frame of x, scaleOf) of size px
+  // blurred by a disc of diameter dia px (the matched noise of the frame on screen comes in the next stage: clean)
+  swatch(key, x, size, dia) {
+    const tag = key.startsWith('pattern:') ? key : key + ':' + x.st.fv[x.name];
+    const lin = this.swRefs.get(tag + '|' + size, async () => {
+      if (key.startsWith('pattern:')) return SW.pattern(key.slice(8), size);
+      const fr = x.fmap.get(x.name) || {};
+      if (fr.error) throw Object.assign(new Error(x.name + ' was not analysed: it cannot be the blur reference'), { status: 404 });
+      const box = parseBox(fr.af_boxes);
+      if (!box) throw Object.assign(new Error(x.name + ' has no AF box'), { status: 404 });
+      const n = size + 2 * BS.PAD, r = await this.engine.run('region', x.st.handles.get(x.name), { box, n, halfMax: 640 });
+      if (r.why) throw new Error(r.why);
+      return SW.cropReference({ rgb: new Uint8Array(r.rgb), width: r.width, height: r.height, rx0: r.rx0, ry0: r.ry0 }, box, size, fr.Orientation);
+    });
+    return this.swPngs.get(`${tag}|${size}|${BS.roundN(dia, 3)}`, async () => {
+      const { lin: l, n } = await lin;
+      return SW.png(SW.swatchRgb(l, n, dia, size), size, size);
+    });
   }
 
   async handle({ method = 'GET', url, body }) {
@@ -435,8 +465,8 @@ P.get = {
   },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { return json(this.workers()); },
-  // af_viewer get_scale: the settings, and the panel's JSON of a frame (the swatches are not ported yet: /api/scale/swatch
-  // answers 404 and the panel stays greyed, unported.js)
+  // af_viewer get_scale: the settings, the panel's JSON of a frame and the swatches (clean only so far: the panel stays
+  // greyed until the matched noise is ported, unported.js)
   async '/api/scale/config'() { const c = BS.settings(this.scalePrefs.get()); return json({ source: c.source, pattern: c.pattern, noise: c.noise }); },
   async '/api/scale'(q) {
     const s = String(q.s ?? '').trim() || '96', size = /^[+-]?\d+$/.test(s) ? Number(s) : 0;
@@ -444,6 +474,27 @@ P.get = {
     const x = await this.scaleOf(q.p);
     if (!x) return json({ error: 'not under a root' }, 403);
     return json(BS.info(x.d, x.frames, x.fmap, x.name, q.blind === '1', size, x.cfg, x.rated));
+  },
+  async '/api/scale/swatch'(q) {
+    const s = String(q.s ?? '').trim() || '96', size = /^[+-]?\d+$/.test(s) ? Number(s) : 0;
+    if (!(size >= 32 && size <= 256)) return json({ error: 'bad size' }, 400);
+    const text = (status, body) => ({ status, headers: { 'Content-Type': 'text/plain' }, body });
+    const ref = q.ref || '';
+    let x = null;
+    if (ref.startsWith('pattern:')) {
+      if (!Object.hasOwn(BS.PATTERN_NAMES, ref.slice(8))) return text(400, 'unknown pattern');
+    } else if (!(x = await this.scaleOf(ref.startsWith('subject:') ? ref.slice(8) : ref))) return text(403, 'not under a root');
+    const dia = pyFloat(q.d);
+    if (!(dia >= 0 && dia <= 2 * BS.PAD - 4)) return text(400, 'bad blur diameter');
+    if (q.n && !(await this.scaleOf(q.n))) return text(403, 'not under a root');
+    if (ref.startsWith('subject:')) return text(404, x.name + ' has no selected subject'); // no tracker in the browser
+    try {
+      const body = await this.swatch(ref, x, size, dia);
+      return { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }, body };
+    } catch (e) {
+      if (e.status === 404) return text(404, e.message);
+      throw e;
+    }
   },
   async '/api/caches'() { return json({ state: this.rows ? 'this browser' : 'this browser, memory only', sections: await this.caches() }); },
 };
