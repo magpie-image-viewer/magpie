@@ -167,7 +167,9 @@ def focus_miss(f, N, s, c):
 def optics(fr, lim, pitch_um):
     """the focus miss of each grade limit for frame row fr (fl, fnum, fd_img / fd_mm): a dict for the
     page and the ratings snapshot. When the diffraction floor is above the Sharp limit, Sharp means 'at
-    the diffraction limit'; every limit is combined with the Airy diameter in quadrature, sqrt(limit^2 + airy^2). The Airy disc uses the
+    the diffraction limit'; every limit is combined with the Airy diameter in quadrature, sqrt(limit^2 + airy^2), as the
+    total blur of the grade edge (eff_px). The focus miss is the defocus that makes that total: a defocus disc of the
+    plain limit (the Airy blur is there whatever the focus), so it does not grow with the f-number's diffraction. The Airy disc uses the
     effective f-number N (1 + m); the thin lens sits at the focus distance (field/optics.py). Without a
     magnification m (focal length or focus distance missing, or the distance below 4 f) or without a pixel pitch
     (sensor size not in the file) there is no diffraction floor: the grades stay the plain pixel limits"""
@@ -209,7 +211,9 @@ def optics(fr, lim, pitch_um):
         return out
     out.update(fd_mm=s, fd_src=src)
     so, fe = mo['s_obj'], mo['f_eff']
-    out['miss'] = [focus_miss(fe, N, so, e * pitch_um / 1000) for e in eff]
+    # the defocus disc at a grade edge is the plain limit: the total blur sqrt(defocus^2 + airy^2) reaches the grade's
+    # effective limit sqrt(limit^2 + airy^2) exactly when the defocus disc reaches the limit
+    out['miss'] = [focus_miss(fe, N, so, x * pitch_um / 1000) for x in lim]
     return out
 
 

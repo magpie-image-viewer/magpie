@@ -76,7 +76,8 @@ export function optics(fr, lim, pitchUm) {
   if (m === null) return { ...out, reason: mo.src };
   if (!(pitchUm && fin(pitchUm))) return { ...out, reason: 'no pixel pitch (the file has no sensor size)' };
   Object.assign(out, { fd_mm: s, fd_src: src });
-  out.miss = out.eff_px.map(e => focusMiss(mo.f_eff, N, mo.s_obj, (e * pitchUm) / 1000));
+  // the defocus disc at a grade edge is the plain limit (the total blur sqrt(defocus^2 + airy^2) is then eff_px)
+  out.miss = lim.map(x => focusMiss(mo.f_eff, N, mo.s_obj, (x * pitchUm) / 1000));
   return out;
 }
 
