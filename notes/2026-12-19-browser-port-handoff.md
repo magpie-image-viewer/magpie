@@ -163,6 +163,19 @@ generator.
   not "wp-copy/sub"); copy marks show in the Image view and the filmstrip, not on grid cards (as native).
 - Next: Blur scale stage A (the numbers) on a new branch from main, per the plan and eagle's rules above.
 
+## Blur scale stage A: merged (e789b89)
+
+- web/app/blurscale.js + optics.js; /api/scale, /api/scale/config, /api/scale/ref; rating rows carry bs_*/miss_*.
+  eagle PASS, woodpecker PASS 6/6. Panel still greyed (swatches = stage B). Checks: web/tests/ref_scale.py +
+  scale_check.mjs (--real, --gen, --api); refs at magpie-data/browser-port/scale/.
+- CPython math.hypot is correctly rounded: blurscale.js has a double-double hypot (0/300000 differ).
+- Pre-existing on main, not investigated: focusmap_check on fm-fix/stack gives 403 for R52_0029.JPG.
+- Branch web-miss-1 (07a2bf1, not merged, waits for the owner): eagle's finding, the focus miss used
+  sqrt(limit^2 + airy^2) as the defocus disc; now the plain limit, native and browser. Sharp miss shrinks by a
+  median 1.04x-1.50x per folder (up to 1.74x at f/10). Display and miss_* columns only. scale_check passes on
+  new refs (magpie-data/browser-port/miss/); main's code fails 2425/4000 generated rows against them.
+- Next: stage B (swatches) per the plan and eagle's rules above.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
