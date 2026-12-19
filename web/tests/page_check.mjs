@@ -224,7 +224,11 @@ try {
     if (rid === 'afbox') await shot('3d-inspector-heat');
   }
   await key('Escape', 'Escape');
-  ok(heats.length === 3 && /^afbox tiles [1-9]/.test(heats[0]) && heats.every(h => !/ null|not clickable/.test(h) && (!/ no: /.test(h) || /^edgewidth no: the frame has no usable noise slope$/.test(h))), 'the algorithm rows draw their heat: ' + heats.join('; '));
+  // every frame of the folder through the route (the Frame Noise chain's slope, fx.a): some RAW Edge Width heat has dots
+  const ewAll = await C.evaluate(`Promise.all(S.files.map(n => fetch('/api/libview/heat?p=' + encodeURIComponent(S.dir + '/' + n) + '&row=edgewidth&blind=0').then(r => r.json()))).then(a => a.map(h => h.ok ? h.kind + ' ' + h.px.length : 'no').join(','))`);
+  heats.push('edge width over the folder: ' + ewAll);
+  ok(/dots [1-9]/.test(ewAll), 'the RAW Edge Width heat draws dots on a frame of the folder: ' + ewAll);
+  ok(heats.length === 4 && /^afbox tiles [1-9]/.test(heats[0]) && heats.slice(0, 3).every(h => !/ null|not clickable/.test(h) && (!/ no: /.test(h) || /^edgewidth no: the frame has no usable noise slope$/.test(h))), 'the algorithm rows draw their heat: ' + heats.join('; '));
   await key('v', 'KeyV', 0, 'v');
   ok(!!(await until('!LV.on', 3000)), 'V again closes the Inspector');
   await key('o', 'KeyO', 0, 'o');

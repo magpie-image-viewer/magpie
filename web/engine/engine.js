@@ -71,8 +71,10 @@ export function makeEngine(M) {
       const pj = bytesIn(jpg), pp = prv ? bytesIn(prv) : 0, pw = M._malloc(4);
       try {
         const b = mbox || [0, 0, 0, 0];
-        const [W, H] = jpegSize(jpg) || [0, 0], [pw, ph] = (prv && jpegSize(prv)) || [0, 0];
-        const p = frameJpeg(pj, jpg.length, W, H, pp, prv ? prv.length : 0, pw, ph, { single: 1, multi: 2 }[mode] || 0, mbox ? 1 : 0,
+        // (the preview's size is qw x qh: a [pw, ph] here once shadowed the why pointer pw, so the call wrote its why
+        // into the module's memory at the preview's width, 1620, every frame)
+        const [W, H] = jpegSize(jpg) || [0, 0], [qw, qh] = (prv && jpegSize(prv)) || [0, 0];
+        const p = frameJpeg(pj, jpg.length, W, H, pp, prv ? prv.length : 0, qw, qh, { single: 1, multi: 2 }[mode] || 0, mbox ? 1 : 0,
           b[0], b[1], b[2], b[3], pw);
         if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
         return JSON.parse(takeText(p));
