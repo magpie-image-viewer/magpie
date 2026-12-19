@@ -176,6 +176,54 @@ BOX_READINGS = ('fa_p', 'fa_tile75', 'es_n50', 'x_E', 'ew_s', 'tdf', 'tdm', 'raw
 U_TOL = 1e-4
 
 
+# the Info panel's Edge crispness card (eagle, 2026-12-19, KNOWLEDGE 00.6-21): level v3's own blur over the limit e = u - u_lim
+# (log2 sensor px, before the smear cap) at the level cuts, worded by what set u. A single reading's scatter in u is wider than one
+# band (Box Edges ~1.1 log2 px), so the card reads the combined u, as the level does. Display only
+EDGE_CUTS = tuple(math.log2(100.0 / b) for b in levelv3.BANDS)  # 0.434, 1.152, 1.837 log2 px
+EDGE_KEYS = ('strong', 'good', 'neutral', 'weak')
+EDGE_WORDS = ('crisp', 'fairly crisp', 'soft', 'very soft')
+
+
+def edge_card(bd, feats):
+    """the Edge crispness card of one frame from its levelv3.breakdown bd: dict(band ('strong'..'weak', None when unrated), e (log2 sensor
+    px, None when unrated), source ('ew', 'be', 'mixed', 'texture' or 'unrated'), sentence)"""
+    r = bd['level']
+    if r['S'] is None or r['u'] is None:
+        s = (
+            'No edge or fine detail clear enough to measure.'
+            if r['state'] == 'not-measurable'
+            else 'Edges cannot be told from the noise at this noise level.'
+            if r['state'] == 'noise-limited'
+            else 'No edge reading.'
+        )
+        return dict(band=None, e=None, source='unrated', sentence=s)
+    e = r['u'] - r['u_lim']
+    i = next((k for k, c in enumerate(EDGE_CUTS) if e < c), 3)
+    w = EDGE_WORDS[i]
+    be = bd['rows']['be']
+    if bd['binding'] == 'ew':
+        ew = feats.get('ew_s')
+        src = 'ew'
+        tail = (
+            ' (edge width at the 0.40 px floor).'
+            if ew is not None and ew <= 0.40 + 1e-9
+            else f' (edge width {ew:.2f} px).'
+        )
+        s = f'The crispest edges are {w}' + tail
+    elif (be['w'] or 0.0) >= 0.5:
+        src, s = 'be', f'The target edges are {w}.'
+    elif be['sd_u'] is not None:
+        src, s = 'mixed', f'The target edges and fine texture read {w}.'
+    else:
+        src, s = 'texture', f'Few clean edges: the fine texture reads {w}.'
+    s_pre = 100.0 * 2.0 ** -max(0.0, e)  # S before the smear rule (it caps S at CAP_S and floors it at the Soft cut)
+    if r['S'] < s_pre - 1e-9:  # the tolerance: the browser's power differs from Python's in the last bit
+        s += ' Motion smear holds the level lower.'
+    elif r['S'] > s_pre + 1e-9:
+        s += ' With motion smear the level stays at Soft.'
+    return dict(band=EDGE_KEYS[i], e=e, source=src, sentence=s)
+
+
 def _off_row(rid, name, area, why):
     """a term row that is off (no model term, no reading), with its reason"""
     return dict(
@@ -1000,9 +1048,10 @@ def build(
         crop_top=geom['crop'][1] if geom.get('crop') else None,
         coords='image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)',
         bar_log2=levelv3.BAR_LOG2,
+        edge=edge_card(bd, feats) if bd is not None else None,
     )
     if blind:
-        out.update(p=None, level=None, blur=None, blind=True)
+        out.update(p=None, level=None, blur=None, blind=True, edge=None)
         out['noise'] = dict(ln=None, sn_ref=None)
         out['status']['model'] = dict(
             short='model hidden', detail=BLIND_WHY

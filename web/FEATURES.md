@@ -91,7 +91,7 @@ the branch ("QA" in the notes below).
 | Feature | Native | Browser | Status | Notes and evidence |
 |---|---|---|---|---|
 | Info panel (I): hidden, compact, extended; sections; Edit rows | page | page | Works | page_check; QA: the cycle and the sections. Section collapse and Edit rows in the panel not checked |
-| Evidence rows and cards | `/api/libview/rows` | `web/app/librows.js` | Same | librows_check 2283/2283 key by key, generated readings 9000/9000. Differences: the map numbers come from the stored row (as native before the Inspector opens the frame), the Burst Registration reason |
+| Evidence rows and cards | `/api/libview/rows` | `web/app/librows.js` | Same | librows_check 2283/2283 key by key, generated readings 9000/9000 (the Edge crispness card's `edge` too, since 2026-12-19). Differences: the map numbers come from the stored row (as native before the Inspector opens the frame), the Burst Registration reason |
 | Box Edges heat of the cards | `/api/libview/heat` | answers not available | Greyed | Part of the Inspector work |
 
 ## Analysis views
