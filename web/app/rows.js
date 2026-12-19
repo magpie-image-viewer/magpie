@@ -73,7 +73,7 @@ export function afModeUse(boxes, pts, W, H) {
 }
 
 // frame._in_focus_points
-const inFocusPoints = e => (e.AFPointsInFocus == null || e.AFPointsInFocus === '' ? [] : (pyStr(e.AFPointsInFocus).match(/\d+/g) || []).map(Number));
+export const inFocusPoints = e => (e.AFPointsInFocus == null || e.AFPointsInFocus === '' ? [] : (pyStr(e.AFPointsInFocus).match(/\d+/g) || []).map(Number));
 
 // meta.settings_key and meta.servo_label
 export function settingsKey(e) {

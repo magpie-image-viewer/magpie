@@ -1167,6 +1167,59 @@ void lv_pruned(const char *path, long bx0, long by0, long bx1, long by1, double 
     g_lv.on = false;
 }
 
+// debugpack.target_crops: rawcrop.luma(path, R) of the region R (x0, y0, x1, y1 image px, already rounded and clipped by
+// the caller) with the full decode (plane mask 15) and the frame's measured black, as 16-bit linear luma (luma * 65535,
+// rounded half to even, clipped) and the 8-bit Scoring Tone (rawcrop.tone_m, sharp_tone_m without the cap)
+void target_crop(const char *path, const long R[4], std::vector<uint16_t> &a16, std::vector<uint8_t> &g8, long &w,
+                 long &h)
+{
+    Frame F;
+    if (crxfast_open(path, &F.h) != IC_OK || crxfast_get_info(F.h, &F.i) != IC_OK)
+        throw LibFailed{ std::string("crxfast cannot open this RAW: ") + crxfast_last_error() };
+    const crxfast_info &I = F.i;
+    if (I.nplanes != 4 || I.tiles_x * I.tiles_y != 1 || I.cfa_layout < 0 || I.cfa_layout > 3)
+        throw LibFailed{ "not ported: a CRX layout crxfast does not decode (native reads it with rawpy)" };
+    if (!I.cwidth || !I.cheight)
+        throw LibFailed{ "the RAW has no sensor crop for the JPEG" };
+    memcpy(F.ph.ph, CRX_PH[I.cfa_layout], sizeof F.ph.ph);
+    double black[4];
+    measure_frame_black(F, black);
+    const long cw = I.cwidth, ch = I.cheight, cl = I.cleft, ct = I.ctop, W = I.raw_width, H = I.raw_height;
+    if (!(0 <= R[0] && R[0] < R[2] && R[2] <= cw && 0 <= R[1] && R[1] < R[3] && R[3] <= ch))
+        throw Unavailable{ "the region (" + std::to_string(R[0]) + ", " + std::to_string(R[1]) + ", " +
+                           std::to_string(R[2]) + ", " + std::to_string(R[3]) + ") lies outside the RAW crop " +
+                           std::to_string(cw) + " x " + std::to_string(ch) };
+    const long sx0 = R[0] + cl - PAD, sy0 = R[1] + ct - PAD, sx1 = R[2] + cl + PAD, sy1 = R[3] + ct + PAD;
+    if (sx0 < 0 || sy0 < 0 || sx1 > W || sy1 > H)
+        throw Unavailable{ "the region reaches the edge of the sensor data" };
+    const LumaConst L = luma_const(I);
+    const float bl[4] = { (float)black[0], (float)black[1], (float)black[3], (float)black[2] };
+    const float blm = (((0.0f + bl[0]) + bl[1]) + bl[2]) + bl[3];
+    const float den = (float)I.maximum - blm / 4.0f;
+    float gain[3];
+    for (int c = 0; c < 3; c++)
+        gain[c] = L.wb[c] / den;
+    h = R[3] - R[1], w = R[2] - R[0];
+    const long ex0 = sx0 & ~1L, ey0 = sy0 & ~1L, ex1 = (sx1 + 1) & ~1L, ey1 = (sy1 + 1) & ~1L;
+    std::vector<uint16_t> d((size_t)(ex1 - ex0) * (ey1 - ey0));
+    ic_image o = { d.data(), (int32_t)(ex1 - ex0), (int32_t)(ey1 - ey0), (ptrdiff_t)(ex1 - ex0), IC_U16, IC_CFA_RGGB };
+    ic_box b = { (int32_t)ex0, (int32_t)ey0, (int32_t)ex1, (int32_t)ey1 };
+    if (crxfast_decode_window(F.h, &b, 15, 1, 0, &o) != IC_OK)
+        throw LibFailed{ std::string("the RAW decode or the library failed (") + crxfast_last_error() + ")" };
+    std::vector<float> y =
+        luma_of(d.data() + (sy0 - ey0) * (ex1 - ex0) + (sx0 - ex0), ex1 - ex0, h, w, F.ph, sx0, sy0, black, gain, L.wy);
+    a16.resize((size_t)w * h);
+    for (size_t i = 0; i < a16.size(); i++) { // np.rint(y * 65535) in float32, clipped to 0..65535
+        const float v = std::nearbyint(y[i] * 65535.0f);
+        a16[i] = (uint16_t)(v < 0.f ? 0.f : v > 65535.f ? 65535.f : v);
+    }
+    g8.resize((size_t)w * h);
+    double tg = NaN;
+    ic_image yi = grey_img(y.data(), w, h, IC_F32), oi = grey_img(g8.data(), w, h, IC_U8);
+    if (sharp_tone_m(&yi, TONE_MID, 0, TONE_TOP, TONE_TOP_Q, &oi, &tg) != IC_OK)
+        throw LibFailed{ "sharp_tone_m refused the target crop" };
+}
+
 // what the last mw_libview returned: its buffers stay until mw_libview_free (or the next call)
 struct LvResult {
     std::vector<uint8_t> grey, disp, block_used, edge_c, edge_n;
@@ -1613,6 +1666,39 @@ char *mw_heat(const char *path, int rid, int ax0, int ay0, int ax1, int ay1, dou
 // or null with *why set. path: the CR3 as the module's file system sees it; single: 1 when the frame has a single AF
 // box (x0, y0, x1, y1 in embedded-JPEG px, rawgate._box), else 0 (no RAW columns: "{}"); iso: the frame's ISO (NaN when
 // absent), for the cutoff's minimum side.
+// the Debug package's target crops (target_crop): -> a malloc'd buffer (the caller frees it) of int32 w, int32 h, then
+// w * h uint16 (16-bit linear luma), then w * h uint8 (the Scoring Tone); null with *why set
+uint8_t *mw_target_crop(const char *path, int x0, int y0, int x1, int y1, const char **why)
+{
+    *why = "";
+    try {
+        const long R[4] = { x0, y0, x1, y1 };
+        std::vector<uint16_t> a;
+        std::vector<uint8_t> g;
+        long w = 0, h = 0;
+        target_crop(path, R, a, g, w, h);
+        uint8_t *out = (uint8_t *)malloc(8 + a.size() * 3);
+        if (!out)
+            throw std::bad_alloc();
+        const int32_t wh[2] = { (int32_t)w, (int32_t)h };
+        memcpy(out, wh, 8);
+        memcpy(out + 8, a.data(), a.size() * 2);
+        memcpy(out + 8 + a.size() * 2, g.data(), g.size());
+        return out;
+    } catch (const Unavailable &e) { // as debugpack.target_crops: the exception's class name, then its text
+        static std::string s;
+        s = "Unavailable: " + e.why;
+        *why = s.c_str();
+    } catch (const LibFailed &e) {
+        static std::string s;
+        s = e.why;
+        *why = s.c_str();
+    } catch (...) {
+        *why = "out of memory";
+    }
+    return nullptr;
+}
+
 char *mw_frame_raw(const char *path, int single, int x0, int y0, int x1, int y1, double iso, const char **why)
 {
     *why = "";

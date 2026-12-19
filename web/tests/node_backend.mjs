@@ -104,6 +104,8 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         return out;
       }
       if (op === 'heat') return E.heat(nfs, opts.rid, opts); // as worker.js
+      if (op === 'tcrop') return E.targetCrop(nfs, opts.region);
+      if (op === 'dpreview') return { why: 'no JPEG encoder in Node' };
       if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
       throw new Error('op ' + op);
     },

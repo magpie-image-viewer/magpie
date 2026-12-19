@@ -11,7 +11,6 @@ export const OFF = [
   { name: 'Alias Map', sel: '[data-lv="lay:alias"]' }, // an Inspector layer chip (field/aliasmap.py), not ported yet: the reply lists the layer as native does, with no URL
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
-  { name: 'Debug package', tip: /^Debug package\b/ },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },
   { name: 'Prepare all roots', sel: '#t-prepare' },
   { name: 'Neural networks', sel: '[data-nn]' },

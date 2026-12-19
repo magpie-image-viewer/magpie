@@ -32,7 +32,7 @@ export const MOTION_TXT = {
   smear: 'smear detector: motion smear detected, level capped at most likely',
   none: 'smear detector: no motion smear detected',
 };
-const OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely';
+export const OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely';
 const NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely';
 const V3_WHY = {
   'not-measurable': 'no edge: no fine-band detail, no edge width and no spectral cutoff in the target (or only one at its lowest bin with too little coarse content): defocus or a featureless target; a box or mask on a part with clear edges can be rated',
@@ -151,6 +151,9 @@ function hasEdgeReading(f) {
 }
 const noEdge = f => !hasEdgeReading(f);
 const overNoise = f => { const sn = num(f.sn_ref); return sn !== null && sn > SN_MAX; };
+// merged.noise_max and merged.over_noise (the Noise Ceiling), for the Debug package (null before the scorer bound)
+export const noiseMax = () => (SN_MAX === undefined ? null : SN_MAX);
+export const overNoiseOf = f => overNoise(f);
 function capWhy(f) {
   if (f._smear) return MOTION_WHY;
   if (overNoise(f)) return OVERNOISE_WHY;
@@ -224,8 +227,9 @@ export function explain(f, sc) {
 }
 
 // regdetail.describe of a frame the registration has not run on (the browser has none)
-function describe(fr) {
-  const out = { state: 'pending', why: '', gd_z: null, x_rel: 0.0, bl_rel: num(fr.bl_rel), bl_term: 0.0 };
+export function describe(fr) {
+  const sn = num(fr.rb_sn_ref), ln = sn !== null && sn > 0 ? Math.log2(sn / MAIN.s0) : null; // bandladder.noise_level
+  const out = { state: 'pending', why: '', ref: false, gd_z: null, x_rel: 0.0, bl_x: num(fr.bl_x), bl_rel: num(fr.bl_rel), bl_term: 0.0, bl_ln: ln };
   const mode = fr.af_mode;
   if ('rgd_ok' in fr && mode !== null && mode !== undefined && mode !== 'single' && !fr.zone_box)
     return { ...out, state: 'unregistered', why: `not a single-box or zone AF frame (AF mode ${mode}), so not registered` };

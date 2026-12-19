@@ -55,6 +55,7 @@ export function makeEngine(M) {
   const lvRun = M.cwrap('mw_libview', 'number', ['string', ...Array(16).fill('number')]);
   const lvFree = M.cwrap('mw_libview_free', null, []);
   const heatRun = M.cwrap('mw_heat', 'number', ['string', ...Array(8).fill('number')]);
+  const cropRun = M.cwrap('mw_target_crop', 'number', ['string', 'number', 'number', 'number', 'number', 'number']);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -133,6 +134,26 @@ export function makeEngine(M) {
         const p = heatRun(path || '', r, box[0], box[1], box[2], box[3], i, a == null ? NaN : Number(a), pw);
         if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
         return JSON.parse(takeText(p));
+      } finally {
+        M._free(pw);
+      }
+    },
+    // the Debug package's target crops (rawframe.cpp mw_target_crop: debugpack.target_crops, rawcrop.luma with the full
+    // decode and the frame's measured black): region [x0, y0, x1, y1] image px, rounded and clipped by the caller ->
+    // {w, h, a16 (Uint16Array, linear luma * 65535), g8 (Uint8Array, the Scoring Tone)} (copies) or {why}
+    targetCrop(path, [x0, y0, x1, y1]) {
+      const pw = M._malloc(4);
+      try {
+        const p = cropRun(path || '', x0, y0, x1, y1, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        try {
+          const w = M.getValue(p, 'i32'), h = M.getValue(p + 4, 'i32'), n = w * h;
+          const a16 = new Uint16Array(n);
+          a16.set(new Uint16Array(M.HEAPU8.buffer, p + 8, n)); // p + 8 is 2-aligned: malloc returns 8-aligned memory
+          return { w, h, a16, g8: M.HEAPU8.slice(p + 8 + 2 * n, p + 8 + 3 * n) };
+        } finally {
+          M._free(p);
+        }
       } finally {
         M._free(pw);
       }
