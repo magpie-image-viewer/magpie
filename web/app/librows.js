@@ -602,6 +602,7 @@ export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst =
   const out = { model: MODEL_V, p, level: fr.level ?? null, noise: { ln: L, sn_ref: sn }, box_src: ex ? feats.box_src || 'raw' : null, scorer: ex ? ex.model : null,
     blur, status: statusOf(fr, bm), rows, img: geom.img ? [...geom.img] : null, crop_left: geom.crop ? geom.crop[0] : null, crop_top: geom.crop ? geom.crop[1] : null,
     coords: 'image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)', bar_log2: BAR_LOG2,
+    // level_of again: mw_breakdown's reply has lv_u and lv_S but not the state, the limit or the cap (native reads bd['level'])
     edge: bd !== null ? edgeCard(bd, sc.levelOf(lvIn(feats), feats._smear), feats) : null };
   if (blind) {
     Object.assign(out, { p: null, level: null, blur: null, blind: true, noise: { ln: null, sn_ref: null }, edge: null });
@@ -633,7 +634,7 @@ export function edgeCard(bd, lv, feats) {
   else (src = 'texture'), (s = `Few clean edges: the fine texture reads ${w}.`);
   const sPre = 100.0 * 2.0 ** -Math.max(0.0, e); // S before the smear rule (it caps S at CAP_S and floors it at the Soft cut)
   if (lv.S < sPre - 1e-9) s += ' Motion smear holds the level lower.'; // the tolerance: pow differs from Python's in the last bit
-  else if (lv.S > sPre + 1e-9) s += ' With motion smear the level stays at Soft.';
+  else if (lv.S > sPre + 1e-9) s += ' Motion smear holds the level at Soft.';
   return { band: EDGE_KEYS[i], e, source: src, sentence: s };
 }
 

@@ -10298,6 +10298,7 @@
         // Edge crispness: the reply's edge card (level v3's own blur over the limit, at the level cuts; eagle, 2026-12-19)
         // when there is one; an unrated frame shows its reason without a bar
         const ed = c.id === 'edge' && e.d && e.d.edge;
+        if (c.id === 'edge' && !ed && e.d && e.d.scorer !== 'J5') continue;   // no edge card (no composition): no card rather than the old z band (eagle)
         if (ed) {
           const eb = ed.band ? EV_BANDS.find(b => b.key === ed.band) : { key: 'none', word: 'not rated', bar: 0, col: 'transparent' };
           out.push({ head: c.head, sent: ed.sentence, band: eb, pic: e.pics[c.id] });

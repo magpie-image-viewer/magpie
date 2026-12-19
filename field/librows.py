@@ -220,7 +220,7 @@ def edge_card(bd, feats):
     if r['S'] < s_pre - 1e-9:  # the tolerance: the browser's power differs from Python's in the last bit
         s += ' Motion smear holds the level lower.'
     elif r['S'] > s_pre + 1e-9:
-        s += ' With motion smear the level stays at Soft.'
+        s += ' Motion smear holds the level at Soft.'
     return dict(band=EDGE_KEYS[i], e=e, source=src, sentence=s)
 
 
