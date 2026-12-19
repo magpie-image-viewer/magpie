@@ -22,8 +22,8 @@ export class MemoryStore {
 // rows (the analysed rows, rowcache.js; version 3)
 export function openDb(name = 'magpie-web') {
   return new Promise((ok, no) => {
-    const r = indexedDB.open(name, 3);
-    r.onupgradeneeded = () => { for (const s of ['marks', 'handles', 'rows']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
+    const r = indexedDB.open(name, 4); // 4: the session log ('logs', sessionlog.js)
+    r.onupgradeneeded = () => { for (const s of ['marks', 'handles', 'rows', 'logs']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
     // another tab still runs an older Magpie and holds the old version open
     r.onblocked = () => no(Object.assign(new Error('Close the other Magpie tabs, then reload this one: they run an older version.'), { blocked: true }));
     r.onsuccess = () => {

@@ -260,6 +260,16 @@ try {
   ok(!!panel, 'after Reset in Settings the open Caches panel follows the new pass: ' + (panel || await C.evaluate("(document.getElementById('settings').innerText.match(/\\d+ frames saved[^·\\n]*/) || ['none'])[0]")));
   await key('Escape', 'Escape');
   ok(!!after && (await C.evaluate('metaJobs')) === files.length, `after the reset the folder is analysed again: ${await C.evaluate('metaJobs')} engine jobs`);
+  // the session log (sessionlog.js): the page's records reach this browser's log; its page reads them and exports them
+  await sleep(2500); // the page posts its records every 2 s
+  const sl = await C.evaluate("Promise.all([fetch('/api/sessionlogs').then(r => r.json()), fetch('/api/sessionlog').then(r => r.json())]).then(([a, b]) => ({ cur: a.current, n: a.files.length, kinds: [...new Set(b.records.map(r => r.src + ':' + r.kind))].slice(0, 12), recs: b.records.length }))");
+  ok(sl.cur && sl.recs > 1 && sl.kinds.includes('server:startup') && sl.kinds.some(k => k.startsWith('client:')), 'the session log holds this load: ' + JSON.stringify(sl));
+  const lp = await C.evaluate("document.querySelector('[data-logpage]') ? 'button' : 'no button'");
+  await C.send('Page.navigate', { url: `http://127.0.0.1:${port}/magpie/log.html` });
+  const rowsN = await until("document.querySelectorAll('#rows tr').length", 15000);
+  const lpg = await C.evaluate("({ file: document.getElementById('file').value, exp: !!document.getElementById('web-export'), info: document.getElementById('info').textContent })");
+  ok(rowsN > 1 && lpg.exp && lpg.file === sl.cur, `the log page shows this session (${rowsN} rows, ${lpg.info}) with Export (Settings link: ${lp})`);
+  await shot('6-log');
 } finally {
   for (const p of problems) console.log('     ' + p);
   ok(!problems.length, problems.length + ' page errors');

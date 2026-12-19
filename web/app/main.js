@@ -5,6 +5,7 @@
 import { Backend, WORKERS_KEY } from './backend.js';
 import { loadScorer } from './score.js';
 import { Pool, DEFAULT_SIZE } from './pool.js';
+import { SessionLog } from './sessionlog.js';
 import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
 import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
 import { RowCache } from './rowcache.js';
@@ -53,7 +54,9 @@ export async function start() {
   // the analysed rows are kept in IndexedDB for this build (rowcache.js); rows of older builds are deleted
   const rows = db ? new RowCache(db, BUILD) : null;
   if (rows) rows.prune().catch(() => {});
-  const backend = new Backend({ sources, engine, store: stores, rows, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
+  // the session log (sessionlog.js): this page load's records, kept in this browser
+  const log = db ? new SessionLog(db, { build: BUILD, workers: engine.size, cpus: navigator.hardwareConcurrency || null }) : null;
+  const backend = new Backend({ sources, engine, store: stores, rows, log, scorer: loadScorer(new URL('./scorewasm.js', import.meta.url).href) });
   // the folders the browser still allows are open before the page's first request
   const back = db ? await restore({ db, stores, sources }) : { photos: [], pending: [] };
   let ui = null, mf = null;
@@ -66,8 +69,10 @@ export async function start() {
   navigator.serviceWorker.onmessage = async ev => {
     if (!ev.data || ev.data.type !== 'magpie-api') return;
     const port = ev.ports[0];
+    const t0 = performance.now();
     try {
       const r = await backend.handle(ev.data);
+      if (log) log.http(ev.data.method || 'GET', ev.data.url, r.status, performance.now() - t0); // failed or slow only
       // a body the backend keeps (its image caches) goes as a copy; only a fresh one (r.own: a RAW render) is transferred
       let body = r.body;
       if (ArrayBuffer.isView(body)) body = r.own && !body.byteOffset && body.byteLength === body.buffer.byteLength ? body.buffer : body.slice().buffer;

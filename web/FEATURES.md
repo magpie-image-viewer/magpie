@@ -141,5 +141,5 @@ the branch ("QA" in the notes below).
 | Neural networks and detector settings | `/api/nn`, `/api/engine` | none | Greyed | |
 | Performance: Analysis workers | `/api/workers` | the engine pool's size (`pool.js` resize), 1 to the CPU count, kept in this browser | Works | api_check: a new count applies, it stops at the CPU count. Auto workers and Find best worker count are hidden (owner, 2026-12-19: the count only). The row's memory figure is the largest WebAssembly memory a worker reported ("?" before the first frame) |
 | Help table (?) | page | page | Works | QA. Rows of greyed features say "not in the browser version yet" since 2026-12-19 |
-| Session log | `/api/sessionlog`, `/api/sessionlogs` | logging is a no-op; the log page is greyed | Stub | No owner decision yet |
+| Session log | `/api/sessionlog`, `/api/sessionlogs`, `log.html` | `sessionlog.js` (IndexedDB, the newest 30 sessions), the log page with Export (`logboot.js`) | Works | page_check: the page's records and the backend's startup reach the log, the log page shows the session, Export is there. A session is one page load; the id in its name is random (native: the process id). Failed or slow /api requests are logged as native logs them; no trace mode |
 | Debug package | `/api/debug/package` | none | Greyed | |
