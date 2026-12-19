@@ -216,6 +216,23 @@ this one wins; sections 1 and 6 are kept as history. Owner quotes are verbatim.
     masks and odd sizes. Owner pairs (human): 869 crops, z_old/z_new median 1.059 (p90 1.32, max 2.07; 11 % of frames z up to
     +11 %, dark-centre windows), 0 Empty Target state changes, 15 frames cross z_f 3 downward (14 at ISO >= 6400), pairs 1142/1478.
 
+20. Sub-limit spread of S = 100 ties (owner 2026-12-19: "can we tighten up the scoring for these? So the frames get a lower
+    rating while keeping their levels?"; eagle, notes/eagle/2026-12-19-sublimit-spread.md, pre-registered). Recomputed at main
+    287f18b (pairs 1142.0/1478, parity 789/789 crop frames). Only 41/789 pair-crop frames read S 100 (e median -0.074 log2 px);
+    owner pairs (human) with both frames at 100: 16/1478 (H 1, C-full 0, C-gap 12, P 3; 7 scenes): stop rule (< 20) fired, no
+    verdict. Descriptive: 11 agree / 3 disagree / 2 clamp ties (sign p 0.057, 10 bursts, 12/16 C-gap): suggestive, underpowered.
+    |de| median 0.05 log2 px vs combined posterior sd ~0.64 (0/16 exceed it): the level v3 sd is cross-scene calibration
+    scatter, mostly shared within a burst, so it is the wrong sigma for a within-burst margin. Two frames with the RAW Edge Width bound at u_floor tie on u exactly and differ
+    in e only by BETA dLn (noise jitter): any spread must keep them tied. A monotone S(u) cannot spread sub-limit frames below 100
+    while u = u_lim keeps 100 (rank inversion); only compressing the 74-100 range of today's above-limit frames (levels kept) is
+    order-consistent. Open: an owner pick session on tied pairs.
+21. Edge crispness card (Info panel, display only; owner 2026-12-19 "Fix it in both"; eagle prototype
+    notes/eagle/proto/2026-12-19-edge-card.py, in the web-ulim-1 worktree). The old card banded merged-era z of fa_p/fa_tile75: on 789 rated pair crops
+    (main, owner-pair bursts) it matched the level on 327/789, 79/193 Sharp/Probably sharp frames. Any single reading in u is
+    too noisy for the bands (sd/b: Box Edges ~1.1, RAW Edge Width ~1.36, cutoff ~1.2 log2 px vs a band 0.72); Box Edges alone at
+    the level cuts matched 253/328. E1: band pre-cap e = u - u_lim at 0.434/1.152/1.837 log2 px, worded by breakdown binding
+    (ew / Box Edges w >= 0.5 / mixed / texture-only): 762/789 match, all 27 others smear-capped.
+
 ### 00.7 How eagle works with magpie now (2026-10-26)
 
 - magpie writes all code itself (skill `magpie-change`; the sparrow agent is retired) and runs checkpoints itself (skill `checkpoint`; the jay agent is retired). eagle stays an agent for an independent read.
