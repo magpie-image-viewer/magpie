@@ -107,6 +107,8 @@ node web/tests/frame_check.mjs OUT/web/engine FRAME.jsonl            # the first
 node web/tests/frame_check.mjs OUT/web/engine FRAME.jsonl --debug --dump WEB.jsonl  # also the RAW Box stage hashes and stage timings (dbg_*)
 node web/tests/frame_check.mjs OUT/web/engine NORAW.jsonl --jbox     # the JPEG box (J5 fallback, engine.js jpegBox) of every single-box frame against ref_frame.py --noraw (SIMD128 build: --isa-tol 3e-5)
 node web/tests/j5_check.mjs OUT/web/engine DIR NORAW.jsonl           # J5 end to end in Node: every RAW reading dropped (MAGPIE_TEST_NORAW), the stored rows' JPEG box columns as native's, every single-box frame scored J5
+node web/tests/cut_cr3.mjs CUTDIR FILE.CR3...                         # J5 test files: copies cut 256 KiB after the full-size JPEG (crxfast and rawpy fail, the JPEG reads)
+node web/tests/j5_page_check.mjs OUT TMPDIR OUT.json CUTDIR/*.CR3     # J5 through the real worker in headless Chrome (port 8103): model, level, p, why per frame, to compare with the native /api/folder
 python web/tests/ref_rawbox.py FRAME.jsonl 30 > RAWBOX.jsonl         # the native RAW Box stages (SHARP_ISA=scalar)
 node web/tests/rawbox_check.mjs RAWBOX.jsonl WEB.jsonl               # the stages bit for bit (the floor table the rb_* columns cannot see)
 python web/tests/nrf_canary.py                                       # numpy still gives the Noise Range Floor draws the engine reproduces

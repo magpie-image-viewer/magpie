@@ -726,9 +726,14 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
 void raw_columns(Json &J, const char *path, const long box[4], double iso)
 {
     Frame F;
-    if (crxfast_open(path, &F.h) != IC_OK || crxfast_get_info(F.h, &F.i) != IC_OK)
-        throw LibFailed{ std::string("not ported: crxfast cannot open this RAW (native reads it with rawpy): ") +
-                         crxfast_last_error() };
+    if (crxfast_open(path, &F.h) != IC_OK || crxfast_get_info(F.h, &F.i) != IC_OK) {
+        // a file cut short (crxfast's "short read"): rawpy fails on it too (LibRawIOError), so native reads no RAW and
+        // the frame takes the J5 fallback; any other refusal may be a file rawpy reads (native has its RAW Box then)
+        const std::string e = crxfast_last_error();
+        if (e.find("short read") != std::string::npos)
+            throw LibFailed{ "crxfast: " + e + "; the RAW could not be decoded (the file is cut short)" };
+        throw LibFailed{ "not ported: crxfast cannot open this RAW (native reads it with rawpy): " + e };
+    }
     const crxfast_info &I = F.i;
     if (I.nplanes != 4 || I.tiles_x * I.tiles_y != 1 || I.cfa_layout < 0 || I.cfa_layout > 3)
         throw LibFailed{ "not ported: a CRX layout crxfast does not decode (native reads it with rawpy)" };
