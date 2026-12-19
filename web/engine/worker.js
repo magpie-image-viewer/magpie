@@ -132,7 +132,8 @@ self.onmessage = async ev => {
     const r = await OPS[m.op](m);
     const bufs = [];
     for (const k of ['rgba', 'jpeg']) if (r && r[k]) (r[k] = r[k].buffer), bufs.push(r[k]);
-    self.postMessage({ id: m.id, ok: true, ...r }, bufs);
+    const { M } = await ready;
+    self.postMessage({ id: m.id, ok: true, ...r, heap: M.HEAPU8.length }, bufs); // heap: the module's memory, for Settings
   } catch (e) {
     self.postMessage({ id: m.id, ok: false, error: String((e && e.message) || e) });
   }

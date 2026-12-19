@@ -19,7 +19,11 @@ const [out, shots, tmp, ...files] = args;
 const here = dirname(fileURLToPath(import.meta.url));
 mkdirSync(shots, { recursive: true });
 const srv = spawn(process.execPath, [resolve(here, 'serve.mjs'), port, '/magpie/', resolve(out)], { stdio: 'ignore' });
+let srvGone = null;
+srv.on('exit', c => { srvGone = c; });
 await new Promise(r => setTimeout(r, 500));
+// a server left on the port (a crashed run) would answer instead with another site: stop here
+if (srvGone !== null) { console.log(`FAIL the site server exited (${srvGone}): is port ${port} taken?`); process.exit(1); }
 const C = await launch({ port: 9283, tmp, size: '1600,900' });
 const problems = [];
 let bad = 0;
@@ -43,7 +47,7 @@ try {
   ok(await until('!!(window.magpieWeb && typeof openDir === "function" && navigator.serviceWorker.controller)', 30000), `page started under /magpie/ with the Service Worker in control (${Date.now() - t0} ms)`);
   ok(await C.evaluate('navigator.serviceWorker.controller.scriptURL') === `http://127.0.0.1:${port}/magpie/sw.js`, 'Service Worker scope is the site folder');
   await C.evaluate(`(() => { const b = magpieWeb.backend, h = b.handle.bind(b); window.apiLog = [];
-    b.handle = async m => { const t = performance.now(), r = await h(m); apiLog.push({ url: m.url, status: r.status, ms: performance.now() - t, fb: r.headers['X-Raw-Fallback'] || '' }); return r; };
+    b.handle = async m => { const t = performance.now(), r = await h(m); apiLog.push({ url: m.url, method: m.method || 'GET', status: r.status, ms: performance.now() - t, fb: r.headers['X-Raw-Fallback'] || '' }); return r; };
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'pc-files'; i.style.display = 'none'; document.body.append(i); return true; })()`);
   await shot('0-start');
   // no folder yet: the welcome card (folders.js) with the default way; Open folder is a split button
@@ -190,8 +194,22 @@ try {
   ok(!bad.length, 'Settings opens with no failed request' + (bad.length ? ': ' + bad.join(', ') : ''));
   const tko = await until("(b => b.length && b.every(e => e.classList.contains('web-off')) ? b.length : 0)([...document.querySelectorAll('[data-tkon]')])", 3000);
   ok(!!tko, 'the Burst tracker switches in Settings are greyed: ' + tko);
+  // native only (owner, 2026-12-19): Follow: Registered and Burst Registration; Performance keeps the count only
+  const vis = s => `[...document.querySelectorAll('${s}')].filter(e => e.getClientRects().length).length`;
+  const hid = await C.evaluate(`[${vis('[data-ft="reg"]')}, ${vis('#lt-lineup')}, ${vis('#t-lineup')}, ${vis('[data-wkauto]')}, ${vis('[data-wkm]')}].join(',')`);
+  ok(hid === '0,0,0,0,0', 'Registered (Follow target, buttons), Auto workers and Measure are hidden: ' + hid);
+  const wk0 = await C.evaluate('apiLog.length');
+  const wkv = await C.evaluate(`(s => { if (!s || s.disabled) return 'disabled'; s.value = '2'; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); s.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); return 'set'; })(document.getElementById('wkn'))`);
+  await sleep(1200);
+  const wkp = await C.evaluate(`apiLog.slice(${wk0}).filter(a => a.url.startsWith('/api/workers') && a.method === 'POST').map(a => a.status)`);
+  ok(wkv === 'set' && wkp.length && wkp.every(s => s === 200), 'the Analysis workers slider sets the pool: ' + wkv + ' ' + JSON.stringify(wkp));
   await shot('4-settings');
   await key('Escape', 'Escape');
+  const g0 = await C.evaluate('apiLog.length');
+  await key('G', 'KeyG', 8, 'G'); // Shift+G, Follow: Registered: native only, swallowed without a note
+  await sleep(600);
+  const gq = await C.evaluate(`({ calls: apiLog.slice(${g0}).map(a => a.url.split('?')[0]), toast: [...document.querySelectorAll('.toast, #toast')].map(t => t.textContent).join(' | ') })`);
+  ok(!gq.calls.some(u => u.startsWith('/api/lineup')) && !/Registered/.test(gq.toast), 'Shift+G does nothing: ' + JSON.stringify(gq.calls));
   // a hard reload loads the page without the Service Worker; the page must take it back and start
   await C.send('Page.reload', { ignoreCache: true });
   await sleep(300);

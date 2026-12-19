@@ -39,6 +39,8 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
   const readerOf = p => async (off, n) => { const b = Buffer.alloc(n), fd = openSync(p, 'r'); try { return new Uint8Array(b.buffer, 0, readSync(fd, b, 0, n, off)); } finally { closeSync(fd); } };
   const engine = {
     size,
+    max: 8,
+    resize(n) { this.size = Math.max(1, Math.min(this.max, Math.round(n))); return this.size; }, // as pool.js
     async run(op, f, opts = {}) {
       const read = readerOf(f.diskPath), nfs = '/host' + realpathSync(f.diskPath);
       if (op === 'meta') {

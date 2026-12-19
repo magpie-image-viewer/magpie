@@ -2,9 +2,9 @@
 // web/app/main.js - starts the browser version inside the viewer page: the backend (backend.js) on the engine
 // workers, answering the Service Worker's /api messages. window.magpieWeb lets the folder screens (and the checks)
 // add folders.
-import { Backend } from './backend.js';
+import { Backend, WORKERS_KEY } from './backend.js';
 import { loadScorer } from './score.js';
-import { Pool } from './pool.js';
+import { Pool, DEFAULT_SIZE } from './pool.js';
 import { Sources, HandleSource, FileListSource, fromFileList } from './sources.js';
 import { openDb, IdbStore, MemoryStore, SwitchStore } from './store.js';
 import { RowCache } from './rowcache.js';
@@ -43,7 +43,9 @@ async function pickFolder(sources, backend, upload = false, db = null) {
 
 export async function start() {
   const sources = new Sources();
-  const engine = new Pool(new URL('../engine/worker.js', import.meta.url));
+  let saved = NaN;
+  try { saved = Number(localStorage.getItem(WORKERS_KEY)); } catch (e) { /* no storage */ }
+  const engine = new Pool(new URL('../engine/worker.js', import.meta.url), saved > 0 ? saved : DEFAULT_SIZE);
   // marks: IndexedDB, or the Magpie folder once chosen (magpiefolder.js); memory when IndexedDB is missing
   let db = null, idb;
   try { db = await openDb(); idb = new IdbStore(db); } catch (e) { if (e && e.blocked) throw e; idb = new MemoryStore(); }
