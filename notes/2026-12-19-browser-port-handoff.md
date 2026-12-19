@@ -185,7 +185,7 @@ generator.
   (srgb_to_lin within 1 ulp: numpy's float32 pow is not correctly rounded; 3000 regions, 400 windows identical), --crops
   and --api on diag and bodies (2240 swatches max 1, worst mean 0.00033), 5 negative controls fail. eagle PASS; woodpecker
   PASS in Chrome, and the 26 PNGs Chrome got equal native swatches (one 256 px swatch max 1).
-- The native viewer refuses frames on the FF2F card ("not under a root": /home/yaro/r52-raws resolves to it), so QA of
+- The native viewer refuses frames on the FF2F card ("not under a root": the local r52-raws folder resolves to it), so QA of
   native routes must use the ref scripts, not a native viewer, unless the owner adds the card as a root.
 - frame_check refs from 2026-12-08 (real/frame-*.jsonl) are stale for some rb_* RAW columns on every engine: remake them.
 
