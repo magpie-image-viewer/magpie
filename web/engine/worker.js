@@ -188,7 +188,7 @@ const OPS = {
   // / 1200), half that for an unlabelled one; a segment: a line w px wide), turned upright, JPEG quality 0.95
   dpreview: async m => {
     const f = await fullJpeg(m.file), jpg = f.jpeg || (await preview(m.file));
-    const bmp = await createImageBitmap(new Blob([jpg], { type: 'image/jpeg' }));
+    const bmp = await createImageBitmap(new Blob([jpg], { type: 'image/jpeg' }), { imageOrientation: 'none' }); // as PIL: the stored pixels
     const W = bmp.width, H = bmp.height, t = String(m.orientation || '').toLowerCase();
     const turn = t.includes('90 cw') && !t.includes('270 cw') ? 90 : t.includes('270 cw') ? 270 : t.includes('180') ? 180 : 0;
     const c = new OffscreenCanvas(turn % 180 ? H : W, turn % 180 ? W : H), x = c.getContext('2d');

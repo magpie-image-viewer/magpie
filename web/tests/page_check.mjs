@@ -8,7 +8,7 @@
 // --geom (web/tests/ref_geom.py of the same files), their geometry against the native rawcrop.info.
 //   node web/tests/page_check.mjs OUT SHOTS TMPDIR FILE.CR3 ... [--port 8103] [--name zone] [--geom GEOM.json]
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from './cdp.mjs';
@@ -37,6 +37,10 @@ const key = async (k, code, mods = 0, text) => {
 };
 try {
   await C.send('Page.enable'); await C.send('Runtime.enable'); await C.send('Log.enable');
+  // the page's downloads (the Debug package's zip) go to the scratch folder, never to the user's Downloads
+  const dlDir = resolve(tmp, 'downloads');
+  mkdirSync(dlDir, { recursive: true });
+  await C.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir });
   C.on(m => {
     if (m.method === 'Runtime.exceptionThrown') problems.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push('console.error: ' + m.params.args.map(a => a.value ?? a.description).join(' '));
@@ -190,6 +194,9 @@ try {
   const dpClick = await C.evaluate("(e => { if (!e) return false; e.click(); return true; })([...document.querySelectorAll('[title]')].find(e => /^Debug package\\b/.test(e.title)))");
   const dpNoteTxt = await until("/^Debug package/.test(act.idle.text || '') ? act.idle.text : null", 60000);
   ok(dpClick && /^Debug package: magpie-debug-[0-9a-f]{16}\.zip$/.test(dpNoteTxt || ''), 'the Debug package menu item builds the zip: ' + dpNoteTxt);
+  let dlGot = '';
+  for (let i = 0; i < 60 && !dlGot; i++) { dlGot = readdirSync(dlDir).find(n => /^magpie-debug-[0-9a-f]{16}\.zip$/.test(n)) || ''; if (!dlGot) await sleep(500); }
+  ok(!!dlGot && dpNoteTxt.endsWith(dlGot), 'the zip is saved under its name (into the scratch downloads folder): ' + (dlGot || 'nothing saved'));
   const dpz = await C.evaluate(`(async () => {
     const r = await fetch('/api/debug/package?p=' + encodeURIComponent(bsPath()));
     const b = new Uint8Array(await r.arrayBuffer()), dv = new DataView(b.buffer), m = {};
@@ -206,13 +213,18 @@ try {
     if (jp) for (let i = 0; i < jp.length; i += 0x8000) b64 += String.fromCharCode(...jp.subarray(i, i + 0x8000));
     const log = m['logs/session.jsonl'] ? new TextDecoder().decode(m['logs/session.jsonl']).trim().split('\\n') : [];
     const man = JSON.parse(new TextDecoder().decode(m['manifest.json']));
+    // privacy by content: the frame's serials (the engine's tags, read in a worker) in no member but raw/
+    const tags = (await (await fetch('/api/exif?p=' + encodeURIComponent(bsPath()))).json()) || {};
+    const sec = Object.entries(tags).filter(([k, v]) => /serial|owner|gps|artist|copyright|author/i.test(k) && String(v ?? '').trim().length >= 4).map(([, v]) => String(v).trim());
+    const leaks = Object.keys(m).filter(n => !n.startsWith('raw/') && sec.some(s => new TextDecoder('latin1').decode(m[n]).includes(s)));
     return { status: r.status, name: r.headers.get('X-Debug-Name'), gaps: r.headers.get('X-Debug-Gaps'), members: Object.keys(m).join(','),
       jpeg: bmp ? bmp.width + 'x' + bmp.height : null, b64: btoa(b64), log: log.length, logOk: log.every(l => { try { JSON.parse(l); return true; } catch { return false; } }),
-      manifestGaps: man.gaps, producer: man.producer };
+      manifestGaps: man.gaps, producer: man.producer, secrets: sec.length, leaks };
   })()`);
   ok(dpz.status === 200 && /images\/preview\.jpg/.test(dpz.members) && /logs\/session\.jsonl/.test(dpz.members) && dpz.jpeg && dpz.log > 0 && dpz.logOk,
     `the package holds the preview (${dpz.jpeg}) and the session log (${dpz.log} records): ${dpz.members}; gaps: ${(dpz.manifestGaps || []).join(' / ')}`);
   ok(!(dpz.manifestGaps || []).some(g => /preview\.jpg|session\.jsonl|no build information/.test(g)), 'no gap for the preview, the session log or the build in Chrome');
+  ok(dpz.secrets > 0 && !dpz.leaks.length, `no serial, owner or GPS value (${dpz.secrets} of them) in any member but the CR3, the session log and the preview included` + (dpz.leaks.length ? ': found in ' + dpz.leaks.join(', ') : ''));
   if (dpz.b64) writeFileSync(resolve(shots, '2d-debug-preview.jpg'), Buffer.from(dpz.b64, 'base64'));
   const n0 = await C.evaluate('apiLog.length');
   // the Inspector (V): the view of the frame on screen (/api/libview), its layers from one atlas PNG, drawn on the panel's
