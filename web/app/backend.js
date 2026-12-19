@@ -10,6 +10,7 @@ import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, rawWhy } from './librows.js';
+import { files as slFiles, read as slRead } from './sessionlog.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
@@ -69,8 +70,9 @@ export class Backend {
     const e = this.engine, n = e.size, mb = e.heap ? Math.round(e.heap / 1048576) : '?';
     return { n, active: n, pool: n, busy: 0, size: n, usable: e.max || n, default: e.dflt || n, forced: null, mb_per_worker: mb, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } };
   }
-  constructor({ sources, engine, store, scorer = null, rows = null, boot = Date.now().toString(16) }) {
-    Object.assign(this, { sources, engine, store, rows, boot });
+  // log: a SessionLog (sessionlog.js) or null (the log routes answer empty)
+  constructor({ sources, engine, store, scorer = null, rows = null, log = null, boot = Date.now().toString(16) }) {
+    Object.assign(this, { sources, engine, store, rows, log, boot });
     this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
@@ -385,7 +387,12 @@ P.get = {
   },
   async '/api/autoseedset'() { return json({ on: false }); },
   async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
-  async '/api/sessionlogs'() { return json({ files: [], current: '', trace: false }); },
+  // the session log (sessionlog.js): this page's session and the kept ones of this browser
+  async '/api/sessionlogs'() { return json({ files: this.log ? slFiles(this.log.name) : [], current: this.log ? this.log.name : '', trace: false }); },
+  async '/api/sessionlog'(q) {
+    const r = this.log ? await slRead(this.log.db, q.file || this.log.name, q.since, q.limit == null ? undefined : q.limit) : null;
+    return r ? json(r) : json({ error: 'no such session file' }, 404);
+  },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { return json(this.workers()); },
   async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
@@ -451,7 +458,11 @@ P.post = {
     }
     return json({ ok: true, msg: msg.join('; '), sections: await this.caches() });
   },
-  async '/api/sessionlog'() { return json({ ok: true }); },
+  async '/api/sessionlog'(q, body) { // the page's records, batched: {events: [...]}
+    let b = {};
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch (e) { return json({ error: 'bad JSON' }, 400); }
+    return json({ ok: true, n: this.log ? this.log.client(b.events) : 0 });
+  },
   async '/api/ratemode'() { return json({ ok: true }); },
   async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
   async '/api/root/pick'() { return this.pickFolder ? json(await this.pickFolder()) : json({ ok: false, error: 'no folder picker' }, 501); },

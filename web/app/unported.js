@@ -24,7 +24,6 @@ export const OFF = [
   { name: 'Rating tools', sel: '[data-rt]' },
   { name: 'Camera AF ring', sel: '#lt-afring' },
   { name: 'Occluder Rejection', sel: '[data-occ]' },
-  { name: 'Session log page', sel: '[data-logpage]' },
   { name: 'Camera AF ring', sel: '[data-aring]' }, // its Settings switch (Experimental)
 ];
 // hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
