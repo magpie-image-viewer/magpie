@@ -9,9 +9,11 @@ import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
-import { build as libRows, mapNumbers, mergedOf, rawWhy } from './librows.js';
+import { build as libRows, mapNumbers, mergedOf, rawWhy, describe as rgdDescribe, noiseMax, overNoiseOf, OVERNOISE_WHY } from './librows.js';
+import * as DP from './debugpkg.js';
+import { zipBlob } from './copypicks.js';
 import * as HEAT from './heat.js';
-import { files as slFiles, read as slRead } from './sessionlog.js';
+import { files as slFiles, read as slRead, exportText as slExport } from './sessionlog.js';
 import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow, memPrefs } from './ratings.js';
 import { Cull, MemFolders, CullError } from './cull.js';
 import * as BS from './blurscale.js';
@@ -415,6 +417,104 @@ export class Backend {
   }
 }
 
+// ---- the Debug package (af_viewer.py debug_gather and field/debugpack.py build) ----
+let buildInfoP = null; // web/buildinfo.mjs's module of the site (globalThis.MAGPIE_BUILDINFO in the Node checks)
+const buildInfo = () => (buildInfoP ??= globalThis.MAGPIE_BUILDINFO ? Promise.resolve(globalThis.MAGPIE_BUILDINFO) : import('./buildinfo.js').then(m => m.default, () => null));
+const SCORE_KEYS = ['level', 'mg_p', 'mg_p_base', 'mg_model', 'mg_why', 'mg_p_lvl', 'mg_e', 'mg_uabs', 'mg_level', 'mg_cap', 'mg_airy', 'rank', 'n_ranked', 'af_mode', 'box_kind'];
+const BURST_KEYS = ('file level mg_p mg_p_base mg_model mg_why mg_uabs mg_e mg_p_lvl mg_level mg_cap rank n_ranked rgd_ok rgd_ref rgd_why gd_z gd_rel bl_x bl_rel bl_term ' +
+  'raw_a_used raw_step raw_ew_x rb_noise_sigma rb_sn_ref iso af_mode box_kind burst i t_ms').split(' ');
+const pick = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k] ?? null]));
+// a route's reply as the page reads it (af_viewer debug_capture)
+async function capture(route, q) {
+  const r = await P.get[route].call(this, q);
+  return JSON.parse(r.body);
+}
+// -> {blob, name, gaps, ms} or null (not analysed yet)
+async function debugPackage(p, q) {
+  const t0 = performance.now(), ms = {}, i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+  const st = this.folders.get(d);
+  await st.listed;
+  const row = st.rows.get(name), sc = await this.scorer, g = this.grouped(st, sc), fr = g.frames.find(x => x.file === name);
+  if (!row || row.error || !fr || fr.error) return null;
+  const f = (await this.fileOf(p)).f, gaps = [], mode = q.mode ?? null, src = q.src ?? null;
+  const qq = Object.fromEntries(Object.entries(q).filter(([k]) => k === 'mode' || k === 'src'));
+  qq.p = p;
+  const cr3 = /\.cr3$/i.test(name), rg = row.raw_geom;
+  const geom = cr3 && rg ? { img: [rg[2], rg[3]], crop: rg.slice(0, 4), sensor: rg.slice(4, 6) } : { img: null, crop: null, sensor: null };
+  if (cr3 && !rg) gaps.push('target.crop: RAW geometry unreadable (' + (row.raw_why || 'crxfast did not open the RAW') + ')');
+  let tags = {};
+  if (!cr3) gaps.push('readings.af_meta: not a CR3, no maker-note tags');
+  else {
+    const m = await this.engine.run('meta', f, {}).catch(e => ({ metaWhy: String((e && e.message) || e) }));
+    if (m.meta) tags = m.meta;
+    else gaps.push('readings.af_meta: maker notes unreadable (' + (m.metaWhy || m.openWhy || 'no tags') + ')');
+  }
+  const readings = { query: qq, frame_row: fr, frame_row_sj: null, cache_row: {} };
+  for (const [k, v] of Object.entries(row)) if (!((typeof v === 'string' || Array.isArray(v) || ArrayBuffer.isView(v) || (v && typeof v === 'object')) && JSON.stringify(v).length > 4000)) readings.cache_row[k] = v;
+  try { readings.rows = await capture.call(this, '/api/libview/rows', qq); } catch (e) { gaps.push('readings.rows: ' + ((e && e.message) || e)); }
+  readings.heat = {};
+  for (const rid of ['afbox', 'edgewidth', 'rawnoise', 'greendetail', 'bandladder'])
+    try { readings.heat[rid] = await capture.call(this, '/api/libview/heat', { ...qq, path: p, row: rid }); } catch (e) { readings.heat[rid] = { ok: false, why: String((e && e.message) || e) }; }
+  const [view, why] = sc ? mergedOf(fr, row, g.fx.get(name) || {}, sc) : [null, 'not scored: the scoring module did not load'];
+  if (view && !('u_one' in view)) { // the pre-v3 blur, overridden by level v3 and not shown: it needs stage B
+    view.u_one = null;
+    gaps.push('readings.merged.view.u_one: the pre-v3 blur (overridden by level v3, not shown) needs stage B, which the browser version does not run');
+  }
+  readings.merged = { view, why };
+  readings.score = pick(fr, SCORE_KEYS);
+  readings.framenoise = { a: fr.raw_a_used ?? null, b: row.raw_bg ?? null, step: fr.raw_step ?? null };
+  readings.regdetail = { describe: rgdDescribe(fr), entry: null };
+  const sn = row.rb_sn_ref ?? fr.rb_sn_ref ?? null;
+  readings.noise_ceiling = { sn_ref: sn, rb_sn: row.rb_noise_sigma ?? fr.rb_noise_sigma ?? null, ceiling: noiseMax(), over: !!overNoiseOf({ sn_ref: sn }), why: OVERNOISE_WHY };
+  readings.af_meta = DP.tagsClean(tags);
+  readings.selected_subject = null;
+  for (const k of ['frame_row', 'frame_row_sj', 'cache_row']) if (readings[k] && typeof readings[k] === 'object') readings[k] = DP.tagsClean(readings[k]);
+  const peers = g.frames.filter(x => !x.error && x.burst === fr.burst).sort((a, b) => (Number.isFinite(a.i) ? a.i : 0) - (Number.isFinite(b.i) ? b.i : 0) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  const burst = { burst: fr.burst ?? null, this: name, frames: peers.map(x => pick(x, BURST_KEYS)), summary: g.bursts.filter(b => b && (b.burst ?? b.id) === fr.burst) };
+  const settings = { config: {}, det_mode: 'off', box_backend: 'wasm (browser: WebAssembly)', subject_reject: null, blur_meter: false, wrongpart: false,
+    auto_seed: false, tracked_stamp: null, crxfast_shrink: true, view: { mode, src } };
+  gaps.push('settings.config: the browser version keeps the page settings in the page (no config.json)');
+  const { target, overlay, region, gaps: tg } = DP.makeTarget(fr, row, geom, tags, mode, src);
+  gaps.push(...tg);
+  const code = DP.describeCode(await buildInfo(), typeof navigator !== 'undefined' ? navigator.userAgent : null);
+  gaps.push(...code.gaps);
+  ms.describe = Math.round(10 * (performance.now() - t0)) / 10;
+  let t1 = performance.now(), crop16 = null, crop8 = null;
+  if (region) {
+    const R = geom.crop ? DP.cropRegion(region, geom.crop) : 'images/target_crop*: no RAW crop geometry';
+    if (typeof R === 'string') gaps.push(R);
+    else {
+      const c = await this.engine.run('tcrop', f, { region: R }).catch(e => ({ why: String((e && e.message) || e) }));
+      if (c.why !== undefined) gaps.push('images/target_crop*: ' + c.why);
+      else [crop16, crop8] = await Promise.all([DP.pngGrey(c.a16, c.w, c.h), DP.pngGrey(c.g8, c.w, c.h)]);
+    }
+  }
+  ms.crops = Math.round(10 * (performance.now() - t1)) / 10;
+  t1 = performance.now();
+  const pv = await this.engine.run('dpreview', f, { overlay, orientation: fr.Orientation ?? null }).catch(e => ({ why: String((e && e.message) || e) }));
+  if (pv.why !== undefined) gaps.push('images/preview.jpg: ' + pv.why);
+  ms.preview = Math.round(10 * (performance.now() - t1)) / 10;
+  t1 = performance.now();
+  const cr3hex = await DP.sha256hex(await f.arrayBuffer());
+  ms.raw_copy = Math.round(10 * (performance.now() - t1)) / 10;
+  const zipName = `magpie-debug-${await DP.packageHash(cr3hex, target, code.versions)}.zip`;
+  let log = null;
+  if (!this.log) gaps.push('logs/session.jsonl: no session log in this browser');
+  else try { log = await slExport(this.log.db, this.log.name); } catch (e) { gaps.push('logs/session.jsonl: ' + ((e && e.message) || e)); }
+  const manifest = { format: DP.FORMAT, created: DP.isoUtc(Date.now()), source: { name, size: f.size, sha256: cr3hex, mtime: DP.isoUtc(f.lastModified) },
+    git: code.git, versions: code.versions, libs: code.libs, env: {}, settings, gaps, producer: code.producer };
+  const now = Date.now(), ent = (n, data, mtime = now) => ({ name: n, blob: data instanceof Blob ? data : new Blob([data]), mtime });
+  const ents = [ent('raw/' + name, f, f.lastModified), ent('manifest.json', DP.jsonBytes(manifest)), ent('target.json', DP.jsonBytes(target)),
+    ent('readings/frame.json', DP.jsonBytes(readings)), ent('readings/burst.json', DP.jsonBytes(burst))];
+  if (pv.jpeg) ents.push(ent('images/preview.jpg', pv.jpeg));
+  if (crop16) ents.push(ent('images/target_crop.png', crop16), ent('images/target_crop_display.png', crop8));
+  if (log !== null) ents.push(ent('logs/session.jsonl', new TextEncoder().encode(log)));
+  ents.push(ent('README.txt', new TextEncoder().encode(DP.README({ raw: name }))));
+  const blob = await zipBlob(ents);
+  ms.total = Math.round(10 * (performance.now() - t0)) / 10;
+  return { blob, name: zipName, gaps, ms };
+}
+
 const P = Backend.prototype;
 P.get = {
   async '/api/tree'(q) {
@@ -558,6 +658,23 @@ P.get = {
     // the Alias Map is not ported: its row cannot be filled by opening the layer
     for (const r of out.rows || []) if (r.id === 'alias' && r.value === null && /open the layer/.test(r.why || '')) { r.why = 'the Alias Map is not in the browser version yet'; r.state = 'off'; }
     return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
+  },
+  // af_viewer.get_debug_package (field/debugpack.py, web/app/debugpkg.js): the zip of one frame with its readings, its
+  // target, the CR3 byte for byte and images. 403 outside the roots and for a blind query (the package holds the
+  // scores), 404 for a frame that is not analysed yet; one package at a time (each reads a whole CR3)
+  async '/api/debug/package'(q) {
+    const p = q.p || q.path || '', i = p.lastIndexOf('/'), d = p.slice(0, i);
+    if (!d || !this.folders.has(d)) return json({ error: 'not under a root' }, 403);
+    if (q.blind === '1') return json({ error: 'hidden in blind mode' }, 403);
+    const run = (this.dpLock || Promise.resolve()).then(() => debugPackage.call(this, p, q));
+    this.dpLock = run.catch(() => {});
+    const r = await run;
+    if (!r) return json({ error: 'the frame is not analysed yet', retry: true }, 404);
+    return {
+      status: 200, own: true, body: r.blob,
+      headers: { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${r.name}"`, 'Cache-Control': 'no-store',
+        'X-Debug-Name': r.name, 'X-Debug-Ms': String(r.ms.total), 'X-Debug-Gaps': String(r.gaps.length) },
+    };
   },
   // af_viewer.get_focusmap (focusmap.js): the whole-frame focus map, and on a frame without an AF box the Stack Map of
   // its burst. No subject boxes in the browser (no detector)

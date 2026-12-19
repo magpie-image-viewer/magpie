@@ -270,6 +270,20 @@ generator.
    So the frames get a lower rating while keeping their levels?"), pre-registered kill test on the owner pairs tied at
    100. A model change: Order Stability table, level checks, eagle review before any merge.
 
+## Debug package (2026-12-19, branch web-debugpkg)
+
+- Ported: Options > Debug package (field/debugpack.py, format magpie-debug/1) in web/app/debugpkg.js and backend.js;
+  the target crops from the engine (rawframe.cpp mw_target_crop: rawcrop.luma with the full decode and the frame's
+  measured black; worker op tcrop), the preview from Chrome's canvas (worker op dpreview), the manifest's versions and
+  commits from the build (web/buildinfo.mjs; Python, web/buildinfo_versions.py, for the computed constants).
+- Checks: debugpkg_check (refusals, privacy by content: the body and lens serials found nowhere but raw/) and
+  debugpkg_compare against native's packages of a scratch viewer (port 8104, worktree, detector off): 11/11 agree on
+  both engines, every difference named in the script; target crops pixel for pixel on 8 frames; tools/debug_replay.py
+  takes a browser package (same result as native's). page_check presses the menu item and reads the preview and the
+  session log out of the zip.
+- Native bug seen (not fixed, native de-prioritised): debug_gather's Noise Ceiling reads row.get('rb_sn_ref', ...) and
+  the stored row keeps an empty rb_sn_ref, so native's sn_ref is always null (debug_replay counts it as a mismatch).
+
 ## Lessons of this session
 
 - page_check's site server: a run that crashed before Chrome started left serve.mjs on 8103, and the next runs

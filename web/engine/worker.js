@@ -26,6 +26,10 @@
 //   heat   -> the library part of the heat of one algorithm row (field/libheat.py; rawframe.cpp mw_heat): rid 'afbox' |
 //             'edgewidth' | 'rawnoise', box the single AF box, iso, a the Frame Noise chain's slope -> mw_heat's JSON
 //             (heat.js shape) or {why}
+//   tcrop  -> the Debug package's target crops (engine.js targetCrop): region [x0, y0, x1, y1] image px ->
+//             {w, h, a16, g8} or {why}
+//   dpreview -> {jpeg} or {why}: images/preview.jpg of the Debug package (debugpack.preview_jpeg): the full-size camera
+//             JPEG with the overlay drawn (boxes [box, rgb, label], segments), turned upright by orientation, quality 0.95
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
@@ -177,6 +181,36 @@ const OPS = {
   },
   // the library part of a row's heat (field/libheat.py; heat.js shapes it): rid, box (the single AF box), iso, a
   heat: async m => mounted(m.file, (E, path) => E.heat(path, m.rid, { box: m.box, iso: m.iso, a: m.a })),
+  // the Debug package's target crops (engine.js targetCrop)
+  tcrop: async m => mounted(m.file, (E, path) => E.targetCrop(path, m.region)),
+  // debugpack.preview_jpeg: the frame as the viewer shows it (the full-size camera JPEG, else the preview, as
+  // af_viewer.full_bytes) with the overlay drawn as PIL draws it (a box: w nested 1 px outlines inward, w = max(3, width
+  // / 1200), half that for an unlabelled one; a segment: a line w px wide), turned upright, JPEG quality 0.95
+  dpreview: async m => {
+    const f = await fullJpeg(m.file), jpg = f.jpeg || (await preview(m.file));
+    const bmp = await createImageBitmap(new Blob([jpg], { type: 'image/jpeg' }), { imageOrientation: 'none' }); // as PIL: the stored pixels
+    const W = bmp.width, H = bmp.height, t = String(m.orientation || '').toLowerCase();
+    const turn = t.includes('90 cw') && !t.includes('270 cw') ? 90 : t.includes('270 cw') ? 270 : t.includes('180') ? 180 : 0;
+    const c = new OffscreenCanvas(turn % 180 ? H : W, turn % 180 ? W : H), x = c.getContext('2d');
+    if (turn === 90) x.setTransform(0, 1, -1, 0, H, 0);
+    else if (turn === 270) x.setTransform(0, -1, 1, 0, 0, W);
+    else if (turn === 180) x.setTransform(-1, 0, 0, -1, W, H);
+    x.drawImage(bmp, 0, 0);
+    bmp.close();
+    const w = Math.max(3, Math.floor(W / 1200));
+    for (const [b, rgb, label] of m.overlay.boxes || []) {
+      x.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      const k = label ? w : Math.max(1, w >> 1), x0 = Math.round(b[0]), y0 = Math.round(b[1]), x1 = Math.round(b[2]), y1 = Math.round(b[3]);
+      for (let i = 0; i < k && x0 + i <= x1 - i && y0 + i <= y1 - i; i++) {
+        const a0 = x0 + i, b0 = y0 + i, a1 = x1 - i, b1 = y1 - i;
+        x.fillRect(a0, b0, a1 - a0 + 1, 1), x.fillRect(a0, b1, a1 - a0 + 1, 1), x.fillRect(a0, b0, 1, b1 - b0 + 1), x.fillRect(a1, b0, 1, b1 - b0 + 1);
+      }
+    }
+    x.strokeStyle = 'rgb(60,255,90)';
+    x.lineWidth = w;
+    for (const s of m.overlay.segments || []) { x.beginPath(); x.moveTo(s[0], s[1]); x.lineTo(s[2], s[3]); x.stroke(); }
+    return { jpeg: new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer()) };
+  },
   prvw: async m => ({ jpeg: await preview(m.file) }),
   thumb: async m => {
     const p = await preview(m.file);
