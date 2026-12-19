@@ -75,6 +75,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
+| `app/blurscale.js`, `app/optics.js` | The Blur scale's numbers (`field/blurscale.py`, `af_viewer.BlurScale`: limits, the diffraction floor, the focus miss of each grade, the reference choice, the panel's JSON, the rating columns) and `field/optics.py` (sensor, pitch, circle of confusion, magnification, depth of field; also read by the Stack Map). |
 | `app/cull.js` | Copy to folder (C, C C): the copy folders, the copy, the copy log and marks (`af_viewer.Cull`). |
 | `app/ratings.js`, `app/ratecols.js` | Rating tools: the ratings file (`af_viewer.Ratings`) and its columns; also the CSV and IndexedDB row stores of the copy log. |
 | `app/unported.js` | Greys the controls of features the browser version does not have yet, and stops their hotkeys. |
@@ -112,6 +113,11 @@ node web/tests/focusmap_check.mjs --gen STACKGEN.jsonl                # stackOf 
 python web/tests/ref_rate.py DIR FIXTURES/folder.json REF.json            # the native ratings file of 12 ratings (af_viewer.Ratings)
 node web/tests/rate_check.mjs OUT/web/engine DIR REF.json SCRATCH       # Rating tools: replies, folder reply, every column, the CSV store
 python web/tests/ref_rate.py --cols > web/app/ratecols.js               # after a ratings column changes natively (rate_check fails until then)
+python web/tests/ref_scale.py DIR FIXTURES/folder.json REF.json          # af_viewer.BlurScale info and record of every frame, blind and not, under five settings
+python web/tests/ref_scale.py --gen GEN.json                            # 4000 generated optics rows, 3000 generated folders (choose, pin_for, the pins rule)
+node web/tests/scale_check.mjs --real REF.json FIXTURES/folder.json ... # the Blur scale numbers against them, exact (panel JSON swatches aside, rating columns as text)
+node web/tests/scale_check.mjs --gen GEN.json                           # every double exact (math.hypot correctly rounded)
+node web/tests/scale_check.mjs --api OUT/web/engine DIR REF.json FIXTURES/folder.json  # the /api/scale routes through backend.js
 python web/tests/ref_geom.py DIR/*.CR3 > GEOM.json                   # the native sensor crop of the files (page_check --geom)
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
@@ -186,8 +192,16 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   ratings file in their order (`app/ratecols.js`, written by `tests/ref_rate.py --cols`), one row appended per rating,
   the last row of a path wins. Differences: the path column holds the folder as the page names it
   (`/<folder name>/.../<file>`), so a native viewer does not match these rows to its files; a row counts only on a file
-  of the same size and date (native's rule for rows that record them); the Blur scale columns (bs_*, miss_*) and the
-  Subject-mode columns stay empty (not ported); a whole number from the page's JSON is written 1 where native writes
+  of the same size and date (native's rule for rows that record them); the Subject-mode columns stay empty (not
+  ported); a whole number from the page's JSON is written 1 where native writes
   1.0. The switch is kept in this browser's storage, not config.json.
+- Blur scale (R, Shift+R; `app/blurscale.js`, `app/optics.js`): stage A, the numbers. The panel's JSON
+  (`/api/scale`), its settings (`/api/scale/config`) and your reference per burst (`/api/scale/ref`) answer as native,
+  kept in this browser's storage instead of config.json, and every rating row carries the Blur scale columns (bs_*,
+  miss_*: `SCALE.record`, written before the row is added, as native). The swatches are not ported yet
+  (`/api/scale/swatch` answers 404), so the panel and Reference noise stay greyed. Differences: no subject reference
+  (no tracker), no `blur_limits` override (config.json only natively, no control), the pixel pitch from the row's
+  sensor diagonal only (native reads the same tags again when the row has none, which finds none either). A
+  reference chosen among the two-tile frames (EOS R, RP, M6 Mark II) differs: the browser leaves them unrated.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

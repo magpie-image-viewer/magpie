@@ -102,7 +102,7 @@ the branch ("QA" in the notes below).
 | Bayer Denoiser panel (experimental, in the Inspector) | `/api/libview` | none | Greyed | With the Inspector; its toast named the Inspector until 2026-12-19 |
 | Focus map (G) | `/api/focusmap` | `/api/focusmap` (sharp_measure per chunk in WebAssembly) | Same | focusmap_check: 104/104 frames of eight bodies, 18288 chunks exact (scalar), SIMD within 2e-4; page_check; QA (woodpecker-8, 2026-12-19): G, G again, h, stepping 20 frames, alignment at fit and 100 %; its one "AF chunk –" was R52_0136, whose AF chunk has no p natively too. About 0.5 to 1.3 s a 45 MP frame on the page |
 | Stack Map (Focus map of a frame with no AF box, in a focus stack) | `/api/focusmap` `stack` | the same, from the burst's maps | Works | focusmap_check --gen: 3000/3000 generated stacks against `af_viewer.stack_of`. No real stack frame checked (the recorded folders have none) and not seen on the page |
-| Blur-scale panel (R, Shift+R) and Reference noise | `/api/scale*` | none | Greyed | |
+| Blur-scale panel (R, Shift+R) and Reference noise | `/api/scale*` | `web/app/blurscale.js`: the numbers (stage A); swatches not yet | Greyed | Stage A (web-scale-1, 2026-12-19): `/api/scale` JSON (swatch URLs aside), `/api/scale/config`, `/api/scale/ref` and the rating columns. scale_check: five folders x five settings, blind and not (1680 frame views per setting, 8400 in all: panel JSON and rating columns exact), 4000 generated optics rows (every double exact), 3000 generated folders (reference choice, pins); --api on diag and bodies (on bodies the references among the 7 two-tile frames differ, as those are unrated). Pitch seen on R5 Mark II 4.401 um, R6 6.559, R8 5.999 at full frame and in 1.6x crop mode; a 1:1 or 4:3 file is not checked (none in the test folders). Absent: subject reference (no tracker), the blur_limits override. The panel stays greyed until the swatches (stage B) |
 | Motion view (D), Motion switch | `/api/blurmeter`, `/api/blur`, `/api/motion` | none | Hidden | Owner, 2026-12-08 |
 | Pan Diff overlay (N, Shift+N, Shift+M), User Anchors | `/api/motion/anchor` | none | Hidden | Owner |
 
@@ -129,7 +129,7 @@ the branch ("QA" in the notes below).
 
 | Feature | Native | Browser | Status | Notes and evidence |
 |---|---|---|---|---|
-| Rating tools (keys 1-7, Delete, Shift+click in-focus mark) | `/api/rate`, `/api/ratings`, `/api/ratetools` | `web/app/ratings.js` | Works | `web-ratings.csv` in the Magpie folder (native columns), else IndexedDB (owner, 2026-12-19). rate_check: 12 ratings on each of five folders, replies and every column as native ref_rate.py; page_check: switch, 1, Delete, reload, Magpie folder move. Path column is the page's folder path; Blur scale columns empty |
+| Rating tools (keys 1-7, Delete, Shift+click in-focus mark) | `/api/rate`, `/api/ratings`, `/api/ratetools` | `web/app/ratings.js` | Works | `web-ratings.csv` in the Magpie folder (native columns), else IndexedDB (owner, 2026-12-19). rate_check: 12 ratings on each of five folders, replies and every column as native ref_rate.py; page_check: switch, 1, Delete, reload, Magpie folder move. Path column is the page's folder path. Since 2026-12-19 (web-scale-1) the Blur scale columns are filled as native: rate_check compares them as exact text on diag, bodies and card2; page_check reads them from the stored row |
 | Pair Rating, Anchor Rating | `/api/pair/*`, `anchor.html` | none | Hidden | Native only (owner). QA: its Settings button opened a 404 page in the viewer tab; hidden since 2026-12-19 |
 
 ## Settings and the rest

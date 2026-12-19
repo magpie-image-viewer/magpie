@@ -11,8 +11,9 @@ import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, rawWhy } from './librows.js';
 import { files as slFiles, read as slRead } from './sessionlog.js';
-import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow } from './ratings.js';
+import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow, memPrefs } from './ratings.js';
 import { Cull, MemFolders, CullError } from './cull.js';
+import * as BS from './blurscale.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
@@ -73,8 +74,10 @@ export class Backend {
     return { n, active: n, pool: n, busy: 0, size: n, usable: e.max || n, default: e.dflt || n, forced: null, mb_per_worker: mb, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } };
   }
   // log: a SessionLog (sessionlog.js) or null (the log routes answer empty)
-  constructor({ sources, engine, store, scorer = null, rows = null, log = null, ratings = null, cull = null, boot = Date.now().toString(16) }) {
+  // scalePrefs: {get, set} of the Blur scale settings (blurscale.js settings(); localStorage in the page)
+  constructor({ sources, engine, store, scorer = null, rows = null, log = null, ratings = null, cull = null, scalePrefs = null, boot = Date.now().toString(16) }) {
     Object.assign(this, { sources, engine, store, rows, log, boot });
+    this.scalePrefs = scalePrefs || memPrefs();
     this.ratings = ratings || new Ratings(new MemRatings()); // ratings.js: Rating tools
     this.cull = cull || new Cull({ folders: new MemFolders(), log: new RowLog(new MemRatings()) }); // cull.js: Copy to folder
     this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
@@ -254,6 +257,17 @@ export class Backend {
       return json({ error: String((e && e.message) || e) }, 500);
     }
   }
+  // the Blur scale's view of frame p: its folder, the folder rows, the frames rated Sharp, the settings; null when p is
+  // not a file of an open folder
+  async scaleOf(p) {
+    const i = typeof p === 'string' ? p.lastIndexOf('/') : -1, d = i > 0 ? p.slice(0, i) : '', name = p ? p.slice(i + 1) : '';
+    let st;
+    try { st = this.folder(d); await st.listed; } catch { return null; }
+    if (!st.handles || !st.handles.has(name)) return null;
+    const frames = this.grouped(st, await this.scorer).frames, fmap = new Map(frames.map(f => [f.file, f]));
+    const rated = BS.sharpRated(await this.ratings.last(), this.bucket(d), st.handles);
+    return { d, name, st, frames, fmap, rated, cfg: BS.settings(this.scalePrefs.get()) };
+  }
   bucket(d) {
     try { const { source, rel } = this.sources.resolve(d); return ['', source.base || source.name, ...rel].join('/'); } catch { return d; }
   }
@@ -421,7 +435,16 @@ P.get = {
   },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { return json(this.workers()); },
-  async '/api/scale/config'() { return json({ noise: 'matched', source: 'auto' }); }, // Reference noise is greyed (unported.js)
+  // af_viewer get_scale: the settings, and the panel's JSON of a frame (the swatches are not ported yet: /api/scale/swatch
+  // answers 404 and the panel stays greyed, unported.js)
+  async '/api/scale/config'() { const c = BS.settings(this.scalePrefs.get()); return json({ source: c.source, pattern: c.pattern, noise: c.noise }); },
+  async '/api/scale'(q) {
+    const s = String(q.s ?? '').trim() || '96', size = /^[+-]?\d+$/.test(s) ? Number(s) : 0;
+    if (!(size >= 32 && size <= 256)) return json({ error: 'bad size' }, 400);
+    const x = await this.scaleOf(q.p);
+    if (!x) return json({ error: 'not under a root' }, 403);
+    return json(BS.info(x.d, x.frames, x.fmap, x.name, q.blind === '1', size, x.cfg, x.rated));
+  },
   async '/api/caches'() { return json({ state: this.rows ? 'this browser' : 'this browser, memory only', sections: await this.caches() }); },
 };
 P.post = {
@@ -510,6 +533,35 @@ P.post = {
     this.ratings.setTools(b.on);
     return json({ ok: true, ...(await this.ratings.tools()) });
   },
+  // af_viewer post_scale: POST /api/scale/ref {d, p, cur}: frame p is the blur reference of its burst (p '' or null: back
+  // to automatic for the burst of frame cur); POST /api/scale/config {source, pattern, noise}. Kept in this browser
+  async '/api/scale/ref'(q, body) {
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return json({ error: 'bad JSON' }, 400);
+    const d = typeof b.d === 'string' ? b.d : '', p = b.p ? await this.scaleOf(b.p) : null, cur = !b.p && b.cur ? await this.scaleOf(b.cur) : null;
+    let dirOk = !!d;
+    if (d) try { await this.folder(d).listed; } catch { dirOk = false; }
+    if (!dirOk || (b.p && (!p || p.d !== d)) || (!b.p && (!cur || cur.d !== d))) return json({ error: 'bad folder or frame' }, 400);
+    const x = p || cur, ov = BS.setPin(x.cfg.override, d, x.fmap, p ? b.p : null, p ? null : b.cur);
+    this.scalePrefs.set({ ...(this.scalePrefs.get() || {}), override: ov });
+    return json({ ok: true, ref: p ? p.name : null });
+  },
+  async '/api/scale/config'(q, body) {
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return json({ error: 'bad JSON' }, 400);
+    const { source: src, pattern: pat, noise: nz } = b;
+    if (![undefined, null, 'auto', 'pattern'].includes(src) || (pat !== undefined && pat !== null && !Object.hasOwn(BS.PATTERN_NAMES, pat)) || ![undefined, null, 'matched', 'clean'].includes(nz))
+      return json({ error: 'bad source, pattern or noise' }, 400);
+    const c = { ...(this.scalePrefs.get() || {}) };
+    if (src) c.source = src;
+    if (pat) c.pattern = pat;
+    if (nz) c.noise = nz;
+    this.scalePrefs.set(c);
+    const s = BS.settings(c);
+    return json({ ok: true, source: s.source, pattern: s.pattern, noise: s.noise });
+  },
   // af_viewer POST /api/rate: {p, grade, tags, focus, shown, mode, rmode, source} -> one row of the ratings file
   // (ratings.js), the snapshot from the folder row the page shows
   async '/api/rate'(q, body) {
@@ -523,7 +575,9 @@ P.post = {
     const fr = this.grouped(st, await this.scorer).frames.find(x => x.file === name) || null, rt = parseRating(b, fr);
     if (typeof rt === 'string') return json({ error: 'bad path or rating: ' + rt }, 400);
     let row;
-    try { row = await this.ratings.add(makeRow(this.bucket(d) + '/' + name, st.handles.get(name), ...rt, b.shown, snapshot(fr, b))); } catch (e) {
+    // SCALE.record before the row is added: a frame being rated Sharp is not yet its own reference
+    const x = await this.scaleOf(p), scale = BS.record(x.d, x.frames, x.fmap, name, !b.shown, x.cfg, x.rated);
+    try { row = await this.ratings.add(makeRow(this.bucket(d) + '/' + name, st.handles.get(name), ...rt, b.shown, snapshot(fr, b), scale)); } catch (e) {
       return json({ error: 'rating not saved: ' + String((e && e.message) || e) }, 500);
     }
     return json({ ok: true, file: name, rating: row.rating, grade: row.grade, tags: row.tags.split(';').filter(Boolean), focus: row.focus_x !== '' ? [Number(row.focus_x), Number(row.focus_y)] : null });

@@ -219,6 +219,8 @@ try {
   const r0 = await C.evaluate('apiLog.length');
   await key('1', 'Digit1', 0, '1');
   ok(await until(`apiLog.slice(${r0}).some(a => a.url === '/api/rate' && a.status === 200)`, 5000) && (await C.evaluate(rq))[rf]?.grade === 'sharp', 'key 1 rates ' + rf + ' Sharp: ' + JSON.stringify((await C.evaluate(rq))[rf] || null).slice(0, 120));
+  const bs = await C.evaluate(`magpieWeb.backend.ratings.cur.rows().then(rs => { const r = rs.filter(x => x.file === ${JSON.stringify(rf)}).pop() || {}; return JSON.stringify({ lim: r.bs_limits, pitch: r.bs_pitch_um, ref: r.bs_ref, src: r.bs_fd_src }); })`).catch(e => 'failed: ' + e.message);
+  ok(/"lim":"1\.5;3;6","pitch":"\d/.test(bs) && /"ref":"(crop|pattern):/.test(bs), 'the rating row carries the Blur scale columns (SCALE.record): ' + bs);
   if ((await C.evaluate('curFrame() && curFrame().file')) !== rf) await key('ArrowLeft', 'ArrowLeft'); // 1 moved on to the next frame
   await until(`curFrame() && curFrame().file === ${JSON.stringify(rf)}`, 3000);
   const r1 = await C.evaluate('apiLog.length');

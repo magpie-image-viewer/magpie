@@ -6,19 +6,14 @@
 // each. Display only: nothing here reaches a row, a level or a score.
 
 import { f as pyf } from './pyfmt.js';
+import { fl, cocOf, magnification, dofMm } from './optics.js';
 
 export const CHUNK = 512; // focusmap.CHUNK, px of the full-size frame
 export const MIN_TILES = 1; // focusmap.MIN_TILES
 export const SHARP_P = 0.5; // focusmap.SHARP_P
 const MIN_CHUNK = 128, REF_W = 8192; // stackmap.MIN_CHUNK, REF_W
 const SHOT_TOL_MM = 0.5; // stackmap.SHOT_TOL_MM
-const FF_DIAG = Math.sqrt(36 * 36 + 24 * 24), COC_FF_MM = 0.03, COC_SNAP = 0.01; // optics
 
-const fl = v => { // Python float() of a row value, NaN when missing (stackmap._f / optics._f)
-  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return NaN;
-  const x = Number(v);
-  return Number.isFinite(x) ? x : NaN;
-};
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 
 // Python's round(x) (half to even) for the chunk size
@@ -152,30 +147,6 @@ export function asJson(fm, feats) {
     for (const [k, v] of Object.entries(feats)) out.features[k] = typeof v === 'number' && !Number.isFinite(v) ? null : v;
   }
   return out;
-}
-
-// ---- optics.py (the parts the Stack Map reads) ----
-const cocOf = fr => {
-  const d = fl(fr.sensor_diag);
-  if (!(d > 0)) return null;
-  const r = d / FF_DIAG;
-  return Math.abs(r - 1.0) <= COC_SNAP ? COC_FF_MM : COC_FF_MM * r;
-};
-function magnification(fr) {
-  const f = fl(fr.fl);
-  let d = fl(fr.fd_img);
-  if (!(d > 0)) d = fl(fr.fd_mm);
-  const out = { m: null, src: '', s_obj: NaN, f_eff: f };
-  if (!(f > 0)) out.src = 'unknown (no focal length)';
-  else if (!(d > 0)) out.src = 'unknown (no focus distance)';
-  else if (d < 4.0 * f) out.src = 'unknown (closer than thin-lens limit)';
-  else Object.assign(out, { m: f / (d - f), src: 'thin lens from the focus distance', s_obj: d });
-  return out;
-}
-function dofMm(n, c, m) {
-  n = fl(n);
-  if (m === null || c === null || !(m > 0 && n > 0)) return null;
-  return (2.0 * n * c * (1.0 + m)) / (m * m);
 }
 
 // Python's math.fsum (Shewchuk's exact partials), for statistics.fmean
