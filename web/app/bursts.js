@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // web/app/bursts.js - burst grouping and the burst summaries, ported from field/burst.py (group, shot_span and the
-// metadata part of summarise; the analysis part is analyse.js). Rows are frameRow() rows of one folder.
+// metadata part of summarise; the analysis part is burstcols.js). Rows are frameRow() rows of one folder.
 
 export const GAP = 0.3; // s: a longer step between two frames starts a new burst
 export const BSN_GAP = 2.0; // s: longest step inside one burst when BurstShotNumber groups the frames

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// web/app/analyse.js - the rest of field/burst.py in the browser: analyse (box_geometry, box_behaviour, focus_distance,
+// web/app/burstcols.js - the rest of field/burst.py in the browser: analyse (box_geometry, box_behaviour, focus_distance,
 // focus_scores; group is bursts.js), verdicts and the score part of summarise, plus the per-frame columns the native reply
 // fills for a frame the browser does not run the subject stage on (af_target, cr3compat.af_note, the subject and JPEG
 // box columns as NaN / 0). Rows are bursts.js group() rows (burst and capture order, _ts) with the first-pass columns
