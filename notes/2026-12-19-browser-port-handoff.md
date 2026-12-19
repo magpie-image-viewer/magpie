@@ -82,6 +82,26 @@ empty), appended to ratings.csv in the Magpie folder (folder store) or kept in I
 Magpie folder is chosen; the same last-row-wins read. Routes in backend.js; unported.js stops greying [data-rt] and
 the rating keys. Checks: an api_check section on the rules above, page_check (switch on, key 1, Delete, reload).
 
+## Rating tools: state
+
+Branch web-rate-1 (f89b3f4): web/app/ratings.js, ratecols.js, routes in backend.js, IndexedDB v5 'ratings', Magpie
+folder web-ratings.csv; rate_check 5 folders pass, negative control (Math.round) fails; page_check passes. Woodpecker QA
+sent; merge after its PASS.
+
+## Copy to folder (C): plan (native facts: af_viewer.Cull :1471-1835, page index.html :12297-12470)
+
+- Routes as native: GET /api/cull/folders {folders [{path, name, parent, exists, n, free, used, blocked}], last, local},
+  POST /api/cull {path, dest, new, near, last, rename} -> {ok, status copied|already, file, dest, dest_path, size}
+  (409 + suggest NAME (n).EXT, 412 no last folder, 404 not in the list), POST /api/cull/pick -> {path} | {cancelled},
+  POST /api/cull/forget {dest} -> folders, GET /api/culls?d= {files: {name: [dest names]}}.
+- Folders: granted directory handles (showDirectoryPicker id magpie-copy, readwrite) kept in IndexedDB 'handles',
+  newest first, at most 20; path = the folder's name (de-duplicated); parent ''. Never a photo folder (copypicks rule).
+  A typed new name is created inside the selected folder (the browser cannot reach its parent): differs from native.
+- Same file = same size (a copy's date cannot be set in the browser). Copy log: native culls.csv columns (CULL_COLS),
+  in the Magpie folder as web-culls.csv, else IndexedDB; copy marks from the log, on source files of the same size and
+  date. Share the CSV / IndexedDB row stores with ratings.js.
+- Browsers without folder access: C downloads the frame's file (owner: a download elsewhere).
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
