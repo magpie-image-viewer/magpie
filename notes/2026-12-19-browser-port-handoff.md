@@ -176,6 +176,37 @@ generator.
   new refs (magpie-data/browser-port/miss/); main's code fails 2425/4000 generated rows against them.
 - Next: stage B (swatches) per the plan and eagle's rules above.
 
+## Blur scale stage B1: merged (clean swatches)
+
+- libjpeg-turbo 3.2.1 (sibling checkout ../libjpeg-turbo, TURBOJPEG_SRC; C code, no SIMD) linked into the wasm sharplib;
+  web/engine/frame.cpp mw_jpeg_rgb = sharp_jpeg_decode as tjdec natively. web/app/swatch.js (region, pick_window in
+  float32, crop, disc blur by direct convolution, patterns, PNG). /api/scale/swatch serves clean swatches (n ignored).
+- Checks (refs in magpie-data/browser-port/swatch/): jpegrgb_check 1470/1470 regions identical; swatch_check --tables
+  (srgb_to_lin within 1 ulp: numpy's float32 pow is not correctly rounded; 3000 regions, 400 windows identical), --crops
+  and --api on diag and bodies (2240 swatches max 1, worst mean 0.00033), 5 negative controls fail. eagle PASS; woodpecker
+  PASS in Chrome, and the 26 PNGs Chrome got equal native swatches (one 256 px swatch max 1).
+- The native viewer refuses frames on the FF2F card ("not under a root": /home/yaro/r52-raws resolves to it), so QA of
+  native routes must use the ref scripts, not a native viewer, unless the owner adds the card as a root.
+- frame_check refs from 2026-12-08 (real/frame-*.jsonl) are stale for some rb_* RAW columns on every engine: remake them.
+
+## Next: stage B2, the matched noise (plan confirmed by eagle, 2026-12-19)
+
+- Port noise_model / frame_noise (512 px region, half_max 256; box None -> image centre) in the worker, using the
+  engine's own fk_local_range_f32 and fk_gblur_f32 (focuskern.c, already linked) so local_range and _gblur are exact.
+- Check two ways: native's RGB region fed in, and native's Y plane fed in (rgb @ YCC.T is a float32 BLAS product,
+  maybe FMA). Masks exact with Y fed; with RGB fed, a mask difference only as a counted 1-ulp quantile tie. Traps:
+  np.quantile linear, np.median even counts, np.hanning symmetric, pinv of the quadratic surface, 1/0.62, c.
+- fa_sn: check the browser row's equals native's on the B2 frames first (it scales sig by sn / own).
+- _shape by direct circular convolution over n; plain double DFT for the 32-point ifft2 / fft2 (_disc_otf); n < T
+  branch dead for size >= 32 (guard it).
+- White field: one per (frame, size), seeded int(sha1(sig)[:8], 16) as native (browser sig: name, size, mtime),
+  xoshiro128** + Box-Muller (swatch.js rng), fill order y, x, c; tests: different seeds differ, seeds 0 and 2^32-1 fine,
+  rule 5 statistics (|mean| < 0.01, sd within 1 %, lag-1 |r| < 0.01, kurtosis 3 +- 0.1).
+- add_noise exact: lum = s @ YCC[0] float64, lm = median, np.interp clamps, the reference subtraction only for a crop
+  reference, the per-pixel scale interp(lum) / st, clip(+0.5) and truncation. Noisy-swatch check with native's
+  white_noise array fed in: max <= 1, mean <= 0.02.
+- Then un-grey the panel and Reference noise (unported.js), page_check steps, woodpecker QA by screenshot, eagle review.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
