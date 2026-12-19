@@ -62,7 +62,7 @@ the branch ("QA" in the notes below).
 | Filter panel, EXIF filters | page | page | Works | QA: opens and closes; the level counts once read differently between two probes (not reproduced) |
 | Best of burst (B, Shift+B), PgUp, PgDn, Home, End | page | page | Works | QA: PgUp, PgDn, Home, End in the Image view; B and Shift+B not confirmed |
 | Hidden scores (h) | page | page | Works | QA |
-| Burst preview strip, click to open | page | page | Not checked | |
+| Burst preview strip, click to open | page | page | Works | QA (woodpecker-8, 2026-12-19): a click opens the frame and stays in the Image view |
 
 ## Image view
 
@@ -81,7 +81,7 @@ the branch ("QA" in the notes below).
 | Subject display (S) | subject stage | none | Hidden | |
 | EXIF readout (E), its editor (Shift+E) | `/api/exif` | `/api/exif` | Works | QA: E cycles, Shift+E and Options, Edit EXIF rows open the editor |
 | Filmstrip (W), focus levels bar | page | page | Works | The motion cell of the bars is hidden (owner) |
-| Focus distance trace | page | page | Not checked | |
+| Focus distance trace | page | page | Works | QA: Options > Focus distance draws and clears the per-burst traces with their hover ranges; only the dashed (tag, not lag-corrected) kind was in the folder. The user guide places the button at the right of the strip; it is in Options |
 | Camera AF ring (experimental) | `/api/afring` | none | Greyed | QA found a 404 toast; the button and its Settings switch are greyed since 2026-12-19 |
 | Tools bar (Y) | page | page | Works | QA: hidden, compact, extended; every button |
 | Rating mode (M) | page | page | Works | QA. Without a subject every mode rates the AF box |
