@@ -26,6 +26,12 @@ function bind(sc) {
   bound = c;
 }
 const MOTION_WHY = 'directional motion smear detected: level capped at most likely';
+// the Library numbers' motion entry (statusOf): the smear detector's verdict; librows_check maps native's texts to these
+export const MOTION_TXT = {
+  unrated: 'smear detector: frame not rated',
+  smear: 'smear detector: motion smear detected, level capped at most likely',
+  none: 'smear detector: no motion smear detected',
+};
 const OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitted on: extrapolated, level at most likely';
 const NOEDGE_WHY = 'no measurable edge tile in the box: ranked, level at most likely';
 const V3_WHY = {
@@ -341,7 +347,7 @@ function blindRow(row) {
   return row;
 }
 
-export function statusOf(fr, bm = true) {
+export function statusOf(fr) {
   const cov = num(fr.fa_s_cov);
   const n0 = v => num(v) || 0;
   const nn = v => num(v) || NaN; // Python's "_num(v) or math.nan" (0.0 reads as NaN too)
@@ -352,14 +358,12 @@ export function statusOf(fr, bm = true) {
       (cov !== null ? ' · ' + ff(100 * cov, 0) + ' % of box on subject' : '') };
   } else if (num(fr.fa_s_conf) === 0) det = { short: 'none found', detail: 'no subject found near the box' };
   else det = { short: 'not run', detail: 'detector not run' };
-  const px = num(fr.blur_px);
+  // the Blur Meter is not in the browser version (owner, 2026-12-08), so with the switch on or off the motion entry is the
+  // always-on smear detector's verdict, worded without the Blur Meter (native names the Experimental switch: MOTION_TXT)
   let mo;
-  if (!bm) {
-    if (num(fr.mg_p) === null) mo = { short: '–', detail: 'Blur Meter off (Settings, Experimental); smear detector: frame not rated' };
-    else if (fr.mg_cap === MOTION_WHY) mo = { short: 'smear', detail: 'smear detector: motion smear detected, level capped at most likely (Blur Meter off in Settings, Experimental)' };
-    else mo = { short: 'none', detail: 'smear detector: no motion smear detected (Blur Meter off in Settings, Experimental)' };
-  } else if (px === null || !fr.blur_lvl) mo = { short: '–', detail: 'no Blur Meter reading' };
-  else mo = { short: '–', detail: 'no Blur Meter reading' }; // the Blur Meter is not ported: its columns are empty
+  if (num(fr.mg_p) === null) mo = { short: '–', detail: MOTION_TXT.unrated };
+  else if (fr.mg_cap === MOTION_WHY) mo = { short: 'smear', detail: MOTION_TXT.smear };
+  else mo = { short: 'none', detail: MOTION_TXT.none };
   let mod;
   if (num(fr.mg_p) !== null) {
     const raw = fr.mg_model === 'main';
@@ -600,7 +604,7 @@ export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst =
     }
   }
   const out = { model: MODEL_V, p, level: fr.level ?? null, noise: { ln: L, sn_ref: sn }, box_src: ex ? feats.box_src || 'raw' : null, scorer: ex ? ex.model : null,
-    blur, status: statusOf(fr, bm), rows, img: geom.img ? [...geom.img] : null, crop_left: geom.crop ? geom.crop[0] : null, crop_top: geom.crop ? geom.crop[1] : null,
+    blur, status: statusOf(fr), rows, img: geom.img ? [...geom.img] : null, crop_left: geom.crop ? geom.crop[0] : null, crop_top: geom.crop ? geom.crop[1] : null,
     coords: 'image px of the embedded JPEG, unrotated; sensor px = image px + (crop_left, crop_top)', bar_log2: BAR_LOG2,
     // level_of again: mw_breakdown's reply has lv_u and lv_S but not the state, the limit or the cap (native reads bd['level'])
     edge: bd !== null ? edgeCard(bd, sc.levelOf(lvIn(feats), feats._smear), feats) : null };

@@ -37,7 +37,7 @@ the branch ("QA" in the notes below).
 | HDR PQ CR3 (HEVC previews) | ffmpeg | preview made from the RAW view | Works | Listed at the end of the folder as unreadable |
 | Burst Registration (Green Detail, Burst Octaves advisories) | `field/regdetail.py` | not run | N/A | Native only (owner, 2026-12-19: "keep it native only ... Those measurements are for library adjustments for the most part anyway"). The evidence rows say "Burst Registration runs in the native viewer only" |
 | Subject stage (detector, masks) | YOLO, `field/subject*.py` | none | Hidden | Owner, 2026-12-08 |
-| Motion measurements (Blur Meter) | `field/blurmeter` path | none | Hidden | The smear detector of the score (box_mb, box_es_dirs) is computed |
+| Motion measurements (Blur Meter) | `field/blurmeter` path | none | Hidden | The smear detector of the score (box_mb, box_es_dirs) is computed; its Info row's tip loses the sentence naming the Blur Meter switch (unported.js) |
 
 ## Folders and roots
 
@@ -91,7 +91,7 @@ the branch ("QA" in the notes below).
 | Feature | Native | Browser | Status | Notes and evidence |
 |---|---|---|---|---|
 | Info panel (I): hidden, compact, extended; sections; Edit rows | page | page | Works | page_check; QA: the cycle and the sections. Section collapse and Edit rows in the panel not checked |
-| Evidence rows and cards | `/api/libview/rows` | `web/app/librows.js` | Same | librows_check 2283/2283 key by key, generated readings 9000/9000 (the Edge crispness card's `edge` too, since 2026-12-19). Differences: the map numbers come from the stored row (as native before the Inspector opens the frame), the Burst Registration reason |
+| Evidence rows and cards | `/api/libview/rows` | `web/app/librows.js` | Same | librows_check 2283/2283 key by key, generated readings 9000/9000 (the Edge crispness card's `edge` too, since 2026-12-19). Differences: the map numbers come from the stored row (as native before the Inspector opens the frame), the Burst Registration reason, and the motion entry of the Library numbers (the Inspector's Algorithms footer; since 2026-12-19: the smear detector's verdict with the Motion switch on or off, worded without the Blur Meter, which the browser does not have; librows_check maps native's text with the switch off, and fails all 900 f300 replies with the old wording) |
 | Box Edges heat of the cards | `/api/libview/heat` | answers not available | Greyed | Part of the Inspector work |
 
 ## Analysis views

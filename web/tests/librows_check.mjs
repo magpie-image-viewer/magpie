@@ -4,7 +4,9 @@
 // page does (web/app/score.js over OUT/web/app/scorewasm.js) for the readings (the fx columns), then each frame is built
 // with the reference's frame, geometry and switches and the reply compared key by key both ways: numbers within 1e-9
 // relative, texts and states exact. One known difference is allowed by name: the browser's reason for the missing Burst
-// Registration (librows.RGD_WHY) where the native viewer says its pass has not reached the frame. Prints one line per
+// Registration (librows.RGD_WHY) where the native viewer says its pass has not reached the frame; and the motion entry of
+// the status (librows.MOTION_TXT): the browser has no Blur Meter, so with bm on or off it gives the smear detector's
+// verdict, native's bm=0 text with the Blur Meter's part cut (native's bm=1 text is its Blur Meter reading). Prints one line per
 // differing reply (the first differences) and a summary with the coverage; exit 1 on a difference.
 // --regions REGIONS.jsonl (ref_librows.py --regions N): librows.regions on generated boxes and geometries too.
 // --gen GEN.jsonl (ref_librows.py --gen N FRAME.jsonl): the build on generated readings (the paths real frames rarely reach).
@@ -13,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { makeScorer, scoreRows } from '../app/score.js';
-import { build, mapNumbers, rawWhy, regions, RGD_WHY } from '../app/librows.js';
+import { build, mapNumbers, MOTION_TXT, rawWhy, regions, RGD_WHY } from '../app/librows.js';
 
 const NATIVE_RGD = 'the registration pass has not reached this frame yet';
 const args = process.argv.slice(2), ri = args.indexOf('--regions'), regFile = ri >= 0 ? args.splice(ri, 2)[1] : null;
@@ -22,7 +24,19 @@ const [out, ...pairs] = args;
 const create = (await import(pathToFileURL(resolve(out, 'web/app/scorewasm.js')))).default;
 const sc = makeScorer(await create());
 const lines = p => readFileSync(p, 'utf8').trim().split('\n').map(l => JSON.parse(l));
-let swapped = 0;
+let swapped = 0, motion = 0;
+// native's motion entry with the Blur Meter off (outs[1]: bm=0), its Blur Meter part cut: what the browser shows with bm on
+// or off; the cut text must be one of the browser's three
+const BM_CUT = ['Blur Meter off (Settings, Experimental); ', ' (Blur Meter off in Settings, Experimental)'];
+function nativeMotion(outs) {
+  const m = outs[1].status.motion, detail = BM_CUT.reduce((s, c) => s.replace(c, ''), m.detail);
+  if (!Object.values(MOTION_TXT).includes(detail)) throw new Error('native motion text not mapped: ' + m.detail);
+  return { short: m.short, detail };
+}
+function swapMotion(outs) {
+  const mo = nativeMotion(outs);
+  return outs.map(o => { motion++; return { ...o, status: { ...o.status, motion: mo } }; });
+}
 function diff(a, b, at, out) {
   if (out.length > 6) return;
   if (typeof a === 'string' && a.includes(NATIVE_RGD) && typeof b === 'string') { swapped++; a = a.replaceAll(NATIVE_RGD, RGD_WHY); }
@@ -48,6 +62,7 @@ for (let k = 0; k < pairs.length; k += 2) {
   const tab = ref.map(x => ({ ...byPath.get(x.path), burst: x.burst }));
   scoreRows(sc, tab);
   ref.forEach((x, i) => {
+    x.outs = swapMotion(x.outs);
     const fr = x.fr, row = byPath.get(x.path), fx = tab[i]._fx;
     const geom = { img: x.geom.img, crop: x.geom.crop, sensor: x.geom.sensor };
     let burst = null;
@@ -79,6 +94,7 @@ if (genFile) { // generated readings (ref_librows.py --gen): the build on the sa
     const feats = { ...x.feats, ew_s: x.feats.ew_s_nan ? NaN : x.feats.ew_s, _smear: !!x.feats._smear, _raw_box: true };
     delete feats.ew_s_nan;
     const geom = { img: x.geom.img, crop: x.geom.crop, sensor: x.geom.sensor };
+    x.outs = swapMotion(x.outs);
     const o0 = x.outs[0], rd = o0.rows.find(r => r.id === 'rawdetail');
     const t = (x.feats._smear ? 'smear ' : '') + (o0.scorer || 'none') + (o0.scorer === 'main' ? (o0.blur && o0.blur.total !== undefined ? ' rated' : ' unrated ' + o0.blur.level) : '') + (rd && rd.weight != null ? ' +rd' : '');
     gc[t] = (gc[t] || 0) + 1;
@@ -107,5 +123,5 @@ if (regFile) {
   console.log('regions: ' + (rn - rb) + '/' + rn + ' same (areas present: ' + Object.entries(kinds).map(([k, v]) => k + ' ' + v).join(', ') + ')');
 }
 console.log('coverage: ' + Object.entries(cover).sort().map(([k, v]) => k + ' ' + v).join(', '));
-console.log((total - bad) + '/' + total + ' replies same' + (swapped ? '; the Burst Registration reason swapped in ' + swapped + ' texts' : ''));
+console.log((total - bad) + '/' + total + ' replies same' + (swapped ? '; the Burst Registration reason swapped in ' + swapped + ' texts' : '') + '; the motion entry mapped in ' + motion + ' replies');
 process.exit(bad || extra ? 1 : 0);
