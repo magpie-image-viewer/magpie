@@ -7,8 +7,8 @@
 const NOTE = 'Not in the browser version yet. ';
 // name: what the toast calls it; tip: the start of its hover tip; sel: a selector; keys: its hotkeys (KeyboardEvent.key)
 export const OFF = [
-  { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel; before the Inspector rule, whose tip it shares
-  { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
+  { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel (the Inspector itself is ported; this panel not yet)
+  { name: 'Alias Map', sel: '[data-lv="lay:alias"]' }, // an Inspector layer (field/aliasmap.py), not ported yet
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
   { name: 'Debug package', tip: /^Debug package\b/ },

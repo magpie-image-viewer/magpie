@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { makeScorer, scoreRows } from '../app/score.js';
-import { build, mapNumbers, rawWhy, regions, RGD_WHY } from '../app/librows.js';
+import { build, mapNumbers, mergedOf, rawWhy, regions, RGD_WHY } from '../app/librows.js';
 
 const NATIVE_RGD = 'the registration pass has not reached this frame yet';
 const args = process.argv.slice(2), ri = args.indexOf('--regions'), regFile = ri >= 0 ? args.splice(ri, 2)[1] : null;
@@ -41,6 +41,7 @@ function diff(a, b, at, out) {
 }
 let bad = 0, total = 0, extra = 0; // extra: differing generated replies and regions
 const cover = {};
+let mergedN = 0, mergedBad = 0;
 const tally = t => { cover[t] = (cover[t] || 0) + 1; };
 for (let k = 0; k < pairs.length; k += 2) {
   const rows = lines(pairs[k]), ref = lines(pairs[k + 1]);
@@ -54,6 +55,15 @@ for (let k = 0; k < pairs.length; k += 2) {
     if ('rgd_ok' in fr) {
       const peers = ref.filter(y => y.burst === x.burst).map(y => y.fr), okf = v => typeof v === 'number' && Number.isFinite(v);
       burst = { n: peers.length, reg: peers.filter(f => f.rgd_ok === 1 && okf(f.gd_z)).length, pending: peers.some(f => (f.af_mode === 'single' || f.zone_box) && !okf(f.rgd_ok)) };
+    }
+    if (x.merged) { // the Inspector's headline (af_viewer.merged_of; ref_librows.py since the Inspector port)
+      mergedN++;
+      const d = [];
+      const want = JSON.parse(JSON.stringify(x.merged));
+      if (want[0]) delete want[0].u_one; // the blur of the retired merged27 path (stage B), not shown by the page: not ported
+      diff(want, JSON.parse(JSON.stringify(mergedOf(fr, row, fx, sc))), 'merged', d);
+      tally('headline=' + (x.merged[0] ? x.merged[0].model : 'none'));
+      if (d.length) { bad++, mergedBad++; if (bad <= 40) console.log(x.path.split('/').pop() + ' headline: ' + d.join('; ')); }
     }
     [[true, false], [false, false], [true, true]].forEach(([bm, blind], v) => {
       total++;
@@ -107,5 +117,6 @@ if (regFile) {
   console.log('regions: ' + (rn - rb) + '/' + rn + ' same (areas present: ' + Object.entries(kinds).map(([k, v]) => k + ' ' + v).join(', ') + ')');
 }
 console.log('coverage: ' + Object.entries(cover).sort().map(([k, v]) => k + ' ' + v).join(', '));
+if (mergedN) console.log('Inspector headline (merged_of): ' + (mergedN - mergedBad) + '/' + mergedN + ' same');
 console.log((total - bad) + '/' + total + ' replies same' + (swapped ? '; the Burst Registration reason swapped in ' + swapped + ' texts' : ''));
 process.exit(bad || extra ? 1 : 0);

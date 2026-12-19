@@ -15,6 +15,8 @@ import { makeScorer } from '../app/score.js';
 import { read as precapRead } from '../app/precap.js';
 import { jpegRegion } from '../app/swatch.js';
 import { noiseModel, REGION } from '../app/noise.js';
+import * as LV from '../app/libview.js';
+import * as LL from '../app/lvlayers.js';
 
 // a folder on disk as a source (File objects backed by the files)
 export class DiskSource {
@@ -85,6 +87,21 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         if (r.why) return { why: r.why };
         const rbox = [box[0] - reg[0], box[1] - reg[1], box[2] - reg[0], box[3] - reg[1]];
         return { model: noiseModel({ rgb: r.rgb, h: r.height, w: r.width }, rbox, opts.sn, opts.orientation, { localRange: E.localRange, gblur: E.gblur }) };
+      }
+      if (op === 'libview') { // as worker.js: the Inspector's view, its atlas PNG (CompressionStream: Node has it)
+        const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+        if (s.why) return { why: s.why };
+        const jpg = uprightTag(await read(s.offset, s.size)), [W, H] = jpegSize(jpg) || [0, 0];
+        let p;
+        try { p = LV.plan(opts.row, W, H, !!opts.centre); } catch (e) { if (e instanceof LV.Unavailable) return { why: e.message }; throw e; }
+        const t0 = performance.now(), e = E.libview(nfs, jpg, { raw: opts.dec === 'raw', box: p.box, abox: p.abox, iso: opts.row.iso });
+        if (e.why) return { why: e.why };
+        const t1 = performance.now(), res = LV.result(e, p, { row: opts.row, W, H, dec: opts.dec, path: f.name });
+        const layers = LL.served(res), lay = LL.atlasLayout(res, layers, false), out = { info: LV.info(res, false), layers, lay };
+        if (lay) out.atlas = await LL.png(LL.atlasRgba(res, lay), lay.w, lay.h);
+        else { out.pngs = {}; for (const n of layers) { const L = LL.layerRgba(res, n); out.pngs[n] = await LL.png(L.rgba, L.w, L.h); } }
+        out.ms = { measure: t1 - t0, layers: performance.now() - t1 };
+        return out;
       }
       if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
       throw new Error('op ' + op);

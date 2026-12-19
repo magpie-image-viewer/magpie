@@ -19,13 +19,14 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fullJpegSpan, jpegSize, readHead, uprightTag } from '../engine/cr3.js';
 import * as LV from '../app/libview.js';
+import * as LL from '../app/lvlayers.js';
 
 const argv = process.argv.slice(2), ti = argv.indexOf('--tol'), TOL = ti >= 0 ? Number(argv.splice(ti, 2)[1]) : 0;
 const [engDir, ref, rowsFile] = argv;
 let worst = 0, loose = 0, bufLoose = 0, worstAt = '';
 // --tol: the absolute slack of a number: one unit of the rounding info() applies (noise.used: sigma to 3 decimals, grey
 // to 1; steep.tiles: 5 decimals), else 1e-5 (a value near 0)
-const unit = at => (/noise.used.d+.2$/.test(at) ? 1.0001e-3 : /noise.used.d+.3$/.test(at) ? 0.10001 : /steep.tiles.d+.[78]$/.test(at) ? 1.0001e-5 : 1e-5);
+const unit = at => (/noise\.used\.\d+\.2$/.test(at) ? 1.0001e-3 : /noise\.used\.\d+\.3$/.test(at) ? 0.10001 : /steep\.tiles\.\d+\.[78]$/.test(at) ? 1.0001e-5 : 1e-5);
 const createModule = (await import(pathToFileURL(resolve(engDir, 'crxweb.js')))).default;
 const { makeEngine } = await import(pathToFileURL(resolve(engDir, 'engine.js')));
 const M = await createModule();
@@ -63,13 +64,72 @@ function diff(a, b, at, out) {
   for (const k of Object.keys(b)) if (!(k in a)) out.push(at + '.' + k + ' only in the browser\'s');
   for (const k of Object.keys(a)) if (k in b) diff(a[k], b[k], at + '.' + k, out);
 }
-let tieSwap = 0, tiePx = 0;
+let tieSwap = 0, tiePx = 0, layN = 0, layOff = {}, pngN = 0;
+// the PNG of an atlas decoded back (zlib, filter 0 rows) -> RGBA bytes
+function unpng(b, w, h) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), z = [];
+  for (let o = 8; o < b.length; ) {
+    const n = dv.getUint32(o), t = String.fromCharCode(...b.subarray(o + 4, o + 8));
+    if (t === 'IDAT') z.push(b.subarray(o + 8, o + 8 + n));
+    o += 12 + n;
+  }
+  const raw = inflateSync(Buffer.concat(z)), out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    if (raw[y * (w * 4 + 1)] !== 0) throw new Error('png filter');
+    out.set(raw.subarray(y * (w * 4 + 1) + 1, (y + 1) * (w * 4 + 1)), y * w * 4);
+  }
+  return out;
+}
+// a detail-map block one palette step from native's is a tie when its ramp position t x 31 lies within 1e-5 of a step's
+// half: numpy's float32 log (SIMD) and the browser's correctly rounded one may differ by an ulp there
+const DETAIL = ['band', 'tex2', 'tex3'];
+let halfN = 0;
+function halfSteps(res, n, nat, mine) {
+  const m = n === 'band' ? LL.bandDetailMap(res.dbg) : LL.textureMap(res.dbg, res.feat.tx_s)[n], f = Math.fround, w = res.dbg.w;
+  const lo = f(LV.MAP_LN[0]), span = f(LV.MAP_LN[1] - LV.MAP_LN[0]);
+  for (let by = 0; by < m.bh; by++)
+    for (let bx = 0; bx < m.bw; bx++) {
+      const i = (m.y0 + by * m.block) * w + m.x0 + bx * m.block;
+      if (nat[i] === mine[i]) continue;
+      if (nat[i] < 2 || mine[i] < 2) return false; // the grain test is plain float32, no log
+      const t = f(f(f(Math.log(Math.max(m.excess[by * m.bw + bx], f(LV.HF_FLOOR)))) - lo) / span), k = f(t * 31);
+      if (Math.abs(k - Math.floor(k) - 0.5) > 1e-5) return false;
+      halfN++;
+    }
+  return true;
+}
+// every layer's pixels and palette (lvlayers.js layerSrc) against native's (libview._layer_src), the atlas layout, and
+// (every 8th view) the atlas PNG decoded back against its RGBA. The crop of a RAW view is the display grey (within 1, as
+// above); an edge layer may move tied marks by 1 (as above)
+async function layers(x, res, d) {
+  for (const [n, L] of Object.entries(x.layers)) {
+    const s = LL.layerSrc(res, n), nat = inflateSync(bin.subarray(L.at[0], L.at[0] + L.at[1]));
+    layN++;
+    if (s.h !== L.shape[0] || (L.shape.length > 1 ? L.shape[1] : 1) !== s.w) { d.push('layer ' + n + ' shape ' + L.shape + ' / ' + [s.h, s.w]); continue; }
+    if (JSON.stringify(s.pal) !== JSON.stringify(L.pal)) { d.push('layer ' + n + ' palette'); continue; }
+    let o = 0, mx = 0;
+    for (let i = 0; i < nat.length; i++) { const e = Math.abs(nat[i] - s.idx[i]); if (e) o++, (mx = Math.max(mx, e)); }
+    if (!o) continue;
+    const near = mx <= 1 && (n.startsWith('edges') || (n === 'crop' && x.disp) || (DETAIL.includes(n) && halfSteps(res, n, nat, s.idx)));
+    if (!near) {
+      (layOff[n] ||= [0, 0])[0]++, (layOff[n][1] += o);
+      if (!TOL) d.push('layer ' + n + ': ' + o + ' px off, max ' + mx);
+    }
+  }
+  const names = Object.keys(x.atlas ? x.atlas.rects : {}).filter(n => n !== 'denoise');
+  const lay = x.atlas ? LL.atlasLayout(res, names) : null;
+  diff(x.atlas, lay, 'atlas', d);
+  if (lay && pngN++ % 8 === 0) {
+    const rgba = LL.atlasRgba(res, lay), back = unpng(await LL.png(rgba, lay.w, lay.h), lay.w, lay.h);
+    if (Buffer.compare(Buffer.from(rgba), Buffer.from(back))) d.push('atlas png round trip');
+  }
+}
 let views = 0, bad = 0, inexact = 0, dispN = 0, dispOff = 0, dispMax = 0, whys = 0, twoTile = 0;
 // the one named difference: an older two-tile CRX frame (EOS R, RP, M6 Mark II; owner, 2026-12-19: not ported) has no
 // RAW decode here, so its RAW view gives this reason where native shows it
 const TWO_TILE = 'RAW decode: a CRX layout crxfast does not decode';
 const tally = {};
-function check(name, x, got, what) {
+async function check(name, x, got, what) {
   views++;
   const d = [];
   if (got.why === TWO_TILE && !('why' in x)) twoTile++;
@@ -95,6 +155,7 @@ function check(name, x, got, what) {
       if (TOL) bufLoose++;
       else d.push('buffer ' + k);
     }
+    if (x.layers) await layers(x, got.res, d);
     if (x.disp) {
       const [off, n] = x.disp, nat = bin.subarray(off, off + n), mine = got.disp;
       if (!mine || mine.length !== n) d.push('disp length ' + n + ' / ' + (mine && mine.length));
@@ -118,7 +179,7 @@ async function view(row, jpg, path, dec, centre) {
   if (e.why) return { why: e.why };
   const res = LV.result(e, p, { row, W, H, dec, path });
   const d = res.dbg, pts = d.points;
-  return { edge_c: d.edge_c, edge_n: d.edge_n, info: LV.info(res, false), info_blind: LV.info(res, true), R: res.R, img: res.img, af_box: res.af_box, shape: [d.h, d.w], n_points: d.n_points, disp: res.disp,
+  return { res, edge_c: d.edge_c, edge_n: d.edge_n, info: LV.info(res, false), info_blind: LV.info(res, true), R: res.R, img: res.img, af_box: res.af_box, shape: [d.h, d.w], n_points: d.n_points, disp: res.disp,
     sha: { crop: sha(d.crop), block_sigma: sha(d.block_sigma), block_range: sha(d.block_range), block_grey: sha(d.block_grey), block_used: sha(d.block_used),
       grain_sigma: sha(d.grain_sigma), edge_c: sha(d.edge_c), edge_n: sha(d.edge_n), points: sha(pts), passed: sha(d.pass) } };
 }
@@ -127,11 +188,12 @@ for (const x of lines(ref + '.jsonl')) {
   const row = rows.get(x.path), name = x.path.split('/').pop() + ' ' + x.dec;
   const jpg = await fullJpeg(x.path);
   const b = await view(row, jpg, x.path, x.dec, false);
-  check(name, x.box, b, 'box ' + (x.box.why ? 'why' : row.af_mode));
+  await check(name, x.box, b, 'box ' + (x.box.why ? 'why' : row.af_mode));
   const c = await view(row, jpg, x.path, x.dec, true);
-  check(name, x.chain || x.centre, c, 'centre');
+  await check(name, x.chain || x.centre, c, 'centre');
 }
 console.log('views: ' + (views - bad) + '/' + views + ' same (' + Object.entries(tally).map(([k, v]) => k + ' ' + v).join(', ') + '; ' + whys + ' reasons; ' + twoTile + ' two-tile RAW views not ported); edge marks of tied pixels moved in ' + tieSwap + ' maps (' + tiePx + ' px, totals equal); ' +
   inexact + ' numbers within 1e-12 but not equal; display grey: ' + dispOff + ' of ' + dispN + ' px off, max ' + dispMax);
+if (layN) console.log('layers: ' + layN + ' compared, ' + (Object.keys(layOff).length ? 'off: ' + Object.entries(layOff).map(([k, [v, p]]) => k + ' ' + v + ' (' + p + ' px)').join(', ') : 'every pixel and palette the same (the crop and edges within the named differences)') + '; ' + halfN + ' detail-map blocks one step apart at a step\'s half (float32 log ties)' + '; atlas PNG round trips: ' + Math.ceil(pngN / 8));
 if (TOL) console.log('--tol ' + TOL + ': ' + loose + ' numbers off by at most ' + worst.toExponential(2) + ' relative (' + worstAt + '; or one rounding unit, 1e-5 absolute elsewhere); ' + bufLoose + ' debug buffers not bit-identical (not compared)');
 process.exit(bad ? 1 : 0);

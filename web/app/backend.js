@@ -9,7 +9,7 @@ import { group, summarise } from './bursts.js';
 import { scoreRows } from './score.js';
 import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
-import { build as libRows, mapNumbers, rawWhy } from './librows.js';
+import { build as libRows, mapNumbers, mergedOf, rawWhy } from './librows.js';
 import { files as slFiles, read as slRead } from './sessionlog.js';
 import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow, memPrefs } from './ratings.js';
 import { Cull, MemFolders, CullError } from './cull.js';
@@ -63,6 +63,37 @@ class LRU {
   }
 }
 
+// the view of a /api/libview* query: {r (worker.js libview), m (the mode shown), asked, first (why the asked mode had
+// nothing), ...} or {reply, status} for an answer without a view. json: the JSON route (the fallback chain box, then the
+// image centre; the layer and atlas URLs resolve exactly the mode they name, under the key of the file they were made on)
+async function lvOf(q, isJson) {
+  const p = q.p || '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+  if (!d || !this.folders.has(d)) return { reply: { error: 'not under a root' }, status: 403 };
+  const st = this.folders.get(d);
+  await st.listed;
+  const f = st.handles.get(name);
+  if (!f) return { reply: { error: 'not under a root' }, status: 403 };
+  const key = st.fv[name], backend = 'cpp';
+  if (!isJson && q.k !== key) return { reply: { unavailable: 'the file or the selected subject changed; reload the view' } };
+  if (isJson && q.blind === '1') return { reply: { unavailable: 'hidden while scores are hidden (blind rating)', blind: true, backend } };
+  const row = st.rows.get(name);
+  if (!row || row.error) return { reply: { unavailable: row ? 'the analysis could not read this frame' : 'not analysed yet', backend, retry: !row } };
+  const dec = /\.cr3$/i.test(name) ? 'raw' : 'jpeg';
+  let asked = q.mode === 'centre' ? 'centre' : q.mode === 'subject' || q.mode === 'afsub' ? q.mode : 'box';
+  if (asked !== 'box' && asked !== 'centre') // no subject reading in the browser (no detector): as native, no fallback
+    return { reply: { unavailable: 'no subject reading: the browser version has no subject detector', backend, asked, library: true } };
+  const chain = isJson && asked === 'box' ? ['box', 'centre'] : [asked];
+  let first = null;
+  for (const m of chain) {
+    const ck = `${p}:${key}|${m}|${dec}`, cached = this.lviews.m.has(ck);
+    const r = await this.lviews.get(ck, () => this.engine.run('libview', f, { row, dec, centre: m === 'centre' }));
+    if (r.why) { first = first || r.why; continue; }
+    const ms = (m === 'box' ? '' : '&mode=centre') + (dec === 'raw' ? '&dec=raw' : '');
+    return { r, m, asked, first, p, name, st, row, key, ms, cached };
+  }
+  return { reply: { unavailable: first, backend, asked, library: true } };
+}
+
 // Python's float() of a query value (NaN when it raises): digits with single underscores between them, inf, nan
 function pyFloat(v) {
   if (typeof v !== 'string') return NaN;
@@ -95,6 +126,7 @@ export class Backend {
     this.thumbs = new LRU(4000);
     this.prvws = new LRU(200);
     this.fulls = new LRU(4);
+    this.lviews = new LRU(6); // the Inspector's views (af_viewer LIBVIEW and ATLAS): the reply body and its PNGs
     this.fmaps = new LRU(128); // the focus maps of the last frames (af_viewer FOCUSMAPS and STACKMAPS; display only)
     this.swRefs = new LRU(16); // the Blur scale's reference crops and patterns (af_viewer BlurScale.refs) and swatch PNGs
     this.swPngs = new LRU(256);
@@ -428,6 +460,50 @@ P.get = {
   // the evidence behind a level (the Info panel's cards and rows; levelv3.breakdown): not ported yet. The page shows an
   // unavailable reply as a note ("Evidence: ...") instead of the 404's error text
   // the Box Edges heat of the evidence card: the Library View's tile map is not ported (the card shows its crop without it)
+  // af_viewer.get_libview (field/libview.py): what the sharpness library sees in the frame's AF box (a multi-point
+  // frame: its in-focus points), else the square at the image centre, measured in a worker (worker.js libview) on the
+  // RAW of a CR3 (the scoring decode), with the merged headline; its layers in one atlas PNG, or one PNG each when the
+  // crop is too large for one. No subject modes (no detector), no Alias Map and no Bayer Denoiser yet
+  async '/api/libview'(q) {
+    const t0 = performance.now(), v = await lvOf.call(this, q, true);
+    if (v.reply && String(v.reply.unavailable || '').startsWith('RAW decode: ')) { // as native: the headline needs no RAW view
+      const sc = await this.scorer, st = this.folders.get(q.p.slice(0, q.p.lastIndexOf('/'))), name = q.p.slice(q.p.lastIndexOf('/') + 1);
+      const g = sc ? this.grouped(st, sc) : null, fr = g ? g.frames.find(f => f.file === name) : null;
+      const [merged, merged_why] = sc ? mergedOf(fr || null, st.rows.get(name), g.fx.get(name) || {}, sc) : [null, UNSCORED];
+      return json({ unavailable: v.reply.unavailable, backend: v.reply.backend, dec: 'raw', merged, merged_why });
+    }
+    if (v.reply) return json(v.reply, v.status || 200);
+    const { r, m, asked, first, p, name, st, row, key, ms, cached } = v;
+    const out = { ...r.info, layers: r.layers };
+    const sc = await this.scorer;
+    if (!sc) [out.merged, out.merged_why] = [null, UNSCORED];
+    else {
+      const g = this.grouped(st, sc), fr = g.frames.find(f => f.file === name);
+      [out.merged, out.merged_why] = mergedOf(fr || null, row, g.fx.get(name) || {}, sc);
+    }
+    const u = encodeURIComponent(p);
+    Object.assign(out, { file: name, key, backend: row.box_backend || 'cpp', cached, asked, mode: m, src: null,
+      urls: Object.fromEntries(r.layers.map(n => [n, `/api/libview/img?p=${u}&l=${n}&k=${key}${ms}`])) });
+    if (r.lay) out.atlas = { ...r.lay, url: `/api/libview/atlas?p=${u}&k=${key}${ms}` };
+    if (m !== asked) out.fallback = { to: m, why: first };
+    // measure: the engine's decode and measurement; layers: the layers and their PNG (when the view was made); server: this reply
+    out.ms = { measure: r.ms.measure, layers: r.ms.layers, server: Math.round(10 * (performance.now() - t0)) / 10 };
+    return json(out);
+  },
+  async '/api/libview/img'(q) {
+    const v = await lvOf.call(this, q, false);
+    if (v.reply) return text(v.reply.unavailable || v.reply.error, v.status || 404);
+    const png = v.r.pngs ? v.r.pngs[q.l] : null;
+    if (png) return { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }, body: png };
+    // a crop with an atlas: the page draws its layers from the atlas and asks for none of these
+    return text(v.r.layers.includes(q.l) ? 'this view has its layers in its atlas' : 'unknown layer', v.r.layers.includes(q.l) ? 404 : 400);
+  },
+  async '/api/libview/atlas'(q) {
+    const v = await lvOf.call(this, q, false);
+    if (v.reply) return text(v.reply.unavailable || v.reply.error, v.status || 404);
+    if (!v.r.atlas) return text('the crop is too large for one atlas', 404);
+    return { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }, body: v.r.atlas };
+  },
   async '/api/libview/heat'() { return json({ ok: false, why: 'the Box Edges heat is not in the browser version yet' }); },
   // af_viewer.get_libview_rows for the AF target (librows.js): no subject, no Library View maps, no Burst Registration
   async '/api/libview/rows'(q) {

@@ -224,6 +224,21 @@ generator.
   white_noise array fed in: max <= 1, mean <= 0.02.
 - Then un-grey the panel and Reference noise (unported.js), page_check steps, woodpecker QA by screenshot, eagle review.
 
+## Inspector: steps 1 and 2 (2026-12-19)
+
+- Step 1 merged (7d7edaa): mw_libview in the engine and libview.js info, exact against native's scalar path.
+- Step 2 on web-lv-2: lvlayers.js (the layers, the atlas, its PNG), worker op libview, the three /api/libview routes,
+  the headline (librows.js mergedOf, with the full burst_explain fields; K_SLOPE now in mw_score_consts), the
+  Inspector un-greyed (the Alias Map layer greyed instead). Checks in web/FEATURES.md. Refs and scratch in
+  magpie-data/browser-port/lv2 (ref-*.jsonl/bin with --layers, lr/ with the headline refs, smoke.mjs).
+- page_check with only two files (R52_0009, 034A3700) fails three steps on main as well as on the branch: the Info
+  evidence block on the second frame, ten concurrent marks (1/1) and C C copy. Not caused by the Inspector; run it
+  on a larger folder before reading them as regressions.
+- Next Inspector steps: the Box Edges heat (/api/libview/heat) and the Display maps numbers from the view's result
+  (af_viewer.map_numbers reads the result first; fixes eagle's latent "open the layer" texts); then the Alias Map
+  (field/aliasmap.py); then the Bayer Denoiser (sharp_raw_denoise_grey in the engine, field/denoise.py). The detail
+  maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),

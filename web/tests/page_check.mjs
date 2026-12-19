@@ -182,12 +182,19 @@ try {
   ok(dr === 'card 251 true', 'a dropped folder of 251 files in batches of 100 and a subfolder is read whole: ' + dr);
   // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
   const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
-  ok(/Inspector/.test(off) && !/Blur scale|Reference noise|Copy to folder|Rating tools/.test(off), 'greyed controls (Blur scale, Copy to folder and Rating tools ported): ' + off);
+  ok(!/Inspector|Blur scale|Reference noise|Copy to folder|Rating tools/.test(off), 'greyed controls (the Inspector, Blur scale, Copy to folder and Rating tools ported): ' + off);
   const n0 = await C.evaluate('apiLog.length');
+  // the Inspector (V): the view of the frame on screen (/api/libview), its layers from one atlas PNG, drawn on the panel's
+  // canvas; the Alias Map and the Bayer Denoiser greyed; V again closes it
   await key('v', 'KeyV', 0, 'v');
-  await sleep(800);
-  const lv = await C.evaluate(`({ calls: apiLog.slice(${n0}).map(a => a.url.split('?')[0]), toast: [...document.querySelectorAll('.toast, #toast')].map(t => t.textContent).join(' | ') })`);
-  ok(!lv.calls.some(u => u.startsWith('/api/libview')) && /not in the browser version yet/.test(lv.toast), 'V (Inspector) stopped with a toast: ' + (lv.toast || '(no toast)').slice(0, 90));
+  const lvd = await until("LV.data && LV.data.region && (LV.bmp.atlas || LV.bmp.crop) ? JSON.stringify({ mode: LV.data.mode, dec: LV.data.dec, layers: LV.data.layers.join(','), atlas: !!LV.data.atlas, head: LV.data.merged ? LV.data.merged.model + ' ' + LV.data.merged.level : 'none: ' + LV.data.merged_why }) : (LV.data && (LV.data.unavailable || LV.data.error) ? 'unavailable: ' + (LV.data.unavailable || LV.data.error) : null)", 30000);
+  ok(lvd && !/^unavailable/.test(lvd), 'V opens the Inspector with its layers: ' + lvd);
+  const lvc = await C.evaluate(`({ calls: apiLog.slice(${n0}).map(a => a.status + ' ' + a.url.split('?')[0]), px: (() => { const c = document.querySelector('#libview .lvc canvas'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4 * 97) n += d[i] !== d[0] || d[i + 1] !== d[1]; return n; })(), off: [...document.querySelectorAll('#libview .web-off')].map(e => e.dataset.webOff).sort().join(',') })`);
+  ok(lvc.calls.some(u => /^200 \/api\/libview\/atlas/.test(u)) && !lvc.calls.some(u => /^[45]\d\d /.test(u)) && lvc.px > 50, 'the atlas is fetched and drawn (' + lvc.px + ' sampled pixels differ from the background): ' + lvc.calls.join(', '));
+  ok(!lvc.off || /^(Alias Map|Bayer Denoiser)(,(Alias Map|Bayer Denoiser))*$/.test(lvc.off), 'only the Alias Map and the Bayer Denoiser are greyed in the Inspector: ' + (lvc.off || '(none shown)'));
+  await shot('3b-inspector');
+  await key('v', 'KeyV', 0, 'v');
+  ok(!!(await until('!LV.on', 3000)), 'V again closes the Inspector');
   await key('o', 'KeyO', 0, 'o');
   await sleep(1000);
   const bad = await C.evaluate(`apiLog.slice(${n0}).filter(a => a.status >= 400).map(a => a.status + ' ' + a.url.split('?')[0])`);
