@@ -40,7 +40,8 @@ const QUIET = new Set(['G']);
 // row survive the CSS rule)
 const REMOVE = ['[data-ppage]'];
 const CSS = '.fbar{grid-template-columns:24px 1fr 22px!important}';
-const TIP_CUT = [/,? Motion \(when on\)/];
+// (the smear detector's tip names the Blur Meter's switch, which is hidden: woodpecker-mo, 2026-12-19)
+const TIP_CUT = [/,? Motion \(when on\)/, / The Blur Meter is off: Settings, Experimental, Motion measurements/];
 const KEYS = new Map(OFF.flatMap(o => (o.keys || []).map(k => [k, o.name])));
 
 function ruleOf(el) {
