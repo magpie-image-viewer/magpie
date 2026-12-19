@@ -11,6 +11,7 @@ import { annotate as precapOf } from './precap.js';
 import { analyse, verdicts, summariseMore, subjectFill } from './analyse.js';
 import { build as libRows, mapNumbers, rawWhy } from './librows.js';
 import { files as slFiles, read as slRead } from './sessionlog.js';
+import { Ratings, MemRatings, parseRating, snapshot, makeRow } from './ratings.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
@@ -71,8 +72,9 @@ export class Backend {
     return { n, active: n, pool: n, busy: 0, size: n, usable: e.max || n, default: e.dflt || n, forced: null, mb_per_worker: mb, auto: { on: false, n }, measure: { state: 'idle', trying: null, elapsed: 0, budget: 0, result: null } };
   }
   // log: a SessionLog (sessionlog.js) or null (the log routes answer empty)
-  constructor({ sources, engine, store, scorer = null, rows = null, log = null, boot = Date.now().toString(16) }) {
+  constructor({ sources, engine, store, scorer = null, rows = null, log = null, ratings = null, boot = Date.now().toString(16) }) {
     Object.assign(this, { sources, engine, store, rows, log, boot });
+    this.ratings = ratings || new Ratings(new MemRatings()); // ratings.js: Rating tools
     this.scorer = Promise.resolve(scorer).catch(e => { this.scoreErr = String((e && e.message) || e); return null; });
     this.folders = new Map();
     this.thumbs = new LRU(4000);
@@ -319,7 +321,12 @@ P.get = {
     await st.ready;
     return json(st.rows.get(q.p.slice(i + 1)) || {});
   },
-  async '/api/ratings'() { return json({}); },
+  // Ratings.folder: the rated files of a folder (a row counts on the file it was made on: same size and date)
+  async '/api/ratings'(q) {
+    let st;
+    try { st = this.folder(q.d); await st.listed; } catch { return json({ error: 'not under a root' }, 403); }
+    try { return json(await this.ratings.folder(this.bucket(q.d), st.files.map(n => [n, st.handles.get(n)]))); } catch (e) { return json({ error: String((e && e.message) || e) }, 500); }
+  },
   async '/api/culls'() { return json({ files: {} }); },
   async '/api/tracked'(q) { return json({ dir: q.d, bursts: {}, pending: false, failed: {}, left: 0, of: 0 }); },
   async '/api/marks'(q) {
@@ -330,7 +337,7 @@ P.get = {
     for (const n of st.files) { const m = ents[markKey(n, st.handles.get(n))]; if (m) out[n] = { pick: m.pick, reject: m.reject, hero: m.hero }; }
     return json({ marks: out });
   },
-  async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
+  async '/api/ratetools'() { return json(await this.ratings.tools()); },
   async '/api/blurmeter'() { return json({ on: false }); },
   // the evidence behind a level (the Info panel's cards and rows; levelv3.breakdown): not ported yet. The page shows an
   // unavailable reply as a note ("Evidence: ...") instead of the 404's error text
@@ -464,6 +471,31 @@ P.post = {
     return json({ ok: true, n: this.log ? this.log.client(b.events) : 0 });
   },
   async '/api/ratemode'() { return json({ ok: true }); },
-  async '/api/ratetools'() { return json({ on: false, setting: null, rated: 0 }); },
+  // af_viewer.post_ratetools: {on} -> the Rating tools setting (kept in this browser)
+  async '/api/ratetools'(q, body) {
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    if (!b || typeof b.on !== 'boolean') return json({ error: 'on must be true or false' }, 400);
+    this.ratings.setTools(b.on);
+    return json({ ok: true, ...(await this.ratings.tools()) });
+  },
+  // af_viewer POST /api/rate: {p, grade, tags, focus, shown, mode, rmode, source} -> one row of the ratings file
+  // (ratings.js), the snapshot from the folder row the page shows
+  async '/api/rate'(q, body) {
+    let b;
+    try { b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}; } catch { return json({ error: 'bad JSON' }, 400); }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return json({ error: 'bad JSON' }, 400);
+    const p = typeof b.p === 'string' ? b.p : '', i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
+    const st = d && this.folders.get(d);
+    if (st) await st.listed;
+    if (!st || !st.handles || !st.handles.has(name)) return json({ error: 'bad path or rating' }, 400);
+    const fr = this.grouped(st, await this.scorer).frames.find(x => x.file === name) || null, rt = parseRating(b, fr);
+    if (typeof rt === 'string') return json({ error: 'bad path or rating: ' + rt }, 400);
+    let row;
+    try { row = await this.ratings.add(makeRow(this.bucket(d) + '/' + name, st.handles.get(name), ...rt, b.shown, snapshot(fr, b))); } catch (e) {
+      return json({ error: 'rating not saved: ' + String((e && e.message) || e) }, 500);
+    }
+    return json({ ok: true, file: name, rating: row.rating, grade: row.grade, tags: row.tags.split(';').filter(Boolean), focus: row.focus_x !== '' ? [Number(row.focus_x), Number(row.focus_y)] : null });
+  },
   async '/api/root/pick'() { return this.pickFolder ? json(await this.pickFolder()) : json({ ok: false, error: 'no folder picker' }, 501); },
 };

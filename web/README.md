@@ -107,6 +107,9 @@ python web/tests/ref_focusmap.py http://127.0.0.1:PORT DIR > FOCUSMAP.jsonl  # t
 node web/tests/focusmap_check.mjs OUT/web/engine FOCUSMAP.jsonl DIR [--tol 2e-4] [--size N]  # the browser's replies key by key (exact on a SHARP_WASM_SIMD=OFF build; --chunk-off 16: negative control)
 python web/tests/ref_focusmap.py --gen 3000 > STACKGEN.jsonl          # af_viewer.stack_of on generated bursts and maps (the Stack Map)
 node web/tests/focusmap_check.mjs --gen STACKGEN.jsonl                # stackOf against it, exact
+python web/tests/ref_rate.py DIR FIXTURES/folder.json REF.json            # the native ratings file of 12 ratings (af_viewer.Ratings)
+node web/tests/rate_check.mjs OUT/web/engine DIR REF.json SCRATCH       # Rating tools: replies, folder reply, every column, the CSV store
+python web/tests/ref_rate.py --cols > web/app/ratecols.js               # after a ratings column changes natively (rate_check fails until then)
 python web/tests/ref_geom.py DIR/*.CR3 > GEOM.json                   # the native sensor crop of the files (page_check --geom)
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
@@ -148,7 +151,7 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   numbers come from the stored row.
   Greyed: the Inspector, Blur scale, subject selection and AutoSubject, Copy to folder
   (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
-  noise settings, Rating tools, Camera AF ring, Occluder Rejection. Other routes not ported answer 404.
+  noise settings, Camera AF ring, Occluder Rejection. Other routes not ported answer 404.
 - Session log: kept in this browser (IndexedDB), not in a state folder; a session is a page load and its name carries a
   random id where native has the process id; no trace mode (MAGPIE_TRACE). The log page has Export.
 - Settings, Performance: Analysis workers sets the size of the engine pool (1 to the CPU count, kept in this browser's
@@ -165,5 +168,14 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   size and date: a mark comes back only on a file with the same name, size and date, so another card with the same
   file names does not inherit it. They are not in the native viewer's state; the Magpie folder's `web-marks.json` is its own file, beside (never
   instead of) a native `marks.json`, because the browser's folder paths are not the native ones.
+- Rating tools (`app/ratings.js`; owner, 2026-12-19: a CSV in the Magpie folder in the native layout): the ratings go
+  to `web-ratings.csv` in the Magpie folder when one is chosen, else to this browser's IndexedDB; they move with the
+  marks when the Magpie folder changes (the last rating of each file). The file has the 91 columns of the native
+  ratings file in their order (`app/ratecols.js`, written by `tests/ref_rate.py --cols`), one row appended per rating,
+  the last row of a path wins. Differences: the path column holds the folder as the page names it
+  (`/<folder name>/.../<file>`), so a native viewer does not match these rows to its files; a row counts only on a file
+  of the same size and date (native's rule for rows that record them); the Blur scale columns (bs_*, miss_*) and the
+  Subject-mode columns stay empty (not ported); a whole number from the page's JSON is written 1 where native writes
+  1.0. The switch is kept in this browser's storage, not config.json.
 - Metadata uses the partial reader (there is no ExifTool in a browser): a value missing from crxfast's tables is
   ExifTool's `Unknown (N)` text instead of ExifTool's answer.

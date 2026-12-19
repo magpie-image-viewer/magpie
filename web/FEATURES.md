@@ -129,7 +129,7 @@ the branch ("QA" in the notes below).
 
 | Feature | Native | Browser | Status | Notes and evidence |
 |---|---|---|---|---|
-| Rating tools (keys 1-7, Delete, Shift+click in-focus mark) | `/api/rate`, `/api/ratings`, `/api/ratetools` | none | Greyed | QA: the switch failed with "HTTP 200"; greyed since 2026-12-19. Porting it needs an owner decision (where the ratings live) |
+| Rating tools (keys 1-7, Delete, Shift+click in-focus mark) | `/api/rate`, `/api/ratings`, `/api/ratetools` | `web/app/ratings.js` | Works | `web-ratings.csv` in the Magpie folder (native columns), else IndexedDB (owner, 2026-12-19). rate_check: 12 ratings on each of five folders, replies and every column as native ref_rate.py; page_check: switch, 1, Delete, reload, Magpie folder move. Path column is the page's folder path; Blur scale columns empty |
 | Pair Rating, Anchor Rating | `/api/pair/*`, `anchor.html` | none | Hidden | Native only (owner). QA: its Settings button opened a 404 page in the viewer tab; hidden since 2026-12-19 |
 
 ## Settings and the rest

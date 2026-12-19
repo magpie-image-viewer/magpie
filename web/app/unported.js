@@ -21,7 +21,6 @@ export const OFF = [
   { name: 'Burst tracker', sel: '[data-tkon]', keys: ['k'] }, // the trackers follow a subject T selects: not ported
   { name: 'Subject selection', sel: '#lt-clr' }, // Clear subject (its tip is data-tipt)
   // the routes these call are not answered (woodpecker-8, 2026-12-19: a 404 toast or a failed switch instead of a note)
-  { name: 'Rating tools', sel: '[data-rt]' },
   { name: 'Camera AF ring', sel: '#lt-afring' },
   { name: 'Occluder Rejection', sel: '[data-occ]' },
   { name: 'Camera AF ring', sel: '[data-aring]' }, // its Settings switch (Experimental)
