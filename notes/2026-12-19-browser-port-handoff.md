@@ -132,6 +132,30 @@ sRGB) within a pixel tolerance, patterns drawn on a canvas (PIL fonts cannot mat
 generator is not reproduced: compare noise statistics, not pixels). Ask eagle whether matched noise needs the same
 generator.
 
+### eagle's acceptance rules for the Blur scale port (2026-12-19, from reading the code; not checked numerically)
+
+- Grain: same statistics is acceptable, the generator need not be numpy's, but: one realisation per frame (seeded
+  from the frame sig, the same for every blur and swatch), deterministic per seed, standard normal white i.i.d. per
+  channel (PCG32 / xoshiro128** with Box-Muller or Ziggurat, never Math.random). Exact after the white field: _shape,
+  the reference-noise subtraction, the level-curve scaling, the YCC inverse.
+- Order and tolerances (8-bit sRGB): (1) JPEG decode bit-exact (max 0) against tjdec (same IDCT islow, same fancy
+  upsampling); (2) clean swatches max |d| <= 1, mean <= 0.02 (kernel exact: coverage disc ss = 8, diameter
+  sqrt(d^2 - 4/3), no blur below 1.15 px, same centring roll, circular FFT over the padded crop; direct convolution
+  fine inside the margin); (3) noise model: block masks exact (unclipped blocks, flat masks, 4-64 tile pick), xs
+  exact, sig / c / psd within 1e-4 relative; traps: np.quantile linear, np.median even counts, focus_abs._gblur and
+  sharp.local_range ports (kernel, border), np.hanning symmetric, the quadratic-surface pinv, 1/0.62 and the c
+  correction; (4) noisy swatches with native's white array fed in (dump white_noise(size, seed) from Python): max <=
+  1, mean <= 0.02; (5) the JS generator on statistics over 256x256x3: |mean| < 0.01, sd within 1 %, lag-1 |r| < 0.01
+  both axes, kurtosis 3 +- 0.1; never compare noisy swatches statistically against native; (6) patterns: star and
+  lines exact (<= 1); texture (default_rng(3), PIL BICUBIC, PIL lines) and text alike only, by eye, named in FEATURES.
+- Optics: two Airy conventions on purpose (blurscale.airy_px = 4 * 0.42 * 0.55 um * N (1 + m) / pitch; the level's
+  merged.airy_px = 0.958 um * N / pitch): port each as it is. fd_img is burst-relative (field/burst.py:315-327,
+  FD_LAG per body :99, fall-back fd_mm): the stage-A ref must compare fd_img and fd_src per frame. focus_miss in mm
+  (c = eff_px * pitch_um / 1000, physical N; back = inf past the hyperfocal: written 'inf' in JSON and SCALE_COLS, not
+  null or Infinity; s < 4 f gives no m and no miss). Pitch = 1000 * diag / hypot(img_w, img_h): check a 1.6x crop-mode
+  CR3, a 1:1 or 4:3 file and an R5 Mark II (about 4.39 um R5, 6 um R6). Extender: EXIF FNumber and fl already include
+  it. snapshot rounding: Python round half even and %g for the limits.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
