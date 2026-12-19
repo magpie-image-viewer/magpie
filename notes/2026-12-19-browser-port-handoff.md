@@ -170,7 +170,7 @@ generator.
   scale_check.mjs (--real, --gen, --api); refs at magpie-data/browser-port/scale/.
 - CPython math.hypot is correctly rounded: blurscale.js has a double-double hypot (0/300000 differ).
 - Pre-existing on main, not investigated: focusmap_check on fm-fix/stack gives 403 for R52_0029.JPG.
-- Branch web-miss-1 (07a2bf1, not merged, waits for the owner): eagle's finding, the focus miss used
+- web-miss-1 merged (owner OK, 2026-12-19): eagle's finding, the focus miss used
   sqrt(limit^2 + airy^2) as the defocus disc; now the plain limit, native and browser. Sharp miss shrinks by a
   median 1.04x-1.50x per folder (up to 1.74x at f/10). Display and miss_* columns only. scale_check passes on
   new refs (magpie-data/browser-port/miss/); main's code fails 2425/4000 generated rows against them.
