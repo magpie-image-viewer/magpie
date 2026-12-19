@@ -531,7 +531,7 @@ P.get = {
     const pv = this.lviews.m.get(`${p}:${st.fv[name]}|box|${/\.cr3$/i.test(name) ? 'raw' : 'jpeg'}`), nums = pv && pv.res && !pv.res.why ? pv.res.nums : null;
     const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr, nums), whyRaw: rawWhy(fr, row, fx) });
     // the Alias Map is not ported: its row cannot be filled by opening the layer
-    for (const r of out.rows || []) if (r.id === 'alias' && r.value === null && /open the layer/.test(r.why || '')) r.why = 'the Alias Map is not in the browser version yet';
+    for (const r of out.rows || []) if (r.id === 'alias' && r.value === null && /open the layer/.test(r.why || '')) { r.why = 'the Alias Map is not in the browser version yet'; r.state = 'off'; }
     return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
   },
   // af_viewer.get_focusmap (focusmap.js): the whole-frame focus map, and on a frame without an AF box the Stack Map of
