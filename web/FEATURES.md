@@ -1,0 +1,143 @@
+# Magpie viewer: native app and browser version, feature by feature
+
+Kept current with every browser change (`.claude/skills/magpie-change/SKILL.md`, section 5). The native app is
+`af_viewer.py` with `viewer/index.html`; the browser version is `web/` (the same page, its `/api` answered in
+the browser). How each part is checked: `web/README.md`, Checks. Features follow `docs/viewer/USER-GUIDE.md` and
+`docs/viewer/KEYS.md`.
+
+Browser status:
+
+- **Same**: works as native; a named check compares it with native.
+- **Works**: works; the difference from native is named in the notes.
+- **Greyed**: not ported yet; the control is greyed and its tip or a toast says so (`web/app/unported.js`).
+- **Hidden**: left out by the owner; not shown.
+- **Stub**: the route answers a constant, so the feature is absent with no note. Each one needs a decision.
+- **N/A**: has no meaning in a browser.
+- **Not checked**: no check or QA run has looked at it yet.
+
+Owner scope (2026-12-08 and 2026-12-19): not ported are the Motion measurements (the Blur Meter, the Motion view),
+Pan Diff, Pair and Anchor Rating, the subject detector (with AutoSubject and the detector settings) and the older
+two-tile CRX frames (EOS R, EOS RP, M6 Mark II: "Older style dual pane frames like EOS R - do not port for now").
+
+Last full check: 2026-12-19, main 7d224a9: api_check on five folders (840 frames), frame_check on 381 frames, and a
+QA run that pressed every control and key of the page (woodpecker-8; "QA" in the notes below).
+
+## Reading the files
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| CR3 metadata, AF data, maker notes | `field/fastmeta.py`, crxfast | crxfast in WebAssembly | Same | engine_check; api_check: the folder rows of five folders equal native |
+| First-pass analysis (box features, RAW step, RAW Box) | worker pool, sharplib | engine workers, sharplib in WebAssembly | Same | frame_check: 381 frames identical (scalar build bit for bit; SIMD128 build within 2e-4) |
+| Fusion Score, level, rank, burst best | `field/score_target.py` | `web/engine/score.cpp` (`scorewasm.js`) | Same | score_check, score_js_check 761/761; api_check compares every scored column |
+| Burst grouping and burst analysis | `field/burst.py` | `web/app/bursts.js`, `analyse.js` | Same | api_check: 47 frame columns and 18 burst keys |
+| Pre-capture | `field/precap.py` | `web/app/precap.js` | Same | api_check (221 pre-capture frames on f300) |
+| Two-tile CRX bodies (EOS R, EOS RP, M6 Mark II), R100, early R5 files crxfast refuses | rawpy | camera JPEG, unrated | Hidden | Owner, 2026-12-19. api_check names them (7 on the bodies folder) |
+| JPEG box of a frame with no RAW Box (J5) | `boxbackend.cpp_box_measure` | none: the frame reads no data | Greyed | No frame of the five test folders needs it natively |
+| HDR PQ CR3 (HEVC previews) | ffmpeg | preview made from the RAW view | Works | Listed at the end of the folder as unreadable |
+| Burst Registration (Green Detail, Burst Octaves advisories) | `field/regdetail.py` | not run | Greyed | The evidence rows say "Burst Registration is not in the browser version yet" |
+| Subject stage (detector, masks) | YOLO, `field/subject*.py` | none | Hidden | Owner, 2026-12-08 |
+| Motion measurements (Blur Meter) | `field/blurmeter` path | none | Hidden | The smear detector of the score (box_mb, box_es_dirs) is computed |
+
+## Folders and roots
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Open folder | *Open folder…*, server dialog (`/api/root/pick`) | Upload, folder access (Chromium), folder drop | Works | page_check (opening probes); the real dialogs are not reachable headless |
+| Explorer tree, Find folder, Refresh | `/api/tree` | `/api/tree` of the opened folders | Works | api_check: tree row; QA: Find filters, Refresh 200. Tree arrow keys not checked |
+| Recent folders (list, ×, Undo) | `/api/root/recent/*` | remembered folders (`magpiefolder.js`) instead; the tree's recent list is empty | Stub | mf_check covers remembered folders; the tree's × not checked |
+| Magpie folder (marks and settings on disk) | the state folder | the Magpie folder chip, reconnect sheet | Works | mf_check |
+| Prepare all roots | `/api/root/prepare` | none | Greyed | |
+| Stored first-pass rows (a folder opened again is not analysed again) | `cache.json` | IndexedDB per build | Works | page_check: 0 engine jobs after a reload |
+| LAN access | `--host` | none | N/A | A static site |
+
+## Library
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Stacks and Grid (J), burst headers, sticky headers | page | page | Works | QA: J and the buttons flip; burst-header click not checked |
+| Thumbnails, previews, full-size JPEG | `/api/thumb`, `/api/prvw`, `/api/full` | engine worker | Same | engine_check: JPEG bytes equal native |
+| Folder loader bar and progress | `/api/status` | `/api/status` | Works | api_check: the first folder reply while running |
+| Show filter (best, top 3, Picked, Rejected, Unmarked) | page | page | Works | QA: all six options |
+| Filter panel, EXIF filters | page | page | Works | QA: opens and closes; the level counts once read differently between two probes (not reproduced) |
+| Best of burst (B, Shift+B), PgUp, PgDn, Home, End | page | page | Works | QA: PgUp, PgDn, Home, End in the Image view; B and Shift+B not confirmed |
+| Hidden scores (h) | page | page | Works | QA |
+| Burst preview strip, click to open | page | page | Not checked | |
+
+## Image view
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Frame stepping, Enter, Esc | page | page | Works | QA: arrows, Space, Backspace; Esc closes layers first |
+| Zoom (Z, X, wheel, click), pan, saved zoom, navigator (Shift+I) | page | page | Works | QA: Z, X, Shift+I; wheel and pan not checked |
+| Follow (L): AF box | page | page | Works | QA: L, with a reason toast when the burst has no subject |
+| Follow (L): Subject | subject stage | none | Hidden | No detector |
+| Follow: Registered (Shift+G) | `/api/lineup` | none | Greyed | Needs Burst Registration |
+| Compare (Q, Shift+Q, Shift+Z, [ ]) | page | page | Works | QA: on and off, Linked, the three resets, [ ] |
+| Full screen (F) | page | page | Works | QA |
+| Display exposure ([ ] - + \\ 0) | page | page | Works | QA: \\ resets |
+| RAW view (Shift+S) | `crxfast_render` | crxfast in WebAssembly | Works | engine_check: pixels byte-identical to native. Black level from the camera tag (native measures the dark strip); *RAW + pass* is served as the plain RAW view |
+| AF box overlay (A), Labels | page | page | Works | QA |
+| Subject display (S) | subject stage | none | Hidden | |
+| EXIF readout (E), its editor (Shift+E) | `/api/exif` | `/api/exif` | Works | QA: E cycles, Shift+E and Options, Edit EXIF rows open the editor |
+| Filmstrip (W), focus levels bar | page | page | Works | The motion cell of the bars is hidden (owner) |
+| Focus distance trace | page | page | Not checked | |
+| Camera AF ring (experimental) | `/api/afring` | none | Greyed | QA found a 404 toast; the button and its Settings switch are greyed since 2026-12-19 |
+| Tools bar (Y) | page | page | Works | QA: hidden, compact, extended; every button |
+| Rating mode (M) | page | page | Works | QA. Without a subject every mode rates the AF box |
+
+## Info panel
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Info panel (I): hidden, compact, extended; sections; Edit rows | page | page | Works | page_check; QA: the cycle and the sections. Section collapse and Edit rows in the panel not checked |
+| Evidence rows and cards | `/api/libview/rows` | `web/app/librows.js` | Same | librows_check 2283/2283 key by key, generated readings 9000/9000. Differences: the map numbers come from the stored row (as native before the Inspector opens the frame), the Burst Registration reason |
+| Box Edges heat of the cards | `/api/libview/heat` | answers not available | Greyed | Part of the Inspector work |
+
+## Analysis views
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Inspector (V, Up/Down, Shift+V) and its maps | `/api/libview`, `/api/libview/img`, `/api/libview/atlas` | none | Greyed | The largest piece left |
+| Bayer Denoiser panel (experimental, in the Inspector) | `/api/libview` | none | Greyed | With the Inspector; its toast named the Inspector until 2026-12-19 |
+| Focus map (G) | `/api/focusmap` | none | Greyed | |
+| Blur-scale panel (R, Shift+R) and Reference noise | `/api/scale*` | none | Greyed | |
+| Motion view (D), Motion switch | `/api/blurmeter`, `/api/blur`, `/api/motion` | none | Hidden | Owner, 2026-12-08 |
+| Pan Diff overlay (N, Shift+N, Shift+M), User Anchors | `/api/motion/anchor` | none | Hidden | Owner |
+
+## Subject and tracking
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Select subject (T), clear (Shift+T) | `/api/subject`, `/api/track`, `/api/trackcands` | none | Greyed | No detector; a user-drawn box would need none (not planned yet). The Clear subject button was not greyed until 2026-12-19 |
+| AutoSubject | `/api/autoseed*` | none | Greyed | |
+| Burst tracker (K) and its switches | `/api/track` | none | Greyed | |
+| Occluder Rejection (experimental) | `/api/occluder` | none | Greyed | Subject mode only. QA found a 404 toast; greyed since 2026-12-19 |
+
+## Culling, marks, copying
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Pick (P), Reject (Shift+X), Hero (Shift+H), Auto-advance | `/api/marks` | IndexedDB or the Magpie folder | Same | api_check: the marks rules of `af_viewer.post_marks`; QA: keys and dock buttons |
+| Dock (Shift+D) | page | page | Works | QA |
+| Copy picks (Shift+P) | `/api/cull/batch` | `web/app/copypicks.js`: copy into a folder or a .zip | Works | copy_check, zip_check |
+| Copy to folder (C, C C) | `/api/cull`, `/api/cull/pick` | none | Greyed | |
+| Copy log (the copy list) | `/api/culls` | empty | Stub | |
+
+## Rating
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Rating tools (keys 1-7, Delete, Shift+click in-focus mark) | `/api/rate`, `/api/ratings`, `/api/ratetools` | none | Greyed | QA: the switch failed with "HTTP 200"; greyed since 2026-12-19. Porting it needs an owner decision (where the ratings live) |
+| Pair Rating, Anchor Rating | `/api/pair/*`, `anchor.html` | none | Hidden | Native only (owner). QA: its Settings button opened a 404 page in the viewer tab; hidden since 2026-12-19 |
+
+## Settings and the rest
+
+| Feature | Native | Browser | Status | Notes and evidence |
+|---|---|---|---|---|
+| Settings page (O), sections, overlay styles, Info panel, focus levels | page, `config.json` | page, browser storage | Works | QA: every row but AF box opacity, Reset order and Thumbnail size. Themes reload the page, as native; an uploaded folder is then not reopened. Follow target Subject and Registered do nothing in Settings without a note (the key and the button say why) |
+| Caches panel and resets | `/api/caches` | Focus results (stored rows), Previews | Works | page_check: the reset shows 0, then the new count |
+| Neural networks and detector settings | `/api/nn`, `/api/engine` | none | Greyed | |
+| Performance: Analysis workers, Auto workers, Find best worker count | `/api/workers` | a fixed engine pool | Greyed | QA: Measure gave a 404 toast; greyed since 2026-12-19 |
+| Help table (?) | page | page | Works | QA. Rows of greyed features say "not in the browser version yet" since 2026-12-19 |
+| Session log | `/api/sessionlog`, `/api/sessionlogs` | logging is a no-op; the log page is greyed | Stub | No owner decision yet |
+| Debug package | `/api/debug/package` | none | Greyed | |

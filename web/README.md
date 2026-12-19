@@ -2,7 +2,7 @@
 
 The browser version of the viewer: the same page (`viewer/index.html`), with the `/api` routes answered inside the
 browser instead of by `af_viewer.py`, and the C++ libraries compiled to WebAssembly. Plan and decisions:
-`notes/2026-12-07-browser-port-spike.md`.
+`notes/2026-12-07-browser-port-spike.md`. What works where, feature by feature: `FEATURES.md`.
 
 Status: the engine, the page running on it (Library and Image view, camera JPEG and RAW view), the ways to open a
 folder (`app/folders.js`), the first pass, the Fusion Score (levels, rank, the burst's best frame; `app/score.js` over
@@ -122,7 +122,8 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
 - Bodies crxfast does not decode (the two-tile CRX of the EOS RP and the M6 Mark II, the EOS R100, and some early EOS R5
   files that crxfast refuses with "unsupported frame geometry"): the native viewer renders them with rawpy; the browser
   shows the camera JPEG and says why. Their metadata is read from the header alone, as `field/fastmeta.py` does, so the
-  rows still match native.
+  rows still match native. The older two-tile frames (EOS R, EOS RP, M6 Mark II) are not ported for now (owner,
+  2026-12-19): no crxfast layout and no JPEG-box rating for them.
 - An HDR PQ CR3 (HEVC previews, no JPEG): its preview and thumbnail are made from the RAW view (native decodes the
   HEVC with ffmpeg, else shows a placeholder); the frame is listed at the end of the folder as unreadable, where native
   places it in time order with its metadata.

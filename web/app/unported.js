@@ -7,6 +7,7 @@
 const NOTE = 'Not in the browser version yet. ';
 // name: what the toast calls it; tip: the start of its hover tip; sel: a selector; keys: its hotkeys (KeyboardEvent.key)
 export const OFF = [
+  { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel; before the Inspector rule, whose tip it shares
   { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
   { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
   { name: 'Focus map', tip: /^Focus map\b/, keys: ['g'] },
@@ -20,6 +21,16 @@ export const OFF = [
   { name: 'Neural networks', sel: '[data-nn]' },
   { name: 'Reference noise', sel: '[data-bnoise]' },
   { name: 'Burst tracker', sel: '[data-tkon]', keys: ['k'] }, // the trackers follow a subject T selects: not ported
+  { name: 'Subject selection', sel: '#lt-clr' }, // Clear subject (its tip is data-tipt)
+  // the routes these call are not answered (woodpecker-8, 2026-12-19: a 404 toast or a failed switch instead of a note)
+  { name: 'Rating tools', sel: '[data-rt]' },
+  { name: 'Camera AF ring', sel: '#lt-afring' },
+  { name: 'Occluder Rejection', sel: '[data-occ]' },
+  { name: 'Session log page', sel: '[data-logpage]' },
+  { name: 'Analysis workers', sel: '#wkn' }, // the browser's engine pool is fixed
+  { name: 'Auto workers', sel: '[data-wkauto]' },
+  { name: 'Find best worker count', sel: '[data-wkm], [data-wkuse]' },
+  { name: 'Camera AF ring', sel: '[data-aring]' }, // its Settings switch (Experimental)
 ];
 // hidden, not greyed: features the browser version leaves out for good, for now. The Motion measurements (the Blur
 // Meter; owner, 2026-12-08: "Motion blur - let's not bother with porting or exposing it at all at the moment. It needs
@@ -28,6 +39,9 @@ export const OFF = [
 // motion cell of the filmstrip bars (shown natively even with the switch off; its width goes to the sharpness cell)
 // and the Motion entry of the Options tip
 const HIDE = ['.srow:has([data-bmeter])', '.fbar-motion'];
+// removed, not hidden: Pair Rating's Settings row (native only, owner; its page is not in the site: woodpecker-8 saw the
+// row survive the CSS rule)
+const REMOVE = ['[data-ppage]'];
 const CSS = '.fbar{grid-template-columns:24px 1fr 22px!important}';
 const TIP_CUT = [/,? Motion \(when on\)/];
 const KEYS = new Map(OFF.flatMap(o => (o.keys || []).map(k => [k, o.name])));
@@ -44,6 +58,7 @@ function ruleOf(el) {
 }
 
 function grey(root) {
+  for (const el of root.querySelectorAll(REMOVE.join(','))) (el.closest('.srow') || el).remove();
   for (const el of root.querySelectorAll('[title], [data-tip]'))
     for (const a of ['title', 'data-tip']) {
       const t = el.getAttribute(a);
@@ -51,8 +66,8 @@ function grey(root) {
       const u = TIP_CUT.reduce((s, re) => s.replace(re, ''), t);
       if (u !== t) el.setAttribute(a, u);
     }
-  for (const el of root.querySelectorAll('button, [role="button"], label, a, [data-nn], [data-bnoise], [title], [data-tip]')) {
-    if (el.classList.contains('web-off') || !(el.matches('button, [role="button"], a, [data-nn], [data-bnoise]') || el.closest('button'))) continue;
+  for (const el of root.querySelectorAll('button, [role="button"], label, a, input, [data-nn], [data-bnoise], [title], [data-tip]')) {
+    if (el.classList.contains('web-off') || !(el.matches('button, [role="button"], a, input, [data-nn], [data-bnoise]') || el.closest('button'))) continue;
     const o = ruleOf(el);
     if (!o) continue;
     el.classList.add('web-off');
@@ -63,6 +78,15 @@ function grey(root) {
       if (t && !t.startsWith(NOTE)) { el.dataset.webTip = t; el.setAttribute(a, NOTE + t); }
     }
     if (!el.getAttribute('title') && !el.getAttribute('data-tip')) el.setAttribute('title', NOTE + o.name);
+    if (el.tagName === 'INPUT') el.disabled = true; // a slider takes no click to stop
+  }
+  // the key help table (?): a row whose key belongs to a greyed feature says so ('G' is the key g, 'Shift+G' is G)
+  for (const r of root.querySelectorAll('#hkeys .hr:not(.web-offrow)')) {
+    const ks = (r.querySelector('.hk')?.getAttribute('title') || '').split(/\s*\/\s*|\s+/)
+      .map(t => (/^Shift\+[A-Z]$/.test(t) ? t.slice(6) : /^[A-Z]$/.test(t) ? t.toLowerCase() : null)).filter(Boolean);
+    if (!ks.some(k => KEYS.has(k))) continue;
+    r.classList.add('web-offrow');
+    r.querySelector('.hd')?.insertAdjacentHTML('beforeend', '<span class="sc">not in the browser version yet</span>');
   }
 }
 
@@ -70,7 +94,7 @@ const say = name => (typeof toast === 'function' ? toast(name + ': not in the br
 
 export function greyUnported() {
   const css = document.createElement('style');
-  css.textContent = '.web-off{opacity:.38!important;filter:grayscale(1)!important;cursor:not-allowed!important}' +
+  css.textContent = '.web-off{opacity:.38!important;filter:grayscale(1)!important;cursor:not-allowed!important}.web-offrow{opacity:.5}' +
     HIDE.map(s => s + '{display:none!important}').join('') + CSS;
   document.head.append(css);
   grey(document);
