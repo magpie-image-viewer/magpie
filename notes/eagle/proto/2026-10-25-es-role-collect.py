@@ -12,10 +12,16 @@ import os
 import sys
 import time
 
-sys.path.insert(0, '/home/yaro/personal-repos/r52-viewer/magpie-data/eagle-audit')
+sys.path.insert(
+    0,
+    os.path.join(
+        os.environ.get('MAGPIE_DATA', os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'magpie-data')),
+        'eagle-audit',
+    ),
+)
 import collect as C  # noqa: E402  (puts the main checkout on sys.path)
 
-RAWS = os.environ.get('MAGPIE_RAWS', '/home/yaro/r52-raws')
+RAWS = os.environ['MAGPIE_RAWS']
 SETS = (('eye', f'{RAWS}/testsets/card-eyebox-2026-10-25'), ('diag', f'{RAWS}/testsets/diag-2026-10'))
 
 

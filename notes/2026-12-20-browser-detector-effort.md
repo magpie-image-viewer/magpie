@@ -28,7 +28,7 @@ where a point below rests on them). No durations, by the owner's rule: the piece
 - The sharplib code of the subject stage (mask features, Subject Measure kernels, tracker, crawler, patch tracker) is
   already compiled into crxweb.wasm; none of it is exported (web/build.sh EXPORTED_FUNCTIONS).
 - No neural-network runtime. The page greys T, AutoSubject, K, Clear subject, the detector settings; hides Follow:
-  Subject and S. analyse.js fills the subject columns as native with the detector off.
+  Subject and S. burstcols.js fills the subject columns as native with the detector off.
 
 ## The pieces of work
 

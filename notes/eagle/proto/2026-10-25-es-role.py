@@ -21,16 +21,18 @@ Run: $MAGPIE_PY 2026-10-25-es-role.py   (writes <magpie-data>/eagle-es-role/anal
 import importlib.util
 import json
 import math
+import os
 import sys
 from collections import defaultdict
 
 import numpy as np
 
-DATA = '/home/yaro/personal-repos/r52-viewer/magpie-data'
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+DATA = os.environ.get('MAGPIE_DATA', os.path.join(REPO, '..', 'magpie-data'))
 V3 = f'{DATA}/eagle-level-v3'
 OUT = f'{DATA}/eagle-es-role'
 sys.path.insert(0, V3)
-sys.path.insert(0, '/home/yaro/personal-repos/r52-viewer/magpie')
+sys.path.insert(0, REPO)
 import e_fit as E  # noqa: E402  (level v3 fits: ladder drift, Tobit, metrics)
 
 L = E.L
