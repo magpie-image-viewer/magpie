@@ -81,7 +81,8 @@ export function rot90(a, n, c, k) {
   return out;
 }
 
-// blurscale.srgb_to_lin of a byte (float32, numpy's weak Python scalars)
+// blurscale.srgb_to_lin of a byte (float32, numpy's weak Python scalars). Correctly rounded; native's numpy float32
+// power differs by 1 ulp on 44 of the 256 values (its SIMD path, machine dependent; eagle 2026-12-19: keep ours)
 export const SRGB_LIN = (() => {
   const t = new Float32Array(256), c1 = f32(0.04045), c2 = f32(12.92), c3 = f32(0.055), c4 = f32(1.055), c5 = f32(2.4);
   for (let v = 0; v < 256; v++) {
