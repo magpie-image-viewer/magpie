@@ -11,19 +11,25 @@
 #include "crxfast/crxfast.h"
 #include "json.h"
 #include "nrfdraws.h"
+#include "sharp/debug.h"
+#include "sharp/jpeg.h"
 #include "sharp/measure.h"
 #include "sharp/rawcutoff.h"
 #include "sharp/rawedge.h"
 #include "sharp/rawfeat.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+#define POCKETFFT_NO_MULTITHREADING
+#include "pocketfft/pocketfft_hdronly.h" // sharplib's copy (the Library View's Carrier Notch)
 
 namespace {
 
@@ -37,6 +43,7 @@ const int OB_INSET[2] = { 8, 10 }, OB_MIN_W = 46, OB_GUARD = 8, OB_REF[2] = { 64
 const double OB_SETTLE_K = 4.0, OB_STEP_MIN = 6.0;
 // field/rawgate.py, field/rawcrop.py
 const int RB_MARGIN = 32, PAD = 2, SHRINK_MARGIN = 16;
+const long OB_BAND_MAX = 1024; // rawfeat.measure_frame
 const char *GATE_V = "g27", *GATE_WHY = "every CR3 frame is read from its RAW";
 // field/framenoise.py
 const int EXCLUDE_PX = 64, MIN_BINS = 3;
@@ -245,6 +252,8 @@ extern "C" int fk_luma_mhc_u16(const unsigned short *win, long ws, int h, int w,
                                const float *gain, const float *wy, float *out); // field/native/focuskern.c
 
 const double TONE_MID = 0.18, TONE_TOP = 0.98, TONE_TOP_Q = 99.9; // rawcrop.tone_m (cap off: the scoring grey)
+const double NOTCH_SD = 0.04; // rawcrop.bayer_notch (the Library View's display grey)
+const long NOTCH_PAD = 32;
 const double NRF_K = 8.0;                                         // rawcrop.NRF_K, NRF_V, NRF_PATCH, NRF_EDGE
 const double NRF_V[9] = { 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8 };
 const int NRF_PATCH = 128, NRF_EDGE = 24;
@@ -558,6 +567,18 @@ struct RawBox {
     }
 };
 
+// the Library View's capture (mw_libview): with on set, raw_box keeps its scoring grey (rawcrop.box_grey, display False)
+// and the linear luma it was toned from, and returns before the measurement; raw_columns returns right after raw_box
+struct LvCapture {
+    bool on = false, got = false;
+    bool vb =
+        false; // vbox: the view's box when it is not the AF box (the image centre): raw_columns' RAW Box reads it,
+    long vbox[4]; // with the AF box's noise plan, from a decode of its own (libview._grey, box_grey with read None)
+    std::vector<uint8_t> grey;
+    std::vector<float> y;
+    long w = 0, h = 0;
+} g_lv;
+
 // rawgate.box_features with rawgate.shrink_plan of the frame's noise estimate. big: the shared full decode (row stride
 // S), its pixel (0, 0) being sensor (0, by); it covers the shrink window (the read was widened for it)
 RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], const double obv[4], double a,
@@ -600,11 +621,20 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
         const long m = PAD + SHRINK_MARGIN;
         const long X0 = std::max(0L, R[0] + cl - m) & ~3L, Y0 = std::max(0L, R[1] + ct - m) & ~3L;
         const long X1 = std::min(W & ~1L, (R[2] + cl + m + 1) & ~1L), Y1 = std::min(H & ~1L, (R[3] + ct + m + 1) & ~1L);
-        if (by > Y0 || X0 < 0 || bw < X1 || by + bh < Y1)
-            throw Unavailable{ "the shared read does not cover the shrink window" };
         std::vector<uint16_t> win((size_t)(X1 - X0) * (Y1 - Y0));
-        for (long r = 0; r < Y1 - Y0; r++)
-            memcpy(&win[(size_t)r * (X1 - X0)], big + (Y0 - by + r) * S + X0, (size_t)(X1 - X0) * 2);
+        if (!big) { // no shared read (the Library View's own box): rawcrop.sensor of the shrink window
+            ic_image o = {
+                win.data(), (int32_t)(X1 - X0), (int32_t)(Y1 - Y0), (ptrdiff_t)(X1 - X0), IC_U16, IC_CFA_RGGB
+            };
+            ic_box b = { (int32_t)X0, (int32_t)Y0, (int32_t)X1, (int32_t)Y1 };
+            if (crxfast_decode_window(F.h, &b, 15, 1, 0, &o) != IC_OK)
+                throw LibFailed{ std::string("the RAW decode or the library failed (") + crxfast_last_error() + ")" };
+        } else {
+            if (by > Y0 || X0 < 0 || bw < X1 || by + bh < Y1)
+                throw Unavailable{ "the shared read does not cover the shrink window" };
+            for (long r = 0; r < Y1 - Y0; r++)
+                memcpy(&win[(size_t)r * (X1 - X0)], big + (Y0 - by + r) * S + X0, (size_t)(X1 - X0) * 2);
+        }
         std::vector<uint16_t> sh = shrink_of(win.data(), X1 - X0, Y1 - Y0, I.cfa_layout, X0, Y0, black, obv, a);
         if (X0 > sx0 || Y0 > sy0 || X1 < sx1 || Y1 < sy1)
             throw Unavailable{ "the given mosaic does not cover the region" };
@@ -633,6 +663,11 @@ RawBox raw_box(Frame &F, const long box[4], double iso, const double black[4], c
     g_dbg.put("dbg_gain", bits64(tg));
     g_dbg.put("dbg_grey", fnv(img.data(), img.size()));
     g_dbg.tick("rb_tone");
+    if (g_lv.on) { // the Library View (mw_libview): keep the grey and its luma, measure nothing
+        g_lv.grey = std::move(img), g_lv.y = std::move(y), g_lv.w = w, g_lv.h = h, g_lv.got = true;
+        out.rc = IC_OK;
+        return out;
+    }
     // the two-pass Box Edges with the Noise Range Floor (rawgate.box_floor_map, begate MODE 'nrf'), cppbox.measure_u8_2p
     sharp_features f;
     memset(&f, 0, sizeof f);
@@ -826,7 +861,11 @@ void raw_columns(Json &J, const char *path, const long box[4], double iso)
     }
     g_dbg.tick("noise");
     // the RAW Box (rawgate.features calls box_features before the RAW Detail: its failure fails the row)
-    const RawBox rb = raw_box(F, box, iso, black, obv, est.a, big.data(), S, dy0, dx1, dy1 - dy0);
+    const bool vown = g_lv.on && g_lv.vb;
+    const RawBox rb =
+        raw_box(F, vown ? g_lv.vbox : box, iso, black, obv, est.a, vown ? nullptr : big.data(), S, dy0, dx1, dy1 - dy0);
+    if (g_lv.on)
+        return; // the Library View needs the RAW Box grey only
     // RAW Detail (sharp_raw_lum_features) and the plane means
     const int32_t wcfa = F.ph.cfa(sx0, sy0);
     double lum_r2post = NaN, lum_z2 = NaN, mean[4];
@@ -972,9 +1011,439 @@ void fail_columns(Json &J, const std::string &why)
     J.str("raw_ew_state", "");
 }
 
+// ---- the Library View (mw_libview): field/libview.py analyse() on the RAW's grey or the JPEG's luma ----
+
+// rawcrop._notch_gain: the gain on the rfft2 grid of an h x w array (float64, then float32)
+std::vector<float> notch_gain(long h, long w)
+{
+    const long wc = w / 2 + 1;
+    std::vector<float> g((size_t)h * wc);
+    const double sd2 = NOTCH_SD * NOTCH_SD;
+    for (long r = 0; r < h; r++) {
+        // numpy fftfreq: k / n for k < (n + 1) / 2, else (k - n) / n; its absolute value
+        const long k = r < (h + 1) / 2 ? r : r - h;
+        const double fy = std::fabs((double)k / (double)h);
+        for (long c = 0; c < wc; c++) {
+            const double fx = (double)c / (double)w; // rfftfreq
+            double v = 1.0;
+            const double cs[3][2] = { { 0.5, 0.0 }, { 0.0, 0.5 }, { 0.5, 0.5 } };
+            for (auto &q : cs)
+                v *= 1 - std::exp(-0.5 * ((fx - q[0]) * (fx - q[0]) + (fy - q[1]) * (fy - q[1])) / sd2);
+            g[(size_t)r * wc + c] = (float)v;
+        }
+    }
+    return g;
+}
+
+// numpy's pad mode 'reflect' index (the edge sample not repeated)
+long reflect(long i, long n)
+{
+    while (i < 0 || i >= n)
+        i = i < 0 ? -i : 2 * (n - 1) - i;
+    return i;
+}
+
+// rawcrop.bayer_notch: the Carrier Notch of the linear luma y (h x w), float32 FFT as numpy 2's rfft2 / irfft2 of a
+// float32 array (rfft on the rows, then the columns; back the other way, each pass scaled by 1 / its length)
+std::vector<float> bayer_notch(const std::vector<float> &y, long h, long w)
+{
+    const long pad = std::min<long>({ NOTCH_PAD, h - 1, w - 1 });
+    const long H = h + 2 * pad, W = w + 2 * pad, WC = W / 2 + 1;
+    std::vector<float> a((size_t)H * W);
+    for (long r = 0; r < H; r++)
+        for (long c = 0; c < W; c++)
+            a[(size_t)r * W + c] = y[(size_t)reflect(r - pad, h) * w + reflect(c - pad, w)];
+    using cf = std::complex<float>;
+    std::vector<cf> F((size_t)H * WC);
+    const pocketfft::shape_t shr = { (size_t)H, (size_t)W }, shc = { (size_t)H, (size_t)WC };
+    const pocketfft::stride_t sr = { (ptrdiff_t)(W * sizeof(float)), (ptrdiff_t)sizeof(float) };
+    const pocketfft::stride_t sc = { (ptrdiff_t)(WC * sizeof(cf)), (ptrdiff_t)sizeof(cf) };
+    pocketfft::r2c(shr, sr, sc, 1, pocketfft::FORWARD, a.data(), F.data(), 1.0f);
+    pocketfft::c2c(shc, sc, sc, { 0 }, pocketfft::FORWARD, F.data(), F.data(), 1.0f);
+    const std::vector<float> g = notch_gain(H, W);
+    for (size_t i = 0; i < F.size(); i++)
+        F[i] *= g[i];
+    pocketfft::c2c(shc, sc, sc, { 0 }, pocketfft::BACKWARD, F.data(), F.data(), 1.0f / (float)H);
+    pocketfft::c2r(shr, sc, sr, 1, pocketfft::BACKWARD, F.data(), a.data(), 1.0f / (float)W);
+    std::vector<float> out((size_t)h * w);
+    for (long r = 0; r < h; r++)
+        memcpy(&out[(size_t)r * w], &a[(size_t)(r + pad) * W + pad], (size_t)w * sizeof(float));
+    return out;
+}
+
+// rawfeat.measure_frame (rawcrop._measure, through rawcrop.info): the black level (R, G1, G2, B) of the frame from the
+// first rows below its top margin, chunk by chunk until OB_BAND_ROWS settled rows (the Dark Strip in the library,
+// sharp_raw_ob_measure, as rawfeat_cpp's band); the decoder tags when it cannot be measured
+void measure_frame_black(Frame &F, double black[4])
+{
+    const crxfast_info &I = F.i;
+    const long lm = I.left_margin, tm = I.top_margin;
+    const long x1 = (lm + OB_SCAN_PAST + 1) & ~1L, y0 = (tm + OB_BAND_TOP) & ~1L;
+    const long yend = std::min(I.raw_height & ~1L, y0 + OB_BAND_MAX);
+    bool have = false;
+    if (lm > 0 && yend - y0 >= 4) {
+        sharp_ob_params P = { OB_INSET[0], OB_INSET[1],    OB_MIN_W, OB_GUARD,    OB_SCAN_PAST, OB_REF[0],
+                              OB_REF[1],   OB_BLACK_MIN_W, OB_BLOCK, OB_BAND_MIN, OB_SETTLE_K,  OB_STEP_MIN };
+        std::vector<uint16_t> m;
+        long y = y0, rows = 0;
+        sharp_ob_measure O;
+        for (;;) {
+            const long nxt = std::min(y + (rows == 0 ? OB_BAND_ROWS + OB_BAND_LEAD : OB_BAND_LEAD), yend);
+            std::vector<uint16_t> c((size_t)x1 * (nxt - y));
+            ic_image out = { c.data(), (int32_t)x1, (int32_t)(nxt - y), (ptrdiff_t)x1, IC_U16, IC_CFA_RGGB };
+            ic_box b = { 0, (int32_t)y, (int32_t)x1, (int32_t)nxt };
+            if (crxfast_decode_window(F.h, &b, 15, 1, 0, &out) != IC_OK)
+                break; // a decoder failure on the margin rows: the tags stand in
+            m.insert(m.end(), c.begin(), c.end());
+            rows += nxt - y, y = nxt;
+            memset(&O, 0, sizeof O);
+            ic_image mi = view(m.data(), x1, 0, 0, x1, rows);
+            if (sharp_raw_ob_measure(&mi, F.ph.cfa(0, y0), (int32_t)lm, &P, &O) != IC_OK)
+                break;
+            if (rows - O.skip >= OB_BAND_ROWS || y >= yend) {
+                if (O.has_black) {
+                    for (int p = 0; p < 4; p++)
+                        black[p] = (float)O.black[p];
+                    have = true;
+                }
+                break;
+            }
+        }
+    }
+    if (!have) // rawfeat._digest: the decoder tags (order R, G, B, G2) stand in
+        black[0] = (float)I.canon_black[0], black[1] = (float)I.canon_black[1], black[2] = (float)I.canon_black[3],
+        black[3] = (float)I.canon_black[2];
+}
+
+// libview._grey with no RAW reading of a single AF box (centre, a multi-point frame's points, a frame whose read
+// failed): rawcrop.box_grey(path, R) with no shrink plan, the pruned decode and the frame's measured black; captured
+// into g_lv by raw_box
+void lv_pruned(const char *path, long bx0, long by0, long bx1, long by1, double iso)
+{
+    Frame F;
+    if (crxfast_open(path, &F.h) != IC_OK || crxfast_get_info(F.h, &F.i) != IC_OK)
+        throw LibFailed{ std::string("crxfast cannot open this RAW: ") + crxfast_last_error() };
+    const crxfast_info &I = F.i;
+    if (I.nplanes != 4 || I.tiles_x * I.tiles_y != 1 || I.cfa_layout < 0 || I.cfa_layout > 3)
+        throw LibFailed{ "a CRX layout crxfast does not decode" };
+    if (!I.cwidth || !I.cheight)
+        throw LibFailed{ "the RAW has no sensor crop for the JPEG" };
+    memcpy(F.ph.ph, CRX_PH[I.cfa_layout], sizeof F.ph.ph);
+    double black[4];
+    measure_frame_black(F, black);
+    const double obv[4] = { NaN, NaN, NaN, NaN };
+    const long box[4] = { bx0, by0, bx1, by1 };
+    g_lv.on = true;
+    try {
+        raw_box(F, box, iso, black, obv, NaN, nullptr, 0, 0, 0, 0);
+    } catch (...) {
+        g_lv.on = false;
+        throw;
+    }
+    g_lv.on = false;
+}
+
+// what the last mw_libview returned: its buffers stay until mw_libview_free (or the next call)
+struct LvResult {
+    std::vector<uint8_t> grey, disp, block_used, edge_c, edge_n;
+    std::vector<float> crop, block_sigma, block_range, block_grey, grain_sigma, points;
+    std::vector<int32_t> pass;
+} g_lvres;
+
+template <class T> void put_buf(Json &B, const char *k, const std::vector<T> &v)
+{
+    char b[64];
+    snprintf(b, sizeof b, "[%lu,%lu]", (unsigned long)(uintptr_t)v.data(), (unsigned long)v.size());
+    B.raw(k, b);
+}
+
+std::string farr(const float *v, int n)
+{
+    Json A;
+    std::string s = "[";
+    for (int i = 0; i < n; i++) {
+        if (i)
+            s += ',';
+        A.s.clear();
+        A.put(v[i]);
+        s += A.s;
+    }
+    return s + "]";
+}
+
+std::string iarr(const int *v, int n)
+{
+    std::string s = "[";
+    for (int i = 0; i < n; i++)
+        s += (i ? "," : "") + std::to_string(v[i]);
+    return s + "]";
+}
+
+// the features (cppbox.Features.as_dict without ms and level_name) and the debug scalars (cppbox.debug_dict) as JSON
+void lv_json(Json &J, const sharp_features &f, const sharp_debug &d)
+{
+    Json F;
+    F.integer("version", f.version), F.integer("crop_w", f.crop_w), F.integer("crop_h", f.crop_h);
+    F.raw("box", iarr(&f.box.x0, 4));
+    const std::pair<const char *, float> fs[] = {
+        { "noise_sigma", f.noise_sigma },
+        { "es_q50", f.es_q50 },
+        { "es_q75", f.es_q75 },
+        { "es_max", f.es_max },
+        { "hf_snr", f.hf_snr },
+        { "hp_snr", f.hp_snr },
+        { "band_energy", f.band_energy },
+        { "hp_energy", f.hp_energy },
+        { "ob_med", f.ob_med },
+        { "ob_q25", f.ob_q25 },
+        { "ob_q75", f.ob_q75 },
+        { "p_sharp", f.p_sharp },
+        { "noise_ref", f.noise_ref },
+        { "es_n50", f.es_n50 },
+        { "es_n75", f.es_n75 },
+        { "hf_n", f.hf_n },
+        { "hp_n", f.hp_n },
+        { "es_c50", f.es_c50 },
+        { "es_c75", f.es_c75 },
+        { "tx", f.tx },
+        { "tx_s", f.tx_s },
+        { "p_tex", f.p_tex },
+    };
+    for (auto &p : fs)
+        F.num(p.first, p.second);
+    const std::pair<const char *, int> is[] = { { "tiles", f.tiles },     { "tiles_total", f.tiles_total },
+                                                { "edge_px", f.edge_px }, { "ob_n", f.ob_n },
+                                                { "ob_cand", f.ob_cand }, { "level", f.level },
+                                                { "tiles_n", f.tiles_n }, { "tiles_c", f.tiles_c },
+                                                { "tx_ok", f.tx_ok } };
+    for (auto &p : is)
+        F.integer(p.first, p.second);
+    J.raw("feat", F.done_str());
+    Json D;
+    const std::pair<const char *, int> di[] = {
+        { "version", d.version },
+        { "isa", d.isa },
+        { "x0", d.x0 },
+        { "y0", d.y0 },
+        { "w", d.w },
+        { "h", d.h },
+        { "block", d.block },
+        { "blocks_x", d.blocks_x },
+        { "blocks_y", d.blocks_y },
+        { "grain_w", d.grain_w },
+        { "grain_h", d.grain_h },
+        { "tile", d.tile },
+        { "cell", d.cell },
+        { "n_off", d.n_off },
+        { "n_tiles", d.n_tiles },
+        { "n_points", d.n_points },
+        { "ob_imputed", d.ob_imputed },
+        { "tex_fallback", d.tex_fallback },
+    };
+    for (auto &p : di)
+        D.integer(p.first, p.second);
+    const std::pair<const char *, float> dfl[] = {
+        { "noise_ref", d.noise_ref },
+        { "noise_sigma", d.noise_sigma },
+        { "block_range_thr", d.block_range_thr },
+        { "ob_amin", d.ob_amin },
+        { "ob_rstep", d.ob_rstep },
+        { "iso", d.iso },
+        { "z", d.z },
+        { "t_b0", d.t_b0 },
+        { "t_es", d.t_es },
+        { "t_es2", d.t_es2 },
+        { "t_hf", d.t_hf },
+        { "t_hp", d.t_hp },
+        { "t_ob", d.t_ob },
+        { "t_iso", d.t_iso },
+        { "es", d.es },
+        { "es2", d.es2 },
+        { "hf", d.hf },
+        { "hp", d.hp },
+    };
+    for (auto &p : dfl)
+        D.num(p.first, p.second);
+    D.raw("box", iarr(&d.box.x0, 4));
+    D.raw("grain_energy", farr(d.grain_energy, 5));
+    D.raw("grain_measured", farr(d.grain_measured, 5));
+    D.raw("grain_limit", farr(d.grain_limit, 5));
+    D.raw("tex_energy", farr(d.tex_energy, 3));
+    D.raw("tex_grain", farr(d.tex_grain, 3));
+    const int g = std::max(0, std::min(d.n_grid, SHARP_DEBUG_MAX_GRIDS)), n = std::max(0, std::min(d.n_off, 8));
+    D.integer("n_grid", g);
+    D.raw("grid_x", iarr(d.grid_x, g)), D.raw("grid_y", iarr(d.grid_y, g));
+    D.raw("grid_es_c50", farr(d.grid_es_c50, g)), D.raw("grid_es_n50", farr(d.grid_es_n50, g));
+    D.raw("grid_tiles_c", iarr(d.grid_tiles_c, g)), D.raw("grid_tiles_n", iarr(d.grid_tiles_n, g));
+    D.raw("offsets", iarr(d.offsets, n));
+    D.raw("es_c50_off", farr(d.es_c50_off, n)), D.raw("es_n50_off", farr(d.es_n50_off, n));
+    D.raw("tiles_c_off", iarr(d.tiles_c_off, n)), D.raw("tiles_n_off", iarr(d.tiles_n_off, n));
+    Json M;
+    const sharp_model &m = d.model;
+    const std::pair<const char *, float> mf[] = {
+        { "b0", m.b0 },
+        { "b_es", m.b_es },
+        { "b_hf", m.b_hf },
+        { "b_hp", m.b_hp },
+        { "b_ob", m.b_ob },
+        { "b_iso", m.b_iso },
+        { "ob_missing", m.ob_missing },
+        { "t_sharp", m.t_sharp },
+        { "t_likely", m.t_likely },
+        { "t_unsure", m.t_unsure },
+        { "ob_soft", m.ob_soft },
+        { "b_es2", m.b_es2 },
+    };
+    for (auto &p : mf)
+        M.num(p.first, p.second);
+    M.integer("ob_min_n", m.ob_min_n), M.integer("kind", m.kind);
+    D.raw("model", M.done_str());
+    std::string t = "[";
+    for (int i = 0; i < d.n_tiles; i++) {
+        const sharp_debug_tile &q = d.tiles[i];
+        const int iv[7] = { q.offset, q.x0, q.y0, q.x1, q.y1, q.cand_c, q.cand_n };
+        const float fv[2] = { q.es_c, q.es_n };
+        std::string a = iarr(iv, 7), b = farr(fv, 2);
+        t += (i ? "," : "") + a.substr(0, a.size() - 1) + "," + b.substr(1);
+    }
+    D.raw("tiles", t + "]");
+    J.raw("dbg", D.done_str());
+}
+
 } // namespace
 
 extern "C" {
+
+// field/libview.py analyse() of one frame up to the library's debug call, as JSON (malloc'd; the caller frees it) with
+// the buffers' [address, length] under "bufs" (valid until mw_libview_free), or null with *why set (the reason the
+// page shows). path: the mounted CR3 (raw 1: the RAW's grey, as libview._grey); jpg: the full-size JPEG (W x H; raw 0:
+// its luma, tjdec.decode_gray); box (bx0..by1, image px): the box the view measures; single, ax0..ay1: the frame's
+// single AF box, whose RAW read gives the shrink plan (rawgate._noise_read; 0: none, the pruned decode); iso: the
+// frame's ISO (NaN: 0).
+char *mw_libview(const char *path, const uint8_t *jpg, size_t njpg, int W, int H, int raw, int single, int ax0, int ay0,
+                 int ax1, int ay1, int bx0, int by0, int bx1, int by1, double iso, const char **why)
+{
+    *why = "";
+    static std::string err;
+    g_lvres = LvResult();
+    try {
+        // libview.region
+        const long R[4] = { std::max(0, bx0 - 32) & ~1, std::max(0, by0 - 32) & ~1, std::min(W, bx1 + 32),
+                            std::min(H, by1 + 32) };
+        if (R[2] - R[0] < 2 || R[3] - R[1] < 2) {
+            *why = "the AF box lies outside the image";
+            return nullptr;
+        }
+        const long w = R[2] - R[0], h = R[3] - R[1];
+        LvResult &o = g_lvres;
+        if (raw) {
+            g_lv = LvCapture();
+            if (single) {
+                g_lv.on = true;
+                const long ab[4] = { ax0, ay0, ax1, ay1 };
+                if (ax0 != bx0 || ay0 != by0 || ax1 != bx1 || ay1 != by1)
+                    g_lv.vb = true, g_lv.vbox[0] = bx0, g_lv.vbox[1] = by0, g_lv.vbox[2] = bx1, g_lv.vbox[3] = by1;
+                Json K;
+                try {
+                    raw_columns(K, path, ab, iso);
+                } catch (const Unavailable &) {
+                } catch (const LibFailed &) {
+                }
+                g_lv.on = false;
+            }
+            if (!g_lv.got) // no RAW reading of a single AF box: rawcrop.box_grey with no shrink plan and no black
+                lv_pruned(path, bx0, by0, bx1, by1, iso);
+            if (!g_lv.got) {
+                *why = "the box is too small for the library (under 32 px a side after clipping)";
+                return nullptr;
+            }
+            if (g_lv.w != w || g_lv.h != h) {
+                *why = "the RAW Box region differs from the view's";
+                return nullptr;
+            }
+            o.grey = std::move(g_lv.grey);
+            std::vector<float> n = bayer_notch(g_lv.y, h, w);
+            o.disp.assign((size_t)w * h, 0);
+            double tg = NaN;
+            ic_image yi = grey_img(n.data(), w, h, IC_F32), oi = grey_img(o.disp.data(), w, h, IC_U8);
+            if (sharp_tone_m(&yi, TONE_MID, 1, TONE_TOP, TONE_TOP_Q, &oi, &tg) != IC_OK) {
+                *why = "sharp_tone_m refused the display grey";
+                return nullptr;
+            }
+            g_lv = LvCapture();
+        } else {
+            o.grey.assign((size_t)w * h, 0);
+            const ic_box b = { (int32_t)R[0], (int32_t)R[1], (int32_t)R[2], (int32_t)R[3] };
+            ic_image im = grey_img(o.grey.data(), w, h, IC_U8);
+            if (sharp_jpeg_luma(jpg, njpg, &b, &im) != IC_OK) {
+                *why = "the JPEG region does not decode";
+                return nullptr;
+            }
+        }
+        // cppbox.measure_debug_u8(crop, box in the region's px, iso)
+        const ic_box lb = { (int32_t)(bx0 - R[0]), (int32_t)(by0 - R[1]), (int32_t)(bx1 - R[0]),
+                            (int32_t)(by1 - R[1]) };
+        ic_image gi = grey_img(o.grey.data(), w, h, IC_U8);
+        sharp_features f;
+        sharp_debug d;
+        memset(&f, 0, sizeof f), memset(&d, 0, sizeof d);
+        const float fiso = std::isfinite(iso) ? (float)iso : 0.0f;
+        const ic_status rc = sharp_measure_debug(&gi, &lb, fiso, &f, &d);
+        if (rc != IC_OK) {
+            static const char *E[] = { "",          "bad argument", "out of memory", "box too small",
+                                       "I/O error", "bad format",   "decode error",  "internal error" };
+            err = rc == IC_E_SMALL ? "the box is too small for the library (under 32 px a side after clipping)"
+                                   : std::string("library error: ") +
+                                         (-rc >= 1 && -rc <= 7 ? E[-rc] : std::to_string((int)rc).c_str());
+            *why = err.c_str();
+            return nullptr;
+        }
+        Json J;
+        J.raw("R", iarr(std::array<int, 4>{ (int)R[0], (int)R[1], (int)R[2], (int)R[3] }.data(), 4));
+        lv_json(J, f, d);
+        const size_t cw = (size_t)d.w * d.h, nb = (size_t)d.blocks_x * d.blocks_y, ng = (size_t)d.grain_w * d.grain_h;
+        o.crop.assign(d.crop, d.crop + cw);
+        o.block_sigma.assign(d.block_sigma, d.block_sigma + nb);
+        o.block_range.assign(d.block_range, d.block_range + nb);
+        o.block_grey.assign(d.block_grey, d.block_grey + nb);
+        o.block_used.assign(d.block_used, d.block_used + nb);
+        o.grain_sigma.assign(d.grain_sigma, d.grain_sigma + ng);
+        o.edge_c.assign(d.edge_c, d.edge_c + cw);
+        o.edge_n.assign(d.edge_n, d.edge_n + cw);
+        o.points.resize((size_t)d.n_points * 6);
+        o.pass.resize((size_t)d.n_points);
+        for (int i = 0; i < d.n_points; i++) {
+            const sharp_debug_point &p = d.points[i];
+            const float v[6] = { p.x, p.y, p.sigma, p.weight, p.ratio, p.amp };
+            memcpy(&o.points[(size_t)i * 6], v, sizeof v);
+            o.pass[i] = p.pass;
+        }
+        sharp_free_debug(&d);
+        Json B;
+        put_buf(B, "grey", o.grey), put_buf(B, "disp", o.disp), put_buf(B, "crop", o.crop);
+        put_buf(B, "block_sigma", o.block_sigma), put_buf(B, "block_range", o.block_range);
+        put_buf(B, "block_grey", o.block_grey), put_buf(B, "block_used", o.block_used);
+        put_buf(B, "grain_sigma", o.grain_sigma), put_buf(B, "edge_c", o.edge_c), put_buf(B, "edge_n", o.edge_n);
+        put_buf(B, "points", o.points), put_buf(B, "pass", o.pass);
+        J.raw("bufs", B.done_str());
+        return J.done();
+    } catch (const std::bad_alloc &) {
+        *why = "out of memory";
+    } catch (const Unavailable &u) {
+        err = "RAW decode: " + u.why;
+        *why = err.c_str();
+    } catch (const LibFailed &u) {
+        err = "RAW decode: " + u.why;
+        *why = err.c_str();
+    } catch (...) {
+        *why = "the Library View failed";
+    }
+    g_lv = LvCapture();
+    return nullptr;
+}
+
+// frees the buffers of the last mw_libview
+void mw_libview_free(void) { g_lvres = LvResult(); }
 
 // The RAW-half columns of the native first pass (rawgate.add_to_row), part 1, as JSON (malloc'd; the caller frees it),
 // or null with *why set. path: the CR3 as the module's file system sees it; single: 1 when the frame has a single AF
