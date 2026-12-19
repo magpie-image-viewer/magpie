@@ -225,8 +225,8 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   the engine), so its level curve and grain spectrum are native's; the grain added to the swatches has native's
   spectrum and level, but its random numbers come from this port's generator (seeded from the frame's signature as
   native), so the grain pattern itself differs; a two-tile frame (unrated here) has no fa_sn, so its level comes from
-  the region's own estimate, as native for a frame without one; an HDR PQ frame (no JPEG) is measured on the
-  browser's preview made from the RAW; when tiles tie at the flatness cut, this port picks them in a stable order
+  the region's own estimate, as native for a frame without one; for an HDR PQ frame (no JPEG) the swatches are clean (no full-size image: the preview is not at 100 % and its grain is not the frame's; native
+  measures the preview; eagle, 2026-12-19); when tiles tie at the flatness cut, this port picks them in a stable order
   where numpy's sort may not. Differences: no subject reference
   (no tracker), no `blur_limits` override (config.json only natively, no control), the pixel pitch from the row's
   sensor diagonal only (native reads the same tags again when the row has none, which finds none either). A

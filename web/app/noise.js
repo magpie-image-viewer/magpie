@@ -202,8 +202,8 @@ export const GAIN_HP = (() => {
 // blurscale.noise_model of a decoded region: rgb (Uint8Array h w 3) or yc (its ycc(), Float32Array), box [x0, y0, x1, y1]
 // relative to the region or null, sn the frame's fa_sn (null / NaN / <= 0: the own estimate), orientation; K: the C
 // kernels {localRange(y, h, w, k) -> Float32Array, gblur(y, h, w, kernel, r) -> Float64Array}. -> {psd (Float32Array
-// 3 T T), xs, sig, sn, c} or null; with steps, also the intermediates (for the checks)
-export function noiseModel({ rgb = null, yc = null, h, w }, box, sn, orientation, K, steps = false) {
+// 3 T T), xs, sig, sn, c} or null; with steps, also the intermediates; forcePick: the tiles to use (for the checks)
+export function noiseModel({ rgb = null, yc = null, h, w }, box, sn, orientation, K, steps = false, forcePick = null) {
   yc = yc || ycc(rgb, h * w);
   const H = Math.floor(h / T) * T, W = Math.floor(w / T) * T;
   if (H < 2 * T || W < 2 * T) return null;
@@ -265,6 +265,7 @@ export function noiseModel({ rgb = null, yc = null, h, w }, box, sn, orientation
   if (cand.length >= 4) {
     const k = Math.min(64, Math.max(4, Math.floor(cand.length / 4)));
     pick = cand.map((i, o) => [rt[i], o, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, k).map(v => v[2]);
+    if (forcePick) pick = forcePick; // the checks: native's tiles where ties at the cut were picked in another order
     const ps = [];
     for (const i of pick) {
       const ty = Math.floor(i / ntx), tx = i % ntx, p = new Float64Array(3 * T * T);

@@ -160,8 +160,21 @@ for (const f of idx.frames) {
     // equal tile ranges at the cut: numpy's argsort is not stable (and its order of ties depends on the CPU's sort
     // kernel), this port's is: other tiles may be picked, so the spectrum is not compared; counted
     if (f.pick && diffCount(s.pick, f.pick)) {
-      if (f.cut_tie) { ties++; tied.add(f.file); if (diffCount(m.xs, nm.xs)) fail(tag, 'xs', m.xs, nm.xs); stats[mode].frames++; continue; }
-      fail(tag, 'picked tiles differ');
+      // the picks may differ only in tiles whose range equals the cut value, in number not at all; the spectrum is then
+      // compared with native's tiles fed in
+      const nrt = get(f.rt, Float32Array), cutv = Math.max(...f.pick.map(i => nrt[i])), A = new Set(s.pick), B = new Set(f.pick);
+      const sym = [...A].filter(i => !B.has(i)).concat([...B].filter(i => !A.has(i)));
+      if (!f.cut_tie || s.pick.length !== f.pick.length || !sym.every(i => nrt[i] === cutv)) fail(tag, 'picked tiles differ beyond the ties at the cut');
+      else {
+        ties++, tied.add(f.file);
+        const o2 = NZ.noiseModel(mode === 'y' ? { yc: nyc, h, w } : { rgb, h, w }, f.rbox, sn, f.orientation, K, true, f.pick);
+        const r2 = relOf(o2.model, nm);
+        worstPsd = Math.max(worstPsd, r2);
+        if (r2 > 1e-4 || diffCount(o2.model.xs, nm.xs)) fail(tag, 'with native tiles fed: sig/c/psd rel', r2);
+        if (mode === 'rgb') models[f.file] = o2.model;
+        stats[mode].frames++;
+        continue;
+      }
     }
     if (mode === 'y') paths[!f.pick ? 'no_tiles' : nm.xs.length === 1 && nm.xs[0] === 128 ? 'xs_128' : 'tiles']++;
     if (diffCount(m.xs, nm.xs)) fail(tag, 'xs', m.xs, nm.xs);
@@ -189,7 +202,6 @@ for (const s of idx.swatches) {
   const lin = s.lin ? get(s.lin, Float32Array) : null;
   const star = SW.pattern('star', s.size).lin;
   for (const [which, M] of [['native', nmodel], ['port', f => models[f.file] || null]]) {
-    if (which === 'port' && (tied.has(s.target) || (s.ref_has_model && tied.has(s.ref)))) continue; // other tiles picked
     const t = M(byName[s.target]), r = s.ref_has_model ? M(byName[s.ref]) : null;
     if (!t) { fail(s.target, 'no target model', which); continue; }
     const jobs = [];
@@ -227,8 +239,10 @@ for (const [k, v] of Object.entries(sw)) console.log('noisy swatches (' + k + ' 
     let v2 = 0, v4 = 0, c1 = 0;
     for (let i = 0; i < N; i++) { const d = a[i] - m; v2 += d * d; v4 += d ** 4; if (i) c1 += d * (a[i - 1] - m); }
     const sdv = Math.sqrt(v2 / N), kurt = v4 / N / (v2 / N) ** 2, r1 = c1 / v2;
-    const okk = Math.abs(m) < 0.01 && Math.abs(sdv - 1) < 0.01 && Math.abs(r1) < 0.01 && Math.abs(kurt - 3) < 0.1 && a.every(Number.isFinite);
-    console.log('white seed', sd, 'mean', m.toFixed(4), 'sd', sdv.toFixed(4), 'lag-1 r', r1.toFixed(4), 'kurtosis', kurt.toFixed(3), okk ? 'ok' : 'FAIL');
+    // the three channel pairs (eagle: cross-channel independence)
+    const rc = [[0, 1], [0, 2], [1, 2]].map(([p, q]) => { let s = 0, sp = 0, sq = 0; for (let i = 0; i < N / 3; i++) { const x = a[3 * i + p] - m, y = a[3 * i + q] - m; s += x * y, sp += x * x, sq += y * y; } return s / Math.sqrt(sp * sq); });
+    const okk = Math.abs(m) < 0.01 && Math.abs(sdv - 1) < 0.01 && Math.abs(r1) < 0.01 && Math.abs(kurt - 3) < 0.1 && rc.every(r => Math.abs(r) < 0.01) && a.every(Number.isFinite);
+    console.log('white seed', sd, 'mean', m.toFixed(4), 'sd', sdv.toFixed(4), 'lag-1 r', r1.toFixed(4), 'channel r', rc.map(r => r.toFixed(4)).join('/'), 'kurtosis', kurt.toFixed(3), okk ? 'ok' : 'FAIL');
     if (!okk) fail('white noise statistics, seed', sd);
     firsts.add(Array.from(a.subarray(0, 8)).join());
     const b = NZ.whiteNoise(n, sd);

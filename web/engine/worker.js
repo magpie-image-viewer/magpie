@@ -16,7 +16,8 @@
 //             engine.js jpegRgb), for the Blur scale swatches; or {why}
 //   noise  -> {model} (noise.js noiseModel: {psd, xs, sig, sn, c}, or null when it cannot be measured) or {why}: the
 //             matched noise of the Blur scale, measured on the 512 px region of the full-size JPEG around box (null: the
-//             image centre; blurscale.frame_noise), sn the frame's fa_sn, orientation its EXIF orientation
+//             image centre; blurscale.frame_noise), sn the frame's fa_sn, orientation its EXIF orientation; {why} for a
+//             file with no full-size JPEG (HDR PQ: native measures its preview instead)
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
@@ -128,7 +129,10 @@ const OPS = {
     return r.why ? { why: r.why } : { rgb: r.rgb, width: r.width, height: r.height, rx0: reg[0], ry0: reg[1], W, H };
   },
   noise: async m => {
-    const f = await fullJpeg(m.file), jpg = f.jpeg || (await preview(m.file));
+    // no full-size JPEG (HDR PQ): the preview is not at 100 %, its grain is not the frame's: no model, clean swatches
+    // (eagle, 2026-12-19)
+    const f = await fullJpeg(m.file), jpg = f.jpeg;
+    if (!jpg) return { why: 'no full-size JPEG (' + f.why + '): the noise is not matched' };
     const [W, H] = jpegSize(jpg) || [0, 0];
     if (!W) return { why: 'no JPEG frame header' };
     const box = m.box || [W / 2, H / 2, W / 2, H / 2], reg = jpegRegion(W, H, box, REGION, REGION / 2), { E } = await ready;

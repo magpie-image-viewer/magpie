@@ -78,7 +78,8 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
       }
       if (op === 'noise') { // as worker.js: the noise model of the 512 px region around the box (null: the centre)
         const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
-        const jpg = s.why ? prvw(head).slice() : uprightTag(await read(s.offset, s.size)), [W, H] = jpegSize(jpg) || [0, 0];
+        if (s.why) return { why: 'no full-size JPEG (' + s.why + '): the noise is not matched' }; // as worker.js
+        const jpg = uprightTag(await read(s.offset, s.size)), [W, H] = jpegSize(jpg) || [0, 0];
         if (!W) return { why: 'no JPEG frame header' };
         const box = opts.box || [W / 2, H / 2, W / 2, H / 2], reg = jpegRegion(W, H, box, REGION, REGION / 2), r = E.jpegRgb(jpg, reg);
         if (r.why) return { why: r.why };
