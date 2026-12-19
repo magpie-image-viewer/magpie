@@ -13506,7 +13506,7 @@
         `<button data-bs="use" title="Use frame (Shift+R): the blur reference for this burst; other bursts keep their own">Use frame</button>` +
         (d.override ? `<button data-bs="auto" title="Your reference for this burst: ${esc(d.override)}. Back to the automatic choice (the sharpest frame of the burst).">Auto</button>` : '') +
         `<button class="x" data-bs="close" title="Hide (R)">×</button></div>` +
-        `<div class="sws">${sw}</div>${miss}${dl}${opt}<div class="bn">${src}</div>`;
+        `<div class="sws">${sw}</div>${miss}${dl}${opt}<div class="bn">${src}</div>` + (d.note ? `<div class="bn">${esc(d.note)}</div>` : '');
       const t = el.querySelector('.ms');                  // long focus-miss rows widen the panel instead of being cut
       if (t && t.offsetWidth > w) el.style.width = (t.offsetWidth + 18) + 'px';
     }

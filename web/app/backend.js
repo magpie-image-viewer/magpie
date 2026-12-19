@@ -496,7 +496,11 @@ P.get = {
     if (!(size >= 32 && size <= 256)) return json({ error: 'bad size' }, 400);
     const x = await this.scaleOf(q.p);
     if (!x) return json({ error: 'not under a root' }, 403);
-    return json(BS.info(x.d, x.frames, x.fmap, x.name, q.blind === '1', size, x.cfg, x.rated));
+    const out = BS.info(x.d, x.frames, x.fmap, x.name, q.blind === '1', size, x.cfg, x.rated), fr = x.fmap.get(x.name) || {};
+    // a file with no full-size JPEG (HDR PQ): the page shows its preview, not 100 %, and the noise op has no model
+    // (eagle, 2026-12-19); the page shows note under the panel (native sends none)
+    if (fr.error && /full-size JPEG|HDR PQ/i.test(fr.note || '')) out.note = 'No full-size JPEG in this file (HDR PQ): the image is shown at preview scale, so it does not compare with the swatches at 100 %, and they carry no matched noise.';
+    return json(out);
   },
   async '/api/scale/swatch'(q) {
     const s = String(q.s ?? '').trim() || '96', size = /^[+-]?\d+$/.test(s) ? Number(s) : 0;
