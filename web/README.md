@@ -146,7 +146,8 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   Greyed: the Inspector, Blur scale, Follow: Registered, subject selection and AutoSubject, Copy to folder
   (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
   noise settings. Other routes not ported answer 404.
-- Focus map (G): the chunk measures are native's, but the reply's `reason` names the WebAssembly library, and
+- Focus map (G): the chunk measures are native's (a 45 MP frame takes about 0.5 to 1.3 s on the page, shared over the
+  engine workers; native about 0.3 s on 8 threads), but the reply's `reason` names the WebAssembly library, and
   `decode_ms` is 0 with the decode counted in `measure_ms` (the bands decode their own rows). No subject boxes (no
   detector), so the subject shares of the summary are absent, as native with the detector off.
 - Caches (Settings): Focus results are the rows kept in this browser (native: cache.json in the state folder);
