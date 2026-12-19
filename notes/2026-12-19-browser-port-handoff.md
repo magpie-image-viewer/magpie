@@ -102,6 +102,13 @@ sent; merge after its PASS.
   date. Share the CSV / IndexedDB row stores with ratings.js.
 - Browsers without folder access: C downloads the frame's file (owner: a download elsewhere).
 
+## Copy to folder: state
+
+Branch web-copy-1 (a213215, on top of web-rate-1): web/app/cull.js, routes in backend.js, IndexedDB v6 'culls',
+web-culls.csv in the Magpie folder; cull_check (diag, f300, card2) and page_check pass; negative control fails.
+Site with both: magpie-data/browser-port/site-copy. Woodpecker: Rating tools QA running on site-rate; Copy to folder
+QA next on site-copy. Merge order: web-rate-1, then web-copy-1.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
