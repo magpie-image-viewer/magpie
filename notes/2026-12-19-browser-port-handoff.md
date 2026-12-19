@@ -246,9 +246,19 @@ generator.
     toast; the same step on the pre-fix site fails (legacy closed after the first click, alias out of reach).
   - a no-target multi-point frame says "Run subject detection (T)", which the browser does not have.
   - the greyed Alias Map row and chip: the reason is in the tooltip only.
-- Next Inspector steps: the Box Edges heat (/api/libview/heat); then the Alias Map
-  (field/aliasmap.py); then the Bayer Denoiser (sharp_raw_denoise_grey in the engine, field/denoise.py). The detail
-  maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
+- The heat of the algorithm rows and of the Box Edges card (2026-12-19, owner: "Box edges heat - yes"):
+  field/libheat.py for afbox, edgewidth, rawnoise (engine mw_heat, web/app/heat.js); heat_check 234/234 against native
+  on 80 frames, scalar and SIMD128 engines alike; Green Detail / Burst Octaves as without registration.
+- Engine bug found on the way (web/engine/engine.js frameJpeg, since the JPEG half was ported): the preview's
+  [pw, ph] shadowed the why pointer pw, so mw_frame_jpeg wrote its why pointer (4 bytes) into the module's static
+  memory at the preview's width (address 1620) every first-pass frame. In this build the "wsy" key literal of mw_heat sat
+  there and the Edge Width heat's JSON came out corrupt; in the earlier builds (site-lv-sc) the address held the first
+  four bytes of the JPEG decoder's error text "unsupported frame geometry", so only that message, when shown, was garbled. Fixed
+  (qw, qh); the low 64 KiB no longer change across a first pass (traced on six frames).
+- Owner, 2026-12-19: "Bayer Denoiser - skip, Debug package - yes, JPEG only score - okay. Subject detector - review
+  the effort first ... we can skip it for now." Next: the Debug package, then the J5 JPEG-only score; the Alias Map
+  stays greyed for now (field/aliasmap.py); the Bayer Denoiser not ported (owner); the detector parked (effort
+  review only when asked). The detail maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
 
 ## Then, in order
 
