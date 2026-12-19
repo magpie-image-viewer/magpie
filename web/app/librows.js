@@ -438,7 +438,7 @@ function pLevel(e, capped) {
 }
 // merged.burst_explain of the frame alone, with the fields explain() leaves out (the headline shows them): score, p_lvl
 // (merged.p_level), the terms' medians and scales, l_lens, the advisories, the motion readings and level v3's
-// path; J5 its logit and weights. u_one (the blur of the retired merged27 path, not shown) is not ported. fr the scored
+// path; J5 its logit and weights. u_one (the pre-v3 blur, overridden by level v3; needs stage B; not shown) is not ported. fr the scored
 // frame, r its readings ({...fr, ...row})
 const V3_PARTS = ['content', 'diffr', 'ew', 'rd', 'smear', 'split', 'unmeas']; // sorted(levelv3.PARTS), every part on
 function fullExplain(f, sc, fr, r) {

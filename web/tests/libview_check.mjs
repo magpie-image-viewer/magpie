@@ -23,7 +23,7 @@ import * as LL from '../app/lvlayers.js';
 
 const argv = process.argv.slice(2), ti = argv.indexOf('--tol'), TOL = ti >= 0 ? Number(argv.splice(ti, 2)[1]) : 0;
 const [engDir, ref, rowsFile] = argv;
-let worst = 0, loose = 0, bufLoose = 0, worstAt = '';
+let worst = 0, loose = 0, units = 0, bufLoose = 0, worstAt = '';
 // --tol: the absolute slack of a number: one unit of the rounding info() applies (noise.used: sigma to 3 decimals, grey
 // to 1; steep.tiles: 5 decimals), else 1e-5 (a value near 0)
 const unit = at => (/noise\.used\.\d+\.2$/.test(at) ? 1.0001e-3 : /noise\.used\.\d+\.3$/.test(at) ? 0.10001 : /steep\.tiles\.\d+\.[78]$/.test(at) ? 1.0001e-5 : 1e-5);
@@ -53,7 +53,8 @@ function diff(a, b, at, out) {
       if (a !== b) {
         const r = Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b));
         if (r <= 1e-12) inexact++;
-        else if (TOL && (r <= TOL || Math.abs(a - b) <= unit(at))) (loose++, r > worst && ((worst = r), (worstAt = at + ' ' + a + ' / ' + b)));
+        else if (TOL && r <= TOL) (loose++, r > worst && ((worst = r), (worstAt = at + ' ' + a + ' / ' + b)));
+        else if (TOL && Math.abs(a - b) <= unit(at)) units++; // a rounding unit of info() apart (eagle: kept out of the worst relative)
         else out.push(at + ' ' + a + ' / ' + b);
       }
     } else if (a !== b) out.push(at + ' ' + JSON.stringify(a) + ' / ' + JSON.stringify(b));
@@ -113,7 +114,7 @@ async function layers(x, res, d) {
     const near = mx <= 1 && (n.startsWith('edges') || (n === 'crop' && x.disp) || (DETAIL.includes(n) && halfSteps(res, n, nat, s.idx)));
     if (!near) {
       (layOff[n] ||= [0, 0])[0]++, (layOff[n][1] += o);
-      if (!TOL) d.push('layer ' + n + ': ' + o + ' px off, max ' + mx);
+      d.push('layer ' + n + ': ' + o + ' px off, max ' + mx); // fails under --tol too: the layers are exact on both engines (eagle, 2026-12-19)
     }
   }
   const names = Object.keys(x.atlas ? x.atlas.rects : {}).filter(n => n !== 'denoise');
@@ -163,7 +164,7 @@ async function check(name, x, got, what) {
         let o = 0, mx = 0;
         for (let i = 0; i < n; i++) { const e = Math.abs(nat[i] - mine[i]); if (e) { o++; mx = Math.max(mx, e); } }
         dispN += n, dispOff += o, dispMax = Math.max(dispMax, mx);
-        if (mx > 1 || o > 0.001 * n) d.push('disp ' + o + ' of ' + n + ' px off, max ' + mx);
+        if (mx > 1 || o > 1e-4 * n) d.push('disp ' + o + ' of ' + n + ' px off, max ' + mx);
       }
     }
   }
@@ -195,5 +196,5 @@ for (const x of lines(ref + '.jsonl')) {
 console.log('views: ' + (views - bad) + '/' + views + ' same (' + Object.entries(tally).map(([k, v]) => k + ' ' + v).join(', ') + '; ' + whys + ' reasons; ' + twoTile + ' two-tile RAW views not ported); edge marks of tied pixels moved in ' + tieSwap + ' maps (' + tiePx + ' px, totals equal); ' +
   inexact + ' numbers within 1e-12 but not equal; display grey: ' + dispOff + ' of ' + dispN + ' px off, max ' + dispMax);
 if (layN) console.log('layers: ' + layN + ' compared, ' + (Object.keys(layOff).length ? 'off: ' + Object.entries(layOff).map(([k, [v, p]]) => k + ' ' + v + ' (' + p + ' px)').join(', ') : 'every pixel and palette the same (the crop and edges within the named differences)') + '; ' + halfN + ' detail-map blocks one step apart at a step\'s half (float32 log ties)' + '; atlas PNG round trips: ' + Math.ceil(pngN / 8));
-if (TOL) console.log('--tol ' + TOL + ': ' + loose + ' numbers off by at most ' + worst.toExponential(2) + ' relative (' + worstAt + '; or one rounding unit, 1e-5 absolute elsewhere); ' + bufLoose + ' debug buffers not bit-identical (not compared)');
+if (TOL) console.log('--tol ' + TOL + ': ' + loose + ' numbers off by at most ' + worst.toExponential(2) + ' relative' + (worstAt ? ' (' + worstAt + ')' : '') + '; ' + units + ' one rounding unit of info() apart (1e-5 absolute elsewhere); ' + bufLoose + ' debug buffers not bit-identical (not compared)');
 process.exit(bad ? 1 : 0);

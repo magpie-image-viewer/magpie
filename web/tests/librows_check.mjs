@@ -75,7 +75,7 @@ for (let k = 0; k < pairs.length; k += 2) {
       mergedN++;
       const d = [];
       const want = JSON.parse(JSON.stringify(x.merged));
-      if (want[0]) delete want[0].u_one; // the blur of the retired merged27 path (stage B), not shown by the page: not ported
+      if (want[0]) delete want[0].u_one; // the pre-v3 blur, overridden by level v3; needs stage B; not shown by the page: not ported
       diff(want, JSON.parse(JSON.stringify(mergedOf(fr, row, fx, sc))), 'merged', d);
       tally('headline=' + (x.merged[0] ? x.merged[0].model : 'none'));
       if (d.length) { bad++, mergedBad++; if (bad <= 40) console.log(x.path.split('/').pop() + ' headline: ' + d.join('; ')); }
