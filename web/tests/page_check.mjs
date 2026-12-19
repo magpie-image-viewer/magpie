@@ -191,7 +191,7 @@ try {
   ok(lvd && !/^unavailable/.test(lvd), 'V opens the Inspector with its layers: ' + lvd);
   const lvc = await C.evaluate(`({ calls: apiLog.slice(${n0}).map(a => a.status + ' ' + a.url.split('?')[0]), px: (() => { const c = document.querySelector('#libview .lvc canvas'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4 * 97) n += d[i] !== d[0] || d[i + 1] !== d[1]; return n; })(), off: [...document.querySelectorAll('#libview .web-off')].map(e => e.dataset.webOff).sort().join(',') })`);
   ok(lvc.calls.some(u => /^200 \/api\/libview\/atlas/.test(u)) && !lvc.calls.some(u => /^[45]\d\d /.test(u)) && lvc.px > 50, 'the atlas is fetched and drawn (' + lvc.px + ' sampled pixels differ from the background): ' + lvc.calls.join(', '));
-  ok(!lvc.off || /^(Alias Map|Bayer Denoiser)(,(Alias Map|Bayer Denoiser))*$/.test(lvc.off), 'only the Alias Map and the Bayer Denoiser are greyed in the Inspector: ' + (lvc.off || '(none shown)'));
+  ok(/^Alias Map(,Bayer Denoiser)?$/.test(lvc.off), 'the Alias Map chip (and the Bayer Denoiser where shown) greyed in the Inspector, nothing else: ' + (lvc.off || '(none greyed)'));
   await shot('3b-inspector');
   await key('v', 'KeyV', 0, 'v');
   ok(!!(await until('!LV.on', 3000)), 'V again closes the Inspector');

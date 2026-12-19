@@ -21,7 +21,8 @@
 //   libview -> the Inspector's view of the frame (field/libview.py analyse, info, atlas_layout, render_atlas): row the
 //             frame's stored row, dec 'raw' | 'jpeg', centre the image-centre square instead of the AF box ->
 //             {info, layers (the served names), lay (the atlas layout, or null), atlas (its PNG) or pngs (one PNG per
-//             layer when the crop is too large for one atlas), ms} or {why}
+//             layer when the crop is too large for one atlas), nums (the display-map numbers, libview.js mapNums), ms} or
+//             {why}
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
@@ -162,7 +163,7 @@ const OPS = {
     const e = await mounted(m.file, (E, path) => E.libview(path, f.jpeg, { raw: m.dec === 'raw', box: p.box, abox: p.abox, iso: m.row.iso }));
     if (e.why) return { why: e.why };
     const t1 = performance.now(), res = LV.result(e, p, { row: m.row, W, H, dec: m.dec, path: m.file.name });
-    const info = LV.info(res, false), layers = LL.served(res), lay = LL.atlasLayout(res, layers, false), out = { info, layers, lay };
+    const info = LV.info(res, false), layers = LL.served(res), lay = LL.atlasLayout(res, layers, false), out = { info, layers, lay, nums: LV.mapNums(res) };
     if (lay) out.atlas = await LL.png(LL.atlasRgba(res, lay), lay.w, lay.h);
     else {
       out.pngs = {};

@@ -97,7 +97,7 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         const t0 = performance.now(), e = E.libview(nfs, jpg, { raw: opts.dec === 'raw', box: p.box, abox: p.abox, iso: opts.row.iso });
         if (e.why) return { why: e.why };
         const t1 = performance.now(), res = LV.result(e, p, { row: opts.row, W, H, dec: opts.dec, path: f.name });
-        const layers = LL.served(res), lay = LL.atlasLayout(res, layers, false), out = { info: LV.info(res, false), layers, lay };
+        const layers = LL.served(res), lay = LL.atlasLayout(res, layers, false), out = { info: LV.info(res, false), layers, lay, nums: LV.mapNums(res) };
         if (lay) out.atlas = await LL.png(LL.atlasRgba(res, lay), lay.w, lay.h);
         else { out.pngs = {}; for (const n of layers) { const L = LL.layerRgba(res, n); out.pngs[n] = await LL.png(L.rgba, L.w, L.h); } }
         out.ms = { measure: t1 - t0, layers: performance.now() - t1 };

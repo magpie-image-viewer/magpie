@@ -461,15 +461,16 @@ function rawBoxWhy(r) {
   return 'the row was analysed before the RAW step (clear the cache to analyse the folder again)';
 }
 
-// af_viewer.map_numbers with no Library View result: the stored row's and the frame's numbers
-export function mapNumbers(row, fr) {
-  const out = {};
+// af_viewer.map_numbers: the numbers of the frame's Library View result (nums, libview.js mapNums; null when the
+// Inspector has not made it), then the stored row's and the frame's for tiles, edges and points
+export function mapNumbers(row, fr, nums = null) {
+  const out = { ...(nums || {}) };
   const t = or(num(row.lib_es_c50), num(fr.fa_tile75));
-  if (t !== null) out.tiles = t;
+  if (!('tiles' in out) && t !== null) out.tiles = t;
   const e = num(row.lib_es_n50);
-  if (e !== null) out.edges = e;
+  if (!('edges' in out) && e !== null) out.edges = e;
   const p = or(num(row.lib_ob_med), num(fr.fa_ob));
-  if (p !== null) out.points = p;
+  if (!('points' in out) && p !== null) out.points = p;
   return out;
 }
 

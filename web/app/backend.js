@@ -86,7 +86,11 @@ async function lvOf(q, isJson) {
   let first = null;
   for (const m of chain) {
     const ck = `${p}:${key}|${m}|${dec}`, cached = this.lviews.m.has(ck);
-    const r = await this.lviews.get(ck, () => this.engine.run('libview', f, { row, dec, centre: m === 'centre' }));
+    const r = await this.lviews.get(ck, () => {
+      const pr = this.engine.run('libview', f, { row, dec, centre: m === 'centre' });
+      pr.then(x => { pr.res = x; }, () => {}); // read by the rows route (map numbers) without waiting
+      return pr;
+    });
     if (r.why) { first = first || r.why; continue; }
     const ms = (m === 'box' ? '' : '&mode=centre') + (dec === 'raw' ? '&dec=raw' : '');
     return { r, m, asked, first, p, name, st, row, key, ms, cached };
@@ -474,7 +478,7 @@ P.get = {
     }
     if (v.reply) return json(v.reply, v.status || 200);
     const { r, m, asked, first, p, name, st, row, key, ms, cached } = v;
-    const out = { ...r.info, layers: r.layers };
+    const out = { ...r.info }; // native's layers (the Alias Map chip shows on a RAW frame, greyed by unported.js); URLs for the served ones
     const sc = await this.scorer;
     if (!sc) [out.merged, out.merged_why] = [null, UNSCORED];
     else {
@@ -523,7 +527,11 @@ P.get = {
       const peers = g.frames.filter(f => f.burst === fr.burst && !f.error), okf = v => typeof v === 'number' && Number.isFinite(v);
       burst = { n: peers.length, reg: peers.filter(f => f.rgd_ok === 1 && okf(f.gd_z)).length, pending: peers.some(f => (f.af_mode === 'single' || f.zone_box) && !okf(f.rgd_ok)) };
     }
-    const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr), whyRaw: rawWhy(fr, row, fx) });
+    // af_viewer.map_numbers: the frame's Inspector result (its AF box view, made and kept by /api/libview) first
+    const pv = this.lviews.m.get(`${p}:${st.fv[name]}|box|${/\.cr3$/i.test(name) ? 'raw' : 'jpeg'}`), nums = pv && pv.res && !pv.res.why ? pv.res.nums : null;
+    const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr, nums), whyRaw: rawWhy(fr, row, fx) });
+    // the Alias Map is not ported: its row cannot be filled by opening the layer
+    for (const r of out.rows || []) if (r.id === 'alias' && r.value === null && /open the layer/.test(r.why || '')) r.why = 'the Alias Map is not in the browser version yet';
     return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
   },
   // af_viewer.get_focusmap (focusmap.js): the whole-frame focus map, and on a frame without an AF box the Stack Map of

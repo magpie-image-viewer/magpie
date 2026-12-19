@@ -231,11 +231,14 @@ generator.
   the headline (librows.js mergedOf, with the full burst_explain fields; K_SLOPE now in mw_score_consts), the
   Inspector un-greyed (the Alias Map layer greyed instead). Checks in web/FEATURES.md. Refs and scratch in
   magpie-data/browser-port/lv2 (ref-*.jsonl/bin with --layers, lr/ with the headline refs, smoke.mjs).
-- page_check with only two files (R52_0009, 034A3700) fails three steps on main as well as on the branch: the Info
-  evidence block on the second frame, ten concurrent marks (1/1) and C C copy. Not caused by the Inspector; run it
-  on a larger folder before reading them as regressions.
-- Next Inspector steps: the Box Edges heat (/api/libview/heat) and the Display maps numbers from the view's result
-  (af_viewer.map_numbers reads the result first; fixes eagle's latent "open the layer" texts); then the Alias Map
+- The Display maps numbers read the view's result first (map_numbers): edges, grain, band and texture fill once the
+  Inspector has opened the frame (eagle's latent "open the layer" texts). The Alias Map chip is greyed (the reply lists
+  the layer as native, no URL); its row says it is not in the browser version yet.
+- page_check is red on main too: with two files (R52_0009, 034A3700) three steps fail (ten marks 1/1, C C copy,
+  evidence on the next frame: they need 12 or more frames); with 11 frames from the mixed set seven fail on main and
+  on the branch alike (the first pass took 122 s on the card, then the reload, Upload and Caches counts). Not caused
+  by the Inspector; a separate item to chase with the set the suite was green on.
+- Next Inspector steps: the Box Edges heat (/api/libview/heat); then the Alias Map
   (field/aliasmap.py); then the Bayer Denoiser (sharp_raw_denoise_grey in the engine, field/denoise.py). The detail
   maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
 
