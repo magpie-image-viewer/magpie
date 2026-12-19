@@ -10,7 +10,6 @@ export const OFF = [
   { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel; before the Inspector rule, whose tip it shares
   { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
   { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
-  { name: 'Focus map', tip: /^Focus map\b/, keys: ['g'] },
   { name: 'Follow: Registered', tip: /^Follow: Registered\b/, keys: ['G'] },
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },

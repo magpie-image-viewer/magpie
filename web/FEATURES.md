@@ -99,7 +99,7 @@ QA run that pressed every control and key of the page (woodpecker-8; "QA" in the
 |---|---|---|---|---|
 | Inspector (V, Up/Down, Shift+V) and its maps | `/api/libview`, `/api/libview/img`, `/api/libview/atlas` | none | Greyed | The largest piece left |
 | Bayer Denoiser panel (experimental, in the Inspector) | `/api/libview` | none | Greyed | With the Inspector; its toast named the Inspector until 2026-12-19 |
-| Focus map (G) | `/api/focusmap` | none | Greyed | |
+| Focus map (G), its Stack Map | `/api/focusmap` | `/api/focusmap` (sharp_measure per chunk in WebAssembly) | Same | focusmap_check: 104/104 frames of eight bodies, 18288 chunks exact (scalar), SIMD within 2e-4; the Stack Map 3000/3000 (--gen); page_check; QA (woodpecker-8, 2026-12-19): G, G again, h, stepping 20 frames, alignment at fit and 100 %. About 0.5 to 1.3 s a 45 MP frame on the page |
 | Blur-scale panel (R, Shift+R) and Reference noise | `/api/scale*` | none | Greyed | |
 | Motion view (D), Motion switch | `/api/blurmeter`, `/api/blur`, `/api/motion` | none | Hidden | Owner, 2026-12-08 |
 | Pan Diff overlay (N, Shift+N, Shift+M), User Anchors | `/api/motion/anchor` | none | Hidden | Owner |

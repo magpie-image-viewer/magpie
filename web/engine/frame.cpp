@@ -10,6 +10,7 @@
 // numpy's float32 .round(1) is rint(x * 10) / 10 in float32.
 #include "json.h"
 #include "sharp/jpeg.h"
+#include "sharp/measure.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -254,6 +255,86 @@ char *mw_frame_jpeg(const uint8_t *jpg, size_t njpg, int W, int H, const uint8_t
                 J.floats("bdesc", e);
             }
         }
+        return J.done();
+    } catch (const char *e) {
+        *why = e;
+        return nullptr;
+    } catch (...) {
+        *why = "out of memory";
+        return nullptr;
+    }
+}
+// GET /api/focusmap (field/focusmap.py compute, the cpp backend): the library measure (sharp_measure, cppbox.measure_u8)
+// of every chunk in grid rows [r0, r1) of the full-size JPEG (W x H), chunk side 'chunk' px. Only the rows' band of the
+// JPEG is decoded, with FM_MARGIN rows above and below: the library reads the box plus 32 px clipped to the image, and
+// the band's luma is the full decode's (sharp_jpeg_luma decodes a region exactly), so a chunk measures as on the whole
+// frame and the engine workers can share one frame by bands. -> JSON {W, H, cols, rows, r0, r1, p_raw, es_c, es_n,
+// tiles} (malloc'd), one entry per chunk of the band in grid order; null with *why set.
+static const int FM_MARGIN = 64;
+
+static void fm_axis(int n, int chunk, std::vector<int> &s, std::vector<int> &e)
+{
+    s.clear();
+    for (int v = 0; v < n; v += chunk)
+        s.push_back(v);
+    if (s.size() > 1 && n - s.back() < chunk / 2) // a thin remainder joins its neighbour (focusmap.grid)
+        s.pop_back();
+    e.assign(s.begin() + 1, s.end());
+    e.push_back(n);
+}
+
+char *mw_focusmap(const uint8_t *jpg, size_t njpg, int W, int H, double iso, int chunk, int r0, int r1,
+                  const char **why)
+{
+    *why = "";
+    try {
+        if (W < 1 || H < 1)
+            throw "no JPEG size";
+        if (chunk < 16)
+            throw "chunk too small";
+        std::vector<int> xs, xe, ys, ye;
+        fm_axis(W, chunk, xs, xe);
+        fm_axis(H, chunk, ys, ye);
+        const int cols = (int)xs.size(), rows = (int)ys.size();
+        r0 = std::max(0, r0), r1 = std::min(rows, r1);
+        if (r1 <= r0)
+            throw "no grid rows";
+        const int by0 = std::max(0, ys[r0] - FM_MARGIN), by1 = std::min(H, ye[r1 - 1] + FM_MARGIN);
+        const ic_box R = { 0, by0, W, by1 };
+        std::vector<uint8_t> band;
+        int bw = 0, bh = 0;
+        if (!luma(jpg, njpg, W, H, &R, band, &bw, &bh))
+            throw "the full-size JPEG does not decode";
+        ic_image im = { band.data(), bw, bh, (ptrdiff_t)bw, IC_U8, IC_GREY };
+        // focusmap.compute: a non-positive or non-finite ISO is 0; cppbox.measure_u8 passes it as a float
+        const float fiso = std::isfinite(iso) && iso > 0 ? (float)iso : 0.f;
+        std::vector<float> p, ec, en;
+        std::vector<int> nt;
+        for (int j = r0; j < r1; j++)
+            for (int i = 0; i < cols; i++) {
+                ic_box b = { xs[i], ys[j] - by0, xe[i], ye[j] - by0 };
+                sharp_features f;
+                std::memset(&f, 0, sizeof f);
+                if (sharp_measure(&im, &b, fiso, &f) != IC_OK) {
+                    p.push_back(NAN), ec.push_back(NAN), en.push_back(NAN), nt.push_back(0);
+                    continue;
+                }
+                p.push_back(f.p_sharp), ec.push_back(f.es_c50), en.push_back(f.es_n50), nt.push_back(f.tiles_c);
+            }
+        Json J;
+        J.integer("W", W);
+        J.integer("H", H);
+        J.integer("cols", cols);
+        J.integer("rows", rows);
+        J.integer("r0", r0);
+        J.integer("r1", r1);
+        J.floats("p_raw", p);
+        J.floats("es_c", ec);
+        J.floats("es_n", en);
+        std::string t = "[";
+        for (size_t k = 0; k < nt.size(); k++)
+            t += (k ? "," : "") + std::to_string(nt[k]);
+        J.raw("tiles", t + "]");
         return J.done();
     } catch (const char *e) {
         *why = e;

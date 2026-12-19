@@ -47,6 +47,7 @@ export function makeEngine(M) {
 
   const frameJpeg = M.cwrap('mw_frame_jpeg', 'number',
     ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
+  const focusMap = M.cwrap('mw_focusmap', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const frameRaw = M.cwrap('mw_frame_raw', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
@@ -71,6 +72,20 @@ export function makeEngine(M) {
         return JSON.parse(takeText(p));
       } finally {
         for (const p of [pj, pp, pw]) if (p) M._free(p);
+      }
+    },
+    // the focus map's chunk measures of grid rows [r0, r1) (web/engine/frame.cpp mw_focusmap; field/focusmap.py
+    // compute): jpg the full-size camera JPEG, iso the frame's ISO (null: 0), chunk the chunk side in px.
+    // -> {W, H, cols, rows, r0, r1, p_raw, es_c, es_n, tiles} or {why}
+    focusMap(jpg, { iso, chunk, r0 = 0, r1 = 1 << 30 }) {
+      const pj = bytesIn(jpg), pw = M._malloc(4);
+      try {
+        const [W, H] = jpegSize(jpg) || [0, 0], i = iso == null || iso === '' ? NaN : Number(iso);
+        const p = focusMap(pj, jpg.length, W, H, i, chunk, r0, r1, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        return JSON.parse(takeText(p));
+      } finally {
+        M._free(pj), M._free(pw);
       }
     },
     // the RAW half of the native first-pass row, part 1 (web/engine/rawframe.cpp: rawgate.add_to_row before the RAW

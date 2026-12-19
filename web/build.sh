@@ -52,7 +52,7 @@ em++ -std=c++17 $FLAGS -I"$CRXFAST_SRC/include" -I"$SHARP_SRC/include" -I"$IMGCO
   -o "$ENG/crxweb.js" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM=1 -lworkerfs.js -lnodefs.js \
-  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_mw_frame_jpeg,_mw_frame_raw,_mw_frame_debug,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_mw_open,_mw_close,_mw_last_error,_mw_info_json,_mw_meta_json,_mw_meta_path_json,_mw_render_rgba,_mw_abi,_mw_frame_jpeg,_mw_focusmap,_mw_frame_raw,_mw_frame_debug,_sharp_abi_version,_sharp_measure_tiles_nf,_sharp_raw_empty_target2,_sharp_struct_size,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=cwrap,UTF8ToString,getValue,FS,WORKERFS,NODEFS,HEAPU8,HEAPF32
 cp "$here/engine/"{engine.js,params.js,cr3.js,worker.js} "$ENG/"
 # the Fusion Score (web/engine/score.cpp, plain C++17): its own small module, called on the page's thread by the backend
@@ -67,7 +67,8 @@ cp "$IMGCORE_SRC/LICENSE" "$ENG/LICENSE-imgcore.txt" # imgcore (LGPL-2.1) is com
 echo "engine: $ENG ($(du -h "$ENG/crxweb.wasm" | cut -f1) wasm)"
 
 # the app and the page
-cp "$here/app/"{boot.js,main.js,backend.js,rows.js,bursts.js,score.js,precap.js,analyse.js,sources.js,pool.js,store.js,rowcache.js,librows.js,pyfmt.js,unported.js,folders.js,magpiefolder.js,copypicks.js} "$OUT/web/app/"
+# every module of app/ but the Service Worker (served from the site root, below): a new module cannot be left out
+for f in "$here/app/"*.js; do [ "$(basename "$f")" = sw.js ] || cp "$f" "$OUT/web/app/"; done
 # the build id of the analysed rows (rowcache.js): a hash of the files that make a row, so rows an older engine made
 # are never read
 node -e '

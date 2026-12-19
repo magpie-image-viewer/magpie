@@ -67,6 +67,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/rows.js`, `app/bursts.js` | Frame rows (metadata columns, the measured box, the sensor diagonal) and burst grouping, as the native viewer. |
 | `app/score.js` | Scores the folder's rows on the page's thread (`scorewasm.js`), then what `field/score_target.py` serves: fa_*, fa_p, level, rank, n_ranked, the levels of the three keys (the subject keys as the native viewer with the detector off) and the burst's best frame and level counts. Not ported: the JPEG box of a frame with no RAW Box (J5's input), Burst Registration. |
 | `app/librows.js`, `app/pyfmt.js` | The Info panel's evidence rows (`/api/libview/rows`): `field/librows.py` `build` for the AF box, as the native viewer serves it with the detector off and before the Library View has opened the frame (the display-map numbers from the stored row). The readings are `rawgate.merged_inputs` (the `fx_*` columns of `scorewasm.js`), the level's composition `levelv3.breakdown` (`mw_breakdown`), the areas from the sensor crop the first pass keeps (`raw_geom`, not served). `pyfmt.js` formats numbers as Python does (half to even, `g`). Burst Registration's advisories say it is not in the browser version; the Box Edges heat of the card (`/api/libview/heat`) answers not available. |
+| `app/focusmap.js` | The Focus map (G, `/api/focusmap`): `field/focusmap.py` (the grid, the summary against the AF box, the reply) and, on a frame without an AF box, the Stack Map of its burst (`field/stackmap.py`, `af_viewer.stack_of` and the parts of `field/optics.py` it reads). The chunk measures come from the engine (`web/engine/frame.cpp` `mw_focusmap`: `sharp_measure` on every chunk of the full-size JPEG), the frame cut into bands of grid rows over the engine workers. Display only. |
 | `app/rowcache.js` | The first-pass rows kept in IndexedDB (store `rows`), keyed by the build id and the file's name, size and date. The build id (`buildid.js`, written by `build.sh`) hashes the engine module and the JavaScript that makes a row (`engine/*.js`, `rows.js`, `precap.js`, `backend.js`), so rows an older build made are never read; they are deleted at start. About 20 KB a frame (the preview descriptors). Unreadable frames are not kept. The score, the burst analysis and pre-capture are computed again on every load. |
 | `app/analyse.js` | The rest of `field/burst.py`: `analyse` (box kind and flips, jumps, frozen boxes, the focus distance of each image, depth of field, reversals, the contrast floor and the es references), the `verdict` column, the analysis part of the burst summary, and the zone, AF note and subject columns of a folder with no selection. |
 | `app/precap.js` | Pre-capture (`field/precap.py`): `read` takes pc_on from crxfast's Custom Functions 2 tag and the press marker gap from the CameraInfo block of the CTMD sample (the worker reads the file), `annotate` gives each served row its `precap` (press, press frame, frames written from the buffer). |
@@ -101,6 +102,10 @@ node web/tests/score_js_check.mjs OUT ROWS.jsonl SCORE.jsonl ...      # the same
 python web/tests/ref_librows.py [--mutate] FRAME.jsonl ROWS.jsonl > LIBROWS.jsonl  # field/librows.py build of every frame (bm, bm=0, blind) on generated geometries
 python web/tests/ref_librows.py --regions 20000 > REGIONS.jsonl      # librows.regions on generated boxes and geometries
 node web/tests/librows_check.mjs OUT [--regions REGIONS.jsonl] ROWS.jsonl LIBROWS.jsonl ...  # the evidence replies key by key both ways (the Burst Registration reason the one named difference)
+python web/tests/ref_focusmap.py http://127.0.0.1:PORT DIR > FOCUSMAP.jsonl  # the native /api/focusmap of every frame of DIR (a scratch viewer: --detector off, SHARP_ISA=scalar)
+node web/tests/focusmap_check.mjs OUT/web/engine FOCUSMAP.jsonl DIR [--tol 2e-4] [--size N]  # the browser's replies key by key (exact on a SHARP_WASM_SIMD=OFF build; --chunk-off 16: negative control)
+python web/tests/ref_focusmap.py --gen 3000 > STACKGEN.jsonl          # af_viewer.stack_of on generated bursts and maps (the Stack Map)
+node web/tests/focusmap_check.mjs --gen STACKGEN.jsonl                # stackOf against it, exact
 python web/tests/ref_geom.py DIR/*.CR3 > GEOM.json                   # the native sensor crop of the files (page_check --geom)
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
@@ -139,9 +144,13 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   Library View maps and the Box Edges heat (the evidence cards show their crops without it), the J5 JPEG box of a frame
   with no RAW Box. The evidence rows are those native serves before the Library View has opened the frame: the map
   numbers come from the stored row.
-  Greyed: the Inspector, Blur scale, Focus map, Follow: Registered, subject selection and AutoSubject, Copy to folder
+  Greyed: the Inspector, Blur scale, Follow: Registered, subject selection and AutoSubject, Copy to folder
   (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
   noise settings. Other routes not ported answer 404.
+- Focus map (G): the chunk measures are native's (a 45 MP frame takes about 0.5 to 1.3 s on the page, shared over the
+  engine workers; native about 0.3 s on 8 threads), but the reply's `reason` names the WebAssembly library, and
+  `decode_ms` is 0 with the decode counted in `measure_ms` (the bands decode their own rows). No subject boxes (no
+  detector), so the subject shares of the summary are absent, as native with the detector off.
 - Caches (Settings): Focus results are the rows kept in this browser (native: cache.json in the state folder);
   Previews are the image caches in memory. The page's own texts of the section (Reset all mentions subject tracks and
   calibrations) are the native ones.
