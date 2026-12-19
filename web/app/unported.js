@@ -9,14 +9,12 @@ const NOTE = 'Not in the browser version yet. ';
 export const OFF = [
   { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel; before the Inspector rule, whose tip it shares
   { name: 'Inspector', tip: /^Inspector\b/, keys: ['v', 'V'] },
-  { name: 'Blur scale', tip: /^Blur (scale|reference)\b/, keys: ['r', 'R'] },
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
   { name: 'Debug package', tip: /^Debug package\b/ },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },
   { name: 'Prepare all roots', sel: '#t-prepare' },
   { name: 'Neural networks', sel: '[data-nn]' },
-  { name: 'Reference noise', sel: '[data-bnoise]' },
   { name: 'Burst tracker', sel: '[data-tkon]', keys: ['k'] }, // the trackers follow a subject T selects: not ported
   { name: 'Subject selection', sel: '#lt-clr' }, // Clear subject (its tip is data-tipt)
   // the routes these call are not answered (woodpecker-8, 2026-12-19: a 404 toast or a failed switch instead of a note)

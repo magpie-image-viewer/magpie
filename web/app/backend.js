@@ -15,6 +15,7 @@ import { Ratings, MemRatings, RowLog, parseRating, snapshot, makeRow, memPrefs }
 import { Cull, MemFolders, CullError } from './cull.js';
 import * as BS from './blurscale.js';
 import * as SW from './swatch.js';
+import * as NZ from './noise.js';
 import { parseBox, chunkOf, bands, assemble, features as fmFeatures, asJson as fmJson, stackOf, burstRows, SHARP_P } from './focusmap.js';
 export const WORKERS_KEY = 'magpie-web-workers'; // localStorage: the Analysis workers count
 
@@ -97,10 +98,27 @@ export class Backend {
     this.fmaps = new LRU(128); // the focus maps of the last frames (af_viewer FOCUSMAPS and STACKMAPS; display only)
     this.swRefs = new LRU(16); // the Blur scale's reference crops and patterns (af_viewer BlurScale.refs) and swatch PNGs
     this.swPngs = new LRU(256);
+    this.swModels = new LRU(64); // frame signature -> its noise model or null (af_viewer BlurScale.models)
+    this.swWhites = new LRU(16); // (frame signature, size) -> the white noise of the frame's grain (BlurScale.whites)
+  }
+  // af_viewer BlurScale.noise_model: the matched noise model of the frame of x (scaleOf), measured by an engine worker
+  // around its AF box (the image centre without one), or null when it cannot be measured
+  noiseOf(x) {
+    return this.swModels.get(`${x.d}/${x.name}:${x.st.fv[x.name]}`, async () => {
+      const fr = x.fmap.get(x.name) || {}, v = typeof fr.fa_sn === 'number' ? fr.fa_sn : pyFloat(fr.fa_sn);
+      try {
+        const r = await this.engine.run('noise', x.st.handles.get(x.name), { box: parseBox(fr.af_boxes), sn: Number.isFinite(v) && v > 0 ? v : null, orientation: fr.Orientation });
+        if (r.why) throw new Error(r.why);
+        return r.model;
+      } catch (e) {
+        console.warn('[scale] noise model of ' + x.name + ' failed: ' + ((e && e.message) || e));
+        return null;
+      }
+    });
   }
   // af_viewer BlurScale.swatch: one swatch PNG of reference key (pattern:NAME or a frame of x, scaleOf) of size px
-  // blurred by a disc of diameter dia px (the matched noise of the frame on screen comes in the next stage: clean)
-  swatch(key, x, size, dia) {
+  // blurred by a disc of diameter dia px; tx: the frame on screen (scaleOf), whose noise the swatch gets (null: clean)
+  swatch(key, x, size, dia, tx = null) {
     const tag = key.startsWith('pattern:') ? key : key + ':' + x.st.fv[x.name];
     const lin = this.swRefs.get(tag + '|' + size, async () => {
       if (key.startsWith('pattern:')) return SW.pattern(key.slice(8), size);
@@ -112,9 +130,14 @@ export class Backend {
       if (r.why) throw new Error(r.why);
       return SW.cropReference({ rgb: new Uint8Array(r.rgb), width: r.width, height: r.height, rx0: r.rx0, ry0: r.ry0 }, box, size, fr.Orientation);
     });
-    return this.swPngs.get(`${tag}|${size}|${BS.roundN(dia, 3)}`, async () => {
-      const { lin: l, n } = await lin;
-      return SW.png(SW.swatchRgb(l, n, dia, size), size, size);
+    const ts = tx ? `${tx.d}/${tx.name}:${tx.st.fv[tx.name]}` : '';
+    return this.swPngs.get(`${tag}|${size}|${BS.roundN(dia, 3)}|${ts}`, async () => {
+      const { lin: l, n } = await lin, mt = tx ? await this.noiseOf(tx) : null;
+      if (!mt) return SW.png(SW.swatchRgb(l, n, dia, size), size, size);
+      // the seed as native's: int(sha1(the frame signature)[:8], 16)
+      const white = await this.swWhites.get(ts + '|' + size, async () => NZ.whiteNoise(size, await NZ.seedOf(ts)));
+      const mr = key.startsWith('pattern:') ? null : await this.noiseOf(x);
+      return SW.png(NZ.addNoise(SW.swatchRgb(l, n, dia, size, { float: true }), size, dia, { white, target: mt, ref: mr }), size, size);
     });
   }
 
@@ -465,8 +488,8 @@ P.get = {
   },
   async '/api/engines'() { return json({ engines: [], det: { mode: 'off', backend: '', state: '' }, box: { name: 'wasm', requested: 'auto', reason: 'browser: WebAssembly' }, owner: '' }); },
   async '/api/workers'() { return json(this.workers()); },
-  // af_viewer get_scale: the settings, the panel's JSON of a frame and the swatches (clean only so far: the panel stays
-  // greyed until the matched noise is ported, unported.js)
+  // af_viewer get_scale: the settings, the panel's JSON of a frame and the swatches (with the matched noise of the frame
+  // on screen, n, unless the reference noise is set to clean)
   async '/api/scale/config'() { const c = BS.settings(this.scalePrefs.get()); return json({ source: c.source, pattern: c.pattern, noise: c.noise }); },
   async '/api/scale'(q) {
     const s = String(q.s ?? '').trim() || '96', size = /^[+-]?\d+$/.test(s) ? Number(s) : 0;
@@ -486,10 +509,11 @@ P.get = {
     } else if (!(x = await this.scaleOf(ref.startsWith('subject:') ? ref.slice(8) : ref))) return text(403, 'not under a root');
     const dia = pyFloat(q.d);
     if (!(dia >= 0 && dia <= 2 * BS.PAD - 4)) return text(400, 'bad blur diameter');
-    if (q.n && !(await this.scaleOf(q.n))) return text(403, 'not under a root');
+    const tx = q.n ? await this.scaleOf(q.n) : null;
+    if (q.n && !tx) return text(403, 'not under a root');
     if (ref.startsWith('subject:')) return text(404, x.name + ' has no selected subject'); // no tracker in the browser
     try {
-      const body = await this.swatch(ref, x, size, dia);
+      const body = await this.swatch(ref, x, size, dia, tx);
       return { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }, body };
     } catch (e) {
       if (e.status === 404) return text(404, e.message);
