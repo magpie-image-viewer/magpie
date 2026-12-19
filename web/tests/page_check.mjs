@@ -193,6 +193,27 @@ try {
   ok(lvc.calls.some(u => /^200 \/api\/libview\/atlas/.test(u)) && !lvc.calls.some(u => /^[45]\d\d /.test(u)) && lvc.px > 50, 'the atlas is fetched and drawn (' + lvc.px + ' sampled pixels differ from the background): ' + lvc.calls.join(', '));
   ok(/^Alias Map(,Bayer Denoiser)?$/.test(lvc.off), 'the Alias Map chip (and the Bayer Denoiser where shown) greyed in the Inspector, nothing else: ' + (lvc.off || '(none greyed)'));
   await shot('3b-inspector');
+  // the layer chips by mouse (Details > Legacy feature cards): a chip turns on and off, the section stays open and the
+  // column keeps its scroll across the re-render; the greyed Alias Map chip answers with its toast
+  const mclick = async sel => {
+    const r = await C.evaluate(`(e => { if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return b.width && b.height && b.top >= 0 && b.bottom <= innerHeight ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; })(document.querySelector(${JSON.stringify(sel)}))`);
+    if (!r) return false;
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await C.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+    await sleep(400); return true;
+  };
+  const chipSteps = [];
+  if (!(await C.evaluate("!!document.querySelector('#libview details.lvdet[open]')"))) await mclick('#libview details.lvdet > summary');
+  await mclick('#libview details.lvlegacy > summary');
+  chipSteps.push(await C.evaluate("!!document.querySelector('#libview details.lvlegacy[open]')") ? 'legacy open' : 'legacy closed');
+  for (const want of [true, false]) {
+    const hit = await mclick('#libview [data-lv="lay:tiles"]');
+    chipSteps.push((hit ? 'click' : 'no click') + ' -> tiles ' + await C.evaluate('!!LV.lay.tiles') + ', legacy ' + (await C.evaluate("!!document.querySelector('#libview details.lvlegacy[open]')") ? 'open' : 'closed'));
+    if (!hit || (await C.evaluate('!!LV.lay.tiles')) !== want) break;
+  }
+  const aHit = await mclick('#libview [data-lv="lay:alias"]');
+  chipSteps.push((aHit ? 'alias click' : 'alias out of reach') + ', toast: ' + await C.evaluate("document.getElementById('toast').textContent"));
+  ok(chipSteps.join('; ') === 'legacy open; click -> tiles true, legacy open; click -> tiles false, legacy open; ' + chipSteps[3] && aHit && /Alias Map: not in the browser version yet/.test(chipSteps[3]), 'the layer chips by mouse: ' + chipSteps.join('; '));
+  await shot('3c-inspector-chips');
   await key('v', 'KeyV', 0, 'v');
   ok(!!(await until('!LV.on', 3000)), 'V again closes the Inspector');
   await key('o', 'KeyO', 0, 'o');

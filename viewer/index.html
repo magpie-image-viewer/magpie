@@ -13543,6 +13543,7 @@
       tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
       key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
       det: false,           // the panel's Details section is open (not remembered: closed at each start)
+      leg: false,           // its Legacy feature cards are open (kept across the column's re-renders, as det; closed at each start)
       fb: '',               // the last fallback shown (asked>to), so the message comes once per change
     };
     const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level (the noise model the library scales)'],
@@ -13807,7 +13808,10 @@
         (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">${lvPill(mg.p, mg.level, mg.model === 'J5')}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
         '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the Inspector" aria-label="Close" style="padding:0 6px">×</button>';
-      $('#libview .lvs').innerHTML = lvSide(d);
+      // a re-render keeps the column's scroll position, so a chip clicked down the column stays under the pointer
+      const lvsEl = $('#libview .lvs'), lvsTop = lvsEl.scrollTop;
+      lvsEl.innerHTML = lvSide(d);
+      lvsEl.scrollTop = lvsTop;
       lvChipSync();
       lvHelp();
       if (!d) lvMsg('loading…');
@@ -14234,7 +14238,7 @@
       else if (note) h += `<div class="dim">${esc(note)}</div>`;
       h += '</div>';
       h += lrPanel();
-      const legacyCards = '<details class="lvlegacy" style="margin-top:6px"><summary style="cursor:pointer;color:var(--dim);font-weight:600">Legacy feature cards</summary><div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('') + '</details>';
+      const legacyCards = '<details class="lvlegacy"' + (LV.leg ? ' open' : '') + ' ontoggle="LV.leg=this.open;lvFitSide()" style="margin-top:6px"><summary style="cursor:pointer;color:var(--dim);font-weight:600">Legacy feature cards</summary><div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('') + '</details>';
       h += `<details class="lvdet"${LV.det ? ' open' : ''} ontoggle="LV.det=this.open;lvFitSide()"><summary>Details</summary>${lvDetails(d)}${legacyCards}</details>`;
       if (LV.mode !== 'img') h += '<div class="ro"></div>';
       return h;

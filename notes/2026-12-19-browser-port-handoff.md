@@ -241,11 +241,9 @@ generator.
 - Reviews (2026-12-19): eagle-lv no FAIL (conditions applied in fc64d10). woodpecker-lv on a76ef06: steps 1 and 3 to 9
   pass (Alias Map row greyed; blind; frame switches on six frames; no page errors). Open, on the shared page code
   (viewer/index.html, unchanged by the port, so native presumably the same; not tested on native):
-  - the layer chips sit in Details > Legacy feature cards. Opened by hand, Tile Map, Texture (b2/b3) and Noise Map
-    turn on by mouse and draw (woodpecker re-check). Then the readout re-renders and Legacy feature cards collapses
-    (details.lvlegacy keeps no open state, unlike details.lvdet's LV.det), so a second click misses and the chip seems
-    stuck on; the Alias Map chip stays below the scrollable area at 1600x813. The Display maps rows are the working
-    way to draw a layer.
+  - the layer chips (Details > Legacy feature cards): fixed in 2fa5b0a (the section stays open, LV.leg, and the column
+    keeps its scroll across the re-render). page_check's mouse step: Tile Map on and off, the greyed Alias Map chip's
+    toast; the same step on the pre-fix site fails (legacy closed after the first click, alias out of reach).
   - a no-target multi-point frame says "Run subject detection (T)", which the browser does not have.
   - the greyed Alias Map row and chip: the reason is in the tooltip only.
 - Next Inspector steps: the Box Edges heat (/api/libview/heat); then the Alias Map
