@@ -33,7 +33,7 @@ const until = async (expr, ms, step = 100) => { for (let t = 0; t < ms; t += ste
 const shot = async n => { let data; for (let i = 0; i < 3 && !data; i++) data = (await C.send('Page.captureScreenshot', { format: 'png' }).catch(e => (console.log('     screenshot retry: ' + e.message), sleep(1000).then(() => ({}))))).data;
   if (!data) return ok(false, 'screenshot ' + n); writeFileSync(resolve(shots, n + '.png'), Buffer.from(data, 'base64')); console.log('     screenshot ' + resolve(shots, n + '.png')); };
 const key = async (k, code, mods = 0, text) => {
-  for (const type of ['keyDown', 'keyUp']) await C.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 }[k], text: type === 'keyDown' ? text : undefined });
+  for (const type of ['keyDown', 'keyUp']) await C.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers: mods, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39, Tab: 9, Delete: 46 }[k], text: type === 'keyDown' ? text : undefined });
 };
 try {
   await C.send('Page.enable'); await C.send('Runtime.enable'); await C.send('Log.enable');
@@ -182,7 +182,7 @@ try {
   ok(dr === 'card 251 true', 'a dropped folder of 251 files in batches of 100 and a subfolder is read whole: ' + dr);
   // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
   const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
-  ok(/Inspector/.test(off) && /Blur scale/.test(off) && /Copy to folder/.test(off), 'greyed controls: ' + off);
+  ok(/Inspector/.test(off) && /Blur scale/.test(off) && !/Copy to folder|Rating tools/.test(off), 'greyed controls (Copy to folder and Rating tools ported): ' + off);
   const n0 = await C.evaluate('apiLog.length');
   await key('v', 'KeyV', 0, 'v');
   await sleep(800);
@@ -226,6 +226,31 @@ try {
   ok(await until(`apiLog.slice(${r1}).some(a => a.url === '/api/rate' && a.status === 200)`, 5000) && !(rf in (await C.evaluate(rq))), 'Delete clears the rating of ' + rf + ' (frame on screen: ' + await C.evaluate('curFrame() && curFrame().file') + ')');
   await key('1', 'Digit1', 0, '1');
   await until(`(${rq}).then(j => j[${JSON.stringify(rf)}])`, 5000);
+  // Copy to folder (cull.js): C opens the dialog, B the folder dialog (a stand-in handing out a folder of the browser's
+  // private storage), the copy lands there; C C copies the next frame into the last used folder
+  await C.evaluate(`(async () => { const d = await navigator.storage.getDirectory(); try { await d.removeEntry('pc-copy', { recursive: true }); } catch { }
+    const t = await d.getDirectoryHandle('pc-copy', { create: true }); window.showDirectoryPicker = async () => t; window.__pcCopy = t; return true; })()`);
+  const has = n => `(async () => { for await (const k of __pcCopy.keys()) if (k === ${JSON.stringify(n)}) return (await (await __pcCopy.getFileHandle(k)).getFile()).size; return 0; })()`;
+  const cf = await C.evaluate('curFrame().file'), c0 = await C.evaluate('apiLog.length');
+  await key('c', 'KeyC', 0, 'c');
+  ok(await until("document.getElementById('cull').classList.contains('open')", 3000), 'C opens the Copy to folder dialog: ' + await C.evaluate("document.getElementById('cull-title').textContent + ' / ' + document.getElementById('cull-new').placeholder"));
+  await until('CU.info !== null', 5000); // the folder list loaded
+  if (await C.evaluate("document.activeElement === document.getElementById('cull-new')")) await key('Tab', 'Tab'); // an empty list puts the focus in the new-folder field (as native): Tab leaves it
+  const ae = await C.evaluate("document.activeElement && (document.activeElement.id || document.activeElement.tagName)");
+  await key('b', 'KeyB', 0, 'b');
+  const sz = await until(has(cf), 30000, 300);
+  if (!sz) console.log('     copy debug: ' + await C.evaluate(`JSON.stringify({ api: apiLog.slice(${c0}).map(a => a.method + ' ' + a.status + ' ' + a.url), msg: document.getElementById('cull-msg').textContent, focus: ${JSON.stringify(String(ae))}, val: document.getElementById('cull-new').value, cu: { open: CU.open, busy: CU.busy, local: CU.info && CU.info.local, n: CU.folders.length }, pick: typeof window.showDirectoryPicker })`).catch(e => 'eval failed: ' + e.message));
+  ok(sz > 0 && sz === await C.evaluate(`magpieWeb.backend.fileOf(S.dir + '/' + ${JSON.stringify(cf)}).then(x => x.f.size)`) && !(await C.evaluate("document.getElementById('cull').classList.contains('open')")), 'B: the folder chosen, ' + cf + ' copied into it (' + sz + ' bytes), the dialog closed; toast: ' + await C.evaluate("document.getElementById('toast').textContent"));
+  await key('ArrowRight', 'ArrowRight');
+  const cf2 = await C.evaluate('curFrame().file');
+  await key('c', 'KeyC', 0, 'c');
+  await key('c', 'KeyC', 0, 'c');
+  ok(cf2 !== cf && (await until(has(cf2), 30000, 300)) > 0 && !(await C.evaluate("document.getElementById('cull').classList.contains('open')")), 'C C copies ' + cf2 + ' into the last used folder without the dialog');
+  const marks = await C.evaluate(`fetch('/api/culls?d=' + encodeURIComponent(S.dir)).then(r => r.json()).then(j => JSON.stringify(j.files))`);
+  ok(marks === JSON.stringify(Object.fromEntries([[cf, ['pc-copy']], [cf2, ['pc-copy']]].sort())), 'copy marks of both frames: ' + marks);
+  const cbad = await C.evaluate(`apiLog.slice(${c0}).filter(a => a.url.startsWith('/api/cull') && a.status >= 400).map(a => a.status + ' ' + a.url)`);
+  ok(!cbad.length, 'no failed copy request' + (cbad.length ? ': ' + cbad.join(', ') : ''));
+  await C.evaluate("navigator.storage.getDirectory().then(d => d.removeEntry('pc-copy', { recursive: true })).then(() => true, () => false)");
   // the ratings file in a real folder handle (the Origin Private File System as the Magpie folder): the append path
   const opfs = await C.evaluate(`(async () => { const m = await import(new URL('web/app/ratings.js', document.baseURI).href), d = await navigator.storage.getDirectory();
     try { await d.removeEntry(m.FILE); } catch { }

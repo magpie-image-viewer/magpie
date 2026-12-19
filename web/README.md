@@ -75,6 +75,8 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
+| `app/cull.js` | Copy to folder (C, C C): the copy folders, the copy, the copy log and marks (`af_viewer.Cull`). |
+| `app/ratings.js`, `app/ratecols.js` | Rating tools: the ratings file (`af_viewer.Ratings`) and its columns; also the CSV and IndexedDB row stores of the copy log. |
 | `app/unported.js` | Greys the controls of features the browser version does not have yet, and stops their hotkeys. |
 | `app/sources.js`, `app/pool.js`, `app/store.js` | Opened folders, the engine worker pool, the marks (IndexedDB or the Magpie folder; memory when IndexedDB is missing). |
 | `tests/` | Checks against the native code (below), a static server and a small DevTools client. Not part of the site. |
@@ -115,6 +117,8 @@ node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
 node web/tests/mf_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3 D.CR3       # the Magpie folder and remembered folders (OPFS folders stand in for the dialogs)
 node web/tests/copy_check.mjs OUT TMPDIR A.CR3 B.CR3 C.CR3            # Copy picks: dialog, copy, .zip, pick lists
+python web/tests/ref_cull.py DIR SCRATCH REF.json                        # native Copy to folder (af_viewer.Cull) on 16 steps
+node web/tests/cull_check.mjs OUT/web/engine DIR REF.json SCRATCH       # Copy to folder: replies, copy log, marks, the copies
 node web/tests/zip_check.mjs TMPDIR A.CR3 B.CR3 C.CR3                 # the .zip writer against unzip (plain and ZIP64)
 ```
 
@@ -149,8 +153,7 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   Library View maps and the Box Edges heat (the evidence cards show their crops without it), the J5 JPEG box of a frame
   with no RAW Box. The evidence rows are those native serves before the Library View has opened the frame: the map
   numbers come from the stored row.
-  Greyed: the Inspector, Blur scale, subject selection and AutoSubject, Copy to folder
-  (Copy picks, Shift+P, replaces it), Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
+  Greyed: the Inspector, Blur scale, subject selection and AutoSubject, Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
   noise settings, Camera AF ring, Occluder Rejection. Other routes not ported answer 404.
 - Session log: kept in this browser (IndexedDB), not in a state folder; a session is a page load and its name carries a
   random id where native has the process id; no trace mode (MAGPIE_TRACE). The log page has Export.
@@ -168,6 +171,15 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   size and date: a mark comes back only on a file with the same name, size and date, so another card with the same
   file names does not inherit it. They are not in the native viewer's state; the Magpie folder's `web-marks.json` is its own file, beside (never
   instead of) a native `marks.json`, because the browser's folder paths are not the native ones.
+- Copy to folder (C, C C; `app/cull.js`; owner, 2026-12-19: a granted folder on Chromium, a download elsewhere): the
+  native dialog, with folders granted through the browser's folder dialog (Browse, B) and kept in this browser, newest
+  first, at most 20; a folder's path is its name. A copy never overwrites: a file of that name and size is "already
+  there", a different one gives the native question to copy as `NAME (1).CR3`. The copy log has the native
+  culls.csv columns (`web-culls.csv` in the Magpie folder, else IndexedDB) and gives the copy marks. Differences: the
+  same file is the same name and size (a browser cannot set a copy's date); a new folder typed in the dialog is made
+  inside the selected folder (native: next to it), any other place comes from Browse; no free-space check; a file that
+  appears during the copy is replaced (no exclusive create). Without folder access (Firefox, Safari) C and the Copy
+  buttons download the frame's file.
 - Rating tools (`app/ratings.js`; owner, 2026-12-19: a CSV in the Magpie folder in the native layout): the ratings go
   to `web-ratings.csv` in the Magpie folder when one is chosen, else to this browser's IndexedDB; they move with the
   marks when the Magpie folder changes (the last rating of each file). The file has the 91 columns of the native
