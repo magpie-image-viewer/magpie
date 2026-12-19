@@ -50,6 +50,8 @@ export function makeEngine(M) {
   const focusMap = M.cwrap('mw_focusmap', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const frameRaw = M.cwrap('mw_frame_raw', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const jpegRgb = M.cwrap('mw_jpeg_rgb', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number']);
+  const fkLocalRange = M.cwrap('fk_local_range_f32', 'number', ['number', 'number', 'number', 'number', 'number']);
+  const fkGblur = M.cwrap('fk_gblur_f32', 'number', ['number', 'number', 'number', 'number', 'number', 'number']);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -88,6 +90,29 @@ export function makeEngine(M) {
         return { rgb: M.HEAPU8.slice(po, po + w * h * 3), width: w, height: h };
       } finally {
         M._free(pj), M._free(po);
+      }
+    },
+    // field/native's kernels as the native noise model runs them (focuskern.c): sharp.local_range of a float32 h x w
+    // image (window k px) -> Float32Array, and focus_abs._gblur with the 2r + 1 taps of kernel -> Float64Array
+    localRange(y, h, w, k) {
+      const py = M._malloc(4 * h * w), po = M._malloc(4 * h * w);
+      try {
+        M.HEAPF32.set(y, py >> 2);
+        if (fkLocalRange(py, h, w, k, po)) throw new Error('fk_local_range_f32 failed');
+        return M.HEAPF32.slice(po >> 2, (po >> 2) + h * w);
+      } finally {
+        M._free(py), M._free(po);
+      }
+    },
+    gblur(y, h, w, kernel, r) {
+      const py = M._malloc(4 * h * w), pk = M._malloc(8 * kernel.length), po = M._malloc(8 * h * w);
+      try {
+        M.HEAPF32.set(y, py >> 2);
+        M.HEAPF64.set(kernel, pk >> 3);
+        if (fkGblur(py, h, w, pk, r, po)) throw new Error('fk_gblur_f32 failed');
+        return M.HEAPF64.slice(po >> 3, (po >> 3) + h * w);
+      } finally {
+        M._free(py), M._free(pk), M._free(po);
       }
     },
     // the focus map's chunk measures of grid rows [r0, r1) (web/engine/frame.cpp mw_focusmap; field/focusmap.py

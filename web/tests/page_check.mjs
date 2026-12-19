@@ -182,7 +182,7 @@ try {
   ok(dr === 'card 251 true', 'a dropped folder of 251 files in batches of 100 and a subfolder is read whole: ' + dr);
   // features the browser version does not have yet are greyed (unported.js); their hotkeys only say so
   const off = await C.evaluate('[...new Set([...document.querySelectorAll(".web-off")].map(e => e.dataset.webOff))].sort().join(", ")');
-  ok(/Inspector/.test(off) && /Blur scale/.test(off) && !/Copy to folder|Rating tools/.test(off), 'greyed controls (Copy to folder and Rating tools ported): ' + off);
+  ok(/Inspector/.test(off) && !/Blur scale|Reference noise|Copy to folder|Rating tools/.test(off), 'greyed controls (Blur scale, Copy to folder and Rating tools ported): ' + off);
   const n0 = await C.evaluate('apiLog.length');
   await key('v', 'KeyV', 0, 'v');
   await sleep(800);
@@ -228,6 +228,25 @@ try {
   ok(await until(`apiLog.slice(${r1}).some(a => a.url === '/api/rate' && a.status === 200)`, 5000) && !(rf in (await C.evaluate(rq))), 'Delete clears the rating of ' + rf + ' (frame on screen: ' + await C.evaluate('curFrame() && curFrame().file') + ')');
   await key('1', 'Digit1', 0, '1');
   await until(`(${rq}).then(j => j[${JSON.stringify(rf)}])`, 5000);
+  // Blur scale (R): four swatches with the matched noise of the frame on screen (n= in their URLs); Settings, Reference
+  // noise: Clean drops the noise (other pictures, no n=), Matched brings it back
+  const b0 = await C.evaluate('apiLog.length');
+  const sws = "(a => a.length === 4 && a.every(i => i.complete && i.naturalWidth > 0) ? a.map(i => i.getAttribute('src')) : null)([...document.querySelectorAll('#bscale.on .sws img')])";
+  await key('r', 'KeyR', 0, 'r');
+  const m1 = await until(sws, 60000, 300);
+  ok(m1 && m1.every(u => /[?&]n=/.test(u)), 'R opens the Blur scale: four swatches matched to the noise of the frame on screen' + (m1 ? '' : ': ' + await C.evaluate("document.getElementById('bscale').className + ' / ' + document.getElementById('bscale').textContent.slice(0, 160)")));
+  await shot('5-blurscale');
+  const bnoise = async v => { await key('o', 'KeyO', 0, 'o'); await until(`document.querySelector('[data-bnoise="${v}"]')`, 3000); await C.evaluate(`document.querySelector('[data-bnoise="${v}"]').click(), true`); await sleep(400); await key('Escape', 'Escape'); };
+  await bnoise('clean');
+  const c1 = await until(`(a => a && a.every(u => !/[?&]n=/.test(u)) ? a : null)(${sws})`, 60000, 300);
+  const differ = m1 && c1 ? await C.evaluate(`Promise.all(${JSON.stringify([m1[1], c1[1]])}.map(u => fetch(u).then(r => r.arrayBuffer()))).then(([a, b]) => { a = new Uint8Array(a), b = new Uint8Array(b); return a.length !== b.length || a.some((v, i) => v !== b[i]); })`) : false;
+  ok(c1 && differ, 'Reference noise: Clean gives the clean swatches (no n=, another picture than the matched one)');
+  await bnoise('matched');
+  ok(await until(`(a => a && a.every(u => /[?&]n=/.test(u)) ? 1 : 0)(${sws})`, 60000, 300), 'Reference noise: Matched brings the noise back');
+  const bbad = await C.evaluate(`apiLog.slice(${b0}).filter(a => a.url.startsWith('/api/scale') && a.status >= 400).map(a => a.status + ' ' + a.url.slice(0, 120))`);
+  ok(!bbad.length, 'no failed Blur scale request' + (bbad.length ? ': ' + bbad.join(', ') : ''));
+  await key('r', 'KeyR', 0, 'r');
+  ok(await until("!document.getElementById('bscale').classList.contains('on')", 3000), 'R hides the Blur scale');
   // Copy to folder (cull.js): C opens the dialog, B the folder dialog (a stand-in handing out a folder of the browser's
   // private storage), the copy lands there; C C copies the next frame into the last used folder
   await C.evaluate(`(async () => { const d = await navigator.storage.getDirectory(); try { await d.removeEntry('pc-copy', { recursive: true }); } catch { }

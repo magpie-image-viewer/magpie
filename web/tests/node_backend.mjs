@@ -14,6 +14,7 @@ import { frameRow, measuredBox } from '../app/rows.js';
 import { makeScorer } from '../app/score.js';
 import { read as precapRead } from '../app/precap.js';
 import { jpegRegion } from '../app/swatch.js';
+import { noiseModel, REGION } from '../app/noise.js';
 
 // a folder on disk as a source (File objects backed by the files)
 export class DiskSource {
@@ -74,6 +75,16 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         if (!W) return { why: 'no JPEG frame header' };
         const reg = jpegRegion(W, H, opts.box, opts.n, opts.halfMax), r = E.jpegRgb(jpg, reg);
         return r.why ? { why: r.why } : { rgb: r.rgb, width: r.width, height: r.height, rx0: reg[0], ry0: reg[1], W, H };
+      }
+      if (op === 'noise') { // as worker.js: the noise model of the 512 px region around the box (null: the centre)
+        const { head, moov } = await readHead(read), s = fullJpegSpan(head, moov);
+        if (s.why) return { why: 'no full-size JPEG (' + s.why + '): the noise is not matched' }; // as worker.js
+        const jpg = uprightTag(await read(s.offset, s.size)), [W, H] = jpegSize(jpg) || [0, 0];
+        if (!W) return { why: 'no JPEG frame header' };
+        const box = opts.box || [W / 2, H / 2, W / 2, H / 2], reg = jpegRegion(W, H, box, REGION, REGION / 2), r = E.jpegRgb(jpg, reg);
+        if (r.why) return { why: r.why };
+        const rbox = [box[0] - reg[0], box[1] - reg[1], box[2] - reg[0], box[3] - reg[1]];
+        return { model: noiseModel({ rgb: r.rgb, h: r.height, w: r.width }, rbox, opts.sn, opts.orientation, { localRange: E.localRange, gblur: E.gblur }) };
       }
       if (op === 'render') { const r = E.render(nfs, opts); return r.why || !opts.encode ? r : { why: 'no JPEG encoder in Node' }; }
       throw new Error('op ' + op);

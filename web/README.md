@@ -79,6 +79,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
+| `app/noise.js` | The Blur scale's matched noise (`field/blurscale.py` noise_model, white_noise, add_noise): the level curve and grain spectrum of a frame, numpy's float32 order where a mask depends on it, the C kernels from the engine; white noise of the frame's seed (own generator); the grain added to a swatch. |
 | `app/swatch.js` | The Blur scale swatches (`field/blurscale.py`, the swatch half): the JPEG region around the AF box (`_region`), the window with the most detail (`pick_window`, float32 as numpy), the linear crop, the disc blur, the patterns and the PNG. |
 | `app/blurscale.js`, `app/optics.js` | The Blur scale's numbers (`field/blurscale.py`, `af_viewer.BlurScale`: limits, the diffraction floor, the focus miss of each grade, the reference choice, the panel's JSON, the rating columns) and `field/optics.py` (sensor, pitch, circle of confusion, magnification, depth of field; also read by the Stack Map). |
 | `app/cull.js` | Copy to folder (C, C C): the copy folders, the copy, the copy log and marks (`af_viewer.Cull`). |
@@ -130,6 +131,9 @@ python web/tests/ref_swatch.py DIR FIXTURES/folder.json REF [N]       # region, 
 node web/tests/swatch_check.mjs --tables REF                           # the tables (srgb_to_lin within 1 ulp: numpy's float32 power is not correctly rounded)
 node web/tests/swatch_check.mjs --crops OUT/web/engine REF             # region and window identical, crop within 1 ulp, swatches max |d| <= 1, mean <= 0.02
 node web/tests/swatch_check.mjs --api OUT/web/engine DIR REF [TABLES]  # the same through /api/scale/swatch (PNG decoded), bad requests, pattern swatches
+python web/tests/ref_noise.py DIR FIXTURES/folder.json REF [N]       # the native noise models (every intermediate) and noisy swatches of N frames
+node web/tests/noise_check.mjs OUT/web/engine REF                     # models fed native's RGB and native's YCbCr (masks, quantiles, xs exact), noisy swatches, the generator
+node web/tests/noise_check.mjs --api OUT/web/engine DIR REF FIXTURES/folder.json  # fa_sn, the backend's models and /api/scale/swatch with n= end to end
 python web/tests/ref_geom.py DIR/*.CR3 > GEOM.json                   # the native sensor crop of the files (page_check --geom)
 node web/tests/api_check.mjs OUT/web/engine FIXTURES DIR REF.jsonl # the backend in Node against native /api replies of DIR (the scored columns: a native viewer run with SHARP_ISA=scalar and --detector off); a frame native reads with rawpy is named as expected to differ
 node web/tests/page_check.mjs OUT SHOTS TMPDIR DIR/*.CR3 [--geom GEOM.json]  # the site under /magpie/ in headless Chrome, screenshots; the evidence rows of every frame and the Info panel's cards; after a reload the folder comes from the stored rows (0 engine jobs, the same reply), Caches resets them
@@ -171,8 +175,8 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   Library View maps and the Box Edges heat (the evidence cards show their crops without it), the J5 JPEG box of a frame
   with no RAW Box. The evidence rows are those native serves before the Library View has opened the frame: the map
   numbers come from the stored row.
-  Greyed: the Inspector, Blur scale, subject selection and AutoSubject, Debug package, Pan Diff, Prepare all roots, the Burst tracker switches (and K), the neural networks and Reference
-  noise settings, Camera AF ring, Occluder Rejection. Other routes not ported answer 404.
+  Greyed: the Inspector, subject selection and AutoSubject, Debug package, Pan Diff, Prepare all roots, the Burst
+  tracker switches (and K), the neural networks settings, Camera AF ring, Occluder Rejection. Other routes not ported answer 404.
 - Session log: kept in this browser (IndexedDB), not in a state folder; a session is a page load and its name carries a
   random id where native has the process id; no trace mode (MAGPIE_TRACE). The log page has Export.
 - Settings, Performance: Analysis workers sets the size of the engine pool (1 to the CPU count, kept in this browser's
@@ -215,8 +219,15 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   region with libjpeg-turbo, `engine.js` `jpegRgb`, worker op `region`; the window, chosen in float32 as numpy does, is
   the same one), the disc blur in linear light (a direct convolution in the page instead of numpy's FFT: within 1 of
   255) and the patterns (star and lines pixel for pixel; texture and small print drawn alike: numpy's generator and
-  Pillow's font are not reproduced; small print needs a canvas). The matched noise (stage B2) is not ported yet: a
-  swatch asked with `n` is clean, so the panel and Reference noise stay greyed. Differences: no subject reference
+  Pillow's font are not reproduced; small print needs a canvas). Stage B2, the matched noise (`app/noise.js`, worker
+  op `noise`): the noise model of the frame on screen (512 px region around its AF box, the image centre without one)
+  with numpy's float32 order where a mask depends on it and field/native's local range and Gaussian (focuskern.c in
+  the engine), so its level curve and grain spectrum are native's; the grain added to the swatches has native's
+  spectrum and level, but its random numbers come from this port's generator (seeded from the frame's signature as
+  native), so the grain pattern itself differs; a two-tile frame (unrated here) has no fa_sn, so its level comes from
+  the region's own estimate, as native for a frame without one; for an HDR PQ frame (no JPEG) the swatches are clean (no full-size image: the preview is not at 100 % and its grain is not the frame's; native
+  measures the preview; eagle, 2026-12-19); when tiles tie at the flatness cut, this port picks them in a stable order
+  where numpy's sort may not. Differences: no subject reference
   (no tracker), no `blur_limits` override (config.json only natively, no control), the pixel pitch from the row's
   sensor diagonal only (native reads the same tags again when the row has none, which finds none either). A
   reference chosen among the two-tile frames (EOS R, RP, M6 Mark II) differs: the browser leaves them unrated.
