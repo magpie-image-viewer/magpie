@@ -44,6 +44,17 @@ First idea (superseded by eagle's design, kept for the record):
 - Checks: score_check.py (the helper against Python on the rows and generated inputs), librows_check (rows, mutate,
   gen), page_check; a count of frames at S 100 whose card moves from neutral/weak to strong/good, with one example.
 
+## Done after this note was first written
+
+- Merged on main: web-small-1, web-ulim-1, web-slog-1 (woodpecker QA PASS), web-card-1 (95d79e5: eagle PASS, woodpecker
+  PASS on the 13 sharp frames of wp-cache4/root; cards show only for sharp / likely / unsure / wrongpart, as before).
+- eagle-ties: the tie test stopped (16 tied owner pairs < 20); the owner is asked whether to run a blind pick session.
+
+## Open from QA (not investigated)
+
+- R52_0136 (wp-cache4/root, browser site-card): the Rating line says "Unsure" while /api/libview/rows gives level
+  verysoft (woodpecker-8, 2026-12-19). Check the same frame natively before calling it a browser difference.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),
