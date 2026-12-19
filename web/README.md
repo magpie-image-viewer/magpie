@@ -79,6 +79,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
+| `app/libview.js` | The Library View (the Inspector; `field/libview.py`), step 1: the box a frame is measured on (the AF box, a multi-point frame's in-focus points, the image centre), the result of the engine's measurement (`engine.js` libview: `mw_libview` in `engine/rawframe.cpp`, the library's debug call on the RAW Box grey with the frame's shrink plan, or on the pruned grey with the frame's measured black, or on the JPEG's luma; the display grey with the Carrier Notch, pocketfft in float32) and its JSON body (`info`). Not yet served: the layers, the atlas and the routes come next. |
 | `app/noise.js` | The Blur scale's matched noise (`field/blurscale.py` noise_model, white_noise, add_noise): the level curve and grain spectrum of a frame, numpy's float32 order where a mask depends on it, the C kernels from the engine; white noise of the frame's seed (own generator); the grain added to a swatch. |
 | `app/swatch.js` | The Blur scale swatches (`field/blurscale.py`, the swatch half): the JPEG region around the AF box (`_region`), the window with the most detail (`pick_window`, float32 as numpy), the linear crop, the disc blur, the patterns and the PNG. |
 | `app/blurscale.js`, `app/optics.js` | The Blur scale's numbers (`field/blurscale.py`, `af_viewer.BlurScale`: limits, the diffraction floor, the focus miss of each grade, the reference choice, the panel's JSON, the rating columns) and `field/optics.py` (sensor, pitch, circle of confusion, magnification, depth of field; also read by the Stack Map). |
@@ -131,6 +132,8 @@ python web/tests/ref_swatch.py DIR FIXTURES/folder.json REF [N]       # region, 
 node web/tests/swatch_check.mjs --tables REF                           # the tables (srgb_to_lin within 1 ulp: numpy's float32 power is not correctly rounded)
 node web/tests/swatch_check.mjs --crops OUT/web/engine REF             # region and window identical, crop within 1 ulp, swatches max |d| <= 1, mean <= 0.02
 node web/tests/swatch_check.mjs --api OUT/web/engine DIR REF [TABLES]  # the same through /api/scale/swatch (PNG decoded), bad requests, pattern swatches
+python web/tests/ref_libview.py ROWS.jsonl REF [N]                    # field/libview.py analyse and info of N frames (box and centre, RAW and JPEG), buffer hashes, the display grey
+node web/tests/libview_check.mjs [--tol T] OUT/web/engine REF ROWS.jsonl  # the browser's Library View against it (exact on the scalar engine; --tol for SIMD128)
 python web/tests/ref_noise.py DIR FIXTURES/folder.json REF [N]       # the native noise models (every intermediate) and noisy swatches of N frames
 node web/tests/noise_check.mjs OUT/web/engine REF                     # models fed native's RGB and native's YCbCr (masks, quantiles, xs exact), noisy swatches, the generator
 node web/tests/noise_check.mjs --api OUT/web/engine DIR REF FIXTURES/folder.json  # fa_sn, the backend's models and /api/scale/swatch with n= end to end

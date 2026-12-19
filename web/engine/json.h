@@ -75,6 +75,7 @@ struct Json {
         }
         s += ']';
     }
+    std::string done_str() const { return s + "}"; } // the object's text, for raw() of an enclosing one
     char *done()
     {
         s += '}';

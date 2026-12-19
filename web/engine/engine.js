@@ -52,6 +52,8 @@ export function makeEngine(M) {
   const jpegRgb = M.cwrap('mw_jpeg_rgb', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number']);
   const fkLocalRange = M.cwrap('fk_local_range_f32', 'number', ['number', 'number', 'number', 'number', 'number']);
   const fkGblur = M.cwrap('fk_gblur_f32', 'number', ['number', 'number', 'number', 'number', 'number', 'number']);
+  const lvRun = M.cwrap('mw_libview', 'number', ['string', ...Array(16).fill('number')]);
+  const lvFree = M.cwrap('mw_libview_free', null, []);
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -90,6 +92,32 @@ export function makeEngine(M) {
         return { rgb: M.HEAPU8.slice(po, po + w * h * 3), width: w, height: h };
       } finally {
         M._free(pj), M._free(po);
+      }
+    },
+    // the Library View's measurement (web/engine/rawframe.cpp mw_libview: field/libview.py analyse up to the library's
+    // debug call): path the mounted CR3 (raw: its RAW grey, libview._grey; else the luma of jpg, the full-size JPEG),
+    // box [x0, y0, x1, y1] the box measured (image px), abox the frame's single AF box (its RAW read gives the shrink
+    // plan) or null, iso the frame's ISO. -> {R, feat, dbg, grey, disp (RAW only), crop, block_sigma, block_range,
+    // block_grey, block_used, grain_sigma, edge_c, edge_n, points (n x 6 float32), pass (int32)} or {why}
+    libview(path, jpg, { raw, box, abox, iso }) {
+      const pj = bytesIn(jpg), pw = M._malloc(4);
+      try {
+        const [W, H] = jpegSize(jpg) || [0, 0], a = abox || [0, 0, 0, 0], i = iso == null || iso === '' ? NaN : Number(iso);
+        const p = lvRun(path || '', pj, jpg.length, W, H, raw ? 1 : 0, abox ? 1 : 0, a[0], a[1], a[2], a[3], box[0], box[1], box[2], box[3], i, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        const j = JSON.parse(takeText(p));
+        const T = { grey: Uint8Array, disp: Uint8Array, crop: Float32Array, block_sigma: Float32Array, block_range: Float32Array,
+          block_grey: Float32Array, block_used: Uint8Array, grain_sigma: Float32Array, edge_c: Uint8Array, edge_n: Uint8Array,
+          points: Float32Array, pass: Int32Array };
+        const out = { R: j.R, feat: j.feat, dbg: j.dbg };
+        for (const [k, C] of Object.entries(T)) {
+          const [ad, n] = j.bufs[k];
+          out[k] = new C(M.HEAPU8.buffer.slice(ad, ad + n * C.BYTES_PER_ELEMENT));
+        }
+        return out;
+      } finally {
+        lvFree();
+        M._free(pj), M._free(pw);
       }
     },
     // field/native's kernels as the native noise model runs them (focuskern.c): sharp.local_range of a float32 h x w
