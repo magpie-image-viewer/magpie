@@ -17,15 +17,21 @@ export const RAW_KEYS = [
   'rb_rc', 'rb_es_c50', 'rb_es_n50', 'rb_ob_q25', 'rb_ob_med', 'rb_ob_n', 'rb_tiles_c', 'rb_hf_n', 'rb_tx_ok', 'rb_p_tex',
   'rb_es_q75', 'rb_noise_sigma', 'rb_tiles', 'rb_es_q75_2p',
 ];
-const TIMINGS = ['raw_ms', 'rb_ms'];
+const TIMINGS = ['raw_ms', 'rb_ms', 'lib_ms'];
 
 // the RAW readings that go through an FFT or the C library's transcendental functions (cos / sin of the FFT twiddles,
 // log, exp): musl (wasm) and glibc round a few of those differently in the last bit, so these compare within a relative
 // tolerance (the numbers of a packed string one by one); every other column is compared exactly
 // the RAW Box readings that are reductions in sharplib's kernels: a SIMD path (native AVX-512, the engine's SIMD128 build)
 // sums them in another order than the scalar path, up to about 1e-4 relative (hf_n); --isa-tol compares these within it
-export const ISA_KEYS = ['rb_hf_n', 'rb_p_tex', 'rb_noise_sigma', 'rb_es_c50', 'rb_es_n50', 'rb_ob_med', 'rb_ob_q25', 'rb_es_q75', 'rb_es_q75_2p'];
-export const LIBM_KEYS = ['lum_r2post', 'lum_z2_log10', 'raw_td', 'raw_cx', 'raw_cut', 'raw_ew_x', 'raw_ew_s', 'raw_ew_se', 'rb_es_q75_2p'];
+// the JPEG box of a frame with no RAW Box (the J5 fallback, engine.js jpegBox; frame_check --jbox): cppmodel.row_features
+// and legacy_fa, lib_ms a timing
+export const JBOX_KEYS = ['noise_sigma', 'es_q50', 'es_q75', 'es_q75_2p', 'tiles', 'tiles_total', 'hf_snr', 'hp_snr', 'ob_med', 'ob_q25',
+  'ob_q75', 'ob_n', 'noise_ref', 'es_n50', 'es_n75', 'tiles_n', 'hf_n', 'hp_n', 'es_c50', 'es_c75', 'tiles_c', 'tx', 'tx_ok', 'tx_s', 'p_tex']
+  .map(k => 'lib_' + k).concat(['fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn', 'fa_ob', 'fa_obn', 'lib_model', 'lib_skip']);
+export const ISA_KEYS = ['rb_hf_n', 'rb_p_tex', 'rb_noise_sigma', 'rb_es_c50', 'rb_es_n50', 'rb_ob_med', 'rb_ob_q25', 'rb_es_q75', 'rb_es_q75_2p',
+  ...JBOX_KEYS.filter(k => !['lib_model', 'lib_skip', 'fa_tiles', 'fa_obn'].includes(k) && !/^lib_(tiles|ob_n|tx_ok)/.test(k))];
+export const LIBM_KEYS = ['lum_r2post', 'lum_z2_log10', 'raw_td', 'raw_cx', 'raw_cut', 'raw_ew_x', 'raw_ew_s', 'raw_ew_se', 'rb_es_q75_2p', 'lib_es_q75_2p'];
 const nums = v => (typeof v === 'string' && v.includes(',') ? v.split(',').map(Number) : typeof v === 'number' ? [v] : null);
 export function near(a, b, tol) {
   const x = nums(a), y = nums(b);

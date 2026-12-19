@@ -116,6 +116,15 @@ const OPS = {
         const rc = await mounted(m.file, (E2, p) => E2.frameRaw(p, { box: b.length === 4 && b.every(Number.isInteger) ? b : [0, 0, 0, 0], iso: fr.iso }));
         if (rc.why) out.rawWhy = rc.why;
         else out.raw = rc;
+        // boxbackend.finish_box: a frame with no RAW Box measures its JPEG box now (the J5 fallback). Not a frame native reads
+        // with rawpy ('not ported: ...', as the why or the row's raw_why): native has its RAW Box, so the browser leaves it unrated
+        // rather than rate it otherwise
+        const noBox = (rc.why ? true : rc.rb_rc !== 0) && !/not ported/.test(rc.why || rc.raw_why || '');
+        if (noBox && mbox && !c.why && b.length === 4 && b.every(Number.isInteger)) {
+          const j = E.jpegBox(jpg, mbox, b, Number(fr.iso));
+          if (j.why) out.jboxWhy = j.why;
+          else out.jbox = j;
+        }
       }
     }
     return out;

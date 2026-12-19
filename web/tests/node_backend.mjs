@@ -52,7 +52,7 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
         const out = { ...r, img: s.why ? null : jpegSize(await read(s.offset, Math.min(s.size, 1 << 22))), imgWhy: s.why || '', pc: await precapRead(r.meta, head, read) };
         if (opts.frame && out.img) { // as worker.js: the JPEG half of the first-pass row
           const e = r.meta || {}, { mode, mbox } = measuredBox(e, out.img[0], out.img[1]);
-          const c = E.frameJpeg(await read(s.offset, s.size), prvw(head), { mode, mbox });
+          const jpg = await read(s.offset, s.size), c = E.frameJpeg(jpg, prvw(head), { mode, mbox });
           if (c.why) out.colsWhy = c.why;
           else out.cols = c;
           const fr = frameRow(f.name, e, out.img[0], out.img[1]); // and the RAW half of a single-box frame
@@ -60,6 +60,16 @@ export async function nodeBackend(engDir, dir, { size = 2 } = {}) {
             const x = E.frameRaw(nfs, { box: String(fr.af_boxes).split(';')[0].split(',').map(v => parseInt(v, 10)), iso: fr.iso });
             if (x.why) out.rawWhy = x.why;
             else out.raw = x;
+            // as worker.js: the JPEG box of a frame with no RAW Box (J5); MAGPIE_TEST_NORAW=1 (tests only) drops every RAW
+            // reading first, as a failed RAW step, so the J5 path runs on any folder
+            if (process.env.MAGPIE_TEST_NORAW === '1') out.rawWhy = 'test: the RAW step left out' + (out.rawWhy || out.raw?.raw_why ? ' (' + (out.rawWhy || out.raw.raw_why) + ')' : ''), delete out.raw;
+            const b = String(fr.af_boxes).split(';')[0].split(',').map(v => parseInt(v, 10));
+            const noBox = (out.rawWhy ? true : out.raw.rb_rc !== 0) && !/not ported/.test(out.rawWhy || out.raw.raw_why || '');
+            if (noBox && mbox && !c.why && b.length === 4 && b.every(Number.isInteger)) {
+              const j = E.jpegBox(jpg, mbox, b, Number(fr.iso));
+              if (j.why) out.jboxWhy = j.why;
+              else out.jbox = j;
+            }
           }
         }
         return out;

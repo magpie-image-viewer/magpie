@@ -192,6 +192,30 @@ bool luma(const uint8_t *jpg, size_t n, int W, int H, const ic_box *region, std:
     return sharp_jpeg_luma(jpg, n, b, &im) == IC_OK;
 }
 
+// sharp.region: the central MAX_BOX px of a very large box m plus the ring margin, clipped to the image (W x H); the
+// box it measures in *bx0..*by1 (image px)
+ic_box region_of(const double m4[4], int W, int H, double *bx0, double *by0, double *bx1, double *by1)
+{
+    const double mx0 = m4[0], my0 = m4[1], mx1 = m4[2], my1 = m4[3];
+    double cx = (mx0 + mx1) / 2, cy = (my0 + my1) / 2;
+    *bx0 = std::max(mx0, cx - MAX_BOX / 2), *bx1 = std::min(mx1, cx + MAX_BOX / 2);
+    *by0 = std::max(my0, cy - MAX_BOX / 2), *by1 = std::min(my1, cy + MAX_BOX / 2);
+    double m = std::min(RING * std::max(*bx1 - *bx0, *by1 - *by0), RING_PX) + 2;
+    return { (int32_t)std::max(0.0, *bx0 - m), (int32_t)std::max(0.0, *by0 - m),
+             (int32_t)std::ceil(std::min((double)W, *bx1 + m)), (int32_t)std::ceil(std::min((double)H, *by1 + m)) };
+}
+
+// cppbox._two_pass: the geometric mean of the finite positive es_q75 of the two passes
+double two_pass(const float q[2])
+{
+    double s = 0;
+    int n = 0;
+    for (int k = 0; k < 2; k++)
+        if (std::isfinite(q[k]) && q[k] > 0)
+            s += std::log2((double)q[k]), n++;
+    return n ? std::pow(2.0, s / n) : NaN;
+}
+
 } // namespace
 
 extern "C" {
@@ -211,14 +235,8 @@ char *mw_frame_jpeg(const uint8_t *jpg, size_t njpg, int W, int H, const uint8_t
         Json J;
         const double mbox[4] = { mx0, my0, mx1, my1 };
         if (has_mbox) {
-            // sharp.region: the central MAX_BOX px of a very large box plus the ring margin, clipped to the image
-            double cx = (mx0 + mx1) / 2, cy = (my0 + my1) / 2;
-            double bx0 = std::max(mx0, cx - MAX_BOX / 2), bx1 = std::min(mx1, cx + MAX_BOX / 2);
-            double by0 = std::max(my0, cy - MAX_BOX / 2), by1 = std::min(my1, cy + MAX_BOX / 2);
-            double m = std::min(RING * std::max(bx1 - bx0, by1 - by0), RING_PX) + 2;
-            ic_box R = { (int32_t)std::max(0.0, bx0 - m), (int32_t)std::max(0.0, by0 - m),
-                         (int32_t)std::ceil(std::min((double)W, bx1 + m)),
-                         (int32_t)std::ceil(std::min((double)H, by1 + m)) };
+            double bx0, by0, bx1, by1;
+            const ic_box R = region_of(mbox, W, H, &bx0, &by0, &bx1, &by1);
             std::vector<uint8_t> crop;
             int cw = 0, ch = 0;
             if (!luma(jpg, njpg, W, H, &R, crop, &cw, &ch))
@@ -264,6 +282,91 @@ char *mw_frame_jpeg(const uint8_t *jpg, size_t njpg, int W, int H, const uint8_t
         return nullptr;
     }
 }
+// The JPEG box of a single-box frame with no RAW Box (the J5 fallback; boxbackend.finish_box's else branch, measured after
+// the RAW step as native's LazyBox): cpp_box_measure on fastframe's crop, the region of the measured box mbox (sharp.region)
+// joined with the AF box ib (ints, JPEG px) plus 32 px (cpp_box_measure.margin), its origin even, clipped to the image;
+// cppbox.measure_u8_2p (sharp_measure_tiles at the 120 and 240 px tiles, no Noise Range Floor). -> JSON (malloc'd) of the
+// row keys cppmodel.row_features gives (lib_* with lib_es_q75_2p, the fa_* columns of legacy_fa, lib_model, lib_skip 0), or
+// null with *why set. A box the library refuses (rc != 0, a box under 32 px) answers *why "small": native raises
+// KeyError there (cppmodel.legacy_fa on the empty features) and stores an error row.
+char *mw_jpeg_box(const uint8_t *jpg, size_t njpg, int W, int H, double mx0, double my0, double mx1, double my1,
+                  int ix0, int iy0, int ix1, int iy1, double iso, const char **why)
+{
+    *why = "";
+    try {
+        if (W < 1 || H < 1)
+            throw "no JPEG size";
+        const double mbox[4] = { mx0, my0, mx1, my1 };
+        double bx0, by0, bx1, by1;
+        const ic_box R = region_of(mbox, W, H, &bx0, &by0, &bx1, &by1);
+        const int margin = 32;
+        const ic_box Rd = { std::max(0, std::min(R.x0, ix0 - margin)) & ~1,
+                            std::max(0, std::min(R.y0, iy0 - margin)) & ~1, std::min(W, std::max(R.x1, ix1 + margin)),
+                            std::min(H, std::max(R.y1, iy1 + margin)) };
+        std::vector<uint8_t> crop;
+        int cw = 0, ch = 0;
+        if (!luma(jpg, njpg, W, H, &Rd, crop, &cw, &ch))
+            throw "the box region of the full-size JPEG does not decode";
+        ic_image gi = { crop.data(), cw, ch, (ptrdiff_t)cw, IC_U8, IC_GREY };
+        const ic_box b = { ix0 - Rd.x0, iy0 - Rd.y0, ix1 - Rd.x0, iy1 - Rd.y0 };
+        const float fiso = std::isfinite(iso) ? (float)iso : 0.0f;
+        static const int32_t TILES[2] = { 120, 240 }; // cppbox.TWO_PASS_TILES
+        sharp_features f;
+        float q75[2] = { NAN, NAN };
+        const ic_status rc = sharp_measure_tiles(&gi, &b, fiso, TILES, 2, &f, q75);
+        if (rc != IC_OK) {
+            *why = "small";
+            return nullptr;
+        }
+        Json J;
+        const std::pair<const char *, double> fs[] = {
+            { "noise_sigma", f.noise_sigma },
+            { "es_q50", f.es_q50 },
+            { "es_q75", f.es_q75 },
+            { "es_q75_2p", two_pass(q75) },
+            { "hf_snr", f.hf_snr },
+            { "hp_snr", f.hp_snr },
+            { "ob_med", f.ob_med },
+            { "ob_q25", f.ob_q25 },
+            { "ob_q75", f.ob_q75 },
+            { "noise_ref", f.noise_ref },
+            { "es_n50", f.es_n50 },
+            { "es_n75", f.es_n75 },
+            { "hf_n", f.hf_n },
+            { "hp_n", f.hp_n },
+            { "es_c50", f.es_c50 },
+            { "es_c75", f.es_c75 },
+            { "ms", f.ms },
+            { "tx", f.tx },
+            { "tx_s", f.tx_s },
+            { "p_tex", f.p_tex },
+        };
+        for (auto &p : fs) // row_features: a non-finite value is NaN
+            J.num((std::string("lib_") + p.first).c_str(), std::isfinite(p.second) ? p.second : NaN);
+        const std::pair<const char *, int> is[] = { { "tiles", f.tiles },     { "tiles_total", f.tiles_total },
+                                                    { "ob_n", f.ob_n },       { "tiles_n", f.tiles_n },
+                                                    { "tiles_c", f.tiles_c }, { "tx_ok", f.tx_ok } };
+        for (auto &p : is)
+            J.integer((std::string("lib_") + p.first).c_str(), p.second);
+        // cppmodel.legacy_fa
+        J.num("fa_tile75", f.es_q75);
+        J.integer("fa_tiles", f.tiles);
+        J.num("fa_hf", 1.5 * (double)f.hf_snr + 0.75);
+        J.num("fa_sn", f.noise_sigma);
+        J.num("fa_ob", f.ob_med);
+        J.integer("fa_obn", std::isfinite((double)f.ob_n) ? (int)pyround_int(f.ob_n / 0.45) : 0);
+        J.str("lib_model", "lib3g16h"); // cppmodel.MODEL_V
+        J.integer("lib_skip", 0);
+        return J.done();
+    } catch (const char *e) {
+        *why = e;
+        return nullptr;
+    } catch (...) {
+        *why = "out of memory";
+        return nullptr;
+    }
+}
+
 // GET /api/focusmap (field/focusmap.py compute, the cpp backend): the library measure (sharp_measure, cppbox.measure_u8)
 // of every chunk in grid rows [r0, r1) of the full-size JPEG (W x H), chunk side 'chunk' px. Only the rows' band of the
 // JPEG is decoded, with FM_MARGIN rows above and below: the library reads the box plus 32 px clipped to the image, and

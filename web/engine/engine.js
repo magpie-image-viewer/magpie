@@ -56,6 +56,7 @@ export function makeEngine(M) {
   const lvFree = M.cwrap('mw_libview_free', null, []);
   const heatRun = M.cwrap('mw_heat', 'number', ['string', ...Array(8).fill('number')]);
   const cropRun = M.cwrap('mw_target_crop', 'number', ['string', 'number', 'number', 'number', 'number', 'number']);
+  const jpegBox = M.cwrap('mw_jpeg_box', 'number', Array(15).fill('number'));
   const bytesIn = a => {
     const p = M._malloc(Math.max(1, a.length));
     M.HEAPU8.set(a, p);
@@ -81,6 +82,20 @@ export function makeEngine(M) {
         return JSON.parse(takeText(p));
       } finally {
         for (const p of [pj, pp, pw]) if (p) M._free(p);
+      }
+    },
+    // the JPEG box of a single-box frame with no RAW Box (the J5 fallback, web/engine/frame.cpp mw_jpeg_box): jpg the
+    // full-size JPEG, mbox the measured box (rows.js measuredBox), box the AF box in ints (the row's af_boxes), iso the
+    // frame's ISO (NaN: none). -> the row columns (lib_*, fa_*), or {why} ('small': the library refuses the box)
+    jpegBox(jpg, mbox, box, iso) {
+      const pj = bytesIn(jpg), pw = M._malloc(4);
+      try {
+        const [W, H] = jpegSize(jpg) || [0, 0];
+        const p = jpegBox(pj, jpg.length, W, H, mbox[0], mbox[1], mbox[2], mbox[3], box[0], box[1], box[2], box[3], Number.isFinite(iso) ? iso : NaN, pw);
+        if (!p) return { why: M.UTF8ToString(M.getValue(pw, 'i32')) };
+        return JSON.parse(takeText(p));
+      } finally {
+        M._free(pj), M._free(pw);
       }
     },
     // the RGB pixels of the half-open region [x0, x1) x [y0, y1) of a JPEG (web/engine/frame.cpp mw_jpeg_rgb:
