@@ -224,6 +224,31 @@ generator.
   white_noise array fed in: max <= 1, mean <= 0.02.
 - Then un-grey the panel and Reference noise (unported.js), page_check steps, woodpecker QA by screenshot, eagle review.
 
+## Inspector: steps 1 and 2 (2026-12-19)
+
+- Step 1 merged (7d7edaa): mw_libview in the engine and libview.js info, exact against native's scalar path.
+- Step 2 on web-lv-2: lvlayers.js (the layers, the atlas, its PNG), worker op libview, the three /api/libview routes,
+  the headline (librows.js mergedOf, with the full burst_explain fields; K_SLOPE now in mw_score_consts), the
+  Inspector un-greyed (the Alias Map layer greyed instead). Checks in web/FEATURES.md. Refs and scratch in
+  magpie-data/browser-port/lv2 (ref-*.jsonl/bin with --layers, lr/ with the headline refs, smoke.mjs).
+- The Display maps numbers read the view's result first (map_numbers): edges, grain, band and texture fill once the
+  Inspector has opened the frame (eagle's latent "open the layer" texts). The Alias Map chip is greyed (the reply lists
+  the layer as native, no URL); its row says it is not in the browser version yet.
+- page_check is red on main too: with two files (R52_0009, 034A3700) three steps fail (ten marks 1/1, C C copy,
+  evidence on the next frame: they need 12 or more frames); with 11 frames from the mixed set seven fail on main and
+  on the branch alike (the first pass took 122 s on the card, then the reload, Upload and Caches counts). Not caused
+  by the Inspector; a separate item to chase with the set the suite was green on.
+- Reviews (2026-12-19): eagle-lv no FAIL (conditions applied in fc64d10). woodpecker-lv on a76ef06: steps 1 and 3 to 9
+  pass (Alias Map row greyed; blind; frame switches on six frames; no page errors). Open, on the shared page code
+  (viewer/index.html, unchanged by the port, so native presumably the same; not tested on native):
+  - the layer chips sit in Details > Legacy feature cards and are out of reach at 1600x813 (side column cannot scroll
+    to them; zero size on image). The Display maps rows are the working way to draw a layer.
+  - a no-target multi-point frame says "Run subject detection (T)", which the browser does not have.
+  - the greyed Alias Map row and chip: the reason is in the tooltip only.
+- Next Inspector steps: the Box Edges heat (/api/libview/heat); then the Alias Map
+  (field/aliasmap.py); then the Bayer Denoiser (sharp_raw_denoise_grey in the engine, field/denoise.py). The detail
+  maps of a 1024 px centre view take about 1.1 s in JS: a candidate for the engine if the owner finds it slow.
+
 ## Then, in order
 
 1. Session log (browser storage, export button), Rating tools (CSV in the Magpie folder, native ratings layout),

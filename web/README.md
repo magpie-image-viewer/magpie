@@ -63,7 +63,7 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `engine/engine.js` | The calls of the module: metadata (`crxfast_read_meta`, partial mode plus the second tier), the RAW view (`crxfast_render`) and the first-pass columns (`frameJpeg`). |
 | `engine/params.js` | The RAW view parameters ported from `field/rawrender.py` and `field/rawcrop.py`: tone LUTs, camera matrix, white balance, levels. |
 | `engine/cr3.js` | The CR3 container: header, PRVW preview, full-size JPEG (`field/cr3.py`). |
-| `engine/worker.js` | One engine worker: meta (with the first-pass columns when asked), render, thumb, prvw and full jobs on a `File`. |
+| `engine/worker.js` | One engine worker: meta (with the first-pass columns when asked), render, thumb, prvw and full jobs on a `File`; libview, the Inspector's view of a frame with its layers as one atlas PNG. |
 | `assemble.mjs` | Makes the site's `index.html` from `viewer/index.html`. |
 | `app/boot.js`, `app/main.js` | Start the page: Service Worker, backend, then the viewer's script. |
 | `app/sw.js` | The Service Worker: relays `/api` requests to the page and maps root icon paths into the site. |
@@ -79,7 +79,8 @@ subfolder (GitHub Pages serves a project site under `/<repository>/`).
 | `app/folders.js` | The Open folder split button, the welcome card and folder drops. |
 | `app/magpiefolder.js` | The Magpie folder chip, the reconnect sheet, step 2 of the welcome card, remembered folders. |
 | `app/copypicks.js` | Copy picks (Shift+P): the dialog, copy into a folder, the .zip writer, the pick lists. |
-| `app/libview.js` | The Library View (the Inspector; `field/libview.py`), step 1: the box a frame is measured on (the AF box, a multi-point frame's in-focus points, the image centre), the result of the engine's measurement (`engine.js` libview: `mw_libview` in `engine/rawframe.cpp`, the library's debug call on the RAW Box grey with the frame's shrink plan, or on the pruned grey with the frame's measured black, or on the JPEG's luma; the display grey with the Carrier Notch, pocketfft in float32) and its JSON body (`info`). Not yet served: the layers, the atlas and the routes come next. |
+| `app/libview.js` | The Library View (the Inspector; `field/libview.py`), step 1: the box a frame is measured on (the AF box, a multi-point frame's in-focus points, the image centre), the result of the engine's measurement (`engine.js` libview: `mw_libview` in `engine/rawframe.cpp`, the library's debug call on the RAW Box grey with the frame's shrink plan, or on the pruned grey with the frame's measured black, or on the JPEG's luma; the display grey with the Carrier Notch, pocketfft in float32) and its JSON body (`info`). Served by `/api/libview` (with the headline, `librows.js` mergedOf: `af_viewer.merged_of`), `/api/libview/atlas` and `/api/libview/img` (`app/backend.js`; the view made in a worker, kept for the last 6 views). No subject modes (no detector), no Alias Map, no Bayer Denoiser. |
+| `app/lvlayers.js` | The Inspector's image layers (`field/libview.py` `_layer_src`, `atlas_layout`, `render_atlas`): the crop, grain, edges, points and the band-detail and texture block maps, in numpy's float32 order; the atlas as an RGBA PNG (its own encoder, zlib by `CompressionStream`). |
 | `app/noise.js` | The Blur scale's matched noise (`field/blurscale.py` noise_model, white_noise, add_noise): the level curve and grain spectrum of a frame, numpy's float32 order where a mask depends on it, the C kernels from the engine; white noise of the frame's seed (own generator); the grain added to a swatch. |
 | `app/swatch.js` | The Blur scale swatches (`field/blurscale.py`, the swatch half): the JPEG region around the AF box (`_region`), the window with the most detail (`pick_window`, float32 as numpy), the linear crop, the disc blur, the patterns and the PNG. |
 | `app/blurscale.js`, `app/optics.js` | The Blur scale's numbers (`field/blurscale.py`, `af_viewer.BlurScale`: limits, the diffraction floor, the focus miss of each grade, the reference choice, the panel's JSON, the rating columns) and `field/optics.py` (sensor, pitch, circle of confusion, magnification, depth of field; also read by the Stack Map). |
@@ -112,7 +113,7 @@ python web/tests/ref_score.py [--mutate] FRAME.jsonl ROWS.jsonl > SCORE.jsonl  #
 node web/tests/score_js_check.mjs OUT ROWS.jsonl SCORE.jsonl ...      # the same through score.js and the wasm module
 python web/tests/ref_librows.py [--mutate] FRAME.jsonl ROWS.jsonl > LIBROWS.jsonl  # field/librows.py build of every frame (bm, bm=0, blind) on generated geometries
 python web/tests/ref_librows.py --regions 20000 > REGIONS.jsonl      # librows.regions on generated boxes and geometries
-node web/tests/librows_check.mjs OUT [--regions REGIONS.jsonl] ROWS.jsonl LIBROWS.jsonl ...  # the evidence replies key by key both ways (the Burst Registration reason the one named difference)
+node web/tests/librows_check.mjs OUT [--regions REGIONS.jsonl] ROWS.jsonl LIBROWS.jsonl ...  # the evidence replies key by key both ways (the Burst Registration reason the one named difference); the Inspector's headline (merged_of) of every frame
 python web/tests/ref_focusmap.py http://127.0.0.1:PORT DIR > FOCUSMAP.jsonl  # the native /api/focusmap of every frame of DIR (a scratch viewer: --detector off, SHARP_ISA=scalar)
 node web/tests/focusmap_check.mjs OUT/web/engine FOCUSMAP.jsonl DIR [--tol 2e-4] [--size N]  # the browser's replies key by key (exact on a SHARP_WASM_SIMD=OFF build; --chunk-off 16: negative control)
 python web/tests/ref_focusmap.py --gen 3000 > STACKGEN.jsonl          # af_viewer.stack_of on generated bursts and maps (the Stack Map)
@@ -132,8 +133,8 @@ python web/tests/ref_swatch.py DIR FIXTURES/folder.json REF [N]       # region, 
 node web/tests/swatch_check.mjs --tables REF                           # the tables (srgb_to_lin within 1 ulp: numpy's float32 power is not correctly rounded)
 node web/tests/swatch_check.mjs --crops OUT/web/engine REF             # region and window identical, crop within 1 ulp, swatches max |d| <= 1, mean <= 0.02
 node web/tests/swatch_check.mjs --api OUT/web/engine DIR REF [TABLES]  # the same through /api/scale/swatch (PNG decoded), bad requests, pattern swatches
-python web/tests/ref_libview.py ROWS.jsonl REF [N]                    # field/libview.py analyse and info of N frames (box and centre, RAW and JPEG), buffer hashes, the display grey
-node web/tests/libview_check.mjs [--tol T] OUT/web/engine REF ROWS.jsonl  # the browser's Library View against it (exact on the scalar engine; --tol for SIMD128)
+python web/tests/ref_libview.py [--layers] ROWS.jsonl REF [N]         # field/libview.py analyse and info of N frames (box and centre, RAW and JPEG), buffer hashes, the display grey; --layers: every layer's pixels and palette, the atlas layout
+node web/tests/libview_check.mjs [--tol T] OUT/web/engine REF ROWS.jsonl  # the browser's Library View against it (exact on the scalar engine; --tol for SIMD128); with --layers refs every layer pixel for pixel, the atlas layout and the atlas PNG decoded back
 python web/tests/ref_noise.py DIR FIXTURES/folder.json REF [N]       # the native noise models (every intermediate) and noisy swatches of N frames
 node web/tests/noise_check.mjs OUT/web/engine REF                     # models fed native's RGB and native's YCbCr (masks, quantiles, xs exact), noisy swatches, the generator
 node web/tests/noise_check.mjs --api OUT/web/engine DIR REF FIXTURES/folder.json  # fa_sn, the backend's models and /api/scale/swatch with n= end to end

@@ -1027,7 +1027,8 @@ char *mw_score_consts(void)
         }
         return s + "]";
     };
-    J.num("BETA", BETA), J.num("CAP_S", CAP_S), J.num("SN_MAX", SN_MAX), J.num("Z_F_MIN", Z_F_MIN);
+    J.num("BETA", BETA), J.num("CAP_S", CAP_S), J.num("SN_MAX", SN_MAX), J.num("Z_F_MIN", Z_F_MIN),
+        J.num("K_SLOPE", K_SLOPE);
     J.raw("BANDS", arr(BANDS, 3));
     J.num("MAIN_S0", MAIN_S0), J.num("MAIN_LO", MAIN_LO), J.num("MAIN_HI", MAIN_HI);
     J.num("J5_BIAS", J5_BIAS);

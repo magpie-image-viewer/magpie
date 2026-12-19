@@ -18,6 +18,11 @@
 //             matched noise of the Blur scale, measured on the 512 px region of the full-size JPEG around box (null: the
 //             image centre; blurscale.frame_noise), sn the frame's fa_sn, orientation its EXIF orientation; {why} for a
 //             file with no full-size JPEG (HDR PQ: native measures its preview instead)
+//   libview -> the Inspector's view of the frame (field/libview.py analyse, info, atlas_layout, render_atlas): row the
+//             frame's stored row, dec 'raw' | 'jpeg', centre the image-centre square instead of the AF box ->
+//             {info, layers (the served names), lay (the atlas layout, or null), atlas (its PNG) or pngs (one PNG per
+//             layer when the crop is too large for one atlas), nums (the display-map numbers, libview.js mapNums), ms} or
+//             {why}
 import createModule from './crxweb.js';
 import { makeEngine } from './engine.js';
 import { readHead, prvw, fullJpegSpan, uprightTag, jpegSize } from './cr3.js';
@@ -25,6 +30,8 @@ import { frameRow, measuredBox } from '../app/rows.js';
 import { read as precapRead } from '../app/precap.js';
 import { jpegRegion } from '../app/swatch.js';
 import { noiseModel, REGION } from '../app/noise.js';
+import * as LV from '../app/libview.js';
+import * as LL from '../app/lvlayers.js';
 
 const ready = createModule().then(M => ({ M, E: makeEngine(M) }));
 let seq = 0;
@@ -140,6 +147,30 @@ const OPS = {
     if (r.why) return { why: r.why };
     const rbox = [box[0] - reg[0], box[1] - reg[1], box[2] - reg[0], box[3] - reg[1]];
     return { model: noiseModel({ rgb: r.rgb, h: r.height, w: r.width }, rbox, m.sn, m.orientation, { localRange: E.localRange, gblur: E.gblur }) };
+  },
+  libview: async m => {
+    const t0 = performance.now(), f = await fullJpeg(m.file);
+    if (!f.jpeg) return { why: f.why }; // no full-size JPEG (HDR PQ: not a supported case, owner 2026-12-19)
+    const [W, H] = jpegSize(f.jpeg) || [0, 0];
+    if (!W) return { why: 'no JPEG frame header' };
+    let p;
+    try {
+      p = LV.plan(m.row, W, H, !!m.centre);
+    } catch (e) {
+      if (e instanceof LV.Unavailable) return { why: e.message };
+      throw e;
+    }
+    const e = await mounted(m.file, (E, path) => E.libview(path, f.jpeg, { raw: m.dec === 'raw', box: p.box, abox: p.abox, iso: m.row.iso }));
+    if (e.why) return { why: e.why };
+    const t1 = performance.now(), res = LV.result(e, p, { row: m.row, W, H, dec: m.dec, path: m.file.name });
+    const info = LV.info(res, false), layers = LL.served(res), lay = LL.atlasLayout(res, layers, false), out = { info, layers, lay, nums: LV.mapNums(res) };
+    if (lay) out.atlas = await LL.png(LL.atlasRgba(res, lay), lay.w, lay.h);
+    else {
+      out.pngs = {};
+      for (const n of layers) { const L = LL.layerRgba(res, n); out.pngs[n] = await LL.png(L.rgba, L.w, L.h); }
+    }
+    out.ms = { measure: t1 - t0, layers: performance.now() - t1 };
+    return out;
   },
   prvw: async m => ({ jpeg: await preview(m.file) }),
   thumb: async m => {

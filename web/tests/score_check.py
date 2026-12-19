@@ -86,6 +86,7 @@ want.update(
     BETA=levelv3.BETA,
     CAP_S=levelv3.CAP_S,
     SN_MAX=merged.SN_MAX,
+    K_SLOPE=merged.K_SLOPE,
     Z_F_MIN=levelv3.Z_F_MIN,
     BANDS=list(levelv3.BANDS),
     MAIN_S0=merged.MAIN['s0'],

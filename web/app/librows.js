@@ -12,7 +12,7 @@ const LEVELS = ['sharp', 'likely', 'soft', 'verysoft'];
 const BAR_LOG2 = 3.0;
 // the constants shared with the score module (web/engine/score.cpp mw_score_consts, pinned to field/ by
 // web/tests/score_check.py): set from the scorer by bind()
-let MODEL_V, BANDS, D_PIX, BETA, CAP_S, Z_F_MIN, RD_Z, SN_MAX, J5, bound = null;
+let MODEL_V, BANDS, D_PIX, BETA, CAP_S, Z_F_MIN, RD_Z, SN_MAX, K_SLOPE, J5, bound = null;
 const MAIN = { s0: NaN, lo: NaN, hi: NaN,
   z: [['fa_p', 0.26153600215911865, 0.3264816293254336, 0.2524057026376239],
     ['fa_tile75', 0.2067818591407675, 0.20440839658844565, 0.047903152468782566],
@@ -20,7 +20,7 @@ const MAIN = { s0: NaN, lo: NaN, hi: NaN,
 function bind(sc) {
   const c = sc.consts;
   if (bound === c) return;
-  ({ MODEL_V, BANDS, D_PIX, BETA, CAP_S, Z_F_MIN, RD_Z, SN_MAX } = c);
+  ({ MODEL_V, BANDS, D_PIX, BETA, CAP_S, Z_F_MIN, RD_Z, SN_MAX, K_SLOPE } = c);
   Object.assign(MAIN, { s0: c.MAIN_S0, lo: c.MAIN_LO, hi: c.MAIN_HI });
   J5 = { bias: c.J5_BIAS, cuts: c.J5_CUTS, terms: [['fa_p', ...c.J5_T[0]], ['fa_tile75', ...c.J5_T[1]]] };
   bound = c;
@@ -398,15 +398,83 @@ export function rawWhy(fr, row, fx) {
   return null;
 }
 
-// af_viewer.map_numbers with no Library View result: the stored row's and the frame's numbers
-export function mapNumbers(row, fr) {
-  const out = {};
+// rawgate.stored: the RAW features the first pass stored in a row (the edge width with the frame's own slope, the
+// luminance readings, the decode), with the Frame Noise chain's slope and step; null with why when there are none
+const STEP_NAMES = { 1: 'frame', 2: 'pool', 3: 'slope', 4: 'none' };
+function rawStored(fr, row, fx) {
+  const why = rawWhy(fr, row, fx);
+  if (why !== null || !['on', 'off', 'fail'].includes(row.raw_gate)) return null;
+  const st = num(fr.raw_step), step = num(fr.raw_a_used) !== null && [1, 2, 3].includes(st) ? st : 1;
+  const s = row.raw_ew_state;
+  return { x_E: num(row.raw_ew_x), ew_s: num(row.raw_ew_s), ew_se: num(row.raw_ew_se), ew_state: typeof s === 'string' && s ? s : null,
+    ew_core: num(row.raw_ew_core), ew_share: num(row.raw_ew_share), lum_r2post: num(row.lum_r2post), lum_z2_log10: num(row.lum_z2_log10),
+    decoder: row.raw_dec ?? null, ms: row.raw_ms ?? null, why: row.raw_why ?? null, noise_a: fx.a, noise_step: STEP_NAMES[step], stored: true };
+}
+
+// af_viewer.merged_of (libview.merged_view): the Inspector's headline, the Fusion Score of the frame's AF box (the
+// explain dict of the frame alone, the same as its burst's: one-shot), or null with why. fr the served frame, row its
+// stored row, fx the score module's readings, sc the scorer -> [headline or null, why or null]
+export function mergedOf(fr, row, fx, sc) {
+  if (!fr) return [null, 'the frame is not scored yet'];
+  if (fr.tg_state && fr.mg_why) return [null, fr.mg_why];
+  if (fr.af_mode !== 'single' && !fr.zone_box) return [null, fr.mg_why || 'the merged model scores the AF box of single-box frames or the target zone'];
+  bind(sc);
+  const feats = features(fr, row, fx);
+  if (num(feats.fa_p) === null && num(feats.fa_tile75) === null && num(feats.es_n50) === null) return [null, 'the frame has no box reading in its AF box'];
+  const r = { ...fr, ...row }, rawf = rawStored(fr, row, fx), why = rawWhy(fr, row, fx);
+  const out = { ...fullExplain(feats, sc, fr, r), iso: num(fr.iso), rb_sn: num(r.rb_noise_sigma), sn_ref: num(feats.sn_ref), fa_sn: num('fa_sn' in row ? row.fa_sn : fr.fa_sn),
+    version: MODEL_V, box_src: feats.box_src || 'raw', raw: rawf };
+  if (out.model === 'J5') out.why = why || (feats._raw_box ? 'no reference-exposure noise: the frame has no noise line' : rawBoxWhy(r));
+  // regdetail.describe whole (the headline's Registration line): the browser has no Burst Registration, so no frame is registered
+  const sn = num(fr.rb_sn_ref);
+  out.rgd = { ref: false, bl_x: num(fr.bl_x), bl_ln: sn !== null && sn > 0 ? Math.log2(sn / MAIN.s0) : null, ...describe(fr) };
+  out.p_base = num(fr.mg_p_base);
+  return [clean(out), null];
+}
+// merged.p_level: the chance of the Sharp level from e (log2 of the blur over the limit); a capped frame stays under 0.5
+function pLevel(e, capped) {
+  const room = Math.log2(100.0 / BANDS[0]) - e, p = 1.0 / (1.0 + Math.exp(-Math.min(700, Math.max(-700, K_SLOPE * room))));
+  return capped ? Math.min(p, 0.49999999999999994) : p;
+}
+// merged.burst_explain of the frame alone, with the fields explain() leaves out (the headline shows them): score, p_lvl
+// (merged.p_level), the terms' medians and scales, l_lens, the advisories, the motion readings and level v3's
+// path; J5 its logit and weights. u_one (the pre-v3 blur, overridden by level v3; needs stage B; not shown) is not ported. fr the scored
+// frame, r its readings ({...fr, ...row})
+const V3_PARTS = ['content', 'diffr', 'ew', 'rd', 'smear', 'split', 'unmeas']; // sorted(levelv3.PARTS), every part on
+function fullExplain(f, sc, fr, r) {
+  const ex = explain(f, sc), g = num(r.mg_gd), b = num(r.bl_rel);
+  const advisory = [{ name: 'xrel', label: 'Green Detail', value: g, z: g === null ? null : Math.log(Math.max(g, 0.0) + 0.1) },
+    { name: 'bl', label: 'Burst Octaves', value: b, z: b === null ? null : b / 5.0 }];
+  if (ex.model === 'J5') {
+    let s = J5.bias;
+    const terms = J5.terms.map(([, w, med, mu, sd], i) => { const t = ex.terms[i]; s += w * t.z; return { ...t, w, w0: w, mu, sd, median: med, term: w * t.z }; });
+    return { ...ex, score: null, p_lvl: ex.p, logit: s, bias: J5.bias, intercept: J5.bias, terms, advisory };
+  }
+  const v = sc.levelOf(lvIn(f), f._smear), un = v.S === null, smear = !!f._smear;
+  const terms = ex.terms.map((t, i) => (i < 3 ? { ...t, mu: MAIN.z[i][2], sd: MAIN.z[i][3], median: MAIN.z[i][1] } : { ...t, mu: null, sd: null, median: null }));
+  return { ...ex, terms, score: un ? null : v.S, p_lvl: un ? null : pLevel(ex.e, v.capped), l_lens: num(r.l_lens) ?? 0.0, advisory,
+    motion: { detected: smear, mb: num(r.box_mb), dir: num(r.box_mb_dir), px: num(r.blur_px), lvl: String(r.blur_lvl || (smear ? 'visible' : 'none')) },
+    v3: { state: v.state, rated: !un, noedge: v.state === 'not-measurable', why: un ? V3_WHY[v.state === 'not-measurable' || v.state === 'noise-limited' ? v.state : 'none'] : '',
+      u: v.u, u1: v.u1, u2: v.u2, ue: v.ue, parts: V3_PARTS } };
+}
+// rawgate.raw_box_why
+function rawBoxWhy(r) {
+  const g = r.raw_gate;
+  if (g === 'off' || g === 'fail') return r.raw_why || 'no RAW reading';
+  if (g === 'on') return 'the AF box is under 32 px: the RAW Box is not measured';
+  return 'the row was analysed before the RAW step (clear the cache to analyse the folder again)';
+}
+
+// af_viewer.map_numbers: the numbers of the frame's Library View result (nums, libview.js mapNums; null when the
+// Inspector has not made it), then the stored row's and the frame's for tiles, edges and points
+export function mapNumbers(row, fr, nums = null) {
+  const out = { ...(nums || {}) };
   const t = or(num(row.lib_es_c50), num(fr.fa_tile75));
-  if (t !== null) out.tiles = t;
+  if (!('tiles' in out) && t !== null) out.tiles = t;
   const e = num(row.lib_es_n50);
-  if (e !== null) out.edges = e;
+  if (!('edges' in out) && e !== null) out.edges = e;
   const p = or(num(row.lib_ob_med), num(fr.fa_ob));
-  if (p !== null) out.points = p;
+  if (!('points' in out) && p !== null) out.points = p;
   return out;
 }
 

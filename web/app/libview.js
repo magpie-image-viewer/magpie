@@ -90,6 +90,18 @@ export function result(e, p, { row, W, H, dec, path }) {
     points: p.points, centre: p.centre, dec, path, is_cr3: dec === 'raw' || lower(path) || lower(row.file) || lower(row.path) };
 }
 
+// af_viewer.map_numbers from a Library View result: the display-map numbers the Info and Inspector rows show (band hf_n,
+// tex tx, grain noise_sigma, tiles es_c50, edges es_n50, points ob_med), finite ones only
+export function mapNums(res) {
+  const f = res.feat, out = {};
+  for (const [rid, k] of [['band', 'hf_n'], ['tex', 'tx'], ['grain', 'noise_sigma'], ['tiles', 'es_c50'], ['edges', 'es_n50'], ['points', 'ob_med']]) {
+    let v = f[k];
+    if ((v === null || v === undefined) && k === 'noise_sigma') v = res.dbg.noise_sigma;
+    if (typeof v === 'number' && Number.isFinite(v)) out[rid] = v;
+  }
+  return out;
+}
+
 export function layersFor(res) {
   const isRaw = res.dec === 'raw' || !!res.is_cr3;
   return LAYERS.filter(n => n !== 'alias' || isRaw);

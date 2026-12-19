@@ -257,6 +257,22 @@ def gen_cases(n, frame_path):
         )
 
 
+def merged_of(fr, row, rawf, why, ex):
+    """af_viewer.merged_of on a frame the analysis pass gave its RAW features (rawgate.stored): [the Inspector's headline
+    (libview.merged_view, cleaned), why it is None]"""
+    from field import regdetail
+
+    if fr.get('tg_state') and fr.get('mg_why'):
+        return [None, fr['mg_why']]
+    if fr.get('af_mode') != 'single' and not fr.get('zone_box'):
+        return [None, fr.get('mg_why') or 'the merged model scores the AF box of single-box frames or the target zone']
+    m = libview.merged_view(fr, row, rawf, why, ex if not fr.get('zone_box') else None)
+    if not m:
+        return [None, 'the frame has no box reading in its AF box']
+    m['rgd'], m['p_base'] = regdetail.describe(fr), librows._num(fr.get('mg_p_base'))
+    return [clean(libview.clean(m)), None]
+
+
 def main(argv):
     from field import regdetail
 
@@ -339,6 +355,7 @@ def main(argv):
                     'geom': geom,
                     'fr': clean(fr),
                     'outs': outs,
+                    'merged': merged_of(fr, row, rawf, why, ex if isinstance(ex, dict) else None),
                     'nofeat': not (rawf or why),
                 },
                 default=str,

@@ -2,7 +2,7 @@
 """web/tests/ref_libview.py - the native Library View (field/libview.py analyse and info) of frames, for
 web/tests/libview_check.mjs.
 
-    python web/tests/ref_libview.py ROWS.jsonl OUT [N]
+    python web/tests/ref_libview.py [--layers] ROWS.jsonl OUT [N]
 
 ROWS.jsonl: the stored rows of the frames (the browser's first pass, which frame_check holds equal to native's: af_mode,
 af_boxes, focus_pts, img_w, img_h, iso, path). Up to N rows (every k-th). Per row and decode (raw for a CR3, then jpeg)
@@ -12,7 +12,8 @@ libview.info (blind and not), the result's region and image size, and the SHA-1 
 block_sigma / block_range / block_grey float32, block_used uint8, grain_sigma float32, edge_c / edge_n uint8, points
 float32 n x 6 and their pass flags int32); the display grey (disp, the RAW decode) goes to OUT.bin whole, since the
 browser's FFT may differ from numpy's in the last bit, and so do the edge maps (zlib), whose marks of tied pixels follow
-an unstable sort. OUT.jsonl holds one line per view."""
+an unstable sort. --layers: also every layer's pixels (zlib) and palette (libview._layer_src; not the Alias Map) and the
+atlas layout. OUT.jsonl holds one line per view."""
 
 import hashlib
 import json
@@ -66,6 +67,20 @@ def view(row, jpg, raw, path, centre, binf):
         z = zlib.compress(np.ascontiguousarray(d[k], np.uint8).tobytes(), 6)
         out[k] = [binf.tell(), len(z)]
         binf.write(z)
+    if (
+        LAYERS
+    ):  # each layer's pixels (libview._layer_src: palette indices or the crop's grey) and palette, the atlas layout
+        out['layers'] = {}
+        for name in libview.layers_for(res):
+            if name == 'alias':
+                continue
+            idx, pal = libview._layer_src(res, name)
+            z = zlib.compress(np.ascontiguousarray(idx, np.uint8).tobytes(), 6)
+            out['layers'][name] = dict(
+                at=[binf.tell(), len(z)], shape=list(idx.shape), pal=[list(c) for c in pal] if pal else None
+            )
+            binf.write(z)
+        out['atlas'] = libview.atlas_layout(res)
     if res.get('disp') is not None:
         b = np.ascontiguousarray(res['disp'], np.uint8)
         out['disp'] = [binf.tell(), b.size, list(b.shape)]
@@ -75,7 +90,14 @@ def view(row, jpg, raw, path, centre, binf):
     return out
 
 
+LAYERS = False
+
+
 def main():
+    global LAYERS
+    if '--layers' in sys.argv:
+        sys.argv.remove('--layers')
+        LAYERS = True
     rows_p, outp = sys.argv[1], sys.argv[2]
     n = int(sys.argv[3]) if len(sys.argv) > 3 else 10**9
     assert native.check(), 'field/native is not built'
