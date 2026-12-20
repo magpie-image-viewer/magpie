@@ -14513,52 +14513,52 @@
     // from docs/viewer/ALGORITHMS.md and docs/sharpness_algorithms/. They carry no frame value, so blind mode keeps them and the chips.
     const LR_BRIEF = {
       afbox: {
-        m: 'How steep the sharpest edges in the box are, on a grey made from the RAW, the 75th-percentile tile steepness of the 120 px and 240 px tile passes (fa_tile75). Level v3 turns it into a blur estimate through its own calibrated line; w is its share of the blur estimate.',
+        m: 'How steep the sharpest edges in the box are, on a grey made from the RAW: the 75th-percentile tile steepness of the 120 px and 240 px tile passes. The level turns it into a blur estimate through its own calibrated line; w is its share of the blur estimate.',
         e: 'Clean outlines: subject against sky, twigs, card targets.',
         ec: [['ISO <1600', '72.8 %', 'm'], ['1600-5000', '69.5 %', 'b'], ['6400+', '63.2 %', 'b'], ['all', '66.0 %', 'b']],
-        a: 'Every CR3 frame with a RAW reading that has at least one tile with a measurable edge; without one (a texture-only target) it is left out and the level reads the other readings.',
+        a: 'Every CR3 frame with a RAW reading that has at least one tile with a measurable edge. A texture-only target has none and is left out, and the level reads the other readings.',
       },
       edgewidth: {
-        m: 'How wide the edges are, in sensor pixels, from the product of the two green planes\' gradients, so the noise of each plane cancels.',
+        m: 'How wide the edges are, in sensor pixels, from the product of the gradients of the two green planes, so the noise of each plane cancels.',
         e: 'Outlines against sky and card stacks.',
         ec: [['ISO <1600', '74.8 %', 'm'], ['1600-5000', '76.0 %', 'm'], ['6400+', '55.5 %', 'b'], ['all', '61.7 %', 'b']],
-        a: 'Only when the fine band is detected (Detail SNR, z_f at least 3). It sets the blur alone when it reads sharper than Box Edges and the Spectral Cutoff (w 1); at its 0.40 px floor it joins them as a bound.',
+        a: 'Only when the fine band is detected (Detail SNR, z_f at least 3). It sets the blur alone when it reads sharper than Box Edges and the Spectral Cutoff (w 1). At its 0.40 px floor it joins them as a bound.',
       },
       edgesteep: {
-        m: '(Advisory, not in the score: level v3 does not read it.) How steep the big outline edges are (the middle tile of the box), as against the fine edges Box Edges reads.',
+        m: '(Advisory, not in the score.) How steep the big outline edges are (the middle tile of the box), compared with the fine edges Box Edges reads.',
         e: 'Clean stacks and outlines at low ISO.',
         ec: [['ISO <1600', '78.7 %', 'm'], ['1600-5000', '76.4 %', 'm'], ['6400+', '51.2 %', 'b'], ['all', '60.2 %', 'b']],
-        a: 'Every frame with an edge reading. Shown only; noise steepens edges, so read it with care at high noise.',
+        a: 'Every frame with an edge reading. Shown only. Noise steepens edges, so read it with care at high noise.',
       },
       detailsnr: {
-        m: 'How far the fine band of the box\'s detail stands above its own noise: the Empty Target band sum of the RAW over the noise the frame\'s Frame Noise line predicts, z_f = 10^tdf.',
-        e: 'Telling a sharp frame from a blurred one when the edges are weak: the fine band falls first when focus is missed.',
+        m: 'How far the fine band of the box detail stands above its own noise: the Empty Target band sum of the RAW over the noise that the Frame Noise line predicts for the frame, z_f = 10^tdf.',
+        e: 'Telling a sharp frame from a blurred one when the edges are weak. The fine band falls first when focus is missed.',
         ec: [],
-        a: 'A gate, not a weight: at z_f 3 or more the frame is measured and the RAW Edge Width may join the level; below it the score comes from Box Edges and the Spectral Cutoff, and above the noise clip the frame is Unsure.',
+        a: 'It gates the other readings. At z_f 3 or more the frame is measured and the RAW Edge Width may join the level. Below 3 the score comes from Box Edges and the Spectral Cutoff, and above the noise clip the frame is Unsure.',
       },
       greendetail: {
-        m: '(Burst-relative advisory, not in the score.) Fine detail of the two green planes above their own noise, on the same 480 px of scene in every frame of the burst, against the burst\'s median.',
-        e: 'Steady everywhere, never the best: high-ISO stacks and field bursts alike.',
+        m: '(Burst-relative advisory, not in the score.) Fine detail of the two green planes above their own noise, on the same 480 px of scene in every frame of the burst, compared with the burst median.',
+        e: 'Steady on high-ISO stacks and field bursts, never the best.',
         ec: [['ISO <1600', '77.4 %', 'm'], ['1600-5000', '78.1 %', 'm'], ['6400+', '73.8 %', 'm'], ['all', '75.2 %', 'm']],
-        a: 'Only when the burst is registered (at least two frames matched). A single frame or an unregistered burst gets nothing from it.',
+        a: 'Only when the burst is registered (at least two frames matched). A single frame or an unregistered burst gets no reading.',
       },
       bandladder: {
-        m: '(Burst-relative advisory, not in the score.) How the detail is spread across five scales, from fine to coarse, on the noise-free cross of the two green planes, in 2 × 2 tiles of the registered crop, against the burst\'s median.',
+        m: '(Burst-relative advisory, not in the score.) How the detail is spread across five scales, from fine to coarse, on the noise-free cross of the two green planes, in 2 × 2 tiles of the registered crop, compared with the burst median.',
         e: 'Static focus stacks and high ISO, on any content.',
         ec: [['ISO <1600', '74.1 %', 'm'], ['1600-5000', '71.4 %', 'm'], ['6400+', '86.2 %', 'g'], ['all', '81.4 %', 'g'], ['stacks H', '93.7 %', 'g'], ['field R', '62.9 %', 'b']],
-        a: 'Registered bursts only, at every noise level (no noise gate since merged12). A moving subject or clutter that moves between frames can fool it.',
+        a: 'Registered bursts only, at every noise level. A moving subject or clutter that moves between frames can fool it.',
       },
       cutoff: {
-        m: 'The highest detail frequency at which the two green planes of the target still share signal above their noise, read on the centred square of the target window (up to 480 px). Cycles per sensor pixel; Nyquist is 0.5.',
-        e: 'Fine detail the edges miss: level v3 reads it beside Box Edges, each through its own calibrated line; w is its share of the blur estimate.',
+        m: 'The highest detail frequency at which the two green planes of the target still share signal above their noise, read on the centred square of the target window (up to 480 px). In cycles per sensor pixel; Nyquist is 0.5.',
+        e: 'Fine detail the edges miss. The level reads it beside Box Edges, each through its own calibrated line; w is its share of the blur estimate.',
         ec: [],
-        a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the mask\'s bounding box, not through the mask. A reading at 0.250 is only a lower bound. Its line carries the coarse-band content term; a frame without a coarse band leaves it out.',
+        a: 'Needs a RAW window of at least 160 px (240 px above ISO 6400). A Subject frame is read on the bounding box of the mask. A reading at 0.250 is only a lower bound. Its line carries the coarse-band content term, which a frame without a coarse band leaves out.',
       },
       rawdetail: {
-        m: 'Fine detail shared by the green and the red / blue Bayer planes ((G1 + G2) × conj(R + B), 0.15-0.25 cycles per sensor pixel), as a signal-to-noise ratio z2 against the frame\'s own noise. The Hann window makes its noise spread 1.94, so detected means z2 at least 3 × 1.94 = 5.8.',
-        e: 'Weak: on plain targets of the through-focus ladders (agent labels) it is detected near focus about a third of the time and far from focus about 2 to 4 % of the time; its size says little about the blur (a scatter of about 10 log2 px around its line), so its weight in the score is tiny. More detail pulls the blur estimate a little toward focus, less a little away.',
+        m: 'Fine detail shared by the green and the red / blue Bayer planes ((G1 + G2) × conj(R + B), 0.15-0.25 cycles per sensor pixel), as a signal-to-noise ratio z2 against the noise of the frame. The Hann window makes its noise spread 1.94, so detected means z2 at least 3 × 1.94 = 5.8.',
+        e: 'Weak. On plain targets of the through-focus ladders it is detected near focus about a third of the time and far from focus about 2 to 4 % of the time. Its size says little about the blur (a scatter of about 10 log2 px around its line), so its weight in the score is tiny. More detail pulls the blur estimate a little toward focus, less a little away.',
         ec: [],
-        a: 'In the score since merged38, on a plain target only (no Box Edges reading, little coarse content, c_zc below 1.25), beside another reading such as the Spectral Cutoff; it never rates a frame on its own. Detected or not, its value counts; only a read at its floor (z2 0.3) counts as a censored reading. Elsewhere it shows why it is not used. Level part rd (MAGPIE_LEVEL_PARTS).',
+        a: 'In the score on a plain target only (no Box Edges reading, little coarse content, c_zc below 1.25), beside another reading such as the Spectral Cutoff. It never rates a frame on its own. Detected or not, its value counts; only a reading at its floor (z2 0.3) counts as censored. Elsewhere it shows why it is not used.',
       },
       lum_z2: {
         m: 'Fourier cross-spectrum z-score (lum_z2_log10) measuring high-frequency cross-plane correlation across Bayer color channels.',
@@ -14567,16 +14567,16 @@
         a: 'Every CR3 frame with a RAW reading.',
       },
       lum_r2: {
-        m: 'Fourier cross-spectrum energy ratio (lum_r2post) between green Bayer planes and red/blue channels after noise whitening.',
+        m: 'Fourier cross-spectrum energy ratio between green Bayer planes and red/blue channels after noise whitening.',
         e: 'Separating coherent spatial frequency structures from uncorrelated Poisson/read noise.',
         ec: [['ISO <1600', '74.0 %', 'm'], ['1600-5000', '73.8 %', 'm'], ['6400+', '68.5 %', 'b'], ['all', '72.1 %', 'm']],
         a: 'Every CR3 frame with a RAW reading.',
       },
       rawnoise: {
-        m: 'The frame\'s noise at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count. Its contribution is the rise of the limit, 0.12 log2 px per Ln unit.',
-        e: 'Nothing on its own: as a ranking reading it is near chance, because both frames of a pair share the noise.',
+        m: 'The noise of the frame at a fixed reference exposure (Exposure Noise), from its own Frame Noise line. It does not depend on the box content, so it is flat in a burst and rises with ISO. It is not a sharpness reading: it sets the noise level the blur estimate works at and how much the other rows count. Its contribution is the rise of the limit, 0.12 log2 px per Ln unit.',
+        e: 'Nothing on its own. As a ranking reading it is near chance, because two frames of one burst share the noise.',
         ec: [['ISO <1600', '53.1 %', 'b'], ['1600-5000', '55.0 %', 'b'], ['6400+', '55.5 %', 'b'], ['all', '55.2 %', 'b']],
-        a: 'Always, on every frame the main model scores.',
+        a: 'Always, on every scored frame.',
       },
       levelcap: {
         m: 'The rule that holds the score: a frame with confirmed motion smear is held between Soft and Probably sharp (28 to 73.9). A frame with no Box Edges reading (a texture-only target) is not held.',
@@ -14600,31 +14600,31 @@
         m: 'The steepness of the box\'s edges, tile by tile: the box is split into 160 px square tiles across 16 shifted grids, and a tile\'s steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low or soft, red is sharp; by default the mean over all grids.',
         e: 'Seeing which part of the box is sharp and which is soft, and whether the box holds any edge at all.',
         ec: [],
-        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. Open the Inspector on a frame of the burst that has a RAW reading.',
       },
       edges: {
         m: 'The edge pixels the box analysis used: dim blue are candidates, bright pixels (cyan fine, orange outline) made their tile\'s top 10 % and set its steepness.',
         e: 'Checking that the steepness comes from a real outline and not from noise or a twig behind the subject.',
         ec: [],
-        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. Open the Inspector on a frame of the burst that has a RAW reading.',
       },
       points: {
         m: 'Spots along strong outlines where the blur width sigma is measured, in pixels: green is crisp (0.5 px), through yellow and red to pink (4 px, blurred). Grey spots were rejected as too weak or not a clean step.',
         e: 'Reading the blur size straight off single outlines, and seeing whether it is the same all over the subject or varies with depth.',
         ec: [],
-        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. Open the Inspector on a frame of the burst that has a RAW reading.',
       },
       band: {
-        m: 'The detail left in each 16 px block of the crop after the grain is taken out: the energy of a band-pass image (a fine Gaussian blur minus a coarser one), less the grain energy the library expects there, scaled by the block\'s noise. Grey blocks have only grain; the others are coloured by the log of what is left. It follows the library\'s feature hf_n block by block.',
-        e: 'Seeing where fine detail survives the noise at high ISO, and which blocks the library\'s hf_n reading rests on.',
+        m: 'The detail left in each 16 px block of the crop after the grain is taken out: the energy of a band-pass image (a fine Gaussian blur minus a coarser one), less the grain energy expected there, scaled by the noise of the block. Grey blocks have only grain; the others are coloured by the log of what is left.',
+        e: 'Seeing where fine detail survives the noise at high ISO.',
         ec: [],
-        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. Open the Inspector on a frame of the burst that has a RAW reading.',
       },
       tex: {
-        m: 'The two texture bands of the library\'s tx feature, per 32 px block: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image), each less the grain expected in the block. Grey blocks have little left.',
+        m: 'The two texture bands per 32 px block: a fine one (green plane 1 minus green plane 2 of the luma) and a coarse one (the same on the 2 x 2 binned image), each less the grain expected in the block. Grey blocks have little left.',
         e: 'Seeing where the box has texture to judge, such as feathers, bark or fur, when it has no clean edge.',
         ec: [],
-        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading. It is shown always, not only when the library falls back to texture.',
+        a: 'Display only, no score. Open the Inspector on a frame of the burst that has a RAW reading. It is always shown.',
       },
       alias: {
         m: 'Where the lens delivered detail that the pixel grid cannot place. The two green planes each sample on a 2 px lattice; one is shifted onto the other, and the difference holds detail beyond their Nyquist limit plus noise, while finer-than-limit content cancels. A 16 x 16 plane-pixel tile is drawn when a statistic against the frame\'s noise model is certain; isolated tiles are dropped.',
@@ -14633,10 +14633,10 @@
         a: 'Display only, no score. CR3 files only, in the AF box grown by 32 px, with the Inspector open and the frame\'s noise model resolved.',
       },
       grain: {
-        m: 'The library\'s noise model: the expected grain sigma at each grey level. The library subtracts the grain it expects from its feature energies, so this map shows what is taken out.',
+        m: 'The noise model: the expected grain sigma at each grey level. The feature energies subtract this grain, so the map shows what is taken out.',
         e: 'Judging how much of a reading is grain: the darker and noisier the box, the more is taken out.',
         ec: [],
-        a: 'Display only, no score. A layer of the Inspector: the view must be open, with a frame of the burst that has a RAW reading.',
+        a: 'Display only, no score. Open the Inspector on a frame of the burst that has a RAW reading.',
       },
     };
     function lrUpdate(force) {
@@ -14691,7 +14691,7 @@
       const cls = r => 'ar' + (r.id === LR.sel ? ' sel' : '') + (!blind && r.state === 'off' ? ' off' : '') + (r.area || blind ? '' : ' noarea');  // blind: a frame without areas (no target) looks like any other
       const att = r => ` data-lr="${esc(r.id)}"`;
       // the ? button (explains the row; never selects it) and, when open, the brief under the row
-      const hb = r => LR_BRIEF[r.id] ? `<button type="button" class="ahelp${LR.open[r.id] ? ' on' : ''}" data-lrh="${esc(r.id)}" title="Explain this row (click only, no hotkey)">?</button>` : '';
+      const hb = r => LR_BRIEF[r.id] ? `<button type="button" class="ahelp${LR.open[r.id] ? ' on' : ''}" data-lrh="${esc(r.id)}" title="Explain this row">?</button>` : '';
       const hr = r => {
         const b = LR_BRIEF[r.id];
         if (!b || !LR.open[r.id]) return '';
@@ -14701,7 +14701,7 @@
       const tip = (r, extra) => esc([r.name, !blind && r.state === 'off' && r.why ? 'off: ' + r.why : '', extra, r.value_txt && !blind ? r.value_txt : '', r.area && !blind ? 'click or Up/Down: outline its area on the image' : ''].filter(Boolean).join('\n'));
       let h = '<div class="alr">';
       const sc = d.bar_log2 || 3;  // one fixed scale for every row and frame: -sc..+sc log2 sensor px across the bar
-      h += `<h4 title="${esc('Name, weight (w) and the signed contribution to the score, in log2 sensor px, of each reading level v3 reads (the frame alone; no other frame of the burst enters). Green pushes the score up, red down; the contributions add up to the limit minus the blur (u_lim − u_abs), and the score is 100 · 2^(that sum) up to 100, then the Level Cap. Click a row, or press Up / Down, to outline the area it measures on the image; Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the frame\'s AF box, or with a selected subject its Subject Fusion mask ROI (or the Subject Score\'s mask box when the mask has no Fusion inputs).')}">· ${esc(d.header)}</span>` : ''}</h4>`;
+      h += `<h4 title="${esc('Name, weight (w) and signed contribution to the score, in log2 sensor px, of each reading the level uses. The frame is read alone. Green raises the score, red lowers it. The contributions add up to the limit minus the blur (u_lim − u_abs). The score is 100 · 2^(that sum), up to 100, then the Level Cap. Click a row or press Up / Down to outline its area on the image. Esc removes the outline.')}">Algorithms${d.header ? ` <span class="dim" title="${esc('The box the rows score: the AF box of the frame or, with a selected subject, the region of its mask.')}">· ${esc(d.header)}</span>` : ''}</h4>`;
       for (const r of terms) {
         const show = !blind && r.state !== 'off';
         const has = show && fin(r.contrib);
@@ -14713,10 +14713,10 @@
           `<span class="av">${show ? esc(r.value_txt || '') : r.state === 'off' ? 'off' : ''}</span>` +
           `<span class="ac">${has ? sn(r.contrib) : ''}</span>${hb(r)}</div>${bar}</div>${hr(r)}`;
       }
-      if (terms.some(r => fin(r.contrib) || r.weight_txt)) h += `<div class="aaxis" title="${esc('The scale of every bar above, the same for every row and frame: log2 sensor px: −1 halves the score, +1 doubles it; the score stops at 100.')}"><span>−${sc}</span><span>0 log2</span><span>+${sc}</span></div>`;
+      if (terms.some(r => fin(r.contrib) || r.weight_txt)) h += `<div class="aaxis" title="${esc('The scale of every bar above, the same for every row and frame: in log2 sensor px. −1 halves the score and +1 doubles it. The score stops at 100.')}"><span>−${sc}</span><span>0 log2</span><span>+${sc}</span></div>`;
       const bl = d.blur;
-      if (bl && !blind && fin(bl.u_abs)) h += `<div class="dim" title="${esc('u_abs is the blur size and u_lim the limit of this body, lens and ISO noise, in log2 sensor px; the score is 100 at the limit and halves with every log2 over it (e). The frame is read alone.' + (fin(bl.total) ? ` The contributions above sum to ${bl.total.toFixed(2)} (= u_lim − u_abs${Math.abs(bl.rest || 0) > 0.005 ? `, ${bl.rest.toFixed(2)} left over` : ''}); ${bl.binding === 'ew' ? 'the RAW Edge Width alone sets u_abs (it reads sharper than the other readings).' : bl.binding === 'ew-floor' ? 'the RAW Edge Width at its 0.40 px floor joins Box Edges and the Spectral Cutoff as a bound.' : 'Box Edges and the Spectral Cutoff set u_abs together.'}` : ''))}">u_abs ${bl.u_abs.toFixed(2)} · u_lim ${bl.u_lim.toFixed(2)} · over limit ${fin(bl.e) ? bl.e.toFixed(2) : '–'} log2 · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
-      if (advs.length) h += `<h4 title="${esc('Readings shown for the owner, outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), Edge Steepness and the Fourier readings.')}">Advisories · burst relative (not in the score)</h4>`;
+      if (bl && !blind && fin(bl.u_abs)) h += `<div class="dim" title="${esc('u_abs is the blur size and u_lim the limit set by the body, lens and ISO noise, in log2 sensor px. The score is 100 at the limit and halves with every log2 over it (e). The frame is read alone.' + (fin(bl.total) ? ` The contributions above sum to ${bl.total.toFixed(2)} (= u_lim − u_abs${Math.abs(bl.rest || 0) > 0.005 ? `, ${bl.rest.toFixed(2)} left over` : ''}); ${bl.binding === 'ew' ? 'the RAW Edge Width alone sets u_abs (it reads sharper than the other readings).' : bl.binding === 'ew-floor' ? 'the RAW Edge Width at its 0.40 px floor joins Box Edges and the Spectral Cutoff as a bound.' : 'Box Edges and the Spectral Cutoff set u_abs together.'}` : ''))}">u_abs ${bl.u_abs.toFixed(2)} · u_lim ${bl.u_lim.toFixed(2)} · over limit ${fin(bl.e) ? bl.e.toFixed(2) : '–'} log2 · diffraction ${bl.airy.toFixed(2)} px · ${esc(VNAME[bl.level] || bl.level)}${bl.capped ? ' (capped at likely)' : ''}</div>`;
+      if (advs.length) h += `<h4 title="${esc('Readings outside the score and its bars: the frame against its burst median (Green Detail, Burst Octaves), Edge Steepness and the Fourier readings.')}">Advisories · burst relative (not in the score)</h4>`;
       for (const r of advs) {
         const isOff = !blind && r.state === 'off';
         const show = !blind && r.state !== 'off';
@@ -15042,7 +15042,7 @@
       else if (k === 'tiles') t = bar('weak', 'strong', ramp) + 'Edge strength per tile (grey outline: a tile that did not qualify).';
       else if (k === 'dots') t = bar('wide', 'narrow', ramp) + 'Edge dots by block width (log2 px); grey squares: blocks with no solved width.';
       else if (k === 'flat') t = 'Light-blue squares: the flat blocks that enter the noise sigma.';
-      else if (k === 'delta') t = e.self_ref ? 'Green Detail: reference frame, nothing to compare. This frame is the burst\'s reference, so every tile reads zero; open another frame of the burst.' : bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
+      else if (k === 'delta') t = e.self_ref ? 'Green Detail: this is the reference frame of the burst, so every tile reads zero. Open another frame to compare.' : bar('loss', 'gain', 'rgb(235,50,40),rgb(60,60,60),rgb(40,200,80)') + 'Green Detail against the burst reference (counted tiles only).';
       if (r.state === 'off' && e && e.ok) t += `<div class="note">row is off: ${esc(r.why || 'not in score')}</div>`;
       if (e && e.ok && e.info && k !== 'outline' && k !== 'bltiles' && !e.self_ref) t += `<div>${esc(e.info)}</div>`;
       return `<div class="aleg">${t}${LH_DIAG[r.id] ? '<div class="note">diagnostic map, not the score</div>' : ''}</div>`;
@@ -15273,7 +15273,7 @@
       if (bb) {
         setAt(bb, 'aria-pressed', S.ov.box ? 'true' : 'false');
         setDs(bb, 'tipt', 'AF box: ' + (S.ov.box ? 'on' : 'off'));
-        setDs(bb, 'tip', `AF box (A): show or hide the camera's AF box and in-focus points (currently ${S.ov.box ? 'on' : 'off'}). Press to toggle.`);
+        setDs(bb, 'tip', `AF box (A): show or hide the camera's AF box and in-focus points (currently ${S.ov.box ? 'on' : 'off'}).`);
       }
       on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
       const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
@@ -15344,7 +15344,7 @@
         setAt(b.querySelector('use'), 'href', '#ic-' + nm + '-' + m);
         setAt(b, 'title', tip);
       };
-      set('t-ltools', 'tools', lm, `Tools bar (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
+      set('t-ltools', 'tools', lm, `Tools bar (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press cycles hidden, compact (icons) and extended (icons with names and keys)`);
       set('t-info', 'info', im, `Info panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, score${bmOn() ? ', motion blur' : ''}; in Compare one card on each half) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
     }
     function infoApply() {
@@ -15773,7 +15773,7 @@
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the Info panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1">Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks');
       let b = '<h4>Viewer layout</h4>';
-      const thT = 'Colour theme of the viewer: Dark (the original), OLED black, Light or Cobalt. The page reloads to apply it. No hotkey';
+      const thT = 'Colour theme of the viewer: Dark (the original), OLED black, Light or Cobalt. The page reloads to apply it.';
       b += row('Theme', '', `<span class="seg">${[['dark', 'Dark'], ['oled', 'OLED black'], ['light', 'Light'], ['cobalt', 'Cobalt']].map(([t, n]) => `<button data-theme="${t}"${on(THEME === t)}>${n}</button>`).join('')}</span>`, thT);
       b += row('Info panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, score, motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
@@ -15782,7 +15782,7 @@
         const fr = curFrame(), e = ftEff(fr), v = t === 'auto' ? '' : t, isOn = V.ft === v;
         const want = t === 'subj' && isOn && e.t !== 'subj';
         const off = t === 'subj' && !isOn && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"'
-          : t === 'reg' && !isOn && !rgAvail(fr) ? ` disabled title="${RG.off ? 'Burst Registration is off' : 'No burst mate on this frame'}"` : '';
+          : t === 'reg' && !isOn && !rgAvail(fr) ? ` disabled title="${RG.off ? 'Burst Registration is off' : 'No other frame in this burst'}"` : '';
         const nm = t === 'auto' ? `Auto` : FT_NAME[t];
         const tt = t === 'auto' ? ' title="Auto: the view follows what the Rating mode uses (key M)"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
         return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
@@ -15791,12 +15791,12 @@
       b += row('Show levels', 'h', sw('data-set="scores"', S.showScores, 'Show the focus levels and score; hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button><button data-rmode="auto"${on(S.rmode === 'auto')}>Auto</button></span>`, 'Which measurement sets the level: the AF box, the subject, or Auto (the subject where a frame has a Subject reading, else the AF box)');
       b += '<h4>Rating</h4>';
-      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the Info panel (1–3 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
+      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the Info panel (1–3 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filter section and the rating chips on thumbnails. Off hides all of that and the keys do nothing; your ratings are kept. On by default when you already have ratings. Saved in the viewer config';
       b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
       const aat = 'In the Image view, a pick (P), a reject (Shift+X) or a grade (1–3, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
-      const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
+      const rn = 'Blur Scale swatches. Matched adds the noise of the frame on screen after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only. Saved in the viewer config';
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
@@ -15806,9 +15806,9 @@
       // Subject detector: the YOLO network (on/off, model, mode); Burst tracker: which tracker T uses and which are on;
       // Performance: what runs it (backends, provider, threads), shut by default
       b += '<h4>Subject detector</h4>';
-      const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. Neural networks stay off`
-        : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
-      b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">YOLO subject masks for T. Off: boxes only, nothing loaded</span>', '',
+      const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. The detector stays off`
+        : 'The subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
+      b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">Subject masks for T. Off: boxes only, nothing loaded</span>', '',
         `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
       b += engRows(['det_mode', 'det_model', 'track_det_long'], 'det');
       b += '<h4>Burst tracker</h4>';
@@ -15819,22 +15819,22 @@
       b += `<div id="wkrows">${wkRows()}</div>`;
       b += '<h4>Caches</h4>' + cachesRows();
       if (!S.blind) {   // the log holds scores and frame names
-        const lt = 'Session log: what this viewer did and showed since it started (keys, clicks, rating mode, the percentage and level painted for each frame, the region each frame was scored on, errors). Opens in a new tab. No hotkey';
+        const lt = 'Session log: what this viewer did and showed since it started (keys, clicks, rating mode, the percentage and level painted for each frame, the region each frame was scored on, errors). Opens in a new tab.';
         b += '<h4>Session log</h4>' + row('Session log · page', '', `<button data-logpage="1" title="${esc(lt)}">Open page</button>`, lt);
       }
       b += '<h4>Experimental</h4>';
-      const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
+      const xt = 'Unfinished or unproven options, each off by default. Hiding the list leaves the settings as they are';
       b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
       if (S.xshow) {
         const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
         const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the Info panel and Inspector rows). The Blur Meter feeds no score. Off: the Blur Meter is not run and the Info panel shows only the always-on smear detector\u2019s verdict (it still caps the level at likely); on: the analysed frames are measured again in the background. Saved in the viewer config';
         b += row('Motion measurements · blur<span class="xp">experimental</span>', '', sw(`data-bmeter="${S.bmeter.on ? 0 : 1}"`, S.bmeter.on, bt), bt);
-        const dt = 'Inspector, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
+        const dt = 'Inspector, RAW decode: a second panel under the crop shows the same region denoised by a cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness. It feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
-        const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
+        const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing. Kept in this browser';
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
-        const art = 'Camera AF ring: the image-tools button that draws the camera\'s recent AF tracking samples (tracked box and raw centre) over the image. Off: the button is hidden and no AF history is requested. Display only, feeds no score. Kept in this browser';
+        const art = 'Camera AF ring: the image-tools button that draws the camera\'s recent AF tracking samples (tracked box and raw centre) over the image. Off: the button is hidden. Display only, feeds no score. Kept in this browser';
         b += row('Camera AF ring · overlay<span class="xp">experimental</span>', '', sw(`data-aring="${S.aring ? 0 : 1}"`, S.aring, art), art);
         if (!S.blind) { // the page shows scores and frame names: not offered in a blind folder
           const pt = 'Pair Rating page: you judge which of two registered 100 % crops of the same part is sharper, blind; the picks are fitted to defocus in px against the Blur Scale limits. Opens with the burst of the open frame; the page also lists the near-miss set';
@@ -15988,7 +15988,7 @@
       const at = ft + 'Experimental. While a folder is analysed, Auto moves the number of frames analysed at once: it watches the CPU time each frame takes in its worker, which rises when the CPU throttles or two workers share a core, and steps the count down by about a quarter when it rose more than 15 % over the start of the pass without more frames per second, up when it stays within 5 %. No reading depends on it. Kept in the viewer\'s state folder';
       h += `<div class="srow" title="${esc(at)}"><span>Auto workers<span class="xp">experimental</span><span class="cd">${esc(n2)}</span></span>` +
         `<button class="sw${auto ? ' on' : ''}" data-wkauto="${auto ? 0 : 1}" title="${esc(at)}"${f || run ? ' disabled' : ''}>${auto ? 'On' : 'Off'}</button></div>`;
-      const mt = ft + `Runs the analysis on a fixed sample of up to 24 frames of the open folder with a few worker counts for about ${Math.round(m.budget || 60)} s, and offers the smallest count within 5 % of the most frames per second: past that point more workers cost memory and heat for little speed. The folder's analysis pauses while it runs and resumes after. Nothing is saved but the result`;
+      const mt = ft + `Runs the analysis on a fixed sample of up to 24 frames of the open folder with a few worker counts for about ${Math.round(m.budget || 60)} s, and offers the smallest count within 5 % of the most frames per second: past that point more workers cost memory and heat for little speed. The folder's analysis pauses while it runs and resumes after`;
       let n3, btn;
       if (run) {
         n3 = `<span class="xp blk">measuring · folder analysis paused</span><span class="cd">${m.trying ? `trying ${m.trying} workers` : 'finishing the frames in flight'} · ${Math.round(m.elapsed)} s of ${Math.round(m.budget)} · ${wkGHz(m.clock_mhz)} · ${fin(m.temp_c) ? Math.round(m.temp_c) + ' °C' : 'temperature n/a'}</span>`;
@@ -16008,7 +16008,7 @@
       try { [code, j] = await postJSON('/api/workers', q); } catch (e) { code = 0; j = { error: e.message }; }
       if (j && j.measure) WK.st = j;
       if (code !== 200 || !j.ok) toast((j && j.error) || `workers: HTTP ${code}`, true);
-      else if ('n' in q || 'use' in q) toast(`Analysis workers: ${j.n}. Applies within a second or two; no reading changes.`);
+      else if ('n' in q || 'use' in q) toast(`Analysis workers: ${j.n}. Applies within a second or two; readings stay the same.`);
       else if ('auto' in q) toast(`Auto workers: ${j.auto.on ? 'on (experimental)' : 'off'}.`);
       wkShow();
     }
@@ -16229,10 +16229,10 @@
     }
     async function switchNN(on) {
       const [code, j] = await postJSON('/api/nn', { on });
-      if (code !== 200 || !j.ok) return toast(j.error || `Neural networks: HTTP ${code}`, true);
+      if (code !== 200 || !j.ok) return toast(j.error || `Subject detector: HTTP ${code}`, true);
       setNN(j);
-      toast(on ? 'Neural networks on: T finds the subject candidates and its mask with them'
-        : 'Neural networks off: models unloaded; T follows a dragged box with the Template Tracker, no subject mask');
+      toast(on ? 'Subject detector on: T finds the subject candidates and their masks'
+        : 'Subject detector off: models unloaded. T follows a dragged box with the Template Tracker, with no subject mask');
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     async function switchOcc(on) {
@@ -16274,7 +16274,7 @@
       else refresh();
       xfRender();
       setRender();
-      toast(on ? 'Rating tools on: grade keys 1–7, Delete and Shift+click rate the frame' : 'Rating tools off: the rating buttons and keys are hidden (your ratings are kept)');
+      toast(on ? 'Rating tools on: grade keys 1–7, Delete and Shift+click rate the frame' : 'Rating tools off: the rating buttons and keys are hidden');
     }
     function toggleScores() {
       S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores); tbSync();
@@ -16373,7 +16373,7 @@
         e.currentTarget.blur();
         if (ASET.busy) return;   // a confirmation is open or a switch is in flight: the clicks wait, one toggle per answer
         ASET.busy = true;
-        if (ASET.on || confirm('Subject recognition can take a lot of time and might not produce the best subject masks. Are you sure you want to proceed?'))
+        if (ASET.on || confirm('Subject recognition can take a long time and may produce poor subject masks. Continue?'))
           switchAS(!ASET.on).finally(() => { ASET.busy = false; });
         else setTimeout(() => { ASET.busy = false; }, 0);   // cancelled: clicks queued behind the dialog are dropped
       };
@@ -16673,12 +16673,12 @@
       if (DK.mode !== 'rate') {
         const m = markOf(fr), hero = isHero(fr), d = MK.m[S.dir] || {};
         const pk = Object.values(d).filter(v => v === 'p').length, rj = Object.values(d).filter(v => v === 'r').length;
-        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick (P): mark this frame as a keeper (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is copied.">${SVGI('ic-pick')}Pick${KL('P')}</button>` +
+        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick (P): mark this frame as a keeper (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}.">${SVGI('ic-pick')}Pick${KL('P')}</button>` +
           `<button class="rj${m === 'r' ? ' on' : ''}" data-mk="r" aria-pressed="${m === 'r'}" title="Reject (Shift+X): mark this frame as a reject (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is deleted.">${SVGI('ic-reject')}Reject${KL('⇧X')}</button>` +
           `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero${KL('⇧H')}</button>` +
           `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…${KL('C')}</button>` +
           (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy${KL('Esc')}</button>`
-            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped, a different file of the same name is never overwritten (you are offered a numbered name, NAME (1).CR3); progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
+            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped. A different file of the same name is never overwritten; you are offered a numbered name, NAME (1).CR3. Progress shows in the top bar and Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
           `<span class="lb">${pk} picked · ${rj} rejected in this folder</span></div>`;
       }
       if (DK.mode !== 'cull') { const r = rateBar(fr); if (r) h += `<div id="dockRate">${r}</div>`; }
@@ -17177,7 +17177,7 @@
     function fullHint(on) { $('#fshint').classList.toggle('on', !!on); }
     function toggleFull() {
       const h = document.documentElement;
-      if (!h.requestFullscreen) { toast('This browser has no full screen API.', true); return; }
+      if (!h.requestFullscreen) { toast('Full screen is not available in this browser.', true); return; }
       if (fullActive()) { try { document.exitFullscreen(); } catch (e) { } return; }
       fullHint(false);
       h.requestFullscreen().catch(() => toast('The browser refused full screen.', true));
