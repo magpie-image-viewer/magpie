@@ -274,7 +274,7 @@ Run it as, for example, `node shot.mjs 'http://127.0.0.1:8073/#d=%2Fpath%2Fto%2F
 
 Tips:
 
-- The URL fragment `#d=FOLDER&f=FILE` selects a folder and frame directly.
+- The URL fragment `#d=FOLDER&f=FILE` selects a folder and frame directly; `&v=1` also opens the Image view on it.
 - `Runtime.evaluate` can read the page state (`S`, `V`, `FS`, `CU`) to check what a key did.
 - To catch page errors, enable `Runtime` and listen for `Runtime.exceptionThrown`.
 - `onKey` matches `e.key`, so send the key name exactly as the browser reports it (`Enter`, `Escape`, `ArrowRight`, `PageDown`, `b`, `B`).
