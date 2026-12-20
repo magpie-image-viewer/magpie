@@ -8016,10 +8016,10 @@
       clearTimeout(forgetRecent.tm); b.classList.remove('armed'); b.textContent = 'Clear…';
       try {
         const [code, j] = await postJSON('/api/root/forget', {});
-        if (code !== 200 || !j.ok) return forgetNote('forget recent folders failed: ' + (j.error || 'HTTP ' + code), true);
+        if (code !== 200 || !j.ok) return forgetNote('Clearing recent folders failed: ' + (j.error || 'HTTP ' + code), true);
         S.recent = 0; S.recentList = []; S.rcUndo = null; renderRecent();
-        forgetNote(`recent folders cleared (${j.cleared}); open folders stay until the viewer stops`, false); announce('Recent folders cleared');
-      } catch (e) { forgetNote('forget recent folders failed: ' + e.message, true); }
+        forgetNote(`Recent folders cleared (${j.cleared}). Open folders stay in the list.`, false); announce('Recent folders cleared');
+      } catch (e) { forgetNote('Clearing recent folders failed: ' + e.message, true); }
     }
 
     // ---------- folder ----------
@@ -8057,7 +8057,7 @@
       S.files = r.files; S.fv = r.fv || {}; S.loading = false;
       // the marks come from the server; localStorage marks of this folder move over once (they are shown when they have)
       if (mk) marksLoad(d, mk.marks).then(moved => { if (moved && S.dir === d && S.view.length) marksTouched(S.view.map(f => f.file)); });
-      else { MK.m[d] = {}; MK.h[d] = []; toast('The folder\'s marks could not be loaded from the server', true); }
+      else { MK.m[d] = {}; MK.h[d] = []; toast('The marks of this folder could not be loaded.', true); }
       applyFolder(r, selFile);
       if (busy(r)) pollDir(d);
       if (ta && ta.pending) taPoll(d, 0);
@@ -8157,8 +8157,8 @@
         else if (S.read_mb_s != null && S.read_mb_s > 0) diskEl.textContent = mbs(S.read_mb_s) + dv;
         else diskEl.textContent = S.drive ? '0.0 MB/s' + dv : '– MB/s';
         diskEl.classList.toggle('dslow', !!S.drive_slow);
-        diskEl.title = (bz ? `Read while busy: the drive moved ${mbs(S.busy_mb_s)} for each second it had reads in flight; it was busy reading ${Math.round(100 * S.util)} % of the last 10 s, reading ${mbs(S.read_mb_s || 0)} on average.`
-          : 'Bytes read from the drive per second (the drive was not busy enough to measure its speed).') + ' MB = 10^6 bytes.';
+        diskEl.title = (bz ? `Speed while busy: the drive moved ${mbs(S.busy_mb_s)} for each second it was reading. It was busy reading ${Math.round(100 * S.util)} % of the last 10 s and read ${mbs(S.read_mb_s || 0)} on average.`
+          : 'Bytes read from the drive per second. The drive was too idle to measure its speed.') + ' MB = 10^6 bytes.';
       }
       if (noteEl) {
         noteEl.style.display = S.drive_slow ? '' : 'none';
@@ -8193,7 +8193,7 @@
           <div class="tp-task-item">
             <div class="tp-task-row">
               <span class="tp-task-name">${esc(l)}${n > 1 ? ` ×${n}` : ''}</span>
-              <span class="tp-task-meta">in flight</span>
+              <span class="tp-task-meta">loading</span>
             </div>
             <div class="tp-pbar">
               <div class="tp-pfill" style="width: 100%; opacity: 0.6;"></div>
@@ -8214,7 +8214,7 @@
       }
 
       if (items.length === 0) {
-        listEl.innerHTML = '<div class="tp-empty">No active background tasks (Idle)</div>';
+        listEl.innerHTML = '<div class="tp-empty">No background tasks.</div>';
       } else {
         listEl.innerHTML = items.join('');
       }
@@ -8240,7 +8240,7 @@
       if (on) for (const j of LD.fl.values()) if (!own.has(j.label)) cnt.set(j.label, (cnt.get(j.label) || 0) + 1);
       const lines = on ? [...aj.map(j => '· ' + act.txt(j, now)), ...[...cnt].map(([l, n]) => '· ' + l + (n > 1 ? ' ×' + n : ''))] : [];
       const note = [bad.length ? 'Failed:\n' + bad.map(t => '· ' + t).join('\n') : '', S.drive_slow ? `Slow drive: ${S.drive} reads ${mbs(S.busy_mb_s || 0)} while busy, slower than USB 2 (${S.drive_min || 35} MB/s).` : '', act.idle.text, act.idle.tip].filter(Boolean).join('\n\n');
-      const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '') + '\n\nClick to open background tasks and performance (Esc closes). No hotkey.';
+      const tip = (on ? 'Loading:\n' + lines.join('\n') : 'Nothing is loading.') + (note ? '\n\n' + note : '') + '\n\nClick to open background tasks and performance (Esc closes).';
 
       const barWrap = document.getElementById('ldbar-wrap');
       const barFill = document.getElementById('ldbar-fill');
@@ -8340,17 +8340,17 @@
       setDrive(st);
       // pass 1 shows in the folder load job that loadbarDraw sets (its share is the slower of pass 1 and the thumbnails, so the bars move together)
       const b = st.box || {};
-      if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
+      if (reboxing(st) && b.total > 0) act.set('rebox', `Re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
       else act.clear('rebox');
       const g = st.rgd || {};
-      if (g.state === 'running' && g.total > 0) act.set('rgd', `registering bursts ${g.done}/${g.total}`, g.done / Math.max(1, g.total), 6);
+      if (g.state === 'running' && g.total > 0) act.set('rgd', `Registering bursts ${g.done}/${g.total}`, g.done / Math.max(1, g.total), 6);
       else act.clear('rgd');
       RG.off = g.state === 'off';
       const d = st.det || {};
-      const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, MAGPIE_DETECTOR=off or MAGPIE_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
-        : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
-          : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
-      act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : '', err: st.state === 'error', tip: [dtip, st.orf ? st.orf.tip : ''].filter(Boolean).join('\n\n') };
+      const dtip = d.reason === 'disabled' ? 'The subject detector is turned off. Press T and drag a box to select a subject. The Template Tracker follows it (box only, no mask).'
+        : d.reason === 'nn' ? 'Neural networks are switched off in the settings. Press T and drag a box to select a subject. The Template Tracker follows it (box only, no mask).'
+          : d.reason ? 'The subject detector is not available. Press T and drag a box to select a subject. The Template Tracker follows it (box only, no mask).' : '';
+      act.idle = { text: st.state === 'error' ? 'Analysis failed: ' + st.err : '', err: st.state === 'error', tip: [dtip, st.orf ? st.orf.tip : ''].filter(Boolean).join('\n\n') };
       act.draw();
       loadbarDraw();
     }
@@ -8583,7 +8583,7 @@
         }).join('') + '</div>';
       }
       const tot = S.list.length;
-      h += `<div class="fn">${n ? `${S.view.length} of ${tot} frames shown. ` : ''}A section with one value only is greyed. Frames not analysed yet have no EXIF here and are hidden while a filter is on.</div>`;
+      h += `<div class="fn">${n ? `${S.view.length} of ${tot} frames shown. ` : ''}Sections with one value are greyed. Frames not analysed yet are hidden while a filter is on.</div>`;
       p.innerHTML = h;
     }
     function xfChange(id, k, on) {
@@ -8593,7 +8593,7 @@
     }
     function xfApply() {
       buildView(S.view[S.sel]?.file);
-      toast(xfActive() ? `EXIF filter: ${S.view.length} of ${S.list.length} frames shown` : 'EXIF filter cleared: all frames of the Show list');
+      toast(xfActive() ? `EXIF filter: ${S.view.length} of ${S.list.length} frames shown` : 'EXIF filter cleared');
     }
     function myRate(fr) { const r = fr && S.rates.get(fr.file); return r ? r.rating : null; }
     // the frame's scale v2 rating as {grade, tags, focus}; empty for no rating and for v1 ratings (a key rates again)
@@ -8677,7 +8677,7 @@
           if (dir === S.dir) bsUpdate(true);    // a Sharp rating can change the automatic blur reference
         } catch (e) {
           if (dir === S.dir) { if (prev) S.rates.set(file, prev); else S.rates.delete(file); refreshCell(); }
-          alert('rating not saved: ' + e.message);
+          alert('The rating was not saved: ' + e.message);
         }
       });
     }
@@ -8795,7 +8795,7 @@
       const noSel = S.rmode === 'sub' && !taBurst(b.burst) && !(b.level_sharp || b.level_likely || b.level_soft || b.level_verysoft || b.level_wrong);
       // a burst of the header layout (pending) has no counts yet: they fill in when its scores arrive
       if (b.pending) { /* no counts */ }
-      else if (noSel && sc && nt > 0 && !asCleared(b.burst) && !asNoSubj(b.burst)) parts.push('<span class="d">no subject selected · T or AutoSubject</span>');
+      else if (noSel && sc && nt > 0 && !asCleared(b.burst) && !asNoSubj(b.burst)) parts.push('<span class="d">no subject selected (T or AutoSubject)</span>');
       else if (sc && nt > 0 && !noSel) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_soft ? ` · soft ${b.level_soft}` : ''}${b.level_verysoft ? ` · very soft ${b.level_verysoft}` : ''}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
       if (S.rmode !== 'box' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + asClrTip() + '">subject cleared</span>');
       else if (S.rmode !== 'box' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="AutoSubject tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
@@ -10060,8 +10060,8 @@
     function precapLine(fr) {
       const p = fr && fr.precap;
       if (!p || !p.on) return '';
-      const rule = 'The camera keeps ~15 frames from before the full press; the Press Mark finds the first frame taken after the press from the maker-note press counter (3 frames before its first rise at High and High+, 1 at Low; \u00b11 frame)';
-      if (!fin(p.press_idx)) return `<div class="pcap" title="${esc('Pre-capture on. No press frame found: this press ended inside the buffer or was too short. ' + rule)}">${PRE_ICON}</div>`;
+      const rule = 'The camera keeps about 15 frames from before the full press. The Press Mark finds the first frame taken after the press from the press counter in the file (3 frames before its first rise at High and High+, 1 at Low; \u00b11 frame).';
+      if (!fin(p.press_idx)) return `<div class="pcap" title="${esc('Pre-capture on. No press frame found: the press ended inside the buffer or was too short. ' + rule)}">${PRE_ICON}</div>`;
       const k = p.idx_in_press - p.press_idx;
       if (k < 0) return `<div class="pcap" title="${esc(`Pre-capture buffer: ${p.n_buffer} frames before the full press (\u00b11 frame). This is buffered frame ${p.idx_in_press + 1} of ${p.n_buffer}, taken ${-k} frame${k === -1 ? '' : 's'} before the press. ` + rule)}">${PRE_ICON}</div>`;
       if (k === 0) return `<div class="pcap press" title="${esc('Press frame: the first frame taken after the full press (\u00b11 frame). ' + rule)}">${PRE_ICON}<span class="ptag">press</span></div>`;
@@ -10099,15 +10099,15 @@
       const ob = taBurst(fr.burst);
       return ob && ob.roi_why ? 'noroi' : 'wait';   // the burst's selection is stored and has no Subject target (no mask, no usable geometry or reading): settled
     }
-    const SJ_NOT = { none: 'no subject selected: T', out: 'subject out of frame', lost: 'subject lost', fail: 'measurement failed', notgt: 'no target', noroi: 'no Subject target', wait: 'Subject reading not ready' };
+    const SJ_NOT = { none: 'no subject selected (T)', out: 'subject out of frame', lost: 'subject lost', fail: 'measurement failed', notgt: 'no target', noroi: 'no Subject target', wait: 'Subject reading not ready' };
     function noSjWhy(fr) {
       if (fr.zone_why && !taShown(fr.burst)) return fr.zone_why;   // the AF row's no-target text speaks of 'no subject selected': true only with no selection
       const k = noSjState(fr);
       if (k === 'notgt') return fr.sj.mg_why || 'This frame has no target for the Subject reading: no Subject rating.';
-      if (k === 'out' || k === 'lost') return `The subject is ${k === 'out' ? 'out of frame' : 'lost'} on this frame: no Subject reading.`;
-      if (k === 'noroi') return `The selected subject has no Subject target on this burst (${taBurst(fr.burst).roi_why}): no Subject reading. Press T and select the subject again.`;
+      if (k === 'out' || k === 'lost') return `The subject is ${k === 'out' ? 'out of frame' : 'lost'} on this frame, so there is no Subject reading.`;
+      if (k === 'noroi') return `The selected subject has no Subject target on this burst (${taBurst(fr.burst).roi_why}): so there is no Subject reading. Press T and select the subject again.`;
       if (k === 'fail') return `The subject measurement failed on this frame (${tkOf(fr).error}): no Subject reading.`;
-      return k === 'wait' ? 'The subject of this burst is selected; the Subject reading of this frame is not ready yet (Burst Registration is still working on it).'
+      return k === 'wait' ? 'The subject of this burst is selected. The Subject reading of this frame is not ready yet.'
         : 'No subject is selected on this frame: no Subject reading. Press T to select the subject of this burst.';
     }
     // why a frame's level is Unsure (every can't-rate state, UNSURE_IDS) and what would make it rateable: one plain text for the note
@@ -10123,7 +10123,7 @@
         return cap(r.mg_why) || 'The Subject reading of this frame is unrated.';
       }
       if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) return 'The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed). Select the subject (T) to rate it.';
-      if (v === 'overnoise') return `Beyond calibrated noise: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.`;
+      if (v === 'overnoise') return `Noise beyond the calibrated range: the box has no measurable edge, and the frame's reference-exposure noise (σ ${fmt(fr.rb_sn_ref, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so noise may explain the missing edge. No score.`;
       if ((v === 'noedge' || v === 'unsure') && fr.mg_why) return cap(fr.mg_why);   // level v3's own reason (no edge, too noisy, no reading) or the errored frame's
       if (v === 'noedge') return 'No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes a featureless subject. A box or mask on a part with clear edges (T) can be rated.';
       if (v === 'nodata' && fr.af_mode === 'single') return 'Box too small, or the noise level could not be measured.';
@@ -10321,7 +10321,7 @@
       const v = levelOf(fr);
       if (!['sharp', 'likely', 'unsure', 'wrongpart'].includes(v)) return '';
       const e = info && S.mode === 'view' ? (EV.c.get(evKey(fr))?.d ? EV.c.get(evKey(fr)) : null) : evEnsure(fr);
-      const sw = '<div class="evsw">' + ['cards', 'rows'].map(m => `<button type="button" data-evm="${m}" class="${EV.mode === m ? 'on' : ''}" title="Show the evidence behind the level as ${m}. No hotkey">${m === 'cards' ? 'Cards' : 'Rows'}</button>`).join('') + '</div>';
+      const sw = '<div class="evsw">' + ['cards', 'rows'].map(m => `<button type="button" data-evm="${m}" class="${EV.mode === m ? 'on' : ''}" title="Show the evidence behind the level as ${m}">${m === 'cards' ? 'Cards' : 'Rows'}</button>`).join('') + '</div>';
       if (!e) return `<div class="ev">${sw}<div class="note"><span class="ispin" role="img" aria-label="loading"></span></div></div>`;
       if (e.d.error || e.d.unavailable) return `<div class="ev">${sw}<div class="note">${esc(e.d.error || 'Evidence: ' + e.d.unavailable)}</div></div>`;
       if (EV.mode === 'rows') {
@@ -10371,14 +10371,14 @@
     // a target with no reading shows a dash
     const smearHit = r => !!r && typeof r.mg_p === 'number' && String(r.mg_cap || '').startsWith('directional motion smear');
     function smearCell(fr) {
-      const tip = 'Smear detector (always on, field/merged.py motion_smear): a detected smear caps the level at likely. The Blur Meter is off: Settings, Experimental, Motion measurements';
+      const tip = 'The smear detector is always on. A detected smear caps the level at likely.';
       const r = rd(fr) || {};
       const txt = typeof r.mg_p !== 'number' ? 'smear detector: \u2013' : smearHit(r) ? 'smear detector: motion smear detected, level capped at likely' : 'smear detector: no motion smear detected';
       return `<span class="note" title="${esc(tip)}">${txt}</span>`;
     }
     // Motion row with the Blur Meter on: its reading, plus the smear detector's cap when the frame is capped for smear
     function motionCell(fr, onSub) {
-      return motionCellMeter(fr, onSub) + (smearHit(rd(fr)) ? ' <span class="note" title="The always-on smear detector (field/merged.py motion_smear) capped the level at likely, whatever the Blur Meter reads">smear detector: capped at likely</span>' : '');
+      return motionCellMeter(fr, onSub) + (smearHit(rd(fr)) ? ' <span class="note" title="The smear detector capped the level at likely">smear detector: capped at likely</span>' : '');
     }
     function motionCellMeter(fr, onSub) {
       let b = blurAct(fr), where = '';
@@ -10435,12 +10435,12 @@
       const free = sub && !tb;
       const noTrk = free && asCleared(fr.burst) ? `<div class="note">Subject: ${asClrTip()}</div>`
         : free && asNoSubj(fr.burst) ? '<div class="note">Subject: no subject found in this burst (AutoSubject tried several frames). Press T to select one.</div>'
-          : '<div class="note">No subject selected · T selects one</div>';
+          : '<div class="note">No subject selected. Press T to select one.</div>';
       const body = `<div class="rsub">Sharpness</div>${rkv(sharp)}${evBlock(fr)}` +
         `<div class="rsub">Motion</div>${rkv([[src, bmOn() ? motionCell(fr, sub) : smearCell(fr)]])}` +
         `<div class="rsub">Tracking</div>${trk.length ? rkv(trk) : noTrk}` +
         warnOf(fr, v, sub) +
-        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Inspector (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Inspector</button>`;
+        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Inspector (V): what the analysis measured in the target (your box or mask, else the camera's AF box) and which pixels decide its score">Inspector</button>`;
       const name = VNAME[v] || v, pc = lvPct(v, fr);
       return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}"${sub && SUBJECT_PROVISIONAL && VSHORT[v] ? ` title="${esc(PROV_TIP)}"` : ''}>${esc(verdictText(v, pc, sub))} · ${src}</span>${spOf(fr) ? ` <span class="note">· ${SP_TXT}</span>` : ''}`, true);
     }
