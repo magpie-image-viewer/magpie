@@ -84,7 +84,7 @@ async function lvOf(q, isJson) {
   const dec = /\.cr3$/i.test(name) ? 'raw' : 'jpeg';
   let asked = q.mode === 'centre' ? 'centre' : q.mode === 'subject' || q.mode === 'afsub' ? q.mode : 'box';
   if (asked !== 'box' && asked !== 'centre') // no subject reading in the browser (no detector): as native, no fallback
-    return { reply: { unavailable: 'no subject reading: the browser version has no subject detector', backend, asked, library: true } };
+    return { reply: { unavailable: 'no subject reading: subject detection is not available in the browser', backend, asked, library: true } };
   // a J5 row (its JPEG box measured): the contrast p of the box (the scored row's merged_inputs fa_p) for the stored block
   let fxp;
   if (row.lib_skip === 0) { const sc = await this.scorer, g = sc ? this.grouped(st, sc) : null; fxp = g?.fx.get(name)?.p; }
@@ -193,7 +193,7 @@ export class Backend {
     try {
       const fn = (method === 'POST' ? this.post : this.get)[path];
       if (fn) return await fn.call(this, q, body);
-      return json({ error: `${path} is not available in the browser version yet` }, 404);
+      return json({ error: `${path} is not available in the browser yet` }, 404);
     } catch (e) {
       return json({ error: String((e && e.message) || e) }, e && e.status ? e.status : 500);
     }
@@ -322,8 +322,8 @@ export class Backend {
     return [
       {
         id: 'focus', name: 'Focus results',
-        what: 'The analysis of every frame, kept in this browser for this version of Magpie, so a folder opened again is not analysed again. ' +
-          'Reset: the results are dropped and the open folder is analysed again from the start',
+        what: 'The analysis of every frame, kept in this browser so a reopened folder is not analysed again. ' +
+          'Reset drops the results and analyses the open folder again from the start.',
         where: this.rows ? 'this browser and memory' : 'memory',
         entries: (saved == null ? '' : saved + ' frames saved, ') + mem + ' frames in memory', bytes: null,
         buttons: [{ id: 'focus', label: 'Reset', tip: 'Drop the focus results and analyse the open folder again',
@@ -341,7 +341,7 @@ export class Backend {
   status(st) {
     return {
       dir: st.dir, state: st.state, done: st.done, total: st.total, err: st.err, rev: st.rev, boot: this.boot,
-      det: { mode: 'off', reason: 'not in the browser version yet' },
+      det: { mode: 'off', reason: 'not available in the browser yet' },
       box: { state: 'done', done: 0, total: 0, backend: 'wasm', requested: 'auto', reason: this.scoreErr ? 'browser: the scoring module failed: ' + this.scoreErr : 'browser: WebAssembly' },
       occ: { on: false }, rgd: { state: 'idle', done: 0, total: 0 }, bmeter: { on: false, fill: 0, total: 0 },
       wrongpart: false, levels: LEVELS, bands: BANDS, noise_max: null, phase: '',
@@ -668,7 +668,7 @@ P.get = {
     const pv = this.lviews.m.get(`${p}:${st.fv[name]}|box|${/\.cr3$/i.test(name) ? 'raw' : 'jpeg'}`), nums = pv && pv.res && !pv.res.why ? pv.res.nums : null;
     const out = libRows({ fr, row, fx, geom, sc, bm: q.bm !== '0', blind: q.blind === '1', burst, maps: mapNumbers(row, fr, nums), whyRaw: rawWhy(fr, row, fx) });
     // the Alias Map is not ported: its row cannot be filled by opening the layer
-    for (const r of out.rows || []) if (r.id === 'alias' && r.value === null && /open the layer/.test(r.why || '')) { r.why = 'the Alias Map is not in the browser version yet'; r.state = 'off'; }
+    for (const r of out.rows || []) if (r.id === 'alias' && r.value === null && /open the layer/.test(r.why || '')) { r.why = 'the Alias Map is not available in the browser yet'; r.state = 'off'; }
     return json({ ...out, file: name, mode: 'box', basis: 'af', header: 'AF box' });
   },
   // af_viewer.get_debug_package (field/debugpack.py, web/app/debugpkg.js): the zip of one frame with its readings, its
@@ -737,7 +737,7 @@ P.get = {
     const out = BS.info(x.d, x.frames, x.fmap, x.name, q.blind === '1', size, x.cfg, x.rated), fr = x.fmap.get(x.name) || {};
     // a file with no full-size JPEG (HDR PQ): the page shows its preview, not 100 %, and the noise op has no model
     // (eagle, 2026-12-19); the page shows note under the panel (native sends none)
-    if (fr.error && /full-size JPEG|HDR PQ/i.test(fr.note || '')) out.note = 'No full-size JPEG in this file (HDR PQ): the image is shown at preview scale, so it does not compare with the swatches at 100 %, and they carry no matched noise.';
+    if (fr.error && /full-size JPEG|HDR PQ/i.test(fr.note || '')) out.note = 'This file has no full-size JPEG (HDR PQ). The image is shown at preview scale, so it does not match the swatches at 100 %, and they carry no matched noise.';
     return json(out);
   },
   async '/api/scale/swatch'(q) {
@@ -769,7 +769,7 @@ P.post = {
   // 2026-12-19: one slider over the pool; Auto workers and Find best worker count are hidden, unported.js)
   async '/api/workers'(q, body) {
     const b = typeof body === 'string' ? JSON.parse(body || '{}') : body || {}, n = b.n ?? b.use;
-    if (n == null) return json({ ...this.workers(), ok: false, error: 'workers: only the count is in the browser version' });
+    if (n == null) return json({ ...this.workers(), ok: false, error: 'workers: Auto is not available in the browser' });
     this.engine.resize(Number(n));
     try { localStorage.setItem(WORKERS_KEY, String(this.engine.size)); } catch (e) { /* no storage: this session only */ }
     return json({ ...this.workers(), ok: true });

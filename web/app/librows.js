@@ -62,7 +62,7 @@ const TERMS = [['afbox', 'Box Edges', ['fa_p', 'fa_tile75'], 'raw_box'], ['edgew
 const BOX_READINGS = ['fa_p', 'fa_tile75', 'es_n50', 'x_E', 'ew_s', 'tdf', 'tdm', 'raw_cut'];
 const U_TOL = 1e-4;
 // what the browser version says where the native one waits for Burst Registration
-export const RGD_WHY = 'Burst Registration runs in the native viewer only';
+export const RGD_WHY = 'Burst Registration is not available in the browser';
 
 // Python's float(v) of a JSON value: NaN for None and for text that is not a number ('nan' and 'inf' are numbers)
 function pf(v) {

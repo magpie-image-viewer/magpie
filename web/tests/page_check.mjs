@@ -121,7 +121,7 @@ try {
   ok(!!evNote, 'the Info panel evidence block shows its cards: ' + evNote + ' (' + await C.evaluate('vFrame().file + " " + levelOf(vFrame())') + ')');
   ok(!(await C.evaluate('document.body.innerText')).includes('Evidence: '), 'no evidence note (unavailable or error) on the page');
   await sleep(300); await shot('2b-info-panel');
-  ok(!(await C.evaluate('document.body.innerText')).includes('is not available in the browser version yet'), 'no route error text on the page with the Info panel open');
+  ok(!(await C.evaluate('document.body.innerText')).includes('is not available in the browser yet'), 'no route error text on the page with the Info panel open');
   await C.evaluate("([...document.querySelectorAll('button')].find(b => /^\\s*Info\\s*$/.test(b.textContent)) || {}).click?.(), true");
   // the Focus map (G): the key draws the chunk grid of the frame (GET /api/focusmap), the button is not greyed; G again
   // turns it off
@@ -257,7 +257,7 @@ try {
   }
   const aHit = await mclick('#libview [data-lv="lay:alias"]');
   chipSteps.push((aHit ? 'alias click' : 'alias out of reach') + ', toast: ' + await C.evaluate("document.getElementById('toast').textContent"));
-  ok(chipSteps.join('; ') === 'legacy open; click -> tiles true, legacy open; click -> tiles false, legacy open; ' + chipSteps[3] && aHit && /Alias Map: not in the browser version yet/.test(chipSteps[3]), 'the layer chips by mouse: ' + chipSteps.join('; '));
+  ok(chipSteps.join('; ') === 'legacy open; click -> tiles true, legacy open; click -> tiles false, legacy open; ' + chipSteps[3] && aHit && /Alias Map: not available in the browser yet/.test(chipSteps[3]), 'the layer chips by mouse: ' + chipSteps.join('; '));
   await shot('3c-inspector-chips');
   // the heat of the selected algorithm row (GET /api/libview/heat, field/libheat.py): Box Edges' tiles, Edge Width's dots
   // and RAW Noise's blocks, drawn inside the row's outline
