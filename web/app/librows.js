@@ -523,7 +523,7 @@ export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst =
     const rowT = j5 && id !== 'afbox' ? offRow(id, name, area, j5Why) : termRow(id, name, keys, ex, area, offWhy);
     if (id === 'afbox' && A('shrink') && rawBox) rowT.area_shrink = A('shrink');
     if (id === 'edgesteep') {
-      Object.assign(rowT, { group: 'advisory', weight_why: 'not read by the level (level v3): advisory, not in the score' });
+      Object.assign(rowT, { group: 'advisory', weight_why: 'not read by the level: advisory, not in the score' });
       advEs = rowT;
       continue;
     }

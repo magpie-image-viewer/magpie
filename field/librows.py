@@ -623,7 +623,7 @@ def build(
         if rid == 'afbox' and A('shrink') and raw_box:
             row_t['area_shrink'] = A('shrink')  # the sensor window the Box Shrink decodes for the box
         if rid == 'edgesteep' and levelv3.ON:  # not read by level v3: shown with the advisories, outside the score
-            row_t.update(group='advisory', weight_why='not read by the level (level v3): advisory, not in the score')
+            row_t.update(group='advisory', weight_why='not read by the level: advisory, not in the score')
             adv_es = row_t
             continue
         if bd is not None:

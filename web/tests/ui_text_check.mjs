@@ -5,7 +5,7 @@
 // and the string and template literals of the scripts (comments are skipped), and reports each banned phrase with its
 // line. Text that never reaches the screen (the Debug package's manifest and README, read by developers) sits between
 // the comments "ui-text-check: off" and "ui-text-check: on" and is skipped. Run from the repository root:
-//   node web/tests/ui_text_check.mjs [FILE...]        (default: viewer/index.html, viewer/log.html, web/app/*.js but
+//   node web/tests/ui_text_check.mjs [FILE...]        (default: viewer/*.html pages, web/app/*.js but
 //                                                     debugpkg.js, which only writes the Debug package zip)
 // Exit 0: none found; 1: found (each printed).
 import { readFileSync, readdirSync } from 'node:fs';
@@ -84,7 +84,7 @@ function texts(src, html) {
 }
 
 let files = process.argv.slice(2);
-if (!files.length) files = ['viewer/index.html', 'viewer/log.html', ...readdirSync('web/app').filter(f => f.endsWith('.js') && f !== 'debugpkg.js').map(f => 'web/app/' + f)]; // debugpkg.js writes the Debug package zip only
+if (!files.length) files = ['viewer/index.html', 'viewer/log.html', 'viewer/pairs.html', 'viewer/anchor.html', ...readdirSync('web/app').filter(f => f.endsWith('.js') && f !== 'debugpkg.js').map(f => 'web/app/' + f)]; // debugpkg.js writes the Debug package zip only
 const hits = [];
 for (const f of files) {
   const src = readFileSync(f, 'utf8'), off = [];

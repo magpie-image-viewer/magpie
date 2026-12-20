@@ -15812,7 +15812,7 @@
       const aat = 'In the Image view, a pick (P), a reject (Shift+X) or a grade (1–3, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
-      const rn = 'Blur scale swatches. Matched adds the noise of the frame on screen after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only. Saved in the viewer config';
+      const rn = 'Blur scale swatches. Matched adds the noise of the frame on screen after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only. Remembered.';
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
@@ -15842,7 +15842,7 @@
       const xt = 'Unfinished or unproven options, each off by default. Hiding the list leaves the settings as they are';
       b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
       if (S.xshow) {
-        const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
+        const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame. Remembered.';
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
         const bt = 'Motion: the Blur Meter\u2019s blur length and direction per tile and the smear estimate of the burst (badges, the Motion view D, the Info panel and Inspector rows). The Blur Meter feeds no score. Off: the Blur Meter is not run and the Info panel shows only the always-on smear detector\u2019s verdict (it still caps the level at likely); on: the analysed frames are measured again in the background. Saved in the viewer config';
         b += row('Motion measurements · blur<span class="xp">experimental</span>', '', sw(`data-bmeter="${S.bmeter.on ? 0 : 1}"`, S.bmeter.on, bt), bt);
@@ -15993,7 +15993,7 @@
       const U = w.usable, m = w.measure, run = m.state === 'running', auto = w.auto.on, f = w.forced, r = m.result;
       const tag = f ? `<span class="xp blk">forced by ${esc(f)}</span>` : '';
       const ft = f ? `Set by ${f} on the command line, which wins over this setting. Start the viewer without ${f} to choose here. ` : '';
-      const nt = ft + `Analysis processes for the first pass. Each one uses one CPU thread and about ${w.mb_per_worker} MB. A change applies to the folder being analysed within a second or two (fewer workers keep their memory until its analysis ends); no reading depends on it. Kept in the viewer's state folder`;
+      const nt = ft + `Analysis workers for the first pass. Each one uses one CPU thread and about ${w.mb_per_worker} MB. A change applies to the folder being analysed within a second or two (fewer workers keep their memory until its analysis ends); no reading depends on it. Remembered.`;
       const v = auto ? w.auto.n : w.n;
       const n1 = auto ? `Auto is choosing · now ${w.auto.n} of ${U} CPUs`
         : `of ${U} CPUs · ${r && r.pick === w.n && !f ? 'measured best ' + r.pick : 'default ' + w.default} · each about ${w.mb_per_worker} MB`;
@@ -16064,7 +16064,7 @@
     function cachesRows() {
       if (!CH.ok) return '<div class="srow"><span class="note">Not available</span></div>';
       const dis = CH.busy ? ' disabled' : '';
-      let h = `<div class="srow" title="${esc('The state folder: ' + CH.state)}"><span>Reset all caches<span class="cd note">Focus results, previews, image views, all subject tracks and calibrations. Ratings, culls and settings stay</span><span class="cd">State folder: ${esc(CH.state)}</span></span><button data-cache="all" title="${esc('Reset every cache below: also removes your manual T selections')}"${dis}>Reset all</button></div>`;
+      let h = `<div class="srow" title="${esc('Stored in: ' + CH.state)}"><span>Reset all caches<span class="cd note">Focus results, previews, image views, all subject tracks and calibrations. Ratings, culls and settings stay</span><span class="cd">Stored in: ${esc(CH.state)}</span></span><button data-cache="all" title="${esc('Reset every cache below: also removes your manual T selections')}"${dis}>Reset all</button></div>`;
       for (const c of CH.list) {
         const sz = chBytes(c.bytes);
         h += `<div class="srow crow" title="${esc(c.what)}"><span>${esc(c.name)}<span class="cd">${esc(c.what)}</span><span class="cd">${esc(c.where)} · ${esc(c.entries)}${sz ? ' · ' + sz : ''}</span></span>` +
