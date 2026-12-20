@@ -10547,35 +10547,35 @@
         ['Home / End', 'First / last frame', '', ''],
         ['B / Shift+B', 'Next / previous best-of-burst frame', '', 'Click a burst header (grid) or a burst label in the filmstrip to jump to its best frame; its first frame while the levels are hidden.'],
         ['J', 'Stacks ⇄ Grid', 'grid', 'Stacks: one card per burst with its hero frame on top; the arrows move between cards. Grid: every frame under its burst header.'],
-        ['W', 'Filmstrip on / off', 'image', 'On by default and remembered; separate from the Info panel (I). Click a thumbnail to go to it, wheel to scroll.'],
+        ['W', 'Filmstrip on / off', 'image', 'On by default and remembered. Click a thumbnail to go to it. The wheel scrolls.'],
       ]],
       ['Zoom and view', '', [
-        ['Click / Wheel', 'Punch in to 100 % (again: fit) / zoom at the cursor; drag pans', 'image', ''],
-        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, re-fitted on each frame. 100 % centres on the target. With the Inspector open and an Algorithms row selected, the target is that row\'s area (for AF Box Edges it is the AF box).'],
+        ['Click / Wheel', 'Zoom to 100 % (again: fit) / zoom at the cursor; drag to pan', 'image', ''],
+        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, and is re-fitted on each frame. 100 % centres on the target. With the Inspector open and an Algorithms row selected, the target is the area of that row (AF Box Edges: the AF box).'],
         ['X', 'Zoom to 200 %', 'image', ''],
-        ['L', 'Follow target: AF box / Subject', 'image', 'Switches whether zoomed view follows the camera\'s AF box or the detected subject.'],
-        ['Shift+I', 'Zoom navigator on / off', 'image', 'The whole frame with a rectangle for the visible part, lower left, only while zoomed in. Click to centre, drag to pan, wheel to zoom. On by default, remembered.'],
-        ['F', 'Full screen', '', 'The bars fade after 2 s and come back on a mouse move or a key; the top bar stays while something loads. Remembered; the browser may need one click to re-enter.'],
-        ['Q', 'Compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Alt+click or middle click on a filmstrip thumbnail sets it (a plain click moves A), Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
+        ['L', 'Follow target: AF box / Subject', 'image', 'Choose whether the zoomed view follows the camera AF box or the detected subject.'],
+        ['Shift+I', 'Zoom navigator on / off', 'image', 'Shows the whole frame at the lower left while zoomed in, with a rectangle for the visible part. Click to centre, drag to pan, wheel to zoom. On by default.'],
+        ['F', 'Full screen', '', 'The bars fade after 2 s and return on a mouse move or a key. The top bar stays while something loads. The browser may need one click to re-enter.'],
+        ['Q', 'Compare', 'image', 'Shows this frame on the left and a partner on the right, with a draggable divider and shared zoom and pan. [ and ] choose the partner. Alt+click or middle click on a filmstrip thumbnail sets it; a plain click moves A. Shift+Q unlinks the halves. Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
       ]],
       ['Panels', '', [
         ['I', 'Info panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay. In Compare each half has the card unless the panel is hidden.'],
-        ['Y', 'Tools bar: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
-        ['V', 'Inspector', '', 'What the sharpness library measured in the target (your box or mask, else the camera\'s AF box): the crop, its layers (Band detail and Texture: detail over grain), every feature and the grain budget, and the Details. The Algorithms panel lists every algorithm with its weight and score; click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the Image view.'],
-        ['Up / Down', 'Algorithm row', '', 'With the Inspector open: select the previous or next row of the Algorithms panel (its area is outlined on the image and the rest is dimmed). Left / Right still step frames; A selected row paints its picture or measurement map at once; Esc clears the selection. Without rows, Up / Down step frames as usual.'],
+        ['Y', 'Tools bar: hidden / compact / extended', 'image', 'The button keys work in every state.'],
+        ['V', 'Inspector', '', 'Shows what was measured in the target (your box or mask, else the camera AF box): the crop, its layers (Band detail and Texture: detail over grain), every feature, the grain budget and the Details. The Algorithms panel lists every algorithm with its weight and score. Click a row, or press Up / Down, to outline the area it measured (Esc clears it, Z zooms to it). From the grid it opens the Image view.'],
+        ['Up / Down', 'Algorithm row', '', 'With the Inspector open, selects the previous or next row of the Algorithms panel. Its area is outlined on the image and the rest is dimmed. Left / Right still step frames. A selected row paints its picture or measurement map at once. Esc clears the selection. Without rows, Up / Down step frames.'],
         ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
         ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
         ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the Info panel and the EXIF readout.'],
         ['?', 'This help (Esc closes)', '', ''],
       ]],
       ['On the image', '', [
-        ['A', 'AF box: on / off', '', 'Shows or hides the camera\'s AF box and in-focus points. Style (Solid / Thin) in Settings (O).'],
+        ['A', 'AF box: on / off', '', 'Shows or hides the camera AF box and in-focus points. Set the style (Solid / Thin) in Settings (O).'],
         ['S', 'Subject display: off / dashed box / mask outline', '', ''],
-        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'The full-size image rendered from the sensor data, at every zoom, in the Exposure Tone (a fixed curve anchored to the exposure of the shot, display only); no lens correction; the pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
-        ['[ / ] or - / +', 'Display exposure: step ±0.5 EV (-2 to +3 EV)', 'image', 'Raises or lowers display exposure in 0.5 EV steps; \\ or 0 resets (click Exp chip in top bar also resets). In Compare [ and ] navigate partners; - / + and \\ continue to adjust exposure.'],
-        ['\\ or 0', 'Display exposure: reset (0 EV)', 'image', 'Resets display exposure back to neutral.'],
+        ['Shift+S', 'RAW view (experimental): camera JPEG / RAW / RAW + pass', '', 'Shows the full-size image rendered from the sensor data at every zoom, in the Exposure Tone (a fixed curve set by the exposure of the shot, for display only). No lens correction is applied. The pass variant adds a light denoise and sharpen. A badge in the image corner names the source.'],
+        ['[ / ] or - / +', 'Display exposure: step ±0.5 EV (-2 to +3 EV)', 'image', 'Changes display exposure in 0.5 EV steps. \\ or 0 resets it, as does a click on the Exp chip in the top bar. In Compare, [ and ] choose the partner; - / + and \\ still adjust exposure.'],
+        ['\\ or 0', 'Display exposure: reset (0 EV)', 'image', 'Resets display exposure.'],
         ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E). In Compare both frames show it: A at the upper left, B at the upper right.'],
-        ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red low p, green high p, a white frame on the sharpest chunk. About 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
+        ['G', 'Focus map', '', 'Shows the sharpness probability p of every 512 px chunk of the whole frame: red is low, green is high, and a white frame marks the sharpest chunk. It takes about 0.3 s per frame. On a frame without an AF box (manual focus, a stack) it becomes the Stack Map. Leave it off while rating blind.'],
         ['Shift+G', 'Follow: Registered', '', 'Zooms onto the aligned 480 px crop of the burst (Burst Registration) and keeps following it with the arrow keys: the subject stays put. The crops are centred on the subject box when there is one (anchor: subject), else on the AF box. A row of tiny bars along the bottom edge of the crop, one per frame of the burst, selects a frame by click: the colour is the level, the height follows x_rel, the outlined bar is the current frame, a hatched grey bar did not register. Hover a bar for score, the level, the crop shift against the reference and the anchor. The levels (h) hide the bars. Again: back to Auto. L reaches the same target.'],
         ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (h).'],
         ['h', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
@@ -10583,13 +10583,13 @@
       ['Subject', '', [
         ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, score, ranking and best frame come from it at once. In the AF box rating mode, the mode switches to Auto when the track is done (M, Esc or a failed track cancels that).'],
         ['K', 'Burst tracker for the next T', '', 'Automatic (the first tracker left on), then Detector Tracker, Template Tracker. Only the trackers on under Burst tracker in Settings take part.'],
-        ['M', 'Rating mode: AF box / Subject / Auto', '', 'Cycles AF box, Subject, Auto, AF box. Auto rates the subject where a frame has a Subject reading, else the AF box.'],
+        ['M', 'Rating mode: AF box / Subject / Auto', '', 'Cycles through AF box, Subject and Auto. Auto rates the subject where a frame has a Subject reading, else the AF box.'],
       ]],
       ['Cull and copy', '', [
-        ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only, nothing is copied or deleted; kept on the server per folder. Show filters by them. In the Image view a mark moves on to the next frame (Settings, Auto-advance).'],
+        ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only; nothing is copied or deleted. Marks are saved per folder. Show filters by them. In the Image view a mark moves on to the next frame (Settings, Auto-advance).'],
         ['Shift+H', 'Make it the hero of its burst (again: remove)', '', 'The hero is the card on top of its stack.'],
         ['Shift+D', 'Cull dock: cull and rate / rate / cull / hidden', '', ''],
-        ['C C', 'Copy the frame into the last used folder', '', 'The second C within half a second. Copy only, never a move.'],
+        ['C C', 'Copy the frame into the last used folder', '', 'Press C twice within half a second. The frame is copied, not moved.'],
         ['C', 'Copy dialog', '', 'The recent folders or a new one: ↑ ↓ choose, Enter or C copies, Tab new folder, B browse, Esc cancels.'],
         ['Shift+P', 'Copy every pick of the folder', '', 'One batch into a folder you choose; progress in the top bar, Esc cancels.'],
       ]],
@@ -10654,7 +10654,7 @@
     const sgnv = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
     const exHas = v => !rxNone(v) && v !== '';
     const grp = v => fin(v) ? Math.round(v).toLocaleString('en-US') : undefined;   // 723558 -> 723,558
-    const LENS_CNT_TIP = 'Canon documents none of the three lens counters; the names say what they seem to count (field/fastmeta.py)';
+    const LENS_CNT_TIP = 'Canon does not document the three lens counters. The names show what they appear to count.';
     const lensCnt = v => fin(v) ? `<span title="${esc(LENS_CNT_TIP)}">${grp(v)}</span>` : undefined;
     const lensSerial = fr => exHas(fr.LensSerialNumber) && !/^0+$/.test(String(fr.LensSerialNumber)) ? esc(fr.LensSerialNumber) : undefined;   // all zeros: the lens reports none
     const fwText = fr => exHas(fr.CanonFirmwareVersion) ? esc(String(fr.CanonFirmwareVersion).replace(/^Firmware Version\s*/i, '')) : undefined;
@@ -10664,7 +10664,7 @@
       const r = fr.SensorReadout;
       if (!r) return undefined;
       const text = r.status === 'derived' ? `${r.bits}-bit (derived)` :
-        r.status === 'conflict' ? 'Unknown — conflicting evidence' : r.status === 'error' ? 'Unknown — read failed' : 'Unknown';
+        r.status === 'conflict' ? 'Unknown (conflicting evidence)' : r.status === 'error' ? 'Unknown (read failed)' : 'Unknown';
       return `<span title="${esc(r.reason || '')}">${esc(text)}</span>`;
     }
     const EXF = [
@@ -10677,7 +10677,7 @@
       ['lensdrives', 'lens', 'Focus drives', fr => lensCnt(fr.LensFocusDriveCount)],
       ['lensdrive2', 'lens', 'Drive count 2', fr => lensCnt(fr.LensDriveCount2)],
       ['lensinit', 'lens', 'Initialisations', fr => lensCnt(fr.LensInitializationCount)],
-      ['exitpupil', 'lens', 'Exit pupil', fr => fin(fr.ExitPupilCode) ? `<span title="ExitPupilCode, the lens's exit pupil code as stored (no unit)">${fr.ExitPupilCode}</span>` : undefined],
+      ['exitpupil', 'lens', 'Exit pupil', fr => fin(fr.ExitPupilCode) ? `<span title="The exit pupil code of the lens, as stored. It has no unit.">${fr.ExitPupilCode}</span>` : undefined],
       ['extender', 'lens', 'Extender', fr => exHas(fr.Extender) ? esc(String(fr.Extender).replace(/^Extender /, '')) : undefined],
       ['lensserial', 'lens', 'Lens serial', lensSerial],
       ['body', 'cam', 'Body', fr => exHas(fr.Model) ? esc(fr.Model) : undefined],
@@ -10719,7 +10719,7 @@
       ['servoimg', 'af', 'Servo 1st / 2nd image', fr => `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
       ['afsees', 'af', 'AF sees', fr => afSeesChips(fr) || undefined],
-      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="AFSamplingRate: how often the camera wrote an AF tracking record. 60 Hz is normal; 30 Hz is mostly a per-session state, not caused by light; 15 and 7.5 Hz occur in dark High/High+ bursts (stored as 8); 120 Hz is brief and rare">${fr.AFSamplingRate === 8 ? 7.5 : fr.AFSamplingRate} Hz</span>` : undefined],
+      ['afrate', 'af', 'AF sampling rate', fr => fin(fr.AFSamplingRate) && fr.AFSamplingRate > 0 ? `<span title="How often the camera wrote an AF tracking record. 60 Hz is normal. 30 Hz is mostly a state of the whole session and is not caused by light. 15 and 7.5 Hz occur in dark High/High+ bursts. 120 Hz is brief and rare.">${fr.AFSamplingRate === 8 ? 7.5 : fr.AFSamplingRate} Hz</span>` : undefined],
     ];
     // the one-line summaries of the folded sections (parts with no value are left out)
     const sumJoin = a => a.filter(Boolean).join(' \u00b7 ');
@@ -11192,7 +11192,7 @@
       const cur = ftEff(fr).t;
       let nx = cur === 'subj' ? 'af' : 'subj';
       if (nx === 'subj' && !subjOk) {
-        toast('Follow: no subject on this burst to follow (T selects one)');
+        toast('No subject to follow in this burst (T selects one)');
         return;
       }
       V.ft = nx; store.set('ftarget', nx);
@@ -11611,7 +11611,7 @@
       const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the loading light's tip, not here
       const evChip = V.ev ? chip('ev', `Exp ${V.ev > 0 ? '+' : ''}${V.ev.toFixed(1)} EV`, 'Display exposure: [ / ] or - / + step, \\ or click resets') : '';
       box.innerHTML = [
-        chip('z', `${zoomName(V.view) === '100%' ? '100%' : zoomName(V.view) ? zoomName(V.view) + ' ' + pc + '%' : pc + '%'}${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. Z cycles fit, target fit and 100 %; the wheel and X zoom.'),
+        chip('z', `${zoomName(V.view) === '100%' ? '100%' : zoomName(V.view) ? zoomName(V.view) + ' ' + pc + '%' : pc + '%'}${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? '. The zoom is beyond the preview resolution and the full-size image is not loaded' : '') + '. Z cycles fit, target fit and 100 %; the wheel and X zoom.'),
         evChip,
         ...tkChips(fr), note(fmHud(fr)),
         cps ? chip('cpd', `copied → ${esc(cps)}`, 'This frame was copied to: ' + cps + ' (C copies)') : ''
@@ -12296,7 +12296,7 @@
         cullDone(await cullOne({ path: dir + '/' + file, last: true }, file), file, dir);
       } catch (e) {
         if (e.quiet) toast('Not copied: ' + e.message);
-        else if (e.status === 412) { toast('Pick a target folder first (C)'); cullOpen('Pick a target folder first: nothing has been copied into yet.'); }   // no last folder: ask
+        else if (e.status === 412) { toast('Pick a target folder first (C)'); cullOpen('Pick a target folder first.'); }   // no last folder: ask
         else toast('Not copied: ' + e.message, true);
       } finally { CU.quick = false; }
     }
@@ -12339,7 +12339,7 @@
           `<span class="nm">${esc(f.name)}</span><span class="pp">${esc(f.parent)}</span>` +
           (f.path === r.last ? '<span class="d">last used</span>' : '') +
           `<span class="d">${why || `${f.n} file${f.n === 1 ? '' : 's'}`}</span></div>`;
-      }).join('') || `<div class="note" style="padding:3px 8px">No copy folders yet: ${local ? 'type a full path below or press B to browse.' : 'add one on the viewer\'s computer.'}</div>`;
+      }).join('') || `<div class="note" style="padding:3px 8px">No copy folders yet. ${local ? 'Type a full path below or press B to browse.' : 'Add one on the computer running the viewer.'}</div>`;
       $('#cull-list .cf.sel')?.scrollIntoView({ block: 'nearest' });
       if (CU.busy) return;
       const f = CU.folders[CU.sel];
@@ -12405,7 +12405,7 @@
         const r = await cullPost('/api/cull/forget', { dest: f.path });
         CU.info = Object.assign(CU.info || {}, r); CU.folders = r.folders || [];
         CU.sel = Math.min(CU.sel, Math.max(0, CU.folders.length - 1));
-        cullDraw(); cullMsg(`Removed from the list (the folder itself is untouched): ${f.path}`);
+        cullDraw(); cullMsg(`Removed from the list: ${f.path}`);
       } catch (e) { cullMsg(e.message, true); }
     }
     function cullKey(e) {
