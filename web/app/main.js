@@ -29,7 +29,7 @@ async function pickFolder(sources, backend, upload = false, db = null) {
       if (e && e.name === 'AbortError') return { cancelled: true };
       throw e;
     }
-    path = sources.add(new HandleSource(h)).path;
+    path = ((await sources.same(h)) || sources.add(new HandleSource(h))).path;
     if (db) await remember(db, 'photos', h).catch(() => {}); // opened again after a reload (magpiefolder.js)
   } else {
     const files = await new Promise(ok => {
@@ -134,7 +134,7 @@ export async function start() {
     // a dropped folder: files = [{rel, file}] under its name
     addList: async (name, files) => opened(sources.add(new FileListSource(name, files)).path),
     // a folder dropped in Chromium comes as a directory handle: remembered like one opened with folder access
-    addDirHandle: async h => { const p = sources.add(new HandleSource(h)).path; if (db) await remember(db, 'photos', h).catch(() => {}); return opened(p); },
+    addDirHandle: async h => { const p = ((await sources.same(h)) || sources.add(new HandleSource(h))).path; if (db) await remember(db, 'photos', h).catch(() => {}); return opened(p); },
     stores, db,
     // after the page's script: the folder buttons, the Magpie folder chip and the reconnect sheet
     setupFolders: async () => {

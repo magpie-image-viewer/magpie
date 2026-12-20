@@ -198,7 +198,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       if (p !== 'granted') { no.push(r.name + ' (not allowed)'); continue; }
       if (!(await reachable(r.handle))) { no.push(r.name + ' (not found: unplugged or moved?)'); continue; }
       try {
-        if (r.kind === 'photos') got.push(sources.add(new HandleSource(r.handle)).path);
+        if (r.kind === 'photos') got.push(((await sources.same(r.handle)) || sources.add(new HandleSource(r.handle))).path);
         else await stores.use(await FolderStore.open(r.handle));
         waiting = waiting.filter(x => x !== r);
       } catch (e) { toast('Could not open ' + r.name + ': ' + ((e && e.message) || e), true); }

@@ -6530,27 +6530,24 @@
       <path d="M1.2 8C3 4.6 5.4 3 8 3s5 1.6 6.8 5c-1.8 3.4-4.2 5-6.8 5s-5-1.6-6.8-5z" fill="none" stroke="currentColor"
         stroke-width="1.5" />
     </symbol>
-    <symbol id="ic-tools-hidden" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <symbol id="ic-tools" viewBox="0 0 16 16">
+      <path d="M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9" fill="none" stroke="currentColor" stroke-width="1.5"
+        stroke-linecap="round" />
+      <circle cx="10.5" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <circle cx="5.5" cy="8" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <circle cx="12.5" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4" />
     </symbol>
-    <symbol id="ic-tools-compact" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-      <rect x="2.55" y="2.75" width="3.2" height="10.5" fill="currentColor" />
+    <symbol id="ic-info" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      <circle cx="8" cy="4.9" r="1" fill="currentColor" />
     </symbol>
-    <symbol id="ic-tools-extended" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-      <rect x="2.55" y="2.75" width="6" height="10.5" fill="currentColor" />
-    </symbol>
-    <symbol id="ic-info-hidden" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-    </symbol>
-    <symbol id="ic-info-compact" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-      <rect x="9.1" y="4" width="4.1" height="3.2" fill="currentColor" />
-    </symbol>
-    <symbol id="ic-info-extended" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-      <rect x="7.45" y="2.75" width="6" height="10.5" fill="currentColor" />
+    <symbol id="ic-strip" viewBox="0 0 16 16">
+      <rect x="1.5" y="3.5" width="13" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <path d="M1.5 5.6h13M1.5 10.4h13M5.8 5.6v4.8M10.2 5.6v4.8" fill="none" stroke="currentColor" stroke-width="1.2" />
+      <path
+        d="M3.2 4.55h.01M6 4.55h.01M8.8 4.55h.01M11.6 4.55h.01M3.2 11.45h.01M6 11.45h.01M8.8 11.45h.01M11.6 11.45h.01"
+        stroke="currentColor" stroke-width="1" stroke-linecap="round" />
     </symbol>
     <symbol id="ic-full" viewBox="0 0 16 16">
       <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" />
@@ -6644,15 +6641,19 @@
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
-      <button id="t-ltools" class="vonly"
+      <button id="t-ltools" class="vonly" aria-pressed="false"
         title="Image tools: the toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map; motion when on in Settings). Each press cycles hidden, compact (icons) and extended (icons with names and keys)."><svg
           class="tbi" aria-hidden="true">
-          <use href="#ic-tools-hidden" />
+          <use href="#ic-tools" />
         </svg>Tools</button>
-      <button id="t-info" class="vonly"
+      <button id="t-strip" class="vonly" aria-pressed="false"
+        title="Filmstrip (W): show or hide the strip under the image"><svg class="tbi" aria-hidden="true">
+          <use href="#ic-strip" />
+        </svg>Strip</button>
+      <button id="t-info" class="vonly" aria-pressed="false"
         title="Info panel: cycles hidden, compact (a two-line card at the upper right of the image with level and score, and motion blur when on in Settings) and extended (the full panel on the right). The filmstrip is separate (W)."><svg
           class="tbi" aria-hidden="true">
-          <use href="#ic-info-hidden" />
+          <use href="#ic-info" />
         </svg>Info</button>
       <button id="t-full"
         title="Full screen (F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
@@ -6660,7 +6661,7 @@
           <use href="#ic-full" />
         </svg>Full</button>
       <button id="t-more"
-        title="Options: Copy to folder, Edit EXIF rows, Debug package; in the Image view also Focus map, Blur scale, EXIF, Inspector, Motion (when on), Cull dock, Strip, Focus distance, Fit">Options</button>
+        title="Options: Copy to folder, Edit EXIF rows, Debug package; in the Image view also Focus map, Blur scale, EXIF, Inspector, Motion (when on), Cull dock, Focus distance, Fit">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
@@ -6905,7 +6906,6 @@
     <button id="t-dock" class="vonly"
       title="Cull dock (Shift+D): cycles the bar under the image through culling and rating, rating only, culling only and hidden">Cull
       dock</button>
-    <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
     <button id="t-fd" class="vonly"
       title="Focus distance: a trace per burst in the strip, each with its own scale">Focus
       distance</button>
@@ -7896,14 +7896,14 @@
       else act.clear('folders');
       if (t.scan?.errors?.length) ldFail('folders', 'Folder scan: ' + t.scan.errors.join('; '), true); else ldOk('folders');
       if (pendingTree) {
-        const { want, sel } = pendingTree, o = treeOpen();
+        const { want, sel, view } = pendingTree, o = treeOpen();
         if (want) for (const d of S.dirs) {
           if (d.depth === 0 && under(want, d.path)) o.delete('-' + d.path);
           else if (d.path !== want && under(want, d.path)) o.add(d.path);
         }
         setTreeOpen(o);
         const first = S.dirs.find(d => d.path === want && d.n > 0) || ((!want || !S.treeScanning) && S.dirs.find(d => d.n > 0));
-        if (first) openDir(first.path, sel);
+        if (first) openDir(first.path, first.path === want ? sel : null, view && first.path === want);
         else if (!S.treeScanning) pendingTree = null;
       }
       renderRecent(); renderTree();
@@ -7948,11 +7948,16 @@
       } catch (e) { toast('Prepare roots failed: ' + e.message, true); }
     }
     async function loadTree(want) {
-      const h = new URLSearchParams(location.hash.slice(1));
-      const sel = want ? null : h.get('f');
-      want = want || h.get('d') || store.get('dir', null);
+      // the frame to return to: the address bar's (#d=&f=&v=1, hashSync), else the last one of this browser ('last'), so a
+      // reload or a new tab opens the folder, the frame and the Image view it was on; a folder asked for (want) keeps that
+      // frame when it is the same folder or holds it (the browser's folders come back after the page asks for them)
+      const h = new URLSearchParams(location.hash.slice(1)), last = h.get('d') ? null : store.get('last', null);
+      const hd = h.get('d') || last?.d || null, hf = h.get('d') ? h.get('f') : last?.f || null, hv = h.get('d') ? h.get('v') === '1' : !!last?.v;
+      if (want && hd && under(hd, want)) want = hd;
+      const sel = !want || want === hd ? hf : null;
+      want = want || hd || store.get('dir', null);
       const t = await getJSON('/api/tree' + (want ? '?open=' + encodeURIComponent(want) : ''));
-      pendingTree = { want, sel };
+      pendingTree = { want, sel, view: !!sel && hv };
       treeState(t);
       $('#treebar').classList.toggle('on', !!t.pick);
       const el = $('#tree');
@@ -8025,7 +8030,7 @@
     }
 
     // ---------- folder ----------
-    async function openDir(d, selFile) {
+    async function openDir(d, selFile, view) {   // view: open the Image view on selFile once the folder is listed
       pendingTree = null;
       TR.fv = false; trace('open', { dir: d.split('/').pop() });
       clearTimeout(S.poll); clearTimeout(TA.poll);
@@ -8033,7 +8038,7 @@
       tkReset();                                   // a running track of the old folder must not write into this one
       clearTimeout(BS.t); BS.tok++; BS.key = ''; BS.data = null;   // a pending blur-scale request names a frame of the old folder
       if (S.mode === 'view') closeViewer();
-      S.dir = d; S.nf = false; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sjb = new Map(); S.sel = -1;
+      S.dir = d; S.pendingView = null; S.nf = false; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sjb = new Map(); S.sel = -1;
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
       S.files = []; S.fv = {}; S.list = []; S.view = []; S.loading = true; S.ld = null; TH.got.clear();
@@ -8061,6 +8066,8 @@
       if (mk) marksLoad(d, mk.marks).then(moved => { if (moved && S.dir === d && S.view.length) marksTouched(S.view.map(f => f.file)); });
       else { MK.m[d] = {}; MK.h[d] = []; toast('The marks of this folder could not be loaded.', true); }
       applyFolder(r, selFile);
+      S.pendingView = view && selFile ? selFile : null;
+      pendingViewTry();
       if (busy(r)) pollDir(d);
       if (ta && ta.pending) taPoll(d, 0);
       else asKick(true);
@@ -8388,6 +8395,14 @@
       rebuildList();
       buildView(selFile);
     }
+    // a reload on an open Image view (loadTree, #...&v=1): the view opens once that frame is listed and selected; when the
+    // selection settles elsewhere first the request is dropped
+    function pendingViewTry() {
+      const f = S.pendingView;
+      if (!f || S.mode === 'view') return;
+      if (S.view[S.sel]?.file === f) { S.pendingView = null; openViewer(); }
+      else if (S.pendingSel !== f) S.pendingView = null;
+    }
     function applyDelta(r) {
       // frames whose output changed since S.rev: update their cells, the burst headers and the current frame's panels
       // in place; scroll position, selection and the filmstrip position stay
@@ -8432,6 +8447,7 @@
           }
         }
       }
+      pendingViewTry();
       if (keepSubj) subjFetch(curFrame(), true);
       lvStale(changed);
       hudRefresh();
@@ -9288,11 +9304,22 @@
       selSync();
       const now = S.view[S.sel]?.file || '';
       if (now !== prev) {
-        if (now) history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(now));
+        if (now) hashSync();
         drawPreview(); updateStatus();
         if (S.mode === 'view') { if (now) showFrame(); else closeViewer(); }
       }
       hudRefresh();
+    }
+    // the address bar names the folder, the frame and the Image view (#d=...&f=...&v=1), and the browser keeps the same
+    // as 'last': a reload or a new tab returns there (loadTree)
+    function hashSync() {
+      const f = S.view[S.sel]?.file;
+      if (!S.dir || !f) return;
+      // the frame to return to is not listed yet (its folder is still being read): the stand-in selection does not replace it
+      if (S.pendingSel && S.pendingSel !== f && S.state !== 'done') return;
+      const v = S.mode === 'view';
+      history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(f) + (v ? '&v=1' : ''));
+      store.set('last', { d: S.dir, f, v });
     }
     function select(k, scroll) {
       if (k < 0 || k >= S.view.length) {
@@ -9314,7 +9341,7 @@
       if (STK.on) stkSel(scroll);
       selSync();
       slog('frame', { frame: S.view[k].file, i: k, mode: S.mode });
-      history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
+      hashSync();
       drawPreview();
       updateStatus();
       if (TR.on) { TR.sel = { file: S.view[k].file, t0: performance.now(), via: TR.via, mode: S.mode, hit: !!BMC.get(url('prvw', S.view[k].file))?.bmp, rank1: S.view[k].rank === 1 }; TR.via = 'nav'; }
@@ -11097,6 +11124,7 @@
       bsUpdate();
       lvUpdate(true);
       wakeStageCursor();
+      hashSync();
     }
     // the focus goes back to what shows the frames: the selected Stacks card, else the Grid
     function focusBrowse() {
@@ -11122,6 +11150,7 @@
       focusBrowse();
       bsUpdate();
       lvUpdate();
+      hashSync();
       if (stageIdleTm) { clearTimeout(stageIdleTm); stageIdleTm = null; }
       $('#stage').classList.remove('idle-cursor');
     }
@@ -15369,14 +15398,13 @@
       return LT_MODES.includes(v) ? v : v === true ? 'compact' : v === false ? 'hidden' : infoOn() ? 'compact' : 'hidden';
     };
     const ltoolsOn = () => ltoolsMode() !== 'hidden';
-    // The Tools and Info buttons show their state: one window outline with a side strip (Tools: strip on the left, the image tools
-    // column; Info: strip on the right, the Info panel; compact Info is the corner card). The tip names the current state.
+    // The Tools and Info buttons show their state by their pressed look (tbSync: on while not hidden); the tip names the
+    // current state. Their icons (ic-tools, ic-info, like ic-strip of the Strip button) are fixed symbols.
     function panelIcons() {
       const lm = ltoolsMode(), im = infoMode();
       const set = (id, nm, m, tip) => {
         const b = document.getElementById(id);
         if (!b) return;
-        setAt(b.querySelector('use'), 'href', '#ic-' + nm + '-' + m);
         setAt(b, 'title', tip);
       };
       set('t-ltools', 'tools', lm, `Tools bar (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map${bmOn() ? ', motion' : ''}). Each press cycles hidden, compact (icons) and extended (icons with names and keys)`);
