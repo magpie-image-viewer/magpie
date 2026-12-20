@@ -10138,8 +10138,8 @@
       return warn;
     }
     // ---------- evidence cards of the info panel (GET /api/libview/rows, /api/libview/heat; display only) ----------
-    // Under the verdict: up to four cards, each a 64 px picture, a heading, one plain sentence and a strength bar, so the
-    // reason for the level reads at a glance. Edge crispness bands level v3's own blur over the limit (the reply's edge,
+    // Under the verdict: up to three cards, each a 64 px picture, a heading, one plain sentence and a strength bar, so the
+    // reason for the level reads at a glance. Edge crispness (hidden since 2026-12-20, see EV_CARDS) bands level v3's own blur over the limit (the reply's edge,
     // field/librows.edge_card) and says what set it; Fine detail bands the z of its Algorithms row (Detail SNR); Noise is worded from the noise amount against the Noise Ceiling (EV_NOISE);
     // the last (Against the burst) is the frame's rank by score, without a picture. The switch Cards / Rows (remembered) shows the same rows as a list instead. The rows are asked lazily,
     // once per frame, and kept; nothing here changes a score, a cache or a version. Hidden with the scores (h, blind mode).
@@ -10152,8 +10152,12 @@
     ];
     const EV_RANK_FRAC = [0.75, 0.5, 0.25];   // the share of the other frames beaten that makes strong, good, neutral (below: weak)
     const evBand = z => EV_BANDS.find(b => z >= b.min || b.min === -Infinity);
+    // Edge crispness (id 'edge', its picture the Box Edges heat over the AF box) is hidden for now (owner, 2026-12-20: "almost
+    // always just filled with a colour or a gradient, we need a better visual, let's hide it fully for now"); without it no
+    // card draws a heat, so the cards ask for no heat map either
+    const EV_EDGE = { id: 'edge', head: 'Edge crispness', terms: ['afbox'], area: ['afbox'], heat: 'afbox', sent: { strong: 'The target has crisp, well-defined edges.', good: 'The target edges are fairly crisp.', neutral: 'The target edges are of average crispness.', weak: 'The target edges look soft.' } };
     const EV_CARDS = [
-      { id: 'edge', head: 'Edge crispness', terms: ['afbox'], area: ['afbox'], heat: 'afbox', sent: { strong: 'The target has crisp, well-defined edges.', good: 'The target edges are fairly crisp.', neutral: 'The target edges are of average crispness.', weak: 'The target edges look soft.' } },
+      // EV_EDGE goes first here to show the Edge crispness card again
       { id: 'detail', head: 'Fine detail', terms: ['detailsnr'], area: ['detailsnr', 'afbox'], sent: { strong: 'Fine detail stands well clear of the noise.', good: 'Fine detail stands out from the noise.', neutral: 'Fine detail is about as strong as the noise.', weak: 'Fine detail is lost in the noise.' } },
       { id: 'noise', head: 'Noise', terms: [], area: ['rawnoise', 'afbox'], noise: true },   // worded from the noise amount, not from a z
     ];
@@ -10186,7 +10190,7 @@
     const evPainted = fr => S.mode === 'view' ? V.bmpKey === fr.file : prevFile === fr.file;
     // the heat of the Box Edges card is wanted when the Cards layout shows it and it has not been asked yet
     const evHeatRow = e => !!e.d && !e.d.error && !e.d.unavailable && (e.d.rows || []).some(r => r.id === 'afbox' && r.state !== 'off');
-    const evHeatWanted = e => EV.mode === 'cards' && !e.hq && evHeatRow(e);
+    const evHeatWanted = e => EV.mode === 'cards' && EV_CARDS.some(c => c.heat) && !e.hq && evHeatRow(e);
     function evEnsure(fr, tries) {
       const k = evKey(fr);
       const e = EV.c.get(k);
@@ -10225,6 +10229,7 @@
             if (EV.c.get(k) !== e) return done();
             if (d.retry && (tries || 0) < 8) { EV.c.delete(k); done(); setTimeout(() => { if (same() && scoresOn()) { EVQ.k = k; evArm(fr, (tries || 0) + 1, 0); } }, 1500); return; }
             e.d = d;
+            if (same()) evRedraw();   // the words and bars now; the pictures follow
             try { await evPics(fr, e, sg); } catch (x) { if (sg.aborted) return drop(true); /* cards without pictures */ }
             if (same()) evRedraw();
           }
