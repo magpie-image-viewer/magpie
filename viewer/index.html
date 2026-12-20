@@ -6610,11 +6610,11 @@
       <span class="title noview">Magpie Image Viewer</span>
       <span class="sep noview"></span>
       <span id="viewModeGroup" class="noview"><button id="t-stk" class="on" aria-pressed="true"
-          title="Stacks: one card per burst, a deck of its frames with the hero frame on top (click: select it, double-click or Enter: open it). Grid shows every frame as a thumbnail under its burst header"><svg
+          title="Stacks: one card per burst, a deck of its frames with the hero frame on top. Click selects a card. Double-click or Enter opens it."><svg
             class="tbi fl" aria-hidden="true">
             <use href="#ic-stack" />
           </svg>Stacks</button><button id="t-sec" aria-pressed="false"
-          title="Grid: every frame as a thumbnail under its burst header. Stacks is one card per burst"><svg
+          title="Grid: every frame as a thumbnail under its burst header."><svg
             class="tbi fl" aria-hidden="true">
             <use href="#ic-sections" />
           </svg>Grid</button></span>
@@ -6633,25 +6633,25 @@
       <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <span class="subjgrp" id="t-subj"><button id="t-aseed"
-          title="AutoSubject: selects a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst; it picks the most confident detected subject). Turning it on asks you to confirm first (recognition can take a long time and may not give the best subject masks); turning it off does not. On: it works in every rating mode (AF box, Subject, Auto) and does not change the mode. Off: only T selects a subject, and the mode stays as it is. M changes the mode by hand at any time. The Subject ROI is the whole subject mask.">AutoSubject</button></span>
+          title="AutoSubject: selects a subject in every burst automatically. The detector picks the most confident subject on one frame of each burst and follows it through the burst. Turning it on asks for confirmation, because recognition can take a long time and may not give the best subject masks. It works in every rating mode (AF box, Subject, Auto) and does not change the mode. When off, only T selects a subject. M changes the mode.">AutoSubject</button></span>
       <span class="sep noview"></span>
       <div id="tgrow" aria-hidden="true"></div>
-      <button id="t-scores" aria-pressed="false" title="Show / hide the focus levels (h). Hide them to rate blind."><svg
+      <button id="t-scores" aria-pressed="false" title="Show or hide the focus levels (h). Hide them to rate blind."><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
-        title="Compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared (Shift+Q unlinks them). [ and ] choose the partner, Alt+click or middle click on a thumbnail of the filmstrip sets it, Esc leaves"><svg
+        title="Compare: this frame on the left and a partner frame on the right, with a draggable divider. Zoom and pan are shared; Shift+Q unlinks them. [ and ] choose the partner. Alt+click or middle-click a filmstrip thumbnail to set it. Esc leaves."><svg
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
       <button id="t-ltools" class="vonly"
-        title="Image tools: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map; motion too when switched on in the settings). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
+        title="Image tools: the toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map; motion when on in Settings). Each press cycles hidden, compact (icons) and extended (icons with names and keys)."><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-tools-hidden" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="Info panel: cycles hidden, compact (a two-line card at the upper right of the image: level, score; motion blur too when switched on in the settings) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
+        title="Info panel: cycles hidden, compact (a two-line card at the upper right of the image with level and score, and motion blur when on in Settings) and extended (the full panel on the right). The filmstrip is separate (W)."><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info-hidden" />
         </svg>Info</button>
@@ -6667,7 +6667,7 @@
       <button id="t-help" title="Keyboard (?)">?</button>
       <div id="tb-loading" aria-label="Background tasks and loading indicator">
         <div id="ldbar-wrap" role="button" tabindex="0"
-          title="Click to open background tasks and performance (Esc closes). No hotkey." aria-label="Loading bar">
+          title="Click to open background tasks and performance (Esc closes)." aria-label="Loading bar">
           <div id="ldbar-track">
             <div id="ldbar-fill"></div>
           </div>
@@ -6683,11 +6683,11 @@
       <div id="left">
         <div id="treewrap">
           <div id="treebar"><button id="t-open"
-              title="Choose a folder with the file manager and browse it. No hotkey">Open
+              title="Choose a folder and browse it.">Open
               folder…</button><button id="t-prepare"
-              title="Analyse supported RAW folders under every open root and save previews for later browsing. No personal ratings are assigned. No hotkey">Prepare
+              title="Analyse every RAW folder under the open folders so that they open at once later.">Prepare
               all roots</button><button id="t-folder-refresh"
-              title="Rescan roots for RAW folders, including newly added files. No hotkey">Refresh</button></div>
+              title="Rescan roots for RAW folders, including new files.">Refresh</button></div>
           <div class="tr-h" id="tr-open-h">RAW folders</div>
           <input id="folder-search" type="search" aria-label="Find a RAW folder" placeholder="Find folder…"
             autocomplete="off">
@@ -6695,7 +6695,7 @@
           <div id="tree-recent" role="region" aria-label="Recent folders" hidden>
             <div class="tr-h"><span id="tr-recent-h">Recent folders · not in tree</span><span class="sp"></span><button
                 id="t-forget"
-                title="Clear the whole recent list: the next start asks for a folder. Folders open now stay open until the viewer stops; no file is touched. Click twice to confirm. No hotkey">Clear…</button>
+                title="Clear the whole recent list. The next start asks for a folder. Folders open now stay open until the viewer stops. Click twice to confirm.">Clear…</button>
             </div>
             <div id="rc-undo" class="rc-undo" role="status" hidden></div>
             <div id="rc-list" role="list" aria-labelledby="tr-recent-h"></div>
@@ -6756,7 +6756,7 @@
       <div id="cmpb" class="cmpl b"></div>
       <div id="cmplab"></div>
       <div id="pipnav" data-tipt="Navigator"
-        data-tip="The whole frame with a rectangle for the visible part. Click (no movement, inside the rectangle too): centre the view there. Drag: pan. Wheel: zoom around the spot. It shows only while the view is zoomed beyond fit. In an unlinked Compare it follows the active half (rectangle A white, B blue).">
+        data-tip="The whole frame with a rectangle for the visible part. Click to centre the view there. Drag to pan. Wheel to zoom around the spot. It shows only when the view is zoomed beyond fit. In an unlinked Compare it follows the active half (rectangle A white, B blue).">
         <canvas id="pipc"></canvas>
         <div id="pipr"></div>
       </div>
@@ -6766,19 +6766,19 @@
       <div id="ltools" role="toolbar" aria-label="Main image controls">
         <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
           id="lt-trk" data-tipt="Select subject"
-          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection. From the AF box rating mode the mode switches to Auto when the track is done (M cancels that)."
+          data-tip="Select subject (T): select a subject and follow it through the burst. On while selecting or while a subject is selected. Press again to cancel the selection. In AF box mode the rating mode switches to Auto when the subject is tracked (M cancels that)."
           aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <circle cx="8" cy="8" r="1.5" />
           </svg></button><button id="lt-clr" data-tipt="Clear subject"
-          data-tip="Clear subject (Shift+T): drop the selected subject of the burst (the burst goes back to the rating mode)"
+          data-tip="Clear subject (Shift+T): remove the selected subject of the burst. The burst returns to the rating mode."
           aria-label="Clear subject"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <path d="M6 6l4 4M10 6l-4 4" />
           </svg></button>
         <button id="lt-rate" data-tipt="Rating: AF box"
-          data-tip="Rating mode (M): AF box, Subject, Auto. Press (M) to switch." aria-label="Rating mode"><span
+          data-tip="Rating mode (M): AF box, Subject or Auto. Press M to switch." aria-label="Rating mode"><span
             class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16" width="16" height="16">
                 <use href="#src-af" />
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
@@ -6795,7 +6795,7 @@
           aria-label="AF box" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 6.5V3.5h3M10.5 3.5h3v3M13.5 9.5v3h-3M5.5 12.5H2.5v-3" stroke-width="1.6" />
           </svg></button><button id="lt-afring" hidden data-tipt="Camera AF ring"
-          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on (that row appears after Show experimental options is on). No hotkey."
+          data-tip="Camera AF ring: experimental visual check, independent of the rated target. Shows only with Settings > Experimental > Camera AF ring on (that row appears after Show experimental options is on)."
           aria-label="Camera AF ring" aria-pressed="false" aria-describedby="afring-status"><svg viewBox="0 0 16 16"
             width="16" height="16" aria-hidden="true">
             <rect x="2" y="2" width="7" height="7" />
@@ -6806,7 +6806,7 @@
             <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
             <circle cx="5.7" cy="5.7" r=".9" />
           </svg></button><button id="lt-osub" data-tipt="Subject display" data-st="outline"
-          data-tip="Subject display (S): off, a box or the mask outline of the selected subject, in both rating modes (gray when the AF box is the rating target, M). Press for the next one."
+          data-tip="Subject display (S): off, a box or the mask outline of the selected subject. It works in both rating modes and is gray when the AF box is the rating target (M). Press for the next one."
           aria-label="Subject display"><svg class="so-off" viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <circle cx="8" cy="8" r="4.8" stroke-dasharray="1 2.4" />
@@ -6821,7 +6821,7 @@
             viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
           </svg></button><button id="lt-fmap" data-tipt="Focus map"
-          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p). On a frame without an AF box (manual focus, a stack) pressed, it shows the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
+          data-tip="Focus map (G): p of every chunk of the whole frame, over the image (red low p, green high p). On a frame without an AF box (manual focus, a stack) it shows the Stack Map: dN is the depth index of the sharpest shot and an outline marks where this shot is the sharpest. Leave it off while rating blind."
           aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="5" height="5" />
@@ -6829,13 +6829,13 @@
             <rect x="2.5" y="8.5" width="5" height="5" />
             <rect x="8.5" y="8.5" width="5" height="5" />
           </svg></button><button id="lt-lineup" data-tipt="Follow: Registered"
-          data-tip="Follow: Registered (Shift+G): the zoomed view follows the burst-registered 480 px crop of each frame (Burst Registration), so the subject stays put while ← → step through the burst. Press again to go back to Auto."
+          data-tip="Follow: Registered (Shift+G): the zoomed view follows the registered 480 px crop of each frame (Burst Registration), so the subject stays put while ← → step through the burst. Press again to return to Auto."
           aria-label="Follow: Registered" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="4.5" width="8" height="8" />
             <path d="M5 2.5h8.5V11" />
           </svg></button><button id="lt-bm" data-tipt="Motion"
-          data-tip="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
+          data-tip="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along the measured motion direction. Stroke length is the blur in full-size pixels and colour is the level. A legend and a scale bar in px are shown. Hidden with the focus levels."
           aria-label="Motion" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="2.5" width="5" height="5" />
             <rect x="8.5" y="2.5" width="5" height="5" />
@@ -6843,7 +6843,7 @@
             <rect x="8.5" y="8.5" width="5" height="5" />
             <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
           </svg></button><button id="lt-raw" data-tipt="RAW view"
-          data-tip="RAW view: experimental. Cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data (full decode), and the same with the view pass (light chroma and luma denoise and a cored sharpen). The RAW source is used at every zoom; a badge in the image corner names it. Exposure Tone: a fixed curve anchored to the camera's exposure (a dark subject stays dark, a bright sky does not clip). No lens correction; the first view of a frame takes a moment."
+          data-tip="RAW view (experimental): cycles the full-size image between the camera JPEG, the RAW rendered from the sensor data, and the same with light chroma and luma denoise and a cored sharpen. The RAW source is used at every zoom. A badge in the image corner names it. Exposure Tone is a fixed curve based on the camera's exposure, so a dark subject stays dark and a bright sky does not clip. No lens correction is applied. The first view of a frame takes a moment."
           aria-label="RAW view" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" />
             <path d="M2.5 8h11M8 3.5v9" />
@@ -6867,7 +6867,7 @@
       <h4 id="cull-title" style="margin-top:0">Copy to folder</h4>
       <div id="cull-list"></div>
       <div id="cull-row"><input id="cull-new" type="text" autocomplete="off" spellcheck="false"><button id="cull-browse"
-          title="Browse (B): choose or create a folder in the desktop's folder dialog">Browse…</button></div>
+          title="Browse (B): choose or create a folder in the folder dialog">Browse…</button></div>
       <div id="cull-msg" class="note"></div>
       <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · B: browse · Delete: remove from
         the list · Esc: cancel<br>
@@ -6881,7 +6881,7 @@
   <div id="fpanel"></div>
   <div id="tmore">
     <button id="t-fmap" class="vonly"
-      title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) pressed, it becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
+      title="Focus map (G): p of every chunk of the whole frame, over the image (red low p, green high p; white frame: the sharpest chunk). On a frame without an AF box (manual focus, a stack) it becomes the Stack Map: dN is the depth index of the sharpest shot in that chunk and a white outline marks the chunks where this frame's shot is the sharpest. It shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
     <button id="t-lineup" class="vonly"
       title="Follow: Registered (Shift+G): zoom onto the burst-registered crop of the frame and keep the view on it from frame to frame, so the subject stays put">Follow:
@@ -6895,20 +6895,20 @@
     <button id="t-exed" title="Edit EXIF rows: choose and order the settings shown in the panel and on the image">Edit
       EXIF rows…</button>
     <button id="t-dpkg"
-      title="Debug package: zip this frame with its readings, target, the CR3 and images, so that the frame can be replayed offline. The zip holds the CR3 with its EXIF (camera and lens serials, maybe GPS and owner): share it deliberately">Debug
+      title="Debug package: a zip of this frame with its readings, target, CR3 and images, so that the frame can be replayed offline. The CR3 carries its EXIF (camera and lens serials, possibly GPS and owner), so share the zip with care.">Debug
       package…</button>
     <button id="t-lv" class="vonly"
-      title="Inspector (V): what the C++ sharpness library analysed in the target (your box or mask, else the camera's AF box)">Inspector</button>
+      title="Inspector (V): what the analysis measured in the target (your box or mask, else the camera's AF box)">Inspector</button>
     <button id="t-mv" hidden
       title="Pan Diff, experimental (N): the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Pan
       Diff</button>
     <button id="t-bm" class="vonly"
-      title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores (h)">Motion</button>
+      title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along the measured motion direction. Stroke length is the blur in full-size pixels and colour is the level. A legend and a scale bar in px are shown. Hidden with the focus levels (h).">Motion</button>
     <button id="t-dock" class="vonly"
-      title="Cull dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Cull
+      title="Cull dock (Shift+D): cycles the bar under the image through culling and rating, rating only, culling only and hidden">Cull
       dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
-    <button id="t-fd" class="vonly" title="Focus distance: per-burst trace in the strip, own scale per burst">Focus
+    <button id="t-fd" class="vonly" title="Focus distance: a trace per burst in the strip, each with its own scale">Focus
       distance</button>
     <button id="t-fit" class="vonly" title="Zoom (Z): cycles fit, target fit and 100 %">Fit</button>
   </div>
@@ -6916,8 +6916,7 @@
   <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div tabindex="-1">
       <div class="shead">
-        <h3 id="settings-title">Settings</h3><span class="note">Changes apply immediately · O or Esc
-          closes</span><button data-set="close" title="Close Settings (O or Esc)">Close</button>
+        <h3 id="settings-title">Settings</h3><span class="note">Changes apply immediately. O or Esc closes.</span><button data-set="close" title="Close Settings (O or Esc)">Close</button>
       </div>
       <div class="scols"></div>
     </div>
@@ -6927,32 +6926,14 @@
   <div id="help">
     <div>
       <div class="hhead"><b>Keys</b><input id="hsearch" type="search"
-          placeholder="Search shortcuts… (e.g. cull, burst, zoom)" autocomplete="off"><span class="note">keys work in
-          the Library and the Image view unless tagged <i>library</i> or
-          <i>image view</i> · the <b>?</b> button of a row opens its details</span><button class="hx"
+          placeholder="Search shortcuts… (e.g. cull, burst, zoom)" autocomplete="off"><span class="note">Keys work in the Library and the Image view unless tagged <i>library</i> or <i>image view</i>. The <b>?</b> button of a row opens its details.</span><button class="hx"
           title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
         <div><b>Focus level</b>: Sharp, Probably sharp, Soft or Very soft, from the absolute score S of the Fusion
           Score. <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
-        <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your
-          own pair picks. The Fusion Score is an absolute score S from 0 to 100. The four levels are cut from fixed
-          bands of S:
-          Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Unsure" = the frame cannot be rated:
-          no edge to measure, blur and noise cannot be told apart, no target or no subject, no data, or an error. It has
-          no score and
-          no rank; the note under the level and the level's tip say which reason applies and what would make it
-          rateable. A frame with motion smear is still rated, but its level is capped at Probably sharp.
-          "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
-          not (the "wrong part" level is set automatically only when the server runs with MAGPIE_WRONGPART=1; off by
-          default).
-          Nothing finds the subject until you ask: turn on AutoSubject, or press T, select the subject (click a
-          candidate
-          or drag a box) and the
-          neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come
-          from
-          the subject; Shift+T clears it).</div>
+        <div class="hmore">Focus level is the absolute rating of the subject in the AF box (any part counts), fitted on pair picks. The Fusion Score is an absolute score S from 0 to 100. The four levels are cut from fixed bands of S: Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Unsure" means the frame cannot be rated: no edge to measure, blur and noise cannot be told apart, no target or no subject, no data, or an error. It has no score and no rank. The note under the level and the level's tip give the reason and what would make it rateable. A frame with motion smear is still rated, but its level is capped at Probably sharp. "Wrong part" means a missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is not. That level is off by default. The subject is found only when you ask: turn on AutoSubject, or press T and select the subject (click a candidate or drag a box). The neural network then follows it through its burst and rates it. Levels, p, rank and best frame of that burst come from the subject. Shift+T clears it.</div>
       </div>
       <div class="hnote">
         <div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject;
@@ -6960,14 +6941,7 @@
           default.
           <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
-        <div class="hmore"><span>Rating (M)</span>: three modes. <b>AF box</b> rates the subject inside the
-          camera's box;
-          <b>Subject</b> rates the subject's whole mask (the Subject ROI), wherever the box
-          is,
-          so a frame whose box lagged behind can still pass;
-          <b>Auto</b> (the default) takes the Subject reading where a frame has one and the AF box where it has not.
-          A Subject reading needs a selected subject: T selects one by hand, and with the <i>AutoSubject</i> button on
-          the viewer selects one in every burst by itself (the most confident detected subject). Tiles where
+        <div class="hmore"><span>Rating (M)</span>: three modes. <b>AF box</b> rates the subject inside the camera's box. <b>Subject</b> rates the subject's whole mask (the Subject ROI), wherever the box is, so a frame whose box lagged behind can still pass. <b>Auto</b> (the default) takes the Subject reading where a frame has one and the AF box where it has not. A Subject reading needs a selected subject. T selects one by hand. With <i>AutoSubject</i> on, the most confident detected subject is selected in every burst. Tiles where
           something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
           The four levels are the same in every mode: Sharp / Probably sharp / Soft / Very soft, from the bands of S
           above. "Unsure" shows where nothing could be rated (no measurable tile, every tile rejected, no subject
@@ -6980,7 +6954,7 @@
           earlier Very soft, &gt; 6 px, still show).
           <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
-        <div class="hmore">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px,
+        <div class="hmore">Your ratings grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px,
           Soft &gt; 3 px (the blur-scale panel still shows an earlier Very soft grade, &gt; 6 px)
           (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot
           and
@@ -6989,9 +6963,7 @@
           motion blur;
           Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with
           Shift+click in the Image view.
-          They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with
-          the
-          levels hidden (h) they are recorded as blind.</div>
+          They are saved with the numbers the panel showed. With the levels hidden (h) they are recorded as blind.</div>
       </div>
     </div>
   </div>
@@ -7340,7 +7312,7 @@
       return { n, last: b.shot_last, first: b.shot_first, miss, text: `${n}/${b.shot_last}${miss > 0 ? ` · ${miss} missing` : ''}` };
     }
     const shotTip = si => `Shot ${si.n} of the camera's burst, which ran to shot ${si.last}` +
-      (si.miss > 0 ? `; ${si.miss} of those ${si.last} frames are not in this folder (deleted, or never copied)` : '') + '. Frame counter of the R5 Mark II (BurstShotNumber).';
+      (si.miss > 0 ? `; ${si.miss} of those ${si.last} frames are not in this folder (deleted, or never copied)` : '') + '. This is the frame counter of the R5 Mark II.';
     const shotGapOf = fr => fr && fin(fr.shot_gap) && fr.shot_gap > 0 ? fr.shot_gap : 0;
     // what the R5 Mark II autofocus saw: the subject it detected, the part it tracked and the eye it used, as small chips
     // (AFDetectedSubject, AFTrackingTarget, AFEyeUsed); '' when the frame has none of them
@@ -7709,11 +7681,11 @@
       b.classList.toggle('sub', src === 'sub');
       b.classList.toggle('ovr', m !== 'auto');
       setDs(b, 'tipt', m === 'auto' ? 'Rating: Auto · ' + nm : `Rating: ${MODE_NAME[m]} (fixed)`);
-      const sp = f && spOf(f) ? ` ${SP_TXT} Until it lands this frame shows its current reading, marked ~.` : '';
+      const sp = f && spOf(f) ? ` ${SP_TXT} Until it is done, this frame shows its current reading, marked ~.` : '';
       setDs(b, 'tip', ({
-        sub: 'Rating mode, Subject, fixed (M): the whole subject mask, wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press (M) to switch to Auto.',
-        auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press (M) to fix the AF box.`,
-        box: "Rating mode, AF box, fixed (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Amber border: your choice, not Auto. Press (M) to switch to Subject.",
+        sub: 'Rating mode, Subject, fixed (M): rates the whole subject mask wherever it is in the frame, without the tiles something else crosses. Amber border: your choice, not Auto. Press M to switch to Auto.',
+        auto: `Rating mode, Auto (M): the subject where the frame has a Subject reading, else the AF box (a burst whose AutoSubject trace is partial uses the AF box throughout). This frame uses the ${nm}. The lit icon follows the frame. Press M to fix the AF box.`,
+        box: "Rating mode, AF box, fixed (M): rates the subject inside the camera's AF box, even when a subject is selected. Amber border: your choice, not Auto. Press M to switch to Subject.",
       }[m]) + sp);
     }
     // m: the mode to set (none: repaint only): 'box', 'sub' or 'auto'. auto: set by the end of a subject pass, not by hand; auto.seed asks for
@@ -7772,7 +7744,7 @@
           `title="${esc(d.path)}: ${d.raw} RAW files here, ${d.raw_sub} with subfolders; ${d.n} supported here">` +
           `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${SVGI(d.raw ? 'ic-folder' : 'ic-folder-o').replace('class="sg"', 'class="sg fi"')} <span class="folder-name">${esc(d.depth ? d.name : rootName(d.path))}</span>` +
           `<span class="n">${d.raw || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}` +
-          (recent ? `<button type="button" class="folder-remove" data-p="${esc(d.path)}" aria-label="Remove ${esc(d.name)} from recent folders" title="Remove from recent folders only; keep this root open and leave its files untouched. No hotkey">×</button>` : '') + '</div>');
+          (recent ? `<button type="button" class="folder-remove" data-p="${esc(d.path)}" aria-label="Remove ${esc(d.name)} from recent folders" title="Remove from recent folders only. An open root stays open.">×</button>` : '') + '</div>');
       });
       $('#tree').innerHTML = out.join('') || (S.dirs.roots ? `<div class="treehint">${query ? 'No matching RAW folders.' : S.treeScanning ? 'RAW folders appear here as they are found.' : 'No RAW files found. Use Refresh after adding files.'}</div>` : S.pick
         ? '<div class="treehint">Choose a folder containing RAW files.<br><button id="t-first">Open folder…</button></div>'
@@ -7816,7 +7788,7 @@
         return `<div class="rc-row${r.exists ? '' : ' gone'}" role="listitem" data-i="${i}" data-p="${esc(r.path)}">` +
           `<button type="button" class="rc-open" ${r.exists ? '' : 'disabled '}aria-label="Open folder ${esc(r.name + st + (dup ? ', ' + r.path : ''))}" title="${esc(r.path)}${esc(st)}">` +
           `<span class="rc-n">${esc(r.name)}${r.open ? ' ·' : ''}</span><span class="rc-p">${esc(dup ? r.path : rcParent(r.path))}</span></button>` +
-          `<button type="button" class="rc-x" aria-label="Remove ${esc(r.name + (dup ? ' (' + r.path + ')' : ''))} from recent folders" title="Remove from this list only (the folder and its files are not touched)">×</button></div>`;
+          `<button type="button" class="rc-x" aria-label="Remove ${esc(r.name + (dup ? ' (' + r.path + ')' : ''))} from recent folders" title="Remove from this list only">×</button></div>`;
       }).join('');
       const u = $('#rc-undo');
       u.hidden = !S.rcUndo;
@@ -7922,12 +7894,12 @@
       const b = $('#t-prepare');
       b.textContent = preparing ? 'Stop preparing' : 'Prepare all roots';
       b.disabled = !S.pick || (!preparing && !S.dirs.roots);
-      b.title = preparing ? 'Stop queueing folders and previews; a running folder analysis finishes normally. No hotkey' : 'Analyse supported RAW folders under every open root and save previews for later browsing. No personal ratings are assigned. No hotkey';
-      if (preparing) act.set('prepare-roots', j.state === 'scanning' ? 'Preparing roots · finding RAW folders' : `Preparing roots · ${j.folders}/${j.total} folders · ${j.done} previews`, j.total ? j.folders / j.total : null, 3);
+      b.title = preparing ? 'Stop preparing further folders. A folder analysis already running finishes.' : 'Analyse every RAW folder under the open folders so that they open at once later.';
+      if (preparing) act.set('prepare-roots', j.state === 'scanning' ? 'Preparing roots · finding RAW folders' : `Preparing roots · ${j.folders}/${j.total} folders · ${j.done} frames`, j.total ? j.folders / j.total : null, 3);
       else act.clear('prepare-roots');
       if (j.errors?.length) ldFail('prepare-roots', 'Prepare roots: ' + j.errors.join('; '), true); else ldOk('prepare-roots');
       if (!preparing && prepareState.was) {
-        toast(`Preparation ${j.state === 'cancelled' ? 'stopped' : j.errors?.length ? 'finished with errors' : 'complete'}: ${j.done} frames prepared${j.skipped ? ` · ${j.skipped} unsupported RAW files skipped` : ''}.`, !!j.errors?.length);
+        toast(`Preparation ${j.state === 'cancelled' ? 'stopped' : j.errors?.length ? 'finished with errors' : 'complete'}: ${j.done} frames prepared${j.skipped ? `. ${j.skipped} unsupported RAW files skipped` : ''}.`, !!j.errors?.length);
       }
       prepareState.was = preparing;
       clearTimeout(preparePoll);
