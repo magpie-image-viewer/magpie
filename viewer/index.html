@@ -6641,16 +6641,16 @@
           class="tbi fl" aria-hidden="true">
           <use href="#ic-compare" />
         </svg>Compare</button>
-      <button id="t-ltools" class="vonly"
+      <button id="t-ltools" class="vonly" aria-pressed="false"
         title="Image tools: the toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map; motion when on in Settings). Each press cycles hidden, compact (icons) and extended (icons with names and keys)."><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-tools" />
         </svg>Tools</button>
-      <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image"><svg class="tbi"
-          aria-hidden="true">
+      <button id="t-strip" class="vonly" aria-pressed="false"
+        title="Filmstrip (W): show or hide the strip under the image"><svg class="tbi" aria-hidden="true">
           <use href="#ic-strip" />
         </svg>Strip</button>
-      <button id="t-info" class="vonly"
+      <button id="t-info" class="vonly" aria-pressed="false"
         title="Info panel: cycles hidden, compact (a two-line card at the upper right of the image with level and score, and motion blur when on in Settings) and extended (the full panel on the right). The filmstrip is separate (W)."><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info" />
@@ -9315,6 +9315,8 @@
     function hashSync() {
       const f = S.view[S.sel]?.file;
       if (!S.dir || !f) return;
+      // the frame to return to is not listed yet (its folder is still being read): the stand-in selection does not replace it
+      if (S.pendingSel && S.pendingSel !== f && S.state !== 'done') return;
       const v = S.mode === 'view';
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(f) + (v ? '&v=1' : ''));
       store.set('last', { d: S.dir, f, v });

@@ -15,6 +15,12 @@ export class Sources {
     this.all.push(src);
     return src;
   }
+  // the open source of the same folder as handle (the browser's own check), else null: a folder opened again keeps its
+  // place and name instead of a second root named '<name> (2)'
+  async same(handle) {
+    for (const s of this.all) if (s.kind === 'handle' && (await s.handle.isSameEntry(handle).catch(() => false))) return s;
+    return null;
+  }
   remove(path) { this.all = this.all.filter(s => s.path !== path); }
   // {source, rel: [names]} of an absolute page path; throws 403 when no source holds it
   resolve(p) {
