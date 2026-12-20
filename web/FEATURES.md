@@ -47,7 +47,7 @@ the branch ("QA" in the notes below).
 | Explorer tree, Find folder, Refresh | `/api/tree` | `/api/tree` of the opened folders | Works | api_check: tree row; QA: Find filters, Refresh 200. Tree arrow keys not checked |
 | Recent folders (list, ×, Undo) | `/api/root/recent/*` | remembered folders (`magpiefolder.js`) instead; the tree's recent list is empty | Stub | mf_check covers remembered folders; the tree's × not checked |
 | Magpie folder (marks and settings on disk) | the state folder | the Magpie folder chip, reconnect sheet | Works | mf_check |
-| Prepare all roots | `/api/root/prepare` | none | Greyed | |
+| Prepare all roots | `/api/root/prepare` | `backend.js` prepareRoots | Ported, analysis only | Every folder with CR3 files under the open folders is analysed in turn (rows kept in this browser, so the folders open at once later); no preview store (thumbnails and previews stay in memory). Chrome check: two folders of 7 frames, 2/2 folders and 14 frames done |
 | Stored first-pass rows (a folder opened again is not analysed again) | `cache.json` | IndexedDB per build | Works | page_check: 0 engine jobs after a reload |
 | LAN access | `--host` | none | N/A | A static site |
 

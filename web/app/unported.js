@@ -12,7 +12,6 @@ export const OFF = [
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },
-  { name: 'Prepare all roots', sel: '#t-prepare' },
   { name: 'Neural networks', sel: '[data-nn]' },
   { name: 'Burst tracker', sel: '[data-tkon]', keys: ['k'] }, // the trackers follow a subject T selects: not ported
   { name: 'Subject selection', sel: '#lt-clr' }, // Clear subject (its tip is data-tipt)

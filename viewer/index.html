@@ -7888,6 +7888,8 @@
     let treePoll = 0, preparePoll = 0, preparing = false, pendingTree = null;
     function treeState(t) {
       S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick; S.recent = t.recent || 0;
+      const prep = $('#t-prepare'); // a root opened or closed: Prepare all roots follows at once, not at the next poll
+      if (prep) prep.disabled = !S.pick || (!preparing && !S.dirs.roots);
       S.recentList = Array.isArray(t.recent_list) ? t.recent_list : [];
       S.treeScanning = t.scan?.state === 'running';
       if (S.treeScanning) act.set('folders', `Finding RAW folders · ${t.scan.scanned} folders checked`, null, 2);
