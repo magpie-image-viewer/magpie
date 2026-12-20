@@ -477,6 +477,7 @@ async function capture(route, q) {
   return JSON.parse(r.body);
 }
 // -> {blob, name, gaps, ms} or null (not analysed yet)
+// ui-text-check: off (the Debug package's manifest and gaps: read by developers in the zip, never shown on the page)
 async function debugPackage(p, q) {
   const t0 = performance.now(), ms = {}, i = p.lastIndexOf('/'), d = p.slice(0, i), name = p.slice(i + 1);
   const st = this.folders.get(d);
@@ -561,6 +562,7 @@ async function debugPackage(p, q) {
   ms.total = Math.round(10 * (performance.now() - t0)) / 10;
   return { blob, name: zipName, gaps, ms };
 }
+// ui-text-check: on
 
 const P = Backend.prototype;
 P.get = {

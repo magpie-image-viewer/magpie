@@ -98,7 +98,10 @@ Case 1 is retired (owner, 2026-10-25): `R52_0055.CR3` is missing, so it cannot b
 
 ## UI
 
-- Name the hotkey in the hover tip of every button that has one.
+- Name the hotkey in the hover tip of every button that has one; a tip never says "No hotkey".
+- Page text (tips, toasts, notes, dialogs) follows the plain-prose rules (LPS-100): short, no reassurance, no
+  development context (module or library names, port status, "native", internal codes). `node web/tests/ui_text_check.mjs`
+  checks the banned phrases; `web/release.sh` runs it.
 - Put the loading indicator and loading bar next to the Help button in the top bar, with active jobs and throughput shown in the tasks popup.
 - Make rating pages fit the window with no scroll bars.
 - Hide scores in blind mode.

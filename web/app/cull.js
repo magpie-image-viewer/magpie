@@ -186,7 +186,7 @@ export const photoRefuse = sources => async h => {
 const TEXT = [
   ['new folder: a full path, or a name to put next to the selected folder (Tab)', 'new folder: a name to make inside the selected folder (Tab); B: any folder'],
   ['new folder: a full path (Tab)', 'press B to choose a folder'],
-  ['type a full path below or press B to browse.', 'press B to choose a folder.'],
+  ['Type a full path below or press B to browse.', 'Press B to choose a folder.'],
 ];
 export function setupCopyText() {
   const fix = () => {

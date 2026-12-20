@@ -161,7 +161,7 @@ Algorithm map names: Inspector, Tone Match (RAW decode), Bayer Denoiser (denoise
 
 **Cache.** `LIBVIEW` (`libview.Cache`) keeps the results of the last 6 frames. `ATLAS` (same class, with a byte budget) keeps the finished atlas PNGs of the last 12 frames or 48 MB (`ATLAS_N`, `ATLAS_BYTES`); a hit skips the analysis, and concurrent requests for one atlas wait for a single render. Concurrent requests for one frame wait for a single computation. Timing on the park1 frames (Zen 5, file in the OS cache, idle machine): first request median 35.8 ms (decode 27.2 ms, debug measure 3.1 ms), repeated request 2.9 ms, the five layers together 16.7 ms.
 
-**Without the view.** When the frame is not analysed yet, the response is `{unavailable, backend, retry: true}` and the page asks again after 1.5 s. When the library or its debug API is missing, or the frame has no subject box, it is `{unavailable, backend, library}`, where `library` is false when the library is the reason; the page then says *Needs the C++ library: ...* and names the backend of the frame's box features.
+**Without the view.** When the frame is not analysed yet, the response is `{unavailable, backend, retry: true}` and the page asks again after 1.5 s. When the library or its debug API is missing, or the frame has no subject box, it is `{unavailable, backend, library}`, where `library` is false when the library is the reason; the page then says *Not available: ...* and names the backend of the frame's box features.
 
 ## Subject selection
 

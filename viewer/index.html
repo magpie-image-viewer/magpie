@@ -6614,8 +6614,7 @@
             class="tbi fl" aria-hidden="true">
             <use href="#ic-stack" />
           </svg>Stacks</button><button id="t-sec" aria-pressed="false"
-          title="Grid: every frame as a thumbnail under its burst header."><svg
-            class="tbi fl" aria-hidden="true">
+          title="Grid: every frame as a thumbnail under its burst header."><svg class="tbi fl" aria-hidden="true">
             <use href="#ic-sections" />
           </svg>Grid</button></span>
       <label id="cardScaleL" class="noview"><span id="cardScaleT">Card size</span> <input id="cardScale" type="range"
@@ -6636,8 +6635,8 @@
           title="AutoSubject: selects a subject in every burst automatically. The detector picks the most confident subject on one frame of each burst and follows it through the burst. Turning it on asks for confirmation, because recognition can take a long time and may not give the best subject masks. It works in every rating mode (AF box, Subject, Auto) and does not change the mode. When off, only T selects a subject. M changes the mode.">AutoSubject</button></span>
       <span class="sep noview"></span>
       <div id="tgrow" aria-hidden="true"></div>
-      <button id="t-scores" aria-pressed="false" title="Show or hide the focus levels (h). Hide them to rate blind."><svg
-          class="tbi" aria-hidden="true">
+      <button id="t-scores" aria-pressed="false"
+        title="Show or hide the focus levels (h). Hide them to rate blind."><svg class="tbi" aria-hidden="true">
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-cmp" class="vonly"
@@ -6682,8 +6681,7 @@
     <div id="main">
       <div id="left">
         <div id="treewrap">
-          <div id="treebar"><button id="t-open"
-              title="Choose a folder and browse it.">Open
+          <div id="treebar"><button id="t-open" title="Choose a folder and browse it.">Open
               folder…</button><button id="t-prepare"
               title="Analyse every RAW folder under the open folders so that they open at once later.">Prepare
               all roots</button><button id="t-folder-refresh"
@@ -6908,7 +6906,8 @@
       title="Cull dock (Shift+D): cycles the bar under the image through culling and rating, rating only, culling only and hidden">Cull
       dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
-    <button id="t-fd" class="vonly" title="Focus distance: a trace per burst in the strip, each with its own scale">Focus
+    <button id="t-fd" class="vonly"
+      title="Focus distance: a trace per burst in the strip, each with its own scale">Focus
       distance</button>
     <button id="t-fit" class="vonly" title="Zoom (Z): cycles fit, target fit and 100 %">Fit</button>
   </div>
@@ -6916,7 +6915,8 @@
   <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div tabindex="-1">
       <div class="shead">
-        <h3 id="settings-title">Settings</h3><span class="note">Changes apply immediately. O or Esc closes.</span><button data-set="close" title="Close Settings (O or Esc)">Close</button>
+        <h3 id="settings-title">Settings</h3><span class="note">Changes apply immediately. O or Esc
+          closes.</span><button data-set="close" title="Close Settings (O or Esc)">Close</button>
       </div>
       <div class="scols"></div>
     </div>
@@ -6926,14 +6926,24 @@
   <div id="help">
     <div>
       <div class="hhead"><b>Keys</b><input id="hsearch" type="search"
-          placeholder="Search shortcuts… (e.g. cull, burst, zoom)" autocomplete="off"><span class="note">Keys work in the Library and the Image view unless tagged <i>library</i> or <i>image view</i>. The <b>?</b> button of a row opens its details.</span><button class="hx"
-          title="Close (Esc)">×</button></div>
+          placeholder="Search shortcuts… (e.g. cull, burst, zoom)" autocomplete="off"><span class="note">Keys work in
+          the Library and the Image view unless tagged <i>library</i> or <i>image view</i>. The <b>?</b> button of a row
+          opens its details.</span><button class="hx" title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
         <div><b>Focus level</b>: Sharp, Probably sharp, Soft or Very soft, from the absolute score S of the Fusion
           Score. <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
-        <div class="hmore">Focus level is the absolute rating of the subject in the AF box (any part counts), fitted on pair picks. The Fusion Score is an absolute score S from 0 to 100. The four levels are cut from fixed bands of S: Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Unsure" means the frame cannot be rated: no edge to measure, blur and noise cannot be told apart, no target or no subject, no data, or an error. It has no score and no rank. The note under the level and the level's tip give the reason and what would make it rateable. A frame with motion smear is still rated, but its level is capped at Probably sharp. "Wrong part" means a missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is not. That level is off by default. The subject is found only when you ask: turn on AutoSubject, or press T and select the subject (click a candidate or drag a box). The neural network then follows it through its burst and rates it. Levels, p, rank and best frame of that burst come from the subject. Shift+T clears it.</div>
+        <div class="hmore">Focus level is the absolute rating of the subject in the AF box (any part counts), fitted on
+          pair picks. The Fusion Score is an absolute score S from 0 to 100. The four levels are cut from fixed bands of
+          S: Sharp from 74, Probably sharp from 45, Soft from 28, else Very soft. "Unsure" means the frame cannot be
+          rated: no edge to measure, blur and noise cannot be told apart, no target or no subject, no data, or an error.
+          It has no score and no rank. The note under the level and the level's tip give the reason and what would make
+          it rateable. A frame with motion smear is still rated, but its level is capped at Probably sharp. "Wrong part"
+          means a missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is not.
+          That level is off by default. The subject is found only when you ask: turn on AutoSubject, or press T and
+          select the subject (click a candidate or drag a box). The neural network then follows it through its burst and
+          rates it. Levels, p, rank and best frame of that burst come from the subject. Shift+T clears it.</div>
       </div>
       <div class="hnote">
         <div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject;
@@ -6941,7 +6951,11 @@
           default.
           <button class="hq" aria-expanded="false" title="More">?</button>
         </div>
-        <div class="hmore"><span>Rating (M)</span>: three modes. <b>AF box</b> rates the subject inside the camera's box. <b>Subject</b> rates the subject's whole mask (the Subject ROI), wherever the box is, so a frame whose box lagged behind can still pass. <b>Auto</b> (the default) takes the Subject reading where a frame has one and the AF box where it has not. A Subject reading needs a selected subject. T selects one by hand. With <i>AutoSubject</i> on, the most confident detected subject is selected in every burst. Tiles where
+        <div class="hmore"><span>Rating (M)</span>: three modes. <b>AF box</b> rates the subject inside the camera's
+          box. <b>Subject</b> rates the subject's whole mask (the Subject ROI), wherever the box is, so a frame whose
+          box lagged behind can still pass. <b>Auto</b> (the default) takes the Subject reading where a frame has one
+          and the AF box where it has not. A Subject reading needs a selected subject. T selects one by hand. With
+          <i>AutoSubject</i> on, the most confident detected subject is selected in every burst. Tiles where
           something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
           The four levels are the same in every mode: Sharp / Probably sharp / Soft / Very soft, from the bands of S
           above. "Unsure" shows where nothing could be rated (no measurable tile, every tile rejected, no subject
