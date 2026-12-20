@@ -11,7 +11,7 @@
       // a first visit (the new worker claims the page when it activates) or a hard reload (the active worker is asked to)
       const taken = new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }));
       (await navigator.serviceWorker.ready).active.postMessage('magpie-claim');
-      await Promise.race([taken, new Promise((_, no) => setTimeout(() => no(new Error('the Service Worker did not take the page; reload it')), 10000))]);
+      await Promise.race([taken, new Promise((_, no) => setTimeout(() => no(new Error('the page did not finish loading; reload it')), 10000))]);
     }
     const { start } = await import('./main.js'); // import() resolves against this script, register() against the page
     await start();
