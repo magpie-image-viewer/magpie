@@ -199,6 +199,41 @@ export class Backend {
     }
   }
 
+  // ---- Prepare all roots (af_viewer Store.prepare_state / prepare_roots) ----
+  prepareState() {
+    const j = this.prep || { state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [], current: '' };
+    const { stop, ...out } = j;
+    return { ...out, errors: [...j.errors] };
+  }
+  prepareRoots(cancel = false) {
+    if (cancel) { if (this.prep) this.prep.stop = true; return this.prepareState(); }
+    if (this.prep && ['scanning', 'running'].includes(this.prep.state)) return this.prepareState();
+    const job = (this.prep = { state: 'scanning', folders: 0, total: 0, done: 0, skipped: 0, errors: [], current: '', stop: false });
+    const wait = ms => new Promise(ok => setTimeout(ok, ms));
+    (async () => {
+      try {
+        const dirs = (await this.tree()).filter(r => r.n).map(r => r.path);
+        Object.assign(job, { state: 'running', total: dirs.length });
+        for (const d of dirs) {
+          if (job.stop) return;
+          job.current = d;
+          const st = this.folder(d);
+          await st.listed;
+          while (st.state === 'running') { if (job.stop) return; await wait(200); }
+          if (st.err) job.errors.push(d + ': ' + st.err);
+          job.done += st.files.length;
+          job.folders++;
+        }
+      } catch (e) {
+        job.errors.push(String((e && e.message) || e));
+      } finally {
+        job.state = job.stop ? 'cancelled' : job.errors.length ? 'error' : 'done';
+        job.current = '';
+      }
+    })();
+    return this.prepareState();
+  }
+
   // ---- folders ----
   rootPaths() { return this.sources.list().map(s => s.path); }
   async tree() {
@@ -717,7 +752,7 @@ P.get = {
     return json(out);
   },
   async '/api/autoseedset'() { return json({ on: false }); },
-  async '/api/root/prepare'() { return json({ state: 'idle', folders: 0, total: 0, done: 0, skipped: 0, errors: [] }); },
+  async '/api/root/prepare'() { return json(this.prepareState()); },
   // the session log (sessionlog.js): this page's session and the kept ones of this browser
   async '/api/sessionlogs'() { return json({ files: this.log ? slFiles(this.log.name) : [], current: this.log ? this.log.name : '', trace: false }); },
   async '/api/sessionlog'(q) {
@@ -899,5 +934,10 @@ P.post = {
     }
     return json({ ok: true, file: name, rating: row.rating, grade: row.grade, tags: row.tags.split(';').filter(Boolean), focus: row.focus_x !== '' ? [Number(row.focus_x), Number(row.focus_y)] : null });
   },
+  // af_viewer Store.prepare_roots: every folder with CR3 files under the open folders, analysed one after the other
+  // with the normal pool (the rows land in this browser's row cache, so the folders open at once later); no preview
+  // store (thumbnails and previews are kept in memory only). Cancel stops before the next folder or frame.
+  async '/api/root/prepare'() { return json({ ok: true, ...this.prepareRoots() }); },
+  async '/api/root/prepare/cancel'() { return json({ ok: true, ...this.prepareRoots(true) }); },
   async '/api/root/pick'() { return this.pickFolder ? json(await this.pickFolder()) : json({ ok: false, error: 'no folder picker' }, 501); },
 };

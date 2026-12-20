@@ -2,7 +2,9 @@
 // web/app/pool.js - the engine workers (web/engine/worker.js), one per core up to a cap: image jobs (thumb, prvw,
 // full, render) go before the metadata reads of a folder, so the Library shows pictures while a big folder is read.
 // Settings > Performance, Analysis workers sets the count (resize; owner, 2026-12-19: one slider over the pool, 1 to the
-// CPU count): new workers start at once, surplus ones end when idle, so a job in flight finishes.
+// CPU count): new workers start at once, surplus ones end when idle, so a job in flight finishes. While the tab is hidden
+// one worker runs (background): a hidden tab that keeps every core busy is what Chrome's "this tab is slowing down your
+// browser" alert reports; the count comes back when the tab is shown.
 export const CPUS = Math.max(1, navigator.hardwareConcurrency || 4);
 export const DEFAULT_SIZE = Math.max(1, Math.min(8, CPUS - 1));
 
@@ -18,6 +20,7 @@ export class Pool {
     this.heap = 0; // the largest WebAssembly memory a worker reported, bytes
     this.max = CPUS;
     this.dflt = DEFAULT_SIZE;
+    this.bg = false;
     this.resize(size);
   }
   spawn() {
@@ -33,7 +36,18 @@ export class Pool {
     this.idle.push(w);
   }
   resize(n) {
-    n = Math.max(1, Math.min(CPUS, Math.round(n)));
+    this.size = Math.max(1, Math.min(CPUS, Math.round(n)));
+    this.apply();
+    return this.size;
+  }
+  background(on) {
+    this.bg = !!on;
+    this.apply();
+  }
+  apply() {
+    const n = this.bg ? 1 : this.size;
+    // a busy worker told to end is kept instead of starting a new one
+    for (const w of this.all) if (w.retire && [...this.all].filter(x => !x.retire).length < n) w.retire = false;
     const live = [...this.all].filter(w => !w.retire);
     for (let i = live.length; i < n; i++) this.spawn();
     for (const w of live.slice(n)) {
@@ -41,9 +55,7 @@ export class Pool {
       const k = this.idle.indexOf(w);
       if (k >= 0) { this.idle.splice(k, 1); this.all.delete(w); w.terminate(); }
     }
-    this.size = n;
     this.pump();
-    return n;
   }
   run(op, file, opts = {}) {
     return new Promise((ok, no) => {

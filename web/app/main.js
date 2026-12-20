@@ -51,6 +51,8 @@ export async function start() {
   let saved = NaN;
   try { saved = Number(localStorage.getItem(WORKERS_KEY)); } catch (e) { /* no storage */ }
   const engine = new Pool(new URL('../engine/worker.js', import.meta.url), saved > 0 ? saved : DEFAULT_SIZE);
+  engine.background(document.hidden);
+  document.addEventListener('visibilitychange', () => engine.background(document.hidden));
   // marks: IndexedDB, or the Magpie folder once chosen (magpiefolder.js); memory when IndexedDB is missing
   let db = null, idb;
   try { db = await openDb(); idb = new IdbStore(db); } catch (e) { if (e && e.blocked) throw e; idb = new MemoryStore(); }
