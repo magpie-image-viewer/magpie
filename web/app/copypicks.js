@@ -143,7 +143,7 @@ export function setupCopyPicks({ backend }) {
     let dest;
     try { dest = await window.showDirectoryPicker({ id: 'magpie-copy', mode: 'readwrite' }); } catch (e) { if (!(e && e.name === 'AbortError')) toast('Could not open that folder: ' + ((e && e.message) || e), true); return; }
     // never into a photo folder (open sources with a handle)
-    for (const s of backend.sources.list()) if (s.handle && ((await s.handle.resolve(dest).catch(() => null)) || (await dest.resolve(s.handle).catch(() => null)))) return toast('That folder is, holds or sits inside a photo folder. Choose another folder for the copies.', true);
+    for (const s of backend.sources.list()) if (s.handle && ((await s.handle.resolve(dest).catch(() => null)) || (await dest.resolve(s.handle).catch(() => null)))) return toast('That folder overlaps a photo folder. Choose another folder for the copies.', true);
     close();
     job = { cancel: false, abort: null };
     try {
@@ -177,20 +177,20 @@ export function setupCopyPicks({ backend }) {
 
   function close() { dlg.hidden = true; }
   function open() {
-    if (job) return toast('A copy of picks is already running (Esc cancels it)');
+    if (job) return toast('A copy is already running. Esc cancels it.');
     const list = picks();
-    if (!list.length) return toast('No picked frames in this folder: P picks a frame');
-    const copyTip = 'Copy the ' + list.length + ' picked CR3 files into a folder you choose; a file already there is skipped, another file of the same name gets a numbered name. No hotkey';
-    const zipTip = 'Download the picks as one .zip file (not compressed: it opens at once). No hotkey';
+    if (!list.length) return toast('No frames are picked in this folder. P picks a frame.');
+    const copyTip = 'Copy the ' + list.length + ' picked CR3 files into a folder you choose. Files already there are skipped; a different file with the same name gets a numbered name.';
+    const zipTip = 'Download the picks as one uncompressed .zip file.';
     dlg.innerHTML = '<div class="card"><button class="x" title="Close (Esc)">\u{00d7}</button><h2>Copy ' + list.length + ' pick' + (list.length > 1 ? 's' : '') + '</h2><p class="sub"></p>' +
       '<div class="first"></div><details><summary>Other ways</summary>' +
       '<div class="row"><span class="k">Copy</span><button data-w="copy">Copy into a folder\u{2026}</button></div>' +
       '<div class="row"><span class="k">Download</span><button data-w="files">Separate files</button><button data-w="zip">One .zip</button></div>' +
       '<div class="row"><span class="k">Pick list</span><button data-w="txt">Names (.txt)</button><button data-w="script">Copy script (' + (win ? '.cmd' : '.sh') + ')</button><button data-w="xmp">XMP sidecars</button></div></details></div>';
     dlg.querySelector('.sub').textContent = 'from ' + S.dir;
-    const tips = { copy: canFs ? copyTip : 'Needs Chrome or Edge. No hotkey', files: 'Download each picked CR3 file; the browser may ask once to allow several downloads. No hotkey', zip: zipTip,
-      txt: 'Download the names of the picked files, one per line. No hotkey', script: 'Download a script that copies the picks from a folder to another: ' + (win ? 'magpie-picks.cmd SRC DEST' : 'sh magpie-picks.sh SRC DEST') + '. No hotkey',
-      xmp: 'Download a .zip of NAME.xmp sidecars (picks 1 star, heroes 2 stars) to put beside the CR3 files, for Lightroom, darktable and others; a sidecar of the same name there would be replaced. No hotkey' };
+    const tips = { copy: canFs ? copyTip : 'Needs Chrome or Edge.', files: 'Download each picked CR3 file. The browser may ask once to allow several downloads.', zip: zipTip,
+      txt: 'Download the names of the picked files, one per line.', script: 'Download a script that copies the picks from one folder to another: ' + (win ? 'magpie-picks.cmd SRC DEST' : 'sh magpie-picks.sh SRC DEST') + '.',
+      xmp: 'Download a .zip of NAME.xmp sidecars (picks 1 star, heroes 2 stars) for Lightroom, darktable and similar tools. Put them beside the CR3 files; sidecars of the same name there are replaced.' };
     const run = { copy: doCopy, files: doFiles, zip: doZip, txt: doTxt, script: doScript, xmp: doXmp };
     for (const b of dlg.querySelectorAll('[data-w]')) { b.title = tips[b.dataset.w]; if (b.dataset.w === 'copy' && !canFs) b.disabled = true; b.onclick = () => run[b.dataset.w](list); }
     // the best way first: Copy in Chromium, one .zip elsewhere

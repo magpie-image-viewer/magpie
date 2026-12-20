@@ -35,10 +35,10 @@ NAMED = [  # (regex over the key path, regex over "native | web" or None, why th
     (r'merged[.]view[.]u_one$', r'[|] None$', 'the pre-v3 blur needs stage B: null, and a gap in the manifest'),
     (
         r'[.]why$',
-        r'Burst Registration runs in the native viewer only',
+        r'Burst Registration is not available in the browser',
         'no Burst Registration in the browser (owner, 2026-12-19)',
     ),
-    (r'\[id=alias\][.](why|state)$', None, 'the Alias Map is not in the browser version yet'),
+    (r'\[id=alias\][.](why|state)$', None, 'the Alias Map is not available in the browser yet'),
     (
         r'rows[.]status[.]motion[.](detail|short)$',
         None,

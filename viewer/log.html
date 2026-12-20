@@ -241,7 +241,7 @@
         if (j.records.length) { ST.recs.push(...j.records); kinds(); }
         ST.next = j.next;
         draw();
-      } catch (e) { $('#info').textContent = 'viewer not reachable'; }
+      } catch (e) { $('#info').textContent = 'The viewer cannot be reached.'; }
     }
     async function files() {
       const j = await (await fetch('/api/sessionlogs')).json(), sel = $('#file'), cur = sel.value;

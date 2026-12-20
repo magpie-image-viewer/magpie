@@ -55,7 +55,7 @@ try {
   await key('P', 'KeyP', 8, 'P');
   const dlg = await until("!document.getElementById('web-copy').hidden && document.querySelector('#web-copy h2').textContent + ' / ' + document.querySelector('#web-copy .best').textContent", 3000);
   ok(dlg === 'Copy 2 picks / Copy into a folder\u{2026}', 'Shift+P opens the dialog, best way first: ' + dlg);
-  ok(await C.evaluate("[...document.querySelectorAll('#web-copy button')].every(b => b.title && /(No hotkey|Esc)/.test(b.title))"), 'every button has a tip');
+  ok(await C.evaluate("[...document.querySelectorAll('#web-copy button')].every(b => b.title && !/No hotkey/.test(b.title))"), 'every button has a tip');
   await key('Escape', 'Escape');
   ok(await C.evaluate("document.getElementById('web-copy').hidden"), 'Esc closes it');
   // copy into a folder, then again (skips), then into a folder holding another file of a picked name (numbered)

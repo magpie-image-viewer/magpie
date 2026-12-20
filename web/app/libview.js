@@ -47,7 +47,7 @@ export function afBox(row, points = false) {
   }
   if (mode !== 'single') {
     const what = { multi: 'in-focus points, no subject box', none: 'no AF data' }[mode] || 'no AF box';
-    throw new Unavailable('the library measures the AF box of single-box frames; this frame has ' + what);
+    throw new Unavailable('only single-box frames have an AF box to measure; this frame has ' + what);
   }
   const s = String(row.af_boxes || '').split(';')[0].split(',');
   const b = s.length === 4 && s.every(x => /^\s*[+-]?\d+\s*$/.test(x)) ? s.map(x => parseInt(x, 10)) : [];
