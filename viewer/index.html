@@ -6990,11 +6990,12 @@
     // same key (e.code), Shift kept. Latin layouts (AZERTY, Dvorak) keep their own letters; text fields keep every key.
     const US_PUNCT = { Backslash: ['\\', '|'], Slash: ['/', '?'], Comma: [',', '<'], Period: ['.', '>'], BracketLeft: ['[', '{'], BracketRight: [']', '}'], Semicolon: [';', ':'], Quote: ["'", '"'], Backquote: ['`', '~'], Minus: ['-', '_'], Equal: ['=', '+'] };
     window.addEventListener('keydown', e => {
-      // 'Process' / 'Unidentified': an input method (Japanese, Chinese, Korean) took the key
-      if (!e.key || (e.key.length !== 1 && e.key !== 'Process' && e.key !== 'Unidentified') || (e.key.length === 1 && e.key.charCodeAt(0) < 128)) return;
-      const t = e.target;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const c = e.code || '', m = /^Key([A-Z])$/.exec(c), d = /^Digit([0-9])$/.exec(c);
+      const t = e.target, c = e.code || '', m = /^Key([A-Z])$/.exec(c), d = /^Digit([0-9])$/.exec(c);
+      if (!e.key || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+      // a letter key that gives no Latin letter (Cyrillic, Greek, the Hebrew / and ' on Q and W), any other key that gives a
+      // non-ASCII character, and 'Process' / 'Unidentified' (an input method such as Japanese, Chinese or Korean took the key)
+      const one = e.key.length === 1, ime = e.key === 'Process' || e.key === 'Unidentified';
+      if (!(m ? (one && !/^[a-z]$/i.test(e.key)) || ime : (one && e.key.charCodeAt(0) >= 128) || ime)) return;
       const k = m ? (e.shiftKey ? m[1] : m[1].toLowerCase()) : d ? d[1] : US_PUNCT[c]?.[e.shiftKey ? 1 : 0];
       if (k) Object.defineProperty(e, 'key', { value: k });
     }, true);
