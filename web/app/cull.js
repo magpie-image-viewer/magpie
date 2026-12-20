@@ -178,7 +178,7 @@ export class Cull {
 
 // never into a photo folder (copypicks.js): refuse(handle) for a Cull, from the open sources with a directory handle
 export const photoRefuse = sources => async h => {
-  for (const s of sources.list()) if (s.handle && ((await s.handle.resolve(h).catch(() => null)) || (await h.resolve(s.handle).catch(() => null)))) return 'That folder is, holds or sits inside a photo folder. Choose another folder for the copies.';
+  for (const s of sources.list()) if (s.handle && ((await s.handle.resolve(h).catch(() => null)) || (await h.resolve(s.handle).catch(() => null)))) return 'That folder overlaps a photo folder. Choose another folder for the copies.';
   return '';
 };
 // the dialog's texts that name what a browser cannot do (the page is the native one): a new folder is a name made
@@ -186,7 +186,7 @@ export const photoRefuse = sources => async h => {
 const TEXT = [
   ['new folder: a full path, or a name to put next to the selected folder (Tab)', 'new folder: a name to make inside the selected folder (Tab); B: any folder'],
   ['new folder: a full path (Tab)', 'press B to choose a folder'],
-  ['type a full path below or press B to browse.', 'press B to choose a folder.'],
+  ['Type a full path below or press B to browse.', 'Press B to choose a folder.'],
 ];
 export function setupCopyText() {
   const fix = () => {

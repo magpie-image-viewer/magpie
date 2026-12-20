@@ -4,7 +4,7 @@
 // by their hover tip (title or data-tip) or a settings attribute, also when the page builds them later. A greyed control
 // keeps its tip, with a note in front; a click on it or its hotkey shows a toast instead of calling a route the
 // browser does not answer.
-const NOTE = 'Not in the browser version yet. ';
+const NOTE = 'Not available in the browser yet. ';
 // name: what the toast calls it; tip: the start of its hover tip; sel: a selector; keys: its hotkeys (KeyboardEvent.key)
 export const OFF = [
   { name: 'Bayer Denoiser', sel: '[data-dn]' }, // an Inspector panel (the Inspector itself is ported; this panel not yet)
@@ -12,7 +12,6 @@ export const OFF = [
   { name: 'Subject selection', tip: /^Select (a )?subject\b/, keys: ['t', 'T'] },
   { name: 'AutoSubject', tip: /^AutoSubject\b/ },
   { name: 'Pan Diff', tip: /^Pan Diff\b/ },
-  { name: 'Prepare all roots', sel: '#t-prepare' },
   { name: 'Neural networks', sel: '[data-nn]' },
   { name: 'Burst tracker', sel: '[data-tkon]', keys: ['k'] }, // the trackers follow a subject T selects: not ported
   { name: 'Subject selection', sel: '#lt-clr' }, // Clear subject (its tip is data-tipt)
@@ -84,11 +83,11 @@ function grey(root) {
     if (ks.length && ks.every(k => QUIET.has(k))) { r.remove(); continue; }
     if (!ks.some(k => KEYS.has(k))) continue;
     r.classList.add('web-offrow');
-    r.querySelector('.hd')?.insertAdjacentHTML('beforeend', '<span class="sc">not in the browser version yet</span>');
+    r.querySelector('.hd')?.insertAdjacentHTML('beforeend', '<span class="sc">not available in the browser yet</span>');
   }
 }
 
-const say = name => (typeof toast === 'function' ? toast(name + ': not in the browser version yet') : null);
+const say = name => (typeof toast === 'function' ? toast(name + ': not available in the browser yet') : null);
 
 export function greyUnported() {
   const css = document.createElement('style');

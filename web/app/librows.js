@@ -62,7 +62,7 @@ const TERMS = [['afbox', 'Box Edges', ['fa_p', 'fa_tile75'], 'raw_box'], ['edgew
 const BOX_READINGS = ['fa_p', 'fa_tile75', 'es_n50', 'x_E', 'ew_s', 'tdf', 'tdm', 'raw_cut'];
 const U_TOL = 1e-4;
 // what the browser version says where the native one waits for Burst Registration
-export const RGD_WHY = 'Burst Registration runs in the native viewer only';
+export const RGD_WHY = 'Burst Registration is not available in the browser';
 
 // Python's float(v) of a JSON value: NaN for None and for text that is not a number ('nan' and 'inf' are numbers)
 function pf(v) {
@@ -523,7 +523,7 @@ export function build({ fr, row, fx, geom, sc, bm = true, blind = false, burst =
     const rowT = j5 && id !== 'afbox' ? offRow(id, name, area, j5Why) : termRow(id, name, keys, ex, area, offWhy);
     if (id === 'afbox' && A('shrink') && rawBox) rowT.area_shrink = A('shrink');
     if (id === 'edgesteep') {
-      Object.assign(rowT, { group: 'advisory', weight_why: 'not read by the level (level v3): advisory, not in the score' });
+      Object.assign(rowT, { group: 'advisory', weight_why: 'not read by the level: advisory, not in the score' });
       advEs = rowT;
       continue;
     }

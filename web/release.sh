@@ -84,6 +84,7 @@ say "4. checks of the built site"
 paths=$(grep -rIoh -E '/home/[A-Za-z0-9_.-]+|/run/media/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|[A-Z]:\\Users\\[A-Za-z0-9_.-]+' "$W/site" | grep -vx '/home/web_user' | sort -u || true)
 [ -z "$paths" ] || { echo "$paths"; die "a local path in the built site (above)"; }
 echo "no local path in the built site"
+(cd "$src/magpie" && node web/tests/ui_text_check.mjs) || die "the page text has banned phrases (web/tests/ui_text_check.mjs)"
 node "$src/magpie/web/tests/blocklist_check.mjs" "$W/site" "$W/lists" || die "an ad or tracker block list stops part of the site"
 rm -rf "$W/pc" && mkdir -p "$W/pc/shots" "$W/pc/tmp"
 if node "$src/magpie/web/tests/page_check.mjs" "$W/site" "$W/pc/shots" "$W/pc/tmp" "${FILES[@]}" --port "$PORT" >"$W/pc/log" 2>&1; then tail -1 "$W/pc/log"

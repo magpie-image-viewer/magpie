@@ -33,7 +33,7 @@
     const b = document.createElement('button');
     b.id = 'web-export';
     b.textContent = 'Export';
-    b.title = 'Export: save the chosen session as a JSON-lines file (the log is kept in this browser only)';
+    b.title = 'Save the chosen session as a JSON-lines file. The log is kept in this browser.';
     b.onclick = async () => {
       const name = sel.value;
       if (!name) return;

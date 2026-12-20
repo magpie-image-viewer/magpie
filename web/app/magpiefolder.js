@@ -88,8 +88,8 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     chip.className = stores.kind === 'folder' ? 'folder' : wait ? 'pending' : 'browser';
     chip.querySelector('.val').textContent = stores.kind === 'folder' ? stores.cur.name : wait ? wait.name + ' (reconnect)' : 'In this browser';
     chip.title = (stores.kind === 'folder' ? 'Picks are kept in the folder ' + stores.cur.name + ' (file ' + FolderStore.FILE + ').'
-      : wait ? 'The Magpie folder ' + wait.name + ' needs your OK again; picks go to this browser until then.'
-        : 'Picks are kept in this browser.') + ' Click to change, export or import picks. No hotkey';
+      : wait ? 'The Magpie folder ' + wait.name + ' needs your OK again. Picks go to this browser until then.'
+        : 'Picks are kept in this browser.') + ' Click to change, export or import picks.';
   };
   render();
 
@@ -102,7 +102,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     for (const it of items) {
       if (it.note) { const n = document.createElement('div'); n.className = 'note'; n.textContent = it.note; m.append(n); continue; }
       const b = document.createElement('button');
-      b.textContent = it.label; b.title = it.tip + ' No hotkey';
+      b.textContent = it.label; b.title = it.tip;
       b.onclick = () => { m.remove(); it.run(); };
       m.append(b);
     }
@@ -114,12 +114,12 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     const wait = waiting.find(r => r.kind === 'magpie'), items = [];
     if (canFs()) {
       if (wait) items.push({ label: 'Reconnect ' + wait.name, tip: 'Ask the browser again for the Magpie folder ' + wait.name + '.', run: () => reconnect([wait]) });
-      items.push({ label: stores.kind === 'folder' ? 'Change Magpie folder\u{2026}' : 'Choose Magpie folder\u{2026}', tip: 'Keep picks in a folder on this computer: they stay when this browser\u{2019}s data is cleared, and another browser can use the same folder.', run: choose });
-      if (stores.kind === 'folder' || wait) items.push({ label: 'Keep picks in this browser', tip: 'Stop using the Magpie folder; the picks come along. The folder and its file stay as they are.', run: toBrowser });
-      if (waiting.length) items.push({ label: 'Reconnect folders\u{2026}', tip: 'The remembered folders the browser has not allowed again yet (' + waiting.map(r => r.name).join(', ') + ').', run: showSheet });
+      items.push({ label: stores.kind === 'folder' ? 'Change Magpie folder\u{2026}' : 'Choose Magpie folder\u{2026}', tip: 'Keep picks in a folder on this computer. They survive clearing browser data, and another browser can use the same folder.', run: choose });
+      if (stores.kind === 'folder' || wait) items.push({ label: 'Keep picks in this browser', tip: 'Move your picks from the Magpie folder into this browser.', run: toBrowser });
+      if (waiting.length) items.push({ label: 'Reconnect folders\u{2026}', tip: 'Folders that need your OK again (' + waiting.map(r => r.name).join(', ') + ').', run: showSheet });
     } else items.push({ note: 'Picks are kept in this browser. A Magpie folder needs Chrome or Edge.' });
     items.push({ label: 'Export picks\u{2026}', tip: 'Save all picks, rejects and heroes as a file (' + FORMAT + ').', run: exportPicks });
-    items.push({ label: 'Import picks\u{2026}', tip: 'Add the picks of an exported file; they replace marks of the same files.', run: importPicks });
+    items.push({ label: 'Import picks\u{2026}', tip: 'Add the picks of an exported file. They replace existing marks on the same files.', run: importPicks });
     menu(items);
   };
 
@@ -131,7 +131,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     }
     // never write into a photo folder: not the same, not inside one, not one that holds one (open or remembered)
     const photos = [...photoHandles(), ...(await remembered(db)).filter(r => r.kind === 'photos').map(r => r.handle)];
-    for (const p of photos) if ((await p.resolve(h).catch(() => null)) || (await h.resolve(p).catch(() => null))) return toast('That folder is, holds or sits inside a photo folder. Choose another folder for Magpie\u{2019}s files.', true), false;
+    for (const p of photos) if ((await p.resolve(h).catch(() => null)) || (await h.resolve(p).catch(() => null))) return toast('That folder overlaps a photo folder. Choose another folder for Magpie\u{2019}s files.', true), false;
     for await (const [n, e] of h.entries()) if (e.kind === 'file' && /\.cr3$/i.test(n)) return toast('That folder holds CR3 files. Choose another folder for Magpie\u{2019}s files.', true), false;
     try {
       await stores.use(await FolderStore.open(h));
@@ -215,7 +215,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     const ul = sheet.querySelector('ul');
     for (const r of waiting) {
       const li = document.createElement('li');
-      li.innerHTML = '<label><input type="checkbox" checked> <span class="n"></span></label><span class="k"></span><button class="x" title="Forget this folder. No hotkey">\u{00d7}</button>';
+      li.innerHTML = '<label><input type="checkbox" checked> <span class="n"></span></label><span class="k"></span><button class="x" title="Forget this folder.">\u{00d7}</button>';
       li.querySelector('.n').textContent = r.name;
       li.querySelector('.k').textContent = (r.kind === 'magpie' ? 'Magpie folder' : 'Photos') + (r.gone ? ' (not found)' : '');
       li.querySelector('.x').onclick = async () => { await forget(db, r.key); waiting = waiting.filter(x => x !== r); li.remove(); render(); if (!waiting.length) sheet.hidden = true; };
@@ -227,8 +227,8 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
       sheet.hidden = true;
       await reconnect(ticked);
     };
-    sheet.querySelector('.go').title = 'Ask the browser again for each ticked folder. No hotkey';
-    sheet.querySelector('.later').title = 'Close; the Magpie folder button in the top bar offers this again. No hotkey';
+    sheet.querySelector('.go').title = 'Ask the browser again for each ticked folder.';
+    sheet.querySelector('.later').title = 'Close. The Magpie folder button in the top bar offers this again.';
     sheet.querySelector('.later').onclick = () => { sheet.hidden = true; };
     sheet.hidden = false;
   }
@@ -245,12 +245,12 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
   function maybeStep2() {
     if (localStorage.getItem(DECIDED) || stores.kind === 'folder' || waiting.some(r => r.kind === 'magpie')) return;
     step2.innerHTML = canFs()
-      ? '<div class="card"><div class="web-step">Step 2 of 2</div><h2>Where to keep your picks</h2><p>Choose a Magpie folder on this computer for your picks, or keep them in this browser for now.</p><div class="btns"><button class="web-primary go">Choose Magpie folder\u{2026}</button> <button class="later">Keep in this browser for now</button></div></div>'
-      : '<div class="card"><div class="web-step">Step 2 of 2</div><h2>Where to keep your picks</h2><p>Your picks are kept in this browser. Export them from the Magpie folder button in the top bar.</p><div class="btns"><button class="web-primary later">OK</button></div></div>';
+      ? '<div class="card"><div class="web-step">Step 2 of 2</div><h2>Where to keep your picks</h2><p>Choose a Magpie folder on this computer, or keep your picks in this browser for now.</p><div class="btns"><button class="web-primary go">Choose Magpie folder\u{2026}</button> <button class="later">Keep in this browser for now</button></div></div>'
+      : '<div class="card"><div class="web-step">Step 2 of 2</div><h2>Where to keep your picks</h2><p>Your picks are kept in this browser. Export them with the Magpie folder button in the top bar.</p><div class="btns"><button class="web-primary later">OK</button></div></div>';
     const go = step2.querySelector('.go');
-    if (go) { go.title = 'Keep picks in a folder on this computer. No hotkey'; go.onclick = () => choose(); }
+    if (go) { go.title = 'Keep picks in a folder on this computer.'; go.onclick = () => choose(); }
     const later = step2.querySelector('.later');
-    later.title = 'Picks stay in this browser; the Magpie folder button in the top bar changes it later. No hotkey';
+    later.title = 'Keep picks in this browser. The Magpie folder button in the top bar changes this later.';
     later.onclick = () => { localStorage.setItem(DECIDED, 'browser'); hideStep2(); };
     step2.hidden = false;
   }

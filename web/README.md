@@ -209,7 +209,7 @@ the page calls on load, saved as `tree.json`, `folder.json`, ...), from a scratc
   the Registered buttons and choice are hidden, Shift+G does nothing), the
   Alias Map and the Bayer Denoiser of the Inspector (the Bayer Denoiser not ported, owner 2026-12-19). The map numbers of the
   evidence rows come from the frame's Inspector view once it is made, else from the stored row.
-  Greyed: subject selection and AutoSubject, Pan Diff, Prepare all roots, the Burst
+  Greyed: subject selection and AutoSubject, Pan Diff, the Burst
   tracker switches (and K), the neural networks settings, Camera AF ring, Occluder Rejection. Other routes not ported answer 404.
 - Session log: kept in this browser (IndexedDB), not in a state folder; a session is a page load and its name carries a
   random id where native has the process id; no trace mode (MAGPIE_TRACE). The log page has Export.

@@ -12,11 +12,11 @@ export const defaultWay = () => (!canFs() || linux() ? 'upload' : 'fs');
 const other = w => (w === 'upload' ? 'fs' : 'upload');
 const label = w => (w === 'upload' ? UP : FS);
 const TIP = {
-  upload: 'Open this folder as a local upload in an isolated environment. Files are not sent anywhere. Not kept after a reload: open it again and its picks come back.',
-  fs: 'Open the folder and remember it for the next visit. Chrome refuses some folders (anything under /run, where Linux mounts drives, and the home, Desktop, Documents and Downloads folders themselves): use Open folder via Upload for those.',
+  upload: 'Open this folder as a local upload. Files stay on this computer. The browser forgets the folder after a reload; open it again to get your picks back.',
+  fs: 'Open the folder and remember it for the next visit. Chrome refuses folders under /run (where Linux mounts drives) and the home, Desktop, Documents and Downloads folders themselves. Use Open folder via Upload for those.',
 };
-const HELP = '<p><b>Open folder via Upload</b> hands the folder to this browser tab the way an upload form does, but nothing is sent: Magpie reads the files here, on this computer.</p>' +
-  '<p>Use it for folders Chrome will not open directly (USB drives and cards on Linux, under /run) and in browsers without folder access. The browser asks you to confirm, and forgets the folder after a reload; your picks come back when you open it again.</p>';
+const HELP = '<p><b>Open folder via Upload</b> gives the folder to this browser tab like an upload form, but nothing is sent. Magpie reads the files on this computer.</p>' +
+  '<p>Use it for folders Chrome cannot open directly (USB drives and cards on Linux, under /run) and in browsers without folder access. The browser asks you to confirm and forgets the folder after a reload. Your picks come back when you open it again.</p>';
 
 const css = `
 #t-open-more{padding-left:6px;padding-right:6px;margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
@@ -62,13 +62,13 @@ export function setupFolders({ open, addList, addDirHandle }) {
   const ob = document.getElementById('t-open');
   if (ob) {
     ob.textContent = label(way);
-    ob.title = TIP[way] + (canFs() ? ' Shift+click: ' + label(other(way)).replace('\u{2026}', '') + '. No hotkey' : ' No hotkey');
+    ob.title = TIP[way] + (canFs() ? ' Shift+click: ' + label(other(way)).replace('\u{2026}', '') + '.' : '');
     if (canFs()) {
       ob.classList.add('web-split');
       const more = document.createElement('button');
       more.id = 't-open-more';
       more.textContent = '\u{25be}';
-      more.title = 'The other way to open a folder: ' + label(other(way)).replace('\u{2026}', '') + '. No hotkey';
+      more.title = 'The other way to open a folder: ' + label(other(way)).replace('\u{2026}', '') + '.';
       ob.after(more);
       more.addEventListener('click', e => {
         e.stopPropagation();
@@ -94,7 +94,7 @@ export function setupFolders({ open, addList, addDirHandle }) {
     open(e.shiftKey && canFs() ? other(way) : way);
   }, true);
   // the tree's own button is drawn again with each tree: it gets the default way's label each time
-  const relabel = () => { const b = document.getElementById('t-first'); if (b && b.textContent !== label(way)) { b.textContent = label(way); b.title = ob ? ob.title : TIP[way] + ' No hotkey'; } };
+  const relabel = () => { const b = document.getElementById('t-first'); if (b && b.textContent !== label(way)) { b.textContent = label(way); b.title = ob ? ob.title : TIP[way]; } };
   const tree = document.getElementById('tree');
   if (tree) new MutationObserver(relabel).observe(tree, { childList: true });
   relabel();
@@ -103,7 +103,7 @@ export function setupFolders({ open, addList, addDirHandle }) {
   const card = document.createElement('div');
   card.id = 'web-welcome';
   card.innerHTML = '<div class="card"><h2>Open your photos</h2><p class="line"><span class="txt"></span><button class="q" title="About ' + label('upload').replace('\u{2026}', '') + '">?</button></p><div class="help" hidden>' + HELP + '</div><div class="ways"></div><div class="drop">or drop a folder here</div></div>';
-  card.querySelector('.txt').textContent = way === 'upload' ? 'Open this folder as a local upload in an isolated environment. Files are not sent anywhere.' : 'Open the folder with your CR3 files.';
+  card.querySelector('.txt').textContent = way === 'upload' ? 'Open this folder as a local upload. Files stay on this computer.' : 'Open the folder with your CR3 files.';
   card.querySelector('.q').onclick = () => { const h = card.querySelector('.help'); h.hidden = !h.hidden; };
   const ways = card.querySelector('.ways');
   const b1 = document.createElement('button');
@@ -137,7 +137,7 @@ export function setupFolders({ open, addList, addDirHandle }) {
       const hp = addDirHandle && defaultWay() === 'fs' ? items.map(i => (i.kind === 'file' && i.getAsFileSystemHandle ? i.getAsFileSystemHandle() : null)) : [];
       for (const p of hp) { const h = p && (await p.catch(() => null)); if (h && h.kind === 'directory') return await addDirHandle(h); }
       const d = await walkDropped(roots);
-      if (!d) return window.toast && window.toast('Drop a folder (not single files) to open it', true);
+      if (!d) return window.toast && window.toast('Drop a folder to open it. Single files do not open.', true);
       await addList(d.name, d.files);
     } catch (err) {
       window.toast && window.toast('Could not read the dropped folder: ' + ((err && err.message) || err), true);
