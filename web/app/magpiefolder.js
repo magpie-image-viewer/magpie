@@ -102,7 +102,7 @@ export function setupMagpieFolder({ db, stores, idb, sources, pending, opened })
     for (const it of items) {
       if (it.note) { const n = document.createElement('div'); n.className = 'note'; n.textContent = it.note; m.append(n); continue; }
       const b = document.createElement('button');
-      b.textContent = it.label; b.title = it.tip + '';
+      b.textContent = it.label; b.title = it.tip;
       b.onclick = () => { m.remove(); it.run(); };
       m.append(b);
     }

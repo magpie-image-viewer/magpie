@@ -94,7 +94,7 @@ export function setupFolders({ open, addList, addDirHandle }) {
     open(e.shiftKey && canFs() ? other(way) : way);
   }, true);
   // the tree's own button is drawn again with each tree: it gets the default way's label each time
-  const relabel = () => { const b = document.getElementById('t-first'); if (b && b.textContent !== label(way)) { b.textContent = label(way); b.title = ob ? ob.title : TIP[way] + ''; } };
+  const relabel = () => { const b = document.getElementById('t-first'); if (b && b.textContent !== label(way)) { b.textContent = label(way); b.title = ob ? ob.title : TIP[way]; } };
   const tree = document.getElementById('tree');
   if (tree) new MutationObserver(relabel).observe(tree, { childList: true });
   relabel();
