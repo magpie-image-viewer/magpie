@@ -6990,7 +6990,8 @@
     // same key (e.code), Shift kept. Latin layouts (AZERTY, Dvorak) keep their own letters; text fields keep every key.
     const US_PUNCT = { Backslash: ['\\', '|'], Slash: ['/', '?'], Comma: [',', '<'], Period: ['.', '>'], BracketLeft: ['[', '{'], BracketRight: [']', '}'], Semicolon: [';', ':'], Quote: ["'", '"'], Backquote: ['`', '~'], Minus: ['-', '_'], Equal: ['=', '+'] };
     window.addEventListener('keydown', e => {
-      if (!e.key || e.key.length !== 1 || e.key.charCodeAt(0) < 128) return;
+      // 'Process' / 'Unidentified': an input method (Japanese, Chinese, Korean) took the key
+      if (!e.key || (e.key.length !== 1 && e.key !== 'Process' && e.key !== 'Unidentified') || (e.key.length === 1 && e.key.charCodeAt(0) < 128)) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       const c = e.code || '', m = /^Key([A-Z])$/.exec(c), d = /^Digit([0-9])$/.exec(c);

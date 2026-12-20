@@ -5,7 +5,7 @@ This reference is taken from `onKey` and `cullKey` in `viewer/index.html`, and f
 General rules:
 
 - Keys are case-sensitive: they match the character the key produces (`KeyboardEvent.key`). `b` and `B` (Shift+B) do different things. Letter keys go by Shift only, so Caps Lock changes nothing: `b` stays `b`.
-- In a non-Latin keyboard layout (Russian, Greek, ...) a key acts as the key in the same place on a US keyboard: the Russian щ is `o`, Shift+щ is `O`. Latin layouts (AZERTY, Dvorak) keep their own letters. Text fields get the typed character.
+- In a non-Latin keyboard layout (Cyrillic, Greek, Hebrew, Arabic, ...) and while an input method (Japanese, Chinese, Korean) takes the key, a key acts as the key in the same place on a US keyboard (`KeyboardEvent.code`): the Russian щ is `o`, Shift+щ is `O`. Latin layouts (AZERTY, Dvorak) keep their own letters. Text fields get the typed character.
 - Keys with Ctrl, Alt or Meta held are ignored, so browser shortcuts keep working. (Shift+click and Alt+click on the image are mouse gestures, not keys; see [Image view](#image-view).)
 - Keys are ignored while the *Show* filter list, the blur-scale reference list or a text field has the focus. The reference list gives the focus back after a choice.
 - While the copy dialog is open, it takes every key (see [Copy dialog](#copy-dialog)).
