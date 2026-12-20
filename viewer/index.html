@@ -6985,6 +6985,18 @@
   <script>
     'use strict';
     const $ = s => document.querySelector(s);
+    // Hotkeys follow the physical key, whatever the keyboard layout: in a non-Latin layout (Russian, Greek, ...) a letter
+    // key gives a non-ASCII e.key, which is replaced here, before every other key listener, by the US character of the
+    // same key (e.code), Shift kept. Latin layouts (AZERTY, Dvorak) keep their own letters; text fields keep every key.
+    const US_PUNCT = { Backslash: ['\\', '|'], Slash: ['/', '?'], Comma: [',', '<'], Period: ['.', '>'], BracketLeft: ['[', '{'], BracketRight: [']', '}'], Semicolon: [';', ':'], Quote: ["'", '"'], Backquote: ['`', '~'], Minus: ['-', '_'], Equal: ['=', '+'] };
+    window.addEventListener('keydown', e => {
+      if (!e.key || e.key.length !== 1 || e.key.charCodeAt(0) < 128) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const c = e.code || '', m = /^Key([A-Z])$/.exec(c), d = /^Digit([0-9])$/.exec(c);
+      const k = m ? (e.shiftKey ? m[1] : m[1].toLowerCase()) : d ? d[1] : US_PUNCT[c]?.[e.shiftKey ? 1 : 0];
+      if (k) Object.defineProperty(e, 'key', { value: k });
+    }, true);
     // the top bar's real height (it wraps when narrow) sets --tbh: the grid row, the viewer, the full-screen padding and the popups below it
     new ResizeObserver(() => document.documentElement.style.setProperty('--tbh', $('#toolbar').offsetHeight + 'px')).observe($('#toolbar'));
     // a CSS token of the page (themes), read when a canvas is drawn
